@@ -312,7 +312,7 @@ them.
 | Which thread the user is at                                                  | the opening's readings, provided once (`ThreadsHere`, `records/thread/thread-keys.ts`)                                                                                     | `c` and a drawn thread's keys alike                                                                                                                 |
 | The rail's homes committed (#6)                                              | the rail, from its own Mount as the draw that moved them commits, naming the homes; unchanged homes complete at once                                                       | what reads a row's box after a pass                                                                                                                 |
 | A card's placement for a request (#5)                                        | the card, synchronously from its own flush, with the opening or placement request it satisfies (no PubSub hop: 3193b00f7e)                                                 | travel waits for its own request's placement or its replacement; the transcript takes each placement; geometry asks the mounted card to place again |
-| Which navigation is current, and the right to focus, scroll and step history | travel (`features/anchor-travel.ts`, `navigations`): one `FiberHandle` runs each route, the next run interrupts it, and only the latest navigation's intent commits a step | every route; passive moves defer to a navigation still landing (`travellingTo`)                                                                     |
+| Which navigation is current, and the right to focus, scroll and step history | travel (`features/anchor-travel.ts`, `navigations`): one `FiberHandle` runs each route, the next run interrupts it, and only the latest navigation's intent commits a step | every route; the opening, which places no thread while one runs (`reportTravel`); passive moves defer to one still landing (`travellingTo`)         |
 
 A route is an Effect: its waits on readers, seats and arrivals interrupt with it, and a
 reader's open takes a signal that ends with the route or the reader. A passive move runs
@@ -425,12 +425,7 @@ without one before the transition is called complete.
 
 - **Item 15 widget Mount rewrites (`packages/`).** Bundled widgets already run as
   `defineWidget` Effect UI components; leave working widget `Mount`s, refs, and local
-  state alone unless a concrete user bug requires changing them. One such bug stands:
-  `lf-suggestion` builds its word emphasis (`lf-sug-ins`, `lf-sug-del`) as
-  `StaticRange`s over its slots' text when its children or outcome change
-  (`syncEmphasis`), so a nested widget that redraws its own markup afterwards, as
-  `lf-options` does, leaves the ranges on detached text; main shows the insertion tint
-  on those option labels only until something repaints them.
+  state alone unless a concrete user bug requires changing them.
 - **Item 18 (`Query.StreamService` / `Command.Service` transport rewrite).** In Effect
   4.2.1 an Atom built with `Atom.runtime` can follow a stream query via
   `changes(args)`, but it can skip intermediate values in a chunk and does not guarantee

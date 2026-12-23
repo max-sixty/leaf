@@ -1,14 +1,14 @@
-"""Leaf in the oldest Safari it supports, beside the newest WebKit.
+"""Leaf in the oldest Safari it supports on a Mac, beside the newest WebKit.
 
 The test fails when a part of Leaf is missing from the old build, has another size there
 or stands somewhere else. Both builds draw the same states on the same machine in one
 run, so a change to Leaf's look needs no edit here.
 
 `OLD` is Playwright 1.59, whose WebKit calls itself 26.4. It stands for Safari 26.2, the
-oldest Leaf supports, to 26.5: it has the style faults seen in 26.5
+oldest Leaf supports on a Mac, to 26.5: it has the style faults seen in 26.5
 (`browser/browser-support.md`, "Style rules Safari 26 loses"), and Playwright
-1.60's doesn't. Delete this module and `tests/drawn_parts.py` once the Safari floor in
-that file passes 26.5."""
+1.60's doesn't. Delete this module and `tests/drawn_parts.py` once the floors for Safari
+and iOS in that file pass 26.5."""
 
 import json
 import os

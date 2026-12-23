@@ -40,8 +40,6 @@ lf-options {
   --lf-option-lead: calc(var(--lf-option-mark) + 0.65em);
   --lf-option-pad: 12px;
   --lf-option-pad-inline: 14px;
-  /* The digit stands here, as far from the edge as from the mark. */
-  --lf-option-pad-start: calc(2 * var(--lf-sp-1) + var(--lf-key-badge-size));
   /* The options read the group's width (`across`, below). A size container has no width
    * of its own, so it says what it takes where nothing else gives it one, as in a table's
    * cell. */
@@ -84,7 +82,7 @@ lf-option {
   lf-options:not(:where([data-lf-exhibit]) *) > lf-option,
   lf-option:has(> [part~="mark"]) {
     padding-inline-start: calc(
-      var(--lf-option-pad-start) + var(--lf-option-lead)
+      var(--lf-option-pad-inline) + var(--lf-option-lead)
     ) !important;
   }
 }
@@ -120,27 +118,21 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
   & > lf-option:is([selected], :hover) {
     z-index: 1;
   }
+  & > :is(lf-option, [part~="another"]):focus-within {
+    z-index: 2;
+  }
 }
 
 /* The name, and the case under it. The title's own margin, and that of a paragraph
  * straight after it or its tags, would set some cards looser than their neighbours. */
 lf-option[label] {
   container-type: inline-size;
-  &:has(> strong) {
-    color: var(--lf-muted);
-  }
   & > strong:first-of-type {
     display: block;
     margin: 0;
-    color: var(--lf-ink);
   }
   & > :is(strong:first-of-type, .lf-tag) + p {
     margin-block-start: 0;
-  }
-  /* Figures the reader compares across the cards keep the page's ink, which sets them
-   * apart from their own muted labels. */
-  & > :is(dl, table) {
-    color: var(--lf-ink-2);
   }
 }
 /* In a wide card the author's tags stand on the name's line, so they cost the card no
@@ -152,29 +144,32 @@ lf-option[label] {
  * they compare stands in one column. Tags opening a card laid `across`
  * still float, since a line above the name would set it lower than its neighbours'. */
 lf-option > .lf-tag {
-  margin: 0 6px 2px 0;
+  margin-inline-end: 6px;
 }
 lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
   float: inline-end;
-  margin: calc((var(--lf-option-line) - 1lh) / 2) 0 0 6px;
+  margin-block: calc((var(--lf-option-line) - 1lh) / 2) 0;
+  margin-inline: 6px 0;
 }
 @container (width >= 26rem) {
-  lf-option[label] > strong:first-of-type:has(+ .lf-tag) {
+  lf-option[label] > strong:first-of-type:has(+ :is(.lf-tag, dl.lf-facts)) {
     display: inline;
     margin-inline-end: 6px;
   }
   lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
     float: inline-end;
-    margin: calc((var(--lf-option-line) - 1lh) / 2) 0 0 6px;
+    margin-block: calc((var(--lf-option-line) - 1lh) / 2) 0;
+    margin-inline: 6px 0;
   }
 }
 /* The option the page advises wears a chip after the name's last word, in the agent's blue,
- * since only the user picks in green. A card that opens with something other than its name
- * wears it first.
+ * since only the user picks in green. A card with no `strong` of its own floats it to the end
+ * of the first line, which keeps the name level with the mark, or sets a wide opening picture
+ * under it.
  *
- * The chip is inline text opening with a zero-width space, which stays on the name's line
- * and takes the margin with it, so a chip that wraps starts at the name's edge. Its own
- * no-break spaces pad it, since an inline box's padding would stay behind too. */
+ * After a name, the chip is inline text opening with a zero-width space, which stays on the
+ * name's line and takes the margin with it, so a chip that wraps starts at the name's edge.
+ * Its own no-break spaces pad it, since an inline box's padding would stay behind too. */
 lf-option[label][recommended] > strong:first-of-type::after,
 lf-option[label][recommended]:not(:has(> strong))::before,
 lf-option:not([label])[recommended]::after {
@@ -186,6 +181,11 @@ lf-option:not([label])[recommended]::after {
   color: var(--lf-accent);
   font: var(--lf-font-chip);
 }
+lf-option[label][recommended]:not(:has(> strong))::before {
+  float: inline-end;
+  margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
+  padding-block: 0;
+}
 /* A `dl.lf-facts` list docks at the card's end where the card holds it beside a measure
  * of about 46 characters, so figures align down the group, and stacks where it doesn't. */
 lf-option > dl.lf-facts {
@@ -193,10 +193,13 @@ lf-option > dl.lf-facts {
   margin: 0 0 var(--lf-sp-2);
   --lf-block-frame: 1;
   @container (width >= calc(9.5em + 1rem + 20em)) {
-    float: right;
-    clear: right;
+    float: inline-end;
+    clear: inline-end;
     width: 9.5em;
     margin-inline-start: var(--lf-sp-3);
+    :is(strong:first-of-type, .lf-tag) + & + p {
+      margin-block-start: 0;
+    }
   }
   & dt {
     padding: 0;
@@ -244,12 +247,17 @@ lf-option > [part~="mark"]::before {
 lf-option > [part~="mark"] + * {
   margin-block-start: 0;
 }
-/* The digit that answers with an option, opens the field or presses Done stands between
- * its start edge and its mark, on the first line. */
+/* The digit that answers with an option, opens the field or presses Done stands in the
+ * marks' column on the first line, and takes the place of the mark there while it shows. */
 lf-option > [part~="key"],
 lf-options > [part~="another"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
-  inset-inline-start: var(--lf-sp-1);
+  --lf-key-badge-size: var(--lf-option-mark);
+  inset-inline-start: var(--lf-option-pad-inline);
+}
+lf-option > [part~="key"]:not(:empty) + [part~="mark"],
+lf-options > [part~="another"]:has(> [part~="key"]:not(:empty))::before {
+  opacity: 0;
 }
 lf-options > [part~="another"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
@@ -271,7 +279,7 @@ lf-option > [part~="ref"] {
   color: var(--lf-muted);
   font: var(--lf-font-small);
   text-decoration: none;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   @media (hover: hover) {
     &:hover {
       color: var(--lf-accent);
@@ -331,6 +339,18 @@ lf-option[selected] > [part~="mark"]::before {
     forced-color-adjust: none;
     border-color: CanvasText;
     background: CanvasText;
+  }
+}
+/* The digit that stands in a picked mark's place shows the pick too. */
+lf-option[selected] > [part~="key"] {
+  border-color: var(--lf-ok);
+  background: var(--lf-ok);
+  color: var(--lf-card);
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: CanvasText;
+    color: Canvas;
   }
 }
 /* Paper has no mark, and the pick is part of the document. Its check takes the end the
@@ -442,7 +462,7 @@ lf-options > [part~="another"] {
     inset-block-start: calc(
       var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-option-mark)) / 2
     );
-    inset-inline-start: var(--lf-option-pad-start);
+    inset-inline-start: var(--lf-option-pad-inline);
     inline-size: var(--lf-option-mark);
     block-size: var(--lf-option-mark);
     background:
@@ -453,7 +473,7 @@ lf-options > [part~="another"] {
   & .lf-compose-field {
     --lf-compose-pad-block: var(--lf-option-pad);
     --lf-compose-pad-inline-start: calc(
-      var(--lf-option-pad-start) + var(--lf-option-lead)
+      var(--lf-option-pad-inline) + var(--lf-option-lead)
     );
     position: static;
     & > leaf-text {
@@ -480,8 +500,7 @@ lf-options > [part~="done"] {
   justify-self: start;
   position: relative;
   & > .lf-done {
-    padding-inline-start: calc(var(--lf-option-pad-start) + var(--lf-sp-1));
-    padding-inline-end: calc(var(--lf-option-pad-start) + var(--lf-sp-1));
+    padding-inline: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
   }
 }
 

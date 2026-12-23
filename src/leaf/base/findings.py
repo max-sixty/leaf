@@ -1055,13 +1055,6 @@ _TEXT = {
             " body in a <pre> with & < > escaped"
         ),
     ),
-    "message-markup": _refuses(
-        _SHOWS,
-        lambda at, v: (
-            f"a message can't hold {at}. To show markup as words, write it in backticks or"
-            " a fence; to name a drawing, give its <svg> an aria-label"
-        ),
-    ),
     "unnamed-sample": _refuses(
         _OPENS,
         lambda at, v: f"<template data-sample> at line {v['line']}: needs a stable id",
@@ -2760,6 +2753,12 @@ _TEXT = {
         " without bringing it back to their list, which suits the answer or result"
         f" they asked for; `{v['command']}` brings it back where the message holds"
         " news they would want to stop and read"
+    ),
+    "new-words": lambda at, v: (
+        "since the user wrote, the page has come to say the lines below. Where one says"
+        " what a change of yours does or will do, try a case that its words cover and"
+        " you haven't tried. Where the case fails, or you can't try it, correct the page"
+        " and your answer.\n" + "\n".join(f"- {line}" for line in v["lines"])
     ),
     "decision-returned-to-on-me": lambda at, v: (
         f"{v['decisions']} returned to On Me; if waiting on task {v['task']!r},"

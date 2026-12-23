@@ -1,0 +1,485 @@
+:root {
+  --work: light-dark(#257de0, #338ced);
+  --wait: light-dark(#f47230, #e76624);
+}
+body {
+  margin: 0;
+}
+#queue-page {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 1.25rem clamp(1rem, 3vw, 2.5rem) 5rem;
+}
+#queue-title {
+  margin: 0;
+  text-wrap: balance;
+}
+#queue-lede {
+  margin: 0.35rem 0 1rem;
+  max-width: 76ch;
+  color: var(--lf-ink-2);
+}
+#queue-bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 2.5rem;
+}
+#queue-bench h2,
+#queue-bench h3 {
+  margin: 0;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+  min-height: 2rem;
+}
+.quiet {
+  color: var(--lf-ink-2);
+  font-size: 0.8125rem;
+}
+output,
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+#settings {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  padding: 0.6rem 0;
+  margin-bottom: 1rem;
+  border-block: 1px solid var(--lf-rule);
+}
+#settings fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.8rem;
+}
+#settings legend {
+  float: left;
+  padding: 0;
+  margin: 0;
+  font-weight: 600;
+}
+#settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+}
+#work-ms {
+  width: 5rem;
+}
+
+#plot {
+  position: relative;
+  height: 15rem;
+  margin-top: 0.4rem;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+#plot > svg,
+#trace > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+#plot svg *,
+#trace svg * {
+  vector-effect: non-scaling-stroke;
+}
+.grid {
+  stroke: var(--lf-rule);
+  stroke-width: 1;
+}
+.tick {
+  position: absolute;
+  left: 0;
+  transform: translateY(-100%);
+  font-size: 0.75rem;
+  color: var(--lf-ink-2);
+  pointer-events: none;
+}
+#curve-line {
+  fill: none;
+  stroke: var(--lf-ink);
+  stroke-width: 2;
+}
+#curve-ghost {
+  fill: none;
+  stroke: var(--lf-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+#curve-wait {
+  fill: var(--wait);
+  opacity: 0.28;
+}
+#curve-work {
+  fill: var(--work);
+  opacity: 0.45;
+}
+#marker-line {
+  stroke: var(--lf-ink);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+#marker {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--lf-ink);
+  box-shadow: 0 0 0 2px var(--lf-paper);
+  pointer-events: none;
+}
+#ghost-label {
+  position: absolute;
+  right: 17%;
+  top: 30%;
+  font-size: 0.75rem;
+  color: var(--lf-ink-2);
+  pointer-events: none;
+}
+/* The slider spans 10–96 on the chart's 0–100 axis; its thumb centre meets the marker. */
+#load {
+  display: block;
+  box-sizing: border-box;
+  appearance: none;
+  height: 28px;
+  margin: 0 0 0 calc(10% - 14px);
+  width: calc(86% + 28px);
+  background: none;
+  cursor: ew-resize;
+}
+#load::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--lf-border);
+}
+#load::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--lf-border);
+}
+#load::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -12px;
+  border: 3px solid var(--lf-paper);
+  border-radius: 50%;
+  background: var(--lf-ink);
+}
+#load::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--lf-paper);
+  border-radius: 50%;
+  background: var(--lf-ink);
+}
+.jumps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+
+#queue-page .act {
+  border: 1px solid var(--lf-border);
+  border-radius: 5px;
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  padding: 0.15rem 0.6rem;
+  min-height: 1.75rem;
+  cursor: pointer;
+}
+#queue-page .act:hover {
+  border-color: var(--lf-ink);
+}
+#axis {
+  position: relative;
+  height: 1.9rem;
+  margin-top: 0.2rem;
+}
+#axis .act {
+  position: absolute;
+  transform: translateX(-50%);
+  padding-inline: 0.15rem;
+  min-width: 2rem;
+  font-size: 0.75rem;
+}
+#answer {
+  margin-top: 1rem;
+}
+#answer .big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1.25rem;
+  margin: 0;
+}
+#answer .big strong {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin: 0.5rem 0 0.35rem;
+}
+.bar i {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 3px;
+}
+#bar-work {
+  background: var(--work);
+}
+#bar-wait {
+  background: var(--wait);
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+}
+.key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 0.35rem;
+}
+
+#stage {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.4rem;
+}
+#stage .rail {
+  stroke: var(--lf-rule);
+}
+#line-dots circle {
+  fill: var(--wait);
+}
+#worker-boxes .box {
+  fill: none;
+  stroke: var(--work);
+  stroke-width: 1.5;
+}
+#worker-boxes .fill {
+  fill: var(--work);
+}
+#trace {
+  position: relative;
+  height: 7rem;
+  margin-top: 0.4rem;
+  border-bottom: 1px solid var(--lf-border);
+}
+#trace .line {
+  fill: none;
+  stroke: var(--wait);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+#trace .area {
+  fill: var(--wait);
+  opacity: 0.18;
+}
+#trace .mean {
+  stroke: var(--lf-ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+#trace-top {
+  top: 0;
+  transform: none;
+  background: var(--lf-paper);
+  padding-right: 0.3rem;
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+}
+.dash {
+  display: inline-block;
+  width: 18px;
+  border-top: 2px dashed var(--lf-ink);
+  vertical-align: middle;
+  margin-right: 0.3rem;
+}
+
+.below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 2.5rem;
+  margin-top: 2.25rem;
+}
+.below h2 {
+  margin: 0 0 0.5rem;
+}
+.below li {
+  margin-bottom: 0.5rem;
+}
+#by-workers {
+  font-variant-numeric: tabular-nums;
+}
+#by-workers td,
+#by-workers th {
+  white-space: nowrap;
+}
+@media (width < 56rem) {
+  #queue-bench,
+  .below {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #queue,
+  .below section + section {
+    margin-top: 1.75rem;
+  }
+}
+
+#two-servers {
+  margin-top: 2.25rem;
+}
+#two-servers h2 {
+  margin: 0;
+}
+#two-servers p {
+  max-width: 80ch;
+}
+#two-table {
+  display: table;
+  width: 100%;
+}
+#two-table th .quiet {
+  display: block;
+  font-weight: 400;
+}
+#two-table .split {
+  width: 60%;
+}
+#two-table .bar {
+  margin: 0;
+}
+#two-table .bar i {
+  flex: none;
+  box-sizing: border-box;
+}
+#two-table .bar i[hidden] {
+  display: none;
+}
+#two-table .w {
+  background: var(--work);
+}
+#two-table .q {
+  background: var(--wait);
+  flex-shrink: 1 !important;
+}
+@media (width < 40rem) {
+  #two-table .split {
+    width: 30%;
+  }
+  #two-table :is(th, td):last-child {
+    display: none;
+  }
+  #two-table th,
+  #two-table td {
+    padding-inline: 0.35rem;
+  }
+}
+
+#queue-asked {
+  margin: 0.3rem 0 0;
+  max-width: 76ch;
+}
+/* On a phone the load, the curve and the line share one screen, so the explanation,
+   the settings and the fuller readings come after them. */
+@media (width < 40rem) {
+  #queue-page {
+    display: flex;
+    flex-direction: column;
+  }
+  #queue-lede,
+  #queue-bench ~ * {
+    order: 1;
+  }
+  #queue-bench {
+    margin-top: 0.75rem;
+  }
+  #queue-curve,
+  #queue {
+    display: contents;
+  }
+  #queue-bench > *,
+  #queue-curve > *,
+  #queue > * {
+    order: 3;
+  }
+  #queue-curve > .head,
+  #plot,
+  #load,
+  #axis {
+    order: 1;
+  }
+  #queue > .head:first-child,
+  #stage,
+  #stage + .ends {
+    order: 2;
+  }
+  #queue > .head:first-child {
+    margin-top: 0.5rem;
+  }
+  #settings {
+    order: 4;
+    margin-top: 1rem;
+  }
+  #plot {
+    height: 9rem;
+  }
+  .ends {
+    gap: 1rem;
+  }
+  .ends span:last-child {
+    white-space: nowrap;
+  }
+}
+/* A finger needs a taller handle than the one drawn. */
+@media (pointer: coarse) {
+  #load {
+    height: 44px;
+    margin-left: calc(10% - 22px);
+    width: calc(86% + 44px);
+  }
+  #load::-webkit-slider-thumb {
+    width: 44px;
+    height: 44px;
+    margin-top: -20px;
+    border: 9px solid transparent;
+    background-clip: padding-box;
+  }
+  #load::-moz-range-thumb {
+    width: 44px;
+    height: 44px;
+    border: 9px solid transparent;
+    background-clip: padding-box;
+  }
+}

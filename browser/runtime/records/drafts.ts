@@ -32,7 +32,8 @@
    didn't land, as while the server is out of reach, stay in the tab and go again
    whenever the page's news arrives and at each tick of its clock (`catchUp`,
    host/state-feed.js), and leaving the page before they land asks first
-   (`beforeunload`), as it does over a comment's drawing. The server's store names itself, and within
+   (`beforeunload`), as it does over a comment's drawing, and over a gesture the log has
+   yet to answer for. The server's store names itself, and within
    one store nothing this document heard goes back (`drafts.py`). A store that
    replaced the one this document heard from, as a new leaf.page release starts one,
    gets this document's words: alone where it holds nothing for their draft, and
@@ -95,9 +96,8 @@
    words were sent.
 
    The anchored comment box keys drafts by anchor, not by one global slot. Its
-   record carries the anchor, mode, drawing and last-touch time. Startup reopens
-   the most recently touched draft. Different passages may therefore hold independent
-   unfinished comments.
+   record carries the anchor, mode, drawing and last-touch time. Different passages may
+   therefore hold independent unfinished comments.
 
    An `lf-draft` editor is a live gesture. Its words are the editor's and this store's,
    never the widget's reading: remote edits and refusal correction draw the saved body
@@ -139,6 +139,7 @@ import { tabValue, writingEntry } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
+import { sendingAtom } from "../state/semantic-state.js";
 import { readNavigationKind } from "./document-arrival.js";
 import {
   createStateAtom,
@@ -554,7 +555,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         Effect.gen(function* () {
           const payload = yield* executeHttp(
             config.pageUrl("api/drafts"),
-            { headers: serverClient.layerHeaders() },
+            { headers: serverClient.documentHeaders() },
             (response) =>
               Effect.gen(function* () {
                 if (!serverClient.admitResponse(response)) {
@@ -594,7 +595,9 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           config.pageUrl("api/draft"),
           {
             method: "POST",
-            headers: serverClient.layerHeaders({ "Content-Type": "application/json" }),
+            headers: serverClient.documentHeaders({
+              "Content-Type": "application/json",
+            }),
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),
@@ -679,12 +682,14 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         if (news && news.version !== 0 && behind(news)) readDraftsInLayer();
       };
 
-      // Leaving asks over words that no write will land. A write still out may land
-      // them, but not once the page is reloading onto its server's new delivery, since
+      // Leaving asks while the log has yet to answer for a gesture, which only this
+      // document holds, and over words that no write will land. A write still out may
+      // land them, but not once the page is reloading onto its server's new delivery, since
       // the page then refuses every answer, including that write's
       // (transport/server-client.js, `admitted`).
       const onBeforeUnload = (event: BeforeUnloadEvent) => {
         if (serverClient.takeLeafUnload()) return;
+        if (registry.get(sendingAtom).length) return event.preventDefault();
         const reloading = serverClient.deliveryReloading();
         const stranded = [...draftCache].some(
           ([ctx, { pending }]) =>
@@ -1106,7 +1111,6 @@ export function moveDraft(from: string, to: string, text: string): string | null
   return activeDraftRecord(to)?.text ?? text;
 }
 export const loadDraft = (ctx: string) => activeDraftRecord(ctx);
-export const draftContexts = () => [...draftCache.keys()];
 export type ListedDraft =
   | {
       part: "comment";

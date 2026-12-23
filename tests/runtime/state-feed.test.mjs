@@ -15,7 +15,7 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { Layer, Stream } = await import("/vendor/effect-ui.js");
+const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -37,15 +37,15 @@ const { readAtom } = await import("/runtime/base/state-atom.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Versions } = await import("/runtime/features/version.js");
-// No newer revision to admit, and none waiting to ask for a read.
-const noRevisions = Layer.succeed(
-  Versions,
-  /** @type {any} */ ({ prepareActivation: async () => null, rereads: Stream.empty }),
-);
-const startFeed = (t, options, initialRead) => {
+// No newer revision to admit; `rereads` asks for a read as a waiting one's hold ends.
+const startFeed = (t, options, initialRead, rereads = Stream.empty) => {
+  const revisions = Layer.succeed(
+    Versions,
+    /** @type {any} */ ({ prepareActivation: () => Effect.succeed(null), rereads }),
+  );
   const core = coreServicesLayer;
   const appLayer = StateApplication.layer({ accountPending: () => {} }).pipe(
-    Layer.provideMerge(noRevisions),
+    Layer.provideMerge(revisions),
     Layer.provideMerge(core),
   );
   const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
@@ -787,6 +787,51 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   await setImmediate();
   assert.equal(server.streams.length, 2);
   assert.equal(applicationState.peek().reach.reach, "reached");
+});
+
+test("a hold's end reads the page at once, in place of a read still out", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  /** @type {AbortSignal[]} */
+  const reads = [];
+  const server = newsServer(() => "initial");
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    reads.push(init.signal);
+    if (reads.length > 1) return Response.json(state("latest"));
+    return new Promise((_, reject) =>
+      init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+    );
+  });
+  let endHold = () => {};
+  const holdEnds = new Promise((resolve) => (endHold = () => resolve(undefined)));
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: async (answer) => applicationState.adopt(answer),
+    },
+    Promise.resolve({ state: state("initial") }),
+    Stream.fromEffect(Effect.promise(() => holdEnds)),
+  );
+  await setImmediate();
+  server.say("moved");
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].aborted, false);
+
+  endHold();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads[0].aborted, true);
+  assert.equal(reads.length, 2);
+  assert.equal(runtime.reading, "latest");
+
+  // The read it replaced gives back no slot of the newer one's: news reads again.
+  server.say("later");
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads.length, 3);
 });
 
 test("a reader of the other live pages follows them on the page's news stream", async (t) => {

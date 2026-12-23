@@ -98,6 +98,11 @@
     font: var(--lf-font-compact);
     color: var(--lf-ink);
   }
+  /* An on-screen keyboard lifts the panel only while the user types in it. Lifted for a
+     box on the page, it would take the room that box and its words need. */
+  .lf-floating-panel:not(:focus-within) {
+    --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
   /* Keyboard navigation reads the resting footprint while the visible panel travels.
      Both fixed boxes resolve against the same viewport, including under root zoom. */
   .lf-floating-panel,
@@ -1332,27 +1337,23 @@
   .lf-fp-facts:empty {
     display: none;
   }
-  /* A newer page's words give way before its press, which says enough alone. Where the
-     name's part has no room for that either, as on a small phone beside Next unread, it
-     waits until the unread is read. */
+  /* A newer page's words leave their room to the thread's name on a phone or beside Next
+     unread, where its press says enough alone. Where the name's part has no room for that
+     either, as on a small phone beside Next unread, it waits until the unread is read. */
   .lf-fp-name:has(.lf-fp-ready) {
     container-type: inline-size;
+  }
+  .lf-fp-facts > .lf-fp-ready {
+    white-space: nowrap;
+  }
+  @container (width < 26em) {
+    .lf-fp-facts > .lf-fp-ready > [data-lf-voice] {
+      display: none;
+    }
   }
   @container (width < 9.75em) {
     .lf-fp-facts > .lf-fp-ready {
       display: none;
-    }
-  }
-  .lf-fp-facts > .lf-fp-ready {
-    min-width: 0;
-    > [data-lf-voice] {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    > .lf-compose-press {
-      flex: none;
     }
   }
   /* What Threads holds while the user reads it stands on a line over its rows,

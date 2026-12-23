@@ -84,7 +84,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     collapses into a 1-line queue bar over the full-width panel and opens the same
     vertical list as an overlay drawer. A row shows On Me's symbol beside its name
     while it waits on the user. A pick replaces that symbol with a check and puts the
-    option's title under the summary. A tab's name is the words its row shows,
+    option's title in the summary's place. A tab's name is the words its row shows,
     and its description the state they leave out. The widget says whether its question
     is answered, so an undo puts On Me's symbol back in its own press, before the log
     admits it, and the agent settling the question keeps the check. Answering moves no
@@ -159,26 +159,20 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     answer = tabs.first.locator(".lf-tab-answer")
     on_me = tabs.first.locator("[data-lf-icon=inbox]")
     expect(on_me).to_be_visible()
-    expect(answer).to_have_text("")
+    expect(answer).to_have_count(0)
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
     expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
-    expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix Fix")
-    expect(tabs.first).to_have_accessible_description("Answered")
+    expect(tabs.first).to_have_accessible_name("Ticket a Fix")
+    expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
     assert row_heights() == heights
     page.keyboard.press("Tab")
     tabs.first.focus()
-    clearance = tabs.first.evaluate("""tab => {
-      const name = tab.querySelector('.lf-tab-name');
-      const style = getComputedStyle(name);
-      return {ringBottom: name.getBoundingClientRect().bottom
-        + parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset),
-        answerTop: tab.querySelector('.lf-tab-answer').getBoundingClientRect().top};
-    }""")
-    assert clearance["ringBottom"] <= clearance["answerTop"], clearance
+    name = tabs.first.locator(".lf-tab-name").bounding_box()
+    assert name["y"] + name["height"] <= answer.bounding_box()["y"] + 0.5
 
     # The set moves elsewhere in the page and back, each move a mutation batch of its
     # own. A move keeps the set in the page, so it keeps its root (effect-widget.js,
@@ -201,7 +195,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     )
     assert moved, "moving the view holder replaced its retained answer row"
     expect(answer).to_have_text("Fix")
-    expect(tabs.first).to_have_accessible_description("Answered")
+    expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
 
     undo_offered(page)
     held = []
@@ -209,12 +203,12 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     page.keyboard.press("ControlOrMeta+z")
     holding(page, held, 1, "the undo")
     expect(on_me).to_be_visible()
-    expect(answer).to_have_text("")
+    expect(answer).to_have_count(0)
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
     expect(on_me).to_be_visible()
-    expect(answer).to_have_text("")
+    expect(answer).to_have_count(0)
     expect(tabs.first).to_have_accessible_description("To answer")
 
     page.locator("#o-a-fix .lf-pick").click()
@@ -232,7 +226,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    expect(tabs.first).to_have_accessible_description("Answered")
+    expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
 
     # Below 41.5rem (including a phone), the list collapses into a 1-line queue bar over
     # the full-width item and opens its vertical list as an overlay drawer.
@@ -1557,7 +1551,8 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
 ):
     """A bar and a value count what pressing them leaves, by keyboard and by pointer. An
     empty result offers the least change that finds a planet. A comment on the planets
-    showing names the filters that leave them, and its thread brings them back."""
+    showing names the filters that leave them, its card opens over the chart, clear of the
+    filters, and its thread brings them back."""
     url = serve(named_source("data-explorer"))
     page = open_page(browser, url)
     explorer = page.locator("#planets")
@@ -1603,6 +1598,9 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     )
     assert asked["anchor"]["element"] == "planets"
     assert asked["anchor"]["datum"] == "size=0.8..1.25&light=0.25..1.6"
+    expect(page.locator(".lf-margin-preview")).to_have_attribute(
+        "data-lf-thread-placement", "above"
+    )
 
     # Nothing like Earth is known at a star like the Sun; a few a little larger are.
     explorer.get_by_role("button", name=re.compile("^Like the Sun")).click()
@@ -1672,8 +1670,18 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     # The twelfth goes round an orange star.
     explorer.get_by_role("button", name=re.compile("^Orange")).click()
     expect(names).to_have_count(12)
-    boxes = names.or_(explorer.locator(".neighbour.earth")).evaluate_all(
-        "names => names.map(name => name.getBoundingClientRect().toJSON())"
+    # The words of each name, without the sky around them that keeps the dots clear.
+    boxes = names.evaluate_all(
+        """names => names.map(name => {
+          const { x, y } = name.ownerSVGElement.getBoundingClientRect();
+          const words = name.getBBox();
+          return new DOMRect(x + words.x, y + words.y, words.width, words.height).toJSON();
+        })"""
+    )
+    boxes.append(
+        explorer.locator(".neighbour.earth").evaluate(
+            "earth => earth.getBoundingClientRect().toJSON()"
+        )
     )
     for one, other in combinations(boxes, 2):
         assert (

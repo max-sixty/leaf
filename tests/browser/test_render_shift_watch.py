@@ -4455,6 +4455,8 @@ scroller.scrollTop = 200;</script>"""
         ("smooth", "row", "document"),
         ("long_run", "", "scroller"),
         ("long_run", "row", "scroller"),
+        ("late_callbacks", "", "scroller"),
+        ("late_callbacks", "row", "scroller"),
         ("step", "", "part"),
         ("step", "row", "part"),
         ("twice", "", "part"),
@@ -4469,9 +4471,10 @@ def test_a_carried_row_keeps_its_anchor_s_lagging_scroll(browser, scroll, fault,
     again in that frame, by the same offset from the words, a row whose words scroll
     again before it catches up, a row through a smooth scroll no input makes, and a
     carried row whose inner-scroller catch-up stays inside a multi-frame run past paint
-    checkpoints are credited, whether the words stand in the document or in a shadow tree
-    the document names through `::part()`, and beside a shadow tree's private anchor of
-    the same name; a row placed elsewhere still fails."""
+    checkpoints, even when its frames' callbacks run late, are credited, whether the
+    words stand in the document or in a shadow tree the document names through
+    `::part()`, and beside a shadow tree's private anchor of the same name; a row placed
+    elsewhere still fails."""
     page = browser.new_page()
     fixture = {
         "document": CARRIED_ROW,
@@ -4528,6 +4531,31 @@ def test_a_carried_row_keeps_its_anchor_s_lagging_scroll(browser, scroll, fault,
             "() => { const [motion] = pulse.getAnimations(); motion.finish();"
             " return motion.finished; }"
         )
+    elif scroll == "late_callbacks":
+        # A busy page runs a frame's callbacks long after the frame's start, so the
+        # frame before a run can have started before poses whose predecessors the watch
+        # has already dropped. The scroller takes a pose, a checkpoint passes it, and a
+        # run opens; the scroll then asks where the words stood before it.
+        page.evaluate(
+            """() => {
+              const frame = lfWatchPlatform.frame;
+              lfWatchPlatform.frame = (callback) =>
+                frame((time) => callback(time - 1000));
+            }"""
+        )
+        paint(page)
+        page.evaluate("scroller.style.opacity = '.99'; lfShiftsJudged()")
+        page.evaluate("lfShiftsJudged()")
+        page.evaluate(
+            """() => {
+              scroller.style.opacity = '.98';
+              pulse.style.transform = 'translateX(40px)';
+              return lfShiftsJudged();
+            }"""
+        )
+        page.evaluate(f"scroller.scrollBy(0, -180); place({moved})")
+        paint(page)
+        page.evaluate("pulse.getAnimations()[0].finish()")
     else:
         page.evaluate(
             """by => new Promise((done) => {
@@ -4874,8 +4902,8 @@ def test_an_owned_animation_that_ended_unsampled_reports_no_ending(browser):
 <button id="control">Retained control</button></div>
 <p id="trigger" style="position:absolute;left:10px;top:400px">Paint checkpoint</p>
 <script>
-start.onpointerdown = () => panel.classList.add('sliding');
-start.onpointerup = () => panel.classList.remove('sliding');
+start.onpointerup = () => panel.classList.add('sliding');
+start.onclick = () => panel.classList.remove('sliding');
 </script></body>""")
     )
     paint(page)

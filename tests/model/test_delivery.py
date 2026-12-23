@@ -2531,15 +2531,14 @@ def test_a_late_reading_shows_the_pick_as_it_stands(changed_page):
 
     back = p.undo(second, answered=True)
     batch = late_reading(p.dir, delivery)
-    assert ids(*batch["events"]) == ids(first)
+    assert ids(*batch["events"]) == ids(first, back)
     assert "replaced" not in batch
-    p.heard()
+    assert p.deliverable() == []
 
     gone = p.undo(first, answered=False)
     batch = late_reading(p.dir, delivery)
     assert ids(*batch["events"]) == ids(gone)
     assert batch["replaced"] == ids(first)
-    assert back["id"] not in ids(*batch["events"])
 
     third, saved = pick("ship"), p.save("Pay by 13 January.")
     delivery = p.frozen([third, saved])
@@ -2567,3 +2566,48 @@ def test_a_late_reading_leaves_other_new_input_to_its_own_delivery(changed_page)
     batch = late_reading(p.dir, delivery)
     assert ids(*batch["events"]) == ids(asked, added)
     assert ids(*p.deliverable()) == ids(elsewhere)
+
+
+def test_a_late_reading_carries_all_it_passes_over(changed_page):
+    """What the user changed before a follow-up, and each follow-up they sent, are in the
+    reading that acknowledges it, so none is lost or comes again."""
+    p = changed_page
+    asked = p.comment()
+    delivery = p.frozen(p.deliverable())
+    saved, moved = p.save("Pay by 13 January."), p.move("card-0", "doing")
+    added = [
+        p.post({"kind": "reply", "parent": asked["id"], "text": text})
+        for text in ("Send the letter as I left it.", "Today, please.")
+    ]
+    batch = late_reading(p.dir, delivery)
+    assert ids(*batch["events"]) == ids(asked, saved, moved, *added)
+    assert p.deliverable() == []
+
+
+def test_a_late_reading_shows_no_choice_the_user_has_not_sent(changed_page):
+    p = changed_page
+    ticked = p.act("choice", "choose", {"value": ["flag-first"]}, answered=False)
+    done = p.act("choice", "answer", {}, answered=True)
+    delivery = p.frozen([ticked, done])
+    p.act("choice", "choose", {"value": ["backfill-first"]}, answered=False)
+    batch = late_reading(p.dir, delivery)
+    assert batch["replaced"] == ids(ticked)
+    assert ids(*batch["events"]) == ids(done)
+    assert "answer" not in batch["events"][0]
+
+
+def test_a_late_reading_of_a_rewrite_says_its_message_was_deleted(changed_page):
+    p = changed_page
+    asked = p.comment()
+    rewrite = p.post(
+        {
+            "kind": "edit",
+            "message": asked["id"],
+            "base": asked["id"],
+            "text": "Send it on Friday.",
+        }
+    )
+    delivery = p.frozen([rewrite])
+    deleted = p.undo(asked)
+    batch = late_reading(p.dir, delivery)
+    assert (ids(*batch["events"]), batch["replaced"]) == (ids(deleted), ids(rewrite))

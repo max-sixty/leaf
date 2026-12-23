@@ -366,9 +366,8 @@ How this text reaches the agent, by example
    The batch's `handling` maps clause ids to their text, each distinct text
    appearing once. The event's `handling` names its applicable clauses in order.
    The envelope's `acknowledge` tells the agent to acknowledge it before work;
-   printing alone does not mark the comment Picked up. Large readings expose
-   numbered parts and a `next` command; read all parts before acknowledging.
-   This comment fits in one reading, shown here as the wait prints it:
+   printing alone does not mark the comment Picked up. Its `cut_short` says how to
+   read what a harness cut from a long one. The wait prints this:
 
 @DELIVERY@
 
@@ -793,13 +792,12 @@ A route is how new user input reaches the agent's task:
                      arrives it wakes the session with one line naming the page,
                      which opens a turn. Leaf's prompt hook runs as that
                      turn begins, and its Stop hook as a turn ends; either
-                     freezes the delivery, acknowledges it, and adds it to the
+                     records the delivery, acknowledges it, and adds it to the
                      turn's context after one line saying so. The agent answers
                      with `leaf thread reply <answer.ref>`.
-  Codex queue        Leaf's adapter freezes the delivery and runs `codex queue`
+  Codex queue        Leaf's adapter records the delivery and runs `codex queue`
                      with a pointer to it as the task's next user message. The
-                     agent reads the delivery with `leaf delivery read <id>` and
-                     follows every `next` command; the single or final part
+                     agent reads the delivery with `leaf delivery read <id>`, which
                      acknowledges it automatically (`ack: "confirmed"`,
                      with a `delivery-acknowledged` note at the agent's next
                      step), and the agent answers with
@@ -810,12 +808,8 @@ A route is how new user input reaches the agent's task:
                      the agent answers with `leaf thread reply <answer.ref>`.
                      leaf.page's hosted agent uses this route.
 
-CLI readings print bounded JSON, paging large deliveries into numbered parts
-(`ack: "pending_parts"`) with a `next` command; this comment fits in one
-reading on every route.
-
-Each route freezes a delivery of its own. The envelope's shape is the same on
-all four, and `ack` (`confirmed`, `pending_parts`, or `required`) states
+Each route records a delivery of its own. Its shape is the same on
+all four, and `ack` (`confirmed` or `required`) states
 whether Leaf records the ack itself (`acknowledge: null`) or the reader runs
 `acknowledge`.
 The agent's lasting instructions (its harness contract, and on leaf.page the

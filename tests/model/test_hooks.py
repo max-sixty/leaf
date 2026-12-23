@@ -834,7 +834,7 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
     """Claude Code replaces a hook context over its limit with a preview, so
     confirming it on handover would confirm what the model never read. Input that
     large goes as a pointer instead: the hook confirms nothing, and the reader
-    confirms after every part reaches its context."""
+    confirms it by reading it."""
     harness = claude_code_model.ClaudeCodeHarness
     assert harness.hook_context_bytes is not None
     comment = append_carried_log_record(

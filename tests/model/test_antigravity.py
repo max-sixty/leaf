@@ -160,7 +160,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
 
 def test_pre_invocation_uses_pointer_above_48kb_cap(agy_claimed, capsys):
     """A delivery exceeding Antigravity's 48 KiB step cap falls back to a pointer
-    referencing the frozen delivery file rather than being silently truncated."""
+    that `leaf delivery read` reads rather than being silently truncated."""
     page_dir, sid = agy_claimed
     sessions_model.close_session_turn(sid)
     append_carried_log_record(

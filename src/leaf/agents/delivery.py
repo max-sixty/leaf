@@ -434,15 +434,10 @@ def recorded_delivery(delivery_id: str) -> dict:
 def as_they_stand(
     page: PageTransaction, work: "WorkState", named: list[dict]
 ) -> list[dict]:
-    """What to read of the page's events `named` now, in log order: each that still
-    stands, what replaced or withdrew one that doesn't, and the update that owes the
-    answer in the same thread or on the same widget."""
-    from leaf.log.events import (
-        InForce,
-        event_coordinate,
-        turn_message,
-        withdrawn_ids,
-    )
+    """What to read of the page's events `named` now: each that still stands, what
+    replaced or withdrew one that doesn't, and the updates the agent owes an answer in
+    the same thread or on the same widget."""
+    from leaf.log.events import event_coordinate, turn_message, withdrawn_ids
 
     def place(event: dict) -> tuple | str:
         if event["kind"] == "action":
@@ -455,39 +450,45 @@ def as_they_stand(
         return {*threads, acted.get("widget")} - {None}
 
     by_id = {event["id"]: event for event in page.events}
+    ids = {event["id"] for event in named}
     withdrawn = withdrawn_ids(page.events)
-    walk = InForce(work.durable.within)
-    said = {}
+    actions, unsent = actions_in_force(page.events, work.durable.within)
+    standing: dict = {
+        at: action
+        for at, action in actions.items()
+        if action["widget"] not in unsent or action["id"] in ids
+    }
     for event in page.events:
-        walk.step(event)
         if event["kind"] != "action" and withdrawn.isdisjoint(
             (event["id"], place(event))
         ):
-            said[place(event)] = event
-    standing = walk.winners() | said
-    ids = {event["id"] for event in named}
+            standing[place(event)] = event
     subjects = set().union(*map(about, named))
-    owed = (by_id[item["input"]] for item in work.answers)
-    shown = [
-        *(standing[at] for at in map(place, named) if at in standing),
-        *(event for event in page.events if event.get("undoes") in ids),
-        *(event for event in owed if subjects & about(event)),
-    ]
-    return sorted(
-        {event["id"]: event for event in shown}.values(), key=itemgetter("seq")
-    )
+    owing = {item["task"] for item in work.answers}
+    owed = (by_id[item["input"]] for item in work.workflows if item["task"] in owing)
+    places = {place(event) for event in named}
+    withdrawals = [e for e in page.events if e.get("undoes") in ids | places]
+    places |= {place(event) for event in owed if subjects & about(event)}
+    return [*withdrawals, *(standing[at] for at in places if at in standing)]
 
 
 def read_batch(page: PageTransaction, named: list[dict]) -> dict:
     """The page's events `named` as an agent reads them now (`as_they_stand`), with the
-    ids of those that no longer stand as `replaced`."""
+    ids of those that no longer stand as `replaced`, and with what goes along with any
+    input (`goes_along`), since an ack of the reading passes that too."""
     from leaf.agents.presence import read_work
 
     with reading_page(page.page_dir):
         work = read_work(page.page_dir, page.events)
-        events = as_they_stand(page, work, named)
-        ids = {event["id"] for event in events}
-        replaced = [event["id"] for event in named if event["id"] not in ids]
+        read = {
+            event["id"]: event
+            for event in [
+                *goes_along(page, work, page.cursor),
+                *as_they_stand(page, work, named),
+            ]
+        }
+        replaced = [event["id"] for event in named if event["id"] not in read]
+        events = sorted(read.values(), key=itemgetter("seq"))
         return {
             "page": str(page.page_dir),
             **({"replaced": replaced} if replaced else {}),
@@ -732,9 +733,8 @@ def deliverable(
     each update the cursor has passed that still owes an answer and that the owner has
     not been handed, which its `answer` shows by carrying no `ref`
     (`activity.canonical_activity`), by the page's fold, `work`, where the
-    caller has already folded the page. With any of these go what wakes nobody by itself:
-    the render check's advice (`handover_pass`) and what the user has changed
-    (`changes_since`).
+    caller has already folded the page. With any of these goes what wakes nobody by
+    itself (`goes_along`).
 
     A handover the harness's record never showed in the model's context is input
     again once its turn reads ended: Escape while Claude Code still ran a prompt hook
@@ -784,14 +784,36 @@ def deliverable(
         return []
     # A handover awaiting its ack told the agent of the log before it too.
     told = max([cursor, *(e["seq"] for e in page.events if e["id"] in held)])
+    along = goes_along(page, work, told) if work is not None else []
+    batch = {event["id"]: event for event in [*along, *owed, *pending]}
+    return sorted(batch.values(), key=itemgetter("seq"))
+
+
+def goes_along(page: PageTransaction, work: "WorkState", told: int) -> list[dict]:
+    """What wakes nobody by itself and goes with input, since the agent was told of the
+    log through seq `told`: the render check's advice (`handover_pass`) and what the
+    user has changed (`changes_since`)."""
     advice = [
         event
         for event in page.events
         if event["seq"] > told and event["kind"] == "render" and not event["attention"]
     ]
-    changes = changes_since(page.events, work, told) if work is not None else []
-    batch = {event["id"]: event for event in [*changes, *advice, *owed, *pending]}
-    return sorted(batch.values(), key=lambda event: event["seq"])
+    return [*changes_since(page.events, work, told), *advice]
+
+
+def actions_in_force(events: list[dict], within: dict) -> tuple[dict, set]:
+    """The action in force at each coordinate, as it stands, and the widgets whose
+    question the user is still answering, so whose actions they haven't sent."""
+    from leaf.log.events import InForce
+
+    by_id = {event["id"]: event for event in events}
+    walk, answered = InForce(within), {}
+    for event in events:
+        walk.step(event)
+        if "answered" in event:
+            acted = by_id[event.get("undoes", event["id"])]
+            answered[acted["widget"]] = event["answered"]
+    return walk.winners(), {widget for widget, said in answered.items() if not said}
 
 
 def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict]:
@@ -809,26 +831,16 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
     last said its question was open, such as a tick before its group's Done, which goes
     once the question is answered. So does an action in a sample, a demonstration
     (`structure.shown_in`)."""
-    from leaf.log.events import InForce
     from leaf.source.structure import shown_in
 
     durable = work.durable
-    by_id = {event["id"]: event for event in events}
     undos = {event["undoes"]: event for event in events if event["kind"] == "undo"}
 
     def standing(through: int) -> dict[tuple, dict]:
-        walk, answered = InForce(durable.within), {}
-        for event in events:
-            if event["seq"] <= through:
-                walk.step(event)
-                if "answered" in event:
-                    acted = by_id[event.get("undoes", event["id"])]
-                    answered[acted["widget"]] = event["answered"]
-        return {
-            coordinate: action
-            for coordinate, action in walk.winners().items()
-            if answered.get(action["widget"], True)
-        }
+        actions, unsent = actions_in_force(
+            [event for event in events if event["seq"] <= through], durable.within
+        )
+        return {at: a for at, a in actions.items() if a["widget"] not in unsent}
 
     page = durable.page
     documents = [

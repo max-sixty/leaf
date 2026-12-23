@@ -286,7 +286,7 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
 def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
     page_dir, monkeypatch
 ):
-    """Codex `queued` updates and transferred `redelivered` (`unreferenced`) updates
+    """Codex `queued` updates and transferred updates (`delivery.deliverable`)
     must never record a false `opened` reminder."""
     # 1. Queued update is excluded from `plan.owed` and `pick_up_acknowledged`.
     sid = "codex-queued-1"
@@ -316,7 +316,7 @@ def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
             == []
         )
 
-    # 2. Transferred `redelivered` (`unreferenced`) update from a previous owner
+    # 2. A transferred update from a previous owner
     # is excluded from `plan.owed` so Codex UserPromptSubmit does not
     # stamp an `opened` reminder before the batch is actually delivered.
     prior_sid = "prior-owner"

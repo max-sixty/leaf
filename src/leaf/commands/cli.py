@@ -1095,8 +1095,8 @@ def delivery_read(delivery_id: str, no_ack: bool) -> dict:
 @delivery.command("ack", short_help="Acknowledge a delivery explicitly.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 def delivery_ack(delivery_id: str) -> dict:
-    """Acknowledge DELIVERY_ID, once all of it is in your context. Run it where a
-    delivery's `acknowledge` names it."""
+    """Acknowledge DELIVERY_ID, once it has reached you, even where your harness cut it
+    short. Run it where a delivery's `acknowledge` names it."""
     from leaf.commands.delivery_ack import cmd_delivery_ack
 
     return cmd_delivery_ack(delivery_id)

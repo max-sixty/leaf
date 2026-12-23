@@ -1445,7 +1445,9 @@ def test_tabbing_between_a_blocks_fields_opens_no_thread_over_them(browser, serv
     answered_comment(serve.page_dir, "Let me type the numbers.", {"element": "tune"})
     page = open_page(browser, url)
     resized(page, 1201, 900)
-    expect(page.locator('[data-lf-margin-for="tune"] .lf-margin-marker')).to_be_visible()
+    expect(
+        page.locator('[data-lf-margin-for="tune"] .lf-margin-marker')
+    ).to_be_visible()
     card = page.locator(".lf-margin-preview .lf-page-thread")
 
     page.locator("#heading").click()

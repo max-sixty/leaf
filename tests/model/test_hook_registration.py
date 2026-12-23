@@ -723,7 +723,7 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     assert not python_called.exists()
 
 
-def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path):
+def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path, spawn):
     """Codex stops a session's end hook after 3 seconds, and a busy machine can take
     longer to start Leaf. So the hook hands Leaf the end and returns. Here uv holds Leaf
     back until the hook has returned and closed its output, which Codex waits for too."""
@@ -734,7 +734,7 @@ def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path):
         f'exec "{shutil.which("uv")}" "$@"\n'
     )
     uv.chmod(0o755)
-    hook = subprocess.Popen(
+    hook = spawn(
         ["/bin/sh", "-c", _registered_hook_command("codex", "SessionEnd")],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -747,10 +747,8 @@ def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path):
         },
     )
     payload = json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"})
-    try:
-        printed = hook.communicate(payload, timeout=STATED_TIMEOUT)
-    finally:
-        returned.touch()
+    printed = hook.communicate(payload, timeout=STATED_TIMEOUT)
+    returned.touch()
     assert (hook.returncode, *printed) == (0, "", "")
     wait_for(
         lambda: service_model.claim_is_active(service_model.page_claim(claimed)),

@@ -109,6 +109,7 @@ lf-trace {
   min-inline-size: calc(var(--lf-trace-position-chars, 0) * 1ch);
 }
 .lf-trace-selection {
+  unicode-bidi: plaintext;
   min-inline-size: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -638,6 +639,9 @@ lf-trace {
   display: block;
   color: var(--lf-muted);
   font: var(--lf-font-code);
+}
+.lf-trace-moment-time {
+  unicode-bidi: plaintext;
 }
 lf-trace-bookmark {
   display: none;

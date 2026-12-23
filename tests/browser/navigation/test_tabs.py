@@ -100,9 +100,9 @@ def test_the_gallery_tab_set_uses_the_boundary_of_its_composition(
         )
 
 
-def test_overflowing_section_tabs_reveal_and_open_their_sections(browser, serve):
-    """A tabbed section whose names overflow its column at desktop width offers
-    working pointer and key routes."""
+def test_wrapped_section_tabs_show_and_open_their_sections(browser, serve):
+    """A tabbed section whose names outrun its column at desktop width shows them all on
+    more rows, and the keys walk them in order."""
     sample = re.search(
         r'<lf-tabs id="bg-rollout-tabs">.*?</lf-tabs>',
         FEATURE_GALLERY.read_text(),
@@ -115,7 +115,7 @@ def test_overflowing_section_tabs_reveal_and_open_their_sections(browser, serve)
         + sample[0]
         + "</section>"
     )
-    # The gallery's own rule narrows the column, so six names overflow at desktop.
+    # The gallery's own rule narrows the column, so six names wrap at desktop.
     narrow = "<style>#bg-rollout-tabs { max-inline-size: 26rem; }</style>"
     page = open_page(
         browser,
@@ -129,15 +129,11 @@ def test_overflowing_section_tabs_reveal_and_open_their_sections(browser, serve)
     choices = tabs.get_by_role("tab")
     expect(choices).to_have_count(6)
     expect(choices.first).to_have_attribute("aria-selected", "true")
-    assert strip.evaluate("el => el.scrollWidth > el.clientWidth")
+    assert choices.last.bounding_box()["y"] > choices.first.bounding_box()["y"]
+    for choice in choices.all():
+        expect(choice).to_be_in_viewport(ratio=1)
+    assert strip.evaluate("el => el.scrollWidth <= el.clientWidth")
 
-    strip.locator('.lf-tabstrip-scroll[data-lf-to="end"] > span').click()
-    page.wait_for_function(
-        "document.querySelector('#bg-rollout-tabs > .lf-tabstrip').scrollLeft > 0"
-    )
-    expect(choices.first).to_have_attribute("aria-selected", "true")
-    # The keyboard reaches a tab from the pointer control without requiring that
-    # control to take a separate stop; End then brings the last section into view.
     choices.first.click()
     page.keyboard.press("End")
     expect(choices.last).to_be_focused()

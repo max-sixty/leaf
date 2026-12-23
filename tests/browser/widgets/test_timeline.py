@@ -9,6 +9,7 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
+    root_overflow,
     select,
     tab_onto,
     told,
@@ -273,6 +274,9 @@ def test_time_runs_left_to_right_on_a_right_to_left_page(browser, serve):
     page = open_page(browser, serve(source, packages=("timeline",)))
     labels = assert_labels_clear(page)
     assert labels["a-read"]["moment"] < labels["a-write"]["moment"], labels
+    back = page.get_by_role("button", name="Previous").bounding_box()
+    onward = page.get_by_role("button", name="Next").bounding_box()
+    assert back["x"] < onward["x"], (back, onward)
 
 
 def test_a_label_with_no_room_beside_its_mark_keeps_its_stroke_there(browser, serve):
@@ -611,3 +615,78 @@ document.getElementById('toggle').addEventListener('click', () => {
     rendered(page)
     assert page.evaluate(read_rows) == wide_rows
     assert_labels_clear(page, "#narrowing")
+
+
+def test_a_timeline_reads_on_a_phone_whatever_its_names_runs_and_dates(
+    browser, serve, subtests
+):
+    unbroken = (
+        "https://example.com/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd1"
+    )
+    lanes = "".join(
+        f'<lf-lane label="{label}"><lf-event id="{{0}}{n}" at="0" end="4000" '
+        'label="Starts"></lf-event></lf-lane>'
+        for n, label in enumerate(("Reconcile partly refunded orders " * 4, unbroken))
+    )
+    runs = "".join(
+        f'<lf-run label="Run {n}"><lf-lane label="Job"><lf-event id="run-{n}" '
+        f'at="{n * 90_000_000 + 0.5 * n + 100}" label="Finishes"></lf-event></lf-lane></lf-run>'
+        for n in range(12)
+    )
+    body = f"""<h1>Runs</h1>
+<lf-timeline id="lanes" label="Lanes">{lanes.format("lane")}</lf-timeline>
+<lf-timeline id="named" label="Named"><lf-run label="{unbroken}">{lanes.format("named")}
+</lf-run></lf-timeline>
+<lf-timeline id="many" label="Many" start="2026-11-24T14:03:11">{runs}</lf-timeline>
+<lf-timeline id="night" label="The night" start="2026-11-24T18:05:00">
+  <lf-lane label="On call">
+    <lf-event id="page" at="0" label="Paged"></lf-event>
+    <lf-event id="fix" at="22000500.25" label="Fixed"></lf-event>
+  </lf-lane>
+</lf-timeline>"""
+    context = browser.new_context(viewport={"width": 360, "height": 740})
+    page = open_page(
+        browser, serve(leaf_page("Runs", body), packages=("timeline",)), context=context
+    )
+    assert root_overflow(page) <= 0
+
+    for timeline in ("#lanes", "#named"):
+        with subtests.test("a long name leaves the chart its room", timeline=timeline):
+            assert_labels_clear(page, timeline)
+            ruler = page.locator(f"{timeline} .lf-timeline-ruler").bounding_box()
+            assert ruler["width"] > 360 / 3, ruler
+
+    with subtests.test("compared runs keep their words whole and their times in view"):
+        lines = page.locator("#many .lf-timeline-step-event").evaluate_all(
+            """events => events.map((event) =>
+              event.clientHeight / parseFloat(getComputedStyle(event).lineHeight))"""
+        )
+        assert len(lines) == 12
+        # The lane's name and then the event, each on a line of its own at most.
+        assert max(lines) < 2.5, lines
+        rows = page.locator("#many .lf-timeline-step")
+        rows.first.click()
+        for key, row in (
+            ("End", rows.last),
+            ("ArrowLeft", rows.nth(10)),
+            ("ArrowLeft", rows.nth(9)),
+            ("Home", rows.first),
+        ):
+            page.keyboard.press(key)
+            expect(row).to_be_focused()
+            rendered(page)
+            time = row.locator(".lf-timeline-step-time").bounding_box()
+            words = row.locator(".lf-timeline-step-cell").bounding_box()
+            assert 0 <= time["x"], time
+            assert time["x"] + time["width"] <= words["x"], (key, time, words)
+            assert words["x"] + words["width"] <= 360, (key, words)
+
+    with subtests.test("a step onto a later day leaves the chart where it stood"):
+        night = page.locator("#night")
+        onward = night.get_by_role("button", name="Next")
+        onward.scroll_into_view_if_needed()
+        chart = night.locator(".lf-timeline-chart")
+        before = chart.bounding_box()
+        onward.click(click_count=2)
+        expect(night.locator(".lf-timeline-position")).to_contain_text("2026-11-25")
+        assert chart.bounding_box() == before

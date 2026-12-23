@@ -38,7 +38,6 @@ from render_harness import (
     holding,
     is_problem,
     leaf_page,
-    navigate,
     open_page,
     open_threads,
     open_versions,
@@ -52,10 +51,8 @@ from render_harness import (
     reported_browser_errors,
     resized,
     said,
-    scroll_settled,
     selection_field,
     sending,
-    stamp_page,
     stored_drafts,
     take_browser_errors,
     told,
@@ -473,22 +470,18 @@ def test_a_page_script_hears_the_page_interface_once_leaf_has_drawn_the_page(
     assert heard == [{"upgraded": False, "tally": True if widget else None}]
 
 
-def test_a_page_goes_live_though_its_reopened_draft_has_no_room(
-    browser, serve, one_user
-):
-    """A comment left half written reopens on the next visit. In a window too short to
-    stand its box in, the page still presents and hears what the agent does, and the box
-    stands once the window has room."""
-    url = live_url(serve(LONG_PAGE))
-    first = open_page(browser, url, context=one_user)
-    compose(first, "#p0", "Half a thought")
-    stored_drafts(first)
-    first.close()
-
-    page = one_user.new_page()
+def test_a_page_goes_live_though_its_reopened_draft_has_no_room(browser, serve):
+    """A comment being written reopens on a reload. In a window too short to stand its
+    box in, the page still presents and hears what the agent does, and the box stands
+    once the window has room."""
+    page = open_page(browser, live_url(serve(LONG_PAGE)))
+    compose(page, "#p0", "Half a thought")
+    stored_drafts(page)
     page.set_viewport_size({"width": 1200, "height": 8})
-    navigate(page, url)
+    page.reload()
+    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     box = page.locator(".lf-anchored-comment-box")
+    expect(box).to_have_count(1)
     expect(box).not_to_have_attribute("data-lf-placement", re.compile("."))
     panel_comment(serve.page_dir, "The agent's note", {"element": "p1"}, "agent")
     told(page)
@@ -498,23 +491,6 @@ def test_a_page_goes_live_though_its_reopened_draft_has_no_room(
     field = page.locator(".lf-anchored-comment-box .lf-response-control")
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", "Half a thought")
-
-
-def test_a_reopened_draft_keeps_a_new_version_where_it_opened(browser, serve, one_user):
-    """A visit to a page revised since the tab left it returns to the old reading place,
-    unless a half-written comment reopens: the page then stays by its box."""
-    url = live_url(serve(LONG_PAGE))
-    page = open_page(browser, url, context=one_user)
-    compose(page, "#p0", "Half a thought")
-    page.keyboard.press("Escape")
-    stored_drafts(page)
-    page.evaluate("() => scrollTo(0, 2500)")
-    scroll_settled(page)
-    page.goto("about:blank")
-    stamp_page(serve.page_dir, LONG_PAGE.replace("Paragraph 40.", "Part 40."), "v2")
-    navigate(page, url)
-    expect(page.locator(".lf-response-control")).to_be_focused()
-    assert page.evaluate("scrollY") == 0
 
 
 def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
@@ -588,7 +564,8 @@ def test_visual_comments_arrive_with_the_initialized_document(browser, serve):
 
 
 def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
-    """An invalid package inventory fails through the ordinary startup reporter."""
+    """An invalid package inventory fails through the ordinary startup reporter, and a
+    state answer that arrives afterwards doesn't stand for a page that started."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     with page.expect_console_message(
         predicate=lambda message: "page failed to start" in message.text
@@ -605,6 +582,9 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
             ),
             wait_until="load",
         )
+    expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
+    panel_comment(serve.page_dir, "The agent's note", author="agent")
+    expect(page.locator(".lf-live")).to_contain_text("The agent's note")
     expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     consume_browser_errors(page, "Visual part 1 has no single-token id")

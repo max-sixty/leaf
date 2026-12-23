@@ -462,7 +462,7 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         "Bash(leaf --root)",
         "Bash(leaf --version)",
         *(f"Bash({name} --help)" for name in {"leaf", *asks}),
-        # The picture `leaf page check` saves, which the agent looks at.
+        # The pictures `leaf page check` saves, which are outside the user's project.
         "Read(~/.local/state/leaf/screens/**)",
     }
     assert approved - commands.keys() == {"jq", "mktemp"}

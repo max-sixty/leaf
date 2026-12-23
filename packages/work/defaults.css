@@ -24,12 +24,3 @@ lf-agent-work {
   color: var(--lf-muted);
   font-style: italic;
 }
-
-.lf-plan-detail,
-.lf-agent-title,
-.lf-agent-detail {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}

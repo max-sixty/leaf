@@ -15,8 +15,7 @@
      before the root drew (records/widget-loader.js, `prepareDocument`).
    - The upgrade: the page's scripts run over the page Leaf drew (records/leaf-root.js,
      `runHeadScripts`), the values a reload carried go onto the controls they drew, and
-     the page counts as upgraded once what that drew stands (`data-lf-upgraded`). A saved
-     comment box opens after it, since its placement certifies drawn content.
+     the page counts as upgraded once what that drew stands (`data-lf-upgraded`).
    - The first presentation waits for the page's first answer: the application's phase
      has left `waiting`, with a reading adopted or an answer that brought none (offline,
      refused, faulted), and no application still runs (`stateApplying`, which
@@ -38,7 +37,6 @@
    once presented include work `afterPresentation` holds, which the stamp has released.
    A fault before the stamp is the startup's, which leaves the page its readable
    fallback; one after it is the landing's, reported as presentation's own. */
-import { newestDraft, openDraft } from "./annotations/composing/box-acts.js";
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { restoreDesignMode } from "./annotations/design-mode.js";
 import { Atom, AtomRegistry, Cause, Effect, Layer, Stream } from "/vendor/effect-ui.js";
@@ -76,14 +74,11 @@ import {
   deferredArrival,
   markPagePresented,
   markPageUpgraded,
+  markStartupFailed,
   whenArrived,
 } from "./readings/presentation.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "./state/context.js";
-import {
-  applicationState,
-  stateApplying,
-  whenApplicationPresented,
-} from "./state/semantic-state.js";
+import { stateApplying, whenApplicationPresented } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { ServerClient,                          } from "./transport/server-client.js";
 
@@ -121,7 +116,7 @@ export function reportStartupFailure(
     } catch {
       reportError(error);
     }
-    applicationState.setReach({ reach: "broken" });
+    markStartupFailed();
   });
 }
 
@@ -149,7 +144,7 @@ export const pageStartup = ({
   app,
   scripts,
   initialStateRead,
-  recovery,
+  bootIntent,
   layoutRead,
 }                    ) =>
   Layer.effectDiscard(
@@ -224,6 +219,7 @@ export const pageStartup = ({
                   ...(key.caret && { caret: key.caret }),
                   ...(key.control && { control: key.control }),
                 }),
+          place: versions.captureView,
           controls: versions.captureControls,
         });
         // The document's one arrival (records/document-arrival.js; records/history.js,
@@ -232,7 +228,6 @@ export const pageStartup = ({
         // `installArrival`).
         const restoration = offlineInteractive ? null : beginArrival(navigationKind);
         const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
-        let draftOpened = false;
         const landAutofocus = () => {
           let host                 = null;
           for (const candidate of document.querySelectorAll("[autofocus]")) {
@@ -254,11 +249,9 @@ export const pageStartup = ({
             intent: arrivalIntent,
             threadId: urlThreadId(arrivalUrl),
             landAutofocus,
-            releaseInitialFocus: () => recovery.handoff(releaseFocus),
-            wasDraftOpened: () => draftOpened,
+            releaseInitialFocus: () => bootIntent.handoff(releaseFocus),
             get: read,
           });
-        const savedAnchoredCommentBox = offlineInteractive ? null : newestDraft();
         threadAddress.followOpenThread();
         const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
         // The arrival holds its work until it has run (records/history.js, `run`).
@@ -291,12 +284,6 @@ export const pageStartup = ({
         yield* Effect.promise(() => whenApplicationPresented());
         refuseBareText();
         markPageUpgraded();
-        // The box takes the user in once it stands, which the page never waits for: a
-        // window with no room for it would keep the page from presenting.
-        draftOpened = Boolean(
-          arrival.opensSavedAnchoredCommentBox && recovery() && savedAnchoredCommentBox,
-        );
-        if (draftOpened && savedAnchoredCommentBox) openDraft(savedAnchoredCommentBox);
         raiseSelection();
         return { arrival, landFragment, landArrival, restoration, arriving };
       });

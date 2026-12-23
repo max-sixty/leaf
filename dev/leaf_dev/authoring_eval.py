@@ -11,7 +11,9 @@ viewed window as in normal use; evaluator-owned checks keep the fixed viewport.
 Page files, prompts, native traces
 and both checks' output survive in the sample's evidence directory. The final
 render check's screenshots survive alongside the sample. Report captures use the
-selected eval viewports, which also reach the author in its request. `check_log`
+selected eval viewports. The author is told nothing of them, since a person asking for a
+page doesn't say what size it will be judged at: a request that turns on a window says so
+itself. `check_log`
 lists the author's tool calls in order with the output of each `page check` and
 `package check` it ran, so a reader or grader can tell what the checks told the author
 and what it did next.
@@ -33,7 +35,7 @@ from leaf.serving.media import media_name
 from leaf_dev.arms import arm_python, environment, instruction_context, run_leaf
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
-from leaf_dev.eval_pages import Run, capture_phase, is_leaf, preference
+from leaf_dev.eval_pages import Run, capture_phase, is_leaf
 from leaf_dev.sandbox import child_home, child_state, sandboxed_browser, scratch
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import (
@@ -200,10 +202,9 @@ def execute(
             page.mkdir()
         setup_seconds = time.monotonic() - started
         browser = sandboxed_browser(shell_executable(), child_home(cwd))
-        brief = f"{prompt}\n\n{preference(viewports)}"
         workflow = definition("authoring_eval")
         request = workflow["prompt"].format(
-            prompt=brief,
+            prompt=prompt,
             delivery=workflow["delivery"][condition],
             page=page,
             cwd=cwd,
@@ -310,7 +311,7 @@ def execute(
                         "comparison": {
                             # The user's task, which pair judges hold equal across
                             # conditions, without Leaf's instruction to use its skill.
-                            "brief": brief.removeprefix(
+                            "brief": prompt.removeprefix(
                                 definition("eval")["skill_prefix"]
                             ),
                             "decision_task": None,

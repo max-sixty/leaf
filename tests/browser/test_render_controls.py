@@ -406,3 +406,17 @@ def test_merge_film_play_continues_from_the_displayed_moment(browser, serve, wid
     play.click()
     assert page.evaluate("window.firstPlayPosition") == "0"
     play.click()
+
+
+def test_a_search_field_shows_one_clear_mark_in_safari(webkit_browser, serve):
+    page = open_page(
+        webkit_browser,
+        serve(leaf_page("Search", '<lf-filter id="rows"><p>One</p></lf-filter>')),
+    )
+    resized(page, 390, 844)
+    field = page.locator("#rows input")
+    field.fill("One")
+    field.blur()
+    shown = field.screenshot()
+    field.evaluate("input => { input.type = 'text'; }")
+    assert field.screenshot() == shown

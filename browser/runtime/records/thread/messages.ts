@@ -15,6 +15,7 @@
    upgrade; presentation waits for preparation before capturing typed authored state. */
 import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { DOMPurify } from "/vendor/purify.esm.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
@@ -107,6 +108,7 @@ import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
+import { registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ReactionCommands } from "./reaction-strips.js";
@@ -740,6 +742,38 @@ export function authoredChange(entries: readonly MessagePreparation[]) {
   };
 }
 
+// An instance of the runtime's own, since a file's preview shares the library's. The
+// library drops an `id` that names a property of `document` or of a form, such as
+// `title`. Only an image or a form's field can stand in for one, so everything else
+// keeps its address. It also drops `for` outside a label, which on a widget says what it
+// is about.
+const sanitizer = DOMPurify(window);
+sanitizer.addHook("uponSanitizeAttribute", (element, attribute) => {
+  const widget = registeredTag(element.localName);
+  const readByName =
+    element.localName === "img" || (element as Partial<HTMLInputElement>).form;
+  if (
+    (attribute.attrName === "id" && (widget || !readByName)) ||
+    (attribute.attrName === "for" && widget)
+  )
+    attribute.forceKeepAttr = true;
+});
+/** An agent's message as an inert fragment: the sanitizer's own HTML, SVG and MathML
+ * without styles, which would reach the page around it, and each element the page's
+ * registry declares, with the attributes it declares. An element outside those leaves
+ * its words. */
+const authoredFragment = (source: string): DocumentFragment =>
+  sanitizer.sanitize(renderAuthoredMarkdown(source, pageLinks), {
+    RETURN_DOM_FRAGMENT: true,
+    FORBID_TAGS: ["style"],
+    FORBID_ATTR: ["style"],
+    CUSTOM_ELEMENT_HANDLING: {
+      tagNameCheck: registeredTag,
+      attributeNameCheck: (name: string, tag?: string) =>
+        Object.hasOwn(registry[tag!]!.attributes.properties ?? {}, name),
+    },
+  })!;
+
 export function prepareAuthoredMessage(
   message: { id: string; attempt?: string; text?: string },
   thread: string,
@@ -752,14 +786,8 @@ export function prepareAuthoredMessage(
   if (!wordings) authoredMessages.set(key, (wordings = new Map()));
   let prepared = wordings.get(source);
   if (!prepared) {
-    const markup = renderAuthoredMarkdown(source, pageLinks);
-    // Parse via `<template>` so `<noscript>` stays text, declarative shadow templates
-    // (including `shadowrootmode="closed"`) stay readable as `<template>` children, and
-    // no custom elements run during preparation.
-    const parser = document.createElement("template");
-    parser.innerHTML = markup;
     const sourceBox = document.createElement("div");
-    sourceBox.append(parser.content);
+    sourceBox.append(authoredFragment(source));
     for (const element of sourceBox.querySelectorAll("*"))
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))

@@ -687,7 +687,7 @@ export function createField({
   // every send leaves its box for its thread (records/thread/landing.js, `landSent`). A
   // page comment has no passage, so it records the sections on screen as the user sends
   // it (readings/reading-place.js, `sectionsInView`).
-  function sendPage(raw        ) {
+  function sendPage(raw        , lands         ) {
     const viewing = sectionsInView();
     const from = panelNow().opening;
     const handle = sendMessage(
@@ -710,7 +710,7 @@ export function createField({
         focusPageField();
       },
     );
-    if (!handle) return;
+    if (!handle || !lands) return;
     sendShows(handle.attempt, from);
     showThread(handle.attempt);
   }
@@ -769,12 +769,6 @@ export function createField({
   function bind({ host, field }            ) {
     const off = new AbortController();
     const { signal } = off;
-    // Holding the caret, the slot runs to the panel's edges and wears the ring there
-    // (floating-panel.css), so its padding reads as the field's: a press on it keeps the
-    // focus the words hold.
-    const holdCaret = (event            ) => {
-      if (event.target === event.currentTarget) event.preventDefault();
-    };
     const quoteWords = (event              ) => {
       const quotes = onPageField(event) && readAtom(reading).says === "selection";
       quoted = quotes ? offeredWords.peek() : null;
@@ -803,7 +797,6 @@ export function createField({
       getService(Errors).passErrors(passing);
       passing = [];
     };
-    field.addEventListener("mousedown", holdCaret, { signal });
     field.addEventListener("pointerdown", quoteWords, { signal, capture: true });
     field.addEventListener("mousedown", holdWords, { signal, capture: true });
     field.addEventListener("click", commentOnQuoted, { signal });
@@ -872,9 +865,9 @@ export function createField({
     reading,
     said,
     face,
-    sendPage: (raw        ) => {
+    sendPage: (raw        , lands         ) => {
       clearFieldExpanded();
-      sendPage(raw);
+      sendPage(raw, lands);
     },
     savePage,
     pressEnd,

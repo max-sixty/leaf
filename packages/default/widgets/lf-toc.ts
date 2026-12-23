@@ -169,7 +169,8 @@ export function readOutline(
   };
 }
 
-/** What last may have drawn the page anew: a contents' new rows, or an event. */
+/** What last may have drawn the page anew: a contents' new rows, an event, or a
+ *  section's element gone from the page, as a widget that loads late replaces its own. */
 const drawing = Atom.make<object | null>(null).pipe(Atom.keepAlive);
 const drawnPage = Atom.make((get) => {
   get(drawing);
@@ -340,11 +341,13 @@ function fit(box: HTMLElement, links: HTMLElement[], shown: Stand[], end: number
   return kept;
 }
 
-/** Keep the rows on the map, its lens and the section being read as the page has them. */
+/** Keep the rows on the map, its lens and the section being read as the page has them,
+ *  and ask `again` for the sections once one isn't on it. */
 function follow(
   box: HTMLElement,
   { main, starts }: Atom.Type<ReturnType<typeof drawnAtom>>,
   tell: (message: typeof TocMessage.Type) => void,
+  again: () => void,
 ) {
   const lens = box.querySelector<HTMLElement>(".lf-toc-window")!;
   const links = [...box.querySelectorAll<HTMLElement>("li > a")];
@@ -373,6 +376,8 @@ function follow(
   const standLens = (kept: Stand[], end: number) => {
     motion?.cancel();
     motion = undefined;
+    const reach = scroller.scrollHeight - scroller.clientHeight;
+    if (!kept.length || reach > 0) lens.style.removeProperty("--lf-toc-lens");
     if (!kept.length) return;
     const map = [...kept, { top: end, at: box.clientHeight }];
     const on = (top: number) => {
@@ -388,24 +393,24 @@ function follow(
       const length = Math.max(14, on(scrolled + inset.top + band) - from);
       return `translateY(${layoutPx(from)}) scaleY(${length})`;
     };
-    const reach = scroller.scrollHeight - scroller.clientHeight;
+    if (reach <= 0) {
+      lens.style.setProperty("--lf-toc-lens", pose(0));
+      return;
+    }
     const bends = map.flatMap(({ top }) => [top - inset.top, top - inset.top - band]);
     const stops = [0, ...bends.filter((at) => at > 0 && at < reach), reach];
-    if (reach > 0) lens.style.removeProperty("--lf-toc-lens");
-    else lens.style.setProperty("--lf-toc-lens", pose(0));
-    if (reach > 0) {
-      const frames = stops
-        .sort((a, b) => a - b)
-        .map((at) => ({ offset: at / reach, transform: pose(at) }));
-      motion = new Animation(
-        new KeyframeEffect(lens, frames, { fill: "both" }),
-        new ScrollTimeline({ source: scroller, axis: "block" }),
-      );
-      motion.play();
-    }
+    const frames = stops
+      .sort((a, b) => a - b)
+      .map((at) => ({ offset: at / reach, transform: pose(at) }));
+    motion = new Animation(
+      new KeyframeEffect(lens, frames, { fill: "both" }),
+      new ScrollTimeline({ source: scroller, axis: "block" }),
+    );
+    motion.play();
   };
 
   const measure = () => {
+    if (!starts.every((start) => start.isConnected)) return again();
     const zero = scroller.scrollTop - (root ? 0 : scroller.getBoundingClientRect().top);
     const topOf = (node: Element) =>
       node === scroller ? 0 : node.getBoundingClientRect().top + zero;
@@ -451,6 +456,7 @@ function follow(
   });
   for (const change of ["toggle", "lf-layout"])
     main.addEventListener(change, soon, { capture: true, signal });
+  addEventListener("resize", soon, { signal });
   void afterPresentation(() => signal.aborted || measure());
   return () => {
     heard.abort();
@@ -481,6 +487,16 @@ export const FollowPage = Mount.makeStream(
         let { id, maxLevel }: Key = initial;
         let stop = () => {};
         yield* Effect.addFinalizer(() => Effect.sync(() => stop()));
+        const start = (cause: object) => {
+          stop();
+          registry.set(drawing, cause);
+          stop = follow(
+            box,
+            registry.get(drawnAtom({ id, maxLevel })),
+            (message) => Queue.offerUnsafe(queue, message),
+            () => start({}),
+          );
+        };
         yield* Stream.runForEach(
           Stream.merge(
             changes,
@@ -489,11 +505,7 @@ export const FollowPage = Mount.makeStream(
           (next) =>
             Effect.sync(() => {
               if (!(next instanceof Event)) ({ id, maxLevel } = next);
-              stop();
-              registry.set(drawing, next);
-              stop = follow(box, registry.get(drawnAtom({ id, maxLevel })), (message) =>
-                Queue.offerUnsafe(queue, message),
-              );
+              start(next);
             }),
         );
       }),

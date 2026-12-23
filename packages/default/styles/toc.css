@@ -7,8 +7,8 @@
  * The maintainer chose these: at rest the map stands under a later breakout that
  * reaches the gutter, and over it once revealed; an On Me item's marker has a halo
  * and a thread's has none, so they differ by more than colour; only the section being
- * read fills its marker; and every marker is an odd number of pixels wide, so it
- * centres on the rule. */
+ * read fills its marker in the lens's colour; and every marker is an odd number of
+ * pixels wide, so it centres on the rule. */
 lf-toc {
   display: block;
   margin: var(--lf-sp-4) 0 30px;
@@ -74,8 +74,10 @@ lf-toc a {
 lf-toc .lf-toc-start a {
   font: var(--lf-font-title);
 }
-lf-toc :is(a[aria-current="location"], [data-lf-toc-match="active"] > a) {
-  color: var(--lf-ink);
+@media screen {
+  lf-toc :is(a[aria-current="location"], [data-lf-toc-match="active"] > a) {
+    color: var(--lf-ink);
+  }
 }
 lf-toc a:focus {
   color: var(--lf-accent);
@@ -156,7 +158,8 @@ body:has(> .lf-chrome[data-lf-annotations-hidden])
   lf-toc [data-lf-toc-mark] > .lf-toc-marker {
     display: block;
   }
-  lf-toc .lf-toc-start:not([data-lf-toc-mark], [data-lf-toc-changed]) {
+  lf-toc
+    .lf-toc-start:not([data-lf-toc-mark], [data-lf-toc-changed], [data-lf-toc-match]) {
     display: none;
   }
 }
@@ -238,7 +241,12 @@ html:not([data-lf-interactive]) [data-lf-view] {
       lf-toc li[data-lf-toc-off] {
         visibility: hidden;
       }
-      lf-toc .lf-toc-start:not([data-lf-toc-mark], [data-lf-toc-changed]) {
+      lf-toc
+        .lf-toc-start:not(
+          [data-lf-toc-mark],
+          [data-lf-toc-changed],
+          [data-lf-toc-match]
+        ) {
         display: block;
       }
       lf-toc .lf-toc-marker {

@@ -168,6 +168,11 @@ def test_the_list_keeps_the_reader_s_fold_and_focus(browser, serve):
     expect(link).to_be_focused()
     press()
     expect(link).to_be_hidden()
+    resized(page, 1440, 900)
+    link.focus()
+    focus.release_focus(page)
+    resized(page, 390, 844)
+    expect(link).to_be_hidden()
 
 
 def test_revisions_change_the_rows_and_keep_the_focused_one(browser, serve):
@@ -210,6 +215,44 @@ def test_revisions_change_the_rows_and_keep_the_focused_one(browser, serve):
     expect(toc.locator("a[href='#last']")).to_have_attribute("aria-current", "location")
     revise(serve, page, empty)
     expect(toc).to_be_hidden()
+
+
+def test_a_widget_drawn_after_the_page_keeps_its_sections_and_marks_in_place(
+    browser, serve
+):
+    """A version that brings the page's first tabs has their module draw the headings in
+    them anew, after the rows stand."""
+    before = "<h1>Plan</h1>" + sections("One")
+    tabs = (
+        '<lf-tabs id="tabs"><lf-tab id="a" label="A"><p>Words.</p>'
+        '<h2 id="alpha">Alpha</h2><div style="height: 700px"></div></lf-tab>'
+        '<lf-tab id="b" label="B"><p>Words.</p></lf-tab></lf-tabs>'
+    )
+    page = open_page(browser, live_url(serve(contents("late", before))))
+    resized(page, 1400, 900)
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why?",
+            "anchor": {"element": "one-words"},
+        },
+    )
+    told(page)
+    revise(
+        serve,
+        page,
+        contents("late", before.replace("<section>", f"{tabs}<section>", 1)),
+    )
+    toc = page.locator("#contents")
+    expect(toc.locator("li:not([data-lf-toc-off])")).to_have_text(
+        ["Plan", "Alpha", "One"]
+    )
+    expect(toc.locator("li[data-lf-toc-mark]")).to_have_text(["One"])
+    page.locator("#alpha").evaluate("node => node.scrollIntoView()")
+    expect(toc.locator("[aria-current]")).to_have_text("Alpha")
 
 
 COLUMN = "<h1>Review</h1>" + sections("One", "Two")
@@ -591,6 +634,15 @@ def test_the_current_section_is_the_one_that_fills_the_window(browser, serve):
         expect(current).to_have_text(name)
     page.locator("#contents a[href='#move']").evaluate("node => node.click()")
     expect(current).to_have_text("Move")
+    resized(page, 700, 1000)
+    page.locator("#move").evaluate(
+        "node => scrollTo({behavior: 'instant', "
+        "top: node.getBoundingClientRect().top + scrollY - 400})"
+    )
+    expect(current).to_have_text("Move")
+    resized(page, 700, 500)
+    expect(current).to_have_text("Prepare")
+    resized(page, 1728, 999)
 
     page.evaluate("""() => {
       const frame = document.body.appendChild(document.createElement('iframe'));
@@ -632,7 +684,7 @@ def test_the_map_follows_what_the_page_shows(browser, serve):
         (row["label"], row["y"]) for row in after
     ]
 
-    folded = "<h1>Plan</h1>" + sections("One", "Two")
+    folded = "<h1>Plan</h1>" + sections("One", "Two", tall=60)
     page = open_page(
         browser,
         live_url(
@@ -642,8 +694,10 @@ def test_the_map_follows_what_the_page_shows(browser, serve):
         ),
     )
     resized(page, 1400, 900)
+    lens = page.locator("#contents .lf-toc-window")
     for count in (0, 3, 0):
         assert len(rows(page)) == count
+        assert (lens.bounding_box()["height"] > 1) == bool(count)
         page.locator("main summary").last.click()
 
 
@@ -751,6 +805,8 @@ def test_a_section_s_marker_says_what_waits_in_it(browser, serve):
     told(page)
     assert marks() == {**before, "Rollout": (False, thread, 7)}
     assert preview_parts(link, route="focus") == ["2 threads"]
+    page.emulate_media(forced_colors="active")
+    assert [row["halo"] for row in rows(page)[1:]] == [False, True, False]
 
 
 def test_a_change_colours_the_stretch_it_was_made_in(browser, serve):

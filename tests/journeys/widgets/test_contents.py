@@ -72,6 +72,14 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     assert stretches() == [None] * 4
     assert [row["y"] for row in rows(page)] == [row["y"] for row in before]
 
+    resized(page, 700, 900)
+    toc.locator("summary").click()
+    title = toc.get_by_role("link", name="Title")
+    expect(title).to_be_hidden()
+    page.keyboard.press("/")
+    field.fill("leads")
+    expect(title).to_be_visible()
+
 
 def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_stand(
     browser, serve

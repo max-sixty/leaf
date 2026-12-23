@@ -67,6 +67,7 @@ import {
 import { diffArrays } from "/vendor/array-diff.esm.js";
 import {
   aimedAt,
+  backgroundFlash,
   nameOf,
   motion,
   draft,
@@ -528,6 +529,17 @@ const HostDraft = Mount.makeStream(
             motionTime("--lf-motion-fold"),
           );
         };
+        // A save takes in what a version changed since the edit began, which the user
+        // hasn't seen, so the blocks of `now` that their own words don't hold take the
+        // tint a version's changes do.
+        const tintBeside = (own        , now        ) => {
+          const typed = [...markdownBodyFragment(own, pageLinks).children];
+          [...markdownBodyFragment(now, pageLinks).children].forEach((block, at) => {
+            const drawn = bodyOf()?.children[at];
+            if (drawn && !typed.some((one) => one.isEqualNode(block)))
+              backgroundFlash(drawn);
+          });
+        };
         const follow = (next                ) => {
           const was = args;
           args = next;
@@ -550,6 +562,8 @@ const HostDraft = Mount.makeStream(
             }
             if (!standing || was.editing) watch(null);
             if (was.editing && next.fold !== null) fold(next.fold);
+            if (next.saved !== was.saved && next.saved === next.submitted && history)
+              tintBeside(history.text, next.saved);
           }
         };
         yield* Effect.addFinalizer(() =>

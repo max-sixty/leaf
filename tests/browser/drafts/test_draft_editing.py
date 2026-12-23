@@ -10,7 +10,7 @@ import pytest
 from in_page import copy_outcomes, draft_drawing, gestures
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import live_url
+from render_cases_interaction import HOLD_MOTION, live_url
 from render_cases_navigation import DRAFT_TEXT, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
@@ -2428,6 +2428,37 @@ def test_a_save_holds_the_user_s_words_and_a_version_s_changes(engine, request, 
     assert saved_edits(serve.page_dir) == [revised.replace("late", "laXXYYte")]
 
 
+def test_a_save_tints_the_paragraphs_a_version_changed(browser, serve):
+    """While the user adds to a draft's last line, a version changes a date above it. Once
+    they save, the paragraph with the date takes the tint a version's changes take, and
+    theirs doesn't. Their next save, which takes in nothing, tints nothing."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    editor = edit_email(page, "Jo")
+    page.keyboard.type(" and Mel")
+    stamp_page(
+        serve.page_dir,
+        email_page(PRICE_EMAIL.replace("1 February", "1 March")),
+        "March",
+    )
+    wait_for_revision(page, 2)
+    page.evaluate("() => {" + HOLD_MOTION + "}")
+    tinted = """() => window.__lfHeld.splice(0).map(({ effect }) => effect)
+        .filter((effect) => effect.getKeyframes().some((frame) => 'backgroundColor' in frame))
+        .map((effect) => effect.target.textContent)"""
+    page.keyboard.press("Escape")
+    round_trip(page)
+    expect(page.locator("#email .lf-draft-body")).to_contain_text("1 March")
+    assert page.evaluate(tinted) == ["Prices go up on 1 March."]
+
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_be_focused()
+    page.keyboard.type(" and Ann")
+    page.keyboard.press("Escape")
+    round_trip(page)
+    expect(page.locator("#email .lf-draft-body")).to_contain_text("Jo and Mel and Ann")
+    assert page.evaluate(tinted) == []
+
+
 def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
     """The agent takes out a paragraph the user has begun to change. They undo that and
     save, and the paragraph stays out."""
@@ -3120,8 +3151,6 @@ def test_a_draft_button_keeps_its_target_when_pointerdown_focuses_it(browser, se
 def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     engine, request, serve
 ):
-    from render_cases_interaction import HOLD_MOTION
-
     tall = "\n\n".join(
         f"Paragraph {i}: Restored prose taller than one line." for i in range(1, 7)
     )

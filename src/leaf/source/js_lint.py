@@ -491,7 +491,7 @@ def lint_js(
             # `focusout` in either phase, `focus` and `blur` in capture) reads where the
             # user is, which `dom/focus.js` owns; its header says why. The window's own
             # `focus` and `blur`, in the bubble phase, say whether the window has focus.
-        # A widget's keys go through `withKeys` rather than a page-wide `keydown`.
+            # A widget's keys go through `withKeys` rather than a page-wide `keydown`.
             target = (
                 _page_listener(fn, fn_ident, args, declared_locals) if args else None
             )
@@ -510,7 +510,7 @@ def lint_js(
                 if focus and want("js-focus-listener"):
                     add("js-focus-listener", line, event=focus, target=target)
                 key = next((ev for ev in events if ev in _KEY_EVENTS), None)
-            if key and opts.is_package and want("js-widget-keyboard"):
-                add("js-widget-keyboard", line, event=key)
+                if key and opts.is_package and want("js-widget-keyboard"):
+                    add("js-widget-keyboard", line, event=key)
 
     return findings

@@ -188,6 +188,47 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
 
 
+def test_t_brings_words_running_behind_the_panel_clear_of_it(browser, serve):
+    """A walk to a thread shows all the words it is about where they fit, so it scrolls
+    when their first line stands above the panel and the rest run on behind it."""
+    context = "".join(f"<p>Reading context {i}.</p>" for i in range(40))
+    words = "The passage to review runs on for several lines of the column. " * 5
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Behind the panel",
+                f'<h1>Behind the panel</h1>{context}<p id="passage">{words}</p>'
+                f"{context}",
+            ),
+            anchored=[("passage", words.strip())],
+        ),
+    )
+    resized(page, 1440, 900)
+    passage = page.locator("#passage")
+    panel = page.locator(".lf-floating-panel .lf-fp-card")
+    passage.evaluate(
+        """(node, top) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const [line] = range.getClientRects();
+          scrollBy({top: line.bottom - top + 2, behavior: "instant"});
+        }""",
+        panel.bounding_box()["y"],
+    )
+    rendered(page)
+
+    def foot():
+        box = passage.bounding_box()
+        return box["y"] + box["height"]
+
+    assert foot() > panel.bounding_box()["y"]
+    page.keyboard.press("t")
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
+    scroll_settled(page)
+    assert foot() <= panel.bounding_box()["y"]
+
+
 # Each activation once and each surface once.
 @pytest.mark.parametrize(
     ("activation", "surface"), [("click", "margin"), ("Enter", "panel")]

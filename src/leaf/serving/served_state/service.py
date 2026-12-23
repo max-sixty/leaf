@@ -331,6 +331,7 @@ class PageStateService:
             listing = {
                 "title": title or self.page_dir.name,
                 "claim_session": context.presence["claim_session"],
+                "session_name": context.presence["session_name"],
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
                 "activity": compact_activity(work.activity),

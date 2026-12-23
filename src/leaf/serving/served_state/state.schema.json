@@ -1740,6 +1740,10 @@
           "description": "The claimant session's id in its harness, or null, by which a reader can tell which running session the page belongs to.",
           "type": ["string", "null"]
         },
+        "session_name": {
+          "description": "What the claimant session's harness calls it (`Harness.session_name`), or null where the harness names it nothing, by which a reader can name the session.",
+          "type": ["string", "null"]
+        },
         "session_cwd": {
           "description": "The claimant session's working directory, or null.",
           "type": ["string", "null"]
@@ -1793,6 +1797,7 @@
       "required": [
         "title",
         "claim_session",
+        "session_name",
         "session_cwd",
         "agent",
         "activity",

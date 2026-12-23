@@ -1,6 +1,7 @@
 /* User gestures and drafts that a document replacement would discard, as one reading
-   (`midComposition`): a revision's admission reads it, and while it holds, the version
-   controller follows it to install the revision as it ends (features/version.js). */
+   (`midComposition`): a revision's admission reads it through the root's
+   `RevisionHost`, and while it holds, the state feed follows it to install the revision
+   as it ends (features/version.js). */
 import { TEXT_BOX } from "../../dom/control-selectors.js";
 import { getService } from "../../base/document-context.js";
 import { UserInputs } from "../../dom/user-inputs.js";

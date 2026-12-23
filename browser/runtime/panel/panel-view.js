@@ -481,7 +481,8 @@ const fieldBox = (
             },
             onEmit: {
               Edited: ({ value }) => FloatingPanelMessage.PageEdited({ value }),
-              RequestedSend: ({ raw }) => FloatingPanelMessage.PageSent({ raw }),
+              RequestedSend: ({ raw, lands }) =>
+                FloatingPanelMessage.PageSent({ raw, lands }),
               PressedKey: () => FloatingPanelMessage.PressedSave(),
               PressedRest,
               PressedStop,
@@ -512,11 +513,15 @@ const fieldBox = (
             : null,
         );
 };
-// The newer page that waits for the user, on a line over the words while the field can't
-// say it (field.ts, `covered`), in the field's own words and with its press beside them,
-// away from Send.
+// The newer page that waits for the user while the field can't say it (field.ts,
+// `covered`), in the field's own words and with its press beside them: among an open
+// thread's facts on its head line, and with no view open on a line over the words, away
+// from Send. Neither moves a word the user reads or writes. Rejected: the line over the
+// words with a view open too, whose room came out of the view, so the messages being
+// read jumped by its height as the news came. A list has no room for it in its lines, and
+// says nothing until it closes.
 const readyLine = (h   , ready        ) =>
-  h.div
+  h.span
     .key("ready")
     .class("lf-fp-ready")
     .children(
@@ -1011,6 +1016,7 @@ const headView = (
   thread            ,
   expanded         ,
   closes         ,
+  ready               ,
 ) => {
   const { onPage = null, controls = null } = thread ?? {};
   return [
@@ -1042,6 +1048,7 @@ const headView = (
                       key: `news:${thread.key}`,
                     })
                   : null,
+                ready ? readyLine(h, ready) : null,
               )
           : null,
       ),
@@ -2053,7 +2060,7 @@ export const FloatingPanelView = (
       PressedUndo: ($, { key }) => $.run(UndoAnswer.make({ key })),
       PressedChoice: ($, { key, choiceKey }) => $.run(Choose.make({ key, choiceKey })),
       PageEdited: ($, { value }) => $.run(SavePageWords.make({ value })),
-      PageSent: ($, { raw }) => $.run(SendPage.make({ raw })),
+      PageSent: ($, { raw, lands }) => $.run(SendPage.make({ raw, lands })),
       PressedSave: ($) => $.run(SavePage.make()),
       PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
       PressedReady: ($) => $.run(TakeLatest.make()),
@@ -2251,6 +2258,7 @@ export const FloatingPanelView = (
                                   props.thread,
                                   expanded,
                                   controls === null,
+                                  boxes?.ready ?? null,
                                 )
                               : [],
                             props.joinedNotice
@@ -2278,7 +2286,7 @@ export const FloatingPanelView = (
                     .key("row")
                     .class("lf-fp-row")
                     .children(
-                      boxes?.ready ? readyLine(h, boxes.ready) : null,
+                      boxes?.ready && !stage ? readyLine(h, boxes.ready) : null,
                       h.div
                         .key("field")
                         .class("lf-fp-field")

@@ -31,7 +31,11 @@ lf-metric[view="spark"] {
 :is(.lf-metric-value, lf-metric > lf-age)[data-lf-tone="danger"] {
   color: var(--lf-danger-ink);
 }
+.lf-metric-value {
+  unicode-bidi: plaintext;
+}
 .lf-metric-value[data-lf-none] {
+  white-space: nowrap;
   color: var(--lf-muted);
 }
 
@@ -69,10 +73,13 @@ lf-metric[view="spark"] {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
+.lf-metric-spark path[data-lf-tone] {
+  stroke-width: 1.75;
+}
 
-:is(.lf-metric-bar, .lf-metric-spark)[data-lf-tone="warn"] {
+:is(.lf-metric-bar, .lf-metric-spark > path)[data-lf-tone="warn"] {
   --lf-metric-mark: var(--lf-warn);
 }
-:is(.lf-metric-bar, .lf-metric-spark)[data-lf-tone="danger"] {
+:is(.lf-metric-bar, .lf-metric-spark > path)[data-lf-tone="danger"] {
   --lf-metric-mark: var(--lf-danger);
 }

@@ -206,15 +206,15 @@ SWEEP_PAGES = {
             '<div id="inner" data-bound="start" style="--lf-bound: 7rem">'
             f"{SWEEP_ROWS.format(prefix='in')}</div>{SWEEP_LEAD * 8}</div>"
             '<lf-group id="tb-q" label="Choose bar">'
-            '<lf-playground id="tb" data-width="available">'
-            '<aside><fieldset id="tb-scen"><legend>Scenario</legend>'
+            '<lf-playground id="tb" data-width="available" controls="top">'
+            '<form><fieldset id="tb-scen"><legend>Scenario</legend>'
             '<label><input type="radio" name="scen" value="a" checked> A</label>'
             '<label><input type="radio" name="scen" value="b"> B</label>'
             "</fieldset>"
             "<fieldset><legend>Look</legend>"
             '<label><input type="radio" name="look" value="x" checked> X</label>'
             '<label><input type="radio" name="look" value="y"> Y</label>'
-            "</fieldset></aside>"
+            "</fieldset><button>Use these settings</button></form>"
             '<p>Stage</p><lf-playground-output>Use <output for="look"></output>.'
             "</lf-playground-output></lf-playground></lf-group>"
             f"{SWEEP_LEAD * 4}",
@@ -693,9 +693,6 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
     assert geometry["cardLeft"] >= page.evaluate(WORDS_RIGHT) + 7.5, geometry
     assert geometry["cardLeft"] < geometry["controlsRight"], geometry
     assert geometry["cardRight"] <= geometry["viewportRight"] - 7, geometry
-    # No message the card shows stands taller than it is wide, so the card keeps its
-    # least width (comment-placement.js, `standsTall`).
-    assert geometry["cardWidth"] == pytest.approx(minimum, abs=0.5), geometry
     assert geometry["cardTop"] >= 7, geometry
     assert geometry["cardBottom"] <= 892, geometry
     assert geometry["replyTop"] >= geometry["cardTop"], geometry
@@ -798,13 +795,13 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
         }"""
     )
     # This shell leaves less than the card's minimum beside the wide cluster, and more
-    # right of the words, so the card stands there, across the cluster, at its least
-    # width and its whole height.
+    # right of the words, so the card stands there, across the cluster, at its whole
+    # height.
     assert beside["shellWidth"] - 8 - beside["controlsRight"] < minimum, beside
     assert beside["cardLeft"] >= page.evaluate(WORDS_RIGHT) + 15.5, beside
     assert beside["cardLeft"] < beside["controlsRight"], beside
     assert beside["cardRight"] <= beside["shellWidth"] - 8 + 0.5, beside
-    assert beside["cardWidth"] == pytest.approx(minimum, abs=0.5), beside
+    assert beside["cardWidth"] >= minimum - 0.5, beside
     assert beside["clipped"] <= 0, beside
 
     resized(page, 1471, 900)

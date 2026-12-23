@@ -32,6 +32,14 @@ variants:
     metadata:
       scenario: ask-shows-wording
       purpose: A change to the user's words that the agent's reply describes without writing is asked with the passage it changes and the words it would add, both quoted.
+  ask-beside-passage:
+    metadata:
+      scenario: ask-beside-passage
+      purpose: A question on a passage that already gives what each answer costs is asked beside it without saying those facts again.
+  ask-find-out:
+    metadata:
+      scenario: ask-find-out
+      purpose: A question the user can answer only by asking someone else says whom to ask and what, beside the passage it could change.
   ask-step:
     metadata:
       scenario: ask-step
@@ -68,6 +76,18 @@ variants:
     metadata:
       scenario: stale-rewrite
       purpose: A section the user dropped in chat is named stale, with no edit, since removing it needs more than a few words.
+  stale-after-fix:
+    metadata:
+      scenario: stale-after-fix
+      purpose: A headline that still asks for a fix the user's press set off, once it is made and tested, is named stale.
+  stale-fix-failed:
+    metadata:
+      scenario: stale-fix-failed
+      purpose: The same headline is left alone where the fix failed and was taken back.
+  stale-only-answered:
+    metadata:
+      scenario: stale-only-answered
+      purpose: The same headline is left alone where the user has pressed and no work has followed.
   stale-passed-on:
     metadata:
       scenario: stale-passed-on

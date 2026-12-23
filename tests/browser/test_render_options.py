@@ -50,6 +50,7 @@ from render_harness import (
     compare_with,
     expect_panel_offers,
     expect_questions_answered,
+    hold_routes,
     hold_selection,
     holding,
     leaf_page,
@@ -647,19 +648,17 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     assert washed, "nothing says which cell the keyboard is on"
     badge = option.locator(".lf-key-badge")
     expect(badge).to_be_visible()
-    seat = badge.bounding_box()
-    assert seat["x"] + seat["width"] <= mark.bounding_box()["x"], (
-        "the binding badge covers the ring"
-    )
 
     page.evaluate("() => document.activeElement.blur()")
     before = option.bounding_box()
     option.click()
     expect(mark).to_have_text("selected")
     expect(mark).to_have_css("font-size", "0px")
+    assert option.bounding_box() == before, "the selected header state resized its card"
+    # The digit stands in the mark's place until the user leaves the question.
+    page.locator("h1").click()
     expect(mark).to_have_css("opacity", "1")
     assert_selected_mark(mark)
-    assert option.bounding_box() == before, "the selected header state resized its card"
 
     state = mark.bounding_box()
     title = option.locator("strong").bounding_box()
@@ -1575,6 +1574,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     expect(page.locator("#br-steel .lf-pick")).to_have_text("selected")
     mark = page.locator("#br-steel .lf-pick")
     expect(mark).to_have_css("font-size", "0px")
+    page.locator("h1").click()
     expect(mark).to_have_css("opacity", "1")
     assert_selected_mark(mark)
 
@@ -2153,10 +2153,10 @@ SELECT_ROW_WORDS = """el => {
 
 
 def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve):
-    """An option's digit stands inside its start edge, before the control it labels, and
-    takes no pointer, so a press on any of it is the option's and picks it. On the add
-    field's digit it puts the user in the field. In an option of several lines the digit
-    and mark align to the first line rather than centring vertically."""
+    """An option's digit stands in its mark's place and takes no pointer, so a press on
+    any of it is the option's and picks it. On the add field's digit it puts the user in
+    the field. In an option of several lines the digit and mark align to the first line
+    rather than centring vertically."""
     page = open_page(browser, serve(ROW_OPTIONS_PAGE))
     day = page.locator("#wh-day")
     night = page.locator("#wh-night")
@@ -2232,27 +2232,41 @@ def test_an_options_mark_stands_in_it_whatever_padding_a_page_gives_it(browser, 
     assert mark["x"] + mark["width"] < name["x"]
 
 
-def test_a_cards_mark_stays_put_and_in_sight_beside_its_digit(browser, serve):
-    """Coming into a question draws each card's digit before its mark, which stays where
-    it was and shows whether the card is picked."""
+def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, serve):
+    """Coming into a question draws each card's digit where its mark was, centred on it,
+    so no word moves. A picked card's digit is filled as its mark was, since the
+    mark that said so is out of sight."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     marks = page.locator("#storage-options lf-option > .lf-pick")
-    page.locator("#storage-evict .lf-pick").click()
-    page.locator("#storage-heading").click()
     digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
     expect(digits).to_have_count(0)
-    drawn = """marks => marks.map((mark) => {
-      const {left, right} = mark.getBoundingClientRect();
-      return {left, right, opacity: getComputedStyle(mark).opacity};
+    # From the card's own corner, since the press below scrolls the card into view.
+    seats = """els => els.map((el) => {
+      const {left, top, width, height} = el.getBoundingClientRect();
+      const card = el.closest("lf-option").getBoundingClientRect();
+      return [left - card.left, top - card.top, width, height].map(Math.round);
     })"""
-    at_rest = marks.evaluate_all(drawn)
+    centres = """els => els.map((el) => {
+      const {left, top, width, height} = el.getBoundingClientRect();
+      const card = el.closest("lf-option").getBoundingClientRect();
+      return [left - card.left + width / 2, top - card.top + height / 2];
+    })"""
+    fill = "el => getComputedStyle(el).backgroundColor"
+    names = page.locator("#storage-options lf-option > strong")
+    at_rest = marks.evaluate_all(centres)
+    words_at_rest = names.evaluate_all(seats)
     page.locator("#storage-evict").click(position={"x": 100, "y": 16})
     expect(digits).to_have_text(["1", "2"])
-    assert marks.evaluate_all(drawn) == at_rest
-    assert [ring["opacity"] for ring in at_rest] == ["1", "1"]
-    for ring, digit in zip(at_rest, digits.all(), strict=True):
-        box = digit.bounding_box()
-        assert box["x"] + box["width"] <= ring["left"], (ring, box)
+    for digit, mark in zip(digits.evaluate_all(centres), at_rest, strict=True):
+        assert digit == pytest.approx(mark, abs=0.6)
+    assert names.evaluate_all(seats) == words_at_rest
+    assert marks.evaluate_all("els => els.map(el => getComputedStyle(el).opacity)") == [
+        "0",
+        "0",
+    ]
+    picked = page.locator("#storage-options lf-option[selected] > .lf-key-badge")
+    other = page.locator("#storage-options lf-option:not([selected]) > .lf-key-badge")
+    assert picked.evaluate(fill) != other.evaluate(fill)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2363,6 +2377,32 @@ def test_a_drag_over_an_options_words_from_its_digit_or_circle_keeps_the_answer(
         page.mouse.up()
         round_trip(page)
         expect(chosen).to_have_attribute("selected", "")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_drag_that_selects_no_words_keeps_the_answer(engine, request, serve):
+    """A press let go a few pixels away still picks. One let go further off is a drag,
+    which picks nothing and clears nothing, even where it selected no words or began and
+    ended on the option's round mark."""
+    page = open_page(request.getfixturevalue(engine), serve(CLICKED_OPTIONS_PAGE))
+    resized(page, 900, 900)
+    option = page.locator("#card-memory")
+    box = option.bounding_box()
+    x, y = box["x"] + box["width"] * 0.7, box["y"] + 16
+    select(page, (x, y), (x + 5, y + 1))
+    expect(option).to_have_attribute("selected", "")
+    select(page, (x, y), (x + 12, y))
+    select(page, (x, y), (x + 60, y))
+    assert page.evaluate("() => getSelection().toString()") == ""
+    mark = option.locator(".lf-pick").bounding_box()
+    middle = mark["y"] + mark["height"] / 2
+    select(page, (mark["x"] + 2, middle), (mark["x"] + mark["width"] - 2, middle))
+    round_trip(page)
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["card-memory"]]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -3210,34 +3250,6 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     assert grounds[0] != grounds[1], grounds
 
 
-def test_a_question_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk lights the digit a widget draws on its answer's control, touching that
-    control and covering no neighbouring button."""
-    page = open_page(browser, serve(named_source("notification-playground")))
-    resized(page, 1024, 768)
-    digit = page.locator('[data-lf-key-for="playground.choose"]')
-    expect(digit).to_be_hidden()
-    page.keyboard.press("m")
-    expect(digit).to_have_text("1")
-    expect(digit).to_be_visible()
-    reading = digit.evaluate(
-        """digit => {
-          const box = digit.getBoundingClientRect();
-          const create = [...document.querySelectorAll('button')]
-            .find((b) => b.textContent.includes('Create notification'))
-            .getBoundingClientRect();
-          const hit = (r) => r.width && box.left < r.right && r.left < box.right
-            && box.top < r.bottom && r.top < box.bottom;
-          const others = [...document.querySelectorAll('main button')]
-            .filter((b) => !b.textContent.includes('Create notification'))
-            .map((b) => b.getBoundingClientRect())
-            .filter(hit);
-          return {covers: others.length, touches: hit(create)};
-        }"""
-    )
-    assert reading == {"covers": 0, "touches": True}, reading
-
-
 def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
     """An authored pick without a live control is a check with an accessible name.
 
@@ -3313,8 +3325,10 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
 ):
     """Authors write a card's consequence after its title as a plain sentence, as one
     holding an inline element, or as a paragraph, and each reads as one card: the
-    paragraph's own margin would set it further under the title, and the title's
-    margin would set the sentence with an element lower than a plain one."""
+    paragraph's own margin would set it further under the title, even where facts dock
+    beside it, and the title's margin would set the sentence with an element lower than a
+    plain one. The facts dock level with the title whether or not a tag follows it, so
+    the figures line up from card to card."""
     page = open_page(
         browser,
         serve(
@@ -3328,25 +3342,232 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
                 "<em>half</em> now.</lf-option>"
                 '<lf-option id="paragraph" label="Hold it"><strong>Hold it</strong> '
                 "<p>The cohort waits for the fix.</p></lf-option>"
+                '<lf-option id="facts" label="Drop it"><strong>Drop it</strong> '
+                '<dl class="lf-facts"><dt>Cost</dt><dd>Low</dd></dl>'
+                "<p>The cohort keeps what it has.</p></lf-option>"
+                '<lf-option id="tagged" label="Halve it"><strong>Halve it</strong> '
+                '<small class="lf-tag">risk: low</small>'
+                '<dl class="lf-facts"><dt>Cost</dt><dd>Low</dd></dl>'
+                "<p>Half the cohort gets it.</p></lf-option>"
                 "</lf-options></lf-group>",
             )
         ),
     )
     gaps = page.evaluate(
-        """() => Object.fromEntries(['sentence', 'element', 'paragraph'].map((id) => {
+        """() => Object.fromEntries(['sentence', 'element', 'paragraph', 'facts'].map((id) => {
           const option = document.getElementById(id);
           const title = option.querySelector('strong');
           const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
-          walk.currentNode = title.lastChild;
+          walk.currentNode = (option.querySelector('dd') ?? title).lastChild;
           let text = walk.nextNode();
           while (!text.data.trim()) text = walk.nextNode();
           const range = document.createRange();
           range.selectNodeContents(text);
-          return [id, range.getClientRects()[0].top - title.getBoundingClientRect().bottom];
+          const {top, height} = title.getBoundingClientRect();
+          return [id, range.getClientRects()[0].top - top - height / 2];
         }))"""
     )
-    for shape in ("element", "paragraph"):
+    for shape in ("element", "paragraph", "facts"):
         assert gaps[shape] == pytest.approx(gaps["sentence"], abs=1), gaps
+    plain, tagged = page.evaluate(
+        """() => ['facts', 'tagged'].map((id) => {
+          const option = document.getElementById(id);
+          return option.querySelector('dt').getBoundingClientRect().top
+            - option.getBoundingClientRect().top;
+        })"""
+    )
+    assert plain == pytest.approx(tagged, abs=1)
+
+
+def test_long_names_stay_inside_a_phone(browser, serve):
+    """The block an option points at and the picks a settled group names wrap inside
+    their box however long the name, and the settled group keeps its whole arrow and
+    reads from its own start edge."""
+    long = "Move every scheduled export from the shared nightly queue to a queue each"
+    path = "packages/exporter/src/internal/scheduling/PerCustomerQueueAllocator.test.ts"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "long names",
+                f'<section id="words"><h2>{long}</h2></section>'
+                f'<section id="path"><h2>{path}</h2></section>'
+                '<lf-group id="which-q"><h2 id="which-h">Which one?</h2>'
+                '<lf-options id="which">'
+                '<lf-option id="a" for="words">The first</lf-option>'
+                '<lf-option id="b" for="path">The second</lf-option>'
+                "</lf-options></lf-group>"
+                + "".join(
+                    f'<lf-group id="{id}-q" dir="{side}"><h2 id="{id}-h">Settled</h2>'
+                    f'<lf-options id="{id}" settled><lf-option id="{id}-a" selected>'
+                    f"{name}</lf-option></lf-options></lf-group>"
+                    for id, side, name in (
+                        ("short", "ltr", "Yes"),
+                        ("long", "ltr", long),
+                        ("solid", "ltr", path),
+                        ("rtl", "rtl", long),
+                    )
+                ),
+            )
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    assert root_overflow(page) == 0
+    seen = page.evaluate(
+        """() => {
+          const box = (el) => el.getBoundingClientRect();
+          return {
+            refs: [...document.querySelectorAll('.lf-ref')].map((ref) =>
+              box(ref).left > box(ref.parentElement).left),
+            rows: Object.fromEntries(['short', 'long', 'solid', 'rtl'].map((id) => {
+              const row = document.querySelector(`#${id} > .lf-settled`);
+              const words = row.firstElementChild;
+              const range = document.createRange();
+              range.selectNodeContents(words);
+              const last = [...range.getClientRects()].at(-1);
+              return [id, {
+                arrow: getComputedStyle(row, '::before').inlineSize,
+                room: box(row).right - box(words).right,
+                left: last.left - box(words).left,
+                right: box(words).right - last.right,
+              }];
+            })),
+          };
+        }"""
+    )
+    assert seen["refs"] == [True, True]
+    rows = seen["rows"]
+    assert len({row["arrow"] for row in rows.values()}) == 1, rows
+    assert min(row["room"] for row in rows.values()) >= 0, rows
+    assert rows["long"]["left"] == pytest.approx(0, abs=1)
+    assert rows["rtl"]["right"] == pytest.approx(0, abs=1)
+
+
+# Questions a double-click on a word of option `a` finds: whether the list takes several
+# answers, the option already picked, and whether its Done is pressed.
+WORDS_IN_OPTIONS = {
+    "nothing-picked": ("", "", False),
+    "this-picked": ("", "a", False),
+    "other-picked": ("", "b", False),
+    "several-other-picked": ("multiple", "b", False),
+    "several-done": ("multiple", "a", True),
+}
+WORDS_IN_OPTIONS_PAGE = leaf_page(
+    "Words in options",
+    "".join(
+        f'<lf-group id="{group}-q"><h2 id="{group}-h">Which queue?</h2>'
+        f'<lf-options id="{group}" {several}>'
+        + "".join(
+            f'<lf-option id="{group}-{one}" label="Queue {one}"'
+            f"{' selected' if one == start else ''}><strong>Queue {one}</strong>"
+            "<p>The nightly queue starves the largest accounts.</p></lf-option>"
+            for one in ("a", "b")
+        )
+        + "</lf-options></lf-group>"
+        for group, (several, start, _) in WORDS_IN_OPTIONS.items()
+    ),
+)
+
+
+def press_words(page, option, clicks=1):
+    """Click the word "nightly" of an option `clicks` times running, with no words
+    selected before."""
+    page.mouse.click(4, 4)
+    words = page.locator(f"#{option} p")
+    words.evaluate("words => words.scrollIntoView({block: 'center'})")
+    box = words.bounding_box()
+    page.mouse.click(box["x"] + 60, box["y"] + 12, click_count=clicks)
+
+
+def picked_options(page, group):
+    """The last letter of each option of `group` that shows as picked."""
+    return page.locator(f"#{group} > lf-option[selected]").evaluate_all(
+        "options => options.map((option) => option.id.split('-').at(-1)).join('')"
+    )
+
+
+def user_actions(serve):
+    """What the log holds of the user's: each event's kind, or its verb and detail."""
+    return [
+        (event["verb"], event["detail"]) if event["kind"] == "action" else event["kind"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["author"] == "user"
+    ]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_double_click_on_an_option_s_word_leaves_the_pick_as_it_was(
+    engine, request, serve, subtests
+):
+    """One press on an option's words picks it at once. A double-click or a triple-click
+    there is for the words, which stay selected, and the pick goes back to what it was:
+    the log holds the first press's pick and its undo, even where the pick was still on
+    its way. Two quick presses on two options leave the second picked."""
+    page = open_page(request.getfixturevalue(engine), serve(WORDS_IN_OPTIONS_PAGE))
+    for group, (_, start, done) in WORDS_IN_OPTIONS.items():
+        if done:
+            page.locator(f"#{group} .lf-done").click()
+            round_trip(page)
+        for clicks in (2, 3):
+            with subtests.test(f"{group}, {clicks} clicks"):
+                before = user_actions(serve)
+                press_words(page, f"{group}-a", clicks)
+                round_trip(page)
+                assert picked_options(page, group) == start
+                assert "nightly" in page.evaluate("getSelection().toString()")
+                (verb, _), undo = user_actions(serve)[len(before) :]
+                assert (verb, undo) == ("choose", "undo")
+    with subtests.test("a pick still on its way"):
+        with hold_routes(page, "**/api/event") as held:
+            press_words(page, "nothing-picked-a", 2)
+            holding(page, held, 1, "the first press's pick")
+            assert picked_options(page, "nothing-picked") == ""
+        round_trip(page)
+        assert picked_options(page, "nothing-picked") == ""
+    with subtests.test("one press, then a quick one on another option"):
+        press_words(page, "nothing-picked-a")
+        assert picked_options(page, "nothing-picked") == "a"
+        press_words(page, "nothing-picked-b")
+        assert picked_options(page, "nothing-picked") == "b"
+
+
+@pytest.mark.parametrize("group", ["other-picked", "several-other-picked"])
+def test_a_pick_a_double_click_took_back_stays_back_when_the_user_adds_an_option(
+    browser, serve, group
+):
+    """The words of an option the user is adding remember the pick they were written
+    beside, and a pick that went back with a double-click isn't one: adding the option
+    leaves the option the double-click fell on unpicked."""
+    page = open_page(browser, serve(WORDS_IN_OPTIONS_PAGE))
+    field = text_field(page.locator(f"#{group}"), name="Another option")
+    write(field, "Pause the queue")
+    press_words(page, f"{group}-a", 2)
+    round_trip(page)
+    field.press("Enter")
+    round_trip(page)
+    added = page.locator(f"#{group} > lf-option[data-lf-added]")
+    expect(added).to_have_attribute("selected", "")
+    kept = ["several-other-picked-b"] if WORDS_IN_OPTIONS[group][0] else []
+    assert user_actions(serve)[-1] == (
+        "choose",
+        {"value": [*kept, added.get_attribute("id")]},
+    )
+
+
+def test_a_double_click_on_a_shown_pick_leaves_its_question_asked(browser, serve):
+    """A question asked again shows the pick the user gave before, and one press on it
+    answers with that pick. A double-click on its words is for the words: the pick still
+    shows and the question is still asked."""
+    page = open_page(browser, serve(WORDS_IN_OPTIONS_PAGE))
+    group = "this-picked"
+    expect_questions_answered(page, "0/5")
+    press_words(page, f"{group}-a", 2)
+    round_trip(page)
+    assert picked_options(page, group) == "a"
+    expect_questions_answered(page, "0/5")
+    press_words(page, f"{group}-a")
+    assert picked_options(page, group) == "a"
+    expect_questions_answered(page, "1/5")
 
 
 def test_options_laid_across_share_one_row_or_stack(browser, serve):
@@ -3662,6 +3883,61 @@ def test_the_recommendation_follows_the_name_and_a_printed_pick_keeps_its_check(
     assert "recommended" in printed["p-both"]["after"]["content"], printed["p-both"]
     assert printed["c-rec"]["after"]["content"] == '"✓"', printed["c-rec"]
     assert printed["c-rec"]["after"]["bg"] == "rgba(0, 0, 0, 0)", printed["c-rec"]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_the_recommendation_stands_on_the_line_of_a_name_inside_the_authors_element(
+    engine, request, serve, subtests
+):
+    """Where a card has no `strong` of its own, its one chip ends the first line, and the
+    name stands where a card without a chip has it, as does a later figure. A picture
+    that opens a card stands beside the chip where it fits, and under it otherwise."""
+    shapes = {
+        "row": '<div class="row"><strong class="name">Roll back</strong><b>0.33%</b></div>',
+        "heading": '<h4 class="name">Roll back</h4><dl class="lf-facts"><dt>Cost</dt>'
+        "<dd>$20</dd><dt>Days</dt><dd>2</dd><dt>Risk</dt><dd>Low</dd></dl>",
+        "picture": '<figure class="name"><svg width="80" height="20"></svg></figure>',
+        "drawing": '<svg class="lf-drawing name" viewBox="0 0 80 20"></svg>',
+    }
+    case = (
+        '<p>Why.</p><figure class="later"><svg width="80" height="20"></svg></figure>'
+    )
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "names in elements",
+                "".join(
+                    f'<lf-group id="{shape}-ask" label="Which?"><lf-options id="{shape}" closed>'
+                    f'<lf-option id="{shape}-rec" label="A" recommended>{inside}{case}</lf-option>'
+                    f'<lf-option id="{shape}-not" label="B">{inside}{case}</lf-option>'
+                    "</lf-options></lf-group>"
+                    for shape, inside in shapes.items()
+                ),
+                head="<style>.row { display: flex; justify-content: space-between }"
+                "h4, figure { margin: 0 }</style>",
+            )
+        ),
+    )
+    read = """card => {
+      const top = (at) => card.querySelector(at).getBoundingClientRect().top
+        - card.getBoundingClientRect().top;
+      const chip = getComputedStyle(card, '::before');
+      return {
+        advised: chip.content.includes('recommended'),
+        chip: parseFloat(chip.marginTop) + parseFloat(chip.height),
+        name: top('.name'),
+        later: top('.later'),
+      };
+    }"""
+    for shape in shapes:
+        with subtests.test(shape):
+            advised = page.locator(f"#{shape}-rec").evaluate(read)
+            plain = page.locator(f"#{shape}-not").evaluate(read)
+            assert (advised["advised"], plain["advised"]) == (True, False)
+            under = advised["chip"] if shape == "drawing" else 0
+            for part in ("name", "later"):
+                assert advised[part] == pytest.approx(plain[part] + under, abs=1), part
 
 
 @pytest.mark.watch_shifts

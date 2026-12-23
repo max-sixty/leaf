@@ -147,6 +147,7 @@
     font-family: var(--lf-sans);
     font-weight: 400;
     font-size: min(var(--lf-t-5), 1em);
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
   dl.lf-facts dd {
@@ -181,6 +182,7 @@
   dl.lf-metric dt {
     color: var(--lf-muted);
     font: var(--lf-font-compact);
+    overflow-wrap: anywhere;
   }
   dl.lf-metric dd {
     margin: var(--lf-sp-1) 0 0;
@@ -292,8 +294,8 @@
   }
 
   /* Native radio `<fieldset class="lf-radio-group">` (and any radio `<fieldset>` inside a
-   * container setting `--lf-radio-group: 1`, such as a playground's `<aside>` or
-   * `<form method="dialog">`) wears the `.lf-radio-group` face (controls.css) while
+   * container setting `--lf-radio-group: 1`, such as a form in Leaf's playground
+   * layout) wears the `.lf-radio-group` face (controls.css) while
    * keeping `<legend>` outside the track, visually hiding the radio inputs, and
    * delegating focus to the active `<label>` (`focus-box.ts`). Keying on a style query
    * keeps first paint free of native-radio flash without runtime class stamping or

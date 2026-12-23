@@ -51,10 +51,12 @@ another thread, the page goes on asking until a revision settles the widget as i
 instructions describe. If work follows, save that revision by itself before you start,
 and say beside the answer that the work is still to come.
 
-Once you have acted on an answer, say beside it what you did. Once the user is done or
-moves on, settle a widget they pressed or fold a decided suggestion into prose. Keep the
-ids of the content you retain, and the meaning of what the user decided. To ask again
-about a decision, follow the registry's `$restated`.
+Once you have acted on an answer, say beside it what you did. Where it has led to finished
+work outside the page, such as a fix, bring the rest of the page up to date with that at
+once, a patch it shows included, and keep the options so they can pick again. Once the
+user is done or moves on, settle a widget they pressed or fold a decided suggestion into
+prose. Keep the ids of the content you retain, and the meaning of what the user decided.
+To ask again about a decision, follow the registry's `$restated`.
 
 ## Make changes easy to find
 
@@ -104,7 +106,8 @@ Keep a section open while the user is still commenting there.
 The user reads threads to find out how their input was addressed. When a revision
 resolves the question or completes the work discussed in an open thread, reply there
 with the result and where the page shows it, so the thread is not left looking
-unanswered.
+unanswered. An edit you make right after the answer that promised it needs no second reply:
+end the answer's task.
 
 Before handing the page back, check that its status, open tasks and outstanding work
 agree with what you tell the user.

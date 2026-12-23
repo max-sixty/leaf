@@ -6,7 +6,7 @@ import { Atom, Command, Component, Effect, Schema } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import { pageControls } from "../base/page-controls.js";
 import { readAtom } from "../base/state-atom.js";
-import { versionPicker } from "../features/version-picker.js";
+import { pressComparison, showLatest, showVersion } from "../features/version.js";
 import { PAGE_DRAFT, saveDraft } from "../records/drafts.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import { openWalkedRewrite } from "../records/thread/message-edit.js";
@@ -147,6 +147,9 @@ export const PressControl = Command.make(
   runs(({ key, binding }) => {
     if (key === "versions") return openPanel({ view: "versions" });
     const entry = pageControls().find((candidate) => candidate.key === key);
+    // Folding puts the panel away itself. Put away first, a panel that rests folded under
+    // the menu would stand folded already, and the command would unfold it.
+    if (key === `command:${FOLD}`) return entry?.press?.(null);
     if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
   }),
 );
@@ -193,17 +196,17 @@ export const ShowVersion = Command.make(
       active: Schema.Boolean,
     },
   },
-  runs((version) => putAwayThen(() => versionPicker.activate(version))),
+  runs((version) => putAwayThen(() => showVersion(version))),
 );
 export const ShowLatest = Command.make(
   "FloatingPanel.latest",
   {},
-  runs(() => putAwayThen(() => versionPicker.latest())),
+  runs(() => putAwayThen(showLatest)),
 );
 export const CompareVersion = Command.make(
   "FloatingPanel.compare",
   { args: { revision: Schema.Number } },
-  runs(({ revision }) => putAwayThen(() => versionPicker.compare(revision))),
+  runs(({ revision }) => putAwayThen(() => pressComparison(revision))),
 );
 export const PressError = Command.make(
   "FloatingPanel.error",
@@ -349,7 +352,7 @@ export const JumpToStop = Command.make(
 );
 /** The page's box sent (field.js, `sendPage`). */
 export class SendPage extends Command.Service<SendPage>()("FloatingPanel.send", {
-  args: { raw: Schema.String },
+  args: { raw: Schema.String, lands: Schema.Boolean },
 }) {}
 /** Mod+Shift+s on the page's box (field.js, `savePage`). */
 export class SavePage extends Command.Service<SavePage>()("FloatingPanel.save") {}
@@ -358,7 +361,7 @@ export class SavePage extends Command.Service<SavePage>()("FloatingPanel.save") 
 export const TakeLatest = Command.make(
   "FloatingPanel.takeLatest",
   {},
-  runs(() => versionPicker.latest()),
+  runs(showLatest),
 );
 /** The press at the field's end (field.js, `pressEnd`). */
 export class PressFieldEnd extends Command.Service<PressFieldEnd>()(

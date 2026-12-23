@@ -79,16 +79,16 @@ import { Notifications } from "../transport/notifications.js";
 import {
   changesSince,
   endComparison,
+  sawLast,
   selectedBaseAtom,
   showComparison,
 } from "../features/version.js";
+import { comparableAt } from "../features/version-picker.js";
 import {
 
 
-  comparableAt,
   revisionBase,
-  sawLast,
-} from "../features/version-picker.js";
+} from "../features/version-comparison.js";
 import { counted } from "../lib/words.js";
 
 

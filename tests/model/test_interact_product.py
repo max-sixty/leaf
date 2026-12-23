@@ -566,8 +566,8 @@ def test_a_message_refuses_a_playground_preset_without_an_id(
 
     def playground(preset):
         return (
-            '<lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2><lf-playground id="a">'
-            '<aside><input type="range" name="size" max="4" value="2" /></aside>'
+            '<lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2><lf-playground id="a" controls="top">'
+            '<form><input type="range" name="size" max="4" value="2" /><button>Use these settings</button></form>'
             f"{preset}"
             "<lf-playground-output>Use it.</lf-playground-output>"
             "</lf-playground></lf-group>"
@@ -1242,7 +1242,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     [batch] = delivered["batches"]
     [event] = batch["events"]
     assert (event["text"], event["was"]) == ("Chart 2025.", "Chart 2024.")
-    assert any("rewrote" in batch["handling"][ref] for ref in event["handling"])
+    assert any("user rewrote" in batch["handling"][ref] for ref in event["handling"])
     [thread] = batch["threads"]
     assert [m["text"] for m in thread["messages"]] == ["Chart 2025.", "Charted 2024."]
 
@@ -1308,10 +1308,15 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     assert (event["text"], event["was"]) == ("", "Chart both!")
     told = [batch["handling"][ref] for ref in event["handling"]]
     assert any("deleted" in clause for clause in told), told
-    assert not any("rewrote" in clause for clause in told), told
+    assert not any("user rewrote" in clause for clause in told), told
     [thread] = batch["threads"]
     assert thread["messages"][0]["id"] == asked["id"]
     assert thread["messages"][0]["text"] == ""
+    quiet = leaf(
+        "thread", "reply", response_reference(page_dir, gone["id"]), "--no-reply"
+    )
+    assert quiet.exit_code == 0, quiet.output
+    assert owed_answers() == []
 
     reaction = append_command(
         page_dir,

@@ -28,7 +28,9 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.codex import delivery_owed_updates, record_taken
+from leaf.agents.delivery import answer_addresses
 from leaf.agents.presence import read_work
+from leaf.agents.thread import post_answer
 from leaf.base.schema import kernel_registry
 from leaf.base.sessions import session_record, write_session
 from leaf.commands import hooks as hooks_model
@@ -137,6 +139,81 @@ def _message(page_dir: Path) -> dict:
             "text": "Add the camera as the first job.",
         },
     )
+
+
+def _says(text: str, phase: str | None) -> dict:
+    item = {"id": "message", "type": "agentMessage", "text": text, "phase": phase}
+    return {
+        "method": "item/completed",
+        "params": {"completedAtMs": 1_000, "item": item},
+    }
+
+
+def _posted(page_dir: Path) -> list[tuple]:
+    return [
+        (event["parent"], event["text"], event.get("ephemeral", False))
+        for event in read_events(page_dir)
+        if event["kind"] == "reply"
+    ]
+
+
+def _hosted_turn(page_dir: Path):
+    prepared = website_server.prepare_codex_delivery(
+        page_dir, website_server.website_harness("hosted-thread", os.getpid())
+    )
+    turn = hosted_follower(
+        website_server.WebsiteCodexHarness("codex"), page_dir, prepared
+    )
+    turn.begin()
+    return turn, prepared.payload
+
+
+def test_a_turns_first_message_shows_on_each_comment_it_has_yet_to_answer(page_dir):
+    """The agent says once what it is about to do, whichever comments its turn holds.
+    A saved choice has no thread to say it in. Its words stand on one line, as Leaf's
+    progress does."""
+    _page_pick(page_dir)
+    answered, *waiting = [
+        append_event(page_dir, {"kind": "comment", "author": "user", "text": text})
+        for text in ("Add the camera.", "Is it first?", "And the lens?")
+    ]
+    turn, delivery = _hosted_turn(page_dir)
+    [ref] = [
+        address["ref"]
+        for address in answer_addresses(delivery)
+        if address["input"]["id"] == answered["id"]
+    ]
+    post_answer(ref, "Added.")
+    before = _posted(page_dir)
+
+    line = "I'll put the camera first and move the lens after it."
+    turn.observe(_says(line.replace("first and", "first\n\nand"), "commentary"))
+    turn.observe(_says("Now I'll check the page.", "commentary"))
+    turn.observe(_says("Done.", "final_answer"))
+
+    assert _posted(page_dir)[len(before) :] == [
+        (comment["id"], line, True) for comment in waiting
+    ]
+
+
+@pytest.mark.parametrize("phase", ["final_answer", None])
+def test_a_message_that_may_close_the_turn_is_never_shown(page_dir, phase):
+    """It doesn't stand in for the first message either: a turn that would have ended can
+    go on with a comment its hooks hand it."""
+    comment = _message(page_dir)
+    turn, _ = _hosted_turn(page_dir)
+    turn.observe(_says("Done.", phase))
+    assert _posted(page_dir) == []
+    turn.observe(_says("I'll add the camera.", "commentary"))
+    assert _posted(page_dir) == [(comment["id"], "I'll add the camera.", True)]
+
+
+@pytest.mark.parametrize("text", ["", "I'll add ![the camera](/media/none.png)."])
+def test_a_message_leaf_wont_post_leaves_its_turn_running(page_dir, text):
+    _message(page_dir)
+    turn, _ = _hosted_turn(page_dir)
+    turn.observe(_says(text, "commentary"))
+    assert _posted(page_dir) == []
 
 
 class Provider:
@@ -254,7 +331,8 @@ def saved_with(turn: str) -> str:
 <lf-group id="{turn}-tone" label="Which size?">
   <h2 id="{turn}-tone-h">Which size?</h2>
   <lf-playground id="{turn}-playground">
-    <aside><label>Size <input name="size" type="range" value="4"></label></aside>
+    <form><label>Size <input name="size" type="range" value="4"></label>
+    <button>Use this size</button></form>
     <p id="{turn}-preview">Preview</p>
   </lf-playground>
 </lf-group>
@@ -950,7 +1028,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
     root = f"http://127.0.0.1:{httpd.server_address[1]}/examples/decision"
     with running_http_server(httpd):
         state = json.loads(get(f"{root}/api/state")[0])
-        headers = {"Leaf-Layer": state["layer"]["identity"]}
         post(
             f"{root}/api/event",
             {
@@ -959,7 +1036,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
                 "text": "First question",
                 "attempt": "first-question-01",
             },
-            headers,
         )
         first = read_events(published)[-1]
         post(
@@ -971,7 +1047,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
                 "text": "A more specific follow-up",
                 "attempt": "second-question-1",
             },
-            headers,
         )
 
         answer, _ = post(

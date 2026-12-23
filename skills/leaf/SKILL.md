@@ -45,6 +45,7 @@ allowed-tools:
   - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
+  - Read(~/.local/state/leaf/screens/**)
 ---
 
 Develop the work with the user on a live web page.
@@ -109,15 +110,14 @@ Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git dele
 hidden files without a warning when it removes a worktree or runs `clean -x`, so first
 export or copy anything that must outlive the page's directory.
 
-Packages add themes and widgets. `leaf package list` prints each one this machine can
+Packages add widgets and themes. `leaf package list` prints each one this machine can
 select, bundled or installed by the user, with what it adds. Select the ones that serve
-the page, its theme first, as in
-`leaf page init --package ui --package diagram <page>`. Select `ui` for operational pages
-(dashboards, queues, tools) and technical reviews led by benchmarks, comparisons, or
-diagrams; select `reading` for prose-led narratives, essays, and editorial reports; or
-omit a theme when the page carries its own design (`references/page-authoring.md`, "Style
-the page"). Running `page init` again with `--package` replaces the page's packages, so
-name every one it keeps. When the user sets `instructions` in Leaf's config,
+the page, as in `leaf page init --package diagram <page>`. Select the `reading` theme,
+ahead of any other package, for prose-led narratives, essays, and editorial reports.
+Give any other page its own type, colours and spacing (`references/page-authoring.md`,
+"Style the page"), and select another theme only where the user installed one or asks for
+it. Running `page init` again with `--package` replaces the page's packages, so name
+every one it keeps. When the user sets `instructions` in Leaf's config,
 `leaf page init`, `leaf page claim`, and `leaf server start` return it as
 `user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
 load any skill it names before continuing (tell the user if that skill is not installed
@@ -147,17 +147,17 @@ picture it saves (`browser.screens`): the page as it opens in the user's window.
 they would notice there, such as an empty chart or a decision pushed out of view. After a
 fix to wording or spacing, serve the page rather than check it again: `leaf server start`
 checks the saved source and prints an error in it as `source_error`. A revision answering
-a user's message goes straight to the reply, which checks the saved source and refuses
-errors, since a separate check delays the answer the user is waiting for.
+a user's message gets no check, which would delay the answer they are waiting for: go
+straight to the reply, which checks the saved source, or for a message in chat read
+`source.error` in `leaf page state <page>`.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
 layouts, but take minutes. They are worth those minutes in proportion to how long the user
 will rely on the page as it stands, within this conversation as much as after it, how much
 it holds and how much of its layout is your own, weighed against how urgently the user is
-waiting. So review an important page before its first handoff and, after replying, at
-later checkpoints such as an approved plan or a settled stage of work. A quick page the
-user reacts to once and then revises or drops needs no browser review.
+waiting. So review an important page once, before its first handoff. A quick page the user
+reacts to once and then revises or drops needs no browser review.
 
 A record is a page used beyond this conversation, so it is always important.
 After each review of a record, run
@@ -263,6 +263,8 @@ summary from before a compaction, doesn't carry its rules.
 - `references/authoring-evidence.md`: for work updates or reviews, before drawing
   a figure, or using measured facts, diagrams, charts, source files or text edits,
   images, recordings, or before/after captures.
+- `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
+  parts the user may want to point at.
 
 ### Serving and handoff
 

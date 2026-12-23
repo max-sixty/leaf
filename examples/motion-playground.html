@@ -7,6 +7,13 @@
       content="Four recordings of the same animation, played together. Slow them down, pick the one you like, and the agent uses its timing."
     />
     <style>
+      #panel-motion form > footer > button:not([type="reset"]) {
+        margin-block-start: var(--lf-sp-4);
+        padding: var(--lf-sp-2) var(--lf-sp-4);
+        background: var(--lf-accent);
+        color: var(--lf-paper);
+      }
+
       #motion-page {
         max-inline-size: 80rem;
         margin-inline: auto;
@@ -81,17 +88,17 @@
   </head>
   <body>
     <main id="motion-page">
-      <lf-group id="motion-question" label="How should the panel move?">
-        <hgroup>
-          <p>Panel motion</p>
-          <h1 id="motion-question-h">How should the panel move?</h1>
-        </hgroup>
-        <p>
-          In each recording a panel closes, opens, and turns back halfway. Press play to
-          run all four together. I’d pick <strong>Balanced</strong>, which is easier to
-          follow than the original and still quick.
-        </p>
-        <lf-playground id="panel-motion" submit-label="Use this timing">
+      <hgroup>
+        <p>Panel motion</p>
+        <h1 id="motion-question-h">How should the panel move?</h1>
+      </hgroup>
+      <p>
+        In each recording a panel closes, opens, and turns back halfway. Press play to
+        run all four together. I’d pick <strong>Balanced</strong>, which is easier to
+        follow than the original and still quick.
+      </p>
+      <lf-playground id="panel-motion" label="How should the panel move?"
+        ><form>
           <lf-motion
             id="panel-recordings"
             duration="2108"
@@ -231,13 +238,17 @@
               </fieldset>
             </div>
           </lf-motion>
-          <lf-playground-output
-            >Set the floating panel’s fold and unfold movement to
-            <output for="timing"></output>. Keep its size and position, and check that
-            turning back midway stays smooth.</lf-playground-output
-          >
-        </lf-playground>
-      </lf-group>
+          <footer>
+            <lf-playground-output
+              >Set the floating panel’s fold and unfold movement to
+              <output for="timing"></output>. Keep its size and position, and check that
+              turning back midway stays smooth.</lf-playground-output
+            >
+            <button>Use this timing</button>
+            <button type="reset">Reset</button>
+          </footer>
+        </form></lf-playground
+      >
       <details id="motion-method">
         <summary>How these were recorded</summary>
         <p>
@@ -257,7 +268,9 @@
         if (!button) return;
         const video = button.closest(".timing-candidate")?.querySelector("video");
         try {
-          await video?.requestFullscreen();
+          // Safari on iPhone has no `requestFullscreen` and opens a video in its own player.
+          if (video?.requestFullscreen) await video.requestFullscreen();
+          else video?.webkitEnterFullscreen();
         } catch {
           window.dispatchEvent(
             new CustomEvent("lf-announce", {

@@ -296,12 +296,9 @@ def test_a_child_page_fault_is_recorded_like_the_page_it_was_opened_from(
 
     with running_http_server(httpd):
         parent = f"{origin}/examples/decision/"
-        state = json.loads(get(f"{parent}api/state")[0])
-        child, _ = post(
-            f"{parent}api/samples",
-            {"template": "practice"},
-            {"Leaf-Layer": state["layer"]["identity"]},
-        )
+        # The tab's first read activates the page's source, which the sample is cut from.
+        get(f"{parent}api/state")
+        child, _ = post(f"{parent}api/samples", {"template": "practice"})
         capsys.readouterr()
         monkeypatch.setattr(served_page, "read_served_page", faulting_state)
         with pytest.raises(urllib.error.HTTPError) as refused:
@@ -346,9 +343,10 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
     manifest = json.loads(manifest_path.read_text())
     if published_revision:
         assert website_server.activate_source(published).revision == 1
-        manifest["pages"]["/examples/decision"]["revisions"] = [
-            revision_path(published, 1).stem
-        ]
+        manifest["pages"]["/examples/decision"].update(
+            revisions=[revision_path(published, 1).stem],
+            layer=page_layer(published, 1)["identity"],
+        )
     manifest_path.write_text(json.dumps(manifest))
     httpd = LeafHTTPServer(
         ("127.0.0.1", 0), website_server.site_endpoint(site, harness)
@@ -360,7 +358,6 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
         child, _ = post(
             parent + "api/samples",
             {"template": "practice"},
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         url = origin + child["url"]
         document, headers = get(url)
@@ -392,7 +389,6 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
                 "text": "Try this here",
                 "anchor": {"element": "child-text"},
             },
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert accepted["event"]["text"] == "Try this here"
         assert read_events(published) == []
@@ -468,10 +464,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         upload = urllib.request.Request(
             f"{root}/examples/decision/api/media",
             data=(example_media() / "051bee487bfb5d13.png").read_bytes(),
-            headers={
-                "Content-Type": "image/png",
-                "Leaf-Layer": state["layer"]["identity"],
-            },
+            headers={"Content-Type": "image/png"},
         )
         with urllib.request.urlopen(upload) as stored:
             media = json.loads(stored.read())["path"]
@@ -494,7 +487,6 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         answer, _ = post(
             f"{root}/examples/decision/api/event",
             posted,
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert answer["ok"] is True
         comment = read_events(published)[-1]
@@ -527,7 +519,6 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
                     "failure": "startup_failed",
                     "attempt": "forged-harness-failure",
                 },
-                {"Leaf-Layer": state["layer"]["identity"]},
             )
         assert forged.value.code == 400
         monkeypatch.setenv("LEAF_AGENT", "Agent")
@@ -617,14 +608,10 @@ def test_a_hosted_page_is_answered_with_its_data_as_its_author_wrote_it(
     assert '"/revisions/r1"' in json.dumps(tail)
 
 
-def test_a_stale_layer_is_answered_with_the_layer_the_container_holds(
-    page_dir, tmp_path
-):
-    """What a user posting under another layer than their container's gets back.
-
-    A container carries the layer of the image it runs, so it refuses an event of
-    another layer without state, under its own layer's name, which the tab reloads on.
-    """
+def test_a_comment_from_a_tab_of_an_earlier_release_lands_once(page_dir, tmp_path):
+    """A visitor's tab opened before an upload sends its comment to a container of the
+    new release. The page's log takes it, once however often the tab sends it, and the
+    answer names the container's own release and layer, which has the tab reload."""
     site = tmp_path / "site"
     published = site / "examples" / "decision"
     published.parent.mkdir(parents=True)
@@ -638,20 +625,22 @@ def test_a_stale_layer_is_answered_with_the_layer_the_container_holds(
     with running_http_server(httpd):
         state = json.loads(get(f"{root}/examples/decision/api/state")[0])
         before = read_events(published)
-        answer, headers = post(
-            f"{root}/examples/decision/api/event",
-            {
-                "kind": "comment",
-                "revision": state["active"]["revision"],
-                "text": "Posted under a layer this container does not speak.",
-                "attempt": "stale-layer-01",
-            },
-            {"Leaf-Layer": "a-layer-from-another-release"},
-        )
-        identity = state["layer"]["identity"]
-        assert (answer["final"], "state" in answer) == (True, False)
-        assert headers["Leaf-Layer"] == identity
-        assert read_events(published) == before
+        comment = {
+            "kind": "comment",
+            "revision": state["active"]["revision"],
+            "text": "Posted from a tab of the release before this one.",
+            "attempt": "earlier-release-01",
+        }
+        for _ in range(2):
+            answer, headers = post(
+                f"{root}/examples/decision/api/event",
+                comment,
+                {"Leaf-Release": "f" * 64},
+            )
+            assert headers["Leaf-Layer"] == state["layer"]["identity"]
+            assert headers["Leaf-Release"] == "0" * 64
+            assert read_events(published) == [*before, answer["event"]]
+        assert answer["event"]["text"] == comment["text"]
 
 
 def test_the_adapter_serves_a_published_revision_at_its_release_address(
@@ -674,6 +663,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     manifest = json.loads(manifest_path.read_text())
     page = manifest["pages"]["/examples/decision"]
     page["revisions"] = [revision_path(published, 1).stem]
+    page["layer"] = page_layer(published, 1)["identity"]
     manifest_path.write_text(json.dumps(manifest))
     release = f"{page['assets']}/revisions/{revision_path(published, 1).stem}"
     # Revision 2 changes only the document, so its execution matches revision 1
@@ -793,7 +783,6 @@ def test_a_product_route_uses_the_same_real_page_server(
         answer, _ = post(
             f"{root}{page_root}/api/event",
             posted,
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         comment = next(
             event

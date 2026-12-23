@@ -6,7 +6,8 @@
    in a renderer. A press that shows a symbol names its action rather than an icon
    (`offerAction`, `actionPress`, controls.js), so each action looks the
    same wherever it is offered; an icon an action doesn't name marks what something is
-   or holds, such as a kind or a state. */
+   or holds, such as a kind or a state, and draws no symbol readers know only as a
+   press, such as Send's arrow, which would read as a press still owed. */
 import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 
@@ -31,7 +32,7 @@ const SOLID: SvgAttrs = { fill: "currentColor", stroke: "none" };
 // Built-in margin entry faces use one stroked, currentColor icon vocabulary. Reactions
 // are authored content, each its emoji; structural Leaf faces keep their line
 // weight and baseline stable across systems.
-const SEND: readonly SvgShape[] = [path("M8 13V3M4 7l4-4 4 4")];
+const CHECK = "m3 8.25 3.15 3.15L13 4.75";
 
 const ICONS: Record<string, readonly SvgShape[]> = {
   activity: [circle({ cx: "8", cy: "8", r: "3", ...SOLID })],
@@ -41,7 +42,7 @@ const ICONS: Record<string, readonly SvgShape[]> = {
       "M3 5.25h8.5M9.25 3l2.25 2.25L9.25 7.5M13 10.75H4.5M6.75 8.5 4.5 10.75 6.75 13",
     ),
   ],
-  check: [path("m3 8.25 3.15 3.15L13 4.75")],
+  check: [path(CHECK)],
   comment: [path("M3 3.25h10v7H7.25L4 12.75v-2H3z")],
   // The common copy glyph: the front sheet at the bottom right. Mirrored, with the front
   // sheet at the bottom left, two squares read as a window's Restore button.
@@ -113,7 +114,10 @@ const ICONS: Record<string, readonly SvgShape[]> = {
   // How a list is arranged: its lines, shortening, the choosers' symbol.
   arrange: [path("M3 4.5h10M3 8h7M3 11.5h4")],
   all: [path("M3 4h6M3 8h6M3 12h6M12 8v4M10 10h4")],
-  pickup: [path("M8 2.75v6.5M5.5 6.75 8 9.25l2.5-2.5M3 10.5v2h10v-2")],
+  // An update's receipt, as a messenger marks a message: one tick once Leaf holds it
+  // (`sent`, Queued), two once the agent has taken it in (`pickup`, Delivered), drawn
+  // as Lucide's `check-check`, whose second tick stands lower so the two stay apart.
+  pickup: [path("M12 4 4.67 11.33 1.33 8"), path("m14.67 6.67-5 5-.67-.67")],
   reaction: [
     circle({ cx: "6.5", cy: "8.25", r: "4.25" }),
     circle({ cx: "5", cy: "7.25", r: ".55", ...SOLID }),
@@ -137,8 +141,8 @@ const ICONS: Record<string, readonly SvgShape[]> = {
     ),
   ],
   search: [circle({ cx: "7", cy: "7", r: "3.75" }), path("m10 10 3 3")],
-  send: SEND,
-  sent: SEND,
+  send: [path("M8 13V3M4 7l4-4 4 4")],
+  sent: [path(CHECK)],
   sidebar: [
     rect({ x: "2.25", y: "2.75", width: "11.5", height: "10.5", rx: "1.5" }),
     path("M6.25 2.75v10.5"),

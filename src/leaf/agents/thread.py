@@ -59,9 +59,8 @@ from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import drawn_readings, read_data
 from leaf.source.passages import collapse, drawn_markup
-from leaf.source.question_sources import entry_asks
+from leaf.source.question_sources import asks
 from leaf.source.reading import SourceReading
-from leaf.source.registry.contract import matches_when
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import (
     RevisionArtifact,
@@ -93,9 +92,7 @@ def asking_widget(fragment, registry: dict) -> dict | None:
         (
             rec
             for rec in fragment.lf_elements
-            if entry_asks(registry.get(rec["tag"]) or {})
-            and matches_when(rec["attrs"], registry[rec["tag"]]["awaits"].get("when"))
-            and not shown_in(rec, registry)
+            if asks(rec, registry) and not shown_in(rec, registry)
         ),
         None,
     )
@@ -116,12 +113,10 @@ def _unknown_message(page_dir: Path, events: list, name: str) -> Never:
 def thread_addressed(page_dir: Path, events: list, name: str) -> tuple[str, str]:
     """The thread `name` names (`work.page_subject`), and the message a write into it
     names (`thread_context.thread_message`). Refuses a name that reaches no thread,
-    with what the log holds it as instead, and a widget on the page."""
+    with what the log holds it as instead."""
     subject = page_subject(page_dir, events, name)
-    if subject is None:
+    if subject is None or subject["kind"] == "widget":
         _unknown_message(page_dir, events, name)
-    if subject["kind"] == "widget":
-        raise Rejected([Finding("widget-not-thread", values={"name": name})])
     return subject["id"], thread_message(events, subject["id"], name)
 
 
@@ -657,8 +652,8 @@ def post_reply(
     until the task ends. ``running`` starts the newly opened task atomically
     in the same transaction with that status line.
 
-    ``resolve`` appends a `resolve` event in the same transaction (refused with
-    `--question`, `--task`, `--ephemeral`, or an asking widget).
+    ``resolve`` appends a `resolve` event in the same transaction (refused with an
+    asking widget).
 
     ``choices_owed`` makes the agent's own command owe the choices only the agent can
     make about the thread it writes in (`_compose_and_append`): Leaf's own writes,
@@ -788,7 +783,7 @@ def post_reply(
             )
     if activated is not None:
         # Read apart from the page lease, so the user's page sees the reply at once.
-        note(*_revision_advice(page_dir, activated))
+        note(*_revision_advice(page_dir, activated, record.get("responds")))
     return record
 
 
@@ -803,7 +798,9 @@ class _Activated(NamedTuple):
     settled_thread: str | None
 
 
-def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
+def _revision_advice(
+    page_dir: Path, activated: _Activated, responds: str | None
+) -> list[Finding]:
     """What `page check` would advise on the revisions activated since the agent's
     last successful reply, which the first successful reply on a revision reports
     beside its result. Failure reports can name the active revision without checking
@@ -815,7 +812,11 @@ def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
     place it settles itself, the threads those revisions moved
     (`authored_checks.source.moved_threads`), and, on every reply, since a change to
     data makes no revision, those whose data dropped their words
-    (`source.dropped_quotes`)."""
+    (`source.dropped_quotes`).
+
+    A reply that answers the update `responds` also lists the lines the page has gained
+    since the later of that update and the agent's last reply (`new-words`). A later
+    message that corrects the answer answers nothing, so it brings no second list."""
     events, checked = activated.events, activated.checked
     last = max(
         (
@@ -836,7 +837,31 @@ def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
         )
         if finding.values["thread"] != activated.settled_thread
     ]
-    return [*placements, *(source_advice(page_dir, checked) if fresh else ())]
+    if not fresh:
+        return placements
+    advice = [*placements, *source_advice(page_dir, checked)]
+    asked = next(
+        (event.get("revision", 0) for event in events if event["id"] == responds), 0
+    )
+    since = max(last, asked)
+    if (
+        asked
+        and since < activated.revision
+        and (gained := _gained_lines(page_dir, events, since, activated.revision))
+    ):
+        advice.append(Finding("new-words", values={"lines": gained}))
+    return advice
+
+
+def _gained_lines(page_dir: Path, events: list, since: int, revision: int) -> list[str]:
+    from leaf.agents.page_repair import lines, reading
+
+    before, now = (
+        lines(reading(page_dir, events, shown).passages()).split("\n")
+        for shown in (since, revision)
+    )
+    kept = set(before)
+    return [line.strip() for line in now if line.strip() and line not in kept]
 
 
 def _repeated_reply(
@@ -1069,8 +1094,6 @@ def _compose_and_append(
         task_spec or explicit_question or widget or failure or moving or detach
     ):
         raise Rejected([Finding("ephemeral-content")])
-    if resolve and (ephemeral or task_spec or explicit_question):
-        raise Rejected([Finding("resolve-with-open-work")])
     if detach and moving:
         raise Rejected([Finding("detach-with-target")])
     relocating = moving or detach

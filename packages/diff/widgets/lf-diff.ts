@@ -121,6 +121,7 @@ import {
   focusDestination,
   langForPath,
   onCurrentLocation,
+  onPress,
   retainUserIntent,
   scrollerFor,
   scrollIntoView,
@@ -1999,8 +2000,9 @@ const meetRow = (event: Event) => {
 };
 
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
-// file's row and lazy path tooltips. What a datum is called and what stands for one not
-// drawn are the module's (`datumLabel`, `standIn`).
+// file's row, taps on a Comment that slid from under the finger and lazy path tooltips.
+// What a datum is called and what stands for one not drawn are the module's
+// (`datumLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a
 // file, which drops them to the page's body: Effect UI keeps only the nodes it still
@@ -2042,7 +2044,26 @@ const Connect = Mount.makeStream(
             cut ? (row.querySelector(".lf-diff-path")?.textContent ?? "") : null,
           );
         };
+        let tap: PointerEvent | null = null;
+        const stopPresses = onPress((start) => {
+          tap = null;
+          return (_end, completed) => {
+            if (completed) tap = start;
+          };
+        });
+        const lifted = (event: TouchEvent) => {
+          const control =
+            event.target instanceof Element
+              ? event.target.closest<HTMLElement>(".lf-diff-comment")
+              : null;
+          if (!tap || !control) return;
+          if (control.contains(document.elementFromPoint(tap.clientX, tap.clientY)))
+            return;
+          event.preventDefault();
+          control.click();
+        };
         body.addEventListener("beforematch", matched);
+        body.addEventListener("touchend", lifted, { passive: false });
         body.addEventListener("click", meetRow);
         body.addEventListener("pointerenter", entered, {
           capture: true,
@@ -2081,7 +2102,9 @@ const Connect = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stopStanding();
+            stopPresses();
             body.removeEventListener("beforematch", matched);
+            body.removeEventListener("touchend", lifted);
             body.removeEventListener("click", meetRow);
             body.removeEventListener("pointerenter", entered, true);
           }),
@@ -2198,7 +2221,7 @@ function pathParts(h: H, path: string) {
       ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
       : null,
     parent !== undefined ? slash() : null,
-    h.span.class("lf-diff-base").children(base),
+    h.span.class("lf-diff-base").children(h.bdi.attr("dir", "ltr").children(base)),
   ];
 }
 
@@ -3162,6 +3185,12 @@ function view(h: H, props: DiffProps, model: DiffModel) {
             )
           : body.children(
               derived.tools ? tools(h, derived, model.query, keys) : null,
+              derived.tools && derived.shown.length === 0
+                ? h.p
+                    .key("unmatched")
+                    .attrs(offerAttributes("p", "lf-rows-empty"))
+                    .children("Nothing matches.")
+                : null,
               files(h, props, model, derived, places),
             );
   return drawRoot(h, (root) =>
@@ -3251,21 +3280,18 @@ const attempt = <A>(work: (signal: AbortSignal) => Promise<A>) =>
 // text and expansion state are missing, in a Subscription named by that text
 // (`fileKey`) and expansion, so a revision or expansion closes an older drawing before
 // it lands. Once the colours of plain rows land, another draws the rows in them. Rows
-// that replace coloured ones come coloured, so those of a new text are highlighted first.
+// that replace coloured ones come coloured, in the task their text arrives in, since Leaf
+// keeps the user's place only until the next frame.
 // An expansion of plain rows stays plain, since the user may have words of them selected.
 const renderOne = (
-  { expanded, expandedKey, current, coloured, rendering }: Entry,
+  { expanded, expandedKey, current, coloured }: Entry,
   source: ParsedSource,
 ) => {
-  const { file, fileKey, path } = source;
+  const { fileKey, path } = source;
   return Subscription.make(
     `${current ? "colour" : "render"}:${fileKey}:${expandedKey}`,
     Stream.suspend(() => {
-      const first = current
-        ? userLeaves(path)
-        : coloured && rendering?.fileKey !== fileKey
-          ? attempt((signal) => highlight(file, signal)).pipe(Effect.ignore)
-          : Effect.void;
+      const first = current ? userLeaves(path) : Effect.void;
       return Stream.fromEffect(
         first.pipe(
           Effect.andThen(

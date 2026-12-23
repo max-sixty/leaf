@@ -1,4 +1,6 @@
-/** Pure request routing for the public Leaf pages. */
+/** Request routing for the public Leaf pages. */
+
+import type { Env } from "./index";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
 export const HTTP_SESSION_COOKIE = "leaf-page-local";
@@ -6,6 +8,7 @@ export const ACTIVE_COOKIE_PREFIX = "__Host-leaf-active";
 export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
+const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 const SAMPLE_ROUTE = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/;
 
 // The manifest `leaf-dev site build` writes beside the assets (`dev/leaf_dev/commands/site/_build.py`), which
@@ -45,14 +48,21 @@ interface PageRoutes {
 
 export interface SiteManifest {
   release: string;
-  /** The page protocol this release's Leaf serves and writes (`kernel_protocol`). */
-  protocol: number;
+  /** What a visitor's record is readable by: the page protocol this release's Leaf serves
+   * and writes (`kernel_protocol`), and the store's own format for the tables holding it
+   * (`store-format.json`). Each scope has its own durable record and container, so a
+   * deploy that keeps both keeps a visitor's page, and one that moves either starts them
+   * on the published page. Container replacement keeps the same record. */
+  scope: string;
   /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS` in
    * `src/leaf/serving/drafts.py`), which keys a page's drafts store (`storage.ts`). */
   drafts_format: string;
   routes: PageRoutes;
   /** Keyed by public root: `/` or `/segment(/segment)*`. */
   pages: Record<string, SitePage>;
+  /** The directory of the assets that holds the release this one replaces, laid out as
+   * this one is (`leaf-dev site carry`). */
+  carried?: string;
 }
 
 export type PageRoute = SitePage & {
@@ -97,6 +107,14 @@ export function releaseAssetRoute(
   return null;
 }
 
+/** The public root of the page a release-addressed file belongs to, whether or not this
+ * version holds the release, or null for any other address. */
+export function releasedPageRoot(pathname: string): string | null {
+  const key = /^\/_leaf-release\/[^/]+\/([^/]+)\//.exec(pathname)?.[1];
+  if (key === undefined) return null;
+  return key === "root" ? "/" : `/${key.replaceAll("--", "/")}`;
+}
+
 export function pageRoute(
   pathname: string,
   { pages, routes }: SiteManifest,
@@ -126,6 +144,41 @@ export function sampleObjectId(inside: string): string | null {
   return SAMPLE_ROUTE.exec(inside)?.[1] ?? null;
 }
 
+/** `SAMPLE_POLICY` in `src/leaf/serving/http_security.py`: a sample keeps an origin of
+ * its own however it is opened. */
+export const SAMPLE_POLICY =
+  "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox " +
+  "allow-modals allow-downloads allow-pointer-lock";
+
+const SAMPLE_ANSWER = new Set([
+  "accept-ranges",
+  "cache-control",
+  "content-length",
+  "content-range",
+  "content-security-policy",
+  "content-type",
+  "etag",
+  "last-modified",
+  "vary",
+]);
+
+/** The headers of a sample's answer. A visitor's agent can change whatever its container
+ * answers, and anyone can open the sample's address, so the Worker sets the policy itself
+ * and passes on only the container's headers that describe the body, and Leaf's own. A
+ * browser holds an answer to every policy it carries, so the container's can only add
+ * limits, as the bare `sandbox` on an SVG does. */
+export function sampleHeaders(requestHeaders: Headers, answered: Headers): Headers {
+  const headers = new Headers({
+    ...sampleCorsHeaders(requestHeaders),
+    "Content-Security-Policy": SAMPLE_POLICY,
+    "X-Content-Type-Options": "nosniff",
+  });
+  for (const [name, value] of answered)
+    if (name.startsWith("leaf-") || SAMPLE_ANSWER.has(name))
+      headers.append(name, value);
+  return headers;
+}
+
 /** CORS headers allowing an opaque sample frame to read every HTTP result
  * (`sample_cors_headers` in `src/leaf/serving/http_security.py`). */
 export function sampleCorsHeaders(requestHeaders: Headers): Record<string, string> {
@@ -137,6 +190,24 @@ export function sampleCorsHeaders(requestHeaders: Headers): Record<string, strin
     "Access-Control-Expose-Headers": "*",
     "Referrer-Policy": "no-referrer",
   };
+}
+
+export const RECORD_SCOPE = "Leaf-Record-Scope";
+
+export function containerId(sessionId: string, scope: string): string {
+  return `${scope}:${sessionId}`;
+}
+
+/** Ask a visitor's session object, naming the record scope its id begins with, so that
+ * an object on a release with another scope can refuse (`LeafSession`). */
+export function askSession(
+  env: Env,
+  containerId: string,
+  request: Request,
+): Promise<Response> {
+  const scoped = new Request(request);
+  scoped.headers.set(RECORD_SCOPE, containerId.split(":", 1)[0]!);
+  return env.PAGES.getByName(containerId).fetch(scoped);
 }
 
 export function sessionFromCookie(
@@ -153,18 +224,18 @@ export function sessionFromCookie(
   return null;
 }
 
-/** Activation selects a private record in one record scope (`recordScope` in
- * `index.ts`), like its Durable Object key. */
-export function activeFromCookie(
+/** The record scope (`SiteManifest`) at which this visitor made the page their own, or
+ * null where they haven't. */
+export function activeScope(
   cookie: string | null,
   secure: boolean,
   pageRoot: string,
-  scope: string,
-): boolean {
-  if (cookie === null) return false;
+): string | null {
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
-  const expected = pageCookieName(prefix, pageRoot);
-  return cookie.split(";").some((item) => item.trim() === `${expected}=${scope}`);
+  const marker = `${pageCookieName(prefix, pageRoot)}=`;
+  const item = cookie?.split(";").find((each) => each.trim().startsWith(marker));
+  const scope = item?.trim().slice(marker.length);
+  return scope !== undefined && SCOPE.test(scope) ? scope : null;
 }
 
 function pageCookieName(prefix: string, pageRoot: string): string {

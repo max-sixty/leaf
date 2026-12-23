@@ -15,8 +15,7 @@
      before the root drew (records/widget-loader.js, `prepareDocument`).
    - The upgrade: the page's scripts run over the page Leaf drew (records/leaf-root.js,
      `runHeadScripts`), the values a reload carried go onto the controls they drew, and
-     the page counts as upgraded once what that drew stands (`data-lf-upgraded`). A saved
-     comment box opens after it, since its placement certifies drawn content.
+     the page counts as upgraded once what that drew stands (`data-lf-upgraded`).
    - The first presentation waits for the page's first answer: the application's phase
      has left `waiting`, with a reading adopted or an answer that brought none (offline,
      refused, faulted), and no application still runs (`stateApplying`, which
@@ -38,7 +37,6 @@
    once presented include work `afterPresentation` holds, which the stamp has released.
    A fault before the stamp is the startup's, which leaves the page its readable
    fallback; one after it is the landing's, reported as presentation's own. */
-import { newestDraft, openDraft } from "./annotations/composing/box-acts.js";
 import { raiseSelection } from "./annotations/composing/page-selection.js";
 import { restoreDesignMode } from "./annotations/design-mode.js";
 import { Atom, AtomRegistry, Cause, Effect, Layer, Stream } from "/vendor/effect-ui.js";
@@ -49,6 +47,7 @@ import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
+import { watchOnScreenKeyboard } from "./dom/on-screen-keyboard.js";
 import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
@@ -66,7 +65,7 @@ import {
   type OpenThread,
 } from "./records/thread/address.js";
 import { AnchorTravel } from "./features/anchor-travel.js";
-import type { InitialDocument } from "./features/version.js";
+import { Versions, type InitialDocument } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
 import {
@@ -75,14 +74,11 @@ import {
   deferredArrival,
   markPagePresented,
   markPageUpgraded,
+  markStartupFailed,
   whenArrived,
 } from "./readings/presentation.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "./state/context.js";
-import {
-  applicationState,
-  stateApplying,
-  whenApplicationPresented,
-} from "./state/semantic-state.js";
+import { stateApplying, whenApplicationPresented } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { ServerClient, type ServerClientService } from "./transport/server-client.js";
 import type { mountApplication } from "./application.js";
@@ -95,9 +91,9 @@ export type PageStartupOptions = Readonly<{
   scripts: InitialDocument["scripts"];
   // The first state read, which boot began as it started.
   initialStateRead: Promise<BufferedRead>;
-  // The intent a saved comment box's recovery holds, retained as boot started, so a
-  // press made while the page arrives owns the page.
-  recovery: UserIntent;
+  // The intent retained as boot started, so a press made while the page
+  // arrives owns the page.
+  bootIntent: UserIntent;
   // What hears the page's native layout read: the overlay's margin, where it presents
   // the page's annotations.
   layoutRead: ((changed: boolean) => unknown) | undefined;
@@ -120,7 +116,7 @@ export function reportStartupFailure(
     } catch {
       reportError(error);
     }
-    applicationState.setReach({ reach: "broken" });
+    markStartupFailed();
   });
 }
 
@@ -148,7 +144,7 @@ export const pageStartup = ({
   app,
   scripts,
   initialStateRead,
-  recovery,
+  bootIntent,
   layoutRead,
 }: PageStartupOptions) =>
   Layer.effectDiscard(
@@ -157,16 +153,10 @@ export const pageStartup = ({
       const serverClient = yield* ServerClient;
       const feed = yield* StateFeed;
       const notifications = yield* Notifications;
+      const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read: AtomRead = (atom) => registry.get(atom);
-      const {
-        version,
-        floatingPanel,
-        items,
-        writingResume,
-        threadDestinations,
-        overlay,
-      } = app;
+      const { floatingPanel, items, writingResume, threadDestinations, overlay } = app;
 
       // A page declared failed is its readable fallback from then on and never presents,
       // though an answer arrives. A page whose module staged words it cannot read
@@ -208,6 +198,7 @@ export const pageStartup = ({
           followFragment: (url) =>
             threadAddress.follow(url) ?? anchorTravel.followFragment(url),
           returnToFragment: anchorTravel.returnToFragment,
+          returnUnder: anchorTravel.returnUnder,
           view: entryView,
           thread: {
             claim: threadAddress.claim,
@@ -228,7 +219,8 @@ export const pageStartup = ({
                   ...(key.caret && { caret: key.caret }),
                   ...(key.control && { control: key.control }),
                 }),
-          controls: version.captureControls,
+          place: versions.captureView,
+          controls: versions.captureControls,
         });
         // The document's one arrival (records/document-arrival.js; records/history.js,
         // `beginArrival`), whose intent every route it starts runs under, and which the
@@ -236,7 +228,6 @@ export const pageStartup = ({
         // `installArrival`).
         const restoration = offlineInteractive ? null : beginArrival(navigationKind);
         const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
-        let draftOpened = false;
         const landAutofocus = () => {
           let host: Element | null = null;
           for (const candidate of document.querySelectorAll("[autofocus]")) {
@@ -250,7 +241,7 @@ export const pageStartup = ({
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
-          version.installArrival({
+          versions.installArrival({
             offline: offlineInteractive,
             navigation: navigationKind,
             restoration,
@@ -258,11 +249,9 @@ export const pageStartup = ({
             intent: arrivalIntent,
             threadId: urlThreadId(arrivalUrl),
             landAutofocus,
-            releaseInitialFocus: () => recovery.handoff(releaseFocus),
-            wasDraftOpened: () => draftOpened,
+            releaseInitialFocus: () => bootIntent.handoff(releaseFocus),
             get: read,
           });
-        const savedAnchoredCommentBox = offlineInteractive ? null : newestDraft();
         threadAddress.followOpenThread();
         const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
         // The arrival holds its work until it has run (records/history.js, `run`).
@@ -282,6 +271,7 @@ export const pageStartup = ({
         watchNativeContent();
         watchMediaImages();
         watchRootHeaders();
+        watchOnScreenKeyboard();
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
@@ -294,12 +284,6 @@ export const pageStartup = ({
         yield* Effect.promise(() => whenApplicationPresented());
         refuseBareText();
         markPageUpgraded();
-        // The box takes the user in once it stands, which the page never waits for: a
-        // window with no room for it would keep the page from presenting.
-        draftOpened = Boolean(
-          arrival.opensSavedAnchoredCommentBox && recovery() && savedAnchoredCommentBox,
-        );
-        if (draftOpened && savedAnchoredCommentBox) openDraft(savedAnchoredCommentBox);
         raiseSelection();
         return { arrival, landFragment, landArrival, restoration, arriving };
       });

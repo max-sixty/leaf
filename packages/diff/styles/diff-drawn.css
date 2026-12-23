@@ -43,8 +43,9 @@
      height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it add
      to `--lf-top` and to the room a landing leaves above them. A path too long for the
      line gives way from its folders first, which end in an ellipsis, and the file's own
-     name is cut only where it alone is too long; the path's title then holds it whole
-     for a pointer, and the row itself for the keyboard (below).
+     name is cut only where it alone is too long, from its start, since names that begin
+     alike differ at their ends; the path's title then holds it whole for a pointer, and
+     the row itself for the keyboard (below).
      Both rows wear Leaf's disclosure marker (controls.css), at one size though the file
      and conversation labels have different type sizes. */
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary,
@@ -103,6 +104,7 @@
     display: none;
   }
   .lf-diff-head .lf-diff-dir {
+    color: var(--lf-code-muted);
     flex: 0 1 auto;
     min-width: 0;
     max-width: max-content;
@@ -117,6 +119,8 @@
   }
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
+    font-weight: 600;
+    direction: rtl;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
@@ -471,19 +475,12 @@
     background: none;
   }
   @media screen {
-    :scope > .lf-diff-body code[data-code][data-lf-scroll-direction="rtl"] {
-      --lf-diff-gutter-edge: right;
-    }
     :scope
       > .lf-diff-body
       code[data-code][data-lf-more-before]
       span.lf-diff-line-number {
       background:
-        linear-gradient(
-          to var(--lf-diff-gutter-edge, left),
-          var(--lf-code-border) 1px,
-          transparent 1px
-        ),
+        linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
         var(--lf-ground);
     }
   }
@@ -505,6 +502,10 @@
      (default/styles/code.css), so they read as the same line. */
   :scope[overflow="wrap"] .lf-diff-line > [data-line] {
     text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
+  }
+  /* Wrapped rows never scroll sideways, so they keep no room for a scrollbar. */
+  :scope[overflow="wrap"] > .lf-diff-body code[data-code]::after {
+    content: none;
   }
   /* At 34rem and narrower, drop the hover-opener reserve to the head inset. With that
      reserve gone, the `+` pseudo-element has no separate room beside the line numbers,

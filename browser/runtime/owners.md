@@ -43,12 +43,13 @@ where a package answers with the browser's own call instead.
 | Question                                                                                              | Owner                                                                                  |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or through a held label press                               | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
+| Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number    | `lib/secret-field.js` `holdsSecret`                                                    |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus-targets.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                  |
 | Whether a person has the page on screen, and whether they are reading it                              | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
 | Whether a visible `<lf-leaf-icon>` seats the floating panel                                           | `panel/leaf-icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelLeaf`                |
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |
-| How the document arrived and which continuity, fragment, thread or draft route owns arrival           | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
+| How the document arrived and which continuity, fragment or thread route owns arrival                  | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
 | Which thread view an entry of session history shows, the `?thread=` or `#thread=` its URL names       | `records/thread/address.js` `createThreadAddress`, `urlThreadId`                       |
 | The link that opens a message's thread on that message                                                | `records/thread/address.js` `messageLink`                                              |
 | Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `activeViewId`, `viewsLayer`, `entryView`                           |
@@ -101,6 +102,7 @@ where a package answers with the browser's own call instead.
 | Declared sticky header/footer insets and whether a sticky element is currently stuck                  | `dom/geometry.js` `headerInset`, `footerInset`, `sticks`                               |
 | Paint over the page's targets, carried by scrolls                                                     | `readings/target-paint-geometry.js` `paintHomes`                                       |
 | The room the marks round a target take beside it, a named box's round it included                     | `readings/mark-room.js` `markRoom`                                                     |
+| Where the bars beside a target stand, which a pin beside it keeps clear of                            | `features/margin-bars.js` `barLane`                                                    |
 | Which box supplies each edge of what the page shows of an element: its own, a clip's, or the window's | `dom/geometry.js` `shownRectHeld`                                                      |
 | What a node's contents are drawn in                                                                   | `lib/shown-box.js` `contentsRects`                                                     |
 | The parts an element shows as, through what draws no box, leaving what the browser skips              | `lib/shown-box.js` `eachShownPart`                                                     |

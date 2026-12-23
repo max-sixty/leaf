@@ -225,13 +225,7 @@
     document.querySelector('meta[name="lf-revision"]')?.getAttribute("content") ?? null;
 
   const api = {
-    identity() {
-      const script = serverScript();
-      return {
-        layer: script.dataset.lfLayer,
-        release: script.dataset.lfRelease,
-      };
-    },
+    release: () => serverScript().dataset.lfRelease,
     async scopedMedia()
 
 
@@ -251,7 +245,7 @@
     async activateSession(activation        ) {
       const client = await serverClient();
       const response = await fetch(activation, {
-        headers: client.layerHeaders(),
+        headers: client.documentHeaders(),
         signal: window.AbortSignal.timeout(30_000),
       });
       if (!response.ok || response.headers.get("Leaf-Session") !== "active")

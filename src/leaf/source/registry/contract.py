@@ -897,7 +897,7 @@ def require_module(tag: str, entry: dict, registry: dict, path) -> None:
             "shadow",
         )
         if entry.get(key)
-    ] + (["visual"] if isinstance(entry.get("visual"), dict) else [])
+    ]
     # Seat passes an input's `property` as a prop to the widget's component.
     if any(spec.get("property") for spec in entry.get("inputs", {}).values()):
         needs_module.append("inputs")

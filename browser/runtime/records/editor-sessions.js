@@ -6,10 +6,11 @@
    present the session takes up where it shows the same words; whether the user is in
    that field, or was as a draw took it away (`userIn`), which tells the next field's
    owner to put them back in it; an image upload, which lands in whichever field
-   presents the session when its bytes have arrived; a dictation, which writes into that
-   field; and whether the user is writing there (`engaged`). Words an input method is
-   composing as a field is replaced aren't held: the next field shows them as typed, and
-   the user converts them again.
+   presents the session when its bytes have arrived, with a press of Send made meanwhile,
+   unless the draft changes or the box is put away first; a dictation, which writes
+   into that field; and whether the user is writing there (`engaged`). Words an input
+   method is composing as a field is replaced aren't held: the next field shows them as
+   typed, and the user converts them again.
 
    A session is keyed by what it edits (`SessionKey`): a box's draft, as a thread's
    reply's (`reply:<key>`), or the comment box's own key whatever passage it stands on.
@@ -63,6 +64,7 @@ import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { onPressAway } from "../dom/press.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
@@ -71,7 +73,13 @@ import { ServerClient } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
-import { activeDraftRecord, draftAtom, draftHasContent, saveDraft } from "./drafts.js";
+import {
+  activeDraft,
+  activeDraftRecord,
+  draftAtom,
+  draftHasContent,
+  saveDraft,
+} from "./drafts.js";
 
 import { THREAD, threadPart } from "./thread/selectors.js";
 
@@ -102,7 +110,8 @@ import { THREAD, threadPart } from "./thread/selectors.js";
  *  an upload into it is about (transport/errors.js), what its box holds while that
  *  draft holds nothing (`blank`), and how it puts on its draft the pictures an upload
  *  brought, as a step of the box's history, showing the newest while the user's word on
- *  seeing it stands (`mayReveal`). */
+ *  seeing it stands (`mayReveal`), with the press kept meanwhile (`send`), which lands
+ *  the user on its thread where they have done nothing since (`lands`). */
 
 
 
@@ -110,8 +119,14 @@ import { THREAD, threadPart } from "./thread/selectors.js";
 
 
 
-/** What a field shows of its session: whether an upload runs in it, and where its
- *  dictation stands, with the words it says meanwhile and how it last failed. */
+
+
+
+
+/** What a field shows of its session: whether an upload runs in it; the press of Send
+ *  kept until it lands, by whether the second send made it, or null (`send`); and where
+ *  its dictation stands, with the words it says meanwhile and how it last failed. */
+
 
 
 
@@ -123,6 +138,7 @@ import { THREAD, threadPart } from "./thread/selectors.js";
 /** A session with no upload or dictation running, as one that isn't open reads. */
 const IDLE_SESSION                 = Object.freeze({
   uploading: false,
+  send: null,
   dictation: Object.freeze({ phase: "idle", status: "", failure: null }),
 });
 /** What the fields of the session `key` show of it (`SessionReading`), which a view
@@ -135,6 +151,7 @@ export const sessionAtom = Atom.family((_key        ) =>
     Atom.withEquality(
       (a                , b                ) =>
         a.uploading === b.uploading &&
+        a.send === b.send &&
         a.dictation.phase === b.dictation.phase &&
         a.dictation.status === b.dictation.status &&
         a.dictation.failure === b.dictation.failure,
@@ -153,6 +170,14 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
+
+
+
+
+
+
+
+
 
 
 
@@ -491,7 +516,7 @@ export class EditorSessions extends Context.Service
                 Effect.sync(() => holdRendering()),
                 (release) => Effect.sync(() => release()),
               );
-              const pending = { moved: false };
+              const pending                    = { moved: false, send: null };
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
                   session.upload = pending;
@@ -505,6 +530,19 @@ export class EditorSessions extends Context.Service
               );
               const subject = () =>
                 (presenting(session) ?? session.last)?.draft ?? null;
+              const generation = Atom.make((get) => {
+                get(presentedFields);
+                const draft = subject();
+                return draft && activeDraft(get, draft)?.attempt;
+              });
+              const takeBack = () => {
+                pending.send = null;
+                publish(session);
+              };
+              yield* Effect.acquireRelease(
+                Effect.sync(() => registry.subscribe(generation, takeBack)),
+                (stop) => Effect.sync(stop),
+              );
               const paths = yield* Effect.tryPromise({
                 try: () => Promise.all(images.map((image) => uploadMedia(image))),
                 catch: (error) => error,
@@ -518,7 +556,7 @@ export class EditorSessions extends Context.Service
                 ),
                 Effect.orElseSucceed(() => null),
               );
-              if (!paths?.every((path)                 => path !== null)) return false;
+              if (!paths) return false;
               yield* Effect.promise(() =>
                 Promise.all(
                   paths.map((path) => {
@@ -539,7 +577,16 @@ export class EditorSessions extends Context.Service
               // where none stands, as once a card holding the box has closed, they go
               // on the draft the last box wrote, beside what it holds there.
               const field = presenting(session);
-              if (field) field.land(paths, mayReveal);
+              const { send } = pending;
+              if (field)
+                field.land(
+                  paths,
+                  mayReveal,
+                  send && {
+                    alternate: send.alternate,
+                    lands: send.inputs === entryInputCount(),
+                  },
+                );
               else {
                 const held = session.last && drafted(session.last);
                 if (!held) return false;
@@ -557,11 +604,22 @@ export class EditorSessions extends Context.Service
           ),
         );
       };
+      const keepSend = (key            , send                ) => {
+        const session = live.get(key);
+        if (!session?.upload) return;
+        session.upload.send =
+          send === null ? null : { alternate: send, inputs: entryInputCount() };
+        publish(session);
+      };
       const arrive = (key            ) => {
         const session = live.get(key);
         if (!session) return;
         cancelDictation(session);
-        if (session.upload) session.upload.moved = true;
+        if (session.upload) {
+          session.upload.moved = true;
+          session.upload = null;
+          publish(session);
+        }
         session.steps.length = 0;
         for (const { field } of session.fields) field.restartHistory?.();
         if (session.last && !session.fields.includes(session.last)) session.last = null;
@@ -602,8 +660,9 @@ export class EditorSessions extends Context.Service
         return true;
       };
       const stopUnshown = (session         ) => {
-        if (!session.fields.length && !session.keeps && !session.released)
-          cancelDictation(session);
+        if (session.fields.length || session.keeps || session.released) return;
+        cancelDictation(session);
+        keepSend(session.key, null);
       };
       const shown = (session         ) => {
         const field = presenting(session)?.field;
@@ -715,6 +774,7 @@ export class EditorSessions extends Context.Service
           return IDLE_SESSION;
         return {
           uploading: session.upload !== null,
+          send: session.upload?.send?.alternate ?? null,
           dictation: {
             phase: now,
             status: dictation.loading
@@ -771,6 +831,7 @@ export class EditorSessions extends Context.Service
             ),
           ),
         upload,
+        keepSend,
         arrive,
         dictate,
         dictationEdited,

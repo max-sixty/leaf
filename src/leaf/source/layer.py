@@ -45,6 +45,7 @@ from leaf.base.schema import (
     kernel_registry,
 )
 from leaf.base.server import running_server
+from leaf.source.capture_refusals import artifact_error
 from leaf.source.package import (
     Package,
     forget_packages,
@@ -590,7 +591,7 @@ def layer_metadata(record: dict, vocabulary: LayerVocabulary) -> dict:
     """What the layer `record` selects is to a document delivered in it, the
     `$layer` of the registry it loads (`runtime_selection.executing`): the selection,
     and the identity of the layer this Leaf composes from it, which the document
-    speaks to its server (`layer_identity`). `vocabulary` is the layer
+    compares with each answer's (`layer_identity`). `vocabulary` is the layer
     `selected_vocabulary` composed for `record`."""
     return {"packages": list(record["packages"]), "identity": vocabulary.identity}
 
@@ -929,6 +930,7 @@ def _check_modules(
         PUBLIC_MODULES,
         dependency_reference,
         javascript_imports,
+        refuse_bare_import,
     )
 
     # One boundary holds whichever a page runs, the source modules or the compiled
@@ -957,7 +959,12 @@ def _check_modules(
             if Path(path).suffix not in JAVASCRIPT_SUFFIXES:
                 continue
             module = package.root / path.removeprefix("/")
-            for _, _, specifier in javascript_imports(data, path):
+            try:
+                named = javascript_imports(data)
+            except UnicodeDecodeError as error:
+                raise artifact_error("script-not-utf8", module) from error
+            for _, _, specifier in named:
+                refuse_bare_import(specifier, path)
                 dependency = dependency_reference(specifier, path, module=True)
                 if dependency is None:
                     continue

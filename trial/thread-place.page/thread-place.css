@@ -1,0 +1,43 @@
+:root {
+  --lf-paper: light-dark(#f8faf6, #141814);
+  --lf-ink: light-dark(#1c261d, #e4ebe2);
+  --lf-accent: light-dark(#2f6b3c, #8fcb9b);
+}
+#nobody {
+  color: var(--lf-muted);
+  font-size: var(--lf-t-6);
+}
+#trial-switch {
+  display: flex;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+  font-family: var(--lf-sans);
+}
+#trial-switch legend {
+  padding: 0 0 0.3rem;
+  color: var(--lf-muted);
+  font-size: var(--lf-t-6);
+}
+#trial-switch label {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px solid var(--lf-rule);
+  margin-inline-start: -1px;
+  cursor: pointer;
+}
+#trial-switch label:has(:checked) {
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+}
+#trial-switch label:has(:focus-visible) {
+  outline: var(--lf-focus-ring);
+  z-index: 1;
+}
+#trial-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}

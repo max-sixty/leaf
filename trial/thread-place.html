@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>A night in the greenhouse</title>
+    <meta
+      name="description"
+      content="One frosty night in a small unheated greenhouse, hour by hour, and what to do before the next one."
+    />
+    <link rel="stylesheet" href="/page/thread-place.css" />
+    <script type="module" src="/page/trial-switch.js"></script>
+  </head>
+  <body>
+    <main class="layout-column">
+      <fieldset id="trial-switch">
+        <legend>Where a thread opens</legend>
+        <label><input type="radio" name="trial-place" value="today" checked />Today</label>
+        <label><input type="radio" name="trial-place" value="A" />A</label>
+        <label><input type="radio" name="trial-place" value="B" />B</label>
+        <label><input type="radio" name="trial-place" value="C" />C</label>
+        <label><input type="radio" name="trial-place" value="D" />D</label>
+      </fieldset>
+      <h1 id="title">A night in the greenhouse</h1>
+      <p id="opening">
+        The tomatoes came through Tuesday’s frost, but only just. The air by the door fell
+        to 1.8&nbsp;°C a little before dawn, and seedlings stop growing below about ten.
+      </p>
+      <p id="set-up">
+        The greenhouse is two metres by three, single glazed, with no heating. A
+        thermometer hung at bench height by the door took a reading every hour, and a
+        second one lay on the soil of the middle bed.
+      </p>
+
+      <h2 id="chart-heading">The air fell faster than the soil</h2>
+      <p id="chart-lead">
+        Both start the evening at about the same place. By midnight the soil is four
+        degrees warmer than the air above it.
+      </p>
+      <lf-chart id="night-chart" data-height="300">
+        <script type="text/plain">
+          {
+            ariaLabel: "Air and soil temperature by the hour, from six in the evening to eight in the morning. The air falls to 1.8 degrees at five; the soil stays above seven.",
+            x: { label: "Hours after 6 pm", ticks: [0, 3, 6, 9, 12] },
+            y: { label: "°C", domain: [0, 14], grid: true },
+            color: { domain: ["Air", "Soil"], legend: true },
+            marks: [
+              Plot.line(
+                [12.4, 10.9, 9.2, 7.8, 6.6, 5.7, 4.9, 4.2, 3.5, 2.9, 2.3, 1.8, 2.6, 4.8, 7.9].map((t, h) => ({ hour: h, temp: t, where: "Air" }))
+                  .concat([12.1, 11.6, 11.1, 10.5, 10.0, 9.5, 9.1, 8.7, 8.3, 8.0, 7.7, 7.4, 7.2, 7.3, 7.8].map((t, h) => ({ hour: h, temp: t, where: "Soil" }))),
+                { x: "hour", y: "temp", stroke: "where", marker: "dot", strokeWidth: 2 }
+              )
+            ]
+          }
+        </script>
+      </lf-chart>
+      <p id="chart-after">
+        The door is the coldest place in the house. It doesn’t close flush at the foot,
+        and the gap is wide enough to push a finger through.
+      </p>
+
+      <h2 id="who-heading">What was on the benches</h2>
+      <p id="benches">
+        Forty tomato seedlings stood on the bench nearest the door, and a tray of basil
+        beside them. The peppers were at the far end, against the house wall, which gives
+        back some of the day’s warmth until about two in the morning.
+      </p>
+      <p id="fleece">
+        The peppers had a sheet of fleece over them and the tomatoes had none. By
+        breakfast the basil had blackened at the edges, the tomatoes had drooped, and the
+        peppers looked as they had the evening before.
+      </p>
+      <p id="recover">
+        The tomatoes stood up again by eleven. The basil won’t recover, and it is cheap to
+        sow again.
+      </p>
+
+      <h2 id="try-heading">Three things to try</h2>
+      <p id="water">
+        Stand four full watering cans under the bench. Forty litres of water cooling by
+        five degrees gives off about as much heat as a small heater does in a quarter of
+        an hour, and it does so slowly, through the coldest part of the night.
+      </p>
+      <p id="gap">
+        Close the gap under the door with a strip of old carpet. It costs nothing, and it
+        is the only one of the three that also helps in a wind.
+      </p>
+      <p id="move">
+        Move the tomatoes to the wall side. The bench there holds thirty, so ten would
+        have to come indoors on cold nights or go to a neighbour.
+      </p>
+
+      <h2 id="next-heading">Before the next frost</h2>
+      <p id="forecast">
+        The forecast has two clear nights next week, Monday and Thursday. Monday is the
+        colder, with minus three outside, two degrees lower than this one.
+      </p>
+      <p id="measure">
+        The thermometers stay where they are, so the two nights can be compared with this
+        one hour by hour.
+      </p>
+      <p id="last">
+        If the air by the door still falls below four degrees on Monday, the tomatoes come
+        indoors until the end of the month.
+      </p>
+      <p id="nobody">This page is a trial: nobody answers comments here.</p>
+    </main>
+  </body>
+</html>

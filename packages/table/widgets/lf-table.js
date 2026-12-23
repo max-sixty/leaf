@@ -322,7 +322,7 @@ const Table = Html.component({
     const columns = head ? cellsOf(head).map(words) : [];
     const facts = Math.max(0, ...[...rows.keys()].map((row) => cellsOf(row).length));
     const takes = live(h.props);
-    const stop = list.find(({ id }) => id === at) ?? list[0];
+    const stop = list.find(({ id }) => id === at) ?? left[0] ?? list[0];
 
     // One answer's cell on one row, the whole of which takes the press.
     const mark = (row     , answer        ) => {

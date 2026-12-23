@@ -7,6 +7,7 @@ the agent answers it in."""
 import base64
 import re
 
+import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_layout import solid_png
@@ -196,9 +197,11 @@ def test_a_request_stands_in_the_list_until_its_answer_is_resolved(browser, serv
     expect(empty).to_have_text("No other live pages")
 
 
-def test_closing_new_session_takes_back_a_send_waiting_for_its_picture(browser, serve):
-    """The user sends the prompt while its picture uploads, then closes the dialog: no
-    session starts, and the words and the picture stay in the prompt."""
+@pytest.mark.parametrize("act", ["close", "name the repository"])
+def test_new_session_takes_back_a_send_waiting_for_its_picture(browser, serve, act):
+    """The user sends the prompt while its picture uploads, then closes the dialog or
+    goes on filling it in: no session starts, and the words and the picture stay in the
+    prompt."""
     page = open_page(browser, serve(FLEET, packages=["ui", "fleet"], reading=False))
     new = page.get_by_role("button", name="New session")
     dialog = page.get_by_role("dialog", name="New session")
@@ -211,14 +214,18 @@ def test_closing_new_session_takes_back_a_send_waiting_for_its_picture(browser, 
     dispatch_paste(prompt, solid_png(240, 120, (255, 128, 64)))
     holding(page, held, 1, "the pasted picture")
     page.keyboard.press("Enter")
-    page.keyboard.press("Escape")
-    expect(dialog).to_be_hidden()
+    if act == "close":
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+    else:
+        dialog.get_by_label("Repository").fill("leaf")
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         held.pop().continue_()
     rendered(page)
     round_trip(page)
     kinds = [event["kind"] for event in events_model.read_events(serve.page_dir)]
     assert "action" not in kinds
-    new.click()
+    if act == "close":
+        new.click()
     expect(prompt).to_have_js_property("value", PROMPT)
     expect(dialog.locator(".lf-compose-media-item")).to_have_count(1)

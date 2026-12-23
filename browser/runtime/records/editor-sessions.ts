@@ -72,7 +72,13 @@ import { ServerClient } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createDictation } from "./dictation.js";
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
-import { activeDraftRecord, draftAtom, draftHasContent, saveDraft } from "./drafts.js";
+import {
+  activeDraft,
+  activeDraftRecord,
+  draftAtom,
+  draftHasContent,
+  saveDraft,
+} from "./drafts.js";
 import type { DraftPayload } from "./drafts.js";
 import { THREAD, threadPart } from "./thread/selectors.js";
 
@@ -517,6 +523,19 @@ export class EditorSessions extends Context.Service<
               );
               const subject = () =>
                 (presenting(session) ?? session.last)?.draft ?? null;
+              const generation = Atom.make((get) => {
+                get(presentedFields);
+                const draft = subject();
+                return draft && activeDraft(get, draft)?.attempt;
+              });
+              const takeBack = () => {
+                pending.send = null;
+                publish(session);
+              };
+              yield* Effect.acquireRelease(
+                Effect.sync(() => registry.subscribe(generation, takeBack)),
+                (stop) => Effect.sync(stop),
+              );
               const paths = yield* Effect.tryPromise({
                 try: () => Promise.all(images.map((image) => uploadMedia(image))),
                 catch: (error) => error,

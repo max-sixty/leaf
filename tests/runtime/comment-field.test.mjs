@@ -742,14 +742,37 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     assert.deepEqual(sends(), sent(true));
   });
   await t.test("the draft changed since", async (t) => {
-    const { field, press, land, sends } = await pressed(t, "changed");
+    const { draft, field, press, land, sends } = await pressed(t, "changed");
     await press(field.send());
-    type(field.editor(), "Other words");
+    saveDraft(draft, "Other words");
     await drawn();
     assert.equal(field.send().getAttribute("aria-busy"), null);
     await land();
     assert.deepEqual(sends(), []);
   });
+  await t.test(
+    "the draft changed since, in a box drawn after its upload began",
+    async (t) => {
+      const draft = "field-upload-first";
+      const media = Promise.withResolvers();
+      globalThis.fetch = async (url, options) =>
+        String(url).endsWith("api/media") ? media.promise : answer(url, options);
+      const landed = getService(EditorSessions).upload(draft, [
+        new window.Blob(["gap"]),
+      ]);
+      const field = box(t, draft, words);
+      await drawn();
+      focusDestination(field.editor(), "move");
+      field.send().click();
+      await drawn();
+      assert.equal(field.send().getAttribute("aria-busy"), "true");
+      saveDraft(draft, "Other words");
+      await drawn();
+      assert.equal(field.send().getAttribute("aria-busy"), null);
+      media.resolve(new Response("", { status: 500 }));
+      await landed;
+    },
+  );
   await t.test("the user left the box, which stands", async (t) => {
     const { field, press, land, sends } = await pressed(t, "left");
     await press(field.send());

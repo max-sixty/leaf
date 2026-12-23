@@ -635,7 +635,6 @@ const Act = Schema.Literals([
   "back",
   "keep-send",
   "keep-alternate",
-  "drop-send",
 ]);
 class BoxActs extends Command.Service         ()("CommentField.acts", {
   args: {
@@ -681,8 +680,7 @@ const fieldServices = Layer.mergeAll(
                   notifications.notice("Sending once the image is added", {
                     stands: (get) => get(sessionAtom(session)).send !== null,
                   });
-                } else if (act === "drop-send") sessions.keepSend(session, null);
-                else if (act === "words-end") {
+                } else if (act === "words-end") {
                   const editor = presenting(session);
                   if (editor) atWordsEnd(editor);
                 } else sessions.cancelDictation(session);
@@ -908,12 +906,11 @@ const AttachEditor = Mount.makeStream(
 
 
 
-// The draft changed by the user: it goes to the owner, which keeps it, and takes back a
-// send still waiting for a picture.
+// The draft changed by the user: it goes to the owner, which keeps it.
 const edited = ($      , props                   , value        ) =>
-  $.evolve({ own: holdsWith(props, value), sends: null })
-    .emit(CommentFieldEvents.Edited({ value }))
-    .run(acting("drop-send", props));
+  $.evolve({ own: holdsWith(props, value), sends: null }).emit(
+    CommentFieldEvents.Edited({ value }),
+  );
 
 // Whether a press of the box's send would send, now or as its picture lands: nothing
 // holds the box, and it holds something to send or a picture on its way.

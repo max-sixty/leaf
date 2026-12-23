@@ -456,8 +456,7 @@ export async function dragEachJoin() {
 }
 
 /** Keep `words` as the draft of a comment on the words `quote` of the element `element`,
- *  as an earlier visit's comment box left it (`commentDraft`), so the page opens it
- *  again on its next visit. */
+ *  as an earlier visit's comment box left it (`commentDraft`). */
 export function keepCommentDraft(element        , quote        , words        )       {
   const { ctx, payload } = commentDraft({ anchor: { element, quote }, revision: 1 });
   saveDraft(ctx, words, payload);

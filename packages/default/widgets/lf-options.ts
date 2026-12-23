@@ -193,31 +193,25 @@ const askingAtom = Atom.family((id: string) =>
   }),
 );
 
-// The answers no turn of the agent's has taken in, by the event each stands on: an update
-// on the page is the task it opens, and one in a thread, where one reply answers several,
-// is its own delivery. One the harness handed back is the user's to send again.
+// The updates no turn of the agent's has taken in, by the event of each. An answer on the
+// page opens a task under its event. In a thread one task can stand for several updates,
+// so each is read from its own delivery. An update the harness handed back waits again.
 const waitingAtom = Atom.make((get): ReadonlySet<string> => {
-  type Update = Readonly<{ taken_in: boolean; reason: string | null }>;
-  const waits = ({ taken_in, reason }: Update) =>
-    !taken_in || reason === "handed_back";
+  const waits = (item: Readonly<{ taken_in?: boolean; reason: string | null }>) =>
+    item.taken_in === false || item.reason === "handed_back";
   return new Set([
-    ...readWork(get).all.flatMap((item) =>
-      item.source.kind === "update" &&
-      "taken_in" in item &&
-      item.thread === null &&
-      waits(item as Update)
-        ? [item.id]
-        : [],
-    ),
+    ...readWork(get)
+      .all.filter(waits)
+      .map(({ id }) => id),
     ...readThreads(get).threads.flatMap(({ workflows }) =>
       workflows.filter(waits).map(({ input }) => input),
     ),
   ]);
 });
 
-// How far the user's answer has got. Leaf keeps no delivery of an answer the agent has
-// finished with, so a logged answer that isn't waiting has been taken in. One this tab is
-// still sending names no event yet.
+// How far the user's answer has got. Leaf drops an answer's task once the agent has
+// finished with it, so an answer in the log that isn't waiting has been taken in. One this
+// tab is still sending names no event yet.
 const receiptAtom = Atom.family((id: string) =>
   Atom.make((get): Receipt => {
     const record = readWork(get).byId.get(`widget:${id}`);
@@ -280,11 +274,14 @@ const OptionsModel = Schema.Struct({
   open: Schema.Boolean,
   // The user's own last pick in this tab, remembered beside an in-progress Add draft.
   chose: Schema.NullOr(Schema.Array(Schema.String)),
+  // The pick that one replaced, which a double-click on a word goes back to.
+  before: Schema.Array(Schema.String),
   numbered: Schema.Array(Schema.String),
 });
 
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
+  ReachedForWords: {},
   Walked: { binding: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
   ReachedAnother: {},
@@ -630,6 +627,7 @@ export const Options = Html.component({
   init: ($) => ({
     open: $.props.kept?.settledOpen === true,
     chose: null,
+    before: [],
     numbered: identitiesFor($.props),
   }),
   // Each option keeps the number it was first drawn with, so one the user adds after
@@ -664,8 +662,14 @@ export const Options = Html.component({
         : dropped
           ? `Dropped “${option.name}”`
           : `Chose “${option.name}”`;
-      return $.evolve({ chose: next }).run(choose(next, says));
+      return $.evolve({ chose: next, before: was }).run(choose(next, says));
     },
+    // The second click of a double-click selected a word, so the first was on its way to
+    // the word too, and the pick it made goes back.
+    ReachedForWords: ($) =>
+      $.evolve({ chose: $.model.before }).run(
+        TakeBack.make({ verb: "choose" }).pipe(Command.asNoop),
+      ),
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
     // `--choose`: the pick of the one option carrying `value`, or the empty pick. A
     // value two options carry doesn't say which the user picks, so it picks nothing.
@@ -855,20 +859,29 @@ const ShowChoice = Mount.makeStream(
       // checkbox, and is the group's: a press on an option card's marked words opens no
       // thread (annotations/composing/box-acts.ts). Where the group takes no pick now, the
       // click stays the page's, so those words still open theirs.
+      let picked: Element | null = null;
+      let words = false;
       host.addEventListener(
         "click",
         (event) => {
           const { target } = event;
           const option = target instanceof Element ? target.closest("lf-option") : null;
+          const first = picked;
+          picked = null;
           if (!option || option.parentElement !== host) return;
           const mark = markOf(option);
           if (!mark || mark.ariaDisabled === "true") return;
           const aimed = aimedAt(event, option);
-          if (aimed !== option && aimed !== mark) return;
+          // A double-click's second click is for the word it selects, and so are the
+          // clicks that follow it at once, as a triple-click's third.
+          words = event.detail > 1 && (words || !aimed);
+          if (words && first === option) say(OptionsMessage.ReachedForWords());
+          if (words || (aimed !== option && aimed !== mark)) return;
           if (event.detail && aimed === option && mark.matches(":focus")) return;
           event.preventDefault();
           if (aimed === option && onPage && !option.matches(":focus-within"))
             focusDestination(option, "press");
+          picked = option;
           say(OptionsMessage.Picked({ id: option.id }));
         },
         { signal },

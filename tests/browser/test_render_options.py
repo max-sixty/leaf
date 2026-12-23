@@ -11,6 +11,8 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     end_work_on,
+    leaf,
+    newest_move,
     record_claim,
     refused_on,
     working,
@@ -50,6 +52,7 @@ from render_harness import (
     compare_with,
     expect_panel_offers,
     expect_questions_answered,
+    hold_routes,
     hold_selection,
     holding,
     leaf_page,
@@ -2234,10 +2237,18 @@ def test_an_options_mark_stands_in_it_whatever_padding_a_page_gives_it(browser, 
 def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, serve):
     """Coming into a question draws each card's digit where its mark was, over the mark's
     own box, so no word moves. A picked card's digit is filled as its mark was, since the
-    mark that said so is out of sight."""
-    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    marks = page.locator("#storage-options lf-option > .lf-pick")
-    digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
+    mark that said so is out of sight. Done answers a question that takes several, and its
+    picks then show their marks again, which say how far the answer has got."""
+    page = open_page(
+        browser,
+        serve(
+            QUESTION_WITH_CONTEXT_PAGE.replace(
+                'id="storage-options"', 'id="storage-options" multiple'
+            )
+        ),
+    )
+    marks = page.locator("#storage-options > lf-option > .lf-pick")
+    digits = page.locator("#storage-options > lf-option > .lf-key-badge:not(:empty)")
     expect(digits).to_have_count(0)
     # From the card's own corner, since the press below scrolls the card into view.
     seats = """els => els.map((el) => {
@@ -2260,6 +2271,124 @@ def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, ser
     picked = page.locator("#storage-options lf-option[selected] > .lf-key-badge")
     other = page.locator("#storage-options lf-option:not([selected]) > .lf-key-badge")
     assert picked.evaluate(fill) != other.evaluate(fill)
+    page.locator("#storage-options .lf-done").click()
+    expect(digits).to_have_text(["2"])
+    assert marks.first.evaluate("el => getComputedStyle(el).opacity") == "1"
+
+
+RECEIPTS_PAGE = leaf_page(
+    "answers on their way",
+    """<h1 id="h">Export plan</h1>
+<lf-group id="fix" label="Which fix ships first?"><h2 id="fix-h">Which fix ships first?</h2>
+<lf-options id="fixes">
+  <lf-option id="lease" label="Lease each shard"><strong>Lease each shard</strong> Ten minutes.</lf-option>
+  <lf-option id="queue" label="Queue the shards"><strong>Queue the shards</strong> One queue.</lf-option>
+</lf-options></lf-group>
+<lf-group id="who" label="Who gets the mail?"><h2 id="who-h">Who gets the mail?</h2>
+<lf-options id="mail" multiple closed>
+  <lf-option id="ops">Operations</lf-option>
+  <lf-option id="desk">Trading desk</lf-option>
+</lf-options></lf-group>""",
+)
+
+
+def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
+    """A pick's mark holds one tick once the user answers and two once a turn of the
+    agent's has taken the answer in, for as long as the pick stands. A new pick is one the
+    agent has yet to see. A group that takes several is answered at Done, and a pick in a
+    thread is the agent's when it takes in the pick, not a comment sent before it. The
+    margin, which marks an answer's receipt for a widget that can't, says it nowhere."""
+    url = serve(RECEIPTS_PAGE)
+    d = serve.page_dir
+    record_claim(d)
+    append_carried_log_record(
+        d,
+        {
+            "kind": "comment",
+            "id": "c-schema",
+            "author": "user",
+            "revision": 1,
+            "text": "And the schema?",
+        },
+    )
+    append_carried_log_record(
+        d,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": "c-schema",
+            "revision": 1,
+            "text": SAMPLE_TEXT + "\n\n" + SAMPLE_MARKUP,
+        },
+    )
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+
+    def take_in(kind="action"):
+        """A turn of the agent's takes in what the user has sent of `kind`."""
+        sent = [
+            event
+            for event in events_model.read_events(d)
+            if event["kind"] == kind and event["author"] == "user"
+        ]
+        with transaction_model.PageTransaction(d) as transaction:
+            delivery_model.record_pickup(transaction, sent)
+        told(page)
+
+    def ticks(option):
+        """The shape a mark's fill is cut to, and whether its name says it arrived."""
+        return page.locator(f"{option} > .lf-pick").evaluate(
+            """el => [getComputedStyle(el, '::before').maskImage,
+                      el.ariaLabel.endsWith(', delivered')]"""
+        )
+
+    with sending(page, "the pick"):
+        page.locator("#lease > .lf-pick").click()
+    one, said = ticks("#lease")
+    assert not said
+    take_in()
+    two, said = ticks("#lease")
+    assert said and two != one
+    expect(page.locator('[data-lf-margin-for="fix"] .lf-margin-marker')).to_be_hidden()
+
+    with sending(page, "a new pick"):
+        page.locator("#queue > .lf-pick").click()
+    assert ticks("#queue") == [one, False]
+    take_in()
+    assert ticks("#queue") == [two, True]
+    # The agent settles the answer, and Leaf keeps no task for it from then on.
+    done = leaf("task", "status", d, newest_move(d, "fixes"), "done")
+    assert done.exit_code == 0, done.output
+    told(page)
+    assert ticks("#queue") == [two, True]
+
+    with sending(page, "one of several"):
+        page.locator("#ops > .lf-pick").click()
+    take_in()
+    assert ticks("#ops") == [one, False]
+    with sending(page, "Done"):
+        page.locator("#mail .lf-done").click()
+    assert ticks("#ops") == [one, False]
+    take_in()
+    assert ticks("#ops") == [two, True]
+
+    append_command(
+        d,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": "c-schema",
+            "revision": 1,
+            "text": "How long would each take?",
+        },
+    )
+    take_in("reply")
+    open_panel_thread(page, "c-schema")
+    with sending(page, "a pick in a thread"):
+        page.locator("#rp-stage > .lf-pick").click()
+    assert ticks("#rp-stage") == [one, False]
+    take_in()
+    assert ticks("#rp-stage") == [two, True]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -3436,6 +3565,133 @@ def test_long_names_stay_inside_a_phone(browser, serve):
     assert min(row["room"] for row in rows.values()) >= 0, rows
     assert rows["long"]["left"] == pytest.approx(0, abs=1)
     assert rows["rtl"]["right"] == pytest.approx(0, abs=1)
+
+
+# Questions a double-click on a word of option `a` finds: whether the list takes several
+# answers, the option already picked, and whether its Done is pressed.
+WORDS_IN_OPTIONS = {
+    "nothing-picked": ("", "", False),
+    "this-picked": ("", "a", False),
+    "other-picked": ("", "b", False),
+    "several-other-picked": ("multiple", "b", False),
+    "several-done": ("multiple", "a", True),
+}
+WORDS_IN_OPTIONS_PAGE = leaf_page(
+    "Words in options",
+    "".join(
+        f'<lf-group id="{group}-q"><h2 id="{group}-h">Which queue?</h2>'
+        f'<lf-options id="{group}" {several}>'
+        + "".join(
+            f'<lf-option id="{group}-{one}" label="Queue {one}"'
+            f"{' selected' if one == start else ''}><strong>Queue {one}</strong>"
+            "<p>The nightly queue starves the largest accounts.</p></lf-option>"
+            for one in ("a", "b")
+        )
+        + "</lf-options></lf-group>"
+        for group, (several, start, _) in WORDS_IN_OPTIONS.items()
+    ),
+)
+
+
+def press_words(page, option, clicks=1):
+    """Click the word "nightly" of an option `clicks` times running, with no words
+    selected before."""
+    page.mouse.click(4, 4)
+    words = page.locator(f"#{option} p")
+    words.evaluate("words => words.scrollIntoView({block: 'center'})")
+    box = words.bounding_box()
+    page.mouse.click(box["x"] + 60, box["y"] + 12, click_count=clicks)
+
+
+def picked_options(page, group):
+    """The last letter of each option of `group` that shows as picked."""
+    return page.locator(f"#{group} > lf-option[selected]").evaluate_all(
+        "options => options.map((option) => option.id.split('-').at(-1)).join('')"
+    )
+
+
+def user_actions(serve):
+    """What the log holds of the user's: each event's kind, or its verb and detail."""
+    return [
+        (event["verb"], event["detail"]) if event["kind"] == "action" else event["kind"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["author"] == "user"
+    ]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_double_click_on_an_option_s_word_leaves_the_pick_as_it_was(
+    engine, request, serve, subtests
+):
+    """One press on an option's words picks it at once. A double-click or a triple-click
+    there is for the words, which stay selected, and the pick goes back to what it was:
+    the log holds the first press's pick and its undo, even where the pick was still on
+    its way. Two quick presses on two options leave the second picked."""
+    page = open_page(request.getfixturevalue(engine), serve(WORDS_IN_OPTIONS_PAGE))
+    for group, (_, start, done) in WORDS_IN_OPTIONS.items():
+        if done:
+            page.locator(f"#{group} .lf-done").click()
+            round_trip(page)
+        for clicks in (2, 3):
+            with subtests.test(f"{group}, {clicks} clicks"):
+                before = user_actions(serve)
+                press_words(page, f"{group}-a", clicks)
+                round_trip(page)
+                assert picked_options(page, group) == start
+                assert "nightly" in page.evaluate("getSelection().toString()")
+                (verb, _), undo = user_actions(serve)[len(before) :]
+                assert (verb, undo) == ("choose", "undo")
+    with subtests.test("a pick still on its way"):
+        with hold_routes(page, "**/api/event") as held:
+            press_words(page, "nothing-picked-a", 2)
+            holding(page, held, 1, "the first press's pick")
+            assert picked_options(page, "nothing-picked") == ""
+        round_trip(page)
+        assert picked_options(page, "nothing-picked") == ""
+    with subtests.test("one press, then a quick one on another option"):
+        press_words(page, "nothing-picked-a")
+        assert picked_options(page, "nothing-picked") == "a"
+        press_words(page, "nothing-picked-b")
+        assert picked_options(page, "nothing-picked") == "b"
+
+
+@pytest.mark.parametrize("group", ["other-picked", "several-other-picked"])
+def test_a_pick_a_double_click_took_back_stays_back_when_the_user_adds_an_option(
+    browser, serve, group
+):
+    """The words of an option the user is adding remember the pick they were written
+    beside, and a pick that went back with a double-click isn't one: adding the option
+    leaves the option the double-click fell on unpicked."""
+    page = open_page(browser, serve(WORDS_IN_OPTIONS_PAGE))
+    field = text_field(page.locator(f"#{group}"), name="Another option")
+    write(field, "Pause the queue")
+    press_words(page, f"{group}-a", 2)
+    round_trip(page)
+    field.press("Enter")
+    round_trip(page)
+    added = page.locator(f"#{group} > lf-option[data-lf-added]")
+    expect(added).to_have_attribute("selected", "")
+    kept = ["several-other-picked-b"] if WORDS_IN_OPTIONS[group][0] else []
+    assert user_actions(serve)[-1] == (
+        "choose",
+        {"value": [*kept, added.get_attribute("id")]},
+    )
+
+
+def test_a_double_click_on_a_shown_pick_leaves_its_question_asked(browser, serve):
+    """A question asked again shows the pick the user gave before, and one press on it
+    answers with that pick. A double-click on its words is for the words: the pick still
+    shows and the question is still asked."""
+    page = open_page(browser, serve(WORDS_IN_OPTIONS_PAGE))
+    group = "this-picked"
+    expect_questions_answered(page, "0/5")
+    press_words(page, f"{group}-a", 2)
+    round_trip(page)
+    assert picked_options(page, group) == "a"
+    expect_questions_answered(page, "0/5")
+    press_words(page, f"{group}-a")
+    assert picked_options(page, group) == "a"
+    expect_questions_answered(page, "1/5")
 
 
 def test_options_laid_across_share_one_row_or_stack(browser, serve):

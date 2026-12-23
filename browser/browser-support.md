@@ -518,7 +518,7 @@ padding from buttons.
   one over an attribute is. So the boxes an option's digit stands in are always
   positioned (`options-drawn.css`).
 - **`@container style()` is lost for the children of an element** that restyles inside a
-  `display: contents` parent. The contents map's rows are boxes of no height (`toc.css`).
+  `display: contents` parent. The contents map's rows are boxes instead (`toc.css`).
 
 A page's own sheet meets the first too: its `@scope` rules miss a Leaf widget that has a
 shadow root and what stands inside one.

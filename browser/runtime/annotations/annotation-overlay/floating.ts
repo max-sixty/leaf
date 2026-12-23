@@ -81,6 +81,8 @@ import { keeps, layoutPx as px, atLayoutPrecision } from "../../lib/keeps.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { readAtom } from "../../base/state-atom.js";
+import { registered } from "../../lib/effect-helpers.js";
+import { Layer } from "/vendor/effect-ui.js";
 import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
@@ -231,7 +233,9 @@ function readFloatingEditor() {
     editing ? "" : null,
   );
 }
-onCurrentLocation(readFloatingEditor);
+export const floatingEditorFollows = Layer.effectDiscard(
+  registered(() => onCurrentLocation(readFloatingEditor)),
+);
 
 // A surface anchors to `context` (dom/css-anchors.js, `anchorFor`). A presenter can retain
 // this reading beside its reference rectangle before a module load: the anchor boxes

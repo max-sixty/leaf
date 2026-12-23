@@ -2683,8 +2683,7 @@ input[data-lf-voice="leaf"]::placeholder {
 /* What a list says in its rows' place when it has none, such as that nothing matches
    a search or that its rows are still to come (`.lf-rows-empty`): a muted line where
    the first row would stand, starting where the rows' marks do, so it reads as the
-   list's one line rather than a notice about it, in every list that takes the height
-   of its rows; a box of fixed height, as a file tree's is, centres it instead. */
+   list's one line rather than a notice about it. */
 .lf-rows-empty {
   margin: 0;
   padding: 5px 8px;

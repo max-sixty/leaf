@@ -2152,7 +2152,7 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     page.keyboard.press("Tab")
     expect(draft_control(page, "save", "local")).to_be_focused()
     expect(draft_control(page, "save", "local")).to_be_visible()
-    expect(draft_control(page, "cancel", "local")).to_have_text("Discard")
+    expect(draft_control(page, "cancel", "local")).to_have_accessible_name("Discard")
     expect(draft.locator("[data-lf-draft-action]:visible")).to_have_count(2)
     copy = draft.get_by_role("button", name="Copy draft")
     assert copied_text(copy) == "Unsent `source`."

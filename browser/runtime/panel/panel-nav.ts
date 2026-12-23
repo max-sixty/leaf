@@ -8,7 +8,7 @@
    lands the user in it goes to the view as a `PanelAct` (panel-events.js). The box
    moves as the state these acts leave changes (box-motion.js), so no act here moves it. */
 import { Atom } from "/vendor/effect-ui.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -60,7 +60,7 @@ import {
   restForNow,
   viewStands,
 } from "./panel-state.js";
-import { inPanel, panelNodes, shownView, until, viewStanding } from "./panel-nodes.js";
+import { inPanel, panelNodes, shownView, viewStanding } from "./panel-nodes.js";
 
 export type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
 

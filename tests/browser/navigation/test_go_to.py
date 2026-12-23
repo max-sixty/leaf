@@ -160,7 +160,7 @@ def test_generated_hints_include_links_revealed_by_a_page_widget(browser, serve)
     nav = page.get_by_role("navigation", name="On this page")
     links = nav.get_by_role("link")
     expect(links).to_have_count(4)
-    expect(nav.locator(".lf-toc-labels")).to_have_css("opacity", "0")
+    expect(links.first).to_have_css("opacity", "0")
 
     page.keyboard.press("g")
     chips = page.locator(f'{CHIPS}[data-lf-go-to-kind="Link"]')
@@ -233,7 +233,7 @@ def test_go_to_skips_targets_whose_chip_corner_is_covered(browser, serve):
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-fold"]')).to_have_count(1)
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(1)
     assert page.evaluate(
-        """() => document.querySelector('#contents .lf-toc-labels')
+        """() => document.querySelector('#contents li a')
           .getBoundingClientRect().right
           < document.getElementById('wide-fold').getBoundingClientRect().left"""
     )

@@ -23,6 +23,7 @@ from render_harness import (
     TOKEN,
     compare_with,
     expect_panel_says,
+    hold_routes,
     holding,
     is_problem,
     latest_press,
@@ -316,6 +317,37 @@ document.querySelector('#counter').append(document.createElement('page-counter')
     assert page.evaluate("performance.timeOrigin") != original_document
     assert "/versions/" not in page.url
     assert "_leaf-revision" not in page.url
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_reloading_revision_keeps_the_old_page_until_leaf_runs(
+    request, serve, engine
+):
+    """A version that needs a new document draws nothing until Leaf's code runs, so the
+    window shows the page the user was reading rather than an empty one. A first visit
+    draws at once. Firefox and WebKit stop waiting for the code after five seconds,
+    so a frame that late is theirs."""
+    context = request.getfixturevalue(engine).new_context()
+    context.add_init_script(
+        """requestAnimationFrame(() => {
+          window.leafRanFirst = Boolean(customElements.get("leaf-text"));
+          window.engineGaveUp = performance.now() > 4500;
+        });"""
+    )
+    url = live_url(serve(executable_revision(LIVE_V1, "one")))
+    page = open_page(context.browser, url, context=context)
+
+    with hold_routes(context, "**/leaf.js") as held:
+        (serve.page_dir / "index.html").write_text(executable_revision(LIVE_V2, "two"))
+        holding(page, held, 1, "the reload's runtime entry")
+        visit = context.new_page()
+        watched(visit)
+        visit.goto(url, wait_until="commit")
+        visit.wait_for_function("window.leafRanFirst === false")
+    wait_until_ready(visit)
+    wait_until_ready(page)
+    expect(page).to_have_title("Live second")
+    assert page.evaluate("window.leafRanFirst || window.engineGaveUp")
 
 
 def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(

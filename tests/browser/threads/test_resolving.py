@@ -639,8 +639,8 @@ def test_resolve_in_a_card_moves_on_across_the_passages_of_its_target(browser, s
     """A thread on a whole paragraph and one on a phrase in it stand in two margin rows,
     but are one place to the user. Resolving the first moves the card on to the second,
     the thread a keyboard arrival at the paragraph shows, and stands the user on it, as
-    Resolve does within a row; the page doesn't move (margin-place.js,
-    `decideCardTransition`)."""
+    Resolve does within a row; the page doesn't move (records/thread/destination.js,
+    `leaveMargin`)."""
     comment = {"kind": "comment", "author": "user", "revision": 1}
     page = open_page(
         browser,

@@ -53,10 +53,11 @@
    ask their own container; device typography asks the window
    (references/extending-leaf.md).
 
-   Text may break at any character needed to keep the page inside its column.
-   `overflow-wrap` is inherited from the page. Any token that must remain one unit, such
-   as a small badge or key chip, declares `white-space: nowrap` locally. Test long
-   identifiers and paths, not only ordinary prose.
+   On a page with a Layout, text may break at any character needed to stay inside its box.
+   Without one the author's words stay whole, so a widget that can hold a long name or
+   path sets `overflow-wrap` on its own text. Any token that must remain one unit, such as
+   a small badge or key chip, declares `white-space: nowrap` locally. Test long identifiers
+   and paths, not only ordinary prose.
 
    A spatial element reads the room past the measure declared by `space`:
 
@@ -255,15 +256,7 @@
 body {
   box-sizing: border-box !important;
 }
-/* A run with nothing to break on breaks anyway rather than painting outside the box that
- * was holding it, over whatever stands beside that box or past the window, where the
- * page would scroll sideways, which the render check refuses. It reaches everything by
- * inheritance and does nothing anywhere a line already can't wrap, so the widgets
- * that scroll instead (lf-board, lf-diff) are untouched. A metric's headline has
- * no width to spare at all, and without this a long value runs out of its card and
- * across whatever the grid put beside it.
- */
-:root {
+html[data-lf-layout] {
   overflow-wrap: break-word;
 }
 :where(pre) {

@@ -26,7 +26,7 @@ import {
   registerPageControl,
 } from "../base/page-controls.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
   leafSays,
@@ -68,7 +68,6 @@ import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, tellView } from "./panel-events.js";
-import { until } from "./panel-nodes.js";
 import {
   clearFieldExpanded,
   hasFieldDraft,

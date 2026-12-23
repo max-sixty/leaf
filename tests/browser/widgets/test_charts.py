@@ -537,6 +537,87 @@ def test_a_chart_draws_into_the_box_its_data_height_states(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_height_in_the_page_s_css_sets_the_chart_s(engine, request, serve):
+    """A chart draws at the height the page's CSS gives it, over its `data-height`, and
+    again as that height follows the window, with its legend inside the box."""
+    body = """{
+  ariaLabel: "Merged by team: backend 12, frontend 19",
+  color: {legend: true},
+  marks: [Plot.barY([{team: "backend", n: 12}, {team: "frontend", n: 19}],
+                    {x: "team", y: "n", fill: "team"})],
+}"""
+    source = leaf_page(
+        "a chart half the window high",
+        '<h1 id="t">Merged</h1>\n'
+        + chart_markup("c", body).replace(
+            '<lf-chart id="c">', '<lf-chart id="c" data-height="240">'
+        ),
+        head="<style>#c { height: 50vh; }</style>",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    drawn = """high => {
+        const el = document.getElementById('c');
+        const svg = el.querySelector('svg[role=img]');
+        const box = el.getBoundingClientRect();
+        const drawing = svg.getBoundingClientRect();
+        return box.height === high && drawing.bottom === box.bottom
+            && Number(svg.getAttribute('height')) === Math.round(drawing.height)
+            && drawing.height > high * 0.8;
+    }"""
+    for window in (900, 600):
+        resized(page, 1200, window)
+        page.wait_for_function(drawn, arg=window / 2)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_chart_s_drawing_never_sizes_its_box(engine, request, serve):
+    """A height that comes from what a box holds, `auto` or a share of a row its content
+    sizes, takes the chart's 400px once, whatever its legend and margins add."""
+    body = """{
+  ariaLabel: "Merged by team: backend 12, frontend 19",
+  color: {legend: true},
+  marks: [Plot.barY([{team: "backend", n: 12}, {team: "frontend", n: 19}],
+                    {x: "team", y: "n", fill: "team"})],
+}"""
+    charts = {
+        "c-auto": "height: auto",
+        "c-share": "height: 100%",
+        "c-row": "height: 100%",
+    }
+    source = leaf_page(
+        "charts with no height of their own",
+        '<h1 id="t">Merged</h1>\n'
+        + "\n".join(
+            f'<div class="{name}">{chart_markup(name, body)}</div>' for name in charts
+        ),
+        head="<style>.c-row { display: grid; grid-template-rows: 1fr; height: 300px; }\n"
+        + "\n".join(f"#{name} {{ {css}; }}" for name, css in charts.items())
+        + "</style>",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    draws = page.evaluate_handle("""() => {
+        const seen = { count: 0 };
+        for (const chart of document.querySelectorAll('.lf-chart-drawing'))
+            new MutationObserver(() => seen.count++).observe(chart, { childList: true });
+        return seen;
+    }""")
+    for _ in range(2):
+        render_probes_model.rendered(page)
+    assert draws.evaluate("seen => seen.count") == 0
+    boxes = page.evaluate(
+        """names => Object.fromEntries(names.map(name => {
+            const el = document.getElementById(name);
+            const box = el.getBoundingClientRect();
+            const drawing = el.querySelector('svg[role=img]').getBoundingClientRect();
+            return [name, [box.height, drawing.bottom - box.bottom]];
+        }))""",
+        list(charts),
+    )
+    assert [over for _, over in boxes.values()] == [0, 0, 0]
+    assert boxes["c-auto"][0] == boxes["c-share"][0] == 400
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_chart_gives_its_legend_the_room_a_late_font_takes(engine, request, serve):
     """A legend's height comes from its type as well as its width: a font that arrives
     after the chart has drawn, as the wider spacing set here does, wraps the swatches
@@ -579,11 +660,8 @@ def test_a_chart_gives_its_legend_the_room_a_late_font_takes(engine, request, se
 
 
 def test_a_chart_keeps_its_stated_height_beside_a_taller_one(browser, serve):
-    """A row of tiles stretches each cell to the row's tallest, and once a chart is drawn
-    its box is the drawing's, so a short chart's box stands as tall as its neighbour.
-    Drawn again for a new width, it keeps the height it states. Drawn to the stretched
-    box, it would take the neighbour's height, and each width change after would keep it
-    there.
+    """A row of tiles stretches each cell to the row's tallest, but not a chart, whose box
+    holds the height it states, drawn at first and again for a new width.
 
     Plot loads here before the charts' module does, so their room is delivered after
     the bundle is in, the order a CPU-starved machine can give them. A first drawing run

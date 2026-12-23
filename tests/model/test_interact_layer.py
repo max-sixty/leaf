@@ -463,6 +463,9 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         *(f"Bash({name} --help)" for name in {"leaf", *asks}),
         # The pictures `leaf page check` saves, which are outside the user's project.
         "Read(~/.local/state/leaf/screens/**)",
+        # The skill's own guides, also outside it. A rule takes an absolute path after `//`,
+        # and the variable starts with one slash of its own.
+        "Read(/${CLAUDE_SKILL_DIR}/**)",
     }
     assert approved - commands.keys() == {"jq", "mktemp"}
     assert {name for name in asks if not isinstance(commands[name], click.Group)} == {

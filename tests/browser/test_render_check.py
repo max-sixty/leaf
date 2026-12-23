@@ -4311,12 +4311,15 @@ def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, 
 def test_a_turned_box_clips_its_contents_to_its_turned_band(browser, serve):
     """A box turned a quarter shows across what it holds down, so what it clips to is
     the box its turned padding box covers (dom/geometry.js, `shownBand`): words it shows
-    whole are not clipped out, and words held past its foot are."""
+    whole are not clipped out, and words held past its foot are. A box that isn't shown
+    cuts nothing."""
     source = leaf_page(
         "Turned column",
         """<h1>Turned column</h1>
 <div id="turned"><p id="whole">Words the turned box shows whole.</p>
-<p id="cut">Words past its foot.</p></div>""",
+<p id="cut">Words past its foot.</p></div>
+<p id="unseen" style="visibility: hidden; overflow: hidden; width: 4em; white-space: nowrap">
+Words that aren't shown at all.</p>""",
         head="""<style>
 #turned { box-sizing: content-box; width: 100px; height: 400px; border: 10px solid;
   overflow: hidden; rotate: 90deg; margin: -140px auto; }

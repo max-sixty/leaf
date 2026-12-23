@@ -1257,9 +1257,9 @@ def resolve(a, b):
 
 > which one wins?
 
-<lf-callout>
+<aside class="lf-callout">
   <div>a tile</div>
-</lf-callout>
+</aside>
 
 Unsafe destinations stay words: [script](javascript:alert(1)), [inline data](data:text/html,boom), [local file](file:///tmp/secret), and [custom handler](editor://open/project).
 """

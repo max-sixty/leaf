@@ -155,7 +155,7 @@ lf-option[label] {
  * they compare stands in one column. Tags opening a card laid `across`
  * still float, since a line above the name would set it lower than its neighbours'. */
 lf-option > .lf-tag {
-  margin: 0 6px 2px 0;
+  margin-inline-end: 6px;
 }
 lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
   float: inline-end;
@@ -200,6 +200,9 @@ lf-option > dl.lf-facts {
     clear: right;
     width: 9.5em;
     margin-inline-start: var(--lf-sp-3);
+    :is(strong:first-of-type, .lf-tag) + & + p {
+      margin-block-start: 0;
+    }
   }
   & dt {
     padding: 0;

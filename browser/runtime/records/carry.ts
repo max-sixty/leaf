@@ -38,7 +38,7 @@
  * second time a reload does it, once the page's scripts have run. Each control the user
  * had changed then sends the `input` and `change` it would for them, before the next is
  * put back, so what a script writes as it hears one is under those still to come, and
- * one a script then clears, as a field that follows another, is filled again.
+ * words a script writes over after their turn are put back once more.
  *
  * Which state a control carries, and how it goes back, is `controlState`'s and
  * `putControlState`'s: contenteditable markup and file-input values carry none.
@@ -597,7 +597,10 @@ export function restoreCarry(
     if (!kept) positions.push(record);
   }
   for (const [node, state] of told)
-    if ("value" in node && node.value === "") {
+    if (
+      typesText(node) &&
+      JSON.stringify(controlState(node)) !== JSON.stringify(state)
+    ) {
       putControlState(node, state);
       tellPage(node);
     }

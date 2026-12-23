@@ -741,9 +741,13 @@ def test_a_value_a_page_script_writes_yields_to_the_one_the_reload_carries(
 
 
 @pytest.mark.parametrize("letter_first", [True, False])
-def test_a_page_script_hears_what_a_reload_puts_back(browser, serve, letter_first):
+@pytest.mark.parametrize("minds", [True, False], ids=["minds", "writes_over"])
+def test_a_page_script_hears_what_a_reload_puts_back(
+    browser, serve, letter_first, minds
+):
     """After a reload, a cost follows the hours the user had set, and the letter they
-    rewrote keeps their words though the page's script writes one for the hours."""
+    rewrote keeps their words, though the page's script writes one for the hours,
+    whether or not it minds that they rewrote it."""
     fields = [
         '<p><label>Letter <textarea id="letter"></textarea></label></p>',
         '<p><label>Hours <input id="hours" type="range" min="1" max="9" value="3">'
@@ -762,7 +766,7 @@ let rewritten = false;
 const letter = document.getElementById("letter");
 const hours = document.getElementById("hours");
 const write = () => {
-  if (!rewritten) letter.value = `Please come for ${hours.value} hours.`;
+  if (!rewritten || !MINDS) letter.value = `Please come for ${hours.value} hours.`;
 };
 document.body.addEventListener("input", ({ target }) => {
   if (target === letter) rewritten = true;
@@ -771,21 +775,21 @@ document.body.addEventListener("input", ({ target }) => {
   write();
 });
 write();
-</script>""",
+</script>""".replace("MINDS", str(minds).lower()),
                 )
             )
         ),
     )
     letter, hours, cost = (page.locator(each) for each in ("#letter", "#hours", "#cost"))
-    hours.press("ArrowRight")
-    letter.fill("Mornings only, please.")
     for value, euros in ((4, "€80"), (5, "€100")):
+        hours.press("ArrowRight")
+        if value == 4 or not minds:
+            letter.fill("Mornings only, please.")
+        expect(letter).to_have_value("Mornings only, please.")
         page.reload()
         wait_until_ready(page)
         expect(hours).to_have_value(str(value))
         expect(cost).to_have_text(euros)
-        expect(letter).to_have_value("Mornings only, please.")
-        hours.press("ArrowRight")
         expect(letter).to_have_value("Mornings only, please.")
 
 

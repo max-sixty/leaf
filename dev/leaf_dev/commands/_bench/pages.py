@@ -638,7 +638,9 @@ CONTEXT_LINES = [line for line in range(16) if line % 4 != 3]
 
 def line_datum(line: int) -> str:
     """The key of the unchanged line `step_{line}` of a patch, which its words name."""
-    return json.dumps(["steps.py", "new", f"step_{line} = {line}"], separators=(",", ":"))
+    return json.dumps(
+        ["steps.py", "new", f"step_{line} = {line}"], separators=(",", ":")
+    )
 
 
 def long_line_comment(t: int) -> dict:

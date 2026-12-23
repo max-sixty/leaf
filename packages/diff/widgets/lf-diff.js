@@ -621,7 +621,8 @@ function namesOf(file            )            {
     const current = named("new", file.additionLines);
     const old = new Map                ();
     const lines = new Map                        ();
-    for (const [newLine, name] of current) lines.set(name, { path, side: "new", newLine });
+    for (const [newLine, name] of current)
+      lines.set(name, { path, side: "new", newLine });
     for (const line of given) {
       const name =
         line.side === "old" ? removed.get(line.oldLine )  : current.get(line.newLine ) ;

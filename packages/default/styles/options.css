@@ -506,8 +506,8 @@ lf-options > [part~="done"] {
 }
 
 /* `settled`: the decision is made, so the group is one line that opens onto its options
- * (controls.css, `.lf-fold`). Collapsed, an option is out of the grid's flow and holds no
- * room, and find in page and a link to it still reach it. Paper prints the options. */
+ * (controls.css, `.lf-fold`). Collapsed, an option is out of the grid's flow, so it
+ * leaves no gap either. Paper prints the options. */
 lf-options > [part~="settled"] {
   display: none;
   margin: 0;
@@ -520,15 +520,7 @@ lf-options > [part~="settled"] {
   lf-options > [part~="settled"] {
     display: flex;
   }
-  /* Being collapsed outranks a page's own padding and least height for its cards. */
   lf-option[hidden="until-found"] {
     position: absolute !important;
-    display: block !important;
-    inline-size: 0 !important;
-    block-size: 0 !important;
-    min-block-size: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    overflow: hidden;
   }
 }

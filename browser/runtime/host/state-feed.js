@@ -128,7 +128,13 @@ function readStateEffectWith({
         // state decoding escapes so the caller retains the recovery boundary.
         const fetched = yield* executeHttp(
           config.pageUrl("api/state"),
-          { headers: serverClient.documentHeaders(heldHeaders(held)) },
+          {
+            // While Chrome restores a tab it answers any other cache mode from its disk,
+            // which would draw questions answered since as open, for the user to answer
+            // over.
+            cache: "no-store",
+            headers: serverClient.documentHeaders(heldHeaders(held)),
+          },
           (res) =>
             Effect.gen(function* () {
               if (!serverClient.admitResponse(res))

@@ -6,11 +6,10 @@
    introduce another text walk for one of those jobs: the page's words are `wholePage()`
    and its prose `pageText()` (each with its `segments`), its blocks `pageRuns()`, those
    under one element `pageText(el)`, and one element's own words are
-   `elementReading(get, el, "says" | "wrote" | "named")`. Each segment also
-   carries the `block` its words read in, their typographic `textBlock`, and the
-   generated element (`gen`) they stand in, which the walk knew on its way down. A datum
-   starts a reading block without inserting whitespace into inline text; a cut segment
-   keeps these facts.
+   `elementReading(get, el, "says" | "wrote" | "named")`. Each segment also carries the
+   `block` its words read in, their typographic `textBlock`, and the generated element
+   (`gen`) they stand in, which the walk knew on its way down. A datum starts a reading
+   block without inserting whitespace into inline text; a cut segment keeps these facts.
 
    The readings are intentionally different:
 
@@ -100,9 +99,10 @@
 
    Shadow trees: only open roots declared through `shadow` join the page reading;
    any other root is opaque, and its host reads by its light children (`walk`).
-   `shadowRootsIn` (dom/shadow.js) finds the declared ones. `textNodesUnder` crosses those roots,
-   `pageRange` hands the ones a selection's ends stand in to `getComposedRanges`, and `upFrom`, `under` (lib/shadow-tree.js),
-   and `closestAcross` cross back to the host.
+   `shadowRootsIn` (dom/shadow.js) finds the declared ones. `textNodesUnder` crosses
+   those roots, `pageRange` hands the ones a selection's ends stand in to
+   `getComposedRanges`, and `upFrom`, `under` (lib/shadow-tree.js), and `closestAcross`
+   cross back to the host.
 
    Identity crosses the same boundary. `elementById` searches the document and declared
    open roots. `pageQueryAll` clears or queries marks everywhere the runtime may write.
@@ -1594,10 +1594,10 @@ const renames = (record: MutationRecord) =>
 const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
 // What the readers that follow the page's filings (`followFiling`) read of its
 // elements: the ids things are found by, and the outline's parts, its headings and what
-// names a container (`NAMES`). A place found by
-// its quote moves for those who read it as placement places it again, which it does
-// once the words it holds are written anew or their element moves, whose live ranges
-// the browser collapses as it leaves (records/thread/anchor-placement.js, `liveRanges`).
+// names a container (`NAMES`). A place found by its quote moves for those who read it
+// as placement places it again, which it does once the words it holds are written anew
+// or their element moves, whose live ranges the browser collapses as it leaves
+// (records/thread/anchor-placement.js, `liveRanges`).
 const FILED = `[id], ${HEADING}, ${HEADERS}, ${NAMES}`;
 // Whether `node`, come or gone, changes what a filing reads: an element that is or
 // holds one of those, none of it what Leaf generated, whose ids and names are Leaf's.
@@ -2090,12 +2090,12 @@ export type PageWalkService = {
  * document's core services builds (document-root.js, `coreServicesLayer`) and closes
  * with the document's scope. It holds the MutationObserver over the body and each
  * declared shadow root the walk crosses into, the page's reading while no change has
- * moved it, with what readings make of it as each is first asked
- * (`PageState`), and tells what changed on `changes`. A reading of one
- * element walks that element whenever it is asked (`textNodesUnder`, `collect`). What
- * it keeps goes when the walk hears a change to the page's words or what they are read
- * through. Code outside Effect reaches it through
- * passages' functions, which look it up in the document's context (`pageWalk`).
+ * moved it, with what readings make of it as each is first asked (`PageState`), and
+ * tells what changed on `changes`. A reading of one element walks that element whenever
+ * it is asked (`textNodesUnder`, `collect`). What it keeps goes when the walk hears a
+ * change to the page's words or what they are read through. Code outside Effect reaches
+ * it through passages' functions, which look it up in the document's context
+ * (`pageWalk`).
  *
  * The browser tells the walk of a change a microtask late, so a reading in the task that
  * made one takes the records first (`drain`), in the one place every reading of the page
@@ -2437,10 +2437,10 @@ const cellOf = ({ cells }: Segment, own: ReadonlySet<Element | null>) => {
   return null;
 };
 // Words in reading order as one string with a way back to the nodes they came from: a
-// space or an edge between each two (`spacedFrom`), and a fence wherever the passage cell
-// or the part they stand in changes. The page's `prose` leaves out the words of its parts, with a
-// fence where they stood, and a run read only to find a selection of it again is `one
-// cell`.
+// space or an edge between each two (`spacedFrom`), and a fence wherever the passage
+// cell or the part they stand in changes. The page's `prose` leaves out the words of
+// its parts, with a fence where they stood, and a run read only to find a selection of
+// it again is `one cell`.
 function indexed(
   segments: readonly Segment[],
   read: "cells" | "prose" | "one cell",
@@ -2543,10 +2543,10 @@ const walkedTo = (node: Node, root: Element) => {
 // The container a heading heads, from where it stands on: what holds it, or what holds
 // the `header` or `hgroup` it stands in, an `hgroup` in a `header` included, as naming's
 // leading title reads them (addressable-names.js) and as HTML's outline reads a page's
-// title in its header heading the page's sections. What holds it is what the walk that records the
-// outline came down from (`readingParent`): a slot for a heading assigned to one, so a
-// heading a widget's tree draws in its slot heads what is drawn after it there, and a
-// declared root's host for a heading at the top of that root.
+// title in its header heading the page's sections. What holds it is what the walk that
+// records the outline came down from (`readingParent`): a slot for a heading assigned
+// to one, so a heading a widget's tree draws in its slot heads what is drawn after it
+// there, and a declared root's host for a heading at the top of that root.
 export const holder = (node: Node): Element | null => {
   const at = readingParent(node);
   return shadowHost(at) ?? (isElement(at) ? at : null);

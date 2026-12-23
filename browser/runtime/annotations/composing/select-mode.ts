@@ -217,11 +217,12 @@ export class PageSearchAsks extends Context.Service<
 const matches = createStateAtom<Match[]>([]);
 // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
 // slice in the task the query changed in, each later one in a task of its own, so no
-// search holds the page while it checks a million matches. `matches` holds what has arrived, in reading order. Its state atom
-// changes as the first match arrives, and the array grows in place after. `pending`
-// finds the rest, a state atom as it starts and ends: with the first match, all the arrows'
-// availability reads (`searchStands`). A step or a choice takes matches at once until
-// it can be answered as it would be with every match in (`settle`).
+// search holds the page while it checks a million matches. `matches` holds what has
+// arrived, in reading order. Its state atom changes as the first match arrives, and the
+// array grows in place after. `pending` finds the rest, a state atom as it starts and
+// ends: with the first match, all the arrows' availability reads (`searchStands`). A
+// step or a choice takes matches at once until it can be answered as it would be with
+// every match in (`settle`).
 const pending = createStateAtom<Iterator<Match | null> | null>(null);
 // Moves as a slice adds matches to the array `matches` holds, which grows in place, so
 // a reading that counts them, as the marks do, follows each slice.

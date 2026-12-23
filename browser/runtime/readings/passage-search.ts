@@ -1,8 +1,9 @@
 /* Live user page search and language-aware display context around a passage.
 
-   Streams the page's visible/revealable search matches in reading order (`pageMatches`), keeping CSS visibility rules out of the shared passage
-   reading, and extracts bounded word-aligned display context (`contextAround`) for
-   Search and Design descriptions. */
+   Streams the page's visible/revealable search matches in reading order
+   (`pageMatches`), keeping CSS visibility rules out of the shared passage reading, and
+   extracts bounded word-aligned display context (`contextAround`) for Search and Design
+   descriptions. */
 
 import {
   closestAcross,

@@ -2210,6 +2210,14 @@ def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
     expect(add).to_be_focused()
     expect(add).to_have_attribute("aria-disabled", "true")
 
+    # A layer added below a soft one stops where its sliders do.
+    deep.click()
+    playground.get_by_role("button", name="Raised").click()
+    add.click()
+    blur = playground.get_by_role("slider", name="Blur")
+    expect(blur).to_have_value("48")
+    assert json.loads(scale.input_value())["raised"][-1][2] == 48
+
 
 def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, serve):
     """A quotation takes no input and sends nothing: its fields show the values

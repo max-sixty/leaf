@@ -14,8 +14,13 @@ relative files inside `page/`. Every non-hidden file under `page/` is captured w
 revision. Any script fetches a data file there by the path the page would name it by, as
 in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
-Content- and style-only revisions update the open page in place. A JavaScript or registry
-change reloads it, which clears script variables but keeps reading position, drafts, focus,
+Content- and style-only revisions update the open page in place. When you change a file
+under `page/`, each `<iframe>` showing it, and each `<img>` naming it in your markup, loads
+the new one. A changed stylesheet or picture loads every previewed page again, since any may
+use it. A preview that loads again starts over, without what the reader typed in it. A
+picture your script drew stays old until the script asks for it by another URL, such as one
+with a new query, and data it fetched until it fetches again. A JavaScript or registry change
+reloads the page, which clears script variables but keeps reading position, drafts, focus,
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
 `id` in your markup. That state is back before your script runs, so keep what the reader
 sets in those elements and draw from them.

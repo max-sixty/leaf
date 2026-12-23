@@ -749,9 +749,9 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     ).to_have_accessible_name("Checkout needs attention")
     with sending(page, "the notification configuration"):
         playground.get_by_role("button", name="Create notification").click()
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^✓ Sent")
-    )
+    expect(
+        playground.get_by_role("button", name="Create notification")
+    ).to_have_attribute("aria-pressed", "true")
     action = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))

@@ -23,6 +23,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    past_a_double_press,
     post_event,
     refuse,
     rendered,
@@ -679,9 +680,8 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     }
 
     sent = action["detail"]["values"]
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^✓ Sent")
-    )
+    send = playground.locator("[data-lf-playground-submit]")
+    expect(send).to_have_attribute("aria-pressed", "true")
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
     )
@@ -693,17 +693,14 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     # The playground keeps the words typed in its fields, so none join the page's draft.
     expect(panel_field(page)).to_have_js_property("value", "")
     sent = action["detail"]["values"]
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^✓ Sent")
-    )
+    send = playground.locator("[data-lf-playground-submit]")
+    expect(send).to_have_attribute("aria-pressed", "true")
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
     )
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^Changed since you sent it")
-    )
+    expect(send).to_have_attribute("title", "Changed since you sent it to Claude")
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     title.fill("Ridge note; alert")
     expect(playground).to_have_attribute(
@@ -718,13 +715,11 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         ),
     )
     # In a field the key takes back typing.
-    playground.locator(".lf-playground-rest").focus()
+    send.focus()
     undo_offered(page)
     with sending(page, "the refused undo"):
         page.keyboard.press("ControlOrMeta+z")
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^✓ Sent")
-    )
+    expect(send).to_have_attribute("aria-pressed", "true")
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
 
@@ -974,7 +969,7 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
         assert shown() == typed
         expect(box).to_have_js_property("value", "")
     with sending(page, "the withdrawal"):
-        page.locator("#withdrawn-ask .lf-playground-undo").click()
+        page.locator("#withdrawn-ask [data-lf-playground-submit]").click()
     if arrives == "while away":
         page.goto("about:blank")
         stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
@@ -1610,7 +1605,9 @@ def test_a_form_sent_while_a_page_script_loads_sends_what_it_shows(browser, serv
         )
         expect(page.get_by_label("Note")).to_have_value("Side door")
     wait_until_ready(page)
-    expect(page.locator(".lf-playground-note")).to_contain_text("✓ Sent to Claude")
+    expect(page.get_by_role("button", name="Book it")).to_have_attribute(
+        "title", "Sent to Claude"
+    )
     detail = actions(serve.page_dir)[-1]["detail"]
     assert (detail["changed"], detail["instruction"]) == (["note"], "Book 5 packers.")
 
@@ -1918,34 +1915,29 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     expect(head).not_to_have_attribute("data-lf-detached", "")
 
 
-def test_a_press_in_flight_reads_as_sent_and_a_second_sends_nothing(browser, serve):
-    """The press draws its result at once, before the server answers, and the note that
-    takes the button's place has nothing newer for another press to send."""
+def test_a_press_in_flight_reads_as_sent(browser, serve):
+    """The press draws its result at once, before the server answers, on the button that
+    was pressed, which keeps the focus. Pressed again before then, it takes the answer back."""
     page = open_page(browser, serve(PLAYGROUND_PAGE))
-    playground = page.locator("#card-playground")
-    choose = playground.locator("[data-lf-playground-submit]")
-    note = playground.locator(".lf-playground-rest")
+    choose = page.locator("#card-playground [data-lf-playground-submit]")
     held = []
     page.route("**/api/event", lambda route: held.append(route))
 
     with page.expect_request("**/api/event"):
         choose.press("Enter")
     holding(page, held, 1, "the playground choice")
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^✓ Sent")
-    )
-    expect(choose).to_be_hidden()
-    expect(note).to_be_focused()
-    page.keyboard.press("Space")
-    page.keyboard.press("Enter")
-    rendered(page)
+    expect(choose).to_have_attribute("aria-pressed", "true")
+    expect(choose).to_be_focused()
+    past_a_double_press(page)
+    choose.press("Enter")
+    expect(choose).to_have_attribute("aria-pressed", "false")
 
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
-    expect(note).to_be_focused()
-    assert len(actions(serve.page_dir)) == 1
+    said = [e.get("verb", e["kind"]) for e in events_model.read_events(serve.page_dir)]
+    assert said[-2:] == ["choose", "undo"]
 
 
 def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
@@ -2558,11 +2550,12 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(form.locator("output")).to_have_text("4 seats")
     expect(team).to_have_attribute("aria-pressed", "true")
 
-    # Words typed after the answer aren't sent with it. The answer stands, its button says
-    # so, and nothing moves.
-    note, where = page.locator(".lf-playground-note"), solo.bounding_box()
+    # Words typed after the answer aren't sent with it. The answer stands, its button is
+    # there to press again, and nothing moves.
+    where = solo.bounding_box()
     email.fill("grace@example.com")
-    expect(note).to_contain_text("Changed since you sent it to Claude")
+    expect(team).to_have_attribute("aria-pressed", "false")
+    expect(team).to_have_attribute("title", "Changed since you sent it to Claude")
     assert solo.bounding_box() == where
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", re.compile("ada@example.com")
@@ -2570,7 +2563,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     with sending(page, "the newer words"):
         team.click()
-    expect(note).to_contain_text("✓ Sent “Choose Team” to Claude")
+    expect(team).to_have_attribute("title", "Sent to Claude")
     detail = actions(serve.page_dir)[-1]["detail"]
     assert detail["values"]["email"] == "grace@example.com"
 
@@ -2583,7 +2576,6 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     undo(page)
     expect(team).to_have_attribute("aria-pressed", "true")
     expect(solo).to_have_attribute("aria-pressed", "false")
-    expect(note).to_contain_text("✓ Sent “Choose Team” to Claude")
     page.get_by_role("button", name="Start again").click()
     expect(total).to_have_text("£24")
     expect(playground).to_have_attribute("data-lf-playground-field-email", "")
@@ -2603,62 +2595,56 @@ TICKET_PAGE = leaf_page(
   <button type="reset">Start again</button>
 </form></lf-playground>""",
 )
-# What stands above the words the agent gets, and each value struck beside them.
-SENTENCE = """output => ({
-  lead: getComputedStyle(output, '::before').content.replaceAll('"', ''),
-  struck: [...output.querySelectorAll('[data-lf-playground-was]')].map(node =>
-    [getComputedStyle(node, '::before').textDecorationLine,
-     node.getAttribute('data-lf-playground-was'), node.textContent]),
-})"""
+# Each value struck beside the words the agent gets.
+STRUCK = """output => [...output.querySelectorAll('[data-lf-playground-was]')].map(node =>
+  [getComputedStyle(node, '::before').textDecorationLine,
+   node.getAttribute('data-lf-playground-was'), node.textContent])"""
 
 
-def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
-    """Beside the form's own buttons, the words follow each setting, turn to the sent look
-    once the agent has them, and strike what was sent beside what has changed since. The
-    one reset button undoes the changes, then resets, then undoes that."""
+def test_the_words_the_agent_gets_strike_what_has_changed_since(browser, serve):
+    """Beside the form's own buttons, the words follow each setting, and strike what was
+    sent beside what has changed since. The one reset button undoes the changes, then
+    resets, then undoes that."""
     page = open_page(browser, serve(TICKET_PAGE))
     words = page.locator("#ticket lf-playground-output")
     note = page.get_by_label("Note")
+    send = page.get_by_role("button", name="Send it")
 
-    def says(lead, *struck):
+    def says(state, *struck):
+        expect(send).to_have_attribute("data-lf-playground-submit", state)
         wait_for(
-            lambda: words.evaluate(SENTENCE),
-            lambda read: (
-                (read["lead"].split(" to ")[0], read["struck"]) == (lead, list(struck))
-            ),
-            failure=f"the sentence never read {lead}, with {struck} struck",
+            lambda: words.evaluate(STRUCK),
+            lambda read: read == list(struck),
+            failure=f"the sentence never struck {struck}",
         )
 
-    says("Not sent")
+    says("")
     page.get_by_label("This week").check()
     note.fill("Before the clocks change")
     expect(words).to_contain_text("Do it now for : Before the clocks change")
     with sending(page, "the first answer"):
         page.get_by_role("button", name="Send it").click()
-    says("✓ Sent")
-    expect(page.locator(".lf-playground-note")).to_have_text(
-        "Undo", use_inner_text=True
-    )
+    says("chosen")
     expect(page.get_by_role("button", name="Start again")).to_be_visible()
 
     # A changed setting: one press of the reset button goes back to what was sent.
     page.get_by_label("Never").check()
-    says("Changed since you sent it", ["line-through", "now", "never"])
+    says("edited", ["line-through", "now", "never"])
     page.get_by_role("button", name="Undo changes").click()
-    says("✓ Sent")
+    says("chosen")
     expect(page.get_by_label("This week")).to_be_checked()
 
     # A reset clears what the user typed, so its own button gives the words back.
     page.get_by_role("button", name="Start again").click()
     expect(note).to_have_value("")
     says(
-        "Changed since you sent it",
+        "edited",
         ["line-through", "now", ""],
         ["line-through", "Before the clocks change", ""],
     )
     page.get_by_role("button", name="Undo reset").click()
     expect(note).to_have_value("Before the clocks change")
-    says("✓ Sent")
+    says("chosen")
 
     # A second answer steps back to the first by the undo key, with the newer words still
     # in their box, marked as not what the agent has.
@@ -2669,7 +2655,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     expect(note).to_have_value("Before the ferry changes over")
     expect(note).to_have_attribute("data-lf-playground-changed", "")
     says(
-        "Changed since you sent it",
+        "edited",
         [
             "line-through",
             "Before the clocks change",
@@ -2682,13 +2668,14 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     # Undo then steps back through the words and both answers.
     undo(page)
     says(
-        "Changed since you sent it",
+        "edited",
         ["line-through", "Before the clocks change", "Before the ferry changes over"],
     )
     undo(page)
-    says("✓ Sent")
-    page.locator(".lf-playground-undo").press("Enter")
-    says("Not sent")
+    says("chosen")
+    past_a_double_press(page)
+    send.press("Enter")
+    says("")
     expect(note).to_have_value("Before the clocks change")
     expect(page.get_by_role("button", name="Send it")).to_be_visible()
     assert len(on_lists.on_lists(page)["onUser"]) == 1
@@ -2773,50 +2760,13 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
 
 
 def test_a_double_press_sends_once_and_leaves_the_answer_standing(browser, serve):
-    page = open_page(
-        browser, serve(TICKET_PAGE.replace("<button>Send", '<button name="act">Send'))
-    )
+    page = open_page(browser, serve(TICKET_PAGE))
     send = page.get_by_role("button", name="Send it")
     with sending(page, "the answer"):
         send.dblclick()
     round_trip(page)
     expect(send).to_have_attribute("aria-pressed", "true")
     assert [event["verb"] for event in actions(serve.page_dir)] == ["choose"]
-
-
-# The boxes of words the page shows under the line that says where a choice stands.
-UNDER_NOTES = """() => [...document.querySelectorAll('.lf-playground-note')].flatMap(note => {
-  const over = note.getBoundingClientRect(), found = [];
-  const texts = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) {
-    const text = texts.currentNode, range = document.createRange();
-    if (!text.data.trim() || text.parentElement.closest('.lf-chrome')) continue;
-    range.selectNodeContents(text);
-    for (const box of range.getClientRects())
-      if (box.left < over.right - 1 && over.left < box.right - 1
-          && box.top < over.bottom - 1 && over.top < box.bottom - 1)
-        found.push(text.data.trim());
-  }
-  return found;
-})"""
-
-
-@pytest.mark.parametrize(("width", "height"), [(390, 844), (320, 568), (1440, 900)])
-def test_what_is_sent_covers_no_words_between_forms_in_a_row(
-    browser, serve, width, height
-):
-    rows = "".join(
-        f"""<h2>Day {n}, with one adult and two kids</h2><lf-playground id="day-{n}"
- label="Swap day {n}?"><form><button name="act" value="swap">Swap it</button></form></lf-playground>"""
-        for n in range(4)
-    )
-    page = open_page(browser, serve(leaf_page("Days", f"<h1>Days</h1>{rows}")))
-    resized(page, width, height)
-    for n in range(4):
-        with sending(page, "the swap"):
-            page.locator(f"#day-{n} form button").first.click()
-    expect(page.locator(".lf-playground-note")).to_have_count(4)
-    assert page.evaluate(UNDER_NOTES) == []
 
 
 @pytest.mark.parametrize(("width", "height"), [(390, 844), (390, 660), (320, 568)])
@@ -2826,7 +2776,7 @@ def test_a_phone_keeps_each_button_that_sends_in_reach(
 ):
     """However many there are and however far the settings are scrolled, each stands whole
     and uncovered, as Reset does, with all its words and clear of Leaf's panel. A press
-    moves none of them, so a double click sends, and says so there."""
+    moves none of them."""
     words = (
         "Approve it with the changes I described",
         "Hold it until the spring term starts",
@@ -2877,11 +2827,6 @@ again</button></footer></form><form><label>Theme <input name="theme"></label></f
     with sending(page, "the answer"):
         sends.first.dblclick()
     expect(sends.first).to_have_attribute("aria-pressed", "true")
-    note = page.locator(".lf-playground-note")
-    expect(note).to_have_text(
-        re.compile(r"✓ Sent “Approve it.*” to Claude\s+Undo"), use_inner_text=True
-    )
-    assert note.evaluate(IN_WINDOW)
     assert in_reach() == before
 
 
@@ -2902,8 +2847,7 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
     request, serve, engine, buttons, sentence
 ):
     """At a phone's width and a desk's, each button is as wide as its words and stands
-    where it did before the form was sent, once it is sent and once it has changed. Undo
-    is in the row, and one place says the form is sent."""
+    where it did before the form was sent, once it is sent and once it has changed."""
     output = (
         "<lf-playground-output>Set <output for='s0'></output></lf-playground-output>"
     )
@@ -2922,8 +2866,7 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
             )
         ),
     )
-    submits = page.locator("#row [data-lf-playground-submit]")
-    back = page.locator(".lf-playground-undo")
+    send = page.locator("#row [data-lf-playground-submit]").first
 
     def boxes():
         found = []
@@ -2933,36 +2876,23 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
             scroll_settled(page)
             found.append(
                 page.evaluate("""() => [...document.querySelectorAll(
-                  '#row footer button:not(.lf-playground-undo)')].map(node => {
+                  '#row footer button')].map(node => {
                     const box = node.getBoundingClientRect();
                     return [box.x, box.y, box.width].map(Math.round);
                   })""")
             )
-            said = page.evaluate("""() => {
-              const lead = document.querySelector('#row lf-playground-output');
-              const style = lead && getComputedStyle(lead, '::before');
-              const words = document.querySelector('.lf-playground-note .lf-chrome > span');
-              return [
-                style && style.display !== 'none' ? style.content : '',
-                words?.checkVisibility({ visibilityProperty: true }) ? words.innerText : '',
-              ].filter(each => /✓ Sent/.test(each)).length;
-            }""")
-            assert said == back.count()
-            if back.count():
-                assert back.evaluate(IN_WINDOW)
-                assert back.evaluate(UNCOVERED)
         return found
 
     before = boxes()
     assert len({tuple(box[2] for box in row) for row in before}) == 1
     with sending(page, "the answer"):
-        submits.first.click()
-    expect(back).to_have_count(1)
+        send.click()
+    expect(send).to_have_attribute("aria-pressed", "true")
     assert boxes() == before
     page.get_by_label("Setting 0").focus()
     scroll_settled(page)
     page.keyboard.press("ArrowRight")
-    expect(back).to_have_count(0)
+    expect(send).to_have_attribute("aria-pressed", "false")
     assert boxes() == before
 
 
@@ -3009,7 +2939,6 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
     page = open_page(browser, live_url(serve(source("lid", "cup"))))
     playground = page.locator("#card")
     save = page.get_by_role("button", name="Save", exact=True)
-    note = page.locator(".lf-playground-note")
 
     def choices():
         return [
@@ -3020,33 +2949,33 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
 
     with sending(page, "the choice"):
         save.click()
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(save).to_have_attribute("title", "Sent to Claude")
 
     stamp_page(serve.page_dir, source("lid", "cup", "reminders"), "a third part")
     wait_for_revision(page, 2)
     added = page.get_by_role("checkbox", name="reminders")
     expect(added).to_be_checked()
-    expect(note).to_contain_text("Changed since you sent it to Claude")
+    expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     assert not on_lists.on_lists(page)["onUser"]
     with sending(page, "all three"):
         save.click()
     assert choices()[-1] == {"lid": True, "cup": True, "reminders": True}
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(save).to_have_attribute("title", "Sent to Claude")
 
     stamp_page(serve.page_dir, source("lid", "reminders"), "no cup")
     wait_for_revision(page, 3)
     expect(page.get_by_role("checkbox", name="cup")).to_have_count(0)
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(save).to_have_attribute("title", "Sent to Claude")
     page.locator("#card form").evaluate("form => form.requestSubmit()")
     round_trip(page)
     assert len(choices()) == 2
 
     added.uncheck()
-    expect(note).to_contain_text("Changed since you sent it to Claude")
+    expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
     page.get_by_role("button", name="Undo changes").click()
     expect(added).to_be_checked()
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(save).to_have_attribute("title", "Sent to Claude")
     added.uncheck()
     with sending(page, "the unticked part"):
         save.click()
@@ -3107,23 +3036,23 @@ def test_an_author_can_take_away_what_was_sent(
         )
 
     page = open_page(browser, live_url(serve(source(sent))))
-    save, note = page.locator("#week button").first, page.locator(".lf-playground-note")
+    save = page.locator("#week button").first
     page.get_by_label("Note").fill("Fajitas on Friday, please")
     with sending(page, "the dinners"):
         save.click()
     page.get_by_role("heading", name="Dinners").click()
     stamp_page(serve.page_dir, source(revised), "fajitas on Friday")
     wait_for_revision(page, 2)
-    expect(note).to_contain_text("Changed since you sent it to Claude")
+    expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
     page.reload()
     wait_until_ready(page)
-    expect(note).to_contain_text("Changed since you sent it to Claude")
+    expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
     with sending(page, "what the form shows"):
         save.click()
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(save).to_have_attribute("title", "Sent to Claude")
 
     pick(page)
-    expect(note).to_contain_text("Changed since you sent it to Claude")
+    expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
     with sending(page, "the new pick"):
         save.click()
     assert actions(serve.page_dir)[-1]["detail"]["values"] == {
@@ -3151,7 +3080,7 @@ def test_withdrawing_one_option_keeps_the_users_other_picks(browser, serve, send
         )
 
     page = open_page(browser, live_url(serve(source(*regions))))
-    listed, note = page.get_by_label("Listed"), page.locator(".lf-playground-note")
+    listed = page.get_by_label("Listed")
     for region in ("us-east", "ap-south"):
         page.get_by_label(region).check()
     listed.select_option(["us-east", "ap-south"])
@@ -3171,7 +3100,9 @@ def test_withdrawing_one_option_keeps_the_users_other_picks(browser, serve, send
             ]
             expect(listed).to_have_values(["us-east"])
             if sends:
-                expect(note).to_contain_text("Changed since you sent it")
+                expect(page.get_by_role("button", name="Send them")).to_have_attribute(
+                    "title", "Changed since you sent it to Claude"
+                )
             page.reload()
             wait_until_ready(page)
 
@@ -3204,16 +3135,13 @@ def test_a_settled_form_says_nothing_is_unsent(browser, serve):
     page = open_page(browser, live_url(serve(asked)))
     playground = page.locator("#shifts")
     save = playground.locator("form > button").first
-    unsent = re.compile("Not sent|since you sent|was |Undo changes")
+    unsent = re.compile("was |Undo changes")
 
     def quiet():
         expect(playground).not_to_contain_text(unsent, use_inner_text=True)
         expect(page.locator("[data-lf-playground-changed]")).to_have_count(0)
         expect(page.locator("[data-lf-playground-was]")).to_have_count(0)
-        lead = "node => getComputedStyle(node, '::before').content"
-        assert not unsent.search(
-            playground.locator("lf-playground-output").evaluate(lead)
-        )
+        expect(save).not_to_have_attribute("title", re.compile("Changed"))
 
     page.get_by_label("Day").fill("Tuesday")
     with sending(page, "the shifts"):
@@ -3234,17 +3162,8 @@ def test_a_settled_form_says_nothing_is_unsent(browser, serve):
     quiet()
     with sending(page, "one more answer"):
         save.click()
-    expect(page.locator(".lf-playground-note")).to_contain_text("Undo")
+    expect(save).to_have_attribute("aria-pressed", "true")
     assert actions(serve.page_dir)[-1]["detail"]["values"]["tea"] == "black"
-
-    # One settled before anything was sent.
-    fresh = open_page(browser, serve(ended))
-    playground = fresh.locator("#shifts")
-    assert not unsent.search(
-        playground.locator("lf-playground-output").evaluate(
-            "node => getComputedStyle(node, '::before').content"
-        )
-    )
 
 
 LONG_NAME = 'Thursday: what can "he" cook?'
@@ -3345,7 +3264,8 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
     as the user changes another, as the form is sent, or between the two. What is sent is
     what the form then shows, and the page's own marks agree with it."""
     page = open_page(browser, serve(SILENT_PAGE))
-    playground, note = page.locator("#stall"), page.locator(".lf-playground-note")
+    playground = page.locator("#stall")
+    book = playground.get_by_role("button", name="Book it")
     for turn, sent in enumerate(ROUNDS):
         page.evaluate("when => { on = when; }", when)
         if when == "input":
@@ -3365,7 +3285,7 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
         assert detail["instruction"] == f"Book it for £{sent['total']}."
         assert {"backup", "row", "total"} <= set(detail["changed"])
         page.keyboard.press("Escape")
-        expect(note).to_contain_text("✓ Sent “Book it” to Claude")
+        expect(book).to_have_attribute("aria-pressed", "true")
         assert json.loads(playground.get_attribute("data-lf-playground-chosen")) == sent
         expect(playground).not_to_have_attribute("data-lf-playground-edited", "")
         for name in ("backup", "row", "sign", "total"):
@@ -3377,11 +3297,13 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
             name: sent[name] for name in ("backup", "row", "total")
         }
         if not turn:
+            past_a_double_press(page)
             with sending(page, "the undo"):
-                note.get_by_role("button", name="Undo").click()
+                book.click()
             expect(playground).not_to_have_attribute(
                 "data-lf-playground-chosen", re.compile("")
             )
+            past_a_double_press(page)
 
     # The script draws its fields again after a reload, and Leaf fills them in with the rest.
     page.evaluate("() => { sessionStorage.drawn = '1'; }")
@@ -3389,7 +3311,7 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
     wait_until_ready(page)
     expect(page.locator("[name=guest]").first).to_have_value("Maps A")
     expect(page.locator("[name=total]")).to_have_value("30")
-    expect(note).to_contain_text("✓ Sent “Book it” to Claude")
+    expect(book).to_have_attribute("aria-pressed", "true")
 
 
 def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
@@ -3585,12 +3507,13 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
 @pytest.mark.parametrize(
     "sentence", ["", "<details><summary>Task</summary>{}</details>", "{}"]
 )
-def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
+def test_a_button_stays_pressed_until_something_changes(
     browser, serve, sentence, width
 ):
-    """Once all of the form is sent its button has nothing to do, so the note and Undo take
-    its box, which holds its place, and nothing below moves. A second Enter or the second
-    click of a double click leaves the answer. A change, or Undo, brings the button back."""
+    """Once all of the form is sent its button reads pressed, keeps its place and its
+    focus, and nothing below it moves. Pressed again it takes the answer back, and a
+    change makes it one to press once more. A second Enter, a key held down or the second
+    click of a double click leaves the answer."""
     output = (
         '<lf-playground-output>Set <output for="size"></output></lf-playground-output>'
     )
@@ -3599,7 +3522,7 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
         serve(
             leaf_page(
                 "Card",
-                f"""<style>#save {{ width: {width}; }}</style>
+                f"""<style>#save {{ width: {width}; background: #222; color: #fff }}</style>
 <h1>Card</h1><lf-playground id="card" label="Which size?"><form>
 <label>Size <input name="size" value="3"></label>
 <div style="display: flex; flex-wrap: wrap"><button id="save">Save</button><button type="reset">Start again</button></div>
@@ -3607,167 +3530,72 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
             )
         ),
     )
-    save, note = page.locator("#save"), page.locator(".lf-playground-note")
-    back = note.get_by_role("button", name="Undo")
-    said = "" if sentence == "{}" else r"✓ Sent to Claude\s+"
+    save, size = page.locator("#save"), page.get_by_label("Size", exact=True)
+    boxes = """() => ['#save', '#after'].map(at => {
+      const box = document.querySelector(at).getBoundingClientRect();
+      return ['x', 'y', 'height', 'width'].map(side => Math.round(box[side]));
+    })"""
+    before = page.evaluate(boxes)
 
-    def boxes():
-        rendered(page)
-        return page.evaluate("""() => ['#save', '.lf-playground-note', '#after'].map(at => {
-          const box = document.querySelector(at)?.getBoundingClientRect();
-          return box && ['x', 'y', 'height', 'width'].map(side => Math.round(box[side]));
-        })""")
+    def reads(pressed, *verbs):
+        round_trip(page)
+        expect(save).to_have_attribute("aria-pressed", "true" if pressed else "false")
+        # Done's pressed face stands over the page's own.
+        page.mouse.move(0, 0)
+        own = (
+            save.evaluate("node => getComputedStyle(node).color")
+            == "rgb(255, 255, 255)"
+        )
+        assert own != pressed
+        assert page.evaluate(boxes) == before
+        assert [
+            event.get("verb", event["kind"])
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] in ("action", "undo") and event.get("verb") != "tune"
+        ] == list(verbs)
+        past_a_double_press(page)
 
-    def stands_in():
-        expect(save).to_be_hidden()
-        expect(note).to_have_text(re.compile(rf"^{said}Undo$"), use_inner_text=True)
-        held, over, under = boxes()
-        assert held[:3] == over[:3]
-        assert held[3] >= over[3]
-        assert under == below
-
-    where, _, below = boxes()
+    reads(False)
     save.focus()
     with sending(page, "the size"):
         page.keyboard.press("Enter")
         page.keyboard.press("Enter")
-    stands_in()
-    expect(note.locator(".lf-playground-rest")).to_be_focused()
-    page.keyboard.press("Tab")
-    expect(back).to_be_focused()
+    expect(save).to_be_focused()
+    reads(True, "choose")
     page.reload()
     wait_until_ready(page)
-    stands_in()
-    with sending(page, "the undo by pointer"):
-        back.click()
-    expect(save).to_be_visible()
+    reads(True, "choose")
+    with sending(page, "the answer taken back"):
+        save.click()
+    reads(False, "choose", "undo")
     save.focus()
     with sending(page, "the size again"):
-        page.keyboard.press("Enter")
-    stands_in()
-
-    page.get_by_label("Size", exact=True).fill("4")
-    expect(save).to_be_visible()
-    held, *_ = boxes()
-    assert held[:3] == where[:3]
-    if said:
-        expect(note).to_contain_text("Changed since you sent it to Claude")
+        page.keyboard.down("Enter")
+        page.keyboard.down("Enter")
+        page.keyboard.up("Enter")
+    reads(True, "choose", "undo", "choose")
+    size.press("Enter")
+    reads(True, "choose", "undo", "choose")
+    size.fill("4")
+    expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
     with sending(page, "the new size"):
-        save.dblclick(position={"x": held[3] / 2, "y": held[2] / 2})
-    stands_in()
-    round_trip(page)
-    assert [each["verb"] for each in actions(serve.page_dir)].count("choose") == 3
-
-    # The choice before it stands again, and the button has the focus Undo had.
-    back.focus()
-    with sending(page, "the undo"):
-        page.keyboard.press("Enter")
-    expect(save).to_be_focused()
-    expect(back).to_have_count(0)
-
-
-def past_a_double_press(page):
-    """Until two presses are apart enough to count as two."""
-    page.wait_for_function(
-        "at => performance.now() - at > 600", arg=page.evaluate("performance.now()")
-    )
-
-
-def test_a_send_in_a_workspace_hands_its_focus_to_undos_place(browser, serve):
-    """The focus stands on what took the button's place, on screen, where a key that does
-    nothing keeps it and Tab goes on to Undo."""
-    page = open_page(browser, serve(named_source("shadow-scale")))
-    resized(page, 1280, 720)
-    page.get_by_role("button", name="Deep").click()
-    page.get_by_role("button", name="Save scale").focus()
-    with sending(page, "the scale"):
-        page.keyboard.press("Enter")
-    rest = page.locator(".lf-playground-rest")
-    expect(rest).to_be_focused()
-    page.keyboard.press("Enter")
-    page.keyboard.press("Space")
-    expect(rest).to_be_focused()
-    page.keyboard.press("Tab")
-    back = page.get_by_role("button", name="Undo", exact=True)
-    expect(back).to_be_focused()
-
-    # Undo is narrower than the button, so the second click of two lands beside it. A key
-    # held on Undo takes the answer back once.
-    past_a_double_press(page)
-    rest.focus()
-    page.keyboard.down("Tab")
-    page.keyboard.down("Tab")
-    page.keyboard.up("Tab")
-    expect(back).not_to_be_focused()
-    back.focus()
-    page.keyboard.down("Enter")
-    page.keyboard.down("Enter")
-    save = page.get_by_role("button", name="Save scale")
-    expect(save).to_be_focused()
-    past_a_double_press(page)
-    page.keyboard.down("Enter")
-    page.keyboard.up("Enter")
-    round_trip(page)
-    expect(save).to_be_visible()
-    with sending(page, "the scale again"):
         save.dblclick()
-    round_trip(page)
-    expect(rest).to_be_focused()
-    assert page.evaluate("getSelection().isCollapsed")
-
-
-def test_undo_stands_over_a_pages_own_bar_that_holds_the_button(browser, serve):
-    page = open_page(browser, serve(named_source("alert-thresholds")))
-    resized(page, 1280, 800)
-    with sending(page, "the thresholds"):
-        page.get_by_role("button", name="Apply these settings").click()
-    assert page.locator(".lf-playground-undo").evaluate(UNCOVERED)
-
-
-@pytest.mark.parametrize("keyed", [False, True])
-def test_two_presses_on_undo_only_take_the_answer_back(browser, serve, keyed):
-    """The button comes back under the second, by pointer or by key, and doesn't send
-    again. A double click on the button leaves the focus off Undo."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Record",
-                """<h1>Record</h1><lf-playground id="record" label="Record it?"><form>
-<label>Why <input name="why" value="Rain"></label><button id="send">Record my choice</button>
-</form></lf-playground>""",
-            )
-        ),
-    )
-    send, back = page.locator("#send"), page.locator(".lf-playground-undo")
-    # Undo by the other route than the send, whose own second press Undo ignores.
-    with sending(page, "the choice"):
-        if keyed:
-            send.dblclick(position={"x": 100, "y": 10})
-        else:
-            send.press("Enter")
-    round_trip(page)
-    expect(back).not_to_be_focused()
-    with sending(page, "the undo"):
-        if keyed:
-            back.focus()
-            page.keyboard.press("Enter")
-            page.keyboard.press("Enter")
-        else:
-            back.dblclick()
-    round_trip(page)
-    expect(send).to_be_visible()
-    said = [
-        event.get("verb", event["kind"])
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] in ("action", "undo")
-    ]
-    assert said == ["choose", "undo"]
+    reads(True, "choose", "undo", "choose", "choose")
+    # A change made between two quick presses is sent.
+    with sending(page, "the fifth size"):
+        size.fill("5")
+        save.click()
+        size.fill("6")
+        save.click()
+    reads(True, "choose", "undo", *["choose"] * 4)
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {"size": "6"}
+    with sending(page, "the last answer taken back"):
+        save.dblclick()
+    reads(False, "choose", "undo", *["choose"] * 4, "undo")
 
 
 def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
-    """Undo comes under the second tap of a double tap, which WebKit counts as one more
-    single press."""
+    """WebKit counts the second tap of a double tap as one more single press."""
     url = serve(
         leaf_page(
             "Record",
@@ -3778,12 +3606,12 @@ def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
     page = open_page(browser, url)
     with sending(page, "the choice"):
         page.evaluate("""async () => {
-          const press = at => document.querySelector(at).dispatchEvent(
+          const send = document.querySelector('#send');
+          const press = () => send.dispatchEvent(
             new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-          press('#send');
-          while (!document.querySelector('.lf-playground-undo'))
-            await new Promise(requestAnimationFrame);
-          press('.lf-playground-undo');
+          press();
+          while (send.ariaPressed !== 'true') await new Promise(requestAnimationFrame);
+          press();
         }""")
     round_trip(page)
     expect(page.locator("#record[data-lf-playground-chosen]")).to_have_count(1)
@@ -3866,20 +3694,17 @@ def test_words_beside_an_answer_are_part_of_it(browser, serve):
         ),
     )
     send = page.locator("#swap button").first
-    note = page.locator(".lf-playground-note")
     condition = page.get_by_label("On what condition?")
     page.get_by_label("Yes").check()
     condition.fill("If Bea closes up")
     with sending(page, "the answer"):
         send.click()
-    expect(note).to_contain_text("✓ Sent to Claude")
-    expect(send).to_be_hidden()
+    expect(send).to_have_attribute("title", "Sent to Claude")
     condition.fill("If Bea closes up and has the keys")
-    expect(send).to_be_visible()
-    expect(note).to_contain_text("Changed since you sent it to Claude")
+    expect(send).to_have_attribute("title", "Changed since you sent it to Claude")
     with sending(page, "the new condition"):
         send.click()
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(send).to_have_attribute("title", "Sent to Claude")
     assert actions(serve.page_dir)[-1]["detail"]["values"] == {
         "answer": "yes",
         "condition": "If Bea closes up and has the keys",

@@ -78,7 +78,8 @@ Link each pull request, issue, commit, URL, and file or source line with a known
 destination where a message names it, since the user reaches each message on its own and
 opens what it names from there to check it.
 
-A formula goes in a `math` fence, or in `<code class="language-math">` within a sentence.
+A formula goes in a `math` fence, or within a sentence in a code span between dollars, as in
+``$`x^2`$``.
 An image is a Markdown image of the path `leaf page media <page> <file>` prints.
 
 ### Ask for a pick

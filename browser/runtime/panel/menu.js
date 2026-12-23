@@ -15,10 +15,12 @@ import { inlineText } from "../lib/inline.js";
 import { standsAtItsBox } from "../records/comment-field.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
+import { agentAtom } from "../state/semantic-state.js";
 import { canCopy } from "../transport/copy-control.js";
 import { errorsAtom,                  } from "../transport/errors.js";
 
-import { pressesOf } from "./page-keys/touch-controls.js";
+import { referenceFinds } from "./page-keys/command-reference.js";
+import { onThePage, pressesOf } from "./page-keys/touch-controls.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
 import { CONNECTING, panelStatus } from "./page-status.js";
@@ -135,7 +137,7 @@ export function createMenu() {
 
   // What the menu's search finds while the field holds words: rows of the menu and its
   // groups, threads and versions by the words they are named by, and the press that
-  // hands the words to the command reference.
+  // hands the words to the command reference or, where nothing holds them, the page's box.
   function found(words        , get          ) {
     const holds = (text        ) =>
       text.toLocaleLowerCase().includes(words.toLocaleLowerCase());
@@ -173,11 +175,17 @@ export function createMenu() {
       rows: [
         ...rows,
         { key: "rule" },
-        {
-          key: "find-commands",
-          label: `Search commands for “${words}”`,
-          press: PanelEvents.PressedFindCommands({ query: words }),
-        },
+        rows.length || referenceFinds(get(onThePage), words)
+          ? {
+              key: "find-commands",
+              label: `Search commands for “${words}”`,
+              press: PanelEvents.PressedFindCommands({ query: words }),
+            }
+          : {
+              key: "ask-agent",
+              label: `Ask ${get(agentAtom)} “${words}”`,
+              press: PanelEvents.PressedAskAgent({ words }),
+            },
       ],
     };
   }

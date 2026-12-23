@@ -518,7 +518,7 @@ export class EditorSessions extends Context.Service
                 ),
                 Effect.orElseSucceed(() => null),
               );
-              if (!paths?.every((path)                 => path !== null)) return false;
+              if (!paths) return false;
               yield* Effect.promise(() =>
                 Promise.all(
                   paths.map((path) => {

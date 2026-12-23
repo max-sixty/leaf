@@ -128,7 +128,7 @@ function readStateEffectWith({
         // state decoding escapes so the caller retains the recovery boundary.
         const fetched = yield* executeHttp(
           config.pageUrl("api/state"),
-          { headers: serverClient.layerHeaders(heldHeaders(held)) },
+          { headers: serverClient.documentHeaders(heldHeaders(held)) },
           (res) =>
             Effect.gen(function* () {
               if (!serverClient.admitResponse(res))
@@ -592,7 +592,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             // mutates session state, abandons a request, or reschedules.
             const follow: Effect.Effect<never> = streamHttp(
               config.pageUrl(path),
-              { headers: serverClient.layerHeaders() },
+              { headers: serverClient.documentHeaders() },
               admit,
             ).pipe(
               Stream.timeoutOrElse({

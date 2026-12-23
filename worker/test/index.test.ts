@@ -1232,7 +1232,6 @@ describe("product-site delivery", () => {
             headers: {
               Cookie: `__Host-leaf-page=${sessionId}; ${activeMarker("/examples/triage-board")}`,
               "Content-Type": "application/json",
-              "Leaf-Layer": LAYER,
               "Leaf-Release": RELEASE,
             },
             ...(method === "POST" && { body: JSON.stringify({ kind: "comment" }) }),
@@ -1325,7 +1324,10 @@ describe("product-site delivery", () => {
         `https://leaf.page/_leaf-release/${RELEASE}/examples--triage-board/runtime/host/state-feed.js`,
         {
           method: "OPTIONS",
-          headers: { Origin: "null", "Access-Control-Request-Headers": "leaf-layer" },
+          headers: {
+            Origin: "null",
+            "Access-Control-Request-Headers": "leaf-view-revision",
+          },
         },
       ),
       env,

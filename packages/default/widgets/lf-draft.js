@@ -935,13 +935,14 @@ export const Draft = Html.component({
     },
   },
 }).make({
-  // An unsent edit the draft store holds opens the editor on it as the draft first
-  // draws, so the first `text` the draft holds is already its words: the user typed
-  // them and never got them sent, so they survive as the anchored comment box's drafts do.
+  // An unsent edit typed in the editor opens it as the draft first draws, so the first
+  // `text` the draft holds is already its words: the user typed them and never got them
+  // sent, so they survive as the anchored comment box's drafts do. The draft store holds
+  // such an edit with the words it began from (`over`). Words an undo gave back come
+  // without them, and wait for Edit.
   init: ($) => {
-    const pending = $.props.exhibit
-      ? null
-      : (draft($.props.id ?? "", "edit").read()?.text ?? null);
+    const kept = $.props.exhibit ? null : draft($.props.id ?? "", "edit").read();
+    const pending = kept?.payload ? kept.text : null;
     return {
       editing: pending !== null,
       text: pending,

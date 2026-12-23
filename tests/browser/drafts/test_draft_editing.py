@@ -2446,6 +2446,49 @@ def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
     assert saved_edits(serve.page_dir) == []
 
 
+def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user):
+    """The user saves an edit and undoes it, and the draft reads as it did before. A
+    reload and a second tab show it closed on those words too, so a press elsewhere saves
+    nothing. Edit opens on the undone words, and once the user types on in them, a
+    reload keeps the editor open on what they typed."""
+    url = serve(email_page("Open Monday."))
+    page = open_page(browser, url, context=one_user)
+    editor = page.locator("#email leaf-text")
+    shown = page.locator("#email .lf-draft-body")
+    draft_control(page, "edit", "email").click()
+    write(editor, "Open Tuesday.")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    expect(shown).to_have_text("Open Tuesday.")
+    undo(page)
+    expect(shown).to_have_text("Open Monday.")
+
+    page.reload()
+    wait_until_ready(page)
+    second = open_page(browser, url, context=one_user)
+    for tab in (page, second):
+        expect(tab.locator("#email .lf-draft-body")).to_have_text("Open Monday.")
+        expect(tab.locator("#email leaf-text")).to_have_count(0)
+        tab.locator("h1").click()
+        round_trip(tab)
+    assert saved_edits(serve.page_dir) == ["Open Tuesday."]
+
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_have_js_property("value", "Open Tuesday.")
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" Bring a coat.")
+    round_trip(page)
+    page.reload()
+    wait_until_ready(page)
+    expect(editor).to_have_js_property("value", "Open Tuesday. Bring a coat.")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    assert saved_edits(serve.page_dir) == [
+        "Open Tuesday.",
+        "Open Tuesday. Bring a coat.",
+    ]
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(
     engine, request, serve

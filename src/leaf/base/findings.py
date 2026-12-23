@@ -2032,9 +2032,6 @@ _TEXT = {
             " the installed copy."
         ),
     ),
-    "no-registry": _refuses(
-        _ADMITS, lambda at, v: "the page has no layer.json; run `leaf page init` on it"
-    ),
     "unknown-kind": _refuses(
         _ADMITS, lambda at, v: f"kind must be one of {json_value(v['kinds'])}"
     ),
@@ -2060,13 +2057,6 @@ _TEXT = {
             if v["kind"] == "report"
             else f"unknown action widget {v['widget']!r} in revision r{v['revision']} or"
             " agent-authored thread markup"
-        ),
-    ),
-    "undeclared-tag": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"registry no longer declares <{v['tag']}> for {v['kind']} widget"
-            f" {v['widget']!r}"
         ),
     ),
     "foreign-verb": _refuses(
@@ -2120,24 +2110,11 @@ _TEXT = {
             " names an authored element"
         ),
     ),
-    "unknown-unit": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"{_invalid_record(v)}position record names unknown unit {v['unit']!r}"
-        ),
-    ),
-    "unknown-destination": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"{_invalid_record(v)}position record names unknown destination"
-            f" {v['destination']!r}"
-        ),
-    ),
     "foreign-destination": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"{_invalid_record(v)}position record destination {v['destination']!r} is"
-            f" <{v['found']}>, not <{v['within']}>"
+            f"{_invalid_record(v)}position record destination {v['destination']!r}"
+            f" names no <{v['within']}>"
         ),
     ),
     "foreign-unit": _refuses(
@@ -2165,7 +2142,7 @@ _TEXT = {
         _ADMITS,
         lambda at, v: (
             f"{_invalid_record(v)}position record cannot put <{v['unit_tag']}>"
-            f" {v['unit']!r} within <{v['found']}> {v['destination']!r}"
+            f" {v['unit']!r} within <{v['within']}> {v['destination']!r}"
         ),
     ),
     "unknown-members": _refuses(
@@ -2190,9 +2167,6 @@ _TEXT = {
         ),
     ),
     # A comment's anchor and hold.
-    "datum-unknown-element": _refuses(
-        _ADMITS, lambda at, v: f"datum anchor names unknown element {v['element']!r}"
-    ),
     "datum-unbound-source": _refuses(
         _ADMITS,
         lambda at, v: (
@@ -2278,15 +2252,6 @@ _TEXT = {
             " in thread order"
         ),
     ),
-    "reanchor-thread": _refuses(
-        _ADMITS, lambda at, v: "reanchor needs an open anchored thread"
-    ),
-    "reanchor-element": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            "reanchor must retain the thread's surviving element or detach it"
-        ),
-    ),
     "unknown-content-version": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2310,12 +2275,6 @@ _TEXT = {
         ),
     ),
     # A task, a start and an ending (`work.task_error`).
-    "not-a-widget": _refuses(
-        _NAMES, lambda at, v: f"{v['widget']!r} is not a widget on this page"
-    ),
-    "not-an-element": _refuses(
-        _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
-    ),
     "unknown-plan-item": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2355,20 +2314,6 @@ _TEXT = {
             " `leaf page state <page>` for what is owed now"
         ),
     ),
-    "question-end": _refuses(
-        _NAMES,
-        lambda at, v: (
-            f"{v['task']!r} is a question for the user to answer, not a task; "
-            + (
-                "once they answer it elsewhere or it no longer applies, resolve its thread"
-                f" with `leaf thread resolve <page> {v['message']}`, after a reply saying"
-                " how if the thread should record it"
-                if v["message"]
-                else "record their answer in the widget's state, or withdraw the widget, in"
-                " a revision"
-            )
-        ),
-    ),
     "unasked-question": _refuses(
         _ASKED_AGAIN,
         lambda at, v: (
@@ -2384,7 +2329,8 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"no task {v['task']!r} on this page; an update you have answered is settled"
-            " and needs nothing more, and `leaf page state <page>` lists the open tasks"
+            " and needs nothing more, a question ends with its thread or widget, and"
+            " `leaf page state <page>` lists the open tasks"
         ),
     ),
     "unknown-gate-target": _refuses(
@@ -2559,9 +2505,6 @@ _TEXT = {
             + f"; known: {json_value(v['known'])}"
         ),
     ),
-    "widget-not-thread": _refuses(
-        _NAMES, lambda at, v: f"{v['name']} is a widget on the page, not a thread"
-    ),
     "unknown-subject": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2702,8 +2645,7 @@ _TEXT = {
     "resolve-with-open-work": _refuses(
         _OWED,
         lambda at, v: (
-            "--resolve resolves the thread and cannot be combined with --question,"
-            " --task, --ephemeral, or a widget that asks"
+            "--resolve resolves the thread and cannot be combined with a widget that asks"
         ),
     ),
     "detail-field": _refuses(

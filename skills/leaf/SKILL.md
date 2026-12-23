@@ -152,9 +152,9 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    Take each choice with a plain `<form>` in the page's own design, with room for a condition
    on it, written in the HTML rather than by a script. That includes a choice the page already
    acts on, such as a date that changes the total or a size that changes a command to copy: the
-   control that tries it also records it. One element round the form sends the answer to you
-   and keeps it for them, which nothing else on the page does, even where they ask for a page
-   that needs no server:
+   form holds the control that tries it. One element round the form sends the answer to you and
+   keeps it for them, which nothing else on the page does, even where they ask for a page that
+   needs no server:
 
    ```html
    <lf-playground id="store-ask" label="Which retry store should we build?">
@@ -170,15 +170,14 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    the script draws what follows from them, the condition included, as it starts, on each
    `input`, and after a save on the document's `lf-page-interface` event, looking each element
    up anew. Show a record of the decision with a CSS rule on
-   `lf-playground[data-lf-playground-chosen]`, which holds only while the fields are as they
-   were sent.
+   `lf-playground[data-lf-playground-chosen]`, which holds only while the fields are as sent.
 
-   A question the user can answer by itself, with one pick or several ticks, has a form of its
-   own and starts empty: say in words which answer you suggest. Only the settings of one thing,
-   such as a gap and a type size, share a form. They start on what you propose, with one button
-   to accept them all. `label` is the question as the user's list, On Me, shows it, so it names
-   its subject. Where one press decides, each choice is a button: `<button name="action"
-   value="refund">Refund</button>`.
+   Choices that settle one result share a form beside it, such as what to do about a customer
+   and the day to write to them, or a gap and a type size; any other question has its own. A
+   setting starts on what you propose. A question, with one pick or several ticks, starts
+   empty: say in words which answer you suggest. `label` is the question as the user's list, On
+   Me, shows it, so it names its subject. Where one press decides, each choice is a button:
+   `<button name="action" value="refund">Refund</button>`.
 
 3. **Look at it once.** Run `leaf page check <page>`, fix every failure, and open all the
    pictures it saves (`browser.screens`) in one step. Fix in one save what would stop or

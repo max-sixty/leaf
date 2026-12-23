@@ -17,6 +17,7 @@ from leaf.base.refusals import Refused
 # request. Playwright is left out: only a command drives a browser.
 _IMPORTED_AS_NEEDED = (
     "anyio._backends._asyncio",
+    "jmespath",
     "markdown_it",
     "mdit_py_plugins.tasklists",
     "psutil",

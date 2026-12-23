@@ -2506,9 +2506,8 @@ def make_again(serve, initialized_page, monkeypatch):
     serve.servers.pop().close()
     page_dir.rename(page_dir.with_name("aside"))
     initialized_page(page_dir, ())
-    (page_dir / "index.html").write_text(
-        LONG_PAGE.replace("</main>", "<p>Made again.</p></main>")
-    )
+    made_again = LONG_PAGE.replace("</main>", "<p>Made again.</p></main>")
+    _publish(page_dir, 1, made_again, "made again")
     for module in (http_assets, http_security):
         monkeypatch.setattr(
             module,
@@ -2582,14 +2581,21 @@ def test_words_sent_before_the_reload_stand_on_the_page_made_again(
         '.lf-page-thread[data-lf-thread="old"] .lf-thread-reply leaf-text'
     )
     write(box, "Because of the third count.")
+
+    def said():
+        return [
+            (event["kind"], event["revision"], event["text"])
+            for event in events_model.read_events(page_dir)
+            if event.get("author") == "user" and "text" in event
+        ]
+
     with restarting(page):
         make_again(serve, initialized_page, monkeypatch)
         box.press("ControlOrMeta+Enter")
+        wait_for(said, bool, failure="the page made again never took the reply")
+        page.evaluate("document.activeElement.blur()")
         expect(page.get_by_text("Made again.")).to_be_attached()
-    sent = [e for e in events_model.read_events(page_dir) if e["author"] == "user"]
-    assert [(e["kind"], e["revision"], e.get("text")) for e in sent if "text" in e] == [
-        ("comment", 1, "Because of the third count.")
-    ]
+    assert said() == [("comment", 1, "Because of the third count.")]
     assert not page.evaluate(
         "fetch('/api/drafts').then((answer) => answer.text())"
     ).count("third count")

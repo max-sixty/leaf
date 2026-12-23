@@ -135,8 +135,8 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
 
 def test_the_list_keeps_the_reader_s_fold_and_focus(browser, serve):
     """The fold is the reader's across a width that shows the map and across a reload. A
-    link focused on the map stays in view and focused as the window narrows, and paper
-    prints a folded list."""
+    link focused on the map stays in view and focused as the window narrows, in a list
+    the toggle folds, and paper prints a folded one."""
     source = contents("fold", "<h1>Report</h1>" + sections("Evidence", "Decision"))
     page = open_page(browser, live_url(serve(source)))
     toc = page.locator("#contents")
@@ -169,6 +169,8 @@ def test_the_list_keeps_the_reader_s_fold_and_focus(browser, serve):
     resized(page, 390, 844)
     expect(link).to_be_visible()
     expect(link).to_be_focused()
+    press()
+    expect(link).to_be_hidden()
 
 
 def test_revisions_change_the_rows_and_keep_the_focused_one(browser, serve):
@@ -325,6 +327,32 @@ def test_a_view_s_map_stands_inside_its_panel(request, serve, engine, direction)
     assert stands("closed") == placed
 
 
+def test_a_view_that_scrolls_itself_is_mapped_whole(browser, serve):
+    """In a workspace whose open view holds its own scroll, the map reads that view's
+    scroll: its sections stand on the whole view's scale wherever the reader is."""
+    source = leaf_page(
+        "workspace",
+        '<header><h1>Study</h1></header><lf-tabs id="views" list="side">'
+        '<lf-tab id="view" label="Queue"><div class="layout-column">'
+        f'<lf-toc id="contents"></lf-toc><p>Intro.</p>{sections("One", "Two", "Three")}'
+        "</div></lf-tab></lf-tabs>",
+        layout="workspace",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 1440, 900)
+    view = page.locator("#view")
+    assert view.evaluate("node => node.scrollHeight > node.clientHeight + 1000")
+    before = [row["y"] for row in rows(page)]
+    one, two, three = (after - at for at, after in pairwise(before))
+    assert two == pytest.approx(three, abs=1) and one < two / 3, before
+    for name in ("Three", "Two"):
+        page.locator(f"#{name.lower()}").evaluate("node => node.scrollIntoView()")
+        expect(page.locator("#contents [aria-current]")).to_have_text(name)
+    page.locator("#two + p").evaluate("node => { node.style.paddingBottom = '1px'; }")
+    after = [row["y"] for row in rows(page)]
+    assert after == pytest.approx(before, abs=1)
+
+
 def test_pointing_at_the_map_shows_its_words_over_the_page(browser, serve):
     """At rest the map takes the pointer on its rule alone, and a breakout that reaches
     the gutter covers it. Pointed at, focused, or addressed by Go-to, its words and their
@@ -371,6 +399,9 @@ def test_pointing_at_the_map_shows_its_words_over_the_page(browser, serve):
         expect(toc).to_have_css("z-index", "0")
         assert page.evaluate(covered) == []
     page.mouse.move(34, 60)
+    assert page.evaluate("document.elementFromPoint(34, 50).matches('#contents a')")
+    page.mouse.click(34, 50)
+    expect(page.locator("h1")).to_be_focused()
     fades = toc.evaluate(
         """toc => [...toc.querySelectorAll('a')].map(link =>
           getComputedStyle(link).transitionDuration)"""
@@ -578,8 +609,8 @@ def test_the_current_section_is_the_one_that_fills_the_window(browser, serve):
 
 
 def test_the_map_follows_what_the_page_shows(browser, serve):
-    """A section in a hidden view stands nowhere on the map until its view opens, and a
-    map the page hid returns as it was."""
+    """A section in a hidden view or a closed disclosure stands nowhere on the map until
+    it opens, and a map the page hid returns as it was."""
     source = contents(
         "shown",
         '<h1>Routes</h1><lf-tabs id="routes">'
@@ -603,6 +634,20 @@ def test_the_map_follows_what_the_page_shows(browser, serve):
     assert [(row["label"], row["y"]) for row in rows(page)] == [
         (row["label"], row["y"]) for row in after
     ]
+
+    folded = "<h1>Plan</h1>" + sections("One", "Two")
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                contents("folded", f"<details><summary>All</summary>{folded}</details>")
+            )
+        ),
+    )
+    resized(page, 1400, 900)
+    for count in (0, 3, 0):
+        assert len(rows(page)) == count
+        page.locator("main summary").last.click()
 
 
 def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
@@ -629,8 +674,8 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
     )
     page = browser.new_page(viewport={"width": 1400, "height": 900})
     verify = (
-        "document.querySelectorAll('#contents li')[2].style"
-        ".getPropertyValue('--lf-toc-at')"
+        "Math.round(document.querySelectorAll('#contents .lf-toc-marker')[2]"
+        ".getBoundingClientRect().top)"
     )
     page.add_init_script(
         f"""new MutationObserver((_, observer) => {{
@@ -642,7 +687,10 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
     held = []
     page.route("**/api/state*", lambda route: held.append(route))
     page.goto(url)
-    page.wait_for_function(f"() => document.querySelector('#contents li') && {verify}")
+    page.wait_for_function(
+        "() => document.querySelectorAll('#contents li')[2]?.style"
+        ".getPropertyValue('--lf-toc-at')"
+    )
     authored = page.evaluate(verify)
     held.pop(0).continue_()
     wait_until_ready(page)

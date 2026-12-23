@@ -1,11 +1,12 @@
-/* Compiled from lf-toc.ts by build/typescript.mjs; edit that file. */ /* lf-toc: links to the sections of the page, or of the view holding it. One list, which
- * toc.css stands in the text or, beside a reading column, in the margin as a map.
+/* Compiled from lf-toc.ts by build/typescript.mjs; edit that file. */ /* lf-toc: links to the sections of the page, or of the view holding it, as one list that
+ * toc.css draws in the text or, beside a reading column, as a map in the margin.
  *
  * A row's section is the page from its destination, the element its heading titles, to
  * the next row's. Its marks count what starts there. On the map each row stands at its
  * destination's place on the document's scale, moved only as far as its neighbours'
- * labels need (the maintainer rejected even spacing), and where the labels don't fit,
- * the deepest levels leave the map and the row above counts their marks. */
+ * labels need (the maintainer rejected even spacing). Where the labels don't fit, the
+ * deepest levels leave the map, then all but a spread of the top one, and the row above
+ * each counts its marks. */
 import {
   Atom,
   AtomRegistry,
@@ -43,9 +44,9 @@ import {
 
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { drawInline,             } from "/runtime/lib/inline.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
@@ -168,21 +169,36 @@ export function readOutline(
   };
 }
 
-/** Counts each time the page may have drawn an outline's elements anew. */
-const drawings = Atom.make(0).pipe(Atom.keepAlive);
+/** What last may have drawn the page anew: a contents' new rows, or an event. */
+const drawing = Atom.make               (null).pipe(Atom.keepAlive);
+const drawnPage = Atom.make((get) => {
+  get(drawing);
+  return new Map(
+    Array.from(document.querySelectorAll("body *"), (el) => [drawnFrom(el), el]),
+  );
+});
 const outlineAtom = Atom.family((key     ) =>
   Atom.make((get) => readOutline(get, readPageSource(get), key)),
 );
+
+/** How many of the first `length` items hold, where each that holds comes before any that
+ *  doesn't. */
+function leading(length        , holds                            ) {
+  let from = 0;
+  while (from < length) {
+    const middle = (from + length) >> 1;
+    if (holds(middle)) from = middle + 1;
+    else length = middle;
+  }
+  return from;
+}
 
 /** Where an outline's sections start on the drawn page, and `rowOf`, the row whose
  *  section holds a node, or with `before` the place just before it; -1 outside. */
 export const drawnAtom = Atom.family((key     ) =>
   Atom.make((get) => {
-    get(drawings);
     const { scope, sections } = get(outlineAtom(key));
-    const drawn = new Map(
-      Array.from(document.querySelectorAll("body *"), (el) => [drawnFrom(el), el]),
-    );
+    const drawn = get(drawnPage);
     const main = scope && drawn.get(scope);
     const starts = main
       ? sections.map(({ destination }) => drawn.get(destination) ?? main)
@@ -190,19 +206,15 @@ export const drawnAtom = Atom.family((key     ) =>
     const rowOf = (node                         , before = false) => {
       const at = main && hostIn(node, main.getRootNode());
       if (!at || !main.contains(at)) return -1;
-      let row = 0;
-      let past = starts.length;
-      while (past - row > 1) {
-        const middle = (row + past) >> 1;
-        const start = starts[middle] ;
-        const reached =
-          start === at
-            ? !before
-            : start.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING;
-        if (reached) row = middle;
-        else past = middle;
-      }
-      return row;
+      const passed = leading(starts.length, (row) =>
+        starts[row] === at
+          ? !before
+          : !!(
+              starts[row] .compareDocumentPosition(at) &
+              Node.DOCUMENT_POSITION_FOLLOWING
+            ),
+      );
+      return Math.max(0, passed - 1);
     };
     return { main, starts, rowOf };
   }),
@@ -258,7 +270,7 @@ const marksAtom = Atom.family((key     ) =>
 const searchAtom = createSearchCountsFamily({
   name: "Toc.search",
   ready: () => true,
-  revision: (get) => get(drawings),
+  revision: (get) => get(drawing),
   build: (key     , get) => {
     const { starts, rowOf } = get(drawnAtom(key));
     return makeSearchIndex(starts.length, (match) => rowOf(rangeStartNode(match)));
@@ -341,31 +353,37 @@ function follow(
   const root = scroller === document.scrollingElement;
   let shown          = [];
   let current = -1;
-  let left = "none";
+  let fitted = "";
+  let frame                    ;
   let motion                       ;
 
   const read = () => {
     const from = scroller.scrollTop;
+    const above = (line        ) =>
+      leading(shown.length, (index) => shown[index] .top < line);
     const ends = scroller.scrollHeight - scroller.clientHeight - from <= 2;
-    const next = shown.find(({ top }) => top >= from - 2);
+    // The topmost section starting in the window's top half, or else the last above it.
+    const next = shown[above(from - 2)];
     const half = from + scroller.clientHeight / 2;
-    // The first section to rise into the window's top half is the one being read.
-    const past = next && next.top <= half ? next.top + 1 : from - 2;
-    const at = shown.findLast(({ top }) => ends || top < past)?.row ?? 0;
+    const past = ends ? Infinity : next && next.top <= half ? next.top + 1 : from - 2;
+    const at = shown[above(past) - 1]?.row ?? 0;
     if (at !== current) tell(TocMessage.Read({ current: (current = at) }));
   };
 
   const standLens = (kept         , end        ) => {
+    motion?.cancel();
+    motion = undefined;
+    if (!kept.length) return;
     const map = [...kept, { top: end, at: box.clientHeight }];
     const on = (top        ) => {
-      const next = map.findIndex((stand) => stand.top > top);
+      const next = leading(map.length, (index) => map[index] .top <= top);
       const [a, b] = [map[next - 1], map[next]];
-      if (!a || !b) return (next < 0 ? map.at(-1) : map[0]) .at;
+      if (!a || !b) return (a ?? b) .at;
       return a.at + ((top - a.top) / (b.top - a.top)) * (b.at - a.at);
     };
     const inset = landingInsets(scroller);
     const band = scroller.clientHeight - inset.top - inset.bottom;
-    const frame = (scrolled        ) => {
+    const pose = (scrolled        ) => {
       const from = on(scrolled + inset.top);
       const length = Math.max(14, on(scrolled + inset.top + band) - from);
       return `translateY(${layoutPx(from)}) scaleY(${length})`;
@@ -373,13 +391,12 @@ function follow(
     const reach = scroller.scrollHeight - scroller.clientHeight;
     const bends = map.flatMap(({ top }) => [top - inset.top, top - inset.top - band]);
     const stops = [0, ...bends.filter((at) => at > 0 && at < reach), reach];
-    lens.style.setProperty("--lf-toc-lens", frame(0));
-    motion?.cancel();
-    motion = undefined;
+    if (reach > 0) lens.style.removeProperty("--lf-toc-lens");
+    else lens.style.setProperty("--lf-toc-lens", pose(0));
     if (reach > 0) {
       const frames = stops
         .sort((a, b) => a - b)
-        .map((at) => ({ offset: at / reach, transform: frame(at) }));
+        .map((at) => ({ offset: at / reach, transform: pose(at) }));
       motion = new Animation(
         new KeyframeEffect(lens, frames, { fill: "both" }),
         new ScrollTimeline({ source: scroller, axis: "block" }),
@@ -390,39 +407,42 @@ function follow(
 
   const measure = () => {
     const zero = scroller.scrollTop - (root ? 0 : scroller.getBoundingClientRect().top);
+    const topOf = (node         ) =>
+      node === scroller ? 0 : node.getBoundingClientRect().top + zero;
     let top = -Infinity;
     shown = starts.flatMap((start, row) => {
       if (start !== main && !start.checkVisibility()) return [];
-      top = Math.max(top, start.getBoundingClientRect().top + zero);
+      top = Math.max(top, topOf(start));
       return [{ row, top, at: 0 }];
     });
-    const mapped = getComputedStyle(lens).display !== "none" && shown.length > 0;
+    const mapped = getComputedStyle(lens).display !== "none";
+    let off           = [];
     if (mapped) {
-      const end = Math.max(main.getBoundingClientRect().bottom + zero, top + 1);
-      const kept = fit(box, links, shown, end);
-      links.forEach((link, row) => {
-        const at = kept.findIndex((stand) => stand.row === row);
-        const stand = kept[at];
-        const item = link.parentElement ;
-        keeps(link, "data-lf-toc-on", stand ? "" : null);
-        keeps(item, "data-lf-toc-off", stand ? null : "");
-        if (!stand) return;
-        const reach = (kept[at + 1]?.at ?? box.clientHeight) - stand.at;
-        item.style.setProperty("--lf-toc-at", layoutPx(stand.at));
-        item.style.setProperty("--lf-toc-reach", layoutPx(Math.max(0, reach)));
+      const end = Math.max(topOf(main) + main.scrollHeight, top + 1);
+      const kept = shown.length ? fit(box, links, shown, end) : [];
+      kept.forEach(({ row, at }, index) => {
+        const { style } = links[row] .parentElement ;
+        const reach = (kept[index + 1]?.at ?? box.clientHeight) - at;
+        style.setProperty("--lf-toc-at", layoutPx(at));
+        style.setProperty("--lf-toc-reach", layoutPx(Math.max(0, reach)));
       });
       standLens(kept, end);
+      const on = new Set(kept.map(({ row }) => row));
+      off = links.flatMap((_, row) => (on.has(row) ? [] : [row]));
     }
-    const off = links.flatMap((link, row) =>
-      mapped && !link.hasAttribute("data-lf-toc-on") ? [row] : [],
-    );
-    if (String(off) !== left) tell(TocMessage.Fitted({ off }));
-    left = String(off);
+    const now = `${mapped} ${off}`;
+    if (now !== fitted) tell(TocMessage.Fitted({ mapped, off }));
+    fitted = now;
     read();
   };
 
+  const soon = () => {
+    cancelRender(frame);
+    frame = nextRender(measure);
+  };
   const sizes = sizeObserver(measure);
-  for (const node of new Set([main, box, ...starts])) sizes.observe(node);
+  const held = main === scroller ? main.children : [main];
+  for (const node of new Set([box, ...held, ...starts])) sizes.observe(node);
   const heard = new AbortController();
   const { signal } = heard;
   (root ? document : scroller).addEventListener("scroll", read, {
@@ -430,10 +450,11 @@ function follow(
     signal,
   });
   for (const change of ["toggle", "lf-layout"])
-    main.addEventListener(change, measure, { capture: true, signal });
+    main.addEventListener(change, soon, { capture: true, signal });
   void afterPresentation(() => signal.aborted || measure());
   return () => {
     heard.abort();
+    cancelRender(frame);
     sizes.disconnect();
     motion?.cancel();
   };
@@ -441,7 +462,9 @@ function follow(
 
 export const TocMessage = UiSchema.TaggedEnum({
   Read: { current: Schema.Number },
-  Fitted: { off: Schema.Array(Schema.Number) },
+  Fitted: { mapped: Schema.Boolean, off: Schema.Array(Schema.Number) },
+  Entered: {},
+  Left: {},
   Folded: { open: Schema.Boolean },
   Chose: { row: Schema.Number },
 });
@@ -461,15 +484,13 @@ export const FollowPage = Mount.makeStream(
         yield* Stream.runForEach(
           Stream.merge(
             changes,
-            Stream.fromEventListener(document, "lf-page-interface").pipe(
-              Stream.map(() => null),
-            ),
+            Stream.fromEventListener       (document, "lf-page-interface"),
           ),
           (next) =>
             Effect.sync(() => {
-              if (next) ({ id, maxLevel } = next);
+              if (!(next instanceof Event)) ({ id, maxLevel } = next);
               stop();
-              registry.update(drawings, (count) => count + 1);
+              registry.set(drawing, next);
               stop = follow(box, registry.get(drawnAtom({ id, maxLevel })), (message) =>
                 Queue.offerUnsafe(queue, message),
               );
@@ -488,7 +509,7 @@ const GoToSection = Command.make(
       const target = readAtom(drawnAtom({ id, maxLevel })).starts[row];
       if (!(target instanceof HTMLElement)) return Component.noop;
       for (let at                 = target; at; at = at.parentElement)
-        if (at instanceof HTMLDetailsElement) at.open = true;
+        if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
         else if (at.getAttribute("hidden") === "until-found")
           at.dispatchEvent(new Event("beforematch", { bubbles: true }));
       scrollIntoView(target, { block: "start" });
@@ -518,7 +539,9 @@ export const Toc = Html.component({
   props,
   model: Schema.Struct({
     open: Schema.Boolean,
+    held: Schema.Boolean,
     current: Schema.Number,
+    mapped: Schema.Boolean,
     off: Schema.Array(Schema.Number),
   }),
   message: TocMessage,
@@ -526,16 +549,21 @@ export const Toc = Html.component({
 }).make({
   init: ({ props: { attrs, kept } }) => ({
     open: kept?.fold ? kept.fold === "open" : attrs?.open !== undefined,
+    held: false,
     current: 0,
+    mapped: false,
     off: [],
   }),
   update: {
     Read: ($, { current }) => $.evolve({ current }),
-    Fitted: ($, { off }) => $.evolve({ off }),
+    Fitted: ($, { mapped, off }) => $.evolve({ mapped, off }),
+    // Focus entering the map opens the list, so a window narrowed around it keeps it.
+    Entered: ($) => $.evolve({ held: true }),
+    Left: ($) => ($.model.mapped ? $.evolve({ held: false }) : $),
     Folded: ($, { open }) =>
-      open === $.model.open
+      open === ($.model.open || $.model.held)
         ? $
-        : $.evolve({ open }).run(
+        : $.evolve({ open, held: false }).run(
             Kept.set(
               { id: keyOf($.props).id, name: "fold", scope: $.props.scope },
               open ? "open" : "closed",
@@ -559,11 +587,13 @@ export const Toc = Html.component({
       const link = h.a
         .class("lf-toc-link")
         .attr("href", href ?? "#")
-        .attr("aria-current", index === current ? "location" : undefined);
+        .attr("aria-current", index === current ? "location" : undefined)
+        .attr("data-lf-toc-on", off.has(index) ? undefined : "");
       return h.li
         .key(key)
         .class(index ? "" : "lf-toc-start")
         .attr("data-lf-depth", String(depth))
+        .attr("data-lf-toc-off", off.has(index) ? "" : undefined)
         .style({ "--lf-toc-depth": String(depth) })
         .attr(
           "data-lf-toc-mark",
@@ -597,7 +627,7 @@ export const Toc = Html.component({
           .children(
             h.details
               .class("lf-toc-disclosure")
-              .open(model.open)
+              .open(model.open || model.held)
               .on("toggle", ({ open }) => TocMessage.Folded({ open }))
               .children(
                 h.summary
@@ -606,6 +636,10 @@ export const Toc = Html.component({
                   .children("On this page"),
                 h.div
                   .class("lf-toc-rows")
+                  .on("focusin", () => TocMessage.Entered())
+                  .on("focusout", ({ within }) =>
+                    within ? undefined : TocMessage.Left(),
+                  )
                   .onMount(
                     FollowPage({ ...keyOf(h.props), keys: rows.map(({ key }) => key) }),
                   )

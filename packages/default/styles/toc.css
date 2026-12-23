@@ -4,7 +4,7 @@
  * lens on the rule shows the part in view, and the words show over the page once the map
  * is pointed at, focused or addressed by Go-to.
  *
- * The maintainer's: at rest the map stands under a later breakout that reaches the
+ * The maintainer chose these: at rest the map stands under a later breakout that reaches the
  * gutter, and over it once revealed; an On Me item's marker has a halo and a thread's has
  * none, so they differ by more than colour; only the section being read fills its
  * marker; and every marker is an odd number of pixels wide, so it centres on the rule. */
@@ -30,15 +30,6 @@ lf-toc .lf-toc-disclosure {
   margin: 0;
   border-radius: 0;
   --lf-block-frame: 0;
-}
-/* A window narrowed around a focused link keeps its list. */
-lf-toc:has(li a:focus) {
-  --lf-toc-folded: visible;
-}
-@media screen {
-  lf-toc .lf-toc-disclosure:not([open])::details-content {
-    content-visibility: var(--lf-toc-folded, hidden);
-  }
 }
 lf-toc .lf-toc-toggle {
   margin: 0;
@@ -173,7 +164,6 @@ html:not([data-lf-interactive]) [data-lf-view] {
   @container (width >= 55rem) {
     @container style(--lf-allocates-space: 1) and (not style(--lf-toc-in-view: 1)) {
       lf-toc {
-        --lf-toc-folded: visible;
         --lf-toc-height: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
         position: fixed;
         top: calc(var(--lf-top) + var(--lf-sp-4));
@@ -200,6 +190,9 @@ html:not([data-lf-interactive]) [data-lf-view] {
       lf-toc .lf-toc-disclosure {
         display: contents;
       }
+      lf-toc .lf-toc-disclosure:not([open])::details-content {
+        content-visibility: visible;
+      }
       lf-toc .lf-toc-rows {
         /* A details element with display: contents gives percentages no height. */
         height: calc(var(--lf-toc-height) - 2 * var(--lf-sp-4));
@@ -214,7 +207,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-inline-start: 0;
         width: 1px;
         height: 1px;
-        transform: var(--lf-toc-lens);
+        transform: var(--lf-toc-lens, scaleY(0));
         transform-origin: top;
         background: var(--lf-ok);
       }
@@ -253,7 +246,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         padding-inline: calc(var(--lf-toc-indent) - 8px) 2px;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
-        translate: 0 -0.5lh;
+        top: -0.5lh;
         --lf-ring-at: var(--lf-focus-ring-inset);
       }
       lf-toc .lf-toc-rows[data-lf-compact] a {

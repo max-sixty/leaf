@@ -819,6 +819,8 @@ def test_an_export_without_scripts_stands_a_tab_s_contents_in_its_tab(
           - ((top(heading) - start) / (end - start)) * track));
     }""")
     assert len(off) == 5 and max(off) < 2, off
+    lens = page.locator("#page-list .lf-toc-window").bounding_box()
+    assert lens["height"] == 0, "a file that can't follow the scroll marks a place"
 
 
 def test_an_export_without_scripts_links_its_contents_to_every_heading(

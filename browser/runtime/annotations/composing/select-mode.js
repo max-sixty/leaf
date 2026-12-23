@@ -41,7 +41,7 @@ import {
   invalidation,
   readAtom,
 } from "../../base/state-atom.js";
-import { PageWalk, pageText, wholePage, quoteFrom } from "../../readings/passages.js";
+import { PageWalk, quoteFrom, wholePage } from "../../readings/passages.js";
 import {
   passageStart,
   rangeOf,
@@ -622,7 +622,7 @@ export const PickerKeys = Html.component({
 });
 
 // The page's reading `matches` were found in, which a change to the page's words
-// replaces (`pageText`).
+// replaces (`wholePage`).
 let matchesIn                     = null;
 // Where the search lands once it can tell: the match the search stood on before the
 // page changed, found again, else the match at its index; for a new query, the first
@@ -909,7 +909,7 @@ const beginMatchWalk = (query        , press                    = null) =>
   }) ?? matchPlace();
 
 function jumpToMatch(query        , index        ) {
-  if (searchedFor.peek() !== query || pageText() !== matchesIn) return;
+  if (searchedFor.peek() !== query || wholePage() !== matchesIn) return;
   const selected = matches.peek()[index];
   if (!selected || !matchIsRangeable(selected)) return;
   activeMatch.set(index);
@@ -929,7 +929,7 @@ function find(
   to                                                            ,
 )       {
   Atom.batch(() => {
-    matchesIn = pageText();
+    matchesIn = wholePage();
     searchedFor.set(query);
     pending.set(query ? pageMatches(query) : null);
     landing = query ? to : null;
@@ -955,7 +955,7 @@ function restart() {
 // adds to the matches, which the marks, the walk and the published count follow.
 function findMore()       {
   const search = pending.peek();
-  if (search && pageText() !== matchesIn) {
+  if (search && wholePage() !== matchesIn) {
     // A search the field no longer shows, as after Enter, stops where the page
     // changed; `n` searches again (`repeatSearch`).
     if (!pageSearchOpen(readAtom)) {
@@ -1011,7 +1011,7 @@ const landsOn = (match       , was              ) =>
 // back past the first match is the one step whose match comes last, so while the
 // search runs it stays put (`stillFinding`) rather than wait for all of it.
 function settle(more                              = () => true) {
-  if (pending.peek() && pageText() !== matchesIn) restart();
+  if (pending.peek() && wholePage() !== matchesIn) restart();
   else refreshMatches();
   const enough = (found         ) =>
     (activeMatch.peek() >= 0 || !landing) && more(found);
@@ -1027,7 +1027,7 @@ function settle(more                              = () => true) {
 // agent keeps revising runs no search the user has finished with.
 function refreshMatches() {
   const query = searchedFor.peek();
-  if (!pageSearchOpen(readAtom) || !query || pageText() === matchesIn) return;
+  if (!pageSearchOpen(readAtom) || !query || wholePage() === matchesIn) return;
   const active = activeMatch.peek();
   const current = matches.peek()[active] ?? null;
   find(query, { was: current, index: Math.max(active, 0), show: false });
@@ -1189,7 +1189,7 @@ function repeatSearch(direction      ) {
   if (!repetition) return;
   const { index } = repetition;
   // It steps from where it stood, so the search it starts again lands nowhere.
-  if (searchedFor.peek() !== repetition.query || pageText() !== matchesIn)
+  if (searchedFor.peek() !== repetition.query || wholePage() !== matchesIn)
     find(repetition.query, null);
   settle((found) => found.length > index + (direction > 0 ? 1 : 0));
   const found = matches.peek();

@@ -1550,13 +1550,14 @@ const namesDecided = ({ attributeName, target }: MutationRecord) =>
   isElement(target) &&
   Boolean(registry.$decisions?.[target.localName]);
 // Whether an attribute record moves what the walk reads: a class only where it puts
-// `.lf-ui` on or takes it off, any other marker the walk reads always, and an id, the
-// attributes a part is named by (`renames`) or the marks naming a datum (`DATA_MARKS`)
+// `.lf-ui` on or takes it off, a `name` only on a slot, any other marker the walk reads
+// always, and an id, the attributes a part is named by (`renames`) or the marks naming a datum (`DATA_MARKS`)
 // never.
 function markerMoves(record: MutationRecord) {
   const { target, attributeName, oldValue } = record;
   if (!isElement(target) || renames(record) || DATA_MARKS.includes(attributeName ?? ""))
     return false;
+  if (attributeName === "name") return isHTML(target, "slot");
   const was = (oldValue ?? "").split(/[\t\n\f\r ]+/);
   return (
     attributeName !== "class" ||
@@ -1576,7 +1577,7 @@ export type BlockRun = {
 // The part a node stands in: the outermost part over it, or itself, climbing as the walk
 // comes down (`readingParent`), so words a slot shows stand in the part the slot does.
 // Null for a node in the prose.
-export function readingPart(node: Node): Element | null {
+function readingPart(node: Node): Element | null {
   let part: Element | null = null;
   for (let at = node as Node | null; at; at = readingParent(at))
     if (isElement(at) && isPart(at)) part = at;
@@ -1743,13 +1744,12 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
   // Where a widget's data items changed, and the items whose marks changed.
-  const data = new Set<Node>();
   const marked = new Set(
     records
       .filter(({ attributeName }) => DATA_ATTRIBUTES.includes(attributeName ?? ""))
       .map(({ target }) => target),
   );
-  for (const at of marked) data.add(isShadowRoot(at) ? at.host : at);
+  const data = new Set(marked);
   // What `node` brought to `at` or took from it: its ids, where an id is looked for
   // (`elementById`), and its data, told at the widget it came or went with, else at `at`.
   const take = (node: Element, at: Node) => {
@@ -1764,7 +1764,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
         data.add(owner && under(owner, node) ? owner : at);
       }
   };
-  // Nodes put one inside another in a batch are taken once, with the highest.
+  // A node put inside one the batch has already taken is taken with it.
   const taken = new Set<Node>();
   const takenOver = (node: Node) => {
     for (let at = composedParentNode(node); at; at = composedParentNode(at))
@@ -2571,7 +2571,8 @@ function runsOf(segments: readonly Segment[]) {
   for (const segment of segments) {
     const { block, part } = segment;
     const run = runs.at(-1);
-    if (run && run.block === block && run.part === part) run.segments.push(segment);
+    if (run && run.block === block && run.part === part && !segment.partBefore)
+      run.segments.push(segment);
     else runs.push({ block, part, segments: [segment] });
   }
   return runs;

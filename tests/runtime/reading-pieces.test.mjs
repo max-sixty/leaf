@@ -97,13 +97,14 @@ const standsUnder = (node, root) => {
 };
 /** @param {{segments: object[]}} reading */
 const facts = (segments) => segments.map((segment) => FACTS.map((key) => segment[key]));
-// The prose holds the page's words outside the parts,
+// The prose kept holds the words outside the parts that a fresh walk of the page reads,
 // with a fence where each part stands, and each datum its words under it.
 const assertPieces = (what) => {
-  const whole = pageText(document.body);
-  const parts = readingParts();
-  const inPart = ({ node }) => parts.some((root) => standsUnder(node, root));
   const prose = pageText();
+  const parts = readingParts();
+  registry.$layer = { identity: `reading-pieces-${(layers += 1)}` };
+  const whole = pageText(document.body);
+  const inPart = ({ node }) => parts.some((root) => standsUnder(node, root));
   assert.deepEqual(
     facts(prose.segments),
     facts(whole.segments.filter((segment) => !inPart(segment))),

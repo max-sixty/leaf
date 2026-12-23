@@ -18,7 +18,7 @@ import {
   captured,
   resolveAnchor,
 } from "/runtime/readings/anchor-resolution.js";
-import { findQuote, pageText, readingPart } from "/runtime/readings/passages.js";
+import { findQuote, pageText, readingParts } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 
@@ -432,7 +432,7 @@ test("a datum's quote counts no copy among the words its slot shows from outside
   const datum = /** @type {Element} */ (
     host.shadowRoot?.querySelector("[data-lf-datum]")
   );
-  assert.equal(readingPart(datum), datum);
+  assert.ok(readingParts().includes(datum));
   assert.match(pageText(datum).raw, /MARK one.*MARK two/s);
   const [first] = findQuote(pageText(datum), "MARK", {}, datum);
   assert.equal(first?.node, datum.querySelector("p")?.firstChild);

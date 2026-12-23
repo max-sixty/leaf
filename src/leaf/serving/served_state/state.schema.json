@@ -6,7 +6,7 @@
   "$ref": "#/$defs/Reading",
   "properties": {
     "layer": {
-      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity the tab speaks, and the serving Leaf that composes it, its producer (`served_state.service.PageStateService.page_state`).",
+      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity a tab compares with each answer's, and the serving Leaf that composes it, its producer (`served_state.service.PageStateService.page_state`).",
       "type": "object",
       "properties": {
         "identity": { "type": "string" },

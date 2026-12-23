@@ -1605,7 +1605,6 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         status, raw = fetch(
             preview.origin + "/api/samples",
             data=b'{"template":"practice"}',
-            layer=snapshot.layer(None)["identity"],
         )
         assert status == 200, raw
         child = preview.origin + json.loads(raw)["url"]
@@ -1636,15 +1635,10 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
         allocation_pages = {}
 
         def create(parent, name, token):
-            identity = json.loads(fetch(parent + "/api/state", token=token)[1])[
-                "layer"
-            ]["identity"]
             status, raw = fetch(
                 parent + "/api/samples",
                 data=json.dumps({"template": name}).encode(),
                 token=token,
-                layer=identity,
-                headers={"Leaf-Layer": identity},
             )
             assert status == 200, raw
             url = origin + json.loads(raw)["url"].rstrip("/")
@@ -1661,7 +1655,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             headers={
                 "Origin": "null",
                 "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "content-type,leaf-layer",
+                "Access-Control-Request-Headers": "content-type,leaf-view-revision",
             },
         )
         with urllib.request.urlopen(preflight) as answer:
@@ -1669,7 +1663,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             assert answer.headers["Access-Control-Allow-Origin"] == "*"
             assert (
                 answer.headers["Access-Control-Allow-Headers"]
-                == "content-type,leaf-layer"
+                == "content-type,leaf-view-revision"
             )
             assert answer.headers["Referrer-Policy"] == "no-referrer"
             assert answer.headers.get("Access-Control-Allow-Credentials") is None

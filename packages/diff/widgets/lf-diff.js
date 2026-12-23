@@ -2198,7 +2198,7 @@ function pathParts(h   , path        ) {
       ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
       : null,
     parent !== undefined ? slash() : null,
-    h.span.class("lf-diff-base").children(base),
+    h.span.class("lf-diff-base").children(h.bdi.attr("dir", "ltr").children(base)),
   ];
 }
 
@@ -3162,6 +3162,12 @@ function view(h   , props           , model           ) {
             )
           : body.children(
               derived.tools ? tools(h, derived, model.query, keys) : null,
+              derived.tools && derived.shown.length === 0
+                ? h.p
+                    .key("unmatched")
+                    .attrs(offerAttributes("p", "lf-rows-empty"))
+                    .children("Nothing matches.")
+                : null,
               files(h, props, model, derived, places),
             );
   return drawRoot(h, (root) =>

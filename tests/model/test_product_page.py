@@ -17,7 +17,7 @@ from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
 from leaf.source.registry.schema import check_schema
 from leaf.source.structure import SourceDocument
-from leaf_dev import declared_records, docs
+from leaf_dev import corpus, declared_records, docs
 from leaf_dev.docs import EXAMPLES, product_sources
 from leaf_dev.example_data import named_source, published_sources
 from leaf_dev.page_fixtures import authored_markup
@@ -521,3 +521,12 @@ def test_how_it_works_names_every_supported_agent():
     tree = SourceDocument(named_source("how-it-works").read_text()).tree
     rows = {row.attrs["data-harness"] for row in tree.select("tr[data-harness]")}
     assert rows == set(HOOK_HARNESSES)
+
+
+def test_every_example_keeps_its_own_names_in_the_corpus():
+    """The daily tests drive every example on one page. An id or a page file's name that
+    two examples share stops that page from building, so it fails here first, on the pull
+    request that adds it."""
+    inputs = corpus.sources()
+    corpus.build(inputs)
+    corpus.build_page(inputs)

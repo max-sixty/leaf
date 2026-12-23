@@ -17,11 +17,15 @@ Imperative bridges:
   selection outside an Effect owner (`Html.component`, `Component.*`, `Mount.*`,
   `Command.*`, `Subscription.*`, `Layer.*`, `*.toLayer`). A registry yielded from
   `AtomRegistry.AtomRegistry` inside an `Effect` is excluded.
-- `atom-read`: `readAtom`, `.get` on an imperative atom registry, a `.peek()` call, which
-  in the runtime always reads a state's value from the registry (a `createStateAtom` or
-  `stateOf` handle, a `StateReading`, the application's state or a store over an atom),
-  or a reference to a name bound to such a `peek` itself (`readApplication`), outside
-  an Effect owner.
+- `atom-read`: `readAtom`, `.get` on an imperative atom registry, a `.peek()` call
+  (which in the runtime reads a state's value from the registry: a `createStateAtom` or
+  `stateOf` handle, a `StateReading`, the application's state, or a store over an atom),
+  or a reference to a name bound to such a `peek` itself (`readApplication`), anywhere
+  outside `Mount.make`. A registry yielded from `AtomRegistry.AtomRegistry` inside an
+  `Effect` is excluded.
+- `service-lookup`: `getService(...)` (or another value reference to `getService`,
+  including import aliases) outside `browser/runtime/base/document-context.ts`, fetching
+  a service from the document's imperative context instead of yielding it in Effect.
 - `draw-wait`: a wait or hold around a draw or presentation pass (`afterDraw`,
   `.committed()`, `when*Presented`, `holdFocus`, `keepAcross`, `holdRendering`,
   `askWidget(..., null)`).
@@ -33,6 +37,9 @@ Effect UI anti-idioms:
 - `headless-mount`: `Mount.make` or `Mount.makeStream` whose callback ignores the
   element it stands on (a lifecycle parked on an unrelated sibling node instead of a
   `Layer.effect` host service).
+- `module-state`: a top-level `let` declarator at module scope (or directly inside a
+  classic script's top-level IIFE), counting each declarator in `let a, b` separately.
+  `const` declarations and function- or block-local `let` declarations are ignored.
 
 `effect_census.mjs` scans the TypeScript AST using the repository's Babel TypeScript
 parser and ESLint scope analysis. Without `--check`, the command prints the current

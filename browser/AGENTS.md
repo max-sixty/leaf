@@ -285,8 +285,11 @@ effect as a value, so a Story or Scene sees it.
 
 - An act that runs and finishes is a Command: one of Leaf's services (`LeafServices`,
   `runtime/host/leaf-services.ts`), `HtmlCommand` on the component's own nodes, or a
-  `Command.make` that calls Leaf's function for the act, such as `holdPlace`, directly.
-  A service that wraps such a function is a second name for it.
+  `Command.make`. For a DOM or browser primitive such as `holdPlace`, `Command.make`
+  calls Leaf's function directly rather than adding a wrapper service. A Command that
+  reads or writes runtime state runs in Effect, yielding its services and
+  `AtomRegistry.AtomRegistry` rather than wrapping `readAtom`, `.peek()`, or
+  `getService` in `Effect.sync`.
 - Where a drawn node must be measured, registered or held, a `Mount` on that node does
   it. No module outside the view finds the view's nodes or writes to them.
 - A `Mount` keeps what it holds in its own scope, copies nothing from the Model and

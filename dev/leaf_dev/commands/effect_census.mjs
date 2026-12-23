@@ -42,8 +42,8 @@ const OPEN_EVENTS = new Set([
   "lf-node-click",
 ]);
 
-// Calls that establish an Effect or Effect UI owner lifetime. Atom reads and
-// subscriptions inside these calls belong to that owner rather than imperative code.
+// Calls that establish an Effect or Effect UI owner lifetime. Atom subscriptions
+// inside these calls belong to that owner rather than imperative code.
 const EFFECT_OWNERS =
   /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+|\w+\.toLayer)$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
@@ -225,6 +225,9 @@ for (const file of modules) {
   const isEffectOwner = (node) =>
     node.type === "CallExpression" && EFFECT_OWNERS.test(canonical(node.callee));
   const insideEffectOwner = (above) => above.some(isEffectOwner);
+  const isMountMake = (node) =>
+    node.type === "CallExpression" && canonical(node.callee) === "Mount.make";
+  const insideMountMake = (above) => above.some(isMountMake);
 
   const isSelection = (node) =>
     node.type === "CallExpression" && SELECTIONS.test(canonical(node.callee));
@@ -281,16 +284,36 @@ for (const file of modules) {
     return !variable?.references.some((ref) => !ref.init);
   };
 
+  for (const statement of topLevel(program)) {
+    const declared = statement.declaration ?? statement;
+    if (
+      declared.type === "VariableDeclaration" &&
+      declared.kind === "let" &&
+      !declared.declare
+    )
+      for (const declarator of declared.declarations) add("module-state", declarator);
+  }
+
   walk(program, (node, above) => {
     const reference = node.type === "Identifier" ? referenceOf(node) : null;
     if (
       reference?.isRead() &&
       reference.resolved?.scope === moduleScope &&
-      (canonical(node) === "readAtom" || peekNames.has(node.name)) &&
-      node.parent.type !== "TSTypeQuery"
+      node.parent.type !== "TSTypeQuery" &&
+      node.parent.type !== "ExportSpecifier"
     ) {
-      if (!insideEffectOwner(above)) add("atom-read", node);
-      return;
+      const refName = canonical(node);
+      if (refName === "readAtom" || peekNames.has(refName)) {
+        if (!insideMountMake(above)) add("atom-read", node);
+        return;
+      }
+      if (
+        refName === "getService" &&
+        file !== "browser/runtime/base/document-context.ts"
+      ) {
+        add("service-lookup", node);
+        return;
+      }
     }
     const registryUse =
       node.type === "MemberExpression" &&
@@ -309,7 +332,9 @@ for (const file of modules) {
               ? "atom-pump"
               : null)));
     if (registryUse) {
-      if (!insideEffectOwner(above)) add(registryUse, node);
+      const exempt =
+        registryUse === "atom-read" ? insideMountMake(above) : insideEffectOwner(above);
+      if (!exempt) add(registryUse, node);
       return;
     }
     if (node.type === "NewExpression") {

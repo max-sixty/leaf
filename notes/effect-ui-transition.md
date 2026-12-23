@@ -88,7 +88,10 @@ before any script runs.
   timings.
 - Stop and ask the maintainer when a change would reopen a decision, patch or work around
   Effect, edit the census, leave two owners for one job, weaken a test, reach outside its
-  scope, or need a second try at the same fault.
+  scope, or need a second try at the same fault. When removing a heavier bridge
+  (`chrome-root`, `stage`, `bus`, `hand-runtime`, or `draw-wait`) adds a smaller number
+  of `atom-read` sites, flag that trade-off to the maintainer rather than working around
+  `effect-census --check` with an uncounted form.
 - After each $1,500 or so of spend, a fresh reviewer in another harness judges the whole
   effort from the goal, the code and the merged changes, without the overview's own
   verdict. It asks whether Leaf is closer to plain Effect UI, whether anything rebuilds

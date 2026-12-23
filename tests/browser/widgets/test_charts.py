@@ -1979,6 +1979,20 @@ def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, s
     expect(quote).not_to_have_text(re.compile("week"))
 
 
+def test_c_after_a_click_the_keys_and_escape_takes_the_whole_chart(browser, serve):
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    chart = page.locator("#p-bins")
+    expect(chart.locator("svg[role=img]")).to_be_visible()
+    page.mouse.click(*_shape_middle(page, "p-bins", 0))
+    page.keyboard.press("ArrowRight")
+    expect(chart.locator(".lf-chart-at")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(chart.locator(".lf-chart-at")).to_be_hidden()
+    page.keyboard.press("c")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).not_to_contain_text("ms")
+
+
 def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
     """A comment on a point is marked on its datum when the page opens, though Leaf
     lists no other point, and again when a narrower window draws the chart afresh, and

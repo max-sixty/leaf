@@ -449,6 +449,7 @@ const ChartSurface = Mount.makeStream(
           const landed = stepPoint(plot.reading, at ?? place, action.key);
           at = landed;
           by = "kept";
+          pressed = false;
           place = null;
           plot.present(at);
           if (landed) {

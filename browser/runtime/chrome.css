@@ -128,6 +128,12 @@ html[data-lf-capture-area] {
 html[data-lf-draw-mode] {
   touch-action: pinch-zoom;
 }
+/* A press on a frame goes to the frame's own document, so while a mode's presses mark
+   the page, the page's frames take none (composing/aim.js, `pressesMarkPage`). */
+body:has(> .lf-chrome[data-lf-presses-mark])
+  iframe:not(.lf-chrome iframe, [data-lf-runtime] iframe) {
+  pointer-events: none;
+}
 /* Keyframe names are document-global. The stable salt
    makes this runtime-private in the one CSS namespace scoping cannot protect. */
 @keyframes lf-runtime-4f3c2a8d-working {

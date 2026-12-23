@@ -2162,6 +2162,39 @@ def test_a_scrolling_table_keeps_its_row_names_in_view(browser, serve, direction
     assert table.evaluate("t => getComputedStyle(t).maskImage") == "none"
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_control_at_the_end_of_a_scrolled_table_takes_a_press(request, serve, engine):
+    """Focus entering a table takes away the fade past its row names. A heading that spans
+    the table has columns under none of it, and its fade had widened the table, so the
+    control pressed at the table's end slid from under the pointer."""
+    cells = "".join(f"<td>measured value {i}</td>" for i in range(8))
+    source = leaf_page(
+        "Runs",
+        f"""<h1>Runs</h1><table id="runs"><tbody>
+<tr><th colspan="10" scope="rowgroup">Overnight</th></tr>
+<tr><th scope="row">run 0</th>{cells}<td><input type="checkbox" aria-label="Keep"></td></tr>
+</tbody></table>""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    resized(page, 390, 844)
+    table = page.locator("#runs")
+    # The fade shows once the table has scrolled, and the end is read with it there.
+    for _ in range(2):
+        table.evaluate("t => { t.scrollLeft = 10_000; }")
+        expect(table).to_have_attribute("data-lf-more-before", "")
+        rendered(page)
+    keep = table.get_by_role("checkbox")
+    before = keep.bounding_box()
+    page.mouse.move(
+        before["x"] + before["width"] / 2, before["y"] + before["height"] / 2
+    )
+    page.mouse.down()
+    rendered(page)
+    page.mouse.up()
+    expect(keep).to_be_checked()
+    assert keep.bounding_box() == before
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls(
     request, serve, subtests, engine

@@ -12,6 +12,7 @@ from render_cases_interaction import live_url
 from render_harness import (
     expect_on_me,
     leaf_page,
+    next_control,
     open_page,
     resized,
     sending,
@@ -287,9 +288,16 @@ def test_done_opens_the_foot_clear_of_the_leaf_icon(engine, request, serve):
         assert done.evaluate(
             "(done, at) => done.contains(document.elementFromPoint(...at))", middle
         ), width
-    resized(page, 600, 900)
+    # The narrowest window whose counts still take one line, in this machine's font.
     counts = page.locator("#branches tfoot").get_by_role("status")
-    box, line = done.bounding_box(), counts.bounding_box()["height"]
+    width = 700
+    resized(page, width, 900)
+    line = counts.bounding_box()["height"]
+    while counts.bounding_box()["height"] == line:
+        width -= 20
+        resized(page, width, 900)
+    resized(page, width + 20, 900)
+    box = done.bounding_box()
     with sending(page, "an answer"):
         page.locator("#nav [data-lf-answer=Keep]").click()
     expect(counts).to_contain_text("1 changed")
@@ -297,7 +305,7 @@ def test_done_opens_the_foot_clear_of_the_leaf_icon(engine, request, serve):
     assert done.bounding_box() == box
     done.focus()
     for link in ("1 changed", "2 left"):
-        page.keyboard.press("Tab")
+        page.keyboard.press(next_control(engine))
         expect(page.get_by_role("link", name=link)).to_be_focused()
 
 

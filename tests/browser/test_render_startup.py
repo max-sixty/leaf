@@ -202,7 +202,7 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     write(page_comment(page), words)
     page.keyboard.press("ControlOrMeta+Enter")
     expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
-        "Sends when the page is back"
+        "Kept in this tab until the page is back"
     )
     expect(page.locator(".lf-thread-name-pending")).to_have_count(0)
     expect(leaf).to_have_attribute("aria-label", offline)

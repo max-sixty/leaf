@@ -936,6 +936,7 @@ let mounted = false;
 export function mountHistory({
   followFragment,
   returnToFragment,
+  returnUnder,
   view,
   thread,
   list,
@@ -947,6 +948,11 @@ export function mountHistory({
     url: URL,
     intent: ReturnType<typeof retainUserIntent>,
   ) => TraversalHandler | null | undefined;
+  // Travel, told of a traversal's return for as long as it runs.
+  returnUnder: (
+    intent: ReturnType<typeof retainUserIntent>,
+    work: () => Promise<void>,
+  ) => Promise<void>;
   view: (
     url: URL,
     intent: ReturnType<typeof retainUserIntent>,
@@ -1029,7 +1035,9 @@ export function mountHistory({
           event.signal,
           entryInputCount(),
         );
-        return restoration.run(traverse(restoration.intent));
+        return returnUnder(restoration.intent, () =>
+          restoration.run(traverse(restoration.intent)),
+        );
       };
       const traverse = (mayReturn: Restoration["intent"]) => async () => {
         const claim = entryView?.(url, mayReturn) ?? null;

@@ -936,12 +936,18 @@ let mounted = false;
 export function mountHistory({
   followFragment,
   returnToFragment,
+  returnUnder,
   view,
   thread,
   list,
   draft,
   controls,
 }
+
+
+
+
+
 
 
 
@@ -1029,7 +1035,9 @@ export function mountHistory({
           event.signal,
           entryInputCount(),
         );
-        return restoration.run(traverse(restoration.intent));
+        return returnUnder(restoration.intent, () =>
+          restoration.run(traverse(restoration.intent)),
+        );
       };
       const traverse = (mayReturn                       ) => async () => {
         const claim = entryView?.(url, mayReturn) ?? null;

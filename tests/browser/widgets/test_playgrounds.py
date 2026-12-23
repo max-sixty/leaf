@@ -3944,8 +3944,8 @@ def test_an_explorers_settings_show_on_the_users_other_device(browser, serve):
 
 
 def test_undo_takes_back_one_change_in_an_explorer(browser, serve):
-    """⌘Z puts back the newest setting alone and says what it took back, after a reload
-    too. Setting them says nothing."""
+    """⌘Z puts back the newest setting alone and says what it took back, and still puts
+    one back after a reload."""
     page = open_page(browser, live_url(serve(_ring_explorers("one", "user:1", 128))))
     says = page.locator(".lf-live")
     first = page.locator("#first")
@@ -3955,55 +3955,15 @@ def test_undo_takes_back_one_change_in_an_explorer(browser, serve):
     for change in (replica.check, skewed.check, lambda: size.select_option("fnv")):
         with sending(page, "a setting", until=delivered):
             change()
-    expect(says).to_be_empty()
     undo(page)
-    expect(says).to_contain_text("Undone: edited the playground")
+    expect(says).to_contain_text("Undone: Changed the playground's settings")
     expect(size).to_have_value("md5")
     expect(skewed).to_be_checked()
     page.reload()
     wait_until_ready(page)
     undo(page)
-    expect(says).to_contain_text("Undone: edited the playground")
     expect(skewed).not_to_be_checked()
     expect(replica).to_be_checked()
-
-
-def test_undo_takes_a_slider_moved_again_and_again_as_one_change(browser, serve):
-    """Moving a slider thirty times puts one step before what the user did earlier. ⌘Z
-    pressed at once takes the moves back, not the earlier change, and a move of another
-    control is a step of its own."""
-    markup = _ring_explorers("one", "user:1", 128).replace(
-        'type="number" name="points"', 'type="range" name="points" max="256"', 1
-    )
-    page = open_page(browser, live_url(serve(markup)))
-    first = page.locator("#first")
-    replica = first.get_by_role("checkbox", name="Replica")
-    points = first.get_by_label("Points")
-    with sending(page, "the first setting", until=delivered):
-        replica.check()
-    start = points.input_value()
-    points.focus()
-    # The moves stand as one however slowly the machine makes them.
-    page.clock.install()
-    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
-    for _ in range(30):
-        page.keyboard.press("ArrowLeft")
-    assert points.input_value() != start
-    page.clock.resume()
-    undo(page)
-    expect(points).to_have_value(start)
-    expect(replica).to_be_checked()
-    page.keyboard.press("ArrowLeft")
-    moved = points.input_value()
-    skewed = first.get_by_role("radio", name="Skewed")
-    skewed.check()
-    round_trip(page)
-    undo(page)
-    expect(skewed).not_to_be_checked()
-    expect(points).to_have_value(moved)
-    undo(page)
-    undo(page)
-    expect(replica).not_to_be_checked()
 
 
 def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, serve):

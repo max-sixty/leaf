@@ -8,8 +8,7 @@
  * - A form with no submit button, or with `method="dialog"`, sends and asks nothing. Its
  *   values still reach the preview, so an explorer is a playground whose forms all lack
  *   one.
- * - What the user sets in either is recorded (`tune`), which wakes nobody. A slider
- *   moved again and again is one step for ⌘Z, until they pause or turn elsewhere.
+ * - What the user sets in either is recorded (`tune`), which wakes nobody.
  * - The browser decides when a form submits (Enter, constraint validation,
  *   `formnovalidate`, `form=`), which button did it, what a disabled field leaves out
  *   and what `type="reset"` restores. This module hears the `submit` and `reset` events.
@@ -1011,6 +1010,7 @@ function commit(props: Props, model: Model) {
       RecordAction.make({
         verb: "tune",
         detail: { values },
+        says: "Changed the playground's settings",
       }).pipe(
         Command.map((delivery) =>
           delivery === "admitted"
@@ -1311,8 +1311,6 @@ const hearing = (
         belongsTo(host, target.form))
     );
   };
-  // The slider the user is moving, whose changes wait to be recorded as one.
-  let moving: Element | null = null;
   // Heard on the window, after the page's own handlers, which may set other fields and
   // send no event for them.
   for (const type of ["input", "change", "click"])
@@ -1325,23 +1323,9 @@ const hearing = (
         if (set) typed(target);
         // A press on a field sends its `input` once the browser has kept the change.
         if (type !== "click" || !isControl(target)) look(set ? target.name : undefined);
-        if (type === "input" || target === host) return;
-        moving = target.matches("[type=range]") ? target : null;
-        if (!moving) send(Message.Ended());
+        if (type !== "input" && target !== host) send(Message.Ended());
       },
       { signal },
-    );
-  // ⌘Z takes the user's newest gesture, so what waits is recorded before its Z.
-  for (const type of ["pointerdown", "keydown"] as const)
-    window.addEventListener(
-      type,
-      (event) => {
-        if (!moving || (event.target === moving && !event.ctrlKey && !event.metaKey))
-          return;
-        moving = null;
-        send(Message.Ended());
-      },
-      { capture: true, signal },
     );
   window.addEventListener(
     "input",

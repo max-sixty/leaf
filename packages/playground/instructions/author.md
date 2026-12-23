@@ -46,8 +46,7 @@ CSS can draw a preview from `--lf-playground-field-NAME` and
 draws once as it starts and again on the form's `input` event, which Leaf also sends
 when it fills a field in. Fill a field as the script starts, before any `await`,
 `fetch` or timer, for example from JSON in the page. A value a script sets later counts as the
-reader's edit, and replaces theirs after a reload, so give an animation a variable of
-its own or a `form=""` field.
+reader's edit, and replaces theirs after a reload.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change. Show a change to an existing design

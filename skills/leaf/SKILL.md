@@ -176,9 +176,6 @@ most updates, so begin with what they ask and open a reference when its conditio
 **Continue after input** arises. Continue the existing page; it needs no new
 initialization or handoff.
 
-When the user speaks in chat of what they set on the page, as in "add those", read it in
-`leaf page state <page>` first. A control outside any widget records nothing, so ask.
-
 An answer the user gives in chat or another thread leaves the page asking its question,
 so settle that before you start the work (`references/authoring-revisions.md`, "Honor
 user state").

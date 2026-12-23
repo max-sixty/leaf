@@ -109,7 +109,7 @@ lf-toc li[data-lf-toc-mark] > .lf-toc-marker {
 lf-toc li[data-lf-depth="0"] > .lf-toc-marker {
   --lf-toc-dot: 7px;
 }
-lf-toc .lf-toc-start > .lf-toc-marker {
+lf-toc li.lf-toc-start > .lf-toc-marker {
   --lf-toc-dot: 9px;
 }
 lf-toc li:not([data-lf-depth="0"], [data-lf-toc-mark]) > .lf-toc-marker {
@@ -209,6 +209,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-inline-start: 0;
         width: 1px;
         height: 1px;
+        transform: var(--lf-toc-lens);
         transform-origin: top;
         background: var(--lf-ok);
       }

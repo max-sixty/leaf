@@ -365,7 +365,7 @@ function follow(
     const reach = scroller.scrollHeight - scroller.clientHeight;
     const bends = map.flatMap(({ top }) => [top - inset.top, top - inset.top - band]);
     const stops = [0, ...bends.filter((at) => at > 0 && at < reach), reach];
-    lens.style.transform = frame(0);
+    lens.style.setProperty("--lf-toc-lens", frame(0));
     motion?.cancel();
     motion = undefined;
     if (reach > 0) {

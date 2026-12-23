@@ -831,6 +831,8 @@ const unsentLayer = Layer.effectDiscard(
     // Firefox, so an act is kept from when the page finds its server gone.
     const waits = Atom.make((get) => ({
       acts: get(runtimeAtoms.unresolved),
+      // An act's own words follow it (`said`).
+      words: get(gestures.atom),
       gone: get(reachAtom).reach === "unreachable",
     }));
     yield* registered(() => {

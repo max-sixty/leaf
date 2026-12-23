@@ -54,7 +54,7 @@ name = "SOURCE_AGENT_RATE_LIMITER"
 namespace_id = "34302"
 
   [ratelimits.simple]
-  limit = 20
+  limit = 60
   period = 60
 
 # Model calls from one container. A visitor who writes again as each answer lands
@@ -139,7 +139,7 @@ routes = []
   namespace_id = "34302"
 
     [env.dev.ratelimits.simple]
-    limit = 20
+    limit = 60
     period = 60
 
   [[env.dev.ratelimits]]

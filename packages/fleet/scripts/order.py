@@ -92,9 +92,9 @@ def held(row: dict) -> bool:
 
 def sessions_of(rows: list[dict]) -> list[dict]:
     """The sessions holding `rows`' pages, in the order their first pages come, each
-    `{"session", "title", "pages"}`: its id in its harness, its name as Fleet's sidebar
-    shows it (`railEntries` in `widgets/model.ts`), and its pages. A page no session
-    holds has no session."""
+    `{"session", "title", "pages"}`: its id in its harness, its name (a one-page
+    session's page title, as in Fleet's sidebar, and its directory where its harness
+    names it nothing), and its pages. A page no session holds has no session."""
     sessions: dict[str, dict] = {}
     for row in rows:
         if held(row):

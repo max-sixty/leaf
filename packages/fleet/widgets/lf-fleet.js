@@ -1070,11 +1070,15 @@ const openTab = (h                      , page           ) =>
         .children("Open tab")
     : null;
 
-/** A row's shell, which the rail glides by `key` and anchors the row's menu to. */
+/** A row's shell, which the rail glides by `key` and anchors the row's menu to. A
+ *  session of several pages (`session`) and each page beneath it (`beneath`) stand in
+ *  their band beside every other row, so a page's row keeps its node, with the focus
+ *  and menu the user has on it, as its session gains or loses pages. */
 const rowShell = (
   h                      ,
   key        ,
   options
+
 
 
 
@@ -1084,6 +1088,7 @@ const rowShell = (
     .key(key)
     .class("lf-fleet-row-shell")
     .attr("data-lf-glide", key)
+    .attr("data-lf-row", options.place)
     .attr("data-lf-active", options.active ? "1" : "0")
     .attr("data-lf-has-unpark", options.showInlineUnpark ? "1" : "0")
     .attr("data-lf-popover-open", options.popoverOpen ? "1" : "0");
@@ -1192,7 +1197,12 @@ function renderPageRow(
   const menu = rowMenu(h, page.page_key, page.title, { open: popoverOpen, exhibit });
   const session = entry?.entry.session ?? null;
   const showInlineUnpark = entry?.options.showInlineUnpark ?? false;
-  return rowShell(h, page.page_key, { active, popoverOpen, showInlineUnpark }).children(
+  return rowShell(h, page.page_key, {
+    active,
+    popoverOpen,
+    showInlineUnpark,
+    place: entry ? undefined : "beneath",
+  }).children(
     entry && showInlineUnpark
       ? h.div
           .class("lf-fleet-parked-bar")
@@ -1293,11 +1303,13 @@ function renderSession(
     disabled: exhibit || popoverOpen,
   });
   const menu = rowMenu(h, entry.key, entry.title, { open: popoverOpen, exhibit });
-  return h.div
-    .key(entry.key)
-    .class("lf-fleet-session")
-    .children(
-      rowShell(h, entry.key, { active: false, popoverOpen, showInlineUnpark }).children(
+  return [
+    rowShell(h, entry.key, {
+      active: false,
+      popoverOpen,
+      showInlineUnpark,
+      place: "session",
+    }).children(
         showInlineUnpark
           ? h.div
               .class("lf-fleet-parked-bar")
@@ -1326,10 +1338,8 @@ function renderSession(
             ),
         ),
       ),
-      h.div
-        .class("lf-fleet-beneath")
-        .children(entry.pages.map((page) => renderPageRow(h, page, null, options))),
-    );
+    ...entry.pages.map((page) => renderPageRow(h, page, null, options)),
+  ];
 }
 
 const sessionName = (session              ) => session.name || "Untitled session";
@@ -2419,7 +2429,7 @@ const Fleet = Html.component({
         };
         return entry.pages.length > 1
           ? renderSession(h, entry, options)
-          : renderPageRow(h, entry.pages[0], { entry, options }, rowOptions);
+          : [renderPageRow(h, entry.pages[0], { entry, options }, rowOptions)];
       };
       return h.div
         .key(section.id)
@@ -2442,7 +2452,7 @@ const Fleet = Html.component({
                     exhibit,
                   }),
                 ),
-                section.entries.map(drawEntry),
+                section.entries.flatMap(drawEntry),
                 section.sessions.map((session) =>
                   renderUnpaged(h, session, rowOptions),
                 ),

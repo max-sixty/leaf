@@ -4207,7 +4207,7 @@ def fleet_session_menu(page: Page) -> None:
     """The `···` of a Fleet session holding two pages, open on its Park and on its End
     session, which says how many pages it takes."""
     fleet_agent_order(page)
-    row = page.locator(".lf-fleet-session > .lf-fleet-row-shell").first
+    row = page.locator('lf-fleet [data-lf-row="session"]').first
     if not row.is_visible():
         # A phone folds the sidebar behind the shown page's title.
         page.locator(".lf-fleet-ribbon-trigger").click()

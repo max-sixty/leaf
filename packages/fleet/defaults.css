@@ -443,26 +443,23 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  /* A session holding several pages: its own row over a one-line row for each page,
-   * indented on a line that joins them to it, as a tree's branches do. */
-  .lf-fleet-session,
-  .lf-fleet-beneath {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
+  /* The pages of a session holding several stand under its own row, indented on a line
+   * that joins them to it, as a tree's branches do. The line spans the gap above each
+   * row, so it runs unbroken. */
+  .lf-fleet-row-shell[data-lf-row="beneath"] {
+    margin-inline-start: calc(var(--lf-sp-2) + 14px + var(--lf-sp-1));
   }
 
-  .lf-fleet-beneath {
-    margin-inline-start: calc(var(--lf-sp-2) + 13px);
+  .lf-fleet-row-shell[data-lf-row="beneath"]::before {
+    content: "";
+    position: absolute;
+    inset-block: -1px 0;
+    inset-inline-start: calc(-1px - var(--lf-sp-1));
     border-inline-start: 1px solid var(--lf-rule);
   }
 
-  .lf-fleet-beneath > .lf-fleet-row-shell {
-    margin-inline-start: var(--lf-sp-1);
-  }
-
   /* A page's one line stands in the middle of a row a touch target makes taller. */
-  .lf-fleet-beneath .lf-fleet-row {
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
     padding-block: 4px;
     justify-content: center;
   }
@@ -485,7 +482,7 @@ lf-fleet {
     inset-inline-end: 4.5rem;
   }
 
-  .lf-fleet-beneath .lf-fleet-more-slot {
+  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-more-slot {
     inset-block: 0;
   }
 
@@ -516,7 +513,7 @@ lf-fleet {
     }
 
     /* A page's one line keeps its counts clear of the ··· that stands at its end. */
-    .lf-fleet-beneath .lf-fleet-row {
+    .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
       padding-inline-end: var(--lf-fleet-line-clear, var(--lf-sp-2));
     }
 

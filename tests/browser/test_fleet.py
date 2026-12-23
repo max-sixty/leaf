@@ -71,15 +71,16 @@ def _listed(origin, key, title, *, questions=(), session=None, name=None, **acti
 
 def _listing(browser, pages):
     """A tab whose Fleet reads `pages` as the machine's other live pages. The stream
-    ends after the list, and the page asks again a tick later and hears the same list,
-    which changes nothing."""
+    ends after the list, and the page asks again a tick later and hears the list as it
+    then stands, which changes nothing unless the test changed `pages`."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
-    listing = json.dumps({"reading": "fixture", "pages": pages})
 
     def news(route):
         if "pages=1" not in route.request.url:
             route.continue_()
             return
+        listed = json.dumps(pages)
+        listing = json.dumps({"reading": str(hash(listed)), "pages": pages})
         route.fulfill(
             body=f"event: pages\ndata: {listing}\n\n", content_type="text/event-stream"
         )
@@ -192,15 +193,16 @@ def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser,
 
     # The session holding two pages has a row of its own, over a row for each page,
     # the one with something waiting first; a press on its row shows that page.
-    session = page.locator("lf-fleet .lf-fleet-session")
-    expect(session.locator(".lf-fleet-row")).to_have_text(
+    attention = page.locator("lf-fleet .lf-fleet-band", has_text="Needs attention")
+    expect(attention.locator(".lf-fleet-row")).to_have_text(
         [
             re.compile(r"^Campaign: prose"),
             re.compile(r"^Fit the baffles"),
             re.compile(r"^Mount the poles"),
         ]
     )
-    session.locator(".lf-fleet-row").first.click()
+    head = page.locator('lf-fleet [data-lf-row="session"]')
+    head.locator(".lf-fleet-row").click()
     shown = page.locator('lf-fleet .lf-fleet-row[aria-current="page"]')
     expect(shown).to_have_text(re.compile(r"^Fit the baffles"))
 
@@ -210,7 +212,6 @@ def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser,
         row.get_by_role("button", name=f"Details and actions for {title}").click()
         return page.get_by_role("dialog", name=f"Details and actions for {title}")
 
-    head = session.locator(".lf-fleet-row-shell").first
     with sending(page, "the end request"):
         menu(head, "Campaign: prose").get_by_role(
             "button", name="End session · 2 pages"
@@ -220,7 +221,7 @@ def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser,
     expect(head).to_contain_text("End requested")
 
     # A page beneath it closes alone, from its own `···`, and its row says so.
-    beneath = session.locator(".lf-fleet-row-shell", has_text="Mount the poles")
+    beneath = page.locator('lf-fleet [data-lf-row="beneath"]', has_text="Mount the poles")
     with sending(page, "the close request"):
         menu(beneath, "Mount the poles").get_by_role(
             "button", name="Close page"
@@ -249,6 +250,40 @@ def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser,
             re.compile(r"^Close Mount the poles.*Requested"),
             re.compile(r"^End Campaign: prose.*Requested"),
         ]
+    )
+
+
+def test_a_page_s_row_keeps_its_menu_as_its_session_gains_a_page(browser, serve):
+    """A session's pages regroup the moment a listing arrives: its own row comes as it
+    gains a second page, and its page's row moves beneath it. The row stays the node the
+    user is on, so a menu open on it stays open, and Fleet's keys go on answering."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    poles, baffles = "p" * 32, "b" * 32
+    prose = {"session": "prose", "name": "Campaign: prose"}
+    pages = [_listed(origin, poles, "Mount the poles", questions=("q1",), **prose)]
+    page = _listing(browser, pages)
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    row = page.locator(".lf-fleet-row-shell", has_text="Mount the poles")
+    row.hover()
+    row.get_by_role("button", name="Details and actions for Mount the poles").click()
+    actions = page.get_by_role("dialog", name="Details and actions for Mount the poles")
+    expect(actions.get_by_role("button", name="End session")).to_be_visible()
+
+    pages.append(_listed(origin, baffles, "Fit the baffles", **prose))
+    expect(page.locator('lf-fleet [data-lf-row="session"]')).to_contain_text(
+        "Campaign: prose"
+    )
+    # The page's menu is still open, now offering what a page beneath offers.
+    expect(actions.get_by_role("button", name="Close page")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(actions).to_be_hidden()
+    page.locator("lf-fleet .lf-fleet-total").click()
+    page.keyboard.press("j")
+    expect(page.locator('lf-fleet .lf-fleet-row[aria-current="page"]')).to_have_text(
+        re.compile(r"^Fit the baffles")
     )
 
 

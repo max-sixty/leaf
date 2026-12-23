@@ -152,6 +152,9 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         "filters": {"region": "eu-north-1"},
     }
 
+    playground.get_by_role("button", name="Undo preset").click()
+    expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_checked()
+    expect(field).to_have_value("eu-north-1")
     playground.get_by_role("button", name="Reset", exact=True).click()
     expect(field).to_have_value("eu-west-1")
     field.fill("chosen-region")

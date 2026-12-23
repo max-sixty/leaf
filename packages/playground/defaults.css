@@ -562,7 +562,7 @@ lf-playground[controls] {
 }
 @container (width >= 44rem) {
   @scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
-    :where(:scope > label:has(> input[type="range"])) {
+    :where(:scope > *) {
       flex: none;
       max-inline-size: none;
     }

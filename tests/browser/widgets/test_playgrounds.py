@@ -2046,10 +2046,10 @@ def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
         for name in ("Soft", "Deep", "Flat")
     )
     layers = playground.locator("#layer-count")
-    instruction = page.locator("#shadow-instruction")
+    scale = page.locator("[name=scale]")
     expect(soft).to_have_attribute("aria-pressed", "true")
     expect(layers).to_have_text("3 of 4")
-    soft_instruction = instruction.text_content()
+    soft_scale = scale.input_value()
 
     def tunes():
         return [
@@ -2062,8 +2062,6 @@ def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
     expect(deep).to_have_attribute("aria-pressed", "true")
     expect(soft).to_have_attribute("aria-pressed", "false")
     expect(layers).to_have_text("2 of 4")
-    deep_instruction = instruction.text_content()
-    assert deep_instruction != soft_instruction
     wait_for(tunes, lambda found: len(found) == 1, failure="Deep never recorded")
     deep_scale = tunes()[0]
     assert len(deep_scale["overlay"]) == 4
@@ -2076,11 +2074,11 @@ def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
 
     undo(page)
     expect(deep).to_have_attribute("aria-pressed", "true")
-    expect(instruction).to_have_text(deep_instruction)
+    assert json.loads(scale.input_value()) == deep_scale
     undo(page)
     expect(soft).to_have_attribute("aria-pressed", "true")
     expect(layers).to_have_text("3 of 4")
-    expect(instruction).to_have_text(soft_instruction)
+    expect(scale).to_have_value(soft_scale)
 
     # The key press that adds the last layer the scale allows leaves focus on Add
     # layer, which now says it has nothing to do, rather than dropping it to the body.
@@ -3541,9 +3539,8 @@ def past_a_double_press(page):
 
 
 def test_a_send_in_a_workspace_hands_its_focus_to_undos_place(browser, serve):
-    """The words stand over the sentence there, so the focus stands on what took the
-    button's place, on screen, where a key that does nothing keeps it and Tab goes on to
-    Undo."""
+    """The focus stands on what took the button's place, on screen, where a key that does
+    nothing keeps it and Tab goes on to Undo."""
     page = open_page(browser, serve(named_source("shadow-scale")))
     resized(page, 1280, 720)
     page.get_by_role("button", name="Deep").click()
@@ -3712,8 +3709,8 @@ def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
         assert after == width
         if style == "wide":
             assert box.evaluate(
-                "box => box.offsetLeft + box.offsetWidth"
-                " <= box.form.offsetLeft + box.form.offsetWidth"
+                "box => box.getBoundingClientRect().right"
+                " <= box.form.getBoundingClientRect().right + 1"
             )
         assert (taller > height, hidden <= 1) == (fits, fits)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

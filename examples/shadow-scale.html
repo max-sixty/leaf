@@ -500,14 +500,6 @@
               </div>
             </div>
             <footer>
-              <lf-playground-output id="shadow-instruction">
-                <p>Set the shadow tokens in <code>src/styles/tokens.css</code> to:</p>
-                <pre id="shadow-tokens"></pre>
-                <p>
-                  Then show me the DecisionCard at all three elevations in light and
-                  dark.
-                </p>
-              </lf-playground-output>
               <button>Save scale</button>
               <button type="reset">Reset</button>
             </footer>
@@ -644,10 +636,6 @@
         });
         byId("colour").value = scale.colour;
         say(byId("colour-value"), scale.colour);
-        const tokens = ["resting", "raised", "overlay"]
-          .map((key) => `--shadow-${key}: ${css(scale[key], scale.colour)};`)
-          .join("\n");
-        say(byId("shadow-tokens"), tokens);
       }
 
       document.body.addEventListener("input", ({ target }) => {

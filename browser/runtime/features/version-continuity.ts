@@ -251,6 +251,18 @@ export function createVersionContinuity({
       readingRegionFor(pageReadingBlock());
     if (active) reveal(active.host, currentIntent);
     const restored = new Set();
+    const land = (box: Element, reading: ReadingPlace) => {
+      restoreAndHold(box, reading, currentIntent);
+      restored.add(box);
+      const id = boxId(box);
+      if (id === undefined || !currentIntent()) return;
+      places.set(id, {
+        reading,
+        at: places.get(id)?.at ?? 0,
+        choices: scrollChoices(),
+        inputs: inputCount(),
+      });
+    };
     const activePlace = active
       ? {
           region: active,
@@ -267,22 +279,16 @@ export function createVersionContinuity({
         (rawOffsetFits(activePlace.reading, activePlace.box) &&
           activePlace.box !== pageScroller))
     ) {
-      restoreAndHold(activePlace.box, activePlace.reading, currentIntent);
-      restored.add(activePlace.box);
-    } else if (view.page) {
-      restoreAndHold(pageScroller, view.page, currentIntent);
-      restored.add(pageScroller);
-    }
+      land(activePlace.box, activePlace.reading);
+    } else if (view.page) land(pageScroller, view.page);
     // A bounded region can stand in a page that scrolls as well, as a shot's capture
     // stage does in a document page: the page keeps its own place beside the region's.
     if (
       view.page &&
       !restored.has(pageScroller) &&
       (hasLandmark(view.page) || rawOffsetFits(view.page, pageScroller))
-    ) {
-      restoreAndHold(pageScroller, view.page, currentIntent);
-      restored.add(pageScroller);
-    }
+    )
+      land(pageScroller, view.page);
     for (const [id, reading] of Object.entries(view.regions ?? {})) {
       const region = regions.get(id);
       if (!region) continue;
@@ -299,8 +305,7 @@ export function createVersionContinuity({
       const box = effectiveScroller(region);
       if (restored.has(box)) continue;
       if (!hasLandmark(reading) && !rawOffsetFits(reading, box)) continue;
-      restoreAndHold(box, reading, currentIntent);
-      restored.add(box);
+      land(box, reading);
     }
     // Once the layout settles, the records these holds put off are made: a field a reload
     // returned focus to is the user's place from then on.
@@ -370,11 +375,12 @@ export function createVersionContinuity({
   // box, so the next shift starts from the words the user read rather than from wherever
   // the runtime left them, and while the layout settles the place is applied again
   // (`watchHolds`), as a widget drawing a frame late moves it. A revision or an arrival
-  // replaces every hold with the places it restores, and holds those only until its
-  // layout settles (`restoreView`). Between a shift and its restore nothing is recorded,
-  // since the shift's own scrolls are no one's place, and a box the reader chose a scroll
-  // in since its place was recorded is left where they chose. The end of a scroll a
-  // restore started is the runtime's, wherever layout carried the box before it
+  // replaces every hold, and the place recorded in each box it restores, with the place
+  // it brings, and holds those only until its layout settles (`restoreView`). Between a
+  // shift and its restore nothing is recorded, since the shift's own scrolls are no one's
+  // place, and a box the reader chose a scroll in since its place was recorded is left
+  // where they chose. The end of a scroll a restore started is the runtime's, wherever
+  // layout carried the box before it
   // (`writing`), and input counts for the box it scrolls, not the document.
   //
   // A region can show one subject of several in turn (readings/reading-regions.js,

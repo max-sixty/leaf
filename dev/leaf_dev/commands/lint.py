@@ -24,6 +24,7 @@ from leaf.source.package_lint import (
     package_js_options,
     package_lint_context,
 )
+from leaf.source.styles import css_drops
 from leaf_dev import ROOT, ensure_typescript
 
 _STYLE_TAG_RE = re.compile(r"<style[^>]*>([\s\S]*?)</style>", re.IGNORECASE)
@@ -171,6 +172,10 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                 continue
             if "vendor" in parts:
                 continue
+            if rel.startswith(("browser/", "packages/")):
+                findings.extend(
+                    css_drops(path.read_text(encoding="utf-8", errors="replace"), rel)
+                )
             if rel.startswith("browser/"):
                 findings.extend(
                     lint_css(

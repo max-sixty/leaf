@@ -511,9 +511,9 @@ def test_ephemeral_progress_hides_when_its_held_completion_is_revealed(browser, 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
     """A summary arriving over messages the user is reading, closed and opened again,
-    leaves them where they stand: a frame in one keeps the document it loaded, and
+    leaves them where they stand: a sample in one keeps the document it loaded, and
     words the user selected in another stay selected. Moving a message would reload its
-    frame in WebKit, which lacks `moveBefore`, and lose the selection in every engine.
+    sample in WebKit, which lacks `moveBefore`, and lose the selection in every engine.
     The checkpoint groups its messages for assistive technology by `aria-owns`, since
     it doesn't contain them. Its toggle takes a press while those words stay selected.
     Standing on that toggle, the user is in the thread, so their rewrite of a folded
@@ -524,7 +524,8 @@ def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
         serve.page_dir,
         root,
         "Here is the plan.",
-        '<iframe title="Plan" srcdoc="<p>The plan</p>"></iframe>',
+        '<lf-sample id="plan" label="Plan"><template id="plan-page" data-sample>'
+        "<p>The plan</p></template></lf-sample>",
     )
     worded = append_agent_reply(serve.page_dir, root, "The mounts take an hour.")
     edited = append_user_reply(serve.page_dir, root, "The camera takes two.")
@@ -532,18 +533,10 @@ def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
 
     page = open_page(request.getfixturevalue(engine), url)
     card = page.locator(f'#jobs .lf-page-thread[data-lf-thread="{root}"]')
-    frame = card.locator(f'.lf-msg[data-lf-event="{framed["id"]}"] iframe')
-    expect(frame).to_be_attached()
-    frame.evaluate("""frame => new Promise(loaded => {
-      const settle = () => {
-        frame.contentWindow.lfKept = true;
-        window.lfFrameLoads = 0;
-        frame.addEventListener("load", () => window.lfFrameLoads++);
-        loaded();
-      };
-      if (frame.contentDocument?.readyState === "complete") settle();
-      else frame.addEventListener("load", settle, {once: true});
-    })""")
+    reply = card.locator(f'.lf-msg[data-lf-event="{framed["id"]}"]')
+    expect(reply.locator("[data-lf-load-state=ready]")).to_be_visible()
+    sample = reply.locator("iframe").content_frame.locator("html")
+    sample.evaluate("() => { window.lfKept = true; }")
     words = card.locator(f'.lf-msg[data-lf-event="{worded["id"]}"] .lf-msg-text')
     words.evaluate("""node => {
       const range = document.createRange();
@@ -551,11 +544,6 @@ def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
       getSelection().removeAllRanges();
       getSelection().addRange(range);
     }""")
-
-    def kept():
-        assert frame.evaluate(
-            "frame => [frame.contentWindow.lfKept, window.lfFrameLoads]"
-        ) == [True, 0]
 
     summary = summarize_thread(
         serve.page_dir, framed["id"], edited["id"], "Mounts first, then the camera."
@@ -565,7 +553,7 @@ def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
     checkpoint = card.locator(f'[data-lf-summary-id="{summary["id"]}"]')
     toggle = checkpoint.locator(".lf-summary-expand")
     expect(toggle).to_have_attribute("aria-expanded", "true")
-    kept()
+    assert sample.evaluate("() => window.lfKept")
     selected = page.evaluate("getSelection().toString()")
     assert selected.strip() == "The mounts take an hour."
     covered = [
@@ -591,7 +579,7 @@ def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
     expect(covered[0]).to_be_visible()
     rendered(page)
     assert toggle.evaluate("node => node.getBoundingClientRect().top") == stood
-    kept()
+    assert sample.evaluate("() => window.lfKept")
 
     append_carried_log_record(
         serve.page_dir,
@@ -606,7 +594,7 @@ def test_a_summary_folds_its_messages_where_they_stand(request, serve, engine):
     expect(covered[2]).to_contain_text("The camera takes three.")
     expect(checkpoint).to_have_count(1)
     expect(card.locator(".lf-thread-news")).to_have_count(0)
-    kept()
+    assert sample.evaluate("() => window.lfKept")
 
 
 def test_a_summary_gathering_the_message_the_user_is_on_keeps_them_on_it(

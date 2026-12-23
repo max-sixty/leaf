@@ -710,6 +710,34 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         expect(field).to_be_visible()
 
 
+def test_words_a_finger_selects_unfold_the_row_at_a_seated_leaf_icon(browser, serve):
+    """Words a finger selects clear of a seated Leaf icon unfold the row to offer them,
+    and pressing the Leaf icon folds it and leaves them selected."""
+    context = browser.new_context(
+        has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+    )
+    page = open_page(browser, serve(MIDDLE_PAGE), context=context)
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    # A finger's hold selects no words under emulation, so the tap's click does.
+    title = page.locator("#title")
+    title.evaluate(
+        "node => node.addEventListener('click', () => getSelection().selectAllChildren(node))"
+    )
+    title.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
+
+    words = page.evaluate("() => getSelection().toString()")
+    assert words
+    leaf.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert page.evaluate("() => getSelection().toString()") == words
+
+
 def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):
     """While `<lf-leaf-icon>` seats the panel, closing Menu already folds back to the
     seat, so `Fold to the Leaf icon` stays out of Menu and Menu search; hiding the seat

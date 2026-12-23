@@ -426,8 +426,9 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
             """
 <h1>Forms in a copy</h1>
 <lf-group id="ask"><h2>Which venue?</h2>
-<lf-playground id="venue" submit-label="Send my answer">
-<aside><label id="note">Note <input type="text" name="note"></label></aside>
+<lf-playground id="venue">
+<form><label id="note">Note <input type="text" name="note"></label>
+<button>Send my answer</button></form>
 <lf-playground-output>Book it.</lf-playground-output>
 </lf-playground></lf-group>
 <form id="food"><label>Diet <input name="method"></label>
@@ -464,10 +465,10 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
             lunch.check()
         for field in (note, find, diet):
             field.press("Enter")
-        for button in ("#venue .lf-playground-submit", "#food button"):
-            page.locator(button).click(force=True)
-            expect(page.locator(button)).to_be_disabled()
-            assert says_why(page, page.locator(button))
+        for button in ("#venue form button", "#food button"):
+            page.locator(button).first.click(force=True)
+            expect(page.locator(button).first).to_be_disabled()
+            assert says_why(page, page.locator(button).first)
 
         # A navigation any press began would land before this one does.
         page.locator("#elsewhere input").fill("barn")
@@ -596,6 +597,42 @@ def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
         page.locator(closes).click()
         expect(page.locator("#editor")).to_be_hidden()
         page.locator("#edit").click()
+
+
+def test_a_recorded_pick_can_t_be_changed_in_a_copy(browser, serve, tmp_path):
+    """The user picked another radio button than the one the author had checked."""
+    serve(
+        leaf_page(
+            "A pick in a copy",
+            """
+<h1>A pick in a copy</h1>
+<lf-group id="ask"><h2>Which surface?</h2>
+<lf-playground id="design"><form>
+<label><input id="card" type="radio" name="surface" value="card" checked> Card</label>
+<label><input id="plain" type="radio" name="surface" value="plain"> Plain</label>
+<button>Use this design</button></form></lf-playground></lf-group>
+""",
+        )
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "design",
+            "verb": "tune",
+            "detail": {"values": {"surface": "plain"}},
+        },
+    )
+    out = tmp_path / "copy.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    expect(page.locator("#plain")).to_be_checked()
+    page.locator("#card").click(force=True)
+    expect(page.locator("#plain")).to_be_checked()
 
 
 def test_a_copy_on_a_phone_fits_its_drawings(browser, serve, tmp_path):

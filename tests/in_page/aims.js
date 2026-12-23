@@ -78,6 +78,8 @@ const reachedBy = (el         , x        , y        ) => {
 // strip's paging edge or a page's sticky header. At the page's foot that is the room
 // Leaf's landings keep over the floating panel's cover, which no padding states
 // (`landingInsets`, dom/geometry.js), so each sweep reads it before it measures.
+// A control in a box stuck in the scroller, such as a form's row of buttons, is what
+// stands over that edge, so the padding takes nothing from its view.
 // The boxes around a fixed box don't scroll it, so the walk ends at the first one, with
 // the scrollers the runtime says carry it (`carriersOf`, readings/scroll-containers.js). None
 // carry a box stuck in the window, so the panel's own controls are pressed where they
@@ -108,6 +110,7 @@ function viewOf(el         )       {
     const [x0, y0] = [box.left + at.clientLeft, box.top + at.clientTop];
     const pad = (side                                     , size        ) => {
       if (at === root && side === "Bottom") return rootFoot;
+      if (stuckBox(el, at)) return 0;
       const value = style[`scrollPadding${side}`];
       return (parseFloat(value) || 0) * (value.endsWith("%") ? size / 100 : 1);
     };
@@ -243,8 +246,11 @@ function aim(el         , floor = Infinity)      {
       .map(([, px, py])        => [px, py]);
     const over = edges.find(([px, py]) => reachedBy(el, px, py));
     if (over) return { box, w: 0, h: 0, by: landed(...over) };
-    const [top, bottom] = [y - h / 2 + 1, y + h / 2 - 1];
-    const [left, right] = [x - w / 2 + 1, x + w / 2 - 1];
+    // A press covers the pixel after its point, and Chromium draws what stuck boxes hold
+    // on whole pixels, up to a pixel from where it measures them.
+    const inside = 2;
+    const [top, bottom] = [y - h / 2 + inside, y + h / 2 - inside];
+    const [left, right] = [x - w / 2 + inside, x + w / 2 - inside];
     let by                    ;
     if (h > box.height && shown(x, top) && shown(x, bottom)) {
       const end = [top, bottom].find((py) => cut(el, x, py));

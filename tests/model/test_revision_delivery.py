@@ -36,7 +36,7 @@ from leaf.source.revision_artifact import (
 )
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument
-from leaf.source.styles import css_dependencies, read_css, rewrite_css
+from leaf.source.styles import css_drops, read_css, rewrite_css
 from leaf_dev.page_fixtures import package_selection_args
 
 PAGE_ROOT = "/p/user"
@@ -266,6 +266,7 @@ def test_stylesheets_rebase_nested_imports_urls_and_preserve_inert_values():
         r"p { background: image\-set('img.png' 1x) }",
         r"@\69mport 'img.png.css';",
         "p { background: url(' img.png') }",
+        "p { background: url('img.png' cross-origin(anonymous)) }",
     ],
 )
 def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet):
@@ -291,7 +292,7 @@ def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet
 def test_a_sheet_the_capture_accepts_is_delivered_without_an_unavailable_url(sheet):
     """An unavailable URL in no declaration, and a layer whose name a browser ignores,
     leave the sheet deliverable."""
-    assert css_dependencies(sheet, "sheet.css") == ("x.png",)
+    assert read_css(sheet).references == ("x.png",)
     assert "color: red" in rewrite_css(read_css(sheet), lambda url: None)
 
 
@@ -322,11 +323,10 @@ def parsed(monkeypatch):
 
 
 def test_one_parse_checks_a_page_sheet_and_re_addresses_it(parsed):
-    """What a check says of a page's stylesheet and its text at any address come from
-    one parse, and the text keeps the author's comments."""
+    """The files a page's stylesheet loads and its text at any address come from one
+    parse, and the text keeps the author's comments."""
     sheet = "/* keep-comment-unique-9317 */ main { background: url(./a-9317.png); }"
-    assert read_css(sheet).errors("sheet.css") == []
-    assert css_dependencies(sheet, "sheet.css") == ("./a-9317.png",)
+    assert read_css(sheet).references == ("./a-9317.png",)
     for name in ("one", "two"):
         rewritten = rewrite_css(read_css(sheet), lambda url, name=name: f"/{name}.png")
         assert rewritten == sheet.replace("url(./a-9317.png)", f'url("/{name}.png")')
@@ -370,7 +370,7 @@ def test_a_finding_names_the_rule_a_comment_follows():
     """A rule the sheet's end cuts short is named at its own line, whatever comment
     stands after it."""
     sheet = "a { color: red }\nmain\n\n/* a comment */"
-    [finding] = read_css(sheet).errors("sheet.css")
+    [finding] = css_drops(sheet, "sheet.css")
     assert finding.values["row"] == 2
 
 

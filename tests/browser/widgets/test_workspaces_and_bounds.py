@@ -39,9 +39,7 @@ from leaf_dev.example_data import named_source
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-WORKSPACE_PAGE = leaf_page(
-    "workspace reading regions",
-    """
+REVIEW_REGIONS = """
   <header>
     <h1>Review queue</h1>
     <p id="review-status"><span class="lf-tag warn">3 waiting</span></p>
@@ -63,20 +61,55 @@ WORKSPACE_PAGE = leaf_page(
     </lf-pane>
   </div>
   <footer>2 items</footer>
-""",
+"""
+WORKSPACE_PAGE = leaf_page(
+    "workspace reading regions",
+    REVIEW_REGIONS,
     head=regions_side_by_side("review-regions"),
     layout="workspace",
 )
 
 
-def test_workspace_root_scrollbar_appears_only_when_page_overflows(
-    scrollbar_browser, serve
+@pytest.mark.parametrize(
+    "source",
+    [
+        WORKSPACE_PAGE,
+        leaf_page(
+            "views of two layouts",
+            f"""<lf-tabs id="views">
+              <lf-tab id="try" label="Try">
+                <div class="layout-workspace">{REVIEW_REGIONS}</div>
+              </lf-tab>
+              <lf-tab id="why" label="Why">
+                <article class="layout-column"><p>Why.</p></article>
+              </lf-tab>
+            </lf-tabs>""",
+            head=regions_side_by_side("review-regions"),
+            layout=None,
+        ),
+        leaf_page(
+            "an author's own app",
+            '<section><div style="height: 1100px"></div></section>',
+            head="""<style>
+              body { margin: 0; }
+              main { height: 100vh; min-height: 500px; display: grid;
+                grid-template-rows: minmax(0, 1fr); }
+              section { overflow: auto; }
+            </style>""",
+            layout=None,
+        ),
+    ],
+    ids=["workspace", "mixed-views", "no-layout"],
+)
+def test_root_scrollbar_appears_only_when_page_overflows(
+    scrollbar_browser, serve, source
 ):
-    """A workspace scrolls its own panes, so a platform with classic scrollbars shows
-    the root's track only where the workspace flows past the window."""
+    """A page that scrolls its own panes, in a workspace or in the author's own layout,
+    shows the root's track on a platform with classic scrollbars only where it flows
+    past the window."""
     page = open_page(
         scrollbar_browser,
-        serve(WORKSPACE_PAGE),
+        serve(source),
         # macOS draws the root's scrollbar as an overlay, which takes no width; a styled
         # track is classic on every host, as Linux and Windows draw it.
         init_script="""(() => {
@@ -666,7 +699,7 @@ def test_a_question_filling_a_workspace_gives_its_height_to_the_children_that_fi
             '</lf-playground>\n<p id="note">The release ships on Friday.</p>\n</lf-group>',
         )
         .replace(
-            '<lf-playground id="card-playground">',
+            '<lf-playground id="card-playground" controls="top">',
             '<lf-playground id="card-playground" controls="rail">',
         )
         .replace('<main class="layout-column">', '<main class="layout-workspace">')
@@ -674,7 +707,7 @@ def test_a_question_filling_a_workspace_gives_its_height_to_the_children_that_fi
     page = open_page(browser, serve(between_words))
     resized(page, 1280, 720)
     expect(page.locator("#card-playground-ask")).to_have_css("display", "flex")
-    pane_scroll_behavior(page, page.locator(".lf-playground-controls"), "bounded")
+    expect(page.locator("#card-playground > form")).to_have_css("overflow-y", "auto")
     fills_the_window(page, page.locator("main"), True)
     ask, premise, playground, note = (
         page.locator(selector).bounding_box()

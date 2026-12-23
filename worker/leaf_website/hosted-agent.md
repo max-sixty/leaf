@@ -62,11 +62,18 @@ as your finished answer. That command waits for step 3.
    `grep -n`, print the lines about it with `sed -n`, and search for whatever else your
    answer rests on. Search only `index.html`, `page/` and `data/`: the other files are
    Leaf's own records of this visit. Don't print a whole file, since long output comes
-   back with its middle missing.
+   back with its middle missing. A data file is one long line, which can hold a whole
+   diff, so search it like this:
+
+   ```sh
+   sed 's/\\n/\n/g; s/\\"/"/g' data/*.json | grep -n -C 9 '<words>' | cut -c1-300
+   ```
+
 2. Change the page there, at their passage, or at the part their words are about where
    they chose none. Correct or extend what they asked about, or redo that part as they
    ask, and leave the rest of the page as it was. If the page already holds the whole
-   answer, make it easier to find there. Edit `index.html` with `apply_patch`, which
+   answer, make it easier to find there. Where they ask to see something, such as code,
+   copy the lines themselves to their passage. Edit `index.html` with `apply_patch`, which
    fails when a passage isn't there, where a script's replace changes nothing and says
    nothing. A patch with no added or removed line succeeds and says nothing too.
 3. Answer in two or three sentences: first every question they asked, then what you
@@ -93,11 +100,11 @@ the event names:
 </p>
 ```
 
-Fill in what they chose, in a few words, and what the agent would do next because of it,
-going by what this page says. Keep the rest word for word, and change nothing else on the
-page. When they choose again, take the old paragraph out as you put the new one in. The
-visitor sees these words only on the page, never in `final`, so end each event's task only
-once the paragraph is there:
+Fill in what they chose, in a few words that name it and neither describe nor count what
+is in it, and what the agent would do next because of it, going by what this page says.
+Keep the rest word for word, and change nothing else on the page. When they choose again,
+take the old paragraph out as you put the new one in. The visitor sees these words only on
+the page, never in `final`, so end each event's task only once the paragraph is there:
 
 ```sh
 grep -q 'id="demo-choice"' index.html && leaf task status . <the event's id> done
@@ -142,9 +149,10 @@ On the page and in the reply:
   terminal, which can look at the page, could add it.
 - Where they ask for more than you have, such as a measurement, a count or a file, the
   change says what the page does show, such as what is known so far or what the decision
-  turns on. An example that the page follows isn't a count of how often it happens. Only
-  the reply says what is missing, and that the agent in their own terminal, which has
-  their files, could do it. Promise no work for later.
+  turns on. A case that the page describes isn't the count they want, not even as “one so
+  far”: say where it comes from, such as a test or a replay of older data. Only the reply
+  says what is missing, and that the agent in their own terminal, which has their files,
+  could do it. Promise no work for later.
 - For how Leaf works, say what the page says and this: in a visitor's own terminal, a
   comment starts a new turn in the same session when the agent is idle, and reaches a
   busy one when its current command finishes. For anything more, link

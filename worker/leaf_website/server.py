@@ -1557,8 +1557,9 @@ class WebsitePageEndpoint(PageEndpoint):
     def _answer(self, route, prepare=None) -> Response:
         """Answer as any page server does, once the page store holds the page as the
         route left it (`storage.Publications`). A publication that fails fails the
-        request, as any fault does. A read changes nothing of the visitor's, so it
-        waits for no publication already under way, as of the agent's last edit."""
+        request, as any fault does. A read changes nothing of the visitor's, so it waits
+        for a publication already under way, as of the agent's last edit, only where the
+        store lacks an event of theirs (`Publications.settle`)."""
         publications = self.publications
         if publications is None:
             answer = super()._answer(route, prepare)

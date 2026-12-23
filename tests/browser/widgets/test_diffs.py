@@ -3327,11 +3327,11 @@ def test_a_reader_on_a_file_keeps_their_line_as_a_file_above_leaves(browser, ser
     page = open_page(browser, url)
     files = page.locator("#patch .lf-diff-file")
     expect(files).to_have_count(3)
-    files.first.locator("div[data-lf-line]").first.click()
+    files.first.locator("[data-line]").first.click()
     page.keyboard.press("}")
     expect(files.nth(1).locator("summary")).to_be_focused()
     rendered(page)
-    line = page.locator("#patch div[data-lf-line]").filter(has_text="beta_9 = 9")
+    line = page.locator("#patch [data-line]").filter(has_text="beta_9 = 9")
     before = line.bounding_box()["y"]
     page_data_model.cmd_data_set(serve.page_dir, "patch", patch("beta", "gamma"))
     expect(files).to_have_count(2)

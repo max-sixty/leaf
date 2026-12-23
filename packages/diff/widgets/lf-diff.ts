@@ -680,13 +680,34 @@ const gutterLabel = (coordinate: DiffCoordinate) =>
 
 const fileLabel = ({ path }: { path: string }) => `${path || UNNAMED} · file`;
 
-// What Leaf calls a datum the diff hasn't drawn (`datumLabel`, an option of
-// `defineWidget`): a line by its words, since its number is the drawn row's to say and a
-// line the patch no longer holds has none.
-const datumLabel = (key: string) => {
+// The file of the diff's data a key names something of, by the parse its view draws
+// from (`recordsOf`), and what the key names there: null while there is no data, and no
+// `entry` where the data holds no such file.
+function heldFor(key: string, data: SourceProps) {
+  const records = recordsOf(data);
+  if (!records || !("files" in records)) return null;
+  const coordinate = readDiffCoordinate(key);
+  const entry = findDiffFile(
+    records.files.map((source) => ({
+      path: source.path,
+      record: "file" in source ? source.file.record : { path: source.path },
+      parsed: "file" in source ? source.file : null,
+    })),
+    coordinate,
+  );
+  return { coordinate, entry };
+}
+
+// What Leaf calls a datum (`datumLabel`, an option of `defineWidget`): a line by its
+// number, as its row's label does, whether or not the row is drawn, and one the data no
+// longer holds by its words.
+const datumLabel = (key: string, data: SourceProps) => {
   const coordinate = readDiffCoordinate(key);
   if (!coordinate || coordinate.source) return null;
   if (coordinate.file) return fileLabel(coordinate);
+  const file = heldFor(key, data)?.entry?.parsed;
+  const at = file && numbered(file, coordinate);
+  if (at) return lineLabel(findDiffLine(sourceLines(file), at) ?? at);
   const { side, by } = coordinate;
   const words = String(by).trim();
   const line =
@@ -698,19 +719,11 @@ const datumLabel = (key: string) => {
 // its file's head, as a folded file shows its head alone, or, for an address by number
 // (`source`), on the row drawn for its line. A line the file no longer holds, such as a
 // removed line put back, is gone from there. A file the data can't parse keeps every line
-// it held. The data is parsed as the view's is (`recordsOf`).
+// it held.
 const standIn = (key: string, data: SourceProps) => {
-  const records = recordsOf(data);
-  if (!records || !("files" in records)) return [key];
-  const coordinate = readDiffCoordinate(key);
-  const entry = findDiffFile(
-    records.files.map((source) => ({
-      path: source.path,
-      record: "file" in source ? source.file.record : { path: source.path },
-      parsed: "file" in source ? source.file : null,
-    })),
-    coordinate,
-  );
+  const held = heldFor(key, data);
+  if (!held) return [key];
+  const { coordinate, entry } = held;
   if (!coordinate || !entry) return [];
   const head = fileKey(entry.path);
   if (!entry.parsed) return [key, head];
@@ -721,17 +734,11 @@ const standIn = (key: string, data: SourceProps) => {
 };
 
 export function patchHolds(patch: InputReading<DataUnifiedDiff>, key: string): boolean {
-  const records = recordsOf({ value: patch });
-  if (!records || !("files" in records)) return false;
-  const coordinate = readDiffCoordinate(key);
-  const file = findDiffFile(
-    records.files.flatMap((source) =>
-      "file" in source ? [{ file: source.file, record: source.file.record }] : [],
-    ),
-    coordinate,
-  )?.file;
+  const { coordinate, entry } = heldFor(key, { value: patch }) ?? {};
+  const file = entry?.parsed;
   return Boolean(
     file &&
+    coordinate &&
     (findDiffLine(sourceLines(file), coordinate) ?? expansionForLine(file, coordinate)),
   );
 }
@@ -2122,13 +2129,17 @@ const Connect = Mount.makeStream(
           capture: true,
           passive: true,
         });
-        // The node the user stands on in a file, and the file's path.
+        // The node the user stands on in a file, and the file's path. Leaf carries them
+        // itself where they stand in a thread.
         let standing: { node: Element; path: string } | null = null;
         const stopStanding = onCurrentLocation((at, cause) => {
           if (cause === "drop") return;
           const file = at?.closest<HTMLElement>(".lf-diff-file");
           standing =
-            at && file?.parentElement === body && file.dataset.lfPath !== undefined
+            at &&
+            file?.parentElement === body &&
+            file.dataset.lfPath !== undefined &&
+            !at.closest(".lf-diff-thread-outlet")
               ? { node: at, path: file.dataset.lfPath }
               : null;
         });

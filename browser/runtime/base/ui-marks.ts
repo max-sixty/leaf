@@ -32,6 +32,9 @@ export const drawnFrom = (node: Node) =>
 /** Whether `element` is a widget's `<tag>`, as its views draw it (`drawRoot`). */
 export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
 
+/** The data the widget whose `<tag>` is `element` draws from, as its props carry it. */
+export const widgetDataOf = (element: Element) => element.lfDrawn?.widget?.data ?? {};
+
 /** Where the module of the widget `element` is the `<tag>` of says `key`, which it
  *  hasn't drawn, stands (state/widget-output.js, `StandIn`); undefined where it says
  *  nothing. */

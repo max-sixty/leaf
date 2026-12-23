@@ -39,7 +39,13 @@ import {
   upFrom,
   viewHolder,
 } from "../lib/shadow-tree.js";
-import { ADDRESS, inUi, inChrome, standInsFor } from "../base/ui-marks.js";
+import {
+  ADDRESS,
+  inUi,
+  inChrome,
+  standInsFor,
+  widgetDataOf,
+} from "../base/ui-marks.js";
 import {
   registeredVisualPart,
   registeredVisualPartLabel,
@@ -70,6 +76,7 @@ import {
   excerpt,
   findQuote,
   followDrawn,
+  followLayout,
   followId,
   quoteCopies,
   holdsEditedValue,
@@ -204,32 +211,33 @@ export const projectedDatum = (source                , key        ) => {
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
-// What an anchor's datum is called: the label its projection gave the element drawn for
-// it, found as resolution finds it, as the page stands; else, where none is drawn, as a
-// line of a closed file or one its patch no longer holds, what its widget's module calls
-// the item its key names (`datumLabel`, a `defineWidget` option), from the key and the
-// widget's Source. A passage across data is named by its
-// first datum and its last. Read through `get`, it follows the page's Source and the
-// module's options.
+// What an anchor's datum is called: what its widget's module calls the item its key
+// names (`datumLabel`, a `defineWidget` option), from the key and the widget's data, so
+// a thread on a line of a closed file is named as its row would be, whether or not the
+// row is drawn; else the label its projection gave the element drawn for it, found as
+// resolution finds it, as the page stands. A passage across data is named by its first
+// datum and its last. Read through `get`, it follows the page's Source, the module's
+// options and the widget: each layout it tells of where the module names the item, as
+// where a change to its data moves one, and else each draw.
 export function datumLabel(get          , anchor                           ) {
   if (!anchor?.datum) return "";
   const widget = anchor.element
     ? (sourceNodeById(get, anchor.element)                             )
     : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
-  const labelOf = (key        , identity               ) => {
-    const label = drawnLabel(key, identity) ?? named?.(key);
-    return typeof label === "string" ? label.trim() : "";
-  };
-  // The label the projection gave the one element drawn for the datum, which follows
-  // the widget the page draws by the anchor's element and what it draws.
+  if (anchor.element) followId(get, anchor.element);
+  const source = elementOf(anchor);
+  if (source) (named ? followLayout : followDrawn)(get, source);
   const drawnLabel = (key        , identity               ) => {
-    if (anchor.element) followId(get, anchor.element);
-    const source = elementOf(anchor);
-    if (source) followDrawn(get, source);
     const datums = currentDatums(source, key, identity, anchor.source ?? null);
     return datums.length === 1 ? datums[0]?.getAttribute("data-lf-datum-label") : null;
   };
+  const labelOf = (key        , identity               ) =>
+    (
+      named?.(key, source ? widgetDataOf(source) : {}) ??
+      drawnLabel(key, identity) ??
+      ""
+    ).trim();
   const last = labelOf(anchor.datum, anchor.identity ?? null);
   const first = anchor.from ? labelOf(anchor.from, null) : "";
   return first && last ? `${first} – ${last}` : last;

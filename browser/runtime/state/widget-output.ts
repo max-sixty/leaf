@@ -180,7 +180,7 @@ export type WidgetMeta = Readonly<{
   kept?: readonly string[];
   word?: (source: SourceElement) => string;
   says?: (source: SourceElement, get: AtomRead) => string;
-  datumLabel?: (key: string) => string | null;
+  datumLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;
   standIn?: StandIn;
   select?: Readonly<
     Record<string, (attrs: Readonly<Record<string, string>>) => readonly string[]>

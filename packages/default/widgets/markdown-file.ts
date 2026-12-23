@@ -6,7 +6,7 @@ import { makeMarkdown, type MarkdownLinks } from "/runtime/lib/markdown.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
 import type { Token } from "markdown-it";
 
-const parser = makeMarkdown(false, true);
+const parser = makeMarkdown({ file: true, html: true });
 
 const holdsHtml = (token: Token): boolean =>
   token.type === "html_block" ||

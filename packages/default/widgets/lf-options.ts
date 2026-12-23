@@ -728,7 +728,6 @@ export const Options = Html.component({
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
           delivered: checked && delivered,
-          word,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,

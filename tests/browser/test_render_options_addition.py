@@ -22,6 +22,7 @@ from render_harness import (
     consume_browser_errors,
     example_media,
     expect_error_waits_in_menu,
+    expect_key_faces,
     expect_questions_answered,
     holding,
     http_error_console,
@@ -529,7 +530,7 @@ def test_on_a_phone_options_draw_no_keys_and_return_adds_a_written_one(browser, 
     page.locator("#br-steel").tap()
     round_trip(page)
     expect(page.locator("#br-steel")).to_have_attribute("selected", "")
-    faces = page.locator(".lf-key-badge:not(:empty), .lf-command-binding-badge")
+    faces = page.locator(".lf-key-badge[data-lf-key-face], .lf-command-binding-badge")
     expect(faces).to_have_count(0)
     # A tap on a mark takes the user into the group, where a keyboard would show its
     # digits. The mark names its keys, its digit among them, so a keyboard someone
@@ -603,7 +604,7 @@ def test_a_closed_group_answers_only_from_its_options(browser, serve):
     assert below_last_cell <= 2, below_last_cell
     # Nor does it keep the field's number: Done takes the one after the last option.
     page.keyboard.press("m")
-    expect(page.locator("#jobs lf-options-done .lf-key-badge")).to_have_text("4")
+    expect_key_faces(page.locator("#jobs lf-options-done .lf-key-badge"), "4")
 
 
 def test_firefox_s_copy_of_a_group_builds_no_add_field(firefox_browser, serve):

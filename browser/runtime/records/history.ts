@@ -123,20 +123,19 @@
  * Chrome answers a traversal to an entry whose fragment names an element by scrolling to that element
  * instead (measured: Back to `#s2` after reading 3000px down landed on `#s2` at 666).
  * So every same-document traversal comes through here, through the Navigation API.
- * Where the entry's fragment names a place in another of the page's views, such as a
- * root view holder's, that view is revealed first (`mountHistory`'s `view`, views.js), and
- * the entry's record then returns the user to where they were in it. Travel takes the
- * traversal after that (`mountHistory`'s `returnToFragment`, features/anchor-travel.js)
- * where the entry's fragment still names a place the page doesn't show, such as a
- * widget's key whose part the widget no longer draws inside the view just
- * opened: the record was read over a page that has changed, so travel reveals
- * the place and lands on it. Any other traversal is
- * intercepted to restore its record, or the browser's saved offset
- * for an entry without one. Back and Forward restore that place after the
- * view is shown, so the next command reads the returned place from the browser.
- * A record is where the user was, never a reading of where they are now; a newer
- * gesture cancels a delayed return, and what it names that the page no longer draws
- * is not returned to.
+ * Where the entry's fragment names a `<details>` closed since the user left, or a place
+ * in another of the page's views, such as a root view holder's, that is revealed first
+ * (`mountHistory`'s `view`, views.js), and the entry's record then returns the user to
+ * where they were in it. Travel takes the traversal after that (`mountHistory`'s
+ * `returnToFragment`, features/anchor-travel.js) where the entry's fragment still names
+ * a place the page doesn't show, such as a widget's key whose part the widget no longer
+ * draws inside the view just opened: the record was read over a page that has changed,
+ * so travel reveals the place and lands on it. Any other traversal is intercepted to
+ * restore its record, or the browser's saved offset for an entry without one. Back and
+ * Forward restore that place after the view is shown, so the next command reads the
+ * returned place from the browser. A record is where the user was, never a reading of
+ * where they are now; a newer gesture cancels a delayed return, and what it names that
+ * the page no longer draws is not returned to.
  *
  * A fragment navigation, a followed `#id` link, is not a traversal: it adds its entry
  * and is a navigation step to the element it names. Travel claims it (`followFragment`) where the
@@ -224,6 +223,7 @@ import { nextRender } from "../lib/frame-pass.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
+import { fragmentId } from "../base/anchor-coordinate.js";
 import { getService } from "../base/document-context.js";
 import { ServerClient } from "../transport/server-client.js";
 import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
@@ -275,6 +275,8 @@ export type EntryRecord = CapturedView & {
   selection: RecordSelection | null;
   thread: ViewReading | null;
   list: RecordList | null;
+  // Whether the `<details>` the entry's fragment names stood closed.
+  folded: boolean;
   controls?: readonly (CarryRecord | TypedWords)[] | null;
 };
 type TraversalHandler = () => void | boolean | Promise<void | boolean>;
@@ -396,6 +398,12 @@ function readRecord(
     selection: anchoringIsReady() ? unnamed(readSelection(), open) : null,
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
+    folded: Boolean(
+      location.hash &&
+      document
+        .getElementById(fragmentId(location.hash))
+        ?.matches("details:not([open])"),
+    ),
   };
 }
 
@@ -797,14 +805,18 @@ export function prepareNavigationStep(url?: URL): NavigationStep {
   };
 }
 
-// The view of the page a traversal's entry names (views.js, `entryView`): the handler
-// that reveals it, or nothing where the entry names none or it already shows. A
-// handler places the viewport itself unless it resolves to false, handing placement
-// back to the entry's record (or the browser for an entry without one), as this one
-// does. Travel follows it where the entry's fragment names a place the view doesn't
-// show.
+// The view of the page, or the `<details>` closed since, a traversal's entry names
+// (views.js, `entryView`): the handler that reveals it, or nothing where the entry
+// names none or it already shows. A handler places the viewport itself unless it
+// resolves to false, handing placement back to the entry's record (or the browser for
+// an entry without one), as this one does. Travel follows it where the entry's fragment
+// names a place the view doesn't show.
 let entryView:
-  | ((url: URL, intent: ReturnType<typeof retainUserIntent>) => TraversalHandler | null)
+  | ((
+      url: URL,
+      intent: ReturnType<typeof retainUserIntent>,
+      folded: boolean,
+    ) => TraversalHandler | null)
   | null = null;
 
 // The thread view an entry names (thread/address.js): `claim` opens it or puts it away
@@ -1006,6 +1018,7 @@ export function mountHistory({
   view: (
     url: URL,
     intent: ReturnType<typeof retainUserIntent>,
+    folded: boolean,
   ) => TraversalHandler | null;
   thread: {
     claim: ThreadClaim;
@@ -1079,24 +1092,25 @@ export function mountHistory({
     // Any navigation but this document's own rename ends the restoration under way.
     if (!writing || event.navigationType !== "replace") restoring?.abort();
     if (event.navigationType === "traverse") {
-      const record = event.destination.getState() as EntryRecord | undefined;
       const applied = traversalApplied(event.signal);
       // The return reads the user's intent once the step has committed, from where
       // that leaves them: a layer that belongs to the place the step leaves closes as
       // it commits, returning them to where they stood as it opened, as the command
       // reference does (panel/page-keys/command-reference.js, `KeepPlace`).
       const start = () => {
-        const restoration = beginRestoration(
-          record ?? null,
-          event.signal,
-          entryInputCount(),
-        );
+        // WebKit gives a traversal's destination no state; the entry itself has it once
+        // the step commits.
+        const record = (event.destination.getState() ??
+          window.navigation.currentEntry?.getState() ??
+          null) as EntryRecord | null;
+        const restoration = beginRestoration(record, event.signal, entryInputCount());
         return returnUnder(restoration.intent, () =>
-          restoration.run(traverse(restoration.intent)),
+          restoration.run(traverse(restoration)),
         );
       };
-      const traverse = (mayReturn: Restoration["intent"]) => async () => {
-        const claim = entryView?.(url, mayReturn) ?? null;
+      const traverse = (restoration: Restoration) => async () => {
+        const { intent: mayReturn, record } = restoration;
+        const claim = entryView?.(url, mayReturn, record?.folded ?? false) ?? null;
         // A traversal taken while the page still starts returns once it has presented.
         if (!pagePresented()) await afterPresentation(() => undefined);
         if (!mayReturn()) return;
@@ -1135,7 +1149,7 @@ export function mountHistory({
         // the page moved back. What it does is decided then too, from the views the
         // earlier steps left open: revealing the fragment can put away the panel's
         // view of the very thread the entry names.
-        await claimAndReturn(url, record ?? null, mayReturn);
+        await claimAndReturn(url, record, mayReturn);
         if (!mayReturn() || (!placed && !record)) return;
         // Firefox also drops focus to the body as it applies the traversal (Firefox
         // 160), and collapses the page's selection, so the node the return put the

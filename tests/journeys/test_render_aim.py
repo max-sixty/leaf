@@ -533,6 +533,10 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                 assert panel_field.evaluate("el => el.selectionStart") == len(words) - 1
                 assert _draft_in_view(page, words, panel_field)
                 continue
+            if reply:
+                # Show on page takes the thread to its card from the floating panel,
+                # which took it on the narrow window.
+                page.get_by_role("button", name="Show on page", exact=True).click()
             expect(field).to_have_js_property("value", words)
             if target == contents and width == 480:
                 # Authored CSS hides the contents at this width. The box stands at the
@@ -548,9 +552,8 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                         "data-lf-plane", "window" if target == contents else "page"
                     )
                 else:
-                    # The thread shows once: the floating panel, which took it on the
-                    # narrow window, gives it back to the card, and the user goes on
-                    # writing with their caret and undo history.
+                    # The thread shows once, and the user goes on writing in its card
+                    # with their caret and undo history.
                     expect(page.locator(".lf-fp-view")).to_have_count(0)
                     expect(field).to_be_focused()
                     assert field.evaluate("el => el.selectionStart") == len(words) - 1

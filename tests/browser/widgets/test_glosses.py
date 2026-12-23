@@ -221,3 +221,30 @@ end-to-end path through the real system.</span></lf-gloss>.</p>{GLOSS_FILLER}
         )
         assert apart < 16, f"the card stands {apart}px from its phrase"
     expect(mark).to_have_attribute("aria-expanded", "true")
+
+
+def test_a_card_longer_than_the_window_scrolls_to_its_last_words(browser, serve):
+    """An explanation longer than a phone's window stands inside the window and scrolls,
+    so its last words can be read."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "long gloss",
+                f"""
+<h1>Rollout</h1>
+<p>Start with a <lf-gloss id="long">walking skeleton<span popover>{"A thin, end-to-end path through the real system. " * 40}
+<strong>The last words.</strong></span></lf-gloss>.</p>
+""",
+            )
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    page.locator("#long").click(position={"x": 20, "y": 8})
+    card = page.locator("#long [popover]")
+    expect(card).to_be_visible()
+    box = card.bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= 844
+    last = card.get_by_text("The last words.")
+    last.scroll_into_view_if_needed()
+    expect(last).to_be_in_viewport(ratio=1)

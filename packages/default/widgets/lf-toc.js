@@ -449,11 +449,10 @@ function follow(
   const { signal } = heard;
   const sizes = sizeObserver(measure);
   const held = main === scroller ? main.children : [main];
-  // Observing a box delivers its size at once, which is the first measurement.
-  void afterPresentation(() => {
-    if (signal.aborted) return;
-    for (const node of new Set([box, ...held, ...starts])) sizes.observe(node);
-  });
+  // Observing a box delivers its size, which is the first measurement. One made before
+  // the page is presented is made again on the page as its record leaves it.
+  for (const node of new Set([box, ...held, ...starts])) sizes.observe(node);
+  void afterPresentation(() => signal.aborted || !fitted || measure());
   (root ? document : scroller).addEventListener("scroll", read, {
     passive: true,
     signal,

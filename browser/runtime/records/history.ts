@@ -263,6 +263,8 @@ export type RecordList = {
 // (features/version-continuity.js, `captureView`).
 export type CapturedView = {
   page: ReadingPlace | null;
+  // Whether the page showed the part of a widget that its address names.
+  partShown?: boolean;
   revision?: number | null;
   activeRegion?: string | undefined;
   regions?: Record<string, ReadingPlace>;

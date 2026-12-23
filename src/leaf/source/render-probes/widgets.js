@@ -223,8 +223,7 @@ const overflowsVertically = (box) => box.scrollHeight > box.clientHeight + ROUND
 // A box is its nearest Leaf widget's, across shadow roots, so a vendored component's
 // scroller answers to the widget that placed it. A field the user writes in keeps its
 // own box as they type, so form controls, text fields and editable regions are left
-// out. This writes the page, so only a page nothing reads again, such as the report's
-// page of worked examples, is read this way.
+// out. This writes the page, so only a page nothing reads again is read this way.
 /** @param {string[]} tags */
 export function heldScrollers(tags) {
   const page = pageDocument();

@@ -72,9 +72,8 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
         evaluate_probe(page, "replayStates")
         wait_for_probe(page, "replayDrawn")
         relative = evaluate_probe(page, "relativeReplays")
-    # The replay above can resize what an observer watches. Chrome
-    # delivers that notice in the next rendering turn, so closing on the write
-    # would call an attempt complete before its last error channel had spoken.
+    # The replay above can resize what an observer watches, which runs in the next
+    # rendering turn.
     one_frame(page)
     found = list(map(Finding.read, invalid_paints))
     found += map(Finding.read, unreachable)
@@ -292,7 +291,7 @@ def swept_faults(samples) -> list[Finding]:
     the geometry and overlap readings report as advice for the author to judge.
 
     `samples` are (width, `geometryReading`) pairs, two at the desktop's width, read as
-    the page loaded and again in the sweep (`version._render_revision_attempt`). A fault any
+    the page loaded and again in the sweep (`version.render_revision`). A fault any
     of them reads stands at that width, as the first of them to read it says, so a
     fault read at several is one run."""
 

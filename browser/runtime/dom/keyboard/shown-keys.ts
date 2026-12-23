@@ -175,8 +175,6 @@ export const ScopeKeys = Html.component({
           element
             .class("lf-key-badge", "lf-binding-seat")
             .attr("aria-hidden", "true")
-            // Which command's key it shows, for the render check that every answer a
-            // question takes from elsewhere is shown (`unshownContextKeys`).
             .attr("data-lf-key-for", command)
             .children(binding === undefined ? null : spell(binding))
         );

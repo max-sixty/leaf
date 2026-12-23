@@ -1,6 +1,7 @@
 """The render check's reading of a whole revision, and of the page it loads
 (`_render_page`)."""
 
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 from leaf.base.findings import Finding
@@ -79,11 +80,6 @@ class RenderReading:
         return [f for f in self.findings if not f.refuses]
 
 
-def _projection_was_applied(failed_stage: str | None) -> bool:
-    """Whether the readiness failure happened after authoritative presentation."""
-    return failed_stage in (None, "arrived", "pageSettled")
-
-
 def _render_page(
     browser,
     url,
@@ -133,14 +129,15 @@ def _render_page(
         close_render_page(page)
         return list(found), complete
 
-    def explained(code, **values):
+    def not_ready(stage, error):
         # The named wait says what never arrived; the console diagnostics collected
         # above explain why.
         console = [problem.json(text=False) for problem in errors]
-        return ended([Finding(code, values={**values, "console": console})])
+        values = {"stage": stage, "error": error, "console": console}
+        return ended([Finding("not-ready", values=values)])
 
     def probe_failure(error):
-        return explained("browser-error", error=str(error).strip())
+        return ended([Finding("browser-error", values={"error": str(error).strip()})])
 
     def never_ready(error):
         # Where this page takes the page-code reading, a page that never got ready
@@ -148,7 +145,7 @@ def _render_page(
         if code is not None and page_code is not None:
             page_code.extend(code.findings(page, error))
             return ended([])
-        return explained("not-ready", stage=error.stage, error=str(error))
+        return not_ready(error.stage, str(error))
 
     page.on("console", console_message)
     collect_page_exceptions(page, errors)
@@ -165,9 +162,7 @@ def _render_page(
     except PageNotReady as error:
         return never_ready(error)
     except PlaywrightTimeout:
-        return explained(
-            "not-ready", stage="started", error="the runtime never started"
-        )
+        return not_ready("started", "the runtime never started")
     except PlaywrightError as error:
         return probe_failure(error)
     # Every reading below is of a settled page. The widget layer writes half the
@@ -258,25 +253,22 @@ def _render_page(
         # which this page's never does, so it is read no further.
         return ended([*errors, unready_finding(unready)])
     if unready is not None:
-        failed_stage = unready.stage
         unsettled = [unready_finding(unready)]
     else:
-        try:
+        unsettled = []
+        with suppress(PlaywrightTimeout):
             wait_for_probe(page, "pageSettled")
-            failed_stage, unsettled = None, []
-        except PlaywrightTimeout:
-            failed_stage, unsettled = "pageSettled", []
         evaluate_probe(page, "look")
         one_frame(page)
         if changed := evaluate_probe(page, "lookAgain"):
             unsettled.append(Finding("still-drawing", values={"changed": changed}))
-    replayed = _projection_was_applied(failed_stage)
     context = _PageContext(
         page=page,
         errors=errors,
         registry=registry,
         declarations=declarations,
-        replayed=replayed,
+        # A page that stops at `arrived` has already presented its state.
+        replayed=unready is None or unready.stage == "arrived",
         unsettled=unsettled,
     )
     found = _page_findings(context)

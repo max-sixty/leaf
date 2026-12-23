@@ -146,7 +146,11 @@ def _open(
                 )
             ]
         ) from error
-    errors = [error for error in errors if not says_again(error, known)]
+    errors = [
+        error
+        for error in errors
+        if error not in known and not says_again(error, known)
+    ]
     if errors:
         context.close()
         raise ScreenFailed(

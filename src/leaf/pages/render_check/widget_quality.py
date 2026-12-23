@@ -10,10 +10,9 @@ package appears in (`layer.package_layer`), and reads only the tags the
 package's own `registry.json` declares. Examples share a page where their ids allow,
 so an example that points at another's element finds it, and a page costs one render
 however many examples it holds; the next page starts where an example's ids would
-repeat one already on the page. Each page is read
-twice, once as a column document and once in the pane of a full-height workspace (`WRAPPERS`), since a widget meets both and
-what holds its height or its width differs between them; a finding of its layout names
-which one it was read in (`layout`). A page is rendered as authored, without `page check`:
+repeat one already on the page. Each page is read as a column document, since what is
+read here is the same in either Layout of `WRAPPERS`; the check's screens
+(`screens.save_example_screens`) draw it in both. A page is rendered as authored, without `page check`:
 an example may point at data or an element a package cannot carry, and what the report
 reads is the widget, not the page. A package carries no media either, so a blank
 image stands in for each one an example names.
@@ -33,9 +32,8 @@ tag in its values:
   is held (`scheme.answer_presses`), so the page changes only as far as the widget
   changes itself: a control that only the server's reading of a press would draw is
   not reached, and neither is a sequence the author has in mind, such as a press,
-  Undo, then an answer. A press runs the widget's own code, the same in either Layout,
-  so the pass runs on the column page alone, after the other readings, since it
-  changes the page.
+  Undo, then an answer. The pass runs after the other readings, since it changes the
+  page.
 """
 
 import re
@@ -75,8 +73,7 @@ from leaf.source.vocabulary import read_page_registry
 
 MEDIA_REFERENCE = re.compile(f"/{MEDIA_DIR}/{DIR_FILES[MEDIA_DIR]}")
 
-# Where a page of examples stands: the `main` it opens and closes in, by the Layout a
-# finding names.
+# Where a page of examples stands: the `main` it opens and closes in, by its Layout.
 WRAPPERS = {
     "column": ("<main class='layout-column'>", "</main>"),
     "workspace": (
@@ -162,11 +159,8 @@ def _blank_image(suffix: str) -> bytes:
     )
 
 
-def _readings(
-    browser, url: str, tags: list[str], *, press: bool
-) -> tuple[list[dict], list[dict]]:
-    """Published outputs, and where `press` asks, the presses that threw
-    (`_presses`)."""
+def _readings(browser, url: str, tags: list[str]) -> tuple[list[dict], list[dict]]:
+    """Published outputs, and the presses that threw (`_presses`)."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = open_render_page(browser, viewport=RENDER_VIEWPORT)
@@ -187,7 +181,7 @@ def _readings(
             raise UnreadablePage("; ".join(found.said for found in errors))
         # Taken before the presses, which publish outputs of their own.
         outputs = list(output_values(page))
-        return outputs, _presses(page, tags, code) if press else []
+        return outputs, _presses(page, tags, code)
     except (PlaywrightTimeout, TimeoutError) as error:
         # The page never answered a wait. The wait's error names what never arrived,
         # and the errors the page reported say why.
@@ -261,10 +255,12 @@ def _page_findings(
     pages: list[tuple[str, SourceDocument]],
     tags: list[str],
 ) -> list[Finding]:
-    """`press-threw` over each page of examples (`served_examples`)."""
+    """The output contracts broken and `press-threw`, over each page of examples
+    (`served_examples`) as a column document."""
     findings = []
-    for layout, url, artifact in served_examples(package, pages):
-        outputs, threw = _readings(browser, url, tags, press=layout == "column")
+    column = [(layout, page) for layout, page in pages if layout == "column"]
+    for _, url, artifact in served_examples(package, column):
+        outputs, threw = _readings(browser, url, tags)
         findings += output_findings(
             outputs,
             artifact.registry,

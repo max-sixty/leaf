@@ -1319,6 +1319,40 @@ def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
     assert lightness(into / "dark-1280px.png") < 128
 
 
+def test_a_page_that_asks_for_missing_files_gets_its_screens_and_hears_of_each_once(
+    browser, serve, monkeypatch
+):
+    """The check opens the page again for its screens, where the browser reports the
+    same missing files."""
+    serve(
+        leaf_page(
+            "Missing files",
+            """<p id="words">Words.</p><script type="module">
+            const name = "missing";
+            await fetch(`/page/${name}.json`);
+            await import(`/page/${name}.js`);
+            </script>""",
+        )
+    )
+    monkeypatch.setattr(
+        render_command_model,
+        "starting_browser",
+        lambda engine: nullcontext(
+            lambda read: (read(browser.unwatched), "the suite's browser")
+        ),
+    )
+    report, _ = check_page(serve.page_dir, render=True)
+    errors = [f for f in report["findings"] if f["severity"] == "error"]
+    assert sorted(
+        (f["code"], f["values"].get("url", "").rpartition("/")[2]) for f in errors
+    ) == [
+        ("console-error", "missing.js"),
+        ("console-error", "missing.json"),
+        ("page-report", ""),
+    ], report
+    assert report["browser"]["screens"]["views"], report
+
+
 @pytest.mark.parametrize("script", ["", "<script>throw Error('broken');</script>"])
 def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
     browser, serve, monkeypatch, script

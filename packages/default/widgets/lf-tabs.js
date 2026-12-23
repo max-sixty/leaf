@@ -340,7 +340,7 @@ export const FollowStrip = Mount.makeStream(
       listenEvents     ((send) => {
         send(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") }));
         const top = (tab                ) => tab?.getBoundingClientRect().top;
-        const sizes = sizeObserver(() => {
+        const measure = () => {
           if (!side) {
             const wrapped =
               top(strip.firstElementChild) !== top(strip.lastElementChild);
@@ -350,7 +350,10 @@ export const FollowStrip = Mount.makeStream(
             !strip.previousElementSibling?.checkVisibility()
           )
             send(Msg.Resized());
-        });
+        };
+        // Before Leaf puts a reload's reader back, which reads what sticks over them.
+        measure();
+        const sizes = sizeObserver(measure);
         sizes.observe(side ? host : strip);
         return () => sizes.disconnect();
       }),
@@ -473,11 +476,13 @@ const Tab = (
           .class("lf-tab-answer")
           .onMount(TitleWhereCut({}))
           .children(drawInline(h, row.answer)),
-      // The summary keeps its room under the answer, so the rows below stay.
-      row.answer &&
-        side &&
-        face === undefined &&
-        h.span.class("lf-tab-room").attr("aria-hidden", "true").children(panel.summary),
+      // Holds the second line through an answer and its undo, so the rows below stay.
+      panel.asked?.total === 1 &&
+        !row.summarized &&
+        h.span
+          .class("lf-tab-room")
+          .attr("aria-hidden", "true")
+          .children(face === undefined ? panel.summary : ""),
       h.span.class("lf-tabdiff lf-chip").children(changes ? `Δ${changes}` : ""),
       h.span.class("lf-tab-matches lf-chip").attrs({
         "aria-hidden": "true",

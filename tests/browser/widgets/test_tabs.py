@@ -2389,3 +2389,29 @@ def test_a_walk_down_a_drawer_keeps_the_open_tab_in_it(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator("#queue > .lf-tabstrip")).to_be_hidden()
     expect(page.locator("#item-12")).to_be_visible()
+
+
+def test_a_reload_keeps_the_reader_s_place_under_a_wrapped_row(browser, serve):
+    """A row of page tabs whose names wrap scrolls away with the page, so a reload puts
+    the reader back where they were, with no room left for a strip over them."""
+    tabs = "".join(
+        f'<lf-tab id="view-{n}" label="A long view name {n}">'
+        + "".join(f'<p id="p-{n}-{at}">View {n}, line {at}.</p>' for at in range(60))
+        + "</lf-tab>"
+        for n in range(4)
+    )
+    source = leaf_page(
+        "Wrapped page tabs",
+        f'<h1 id="title">Views</h1><lf-tabs id="views" flow="page">{tabs}</lf-tabs>',
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 390, 844)
+    page.locator("#p-0-30").evaluate(
+        "line => scrollTo(0, line.getBoundingClientRect().top + scrollY - 300)"
+    )
+    scroll_settled(page)
+    for _ in range(2):
+        page.reload()
+        wait_until_ready(page)
+        scroll_settled(page)
+        assert page.locator("#p-0-30").bounding_box()["y"] == pytest.approx(300, abs=8)

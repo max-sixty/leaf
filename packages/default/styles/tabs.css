@@ -130,6 +130,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     }
     .lf-tabstrip [role="tab"] {
       min-width: var(--lf-aim-floor);
+      max-inline-size: 100%;
+      overflow-wrap: anywhere;
       cursor: pointer;
     }
     .lf-tabstrip .lf-tab-btn {
@@ -149,6 +151,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         outline: none;
       }
       & > .lf-tab-name {
+        min-inline-size: 0;
         padding: 2px 5px 4px;
       }
       &[aria-selected="true"] > .lf-tab-name {
@@ -267,7 +270,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       }
       & .lf-tab-name {
         justify-self: start;
-        overflow-wrap: anywhere;
         font: var(--lf-font-title);
       }
       & .lf-tab-status {
@@ -279,6 +281,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         color: var(--lf-muted);
       }
       & .lf-tab-room {
+        min-block-size: 1lh;
         visibility: hidden;
       }
       & .lf-tab-answer {

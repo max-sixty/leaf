@@ -424,7 +424,8 @@ lf-trace-bookmark {
   margin-inline-start: auto;
 }
 @media (hover: hover) {
-  :is(.lf-trace-viewer, .lf-trace-full-image):hover {
+  .lf-trace-viewer:hover,
+  .lf-trace-full-image:hover {
     text-decoration-color: currentColor;
   }
 }

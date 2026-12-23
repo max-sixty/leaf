@@ -503,16 +503,16 @@ Then, in the page:
 ```
 
 Leaf calls `at` as the user aims a comment, with the board itself when it has focus. It
-calls `find` to show an earlier comment, and `focus` to put the keys on that comment's
-part. `at` and `find` may return null:
+calls `find` for each comment it shows and each part the keys rest on, and `focus` to put
+the keys on a comment's part. `at` and `find` may return null:
 
 - **`id`** is all you are told, so have it say which part, without spaces: `cell:12-40`,
   or a place such as `at:-0.7436,0.1318` where the user can zoom. Leaf ignores one whose
   prefix `visual` doesn't list.
 - **`element`** is the empty box the brackets close on. Leaf asks again after a box
-  changes, so change one only when it moves. After `lf-layout` it asks for every part it
-  shows, so old boxes can go first. Where the picture pans or zooms, move the boxes with
-  it and send `lf-layout` again.
+  changes, so change one only when it moves. Boxes pile up unless you clear them before
+  sending `lf-layout`, as `moveTo` does. Do both after a zoom too. Leaf scrolls to a
+  comment's box, so pan by real scrolling, or pan to the part in `reveal(id)`.
 - **`label`** names the part to the user.
 
 A widget's view states `lfParts` with `declare(node, { lfParts })` from `effect-widget.js`.

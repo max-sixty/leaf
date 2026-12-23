@@ -197,10 +197,6 @@ const errorAt = Atom.family((draft        ) =>
 const ErrorsAt = UiAtom.family(errorAt, { name: "CommentField.error" });
 const LentFaces = UiAtom.family(lentFace, { name: "CommentField.lent" });
 
-// Whether the box's own state stops a send now: a picture still uploading in its
-// session, or an error standing over its words, which a send only lifts (`sending`).
-const sendHeld = (session                , error               ) =>
-  session.uploading || error !== null;
 // Whether the caret stands at the start of the words of the box whose scope is `scope`,
 // as it stood before the key the keyboard is reading (dom/focus-targets.js,
 // `caretAtKey`), else as it stands now; read while the user is in the words.
@@ -423,6 +419,15 @@ const FieldModel = Schema.Struct({
   // while the user's word on seeing it stood, until the draw that first holds it
   // brings it into view (`Landed`).
   arriving: Schema.NullOr(Schema.Number),
+  // The draft a kept press sends (`Landed`), until its owner has saved it: a package's
+  // owner reads the draft as it hears the send (extending-leaf.md, `WidgetField`).
+  sends: Schema.NullOr(
+    Schema.Struct({
+      raw: Schema.String,
+      alternate: Schema.Boolean,
+      lands: Schema.Boolean,
+    }),
+  ),
 });
 
 
@@ -432,7 +437,13 @@ const FieldMessage = UiSchema.TaggedEnum({
   Composing: { on: Schema.Boolean },
   CameBack: {},
   // An upload brought pictures, the newest to come into view where `reveal`.
-  Landed: { paths: Schema.Array(Schema.String), reveal: Schema.Boolean },
+  Landed: {
+    paths: Schema.Array(Schema.String),
+    reveal: Schema.Boolean,
+    send: Schema.NullOr(
+      Schema.Struct({ alternate: Schema.Boolean, lands: Schema.Boolean }),
+    ),
+  },
   // Taking back or redoing a step of the box's history changes its pictures from
   // `from` to `to` (`changePictures`).
   PutMedia: { from: Schema.Array(Schema.String), to: Schema.Array(Schema.String) },
@@ -457,9 +468,15 @@ const FieldMessage = UiSchema.TaggedEnum({
 const CommentFieldEvents = UiSchema.TaggedEnum({
   // The draft as it now stands, its words with its pictures' Markdown.
   Edited: { value: Schema.String },
-  // A send of the draft: its words trimmed, the draft whole, and whether the second
-  // send asked for it.
-  RequestedSend: { text: Schema.String, raw: Schema.String, alternate: Schema.Boolean },
+  // A send of the draft: its words trimmed, the draft whole, whether the second send
+  // asked for it, and whether it takes the user to its thread, as every send does but
+  // one kept for a picture while they went on to something else.
+  RequestedSend: {
+    text: Schema.String,
+    raw: Schema.String,
+    alternate: Schema.Boolean,
+    lands: Schema.Boolean,
+  },
   // A key of the owner's rows, or the press at the field's end.
   PressedKey: { command: Schema.String },
   PressedRest: {},
@@ -622,6 +639,8 @@ const Act = Schema.Literals([
   "stop-dictating",
   "words-end",
   "back",
+  "keep-send",
+  "keep-alternate",
 ]);
 class BoxActs extends Command.Service         ()("CommentField.acts", {
   args: {
@@ -662,7 +681,12 @@ const fieldServices = Layer.mergeAll(
                 if (act === "pass") errors.passErrorsAt(draft);
                 else if (act === "refuse") errors.raiseError(words, { subject: draft });
                 else if (act === "say") notifications.announce(words);
-                else if (act === "words-end") {
+                else if (act === "keep-send" || act === "keep-alternate") {
+                  sessions.keepSend(session, act === "keep-alternate");
+                  notifications.notice("Sending once the image is added", {
+                    stands: (get) => get(sessionAtom(session)).send !== null,
+                  });
+                } else if (act === "words-end") {
                   const editor = presenting(session);
                   if (editor) atWordsEnd(editor);
                 } else sessions.cancelDictation(session);
@@ -809,8 +833,14 @@ const AttachEditor = Mount.makeStream(
               get blank() {
                 return current.blank;
               },
-              land: (paths, mayReveal) =>
-                send(FieldMessage.Landed({ paths: [...paths], reveal: mayReveal() })),
+              land: (paths, mayReveal, kept) =>
+                send(
+                  FieldMessage.Landed({
+                    paths: [...paths],
+                    reveal: mayReveal(),
+                    send: kept,
+                  }),
+                ),
             });
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
@@ -884,19 +914,21 @@ const AttachEditor = Mount.makeStream(
 
 // The draft changed by the user: it goes to the owner, which keeps it.
 const edited = ($      , props                   , value        ) =>
-  $.evolve({ own: holdsWith(props, value) }).emit(CommentFieldEvents.Edited({ value }));
+  $.evolve({ own: holdsWith(props, value), sends: null }).emit(
+    CommentFieldEvents.Edited({ value }),
+  );
 
-// Whether a press of the box's send would send now: nothing holds the box, and it holds
-// something to send.
-const sendsNow = (props                   , reads           ) =>
+// Whether a press of the box's send would send, now or as its picture lands: nothing
+// holds the box, and it holds something to send or a picture on its way.
+const takesSend = (props                   , reads           ) =>
   !props.busy &&
-  !sendHeld(reads.session, reads.error) &&
-  holdsWith(props, shownDraft(props, reads.draft).raw);
+  reads.error === null &&
+  (reads.session.uploading || holdsWith(props, shownDraft(props, reads.draft).raw));
 
 // A send: a covered box only lifts its cover and puts the caret at the words' end
-// (`toWordsEnd`); one held, or one whose picture is still uploading, sends nothing; and a
-// send key on a box holding nothing says the nothing out loud, since silence reads as a
-// send that happened.
+// (`toWordsEnd`); one held sends nothing; one whose picture is still uploading keeps the
+// press until the picture lands (`Landed`); and a send key on a box holding nothing says
+// the nothing out loud, since silence reads as a send that happened.
 const sending =                (
   $                                        ,
   props                   ,
@@ -905,15 +937,17 @@ const sending =                (
   toWordsEnd                                    ,
 ) => {
   if (reads.error !== null) return $.run(acting("pass", props)).run(toWordsEnd);
-  if (props.busy || reads.session.uploading) return $;
-  const { raw } = shownDraft(props, reads.draft);
+  if (props.busy) return $;
   const stopped = $.run(acting("stop-dictating", props));
+  if (reads.session.uploading)
+    return stopped.run(acting(alternate ? "keep-alternate" : "keep-send", props));
+  const { raw } = shownDraft(props, reads.draft);
   if (!holdsWith(props, raw))
     return stopped.run(
       acting("say", props, `Nothing to ${props.sends} — the box is empty`),
     );
   return stopped.emit(
-    CommentFieldEvents.RequestedSend({ text: raw.trim(), raw, alternate }),
+    CommentFieldEvents.RequestedSend({ text: raw.trim(), raw, alternate, lands: true }),
   );
 };
 
@@ -1205,6 +1239,7 @@ const CommentFieldNoDeps = Html.component({
     composing: false,
     own: false,
     arriving: null,
+    sends: null,
     scope: "",
     dictates: false,
   }),
@@ -1232,7 +1267,11 @@ const CommentFieldNoDeps = Html.component({
       const holds = holdsWith($.props, raw);
       const { here, inBox } = $.reads.place;
       const own = !holds ? false : here || inBox ? true : $.model.own;
-      const { arriving } = $.model;
+      const { arriving, sends } = $.model;
+      if (sends?.raw === raw)
+        return $.evolve({ own, sends: null }).emit(
+          CommentFieldEvents.RequestedSend({ ...sends, text: raw.trim() }),
+        );
       if (arriving === null || paths.length <= arriving)
         return own === $.model.own ? $ : $.evolve({ own });
       return $.evolve({ own, arriving: null }).run(
@@ -1245,16 +1284,18 @@ const CommentFieldNoDeps = Html.component({
     // The pictures an upload brought join the draft as a step of its history. A
     // rewrite's stand under its words, where the newest can arrive out of view, so it
     // comes into view once drawn, while the user's word on seeing it stands (`reveal`).
-    Landed: ($, { paths, reveal }) => {
+    Landed: ($, { paths, reveal, send }) => {
       const { text, paths: before } = shownDraft($.props, $.reads.draft);
       const after = [...before, ...paths];
       const shown =
         reveal && $.props.shelf === "message"
           ? $.evolve({ arriving: after.length - 1 })
           : $;
-      return edited(shown, $.props, writeAttachedMedia(text, after)).run(
-        RecordPictures.make({ before, after }),
-      );
+      const raw = writeAttachedMedia(text, after);
+      const held = send === null || $.props.busy || $.reads.error !== null;
+      return edited(shown, $.props, raw)
+        .evolve({ sends: held ? null : { raw, ...send } })
+        .run(RecordPictures.make({ before, after }));
     },
     PutMedia: ($, { from, to }) => {
       const { text, paths } = shownDraft($.props, $.reads.draft);
@@ -1376,17 +1417,18 @@ const CommentFieldNoDeps = Html.component({
     const closed = Boolean(props.closed);
     const uploading = session.uploading;
     const corner = (props.cornerAtRest ?? true) || writing;
-    const canSend = sendsNow(props, h.reads);
+    const canSend = takesSend(props, h.reads);
     const micShown =
       offersDictation(props, model) &&
       !closed &&
-      (phase !== "idle" || (!holds && corner));
+      (phase !== "idle" || (!holds && !uploading && corner));
     const sessionKey = sessionOf(props);
     const send            = {
       label: capitalized(props.sends),
       action: props.action ?? "send",
       className: props.sendClass ?? "",
       disabled: !canSend,
+      sending: session.send === false,
       hidden: micShown || closed || (!corner && !(holds && model.own)),
       empty: !holds,
       keys: ariaKeys(bindings) ?? "",
@@ -1484,6 +1526,7 @@ const CommentFieldNoDeps = Html.component({
               ? {
                   word: props.alternate,
                   disabled: !canSend,
+                  sending: session.send === true,
                   composing: model.composing,
                 }
               : null,
@@ -1559,7 +1602,8 @@ const SeatedSendNoDeps = Html.component({
       (press) =>
         press
           .attr("aria-label", label)
-          .attr("aria-disabled", sendsNow(props, h.reads) ? "false" : "true")
+          .attr("aria-disabled", takesSend(props, h.reads) ? "false" : "true")
+          .attr("aria-busy", h.reads.session.send === null ? undefined : "true")
           .attr("data-lf-tone", "accent")
           .attr("aria-keyshortcuts", ariaKeys(bindings) ?? "")
           .attr(SESSION, sessionOf(props))

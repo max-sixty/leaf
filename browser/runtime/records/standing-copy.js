@@ -8,7 +8,7 @@
    and focus go with their nodes. The copy holds the markup the page's Source was read
    from, so the two trees pair element by element (`pairSources`), and the page's
    element is the one drawn from that Source. A page scrolled nowhere stays at its top,
-   and a selection whose words the page draws differently is let go.
+   and a selection is let go where the page draws other words before one of its ends.
 
    Rejected: having the root adopt the copy's nodes (Effect UI's `HtmlHydrate`), which
    leaves nothing to carry, but needs the build to write a marker round every component
@@ -17,18 +17,14 @@ import { drawnFrom } from "../base/ui-marks.js";
 import { getService } from "../base/document-context.js";
 import { browserScrolls } from "../dom/arrivals.js";
 import { focusDestination } from "../dom/focus.js";
-import {
-  clearSelection,
-  selectEnds,
-
-} from "../dom/native-selection.js";
+import { selectEnds,                   } from "../dom/native-selection.js";
 import { chosenSince, pageScroller, scrollChoices } from "../dom/scrolling.js";
 import { inputCount, UserInputs } from "../dom/user-inputs.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 import { holdingElement } from "../lib/shadow-tree.js";
 import { afterPresentation, whenArrived } from "../readings/presentation.js";
 import { carriersOf, edgeAt } from "../readings/scroll-containers.js";
-import { holdPlaceOf, readingAt, returnPlace } from "../readings/user-place.js";
+import { holdPlaceOf, readingAt } from "../readings/user-place.js";
 
 
 
@@ -62,38 +58,43 @@ function matching(copied                    )        {
 }
 
 // The point in the page's words where a point in the copy's stands: as many letters
-// into the nearest element around it that the page draws too.
+// into the nearest element around it that the page draws too, where the letters before
+// it are the same.
 const pointOnPage = (
   node      ,
   offset        ,
   onPage       ,
 )                      => {
+  // Where the browser's Select All ends.
+  if (node === document.body) return [node, offset && node.childNodes.length];
   for (let from = holdingElement(node); from; from = from.parentElement) {
     const to = onPage(from);
     if (!to) continue;
     const before = document.createRange();
     before.setStart(from, 0);
     before.setEnd(node, offset);
-    let left = before.toString().length;
+    let left = String(before);
     const texts = document.createTreeWalker(to, NodeFilter.SHOW_TEXT);
     for (let text = texts.nextNode(); text; text = texts.nextNode()) {
-      const { length } = text        ;
-      if (length >= left) return [text, left];
-      left -= length;
+      const { data } = text        ;
+      if (data.startsWith(left)) return [text, left.length];
+      if (!left.startsWith(data)) return null;
+      left = left.slice(data.length);
     }
     return null;
   }
   return null;
 };
 
-// Keeps `place` where it stands until the page has arrived, or the reader acts: a widget
-// that draws once its code or its own page arrives, such as a sample, resizes the page
-// above them, and WebKit has no scroll anchoring to answer it.
-const keepPlace = (place                 ) => {
+// Keeps `place` at `top` until the page has arrived, or the reader acts: a widget that
+// draws once its code or its own page arrives, such as a sample, resizes the page above
+// them, and WebKit has no scroll anchoring to answer it.
+const keepPlace = (place                 , top        ) => {
   const inputs = inputCount();
   const choices = scrollChoices();
   const carriers = [...carriersOf(place)];
-  const hold = holdPlaceOf(place);
+  const hold = holdPlaceOf(place, top);
+  hold();
   const resized = sizeObserver(() => {
     if (
       inputCount() !== inputs ||
@@ -126,8 +127,13 @@ export function leaveCopy(copied                    )             {
       ? ([reading.endContainer, reading.endOffset]         )
       : null;
   const selection = getSelection();
-  const words = selection && !selection.isCollapsed ? String(selection) : "";
-  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection ?? {};
+  const ends =
+    selection?.anchorNode && selection.focusNode && !selection.isCollapsed
+      ? ([
+          [selection.anchorNode, selection.anchorOffset],
+          [selection.focusNode, selection.focusOffset],
+        ]         )
+      : null;
   const { activeElement } = document;
 
   return () => {
@@ -152,17 +158,10 @@ export function leaveCopy(copied                    )             {
       place.setEnd(...at);
       place.setStart(at[0], Math.max(0, at[1] - 1));
     }
-    if (place) {
-      returnPlace(place, top );
-      keepPlace(place);
-    }
+    if (place) keepPlace(place, top );
     const link = activeElement && onPage(activeElement);
     if (link) focusDestination(link, "return");
-    if (!words) return;
-    const from = pointOnPage(anchorNode , anchorOffset , onPage);
-    const to = pointOnPage(focusNode , focusOffset , onPage);
-    if (!from || !to) return;
-    selectEnds(from, to);
-    if (String(getSelection()) !== words) clearSelection(getSelection());
+    const [from, to] = ends?.map((end) => pointOnPage(...end, onPage)) ?? [];
+    if (from && to) selectEnds(from, to);
   };
 }

@@ -70,9 +70,9 @@
   root.toggleAttribute("data-lf-interactive", true);
 
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
-  // wheel turn, on a page that couldn't start is them leaving the place the entry's
-  // record holds (records/history.js), which the reload that starts the page would
-  // otherwise put them back to, so the entry drops it, and what the page passes on
+  // wheel turn, before the runtime draws the page, on a copy of it, is them leaving the
+  // place the entry's record holds (records/history.js), which the page as it starts
+  // would otherwise put them back to, so the entry drops it, and what the page passes on
   // (`passOn`) is only the words and values the checkpoint carries (`keepWords`).
   // Delivery sends the body inside the source template (`#lf-source`), which shows
   // nothing, and a startup fault, which names itself on the root, shows a copy of the
@@ -86,12 +86,12 @@
   let inputs = 0;
   const heard = (event: Event) => {
     if (!(event instanceof Event)) return;
-    if (document.getElementById("lf-source")?.nextElementSibling) inputs++;
+    const onCopy = document.getElementById("lf-source")?.nextElementSibling;
+    if (onCopy) inputs++;
     if (event.type !== "wheel") stayed();
     if (
       document.readyState !== "loading" &&
-      root.hasAttribute("data-lf-startup-error") &&
-      !document.body.hasAttribute("data-lf-upgraded") &&
+      onCopy &&
       window.navigation?.currentEntry?.getState() != null
     )
       window.navigation.updateCurrentEntry({ state: null });

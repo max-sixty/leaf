@@ -278,6 +278,52 @@ def test_the_runtime_leaves_a_reader_where_they_were(published):
     expect(page.locator("#aside")).to_have_js_property("open", True)
 
 
+@pytest.mark.parametrize(
+    "published", ["browser", "firefox_browser", "webkit_browser"], indirect=True
+)
+def test_the_runtime_keeps_everything_a_reader_selected(published):
+    """A reader selects the whole page before the runtime loads, a widget's words
+    included, which the runtime draws another way."""
+    page, url, before_the_runtime = published(
+        '<h1>Arriving</h1><lf-group id="ask"><h2>Which?</h2>'
+        '<lf-options id="pick"><lf-option id="a">First</lf-option>'
+        '<lf-option id="b">Second</lf-option></lf-options></lf-group>' + LONG
+    )
+    with before_the_runtime():
+        page.goto(url, wait_until="commit")
+        expect(page.locator("#p20")).to_be_visible()
+        page.evaluate("() => document.execCommand('selectAll')")
+    wait_until_ready(page)
+    selected = page.evaluate("() => String(getSelection())")
+    assert "Arriving" in selected
+    assert page.locator("#p20").text_content() in selected
+
+
+@pytest.mark.parametrize(
+    "published", ["browser", "firefox_browser", "webkit_browser"], indirect=True
+)
+def test_a_reload_before_the_runtime_loads_keeps_the_readers_new_place(published):
+    """A reader reloads, moves on in the first words and reloads again: the page shows
+    where they moved to, not where the runtime last recorded them."""
+    page, url, before_the_runtime = published("<h1>Arriving</h1>" + LONG)
+    top = "() => document.getElementById('p20').getBoundingClientRect().top"
+    page.goto(url)
+    wait_until_ready(page)
+    page.mouse.move(200, 200)
+    page.mouse.wheel(0, 200)
+    page.wait_for_function("() => scrollY > 0")
+    with before_the_runtime():
+        page.reload(wait_until="commit")
+        expect(page.locator("#p20")).to_be_attached()
+        page.mouse.wheel(0, 1)
+        page.evaluate("() => document.getElementById('p20').scrollIntoView()")
+        before = page.evaluate(top)
+        page.reload(wait_until="commit")
+        expect(page.locator("#p20")).to_be_attached()
+    wait_until_ready(page)
+    assert abs(page.evaluate(top) - before) <= 1
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 def test_the_page_stands_where_its_first_words_stood(published, width):
     """The words shown before the runtime loads take the columns and rooms the page

@@ -265,7 +265,7 @@ export function readingAt(column         )                         {
 
 // Put `held`'s top at `top` (scroll-containers.js, `returnTo`), and say whether that
 // moved anything.
-export function returnPlace(held                 , top        ) {
+function returnPlace(held                 , top        ) {
   const boxes = [...scrollersOf(held)].map((box) => ({
     box,
     was: box.scrollTop,
@@ -293,16 +293,17 @@ const keepsWords = (node                 ) => {
   return () => node.startContainer === words && node.getClientRects().length > 0;
 };
 
-// Read where `node`, an element or words a range holds (`readingAt`), stands and
-// return the step that, once a change has drawn, scrolls it back there. A node the
+// Read where `node`, an element or words a range holds (`readingAt`), stands, unless
+// the caller names the `top` it belongs at, and return the step that, once a change
+// has drawn, scrolls it back there. A node the
 // change hid, removed or rewrote holds nothing. The step says whether it moved
 // anything.
-export function holdPlaceOf(node                                    ) {
+export function holdPlaceOf(node                                    , top         ) {
   const holder = node && placeHolder(node);
   if (!node || !holder) return () => false;
   const kept = keepsWords(node);
-  const top = edgeAt(node, "top");
-  return () => (kept() && stillDrawn(holder) ? returnPlace(node, top) : false);
+  const stood = top ?? edgeAt(node, "top");
+  return () => (kept() && stillDrawn(holder) ? returnPlace(node, stood) : false);
 }
 
 // The hold a module takes around a change of its own that hides what the reader reads,

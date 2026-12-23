@@ -3746,25 +3746,35 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
     round_trip(page)
 
 
+TWO_QUESTIONS_PAGE = leaf_page(
+    "Double presses",
+    "".join(
+        f'<lf-group id="{group}-q"><h2 id="{group}-h">Shall we go?</h2>'
+        f'<lf-options id="{group}"><lf-option id="{group}-a"><p>Yes</p></lf-option>'
+        f'<lf-option id="{group}-b"><p>No</p></lf-option></lf-options></lf-group>'
+        for group in ("first", "later")
+    ),
+)
+
+
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+@pytest.mark.parametrize(
+    ("earlier", "picked"),
+    [
+        ("first-b", {"first": "b", "later": ""}),
+        ("later-b", {"first": "", "later": "b"}),
+    ],
+)
 def test_a_dragged_double_press_picks_nothing_while_an_earlier_pick_is_on_its_way(
-    engine, request, serve
+    engine, request, serve, earlier, picked
 ):
-    """A double press that drags on over an option's words picks nothing, though a pick
-    the user made in another question is still on its way to the log as it lands."""
-    source = leaf_page(
-        "Double presses",
-        "".join(
-            f'<lf-group id="{group}-q"><h2 id="{group}-h">Shall we go?</h2>'
-            f'<lf-options id="{group}"><lf-option id="{group}-a"><p>Yes</p></lf-option>'
-            f'<lf-option id="{group}-b"><p>No</p></lf-option></lf-options></lf-group>'
-            for group in ("first", "later")
-        ),
-    )
-    page = open_page(request.getfixturevalue(engine), serve(source))
+    """A double press that drags on over an option's words takes back the pick its first
+    press made, though an earlier pick, in another question or the same one, is still on
+    its way to the log as it lands. The earlier pick stands."""
+    page = open_page(request.getfixturevalue(engine), serve(TWO_QUESTIONS_PAGE))
     with hold_routes(page, "**/api/event") as held:
-        page.locator("#first-b > [part~=mark]").click()
-        holding(page, held, 1, "the other question's pick")
+        page.locator(f"#{earlier} > [part~=mark]").click()
+        holding(page, held, 1, "the earlier pick")
         option = page.locator("#later-a")
         words = option.locator("p").bounding_box()
         box = option.bounding_box()
@@ -3777,8 +3787,24 @@ def test_a_dragged_double_press_picks_nothing_while_an_earlier_pick_is_on_its_wa
         page.mouse.up(click_count=2)
         assert "Yes" in page.evaluate("getSelection().toString()")
     round_trip(page)
+    assert {group: picked_options(page, group) for group in picked} == picked
+    assert user_actions(serve)[-1] == "undo"
+
+
+def test_undo_waits_while_an_older_pick_is_on_its_way(browser, serve):
+    """⌘Z takes nothing while an older pick than the newest is still on its way to the
+    log, since that pick may change which gesture is the user's newest."""
+    page = open_page(browser, serve(TWO_QUESTIONS_PAGE))
+    with hold_routes(page, "**/api/event") as held:
+        page.locator("#first-b > [part~=mark]").click()
+        holding(page, held, 1, "the older pick")
+        page.locator("#later-a > [part~=mark]").click()
+        page.keyboard.press("ControlOrMeta+z")
+        assert picked_options(page, "later") == "a"
+    round_trip(page)
     assert picked_options(page, "first") == "b"
-    assert picked_options(page, "later") == ""
+    assert picked_options(page, "later") == "a"
+    assert "undo" not in user_actions(serve)
 
 
 @pytest.mark.parametrize("group", ["other-picked", "several-other-picked"])

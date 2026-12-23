@@ -54,8 +54,9 @@ def answers(serve, widget):
 def test_words_answer_a_question_and_undo_puts_them_back_in_the_field(browser, serve):
     """Enter answers a question that takes one answer with the words in the field. They
     stand above it as a picked option does, and take the place of the pick before them;
-    a pick takes theirs. Each undo takes back one gesture, and the one that takes back
-    the words returns them to the field. The answer survives a reload."""
+    a pick takes theirs, and leaves them in the field to go on with. Each undo takes back
+    one gesture, and the one that takes back the words returns them to the field. The
+    answer survives a reload."""
     page = open_page(browser, serve(QUESTION_PAGE))
     group = page.locator("#bracket")
     field = text_field(group, name="Something else", exact=True)
@@ -88,6 +89,7 @@ def test_words_answer_a_question_and_undo_puts_them_back_in_the_field(browser, s
     steel.click()
     round_trip(page)
     expect(own).to_have_count(0)
+    expect(field).to_have_js_property("value", "Ask the neighbours first")
     undo(page)
     expect(own).to_contain_text("Ask the neighbours first")
     expect(steel).not_to_have_attribute("selected", "")

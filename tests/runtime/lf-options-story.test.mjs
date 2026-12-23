@@ -115,7 +115,7 @@ test("dropping one of several names the option dropped", () =>
 
 const GROUP = "ship-or-hold";
 
-test("words sent on a question taking one answer replace the pick, and a pick the words", () => {
+test("words sent on a question taking one answer replace the pick, and a pick puts the words back in the field", () => {
   tell({ state: reading(["ship"], {}, ["Neither"]) }, (s) =>
     s
       .send({ _tag: "Sent", text: "Ship half", attempt: "a".repeat(32) })
@@ -125,8 +125,12 @@ test("words sent on a question taking one answer replace the pick, and a pick th
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
       .send({ _tag: "Picked", id: "hold" })
-      .expectExact(chose(["hold"], "Chose “Hold it”"))
-      .resolve(RecordAction, Component.noop),
+      .expectExact(
+        chose(["hold"], "Chose “Hold it”"),
+        ReturnWords.make({ group: GROUP, text: "Ship half" }),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(ReturnWords, Component.noop),
   );
 });
 

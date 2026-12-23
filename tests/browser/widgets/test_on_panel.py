@@ -1076,8 +1076,8 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
 
 
-def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, serve):
-    """The agent's first plan that names a question groups On Me by its goals, where it
+def test_the_agent_s_first_goal_regroups_on_me_and_moves_no_card_read(browser, serve):
+    """The first question the agent asks under a goal groups On Me by goal, where it
     grouped by place. The reader did not ask for that, so the card they read stays where
     it stood on screen. Their own choice of a grouping shows the list from its top."""
     page = open_page(browser, serve(WALKED_PAGE))
@@ -1088,14 +1088,18 @@ def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, s
     read = on_card(page, "widget:pick-5")
     view.evaluate("view => { view.scrollTop = 298; }")
     before = read.bounding_box()
-    steps = [
-        {"depth": 0, "title": "Settle the release"},
-        {"depth": 1, "item": "widget:pick-2"},
-    ]
-    planned = CliRunner().invoke(
-        cli_model.cli, ["task", "plan", str(serve.page_dir)], input=json.dumps(steps)
+
+    def opened(*args) -> str:
+        made = CliRunner().invoke(cli_model.cli, [args[0], "create", *args[1:]])
+        assert made.exit_code == 0, made.output
+        return json.loads(made.output.splitlines()[-1])["id"]
+
+    page_dir = str(serve.page_dir)
+    goal = opened("task", page_dir, "page", "--title", "Settle the release")
+    opened(
+        *("thread", page_dir, "--title", "Release day", "--question"),
+        *("--parent", goal, "--text", "Which day?"),
     )
-    assert planned.exit_code == 0, planned.output
     told(page)
     expect(chooser).to_have_value("plan")
     expect(view.locator(".lf-rows-head").first).to_contain_text("Settle the release")
@@ -1576,6 +1580,34 @@ def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     ).to_be_visible()
 
 
+def test_a_decision_answered_on_its_card_stays_under_the_goal_the_card_carries(
+    browser, serve
+):
+    """A question asked about a page's decision puts the decision's card under its goal,
+    and the card stays there once the decision is answered and the question isn't."""
+    url = serve(TWO_DECISIONS_PAGE)
+
+    def leaf(*args) -> str:
+        made = CliRunner().invoke(
+            cli_model.cli, [*args[:2], str(serve.page_dir), *args[2:]]
+        )
+        assert made.exit_code == 0, made.output
+        return json.loads(made.output.splitlines()[-1])["id"]
+
+    goal = leaf("task", "create", "page", "--title", "Set the timeline")
+    leaf(
+        *("thread", "create", "--element", "timeline-ask", "--title", "Freeze"),
+        *("--question", "--parent", goal, "--text", "When does the freeze start?"),
+    )
+    page = open_page(browser, url)
+    view = open_on_me(page)
+    heads = view.locator(".lf-fp-on-list > .lf-rows-head")
+    expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
+    on_card(page, "widget:timeline").get_by_role("button", name="Land it").click()
+    round_trip(page)
+    expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
+
+
 def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     browser, serve
 ):
@@ -1748,20 +1780,30 @@ def test_the_agents_work_shows_every_word_of_a_task(browser, serve):
         )
 
 
-def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve):
-    """Work can finish out of order. A dependency can cross goal boundaries."""
+def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, serve):
+    """Work can finish out of order. A dependency can cross goal boundaries, and what the
+    page asks, which stands under no goal, shows after them."""
     url = serve(named_source("work-review"))
     record_claim(serve.page_dir, agent="Codex")
     page = open_page(browser, url)
     page.get_by_role("tab", name="By goal").click()
     plan = page.locator("lf-work-plan")
-    expect(plan.locator(".lf-plan-title").first).to_contain_text("Which latency")
-    expect(plan.locator(".lf-plan-title").nth(1)).to_contain_text("Replay last week")
-    expect(plan.locator(".lf-plan-title").nth(2)).to_contain_text(
-        "Who gets the new index"
+    expect(plan.locator(".lf-plan-heading")).to_have_text(
+        [
+            re.compile("^Check the new index.*1 of 3 done$"),
+            re.compile("^Draft the release note.*0 of 1 done.*Later$"),
+            "Outside the plan",
+        ]
     )
-    expect(plan).to_contain_text("2 of 3 done")
-    note = plan.get_by_role("listitem").filter(has_text="Draft the release note")
+    checks, note, outside = plan.locator(".lf-plan-section").all()
+    expect(checks.locator(".lf-plan-title")).to_have_text(
+        [
+            re.compile("^Replay last week"),
+            re.compile("^Check access"),
+            re.compile("^Test the rollback alert"),
+        ]
+    )
+    expect(outside.locator(".lf-plan-title")).to_have_count(4)
     coverage = note.get_by_role("button", name=re.compile("contact after hours"))
     expect(coverage).to_be_visible()
     expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
@@ -1780,7 +1822,7 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
         ],
     )
     assert completed.exit_code == 0, completed.output
-    expect(plan).to_contain_text("1 of 3 done")
+    expect(checks).to_contain_text("2 of 3 done")
     expect(plan).to_contain_text("Access revoked")
     expect(plan).not_to_contain_text("Blocked by")
     expect(launch).to_contain_text("Done · Check access after a member leaves")
@@ -1804,18 +1846,18 @@ def test_a_plan_row_reads_with_a_long_agent_name_on_a_phone(browser, serve):
     for record in (
         {
             "kind": "task",
-            "id": "replay",
-            "subject": {"kind": "element", "id": "words"},
-            "title": "Replay the orders",
+            "id": "orders",
+            "subject": {"kind": "page"},
+            "title": "Orders",
             "state": "later",
         },
         {
-            "kind": "plan",
-            "id": "steps",
-            "steps": [
-                {"depth": 0, "title": "Orders"},
-                {"depth": 1, "item": "replay"},
-            ],
+            "kind": "task",
+            "id": "replay",
+            "parent_task": "orders",
+            "subject": {"kind": "element", "id": "words"},
+            "title": "Replay the orders",
+            "state": "later",
         },
     ):
         append_carried_log_record(

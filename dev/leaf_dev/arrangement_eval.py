@@ -22,9 +22,9 @@ from pathlib import Path
 
 from leaf.agents.delivery import opened_input_ids
 from leaf.agents.thread import successful_replies
+from leaf.base.event_reader import read_events
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
-from leaf.log.event_log import read_events
 from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check import command as render_command_model
 from leaf.records.transaction import requires_agent_attention

@@ -194,13 +194,10 @@ def _measure_envelope(
     its serialized size (exact `json_block.json_block`) broken down by section."""
     with transaction_model.PageTransaction(page) as txn:
         captured = delivery_model.batch_data(page, txn, batch_events)
-    env = delivery_model.DELIVERY.stored(
-        delivery_model.envelope(delivery_id, 1790096400.0, [captured])
-    )
-    [handled] = env["batches"]
-    # Normalize variable-length path, claim id, and timestamps for stable byte counts.
+    env = {"id": delivery_id, "batches": [captured]}
+    handled = captured
+    # Normalize variable-length path and timestamps for stable byte counts.
     handled["page"] = "<page>"
-    handled["claim"] = "claim-0000"
     for thread in handled.get("threads", ()):
         for msg in thread.get("messages", ()):
             if "ts" in msg:
@@ -213,7 +210,7 @@ def _measure_envelope(
             event["ts"] = "2026-11-30T12:00:00.000Z"
         if isinstance(event.get("answer"), dict) and "ref" in event["answer"]:
             event["answer"]["ref"] = event["answer"]["ref"].replace(str(page), "<page>")
-    inline = delivery_model.inline_context(delivery_model.confirmed_envelope(env))
+    inline = delivery_model.inline_context(env)
 
     def section_bytes(value: object) -> int:
         return len(json.dumps(value, ensure_ascii=False, indent=1).encode())
@@ -515,18 +512,16 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             }
         ),
         "pointer_xml": delivery_model.delivery_pointer_xml("1111111122222222"),
-        "pointer_acknowledgement": delivery_model.pointer_acknowledgement(
-            "1111111122222222"
+        "wait_ack_claude": session_model.wait_acknowledgement(
+            claude, page, "1111111122222222"
         ),
-        "wait_ack_claude": session_model.wait_acknowledgement(claude, page)(
-            "1111111122222222"
+        "wait_ack_codex": session_model.wait_acknowledgement(
+            codex, page, "1111111122222222"
         ),
-        "wait_ack_codex": session_model.wait_acknowledgement(codex, page)(
-            "1111111122222222"
+        "wait_ack_bare": session_model.wait_acknowledgement(
+            None, page, "1111111122222222"
         ),
-        "wait_ack_bare": session_model.wait_acknowledgement(None, page)(
-            "1111111122222222"
-        ),
+        "cut_short": delivery_model.CUT_SHORT,
     }
 
     # 3. Non-delivery lifecycle hook notices.
@@ -667,7 +662,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                     "kind": "reply",
                     "parent": "c1",
                     "responds": "c1",
-                    "ref": "<delivery>:0:c1",
+                    "ref": "/pages/plan:c1:5f2c9ab1",
                 },
                 "started_by": [],
             }
@@ -691,7 +686,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                 "kind": "reply",
                 "parent": "u1",
                 "responds": "u1",
-                "ref": "<delivery>:0:u1",
+                "ref": "/pages/plan:u1:5f2c9ab1",
             },
         }
     ]
@@ -735,7 +730,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     )
     owed_update = {
         "input": asked["id"],
-        "answer": {"kind": "reply", "ref": "<delivery>:0:c1"},
+        "answer": {"kind": "reply", "ref": "/pages/plan:c1:5f2c9ab1"},
     }
     active_todo = {"id": "t1", "prompt": {"text": "Rebuild the banner"}}
     with transaction_model.PageTransaction(page) as txn:

@@ -61,6 +61,8 @@ describe("deployment configuration", () => {
     }, new Set<string>());
 
     expect(live.has(container.class_name)).toBe(true);
+    // Cloudflare refuses a version that leaves out a class it keeps.
+    for (const name of live) expect(workerSource).toContain(`export class ${name} `);
     expect(binding.class_name).toBe(container.class_name);
     expect(container.scheduling_policy).toBe("durable_object");
     expect(Object.keys(container.images)).toEqual(["leaf"]);
@@ -74,7 +76,7 @@ describe("deployment configuration", () => {
     expect(dev.name).toBe("leaf-website-dev");
     expect(dev.workers_dev).toBe(true);
     expect(dev.routes).toEqual([]);
-    expect(devContainer.name).toBe("leaf-website-dev-session");
+    expect(devContainer.name).toBe("leaf-website-dev-visitor-session");
     expect({ ...devContainer, name: container.name }).toEqual(container);
     expect(dev.assets).toEqual(config.assets);
     expect(dev.secrets).toEqual(config.secrets);

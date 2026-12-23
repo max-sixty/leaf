@@ -7,6 +7,7 @@ finger scrolling the page does not, and Escape, its keyboard route, puts it away
 from datetime import UTC, datetime
 
 from in_page import drafts_reply_sessions
+from interact_support import append_event
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
@@ -145,7 +146,7 @@ def test_a_press_away_ends_a_reply_s_composition(browser, serve):
     _, field = open_reply(page, "margin", root)
     write(field, "A reply still being written.")
     # A resolved thread draws its reply box only while the reply's composition lasts.
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )

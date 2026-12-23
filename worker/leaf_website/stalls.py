@@ -1,33 +1,24 @@
 """Report a leaf.page container that stops running or stops answering.
 
-When nothing in a container answers, a request the Workers runtime sends to it fails
-with "Container is taking too long to accept the connection". That happens whether
-the host stopped running the container or the container's own server stopped
-serving, and the request's record can't say which. The first is Cloudflare's to
-repair and the second Leaf's. A thread inside the container tells them apart more
-often than not. Every second it wakes, sends the server a health check over
-loopback, and looks at the one it sent a second earlier. It writes a record only when
-something was late:
+When a container doesn't answer, the failed request looks the same whether the host
+stopped running the container, which is Cloudflare's to repair, or the container's own
+server stopped serving, which is Leaf's. A thread in the container usually tells them
+apart. It wakes every second, sends the server a health check over loopback, and records
+only what was late:
 
-- `container_stalled`: the thread itself woke `stalledMs` late, so none of this
-  process's Python threads ran meanwhile. `cpuMs` is the CPU the machine used over
-  that tick. Near `stalledMs`, the container's own work held the CPU or the
-  interpreter; near zero, nothing in the container ran, as when the host stops
-  running its VM. `stealMs` is time the host gave the CPU to something else while
-  the container waited for it, and `pressureMs` the time the kernel kept tasks
-  waiting for CPU, memory or IO.
-- `container_unresponsive`: the thread woke on time, but the server had not begun
-  answering the previous health check. `stack` holds the frames the serving thread,
-  which accepts every connection, is in. A Leaf frame there names the code holding
-  the event loop; the event loop's own `select` means the delay is in the thread
-  running the health route instead. A record comes once per health check, and the
-  next check starts once this one is answered.
+- `container_stalled`: the thread itself woke `stalledMs` late. `cpuMs` is the CPU time
+  the machine used meanwhile. If it is near `stalledMs`, the container's own work held
+  the CPU or the interpreter. If it is near zero, nothing in the container ran, as when
+  the host stops its VM. `stealMs` is time the host gave the CPU to something else, and
+  `pressureMs` time the kernel kept tasks waiting for CPU, memory or IO.
+- `container_unresponsive`: the thread woke on time, but the server had not begun to
+  answer the last health check. `stack` holds the frames of the serving thread, which
+  accepts every connection. A Leaf frame names the code holding the event loop; the
+  loop's own `select` says the delay is in the thread running the health route.
 
-A health check in flight across a stall waited through the stall too, so the stall's
-record covers it and the check is dropped. The counters are the kernel's, for the
-whole machine. Cloudflare runs each container in a Firecracker VM of its own, so
-there they are the container's. A record leaves out a counter the kernel doesn't
-expose, and holds code locations and counts, never request or page content.
+These times are the whole machine's, which on Cloudflare is the container's own VM. A
+record leaves out a counter the kernel doesn't expose. Records hold code locations and
+counts, never request or page content.
 """
 
 from __future__ import annotations
@@ -69,13 +60,14 @@ def _watch(port: int, serving: int, record: Callable[..., None]) -> None:
     tick = time.monotonic() + TICK_SECONDS
     while True:
         # Each tick is due a tick after the last one woke, so a stall anywhere in the
-        # loop, the health check's connection included, makes the next one late.
+        # loop makes the next one late.
         time.sleep(max(0.0, tick - time.monotonic()))
         after = counters()
         late = time.monotonic() - tick
         tick = time.monotonic() + TICK_SECONDS
         if late >= TICK_SECONDS:
             record("container_stalled", stalledMs=_ms(late), **spent(before, after))
+            # The check waited through the stall too, so its delay isn't the server's.
             check = _drop(check)
         elif check is not None and answered(check):
             check = _drop(check)

@@ -1283,6 +1283,37 @@ describe("product-site delivery", () => {
     expect(response.headers.get("Set-Cookie")).toBeNull();
   });
 
+  it.each([
+    [null, 200, "0123456789", null],
+    ["bytes=0-1", 206, "01", "bytes 0-1/10"],
+    ["bytes=4-", 206, "456789", "bytes 4-9/10"],
+    ["bytes=8-99", 206, "89", "bytes 8-9/10"],
+    ["bytes=10-", 200, "0123456789", null],
+  ])(
+    "sends the part of the film that %s asks for",
+    async (range, status, body, part) => {
+      const film = new Response("0123456789", {
+        headers: { "Content-Type": "video/mp4", "Content-Length": "10" },
+      });
+      const env = environment({
+        ASSETS: { fetch: async () => film } as unknown as Fetcher,
+      });
+
+      const response = await worker.fetch(
+        new Request("https://leaf.page/uncut.mp4", {
+          headers: range === null ? {} : { Range: range },
+        }),
+        env,
+        executionContext(),
+      );
+
+      expect(response.status).toBe(status);
+      expect(await response.text()).toBe(body);
+      expect(response.headers.get("Content-Range")).toBe(part);
+      expect(response.headers.get("Content-Type")).toBe("video/mp4");
+    },
+  );
+
   it("answers a released file with the build's compressed copy where the browser reads one", async () => {
     const held: Record<string, string> = {
       "/_leaf/br/examples/triage-board/leaf.js": "compressed",

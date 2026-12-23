@@ -1009,6 +1009,22 @@ async function staticState(
   return answer;
 }
 
+/** The part of a file that `request` asks for. Cloudflare's asset server always sends the
+ * whole file, and Safari plays a video only from a server that sends parts. */
+async function askedPart(request: Request, response: Response): Promise<Response> {
+  const [, first, last] =
+    /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "") ?? [];
+  if (first === undefined || response.status !== 200) return response;
+  const file = await response.arrayBuffer();
+  const start = Number(first);
+  if (start >= file.byteLength) return new Response(file, response);
+  const end = Math.min(last ? Number(last) + 1 : Infinity, file.byteLength);
+  const headers = new Headers(response.headers);
+  headers.delete("Content-Length");
+  headers.set("Content-Range", `bytes ${start}-${end - 1}/${file.byteLength}`);
+  return new Response(file.slice(start, end), { status: 206, headers });
+}
+
 const NO_SERVICE_WORKER = `self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
   event.waitUntil(self.registration.unregister()),
@@ -1080,7 +1096,7 @@ export default {
       route = pageRoute(pathname, manifest);
     }
     if (route === null) {
-      return env.ASSETS.fetch(request);
+      return askedPart(request, await env.ASSETS.fetch(request));
     }
     if (needsPageSlash(pathname, route)) {
       const canonical = new URL(request.url);

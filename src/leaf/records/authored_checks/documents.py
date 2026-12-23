@@ -546,7 +546,19 @@ def initial_sample_events(
                     event["anchor"], AdmissionReadings(view, events, registry)
                 )
                 notes.extend([found] if found else [])
-            if fragment := logged_fragment(event):
+            fragment = logged_fragment(event)
+            if "text" in event and (
+                errors := text_media_errors(
+                    event["text"], page_dir, html=fragment is not None
+                )
+            ):
+                raise _refused(
+                    "fixture-media",
+                    reference,
+                    event=seq,
+                    findings=[found.json(text=False) for found in errors],
+                )
+            if fragment:
                 found = message_markup_findings(
                     page_dir,
                     fragment,

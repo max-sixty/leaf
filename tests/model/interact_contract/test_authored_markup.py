@@ -816,6 +816,14 @@ SAMPLE_FIXTURE_REFUSALS = [
         "fixture-id-repeated",
         {"event": 2, "id": "aabb0011"},
     ),
+    # A picture would be missing, and a link would replace the sample with an error.
+    (
+        '[{"kind":"comment","text":"![shot](/media/0000000000000009.png)"}]',
+        'type="application/json"',
+        'data-sample-events="fixture"',
+        "fixture-media",
+        {"event": 1},
+    ),
     (
         '[{"kind":"comment","id":"child","text":"Collision"}]',
         'type="application/json"',

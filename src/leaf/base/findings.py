@@ -974,6 +974,9 @@ _TEXT = {
     ),
     "fixture-ts": _fixture(lambda v: "ts must be an ISO timestamp with a time zone"),
     "fixture-id-repeated": _fixture(lambda v: f"event id {v['id']!r} already exists"),
+    "fixture-media": _fixture(
+        lambda v: "; ".join(Finding.loads(found).said for found in v["findings"])
+    ),
     "fixture-markup": _fixture(
         lambda v: f"{v['kind']} markup doesn't validate:\n{_listed(v['findings'])}"
     ),

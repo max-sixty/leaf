@@ -52,12 +52,7 @@
  * builds for itself is what it can rely on, and which form this wrapper takes is a
  * stylesheet's to say — a layer restyling it boxless would take the controls off the
  * page altogether (see lf-suggestion.js). A wrapper that draws nothing still has to be
- * somewhere.
- *
- * Having a box also puts the wrapper in front of the render check's floors, and the
- * width floor is written for widgets that reserve a region. This one's box is its
- * content's in both forms, words included — a one-word swap is ~30px and correct — so
- * the declaration names `inline`, the key that names whose floor is whose. */
+ * somewhere. */
 lf-suggestion {
   display: inline;
 }

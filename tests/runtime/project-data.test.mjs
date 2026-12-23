@@ -21,7 +21,6 @@ import {
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
-import { readAtom } from "/runtime/base/state-atom.js";
 import {
   drainReading,
   PageWalk,

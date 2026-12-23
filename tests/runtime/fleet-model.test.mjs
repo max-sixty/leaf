@@ -656,6 +656,12 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
     [true, true, true, false],
   );
 
+  // A page off the list, as while its server restarts, answers nothing.
+  assert.deepEqual(
+    stops.map((stop) => sweepStopAnswered(stop, [])),
+    [false, false, false, false],
+  );
+
   // Stepping passes over the stops of a page parked since the Sweep began, and finds
   // none once every stop's page is parked.
   const parkedA = toggleParked(

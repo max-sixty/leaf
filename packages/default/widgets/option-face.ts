@@ -1,7 +1,8 @@
 /* Controls and view helpers for each `lf-option` drawn inside `lf-options`: key badge,
  * mark (`OptionMark`), authored children directly under `<lf-option>`, and § reference.
  * `lf-option` itself is a module-less declared tag — `lf-options` draws each authored
- * and added `<lf-option>` via `OptionItem`. */
+ * `<lf-option>` via `OptionItem`, and the user's own words as a picked one via
+ * `OwnAnswer`. */
 import {
   Atom,
   Component,
@@ -13,7 +14,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { motion, readWork, rowWalk } from "/runtime/widget-api.js";
+import { motion, pageLinks, readWork, rowWalk } from "/runtime/widget-api.js";
 import {
   drawSource,
   withKeys,
@@ -24,6 +25,7 @@ import {
 import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { drawInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
+import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { placeLink } from "/runtime/lib/tooltip.js";
 
@@ -65,8 +67,8 @@ export const markWalk = (group: Element) =>
   });
 
 // The thread the group's question names, where the user replies to the group. A page
-// question owns the ordinary add form below its options instead; a question
-// already inside a thread has no second form, so its surrounding thread owns the reply.
+// question owns the field below its options instead; a question already inside a thread
+// has no second field, so its surrounding thread owns the reply.
 const GroupThread = UiAtom.family(
   Atom.family((groupId: string) =>
     Atom.make(
@@ -247,14 +249,6 @@ const Reference = <Msg>(
     `${option}:${target}`,
   ).children(drawInline(h, text));
 
-/** Authored options keep their source nodes. Added options carry rendered Markdown. */
-export type OptionSource = Readonly<
-  { id: string; key: string } & (
-    | { node: SourceElement; wordsHtml?: never }
-    | { node?: never; wordsHtml: string }
-  )
->;
-
 export const OptionItem = <Msg>(
   h: Html.H<Msg>,
   {
@@ -271,7 +265,7 @@ export const OptionItem = <Msg>(
     keys: WidgetKeys;
     pick: (id: string) => Msg;
     walk: (binding: string) => Msg;
-    option: OptionSource;
+    option: Readonly<{ id: string; node: SourceElement }>;
     groupId: string;
     offered: boolean;
     face: Face;
@@ -279,13 +273,13 @@ export const OptionItem = <Msg>(
     filteredOut: boolean;
   },
 ) => {
-  const { id, key, node, wordsHtml } = option;
+  const { id, node } = option;
   const pressable = face.mark === "press";
   const answer = `option.choose-${id}`;
   const attrs = {
     selected: face.checked ? "" : undefined,
     hidden: collapsed || filteredOut ? "until-found" : undefined,
-    "data-lf-filter-hidden": filteredOut ? key : undefined,
+    "data-lf-filter-hidden": filteredOut ? node.key : undefined,
     "data-lf-focus-face": pressable ? "" : undefined,
   };
   const children = [
@@ -305,24 +299,53 @@ export const OptionItem = <Msg>(
       : face.mark === "image"
         ? StaticMark(h, face)
         : null,
-    ...(node
-      ? drawSource(h, node.children)
-      : [
-          h.span
-            .key(`${key}:words`)
-            .class("lf-option-words")
-            .attr("data-lf-markdown-words", "")
-            .prop("innerHTML", wordsHtml),
-        ]),
+    ...drawSource(h, node.children),
     face.ref ? Reference(h, { option: id, ...face.ref }) : null,
   ];
-  return node
-    ? drawSource(h, node, { attrs, children })
-    : h
-        .el("lf-option")
-        .key(key)
-        .attr("id", id)
-        .attr("data-lf-added", "")
-        .attrs(attrs)
-        .children(children);
+  return drawSource(h, node, { attrs, children });
 };
+
+export const OwnAnswer = <Msg>(
+  h: Html.H<Msg>,
+  {
+    words,
+    face,
+    press,
+    walk,
+    collapsed,
+  }: {
+    words: string;
+    face: Face;
+    press: Msg;
+    walk: (binding: string) => Msg;
+    collapsed: boolean;
+  },
+) =>
+  h
+    .el("lf-option")
+    .key(`own:${words}`)
+    .attr("data-lf-gen", "1")
+    .attr("selected", "")
+    .attr("hidden", collapsed ? "until-found" : undefined)
+    .attr("data-lf-focus-face", face.mark === "press" ? "" : undefined)
+    .children(
+      face.mark === "press"
+        ? OptionMark(h, {
+            key: `mark:own:${words}`,
+            props: { option: words, groupId: "", offered: true, face, picks: [] },
+            onEmit: {
+              Picked: () => press,
+              Walked: ({ binding }) => walk(binding),
+            },
+          })
+        : StaticMark(h, face),
+      h.div
+        .key("words")
+        .class("lf-own-words lf-markdown-body lf-ui")
+        .attr("data-lf-echo", "")
+        .prop("innerHTML", renderMarkdown(words, pageLinks)),
+    );
+
+export const ownAnswers = (group: Element): Element[] => [
+  ...group.querySelectorAll(":scope > lf-option[data-lf-gen]"),
+];

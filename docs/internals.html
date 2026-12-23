@@ -2768,15 +2768,14 @@ flowchart TD
                 The inline sample uses this page’s event log and Undo. Its activity feed
                 lists the page’s history newest first. Open
                 <strong>Show activity</strong>, then type
-                <em>After the canary is healthy</em> into <em>Another option</em>, and
+                <em>After the canary is healthy</em> into <em>Something else</em>, and
                 press <kbd>Enter</kbd>. Press the notice counting new rows to reveal the
-                added option and the pick. Pick <em>Later</em>. Then press
-                <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) three times. The first press
-                brings back the pick of the added option, the second leaves nothing
-                picked while the added option stays, and the third removes the option.
-                Press the activity notice to read the changed history; it waits so
-                arrivals never move the text being read. The three undos return the
-                choices to their starting state.
+                answer. Pick <em>Later</em>, which takes its place and leaves the words
+                in the field. Then press <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac)
+                twice. The first press brings back the answer in words, and the second
+                takes it back too and returns the words to the field. Press the activity
+                notice to read the changed history; it waits so arrivals never move the
+                text being read.
               </p>
               <lf-sample
                 id="try-sample"
@@ -2801,21 +2800,14 @@ flowchart TD
             <section id="verbs">
               <h2>Verb declarations</h2>
               <p id="verbs-lede">
-                This is everything <code>lf-options</code> tells Leaf about its three
+                This is everything <code>lf-options</code> tells Leaf about its two
                 verbs and the question it asks.
               </p>
               <lf-code id="options-verbs">
                 <pre><code class="language-json">"verbs": {
   "choose": {
-    "record": {"kind": "attribute", "attr": "selected"}
-  },
-  "add": {
-    "detail": {
-      "properties": {"option": {"type": "string"},
-                     "text": {"type": "string", "minLength": 1}},
-      "required": ["option", "text"]},
-    "unit": "option",
-    "creates": {"child": "lf-option", "words": "text"}
+    "record": {"kind": "attribute", "attr": "selected"},
+    "words": true
   },
   "answer": {"detail": {}}
 },
@@ -2838,36 +2830,32 @@ flowchart TD
                   owned option ids. User picks live in the event log across later
                   revisions rather than being echoed back into markup.</lf-note
                 >
-                <lf-note at="10"
-                  >The unit is the value of <code>detail.option</code>, so each added
-                  option has a coordinate of its own.</lf-note
+                <lf-note at="4"
+                  >A pick may also carry what the user typed under the options, as a
+                  list in <code>detail.words</code>.</lf-note
                 >
-                <lf-note at="11"
-                  >The action adds an <code>lf-option</code> to the options, with
-                  <code>detail.text</code> as its text.</lf-note
-                >
-                <lf-note at="13"
+                <lf-note at="6"
                   ><code>answer</code> is the Done press that closes a
                   <code>multiple</code> choice.</lf-note
                 >
-                <lf-note at="15"
+                <lf-note at="8"
                   >The widget decides whether its question is answered. After each pick,
                   Done or undo, Leaf calls the module's static <code>answered</code> and
                   sends the result with the action. A single choice is answered once the
-                  user picks an option, and a <code>multiple</code> one once the user
-                  presses Done. An option the author pre-selected answers
-                  nothing.</lf-note
+                  user picks an option or types an answer, and a
+                  <code>multiple</code> one once the user presses Done. An option the
+                  author pre-selected answers nothing.</lf-note
                 >
-                <lf-note at="16"
+                <lf-note at="9"
                   >The question's typed answer comes from the current
                   <code>choose</code> value.</lf-note
                 >
-                <lf-note at="17"
+                <lf-note at="10"
                   >The widget asks only while its markup lacks <code>settled</code>, the
                   attribute the agent adds once it has carried the decision
                   out.</lf-note
                 >
-                <lf-note at="18"
+                <lf-note at="11"
                   >The widget shows on the pick whether the agent has it, with one tick
                   or two, so the margin adds no Queued or Delivered mark.</lf-note
                 >
@@ -2877,10 +2865,11 @@ flowchart TD
                 widget, its unit, and its verb. A verb's unit is the value of the detail
                 field its <code>unit</code> names. A verb that names none uses the
                 member it moves, if it records positions, and otherwise the widget
-                itself. A pick therefore uses <code>[ship, ship, choose]</code>, and
-                adding an option uses <code>[ship, &lt;new option id&gt;, add]</code>.
-                Two actions compete only when their coordinates are equal, so a pick
-                never displaces an added option.
+                itself. A pick therefore uses <code>[ship, ship, choose]</code>, and a
+                card <code>release</code> moved on a board <code>plan</code> uses
+                <code>[plan, release, move]</code>. Two actions compete only when their
+                coordinates are equal, so moving one card never displaces another's
+                move.
               </p>
               <p id="coordinate-moves">
                 A move, such as a card's to another column, records a rank between its
@@ -2920,37 +2909,29 @@ flowchart TD
                 </thead>
                 <tbody>
                   <tr>
-                    <td>Enter in <em>Another option</em></td>
-                    <td>
-                      <code>add</code> on the new option, then <code>choose</code> on
-                      <code>ship</code>
-                    </td>
-                    <td>Now, Later, and the new option, picked</td>
+                    <td>Enter in <em>Something else</em></td>
+                    <td><code>choose</code> on <code>ship</code></td>
+                    <td>The user's words, picked, under Now and Later</td>
                   </tr>
                   <tr>
                     <td>Pick <em>Later</em></td>
                     <td><code>choose</code> on <code>ship</code></td>
                     <td>
-                      Later picked. It supersedes the first pick; the added option
-                      stays, because it has a different coordinate.
+                      Later picked, and the words in the field. It supersedes the answer
+                      in words, which has the same coordinate.
                     </td>
                   </tr>
                   <tr>
                     <td><kbd>⌘Z</kbd></td>
                     <td>undoes the pick of Later</td>
                     <td>
-                      The new option picked again, restoring the previous selection
+                      The user's words picked again, restoring the previous answer
                     </td>
                   </tr>
                   <tr>
                     <td><kbd>⌘Z</kbd></td>
-                    <td>undoes the first pick</td>
-                    <td>Nothing picked; the new option is still there</td>
-                  </tr>
-                  <tr>
-                    <td><kbd>⌘Z</kbd></td>
-                    <td>undoes the <code>add</code></td>
-                    <td>Now and Later, nothing picked</td>
+                    <td>undoes the answer in words</td>
+                    <td>Now and Later, nothing picked, and the words in the field</td>
                   </tr>
                 </tbody>
               </table>
@@ -2962,8 +2943,8 @@ flowchart TD
                   <code>leaf page events</code> printed the log below, one record per
                   line; here each record is broken over a few lines. The first line of
                   the log, at <code>seq</code> 1, is the <code>version</code> event that
-                  stamped the page's first version. The browser generated the added
-                  option's id and each <code>attempt</code>.
+                  stamped the page's first version. The browser generated each
+                  <code>attempt</code>.
                 </p>
                 <!-- Captured by driving this page's sample markup in Chrome on a scratch
                page and printing its log with `leaf page events PAGE`. The suite replays
@@ -2971,35 +2952,13 @@ flowchart TD
                to paste here, when the door would store anything different:
                tests/model/test_product_page.py::test_the_event_log_page_shows_the_records_the_door_writes -->
                 <lf-code id="captured-log">
-                  <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "add",
- "detail": {"option": "ship-option-1f82bf7ba6828718a418aa6076e29c63",
-   "text": "After the canary is healthy"},
- "answered": false, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
+                  <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
+ "detail": {"value": [], "words": ["After the canary is healthy"]},
+ "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
  "id": "f541943a",
  "meaning": {"scope": "page",
-   "unit": "ship-option-1f82bf7ba6828718a418aa6076e29c63",
-   "depends": ["ship", "ship-option-1f82bf7ba6828718a418aa6076e29c63"],
-   "state": {"origin": "lf-options",
-     "decides": false,
-     "unit": "option",
-     "record": null,
-     "creates": {"child": "lf-option", "words": "text"},
-     "detail": {"type": "object",
-       "properties": {"option": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$", "minLength": 1},
-         "text": {"type": "string", "minLength": 1}},
-       "required": ["option", "text"],
-       "additionalProperties": false}},
-   "creates": "lf-option"},
- "facts": {"says": {"ship-option-1f82bf7ba6828718a418aa6076e29c63": "After the canary is healthy"},
-   "names": {}},
- "attention": false, "ts": "2026-09-23T22:09:53-07:00", "seq": 2}
-{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
- "detail": {"value": ["ship-option-1f82bf7ba6828718a418aa6076e29c63"]},
- "answered": true, "attempt": "d10bc95f51e47796494c2aa01b7c872f", "author": "user",
- "id": "c47d1659",
- "meaning": {"scope": "page",
    "unit": "ship",
-   "depends": ["ship", "ship-option-1f82bf7ba6828718a418aa6076e29c63"],
+   "depends": ["ship"],
    "state": {"origin": "lf-options",
      "decides": false,
      "unit": "widget",
@@ -3008,13 +2967,15 @@ flowchart TD
      "detail": {"type": "object",
        "properties": {"value": {"type": "array",
            "items": {"type": "string", "minLength": 1},
+           "uniqueItems": true},
+         "words": {"type": "array",
+           "items": {"type": "string", "minLength": 1},
            "uniqueItems": true}},
        "required": ["value"],
        "additionalProperties": false}},
    "answer": null},
- "facts": {"says": {"ship-option-1f82bf7ba6828718a418aa6076e29c63": "After the canary is healthy"},
-   "names": {}},
- "attention": true, "ts": "2026-09-23T22:09:53-07:00", "seq": 3}
+ "facts": {"says": {}, "names": {}},
+ "attention": true, "ts": "2026-09-23T22:09:53-07:00", "seq": 2}
 {"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
  "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
@@ -3030,19 +2991,20 @@ flowchart TD
      "detail": {"type": "object",
        "properties": {"value": {"type": "array",
            "items": {"type": "string", "minLength": 1},
+           "uniqueItems": true},
+         "words": {"type": "array",
+           "items": {"type": "string", "minLength": 1},
            "uniqueItems": true}},
        "required": ["value"],
        "additionalProperties": false}},
    "answer": null},
  "facts": {"says": {"ship-later": "Later Next week, after the load test."},
    "names": {"ship-later": "Later"}},
- "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 4}
+ "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 3}
 {"kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c", "answered": true, "author": "user",
- "id": "6d9e1f06", "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 5}
-{"kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "c47d1659", "answered": false, "author": "user",
- "id": "935db19d", "attention": true, "ts": "2026-09-23T22:09:55-07:00", "seq": 6}
-{"kind": "undo", "attempt": "7d324c8ea06016e59db0ca09ea0303e4", "undoes": "f541943a", "answered": false, "author": "user",
- "id": "b0f9f750", "attention": false, "ts": "2026-09-23T22:09:55-07:00", "seq": 7}
+ "id": "6d9e1f06", "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 4}
+{"kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "f541943a", "answered": false, "author": "user",
+ "id": "935db19d", "attention": true, "ts": "2026-09-23T22:09:55-07:00", "seq": 5}
 </code></pre>
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
@@ -3050,35 +3012,34 @@ flowchart TD
                     <code>answered</code>, the widget's word on whether its question is
                     answered, and <code>attempt</code>, its retry key. Leaf added the
                     remaining fields. <code>attention</code> records whether the agent
-                    must hear of the event: adding an option leaves the question open,
-                    so only the pick has it.</lf-note
+                    must hear of the event, as it must of an answer.</lf-note
                   >
-                  <lf-note at="6"
+                  <lf-note at="5"
                     >Leaf derives <code>meaning</code> and refuses a sender that
                     supplies it. It keeps only what a reader without the registry could
                     not recover: whether the action was made on the page or in a thread
                     (<code>scope</code>), its fold <code>unit</code>, the element ids it
-                    <code>depends</code> on, the child tag it <code>creates</code>, and
-                    the operation's <code>state</code> definition. That definition
-                    records the operation and its allowed detail values so later
-                    revisions can tell whether the decision still applies.</lf-note
+                    <code>depends</code> on, and the operation's
+                    <code>state</code> definition. That definition records the operation
+                    and its allowed detail values so later revisions can tell whether
+                    the decision still applies.</lf-note
                   >
-                  <lf-note at="20"
+                  <lf-note at="23"
                     >Leaf also records <code>facts</code>: what the version the user
                     acted on said and called each element the action names. History and
                     deliveries describe the action from here, so rewording an option
                     later changes nothing the user chose.</lf-note
                   >
-                  <lf-note at="5"
+                  <lf-note at="4"
                     >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
                     the record's line in the log.</lf-note
                   >
-                  <lf-note at="41"
-                    >The widget said this pick answers its question, so it completes the
-                    question. <code>null</code> means it closes no thread; a widget with
-                    a <code>resolves</code> attribute would name one here.</lf-note
+                  <lf-note at="22"
+                    >The widget said this action answers its question, so it completes
+                    the question. <code>null</code> means it closes no thread; a widget
+                    with a <code>resolves</code> attribute would name one here.</lf-note
                   >
-                  <lf-note at="67"
+                  <lf-note at="50"
                     >An undo names the event to withdraw. Leaf excludes that event when
                     deriving state, and both records stay in the log.</lf-note
                   >
@@ -3103,7 +3064,7 @@ flowchart TD
                   >: the agent adds this attribute to an element whose meaning a
                   revision changed, and the event that makes the revision live records
                   it, whether or not the revision is stamped. An earlier pick loses a
-                  marked option and keeps the rest; an option the user added stays; any
+                  marked option and keeps the rest, the user's own words included; any
                   other decision resting on a marked element stops applying; and the
                   widget asks its question again. The attribute counts only in the
                   revision that adds it, so one left on later revisions takes back
@@ -3111,11 +3072,8 @@ flowchart TD
                 </li>
               </ul>
               <p id="taking-back-markup">
-                User picks, drafts, and card moves stay in the event log across later
-                revisions without being echoed into markup. If an author later promotes
-                a user-added element into the document, such as an added option written
-                as an ordinary <code>lf-option</code> with the same id, the document
-                supplies the element and the log no longer does.
+                User answers, drafts, and card moves stay in the event log across later
+                revisions without being echoed into markup.
               </p>
             </section>
             <section id="reports">
@@ -3174,8 +3132,7 @@ flowchart TD
                 </li>
                 <li>
                   <a href="/extending/#verbs">Registry keys</a>: how a package declares
-                  <code>verbs</code>, <code>awaits</code>, <code>creates</code> and
-                  agent-written verbs.
+                  <code>verbs</code>, <code>awaits</code> and agent-written verbs.
                 </li>
                 <li>
                   <a
@@ -3546,7 +3503,8 @@ flowchart TD
                     <td>
                       The tab can’t reach the page’s server. The tab keeps the update
                       and sends it once the server answers. If the tab closes first, the
-                      update’s words come back as an unsent draft.
+                      update’s words come back as an unsent draft, and an update without
+                      words is named as not sent when the page next opens.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -6896,8 +6854,9 @@ flowchart LR
             <ul id="access-others">
               <li id="access-sites">
                 <strong>Another website</strong> open in the user’s browser can’t read a
-                Leaf page or write to it. It can open one in a window or tab, which
-                marks the page’s messages as read.
+                Leaf page or write to it. It can’t open one either, since each page’s
+                address holds a part only the key’s holder can work out, except by going
+                Back to a page the user left in the same tab.
               </li>
               <li id="access-pages">
                 <strong>Another Leaf page</strong> on the machine can’t read this page’s

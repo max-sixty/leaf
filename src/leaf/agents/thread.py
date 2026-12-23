@@ -36,7 +36,6 @@ from leaf.log.events import (
     withdrawn_ids,
 )
 from leaf.log.observation_log import acting_on
-from leaf.log.projection import page_reading
 from leaf.log.questions import questions_in_words
 from leaf.log.thread_context import active_threads, thread_message, thread_names
 from leaf.records.activity import answer_command
@@ -56,6 +55,7 @@ from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.tasks import ANSWER_REF, answer_ref, start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
+from leaf.records.work_reading import page_work
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import drawn_readings, read_data
 from leaf.source.passages import collapse, drawn_markup
@@ -175,7 +175,8 @@ def _capture_anchor(
     revision: int,
 ) -> tuple[dict, Finding | None]:
     """Capture a target against one exact document reading, with its note."""
-    page = page_reading(reading, events, revision)
+    page = page_work(events, reading, revision).page
+    assert page is not None
 
     def drawn(elements: set[str]) -> dict:
         return drawn_readings(page_dir, page.document, page.registry, elements)
@@ -1566,9 +1567,7 @@ def _answered_widgets(
     does to each widget in it the user has acted on. Their latest action stays
     recorded against the ids it rests on (`meaning.depends`: the widget, its unit
     and the options it chose), so it shows wherever the new markup keeps those ids,
-    and not once one is gone; a child the user created through the widget lives in
-    the log (`meaning.creates`), so no wording needs to hold it. Advice, since the
-    agent may mean either."""
+    and not once one is gone. Advice, since the agent may mean either."""
     drawn = thread_structure(events).fragments.get(message)
     if drawn is None:
         return []
@@ -1580,8 +1579,7 @@ def _answered_widgets(
         and event["id"] not in withdrawn
         and event["widget"] in drawn.by_id
     ]
-    created = {e["meaning"]["unit"] for e in acted if e["meaning"].get("creates")}
-    rests = {e["widget"]: set(e["meaning"]["depends"]) - created for e in acted}
+    rests = {e["widget"]: set(e["meaning"]["depends"]) for e in acted}
     kept = rewritten.ids if rewritten is not None else set()
     return [
         Finding(

@@ -2321,7 +2321,7 @@ def test_the_layer_composer_is_the_browser_module_population():
     } <= upgraded
     assert upgraded <= composition.files.keys()
     assert {
-        "/widgets/lf-options-addition.js",
+        "/widgets/option-face.js",
         "/widgets/lf-options-settled.js",
     } <= composition.files.keys()
 

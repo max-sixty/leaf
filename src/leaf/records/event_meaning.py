@@ -82,8 +82,8 @@ def direct_dependencies(event: dict, spec: dict) -> list[str]:
 def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict:
     """Resolve one validated verb using its sending document's declaration.
 
-    The event records the fold unit, direct dependencies, created child tag,
-    and the semantic definition of the operation. The scope with its revision
+    The event records the fold unit, direct dependencies, and the semantic
+    definition of the operation. The scope with its revision
     names the sending document. A later registry may change that operation;
     the old event remains history instead of being read as the new operation."""
     origin = record["tag"]
@@ -98,10 +98,6 @@ def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict
             origin, entry, spec, attrs=record["attrs"], registry=registry
         ),
     }
-    # A created child's unit is new, so no document may yet hold it. Stamping its
-    # tag lets registry-free readers keep the action resting on it regardless.
-    if creates := spec.get("creates"):
-        meaning["creates"] = creates["child"]
     return meaning
 
 
@@ -114,8 +110,7 @@ def answer_meaning(
     (`questions.action_answers`). The answering action is one that says it is while
     the widget asks or keeps an earlier registration, and either records the answer
     itself (its verb is `awaits.value`) or turns the question from open to answered,
-    as Done on a multiple choice does. So adding an option to a question already
-    answered answers nothing. The widget asks while its authored attributes match its
+    as Done on a multiple choice does. The widget asks while its authored attributes match its
     `when` (`$keys.awaits`). The thread it closes is the widget's authored
     `resolves`, read from the immutable document that sent it rather than carried in the
     command. A decision whose outcome is the one its verb `withdraws` leaves the page as

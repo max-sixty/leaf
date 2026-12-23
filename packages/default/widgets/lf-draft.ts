@@ -67,6 +67,7 @@ import {
 import { diffArrays } from "/vendor/array-diff.esm.js";
 import {
   aimedAt,
+  backgroundFlash,
   nameOf,
   motion,
   draft,
@@ -456,7 +457,8 @@ const HostDraft = Mount.makeStream(
             if (!editor || event.target !== editor) return;
             const text = editor.value;
             const kept = edit.read();
-            if (kept?.text !== text) edit.save(text, kept?.payload ?? { over });
+            if (kept?.text !== text)
+              edit.save(text, { over: besideEdit(args.id)?.over ?? over, typed: true });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
@@ -527,6 +529,17 @@ const HostDraft = Mount.makeStream(
             motionTime("--lf-motion-fold"),
           );
         };
+        // A save takes in what a version changed since the edit began, which the user
+        // hasn't seen, so the blocks of `now` that their own words don't hold take the
+        // tint a version's changes do.
+        const tintBeside = (own: string, now: string) => {
+          const typed = [...markdownBodyFragment(own, pageLinks).children];
+          [...markdownBodyFragment(now, pageLinks).children].forEach((block, at) => {
+            const drawn = bodyOf()?.children[at];
+            if (drawn && !typed.some((one) => one.isEqualNode(block)))
+              backgroundFlash(drawn);
+          });
+        };
         const follow = (next: typeof initial) => {
           const was = args;
           args = next;
@@ -549,6 +562,8 @@ const HostDraft = Mount.makeStream(
             }
             if (!standing || was.editing) watch(null);
             if (was.editing && next.fold !== null) fold(next.fold);
+            if (next.saved !== was.saved && next.saved === next.submitted && history)
+              tintBeside(history.text, next.saved);
           }
         };
         yield* Effect.addFinalizer(() =>
@@ -574,6 +589,12 @@ export const RestTyping = Command.make("RestDraftTyping", { mode: "switch" }, ()
 export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, () =>
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
+
+// What the draft store keeps beside the unsent edit: the words it began from (`over`),
+// which an undo that gives an edit back names too, and `typed` once the user has typed in
+// the editor.
+const besideEdit = (id: string) =>
+  draft(id, "edit").read()?.payload as { over?: string; typed?: true } | undefined;
 
 // The unsent edit the draft store holds, which the editor opens on. An edit whose words
 // are the saved ones holds nothing unsent, so it goes, as a save of unchanged words
@@ -625,8 +646,7 @@ export function mergeParagraphs(was: string, own: string, now: string) {
 const wordsToSave = (id: string, saved: string) => {
   const kept = draft(id, "edit").read();
   if (!kept) return saved;
-  const { over = saved } = (kept.payload ?? {}) as { over?: string };
-  return mergeParagraphs(over, kept.text, saved);
+  return mergeParagraphs(besideEdit(id)?.over ?? saved, kept.text, saved);
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
@@ -938,10 +958,13 @@ export const Draft = Html.component({
   // An unsent edit the draft store holds opens the editor on it as the draft first
   // draws, so the first `text` the draft holds is already its words: the user typed
   // them and never got them sent, so they survive as the anchored comment box's drafts do.
+  // One an undo gave back, not `typed` in since, waits for Edit.
   init: ($) => {
-    const pending = $.props.exhibit
-      ? null
-      : (draft($.props.id ?? "", "edit").read()?.text ?? null);
+    const id = $.props.id ?? "";
+    const pending =
+      !$.props.exhibit && besideEdit(id)?.typed
+        ? (draft(id, "edit").read()?.text ?? null)
+        : null;
     return {
       editing: pending !== null,
       text: pending,

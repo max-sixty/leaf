@@ -1630,7 +1630,9 @@ def _user_verb_text(registry):
 
 
 def _agent_verb_answers(registry):
-    registry["lf-options"]["verbs"]["choose"]["writer"] = "agent"
+    choose = registry["lf-options"]["verbs"]["choose"]
+    del choose["words"]
+    choose["writer"] = "agent"
 
 
 def _body_record_with_prose(registry):

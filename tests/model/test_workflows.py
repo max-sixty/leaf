@@ -3,6 +3,7 @@ where it stands and who acts next, the order surfaces show them in, and
 the record a thread's `leading` names from them."""
 
 import json
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -1585,13 +1586,15 @@ def test_a_pick_the_server_admits_folds_the_log_once(
     stamp_version(page_dir)
     folds = []
     fold = work_reading_model.WorkReading.__init__
-    monkeypatch.setattr(
-        work_reading_model.WorkReading,
-        "__init__",
-        lambda reading, *args, **kwargs: (
-            folds.append(len(args[0])) or fold(reading, *args, **kwargs)
-        ),
-    )
+    here = threading.get_ident()
+
+    def counted(reading, *args, **kwargs):
+        # An earlier test's server can still be folding its own page in its thread.
+        if threading.get_ident() == here:
+            folds.append(len(args[0]))
+        fold(reading, *args, **kwargs)
+
+    monkeypatch.setattr(work_reading_model.WorkReading, "__init__", counted)
     with fresh_process():
         server = PageStateService(page_dir)
         server.page_state()

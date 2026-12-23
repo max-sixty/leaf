@@ -87,6 +87,10 @@ deleted_classes = ["LeafWebsiteSession"]
 tag = "v5"
 new_sqlite_classes = ["VisitorSession"]
 
+[[migrations]]
+tag = "v6"
+deleted_classes = ["LeafSession"]
+
 [observability]
 enabled = true
 
@@ -173,6 +177,10 @@ routes = []
   [[env.dev.migrations]]
   tag = "v5"
   new_sqlite_classes = ["VisitorSession"]
+
+  [[env.dev.migrations]]
+  tag = "v6"
+  deleted_classes = ["LeafSession"]
 
   [env.dev.observability]
   enabled = true

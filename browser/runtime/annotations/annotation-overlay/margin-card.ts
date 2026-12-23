@@ -192,12 +192,16 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { randomId } from "../../base/ids.js";
-import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import {
+  cancelRender,
+  deliveringSizes,
+  nextRender,
+  sizeObserver,
+} from "../../lib/frame-pass.js";
 import { tweenMotion } from "../../dom/motion.js";
 import { motionEasing, motionTime } from "../../lib/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
-import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
 import { leaveCommand, type Leaving } from "../../records/dialog-opening.js";
@@ -213,7 +217,7 @@ import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
-import { seatedThreadsAtom } from "../../records/thread/outlets.js";
+import { THREAD_CARD, seatedThreadsAtom } from "../../records/thread/outlets.js";
 import {
   anchorLabel,
   threadHeadingWords,
@@ -460,11 +464,7 @@ export function createMarginCard({
   // The inventory as the card's place was last decided against (margin-projection.js,
   // `followCard`), which the card resolves its place in.
   inventoryAtom: Atom.Atom<readonly Entry[]>;
-  controlFor: (
-    get: AtomRead,
-    entry: Entry,
-    options: { accompanies: boolean },
-  ) => Element | null;
+  controlFor: (get: AtomRead, entry: Entry, accompanies: boolean) => Element | null;
   placedAt?: ThreadPlacements["placedAt"];
   openPageThread: OpenThread;
   openInPanel: (id: string) => unknown;
@@ -521,9 +521,7 @@ export function createMarginCard({
   const openerControl = (get: AtomRead): Element | null => {
     const shown = get(shownCardAtom);
     if (!shown) return null;
-    const control = controlFor(get, shown.entry, {
-      accompanies: shown.intent.accompanies,
-    });
+    const control = controlFor(get, shown.entry, shown.intent.accompanies);
     return control?.isConnected ? control : null;
   };
   const visibleOpener = (get: AtomRead): Element | null => {
@@ -916,10 +914,10 @@ export function createMarginCard({
                 return wrapped;
               };
 
-              function placeNow(active: PlacementSession, delivered = false) {
+              function placeNow(active: PlacementSession) {
                 cancelRender(active.positionFrame);
                 active.positionFrame = 0;
-                return placeThread(delivered);
+                return placeThread();
               }
               function schedule() {
                 const active = session;
@@ -990,11 +988,13 @@ export function createMarginCard({
                 reading: Reading | null,
                 active: PlacementSession,
                 thread: ThreadRecord,
-                delivered: boolean,
                 ownLine: boolean,
               ) {
+                // An arriving card fits itself at once, since the turn it opens at is
+                // scrolled to in this same measure.
+                const delivering = !active.arriving && deliveringSizes();
                 if (
-                  delivered &&
+                  delivering &&
                   card.style.getPropertyValue("width") !== layoutPx(room)
                 ) {
                   schedule();
@@ -1032,7 +1032,7 @@ export function createMarginCard({
                   share === null
                     ? wornShare >= 0
                     : !(Math.abs(wornShare - share) < 0.5);
-                if (delivered) {
+                if (delivering) {
                   if (fits || shares) schedule();
                 } else {
                   if (fits) card.style.setProperty("max-height", layoutPx(cap));
@@ -1056,8 +1056,7 @@ export function createMarginCard({
                 moveScrollerBy(transcript, -active.sent.fromEnd);
               }
 
-              /** @param delivered a size-observer delivery asked for it (`measureThreadCard`) */
-              function placeThread(delivered = false) {
+              function placeThread() {
                 const active = session;
                 const shown = readAtom(shownCardAtom);
                 const control = openerControl(readAtom);
@@ -1219,7 +1218,6 @@ export function createMarginCard({
                               reading,
                               active,
                               thread,
-                              delivered,
                               line === "line",
                             );
                           let fitted = measure();
@@ -1360,8 +1358,6 @@ export function createMarginCard({
                     },
                   });
                   carryPlaced = carry.placed;
-                  // The face resizing, which a size-observer delivery measures against
-                  // (`measureThreadCard`).
                   const faceSizes = sizeObserver(() => {
                     const active = session;
                     if (
@@ -1371,7 +1367,7 @@ export function createMarginCard({
                       running
                     )
                       return;
-                    placeNow(active, true);
+                    placeNow(active);
                   });
                   faceSizes.observe(face);
                   // Words typed in the card stop its opening's motion, and a move into or out
@@ -1678,9 +1674,8 @@ export function createMarginCard({
     threadItem = null,
     origin = null,
     accompanies = false,
-    forced = false,
     disclosed = false,
-    prepare = null,
+    prepare,
     reader,
   }: {
     entry: Entry;
@@ -1688,11 +1683,10 @@ export function createMarginCard({
     threadItem?: string | null;
     origin?: Origin | null;
     accompanies?: boolean;
-    forced?: boolean;
     disclosed?: boolean;
-    // The control the card hangs from, as the margin readies it, told whether the user
-    // standing on the card's last opener goes with the card (`carry`).
-    prepare?: ((carry: boolean) => Element | null) | null;
+    // Readies the row the card hangs from, told whether the user standing on the card's
+    // last opener goes with the card (`carry`).
+    prepare?: (carry: boolean) => void;
     // The reader a route or the card's own opening asked for, which the card records
     // as the opening it shows; none where the opening already puts the thread in the
     // card, as Leaf moving it back does (features/thread-routes.js, `carry`).
@@ -1706,8 +1700,8 @@ export function createMarginCard({
     const selected = items[selectedIndex] ?? items[0];
     const selectedKey = selected.thread.key;
     const prevIntent = ownPlace();
-    const beforeControl =
-      openerControl(readAtom) ?? controlFor(readAtom, entry, { accompanies });
+    const control = () => controlFor(readAtom, entry, accompanies);
+    const beforeControl = openerControl(readAtom) ?? control();
     const carryOpener = beforeControl !== null && focused(readAtom) === beforeControl;
     const sameThread = prevIntent?.threadKey === selectedKey;
     const nextIntent: CardIntent = {
@@ -1715,7 +1709,6 @@ export function createMarginCard({
       entryKey: entry.key,
       index: selectedIndex,
       accompanies,
-      forced,
       disclosed,
       origin: sameThread ? (prevIntent?.origin ?? origin) : origin,
       route: randomId(),
@@ -1723,19 +1716,18 @@ export function createMarginCard({
     if (sameThread) holdReading(selectedKey);
     else held = null;
     preparing = true;
-    let preparedControl: Element | null;
     try {
       Atom.batch(() => {
         if (reader !== undefined) opening.record(selectedKey, reader);
         cardPlace.set({ place: nextIntent, leaving: null });
       });
-      preparedControl = prepare ? prepare(carryOpener) : openerControl(readAtom);
+      prepare?.(carryOpener);
     } finally {
       preparing = false;
     }
     if (ownPlace()?.threadKey !== selectedKey) return null;
     // A control the margin has yet to show takes the user once it draws it (`prepare`).
-    const liveControl = preparedControl ?? openerControl(readAtom);
+    const liveControl = control();
     if (
       carryOpener &&
       liveControl &&

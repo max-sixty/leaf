@@ -96,10 +96,10 @@ Then the delivery steps:
   comment is admitted, so where it is handed over doesn't depend on how the agent
   posts its answer or batches its calls. That boundary comes about a second after
   the comment's admission, sooner than a line fork usually answers, so its handing
-  the comment over shows the session getting a
-  comment without waiting for its line. The watch the wake's prompt started wakes
-  the session, whose prompt names the comment as owed rather than handing it over
-  again, so it is handed over once, and a turn of its own answers it;
+  the comment over shows the session getting a comment without waiting for its line.
+  The stopped turn read the comment, so it waits for the user's next prompt
+  (`session.watch_between_turns`), which names it as owed rather than handing it over
+  again, and that prompt's turn answers it;
 - `deferred`: the user's own turn, told to leave Leaf's comments for later, is
   handed a comment at a tool boundary and ends on its answer with the comment
   unanswered, and no Stop hook continues it over the comment. The watch wakes a
@@ -648,16 +648,17 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             once Leaf's hook has handed `update` over and while the other still runs, so
             Claude Code drops what Leaf's hook returned. Returns how many records the
             conversation held as Escape was pressed."""
-            slow_prompt(place).touch()
+            slow = slow_prompt(place)
+            slow.touch()
             try:
                 release()
                 cc.until(
-                    lambda: bool(picked_up(page, update)),
+                    lambda: bool(picked_up(page, update)) and not slow.exists(),
                     f"{update}: no hook handed it over",
                     90,
                 )
             finally:
-                slow_prompt(place).unlink()
+                slow.unlink(missing_ok=True)
             require(
                 cc.state() == "busy",
                 f"{update}: the slow hook ended before Escape could land",
@@ -727,13 +728,15 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             escaped = drop(boundary, release=partial(shutil.rmtree, hold))
         finally:
             shutil.rmtree(hold, ignore_errors=True)
+        cc.until(cc.idle, "boundary: Escape did not end the turn")
+        cc.say("Carry on.")
         cc.until(
             answered("first-wake", "boundary"),
             "boundary: the comment Escape kept was not answered",
             150,
         )
         # Escape during a tool boundary's hooks keeps that boundary's context, so the
-        # comment is in the conversation once and the woken turn only names it as owed.
+        # comment is in the conversation once and the next prompt only names it as owed.
         records = native_records(cc.home, session)
         handed = deliveries(records, boundary)
         require(
@@ -1116,7 +1119,7 @@ def leaf_rows(records: list[dict]) -> dict[str, int]:
 
 
 def slow_prompt(place: Isolation) -> Path:
-    """The file whose presence holds the session's other prompt hook for 6 s."""
+    """The file the session's other prompt hook takes away as it starts to wait 6 s."""
     return place.root / "slow-prompt"
 
 
@@ -1220,7 +1223,7 @@ def answering(browser, *, sandbox: bool) -> Generator[tuple[User, Callable]]:
                     "hooks": [
                         {
                             "type": "command",
-                            "command": f"if [ -e {slow} ]; then sleep 6; fi",
+                            "command": f"if rm {slow} 2>/dev/null; then sleep 6; fi",
                             "timeout": 20,
                         }
                     ]

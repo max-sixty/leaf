@@ -19,12 +19,12 @@ from leaf.log.action_words import described, element_names, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
-    logged_ids,
     matching_attempt,
     new_event_id,
 )
 from leaf.log.events import (
     build_threads,
+    contents,
     restated_reading,
     restated_under,
     retractions,
@@ -37,7 +37,7 @@ from leaf.log.events import (
 from leaf.log.projection import (
     AuthoredOrders,
     container_owner,
-    generated_children,
+    page_reading,
     projected_action_holders,
     record_members,
     recorded_owner,
@@ -53,7 +53,6 @@ from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
-    created_child,
     detail_schema,
     event_spec,
     state_specs,
@@ -381,22 +380,6 @@ def action_contract_error(view, event: dict, readings: AdmissionReadings):
     if error := word_error(event, tag, registry):
         return error
     spec = registry[tag]["verbs"][event["verb"]]
-    # A created child is new: an id the markup already holds is an authored element,
-    # which a user's action can mark or move but never write into being.
-    created = created_child(event, spec)
-    if created:
-        authored = set(document.ids) | thread.structure.ids
-        occupied = {
-            child["id"]
-            for projection in (readings.page(revision).projection, thread.projection)
-            for children in generated_children(projection.desired, authored).values()
-            for child in children
-        }
-    if created and created[0] in authored | occupied:
-        return Finding(
-            "created-exists",
-            values={"tag": tag, "verb": event["verb"], "created": created[0]},
-        )
     return record_contract_error(view, event, spec, readings, page_rec is not None)
 
 
@@ -501,7 +484,7 @@ def stale_decision_error(view, event: dict, events: list) -> Finding | None:
     gives the user back what they did, their words included."""
     if event["kind"] != "action":
         return None
-    restated = restated_under(event, retractions(events), view.within)
+    restated = restated_under(event, retractions(events), contents(view.within))
     if (
         not restated
         or (unsent(event) and restated == [event["widget"]])
@@ -850,8 +833,11 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
         facts["names"] = element_names(reading, viewing)
     anchor = event.get("anchor") or {}
     if anchor.get("element") and "datum" not in anchor:
-        reading = readings.view.reading(event["revision"], readings.registry)
-        facts["element"] = described(reading, anchor["element"])
+        page = readings.page(event["revision"])
+        # A reply that activates its revision takes back the decisions it restates.
+        if "restated" in event:
+            page = page_reading(page.reading, [*readings.events, event], page.revision)
+        facts["element"] = described(page.reading, page.projection, anchor["element"])
     if event["author"] == "user" and kind in ("comment", "reply", "edit"):
         facts["unsent"] = unsent_work(event, readings)
     return {key: fact for key, fact in facts.items() if fact}
@@ -988,19 +974,13 @@ def on_this_page(page: OpenTransaction, event: dict) -> dict:
     A page can be made again at the address of one before it, as an agent makes one
     this Leaf can't read and as a leaf.page release that starts visitors' copies again
     does, while a tab still shows the one before. That tab names a revision this page
-    never had, and its thread may be in the log left behind. Words stand whichever page
-    they were written on, so they are read on the newest revision, and a reply to a
-    message this log never held is a comment on the page. A widget's act is refused as
-    any on an unknown revision is, since what it chose may mean something else here."""
+    never had, so its words are read on the newest one. A widget's act is refused as any
+    on an unknown revision is, since what it chose may mean something else here."""
     if event["author"] != "user" or event["kind"] not in kinds_declaring("message"):
         return event
     revisions = PageView(page.page_dir).revisions
     if revisions and event.get("revision", revisions[-1]) not in revisions:
-        event = {**event, "revision": revisions[-1]}
-    worded_reply = event["kind"] == "reply" and "text" in event
-    if worded_reply and event["parent"] not in logged_ids(page.events):
-        event = {key: value for key, value in event.items() if key != "parent"}
-        event["kind"] = "comment"
+        return {**event, "revision": revisions[-1]}
     return event
 
 

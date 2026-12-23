@@ -924,41 +924,45 @@ def report_settlements(events: list, upto=None) -> dict:
     return at
 
 
-def action_rests_on(event: dict, within: dict) -> list:
+def contents(within: dict) -> dict:
+    """id → the ids inside it, itself among them, from each id's enclosing ids."""
+    inside = {}
+    for identity, around in within.items():
+        for holder in around:
+            inside.setdefault(holder, {})[identity] = None
+    return inside
+
+
+def action_rests_on(event: dict, inside: dict) -> list:
     """Declared direct identities under the document's current containment.
 
     The event keeps the identities the command named, not their ancestor path.
     Moving a named element out of the owner therefore changes its applicability.
-    A child the action created (`meaning.creates`) is its fold unit, which it rests
-    on whether or not a document holds it yet. Literal detail values never acquire
-    identity by coinciding with an HTML id.
+    Literal detail values never acquire identity by coinciding with an HTML id.
+    An action that sends what the user set across the widget, as Done on a multiple
+    choice or a table and a form's send do, names no part of it and rests on every
+    element inside it. A decision on a proposal (`decides`) stands whatever a later
+    version rewrites within what was proposed.
     """
     widget = event["widget"]
-    return list(
-        dict.fromkeys(
-            [
-                widget,
-                *(
-                    identity
-                    for identity in event["meaning"]["depends"]
-                    if widget in within.get(identity, ())
-                ),
-                *(
-                    [event["meaning"]["unit"]]
-                    if event["meaning"].get("creates")
-                    else []
-                ),
-            ]
-        )
+    meaning = event["meaning"]
+    state = meaning.get("state")
+    sends = (
+        state
+        and meaning["unit"] == widget
+        and not (state["record"] or state["decides"] or unsent(event))
     )
+    held = inside.get(widget, {})
+    named = held if sends else (i for i in meaning["depends"] if i in held)
+    return list(dict.fromkeys([widget, *named]))
 
 
-def restated_under(event: dict, floors: dict, within: dict) -> list:
+def restated_under(event: dict, floors: dict, inside: dict) -> list:
     """The ids `event` rests on that a revision later than the one it was made on
     restated (`retractions`), which the page marks as rewritten under it."""
     return [
         identity
-        for identity in action_rests_on(event, within)
+        for identity in action_rests_on(event, inside)
         if floors.get(identity, 0) > event["revision"]
     ]
 
@@ -972,13 +976,10 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     option leaves the rest of the pick, an emptied set still stands (what the user
     unpicked stays unpicked), and restating the widget itself leaves the set whole.
     The reading is the action without the rewritten members in its value, dependencies
-    and `facts`, and without the answer it gave as a whole. A child the user added
-    stands until the revision rewrites that child. Any other decision is of what the
-    revision rewrote, as a draft's words or a suggestion's outcome are of the draft or
-    the suggestion, so it no longer applies."""
+    and `facts`, and without the answer it gave as a whole. Any other decision is of
+    what the revision rewrote, as a draft's words or a suggestion's outcome are of the
+    draft or the suggestion, so it no longer applies."""
     meaning = action["meaning"]
-    if meaning.get("creates") and meaning["unit"] not in restated:
-        return action
     if ((meaning.get("state") or {}).get("record") or {}).get("kind") != "attribute":
         return None
     value = action["detail"]["value"]
@@ -1084,7 +1085,7 @@ class InForce:
     however many actions one coordinate collects."""
 
     def __init__(self, within: dict):
-        self.within = within
+        self.inside = contents(within)
         self.floors: dict[str, int] = {}
         self._at: dict[tuple, OrderedDict[str, dict]] = {}
         self._coordinate: dict[str, tuple] = {}
@@ -1130,7 +1131,7 @@ class InForce:
         widget = action["widget"]
         if not unsent(action):
             self._sent.setdefault(widget, OrderedDict())[action["id"]] = action
-        restated = set(restated_under(action, self.floors, self.within))
+        restated = set(restated_under(action, self.floors, self.inside))
         reading = self._reading(action, restated) if restated else action
         if reading is None:
             return []
@@ -1138,7 +1139,7 @@ class InForce:
         before = self.winner(coordinate)
         self._at.setdefault(coordinate, OrderedDict())[action["id"]] = reading
         self._coordinate[action["id"]] = coordinate
-        for identity in action_rests_on(reading, self.within):
+        for identity in action_rests_on(reading, self.inside):
             self._resting.setdefault(identity, OrderedDict())[action["id"]] = None
         return [Change(coordinate, before, reading)]
 
@@ -1190,7 +1191,7 @@ class InForce:
                 elif reading is not action:
                     self._at[coordinate][action_id] = reading
                     for identity in ids.difference(
-                        action_rests_on(reading, self.within)
+                        action_rests_on(reading, self.inside)
                     ):
                         self._resting[identity].pop(action_id, None)
             if (after := self.winner(coordinate)) is not before:
@@ -1200,5 +1201,5 @@ class InForce:
     def _remove(self, identity: str) -> None:
         coordinate = self._coordinate.pop(identity)
         action = self._at[coordinate].pop(identity)
-        for rested in action_rests_on(action, self.within):
+        for rested in action_rests_on(action, self.inside):
             self._resting.get(rested, {}).pop(identity, None)

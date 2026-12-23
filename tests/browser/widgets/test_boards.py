@@ -617,8 +617,9 @@ def test_a_card_lands_where_the_line_says_whatever_moved_under_the_pointer(
     column = page.locator("#sq-col-0")
 
     def page_scrolls():
-        page.mouse.wheel(0, 260)
-        page.wait_for_function("scrollY > 0")
+        # macOS WebKit holds a lone wheel's page scroll while the button is down, until
+        # the next wheel arrives; the board reacts to the scroll, however it came.
+        page.evaluate("scrollBy(0, 260)")
         scroll_settled(page)
 
     def column_scrolls():

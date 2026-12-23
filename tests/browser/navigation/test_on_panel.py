@@ -610,8 +610,8 @@ NO_FOOT_PAGE = re.sub(
 @pytest.mark.parametrize(
     "engine, html, offer, field, walked",
     [
-        ("browser", UNDER_PANEL_PAGE, "Another option", "#notes leaf-text", False),
-        ("iphone", NO_FOOT_PAGE, "Another option", "#notes leaf-text", True),
+        ("browser", UNDER_PANEL_PAGE, "Something else", "#notes leaf-text", False),
+        ("iphone", NO_FOOT_PAGE, "Something else", "#notes leaf-text", True),
         ("browser", FOOT_DRAFT_PAGE, "Edit", "#mail leaf-text", True),
     ],
     ids=["computer", "phone", "draft"],
@@ -619,7 +619,7 @@ NO_FOOT_PAGE = re.sub(
 def test_words_typed_from_on_me_are_never_under_its_list(
     request, serve, engine, html, offer, field, walked
 ):
-    """Another option and Edit, on a question's On Me card, put the caret in the
+    """Something else and Edit, on a question's On Me card, put the caret in the
     question's own field. At the page's foot On Me would cover that field, so it closes,
     though it stays open over the question itself, where `m` takes the user. Where the
     page ends at the field, the row would cover it too, so the panel folds."""

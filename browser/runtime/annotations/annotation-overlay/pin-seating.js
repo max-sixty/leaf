@@ -4,7 +4,7 @@
    no words, controls or drawings, and where none does, over the target itself
    (`pinSeating`).
    This module owns the rendered-tree walk (`coverIn`, `childIndex`) that gathers what a
-   pin must keep off, the folded-posture state (`standsFolded`), and the per-entry seating
+   pin must keep off, the folds a pass works on (`passFolds`), and the per-entry seating
    step (`seatEntry`) that applies the pure folds of `margin-placement.js` against the
    footprints already placed in the pass's shared seating order.
 
@@ -43,7 +43,6 @@ import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
 import { hasArea, overlaps, shifted, union } from "../../lib/rect.js";
-import { createStateAtom } from "../../base/state-atom.js";
 import { barLane } from "../../features/margin-bars.js";
 
 
@@ -605,32 +604,28 @@ function coverIn(
   return { cover, words, controls, beside };
 }
 
-// The rows the last pass stood folded (`seatRow`). This is the one reading of it: the
-// rail draws a row folded from `foldedRowsAtom` (margin-projection.js, `rowReading`), as
-// the margin's keys read it, through `get`. A pass folds and unfolds its rows in the
-// set it works on (`folding`) and publishes it once, as it ends (`publishFolded`), so the
-// readings that follow it read each pass's folds once rather than once a row.
-const foldedRows = createStateAtom                      (new Set());
-export const foldedRowsAtom = foldedRows.atom;
-let folding                      = null;
-export const standsFolded = (row         ) => (folding ?? foldedRows.peek()).has(row);
-export function clearFolded(row         ) {
-  standFolded(row, false);
-  publishFolded();
-}
-export function publishFolded() {
-  if (!folding) return;
-  const rows = folding;
-  folding = null;
-  foldedRows.set(rows);
+/** The folds one pass works on, from the rows its layout last stood folded
+ *  (`published`, margin-layout.js, `foldedRowsAtom`): whether a row stands folded, as
+ *  the pass has stood it so far (`stands`), standing it folded or not (`stand`), and the
+ *  pass's folds as it ends (`publish`), which the layout publishes once, so the readings
+ *  that follow a pass read its folds once rather than once a row. */
+export function passFolds(published                      ) {
+  let folding                      = null;
+  const stands = (row         ) => (folding ?? published).has(row);
+  return {
+    stands,
+    stand(row         , on         ) {
+      if (stands(row) === on) return;
+      folding ??= new Set(published);
+      if (on) folding.add(row);
+      else folding.delete(row);
+    },
+    publish()                       {
+      return folding ?? published;
+    },
+  };
 }
 
-function standFolded(row         , on         ) {
-  if (standsFolded(row) === on) return;
-  folding ??= new Set(foldedRows.peek());
-  if (on) folding.add(row);
-  else folding.delete(row);
-}
 
 // Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`
 // seats in the shared seating order, avoiding the final rows and held labels already
@@ -674,7 +669,9 @@ export function pinSeating(
     pinInset,
     ringRoom,
     documentScrolls,
+    folds,
   }
+
 
 
 
@@ -704,7 +701,7 @@ export function pinSeating(
     const { read } = entry;
     if (entry.kept) continue;
     if (read.place !== "pin") {
-      standFolded(read.row, false);
+      folds.stand(read.row, false);
       entry.pin = null;
       // A rail row reads the page only level with itself, for a note it would cover.
       const around = entry.rect.bottom - entry.rect.top + GAP;
@@ -743,7 +740,7 @@ export function pinSeating(
           bottom: line ? (line.top + line.bottom + height) / 2 : preformatted.top - GAP,
         };
     const fold = !preformatted && read.options.fold.able() ? read.options.fold : null;
-    if (!fold) standFolded(row, false);
+    if (!fold) folds.stand(row, false);
     entry.fold = fold;
     const dimensions = fold ? { fold, style: getComputedStyle(row) } : null;
     const across = (count        , style                     ) =>
@@ -889,7 +886,7 @@ export function pinSeating(
         seats: seatsAt(across(1, dimensions.style)),
         open: across(dimensions.fold.controls(), dimensions.style),
       },
-      folded: standsFolded(row),
+      folded: folds.stands(row),
       bounds,
       ...(marginTop ? { inset: marginTop } : {}),
     };
@@ -899,7 +896,12 @@ export function pinSeating(
 // Seats `entry` among the footprints `occupied` holds, those of the rows seated before
 // it, and answers the footprint it takes. A rail row is pushed down past them; a pin
 // takes the first seat that suits it (`entry.pin`), which becomes its rect.
-export function seatEntry(entry                 , occupied            , shell        ) {
+export function seatEntry(
+  entry                 ,
+  occupied            ,
+  shell        ,
+  folds       ,
+) {
   const { pin } = entry;
   if (!pin) {
     // A widened rail steps back from the shell before collision solving, so the
@@ -920,6 +922,6 @@ export function seatEntry(entry                 , occupied            , shell   
       : rect.left;
   entry.rect = rect;
   entry.push = 0;
-  if (entry.fold) standFolded(entry.read.row, on);
+  if (entry.fold) folds.stand(entry.read.row, on);
   return rect;
 }

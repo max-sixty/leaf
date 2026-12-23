@@ -402,21 +402,23 @@ def test_a_reload_keeps_focus_on_a_control_in_a_comment_box(serve, browser):
     expect(undo).to_be_focused()
 
 
-def test_a_reload_keeps_focus_on_the_add_beside_an_option_being_added(serve, browser):
-    """Focus on the press that adds an option the user is writing in, beside the box
-    they wrote it in, comes back to that press after a reload, so Enter adds the option,
-    as it does for a control in a comment's box: the option's box is a draft's box like
-    any other (records/draft-editors.js, `draftFocus`)."""
+def test_a_reload_keeps_focus_on_the_send_beside_an_answer_being_written(
+    serve, browser
+):
+    """Focus on the press that sends the answer the user is writing under a question's
+    options comes back to that press after a reload, so Enter sends it, as it does for a
+    control in a comment's box: the field is a draft's box like any other
+    (records/draft-editors.js, `draftFocus`)."""
     page = open_page(browser, serve(QUESTION_PAGE))
-    another = page.locator("#jobs .lf-another")
-    field = another.locator("leaf-text")
-    write(field, "An option of mine.")
+    cell = page.locator("#jobs .lf-options-write")
+    field = cell.locator("leaf-text")
+    write(field, "An answer of mine.")
     page.keyboard.press("Tab")
-    add = another.get_by_role("button")
-    expect(add).to_be_focused()
+    send = cell.get_by_role("button")
+    expect(send).to_be_focused()
     reload(page)
-    expect(field).to_have_js_property("value", "An option of mine.")
-    expect(add).to_be_focused()
+    expect(field).to_have_js_property("value", "An answer of mine.")
+    expect(send).to_be_focused()
 
 
 @pytest.mark.parametrize("engine", ENGINES)

@@ -2171,7 +2171,7 @@ def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
     assert event_model.read_events(page_dir) == logged
 
 
-def test_action_door_owns_created_child_meaning(server, page_dir):
+def test_action_door_stamps_an_answer_in_the_users_own_words(server, page_dir):
     version = page_dir / "index.html"
     version.write_text(
         version.read_text().replace(
@@ -2183,28 +2183,27 @@ def test_action_door_owns_created_child_meaning(server, page_dir):
         )
     )
     stamp_version(page_dir)
-    base = {
+    command = {
         "kind": "action",
         "revision": 1,
         "widget": "delivery",
-        "verb": "add",
-        "detail": {"option": "delivery-user", "text": "After the health check"},
-        "answered": False,
+        "verb": "choose",
+        "detail": {"value": [], "words": ["After the health check"]},
+        "answered": True,
+        "attempt": "attempt-in-own-words",
     }
 
-    command = {**base, "attempt": "attempt-generated-good"}
     status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
     assert status == 200, body
     accepted = json.loads(body)["event"]
-    # The created option is the action's own unit, and the stamp names its tag.
-    assert accepted["meaning"]["unit"] == "delivery-user"
-    assert accepted["meaning"]["creates"] == "lf-option"
+    assert accepted["detail"] == command["detail"]
+    assert accepted["meaning"]["depends"] == ["delivery"]
     # The server's enrichment does not alter retry identity.
     status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
     assert status == 200, body
     assert json.loads(body)["event"]["id"] == accepted["id"]
     forged = {
-        **base,
+        **command,
         "meaning": accepted["meaning"],
         "attempt": "attempt-forged-meaning",
     }
@@ -2212,11 +2211,6 @@ def test_action_door_owns_created_child_meaning(server, page_dir):
     assert status == 400, body
     forging = refused_on(body)
     assert forging.code == "invalid-event" and "meaning" in forging.values["error"]
-    # An authored option is not the user's to write into being.
-    authored = {**base, "detail": {"option": "delivery-now", "text": "Now again"}}
-    status, body = fetch(f"{server}/api/event", data=json.dumps(authored).encode())
-    assert status == 400, body
-    assert refused_on(body).code == "created-exists"
 
 
 def test_browser_state_is_the_same_snapshot_as_an_accepted_action(server, page_dir):
@@ -2522,10 +2516,10 @@ def test_a_tab_of_a_page_since_made_again_reads_this_one(server, page_dir):
 
 def test_words_from_a_page_since_made_again_stand_on_this_one(server, page_dir):
     """What the user sends from a tab of the page that stood here before is theirs
-    whichever page they wrote it on, so a comment and a reply are both taken, the reply
-    as a comment, since its thread was in the log left behind. A retry finds the event
-    its attempt already made. A pick is refused, since its option may say something else
-    here."""
+    whichever page they wrote it on, so a comment is taken, and a retry finds the event
+    its attempt already made. A reply whose thread was in the log left behind is refused,
+    since it would say nothing without what it answers, and so is a pick, since its
+    option may say something else here."""
     (page_dir / "index.html").write_text(
         PAGE.replace(
             "</section>",
@@ -2563,9 +2557,13 @@ def test_words_from_a_page_since_made_again_stand_on_this_one(server, page_dir):
         "text": "Yes, go on.",
         "attempt": "reply-from-before",
     }
-    answers = [send(event) for event in (comment, reply, reply)]
-    assert [status for status, _ in answers] == [200, 200, 200]
-    assert answers[1][1]["event"]["id"] == answers[2][1]["event"]["id"]
+    answers = [send(event) for event in (comment, comment)]
+    assert [status for status, _ in answers] == [200, 200]
+    assert answers[0][1]["event"]["id"] == answers[1][1]["event"]["id"]
+
+    status, refused = send(reply)
+    assert (status, refused["final"]) == (400, True)
+    assert refused["findings"][0]["code"] == "unknown-parent"
 
     status, refused = send(
         {
@@ -2585,10 +2583,7 @@ def test_words_from_a_page_since_made_again_stand_on_this_one(server, page_dir):
         for event in event_model.read_events(page_dir)
         if event["author"] == "user"
     ]
-    assert said == [
-        ("comment", 1, None, comment["text"]),
-        ("comment", 1, None, reply["text"]),
-    ]
+    assert said == [("comment", 1, None, comment["text"])]
 
 
 def test_a_comparison_view_uses_the_requested_log_boundary(server, page_dir):
@@ -4789,28 +4784,60 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         assert int(refreshed_identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
 
 
-def test_a_page_answers_beneath_any_page_s_root(server, page_dir):
-    """A tab can ask for the page at its own address, at the server's root, at the
-    address it had before its directory moved, or without the last slash, which a chat
-    or a terminal can drop from a link. A tab of the page this port served before hears
-    that another is served here now."""
+def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
+    """A browser sends the key's cookie with a tab another site sends here, so the
+    cookie opens a page only at the address made from the key, which that site can't
+    know. A link that carries the key opens the page at any address, and the tab takes
+    the page's own. What a page asks for itself is answered where it asked, and a tab
+    of the page this port served before hears that another is served here now."""
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page/a b.html").write_text("<!doctype html><p>beside</p>")
     stamp_version(page_dir)
     own = server_model.page_root(page_dir, TOKEN)
     another = server_model.page_root(page_dir.parent, TOKEN)
+    held = {"Cookie": f"{http_security_model.key_cookie_name(TOKEN)}={TOKEN}"}
+    tab = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
     canonical = f'<link rel="canonical" href="{own}/" data-lf-runtime>'.encode()
-    for root in (own, "", another):
-        for page in ("/", "/versions/v1.html"):
-            status, document = fetch(f"{server}{root}{page}")
-            assert status == 200 and canonical in document
-        assert fetch(f"{server}{root}/", token=None)[0] == 401
-        assert fetch(f"{server}{root}/api/state")[0] == 200
+
+    def answer(path, headers):
+        status, document = fetch(f"{server}{path}", token=None, headers=headers)
+        assert (canonical in document) == (status == 200)
+        return status
+
+    # A chat or a terminal can drop the last slash from a link.
+    for page in ("", "/", "/versions/v1.html?pin", "/?view=reading&thread=a1"):
+        assert answer(own + page, held | tab) == 200
+        assert answer(own + page, tab) == 401
+        for elsewhere in (another, own[:-1]) if page == "" else ("", another, own[:-1]):
+            assert answer(elsewhere + page, held | tab) == 401
+    for page in (f"/?t={TOKEN}&thread=a1", f"/versions/v1.html?t={TOKEN}"):
+        for elsewhere in ("", another):
+            assert answer(elsewhere + page, tab) == 200
+    # The page's own script can open one of its files by an address from the root.
+    beside = "/page/a%20b.html?row=1"
+    opened = urllib.request.Request(
+        server + beside, headers=held | tab | {"Referer": f"{server}{own}/"}
+    )
+    with urllib.request.urlopen(opened) as shown:
+        assert shown.url == server + own + beside
+        assert b"beside" in shown.read()
+    for sender in (f"{server}/", "http://another.example/"):
         assert (
-            fetch(f"{server}{root}/api/state", headers={"Leaf-Page": "another/"})[0]
+            fetch(
+                server + beside, token=None, headers=held | tab | {"Referer": sender}
+            )[0]
+            == 401
+        )
+    for root in (own, "", another):
+        assert fetch(f"{server}{root}/api/state", token=None, headers=held)[0] == 200
+        assert (
+            fetch(
+                f"{server}{root}/api/state",
+                token=None,
+                headers=held | {"Leaf-Page": "another/"},
+            )[0]
             == 409
         )
-    for root in (own, another):
-        status, document = fetch(f"{server}{root}")
-        assert status == 200 and canonical in document
 
 
 def test_non_ascii_handover_key_refuses_with_401(server):
@@ -4818,11 +4845,10 @@ def test_non_ascii_handover_key_refuses_with_401(server):
     status, _ = fetch(f"{server}/api/state?t=%C3%A9", token=None)
     assert status == 401
     cookie = http_security_model.key_cookie_name(TOKEN)
-    assert http_security_model.check_key_authorization(TOKEN, "é", {}) == (False, False)
-    assert http_security_model.check_key_authorization(TOKEN, "", {cookie: "é"}) == (
-        False,
-        False,
-    )
+    for query_token, cookies in (("é", {}), ("", {cookie: "é"})):
+        assert http_security_model.check_key_authorization(
+            TOKEN, query_token, cookies, sent_by_user=True
+        ) == (False, False)
 
 
 def test_a_page_is_reached_where_the_ssh_session_reached_this_machine(

@@ -1020,6 +1020,58 @@ def test_an_event_says_the_words_the_user_was_reading(page_dir):
     assert asked["facts"]["element"]["says"] == "Pay by 15 January."
 
 
+def test_a_reply_that_restates_a_draft_says_its_new_words(page_dir):
+    """The agent rewrites a draft the user had rewritten and moves the thread onto it
+    in one reply, which activates that version. The thread is then about the agent's
+    words, not the user's earlier ones."""
+    page = PAGE.replace(
+        "</section>", '<lf-draft id="letter"{}><pre>{}</pre></lf-draft></section>'
+    )
+    (page_dir / "index.html").write_text(
+        page.replace("{}", "", 1).replace("{}", "Dear Sam,")
+    )
+    stamp_version(page_dir)
+    claim_page(page_dir)
+    user = {"author": "user", "revision": 1}
+    append_command(
+        page_dir,
+        {
+            **user,
+            "kind": "action",
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": "Hi Sam!"},
+            "answered": True,
+        },
+    )
+    asked = append_command(
+        page_dir,
+        {**user, "kind": "comment", "anchor": {"element": "letter"}, "text": "Formal."},
+    )
+    [batch] = freeze_events(page_dir, [asked])["batches"]
+    (page_dir / "index.html").write_text(
+        page.replace("{}", " restated", 1).replace("{}", "Dear Mr Lee,")
+    )
+    replied = leaf(
+        *("thread", "reply", batch["events"][0]["answer"]["ref"]),
+        *("--element", "letter", "--done", "--text", "Made it formal."),
+    )
+    assert replied.exit_code == 0, replied.output
+    again = append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 2,
+            "text": "Shorter.",
+            "anchor": {"element": "letter"},
+        },
+    )
+    reply = next(e for e in events_model.read_events(page_dir) if e["kind"] == "reply")
+    assert reply["facts"]["element"]["says"] == "Dear Mr Lee,"
+    assert again["facts"]["element"]["says"] == "Dear Mr Lee,"
+
+
 def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_page):
     """A form is named by its own words, which would bury what the user set in it: an
     agent that cut the state short once read the settings they sent and missed the one

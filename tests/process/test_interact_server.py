@@ -4795,6 +4795,8 @@ def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
     know. A link that carries the key opens the page at any address, and the tab takes
     the page's own. What a page asks for itself is answered where it asked, and a tab
     of the page this port served before hears that another is served here now."""
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page/a b.html").write_text("<!doctype html><p>beside</p>")
     stamp_version(page_dir)
     own = server_model.page_root(page_dir, TOKEN)
     another = server_model.page_root(page_dir.parent, TOKEN)
@@ -4816,6 +4818,21 @@ def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
     for page in (f"/?t={TOKEN}&thread=a1", f"/versions/v1.html?t={TOKEN}"):
         for elsewhere in ("", another):
             assert answer(elsewhere + page, tab) == 200
+    # The page's own script can open one of its files by an address from the root.
+    beside = "/page/a%20b.html?row=1"
+    opened = urllib.request.Request(
+        server + beside, headers=held | tab | {"Referer": f"{server}{own}/"}
+    )
+    with urllib.request.urlopen(opened) as shown:
+        assert shown.url == server + own + beside
+        assert b"beside" in shown.read()
+    for sender in (f"{server}/", "http://another.example/"):
+        assert (
+            fetch(
+                server + beside, token=None, headers=held | tab | {"Referer": sender}
+            )[0]
+            == 401
+        )
     for root in (own, "", another):
         assert fetch(f"{server}{root}/api/state", token=None, headers=held)[0] == 200
         assert (

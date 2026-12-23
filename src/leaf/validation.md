@@ -132,7 +132,8 @@ No other website can reach a local page's server. Two things keep it out
   or clicking there would land in the page as theirs. So each page is served under a
   path made from the key and the page (`server.page_root`), and a tab, window or frame
   opens nothing at any other address unless its link carries the key. A page's own
-  fetches may spell an address from the server's root.
+  script may spell an address from the server's root: a fetch is answered there, and a
+  tab or frame, which names the page in `Referer`, is sent on to the page's address.
 
 Another site can still send a tab Back to a page the user left in that tab for it, since
 the browser keeps the page's address. A link that leaves a page opens in a new tab, so

@@ -5,7 +5,6 @@ import json
 import math
 import re
 import shutil
-from urllib.parse import urlsplit
 
 import pytest
 from click.testing import CliRunner

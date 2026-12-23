@@ -151,8 +151,8 @@ def check_key_authorization(
     tab another site sends here carries it too, and the page would then take the rest
     of what the user types or clicks as theirs. So the cookie counts only where
     `sent_by_user` holds: the request is a page's own fetch, which another site can't
-    make with the cookie, or it opens a tab or frame at the page's own address, which
-    another site can't know (`server.page_root`).
+    make with the cookie, or it opens a tab or frame at or from the page's own address,
+    which another site can't know (`server.page_root`).
 
     Returns `(authorized, set_cookie)`: a query arrival earns a cookie so
     subsequent fetches and keyless reloads authenticate without the

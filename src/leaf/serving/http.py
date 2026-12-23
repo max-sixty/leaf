@@ -38,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
 from leaf.base.event_reader import read_events
 from leaf.base.refusals import Refused
@@ -151,8 +151,10 @@ class PageEndpoint:
         # own (`server.page_root`), a published page's or a sample's child's. Only
         # Leaf-owned routes are rewritten under it.
         self.page_root = page_root
-        # Whether the request names the page by that path, which another site can't know.
+        # Whether the request is at that path, or a page at it sent the tab: another site
+        # can't know the one, and its browser names the other in `Referer`.
         self.addressed = f"{request.scope['path']}/".startswith(f"{page_root}/")
+        self.sent_by_page = f"{page_root}/" in self.headers.get("Referer", "")
         # The layer identity this answer speaks: none until `_get` or `_answer` names
         # the layer of the revision the tab reads, narrowed by a route to the revision
         # it actually served.
@@ -388,7 +390,7 @@ class PageEndpoint:
             self.token,
             self.query.get("t", [""])[0],
             self.request.cookies,
-            sent_by_user=self.addressed or not self._opens_a_tab(),
+            sent_by_user=self.addressed or self.sent_by_page or not self._opens_a_tab(),
         )
         if not ok:
             return False
@@ -535,6 +537,12 @@ class PageEndpoint:
                 if self._opens_a_tab() and not self.path.startswith("/api/"):
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
+            if self._opens_a_tab() and self.sent_by_page and not self.addressed:
+                # A page's script can spell an address from the server's root.
+                query = self.request.url.query
+                return RedirectResponse(
+                    self.page_root + quote(self.path) + (query and f"?{query}")
+                )
             named = self.headers.get("Leaf-Page")
             if (
                 named is not None

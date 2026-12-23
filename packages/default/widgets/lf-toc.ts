@@ -445,11 +445,15 @@ function follow(
     cancelRender(frame);
     frame = nextRender(measure);
   };
-  const sizes = sizeObserver(measure);
-  const held = main === scroller ? main.children : [main];
-  for (const node of new Set([box, ...held, ...starts])) sizes.observe(node);
   const heard = new AbortController();
   const { signal } = heard;
+  const sizes = sizeObserver(measure);
+  const held = main === scroller ? main.children : [main];
+  // Observing a box delivers its size at once, which is the first measurement.
+  void afterPresentation(() => {
+    if (signal.aborted) return;
+    for (const node of new Set([box, ...held, ...starts])) sizes.observe(node);
+  });
   (root ? document : scroller).addEventListener("scroll", read, {
     passive: true,
     signal,
@@ -457,7 +461,6 @@ function follow(
   for (const change of ["toggle", "lf-layout"])
     main.addEventListener(change, soon, { capture: true, signal });
   addEventListener("resize", soon, { signal });
-  void afterPresentation(() => signal.aborted || measure());
   return () => {
     heard.abort();
     cancelRender(frame);

@@ -1115,7 +1115,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     )
     search.fill("no-such-file")
     expect(tree.get_by_role("treeitem")).to_have_count(0)
-    expect(tree).to_contain_text("No matching files.")
+    expect(tree).to_contain_text("Nothing matches.")
     search.fill("")
     expect(row).to_be_visible()
     search.fill("main")

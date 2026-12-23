@@ -55,7 +55,7 @@ function isUsers(event       ) {
 // this realm's Event and reaches no document; and entering a child frame blurs this
 // window while its document still holds input through that child, so only leaving the
 // document is a blur here.
-function hearInputs(read                        , signal             ) {
+function hearInputs(read                        , signal             , types = INPUTS) {
   const hear = (event       ) => {
     if (
       event instanceof Event &&
@@ -64,7 +64,7 @@ function hearInputs(read                        , signal             ) {
     )
       read(event);
   };
-  for (const type of INPUTS)
+  for (const type of types)
     window.addEventListener(type, hear, { capture: true, passive: true, signal });
 }
 
@@ -110,10 +110,11 @@ export const userInputsLayer = Layer.effectDiscard(
 );
 
 /** A reader that hears every one of the user's inputs for as long as the root's scope
- *  stands, as a Layer the root provides beside `userInputsLayer`. */
-export const userInputLayer = (read                        ) =>
+ *  stands, as a Layer the root provides beside `userInputsLayer`, or of `types` alone,
+ *  which can name one that counts as no input, as `touchmove` does. */
+export const userInputLayer = (read                        , types = INPUTS) =>
   Layer.effectDiscard(
-    Effect.map(Effect.abortSignal, (signal) => hearInputs(read, signal)),
+    Effect.map(Effect.abortSignal, (signal) => hearInputs(read, signal, types)),
   );
 
 const counted = () => readAtom(userInputsAtom);

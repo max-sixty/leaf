@@ -162,8 +162,6 @@ registerPageControl({
   key: "page",
   rank: PAGE_CONTROL_RANK.page,
   label: "page version",
-  title:
-    "A revision is a change to the page that went live. A version is a revision the agent stamped.",
   group: "about",
   facts: (get) => {
     const revision = get(runtimeAtoms.revision);

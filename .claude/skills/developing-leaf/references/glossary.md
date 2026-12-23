@@ -24,7 +24,7 @@ speaker, which its face shows (`base/voice.ts`):
 | Voice | Face | Says |
 |---|---|---|
 | **Agent** | Regular upright | What the agent wrote (a message, a status line, a task's title), and a label that rests on a command it ran: “On it”, “Your turn”, “Still to do”, “Later”, “Waiting on CI”, “Answered”, and an own task's “Done”, “Failed” or “Dropped” |
-| **Leaf** | Italic | What Leaf infers from the harness or the clock (“Queued for Claude”, “Not answered”, “Working” until the agent writes a status line), its notices and errors, unread counts, “Resolved”, and an empty field's prompt (“Reply…”, “Find text…”) |
+| **Leaf** | Italic | What Leaf infers from the harness or the clock (“Queued for Claude”, “Not answered”, “Working” until the agent writes a status line), its notices and errors, unread counts, “Resolved”, and an empty field's prompt (“Reply…”, “Find…”) |
 | **No one** | The interface's upright face | Names of controls, lists and threads, positions (“3 of 11”) and times. Beside the agent's words in one control, such as the comment field, they take Leaf's italic |
 
 - **Leaf's phrases are a state or a past participle** (“Gone quiet”, “Delivered”). Leaf
@@ -100,7 +100,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
-| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent; saved”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick | *delivery*, *seen*, *unseen* |
+| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick | *delivery*, *seen*, *unseen* |
 | **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
@@ -122,7 +122,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” | *user session*, *browser session*, *view session*, *session* |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | `page list` | *own* |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent; answers saved”, and “Page offline — ask Claude for it” once the server is gone too | |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude for it” once the server is gone too | |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` | |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` | *background agent*, *delegate* |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | | |

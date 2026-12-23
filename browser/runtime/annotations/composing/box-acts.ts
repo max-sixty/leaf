@@ -455,10 +455,9 @@ export function openWithMedia(anchor: Anchor | null, images: readonly Blob[]) {
   const draft = draftNow();
   if (!images.length || !draft) return Promise.resolve(false);
   if (draft.suggest) {
-    getService(Errors).raiseError(
-      "Images can be added to comments, not replacement text",
-      { subject: ctx },
-    );
+    getService(Errors).raiseError("Images can’t go in replacement text", {
+      subject: ctx,
+    });
     return Promise.resolve(false);
   }
   getService(Notifications).announce(
@@ -584,9 +583,7 @@ export function toggleSuggest() {
   if (!draft) return;
   const suggest = !draft.suggest;
   if (suggest && readAttachedMedia(draft.text).paths.length) {
-    getService(Errors).raiseError(
-      "Remove attached images before suggesting replacement text",
-    );
+    getService(Errors).raiseError("Remove images to suggest");
     return;
   }
   const written = isQuoteAlone(loadDraft(anchoredCommentBoxCtx(draft.anchor)))

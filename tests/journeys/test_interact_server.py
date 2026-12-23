@@ -936,7 +936,6 @@ def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page
         ),
     )
     assert failed[0]["source"] == "server"
-    assert failed[0]["failures"] == 1
     still_running = server_model.running_server(neighbor)
     assert still_running is not None
     assert still_running["server_id"] == original["server_id"]

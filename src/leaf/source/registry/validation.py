@@ -6,8 +6,6 @@ import hashlib
 import json
 from collections.abc import Sequence
 
-import jmespath
-from jmespath.exceptions import JMESPathError
 from jsonschema.exceptions import SchemaError
 
 from leaf.base.findings import Finding
@@ -84,7 +82,7 @@ def _validate(registry: dict, path) -> None:
             validate_layer_declarations(registry, path)
         with unit():
             validate_widget_schemas(declarations, path)
-            validate_widget_relations(registry, declarations, registry["$data"], path)
+            validate_widget_relations(registry, declarations, path)
 
 
 def check_layer_facts(registry: dict, path) -> None:
@@ -106,11 +104,10 @@ def check_layer_facts(registry: dict, path) -> None:
 
 def validate_layer_declarations(registry: dict, path) -> None:
     """What `LAYER_FACTS` cannot say, in a vocabulary whose facts hold it
-    (`check_layer_facts`): each name one fact gives another, each `when` and contract
-    `schema` a JSON Schema, each `resources` entry JMESPath, and each key that names
-    no element one of Leaf's idioms as Leaf declares it (`contract.leaf_idioms`). Each
-    event kind's clauses, selector key, the languages and each data contract is
-    checked independently, and the refusal names the first problem in each
+    (`check_layer_facts`): each `when` and contract `schema` a JSON Schema, and each key
+    that names no element one of Leaf's idioms as Leaf declares it
+    (`contract.leaf_idioms`). Each event kind's clauses, selector key and data contract
+    is checked independently, and the refusal names the first problem in each
     (`contract.gathering`)."""
     events = registry["$events"]
     idioms = leaf_idioms()
@@ -130,8 +127,6 @@ def validate_layer_declarations(registry: dict, path) -> None:
                         selector=selector,
                         restates=selector in idioms,
                     )
-        with unit():
-            _validate_languages(registry["$languages"], path)
         for contract, declaration in registry["$data"]["contracts"].items():
             with unit():
                 _validate_data_contract(contract, declaration, path)
@@ -175,27 +170,7 @@ def _validate_event_clauses(key: str, kind: str, clauses, path) -> None:
             ) from error
 
 
-def _validate_languages(languages: dict, path) -> None:
-    if strays := sorted(
-        extension
-        for extension, language in languages["paths"].items()
-        if language not in languages["names"]
-    ):
-        raise registry_error("undeclared-language", path, extensions=strays)
-
-
 def _validate_data_contract(contract: str, declaration: dict, path) -> None:
-    for expression in declaration.get("resources", []):
-        try:
-            jmespath.compile(expression)
-        except JMESPathError as error:
-            raise registry_error(
-                "contract-resource",
-                path,
-                contract=contract,
-                expression=expression,
-                error=str(error),
-            ) from error
     try:
         check_schema(declaration["schema"])
     except SchemaError as error:

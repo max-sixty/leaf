@@ -147,9 +147,7 @@ def _open(
             ]
         ) from error
     errors = [
-        error
-        for error in errors
-        if error not in known and not says_again(error, known)
+        error for error in errors if error not in known and not says_again(error, known)
     ]
     if errors:
         context.close()

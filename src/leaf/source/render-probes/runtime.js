@@ -95,8 +95,7 @@ const widgetBusy = () =>
 // The page is settled once nothing is moving and no widget is still drawing: no finite
 // animation, no scroll in flight, such as a landing's glide, which is no animation and
 // moves every box it scrolls, and no widget `aria-busy`.
-export const pageSettled = () =>
-  moving().length === 0 && !scrolling() && !widgetBusy();
+export const pageSettled = () => moving().length === 0 && !scrolling() && !widgetBusy();
 
 // Every post this tab has made to /api/event has ended, the page's error reports
 // among them, and no gesture's attempt waits to be sent behind one that has

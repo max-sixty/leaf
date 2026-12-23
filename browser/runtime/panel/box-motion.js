@@ -473,7 +473,8 @@ export function standBox(nodes            , read          ) {
     longDraft.set(lines > 3.5);
   });
   length.observe(field);
-  // Whether CSS Anchor Positioning flipped the open anchored panel below its seat.
+  // Whether the open panel grows down: a phone's thread at the window's top, or an anchored
+  // panel that CSS Anchor Positioning flipped below its seat.
   const flips = () =>
     place.atTop() ||
     (isPanelAnchored() &&
@@ -506,7 +507,7 @@ export function standBox(nodes            , read          ) {
   // in one frame with no lag.
   host.addEventListener("input", cancelMotion, { signal });
 
-  // The box stands over the window's foot, the row and any view open above it: what it
+  // The box stands at an end of the window, the row and any view open above it: what it
   // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear
   // of where it comes to rest (`footCover` there).
   const uncover = declareCover(

@@ -6,18 +6,21 @@
    - C: at the foot, its head line saying what it is about (`headSubject`).
    - D: at the end the user last dragged its head line to, the foot at first.
 
-   All four keep the subject in view by one rule (`fit`). The thread grows no further
-   than its subject, and where that leaves it less than half the window, the page scrolls
-   by what is missing, as far as it can. The page goes back as the thread closes, unless
-   the user has scrolled it. The rule runs as the thread opens and as an on-screen
-   keyboard changes the window, and never for a message or a send. */
+   All four keep the subject in view by one rule (`fit`), as far as the page can scroll.
+   The thread grows no further than its subject, and where that leaves it less than half
+   the window, the page scrolls by what is missing. The page goes back as the thread
+   closes, unless the user has scrolled it. The rule runs as the thread opens, as the
+   window changes size and as a scroll of Leaf's ends, and never for a message or a
+   send. */
 import { windowHoldsCard } from "../readings/content-layout.js";
 import { passageBoxes, targetElement } from "../readings/resolved-target.js";
 import { placedThread } from "../records/thread/placement.js";
 import { anchorLabelWith, threadPassage } from "../records/thread/messages.js";
 import type { AtomRead } from "../base/state-atom.js";
-import { layoutWindow, visualViewport } from "../dom/geometry.js";
-import { playMotion, reducedMotion } from "../dom/motion.js";
+import { glideTo, setScroll, watchScrollEnds } from "../dom/arrivals.js";
+import { layoutWindow, shownWindow, visualViewport } from "../dom/geometry.js";
+import { motionPlays, playMotion } from "../dom/motion.js";
+import { scrollStarts } from "../dom/scrolling.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { union } from "../lib/rect.js";
@@ -51,13 +54,16 @@ export function standThread({ host, card, head }: PanelNodes, read: AtomRead) {
   const { signal } = listening;
   const page = document.scrollingElement!;
   // The thread standing: which opening it is of, its end, where the page stood before
-  // it, and whether the user has scrolled the page since.
+  // it, whether the user has scrolled the page since, where `fit` last sent the page, and
+  // how many scrolls Leaf had started by then.
   let stands: {
     opening: string;
     id: string;
     at: End;
     from: number;
     scrolled: boolean;
+    to: number;
+    starts: number;
   } | null = null;
 
   const subject = (id: string) => {
@@ -67,69 +73,72 @@ export function standThread({ host, card, head }: PanelNodes, read: AtomRead) {
     const element = placed.point ?? targetElement(placed) ?? placed.place;
     return words.length ? union(words) : (element?.getBoundingClientRect() ?? null);
   };
-  // What the user sees of the window above an on-screen keyboard drawn over it, in the
-  // coordinates boxes are read in, and how far Safari has moved the window behind it
-  // (`pan`), which a fixed box is placed by (dom/geometry.ts, `visibleWindow`).
-  const shown = () => {
-    const height = windowHeight();
-    const drawnOver = height < layoutWindow().bottom;
-    const top = drawnOver ? Math.round(visualViewport.pageTop - scrollY) : 0;
-    const pan = drawnOver ? visualViewport.offsetTop : 0;
-    return { top, bottom: top + height, height, pan };
-  };
+  const shown = () => shownWindow({ viewport: "layout", item: host });
   const scrollPage = (top: number) => {
-    if (Math.abs(top - page.scrollTop) >= 1)
-      page.scrollTo({ top, behavior: reducedMotion() ? "instant" : "smooth" });
+    if (motionPlays()) glideTo(page, top);
+    else setScroll(page, { top });
   };
 
   function fit() {
     if (!stands) return;
-    const { top, bottom, height, pan } = shown();
+    host.dataset.lfThreadPlace = stands.at;
+    const { top, bottom, height } = shown();
+    // The foot the panel stands at, over an iPhone's home bar or the keyboard.
+    const foot = layoutWindow().bottom - Number.parseFloat(getComputedStyle(host).bottom);
+    const [near, far] =
+      stands.at === "top" ? [top + EDGE, bottom - EDGE] : [foot, top + EDGE];
+    const wanted = Math.max(height / 2, LEAST);
+    let room = Math.abs(far - near);
     const box = subject(stands.id);
-    const wanted = height / 2;
-    let room = height - 2 * EDGE;
     if (box) {
       // The subject as it stood before the thread moved the page.
       const back = stands.scrolled ? 0 : page.scrollTop - stands.from;
       const at = { top: box.top + back, bottom: box.bottom + back };
-      const move = stands.scrolled
-        ? 0
-        : stands.at === "top"
-          ? Math.max(
-              Math.min(0, at.top - (top + EDGE + wanted + GAP)),
-              at.bottom - (bottom - GAP),
-            )
-          : Math.min(
-              Math.max(0, at.bottom - (bottom - EDGE - wanted - GAP)),
-              at.top - (top + GAP),
-            );
-      const [first, last] = scrollRange(page).top;
-      const to = Math.min(
-        Math.max(stands.scrolled ? page.scrollTop : stands.from + move, first),
-        last,
-      );
-      const by = stands.scrolled ? 0 : to - stands.from;
-      if (at.bottom - by > top && at.top - by < bottom)
+      // The band beside a thread as tall as is wanted. A subject taller than it stays
+      // where the user was reading it.
+      const [first, last] =
+        stands.at === "top"
+          ? [near + wanted + GAP, bottom - GAP]
+          : [top + GAP, near - wanted - GAP];
+      const tall = at.bottom - at.top > last - first;
+      let by = 0;
+      if (!stands.scrolled) {
+        const move = tall
+          ? 0
+          : Math.min(at.top - first, 0) || Math.max(at.bottom - last, 0);
+        const [start, end] = scrollRange(page).top;
+        const to = Math.min(Math.max(stands.from + move, start), end);
+        by = to - stands.from;
+        stands.to = to;
+        if (Math.abs(to - page.scrollTop) >= 1) scrollPage(to);
+      }
+      if (tall) room = wanted;
+      else if (at.bottom - by > top && at.top - by < bottom)
         room = Math.min(
           room,
           stands.at === "top"
-            ? at.top - by - GAP - (top + EDGE)
-            : bottom - EDGE - (at.bottom - by + GAP),
+            ? at.top - by - GAP - near
+            : near - (at.bottom - by + GAP),
         );
-      if (!stands.scrolled) scrollPage(to);
     }
-    host.dataset.lfThreadPlace = stands.at;
-    host.style.setProperty("--lf-thread-pan", `${pan}px`);
+    stands.starts = scrollStarts(page);
+    // How far Safari has moved the window behind a keyboard, which a fixed box is placed
+    // by (dom/geometry.ts, `visibleWindow`).
+    host.style.setProperty(
+      "--lf-thread-pan",
+      `${windowHeight() < layoutWindow().bottom ? visualViewport.offsetTop : 0}px`,
+    );
     host.style.setProperty("--lf-thread-room", `${Math.max(room, LEAST)}px`);
   }
 
-  // Where the page stands for a thread that opens: where it is, or, for a subject out of
-  // the window, where anchor travel brings it, the window's middle as far as the page
+  // Where the page stands for a thread that opens: `from`, or, for a subject out of the
+  // window there, where anchor travel brings it, the window's middle as far as the page
   // goes (features/anchor-travel.ts).
-  const landing = (id: string) => {
+  const landing = (id: string, from: number) => {
     const { top, bottom, height } = shown();
     const box = subject(id);
-    if (!box || (box.top < bottom && box.bottom > top)) return page.scrollTop;
+    const back = page.scrollTop - from;
+    if (!box || (box.top + back < bottom && box.bottom + back > top)) return from;
     const [first, last] = scrollRange(page).top;
     const middle = page.scrollTop + (box.top + box.bottom) / 2 - (top + height / 2);
     return Math.min(Math.max(middle, first), last);
@@ -148,15 +157,14 @@ export function standThread({ host, card, head }: PanelNodes, read: AtomRead) {
 
   function leave() {
     if (!stands) return;
-    if (!stands.scrolled) scrollPage(stands.from);
+    if (!stands.scrolled && page.scrollTop !== stands.from) scrollPage(stands.from);
     stands = null;
     delete host.dataset.lfThreadPlace;
     host.style.removeProperty("--lf-thread-pan");
     host.style.removeProperty("--lf-thread-room");
   }
 
-  // The keyboard coming or going, Safari moving the window behind it, and anchor travel
-  // ending somewhere else than `landing` foresaw.
+  // The keyboard coming or going, and Safari moving the window behind it.
   let frame = 0;
   const refit = () => {
     if (stands) frame ||= nextRender(() => ((frame = 0), fit()));
@@ -164,12 +172,13 @@ export function standThread({ host, card, head }: PanelNodes, read: AtomRead) {
   addEventListener("resize", refit, { signal });
   visualViewport.addEventListener("resize", refit, { signal });
   visualViewport.addEventListener("scroll", refit, { signal });
-  document.addEventListener("scrollend", refit, { signal });
-  const scrolls = (event: Event) => {
-    if (stands && !event.composedPath().includes(host)) stands.scrolled = true;
-  };
-  for (const type of ["touchmove", "wheel"])
-    document.addEventListener(type, scrolls, { signal, passive: true, capture: true });
+  // A scroll that ends elsewhere is anchor travel's, which `fit` answers, or the user's.
+  const unwatch = watchScrollEnds((box) => {
+    if (box !== page || !stands || frame) return;
+    if (Math.abs(page.scrollTop - stands.to) < 1) return;
+    if (scrollStarts(page) === stands.starts) stands.scrolled = true;
+    else refit();
+  });
 
   // D's drag. A press that moves less than a tap wobbles stays the press it was, so
   // the head line's own controls still press.
@@ -202,7 +211,7 @@ export function standThread({ host, card, head }: PanelNodes, read: AtomRead) {
     card.style.removeProperty("translate");
     if (event.type === "pointerup") {
       addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => removeEventListener("click", swallow, true));
+      setTimeout(() => window.removeEventListener("click", swallow, true));
       // A drag a quarter of the window long carries it to the other end.
       if (Math.abs(by) > shown().height / 4) dragged = by < 0 ? "top" : "foot";
       if (stands.at !== dragged) {
@@ -234,25 +243,36 @@ export function standThread({ host, card, head }: PanelNodes, read: AtomRead) {
       else {
         const opening = `${arrangement} ${panelNow().opening}`;
         if (stands?.opening !== opening) {
-          leave();
-          const from = landing(thread.id);
+          const from = landing(
+            thread.id,
+            stands && !stands.scrolled ? stands.from : page.scrollTop,
+          );
           stands = {
             opening,
             id: thread.id,
             at: endFor(thread.id, from),
             from,
             scrolled: false,
+            to: from,
+            starts: 0,
           };
           fit();
         } else stands.id = thread.id;
       }
-      host.toggleAttribute("data-lf-thread-drags", Boolean(stands) && arrangement === "D");
-      host.toggleAttribute("data-lf-thread-says", Boolean(stands) && arrangement === "C");
+      host.toggleAttribute(
+        "data-lf-thread-drags",
+        Boolean(stands) && arrangement === "D",
+      );
+      host.toggleAttribute(
+        "data-lf-thread-says",
+        Boolean(stands) && arrangement === "C",
+      );
       return was !== (stands?.at ?? "foot");
     },
     atTop: () => stands?.at === "top",
     release() {
       listening.abort();
+      unwatch();
       if (frame) cancelRender(frame);
       leave();
     },

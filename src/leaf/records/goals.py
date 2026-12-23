@@ -40,6 +40,7 @@ from collections.abc import Mapping
 
 from leaf.base.findings import Finding
 from leaf.base.standing import leading
+from leaf.records.tasks import opens_own_task
 from leaf.source.registry.contract import GOAL_ATTRIBUTE
 
 
@@ -73,7 +74,7 @@ def goal_steps(
     steps: dict[str, list[str]] = {}
     for event in events:
         if "parent_task" in event:
-            task = [event["id"]] if event["kind"] == "task" or "task" in event else []
+            task = [event["id"]] if opens_own_task(event) else []
             steps.setdefault(event["parent_task"], []).extend(
                 [*task, *asked.get(event["id"], [])]
             )

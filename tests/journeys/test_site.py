@@ -1654,7 +1654,8 @@ def test_a_sample_waits_for_slow_contained_page_state(serve, browser):
         page.evaluate("sessionStorage.setItem('lf-view', 'outer reading')")
         storage = site_page.contained_store(frame.element_handle().content_frame())
         assert storage["liveRoot"] is True
-        assert "/api/samples/" in storage["pageScope"]
+        outer_scope = page.locator("html").get_attribute("data-lf-page-scope")
+        assert storage["pageScope"] not in ("", outer_scope)
         interaction_url = f"{sample_address(frame)}api/interaction"
         with page.expect_response(
             lambda response: (

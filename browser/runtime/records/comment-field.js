@@ -99,7 +99,13 @@ import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 
-import { draftAtom,                    widgetDraft } from "./drafts.js";
+import {
+  activeDraft,
+  draftAtom,
+
+  isQuoteAlone,
+  widgetDraft,
+} from "./drafts.js";
 import { StopPips, WalkStopsSchema } from "./walk-position.js";
 import {
   editorsForContext,
@@ -221,12 +227,12 @@ export const writesIn = (get          , session        ) =>
 // panel's props, moves as the draft fills or empties, not at every keystroke.
 const holding = Atom.family((draft        ) =>
   Atom.make((get) => {
-    const reading = get(draftAtom(draft));
-    return Boolean(reading && !reading.sending && reading.text);
+    const reading = activeDraft(get, draft);
+    return Boolean(reading?.text && !isQuoteAlone(reading));
   }),
 );
-/** Whether the draft `draft` holds words or pictures this document isn't sending, read
- *  through `get`. */
+/** Whether the draft `draft` holds words or pictures of the user's that this document
+ *  isn't sending, read through `get`. */
 export const holdsDraft = (get          , draft        ) => get(holding(draft));
 
 /** Whether an error stands at a box, read through `get`, which says it there on the
@@ -246,7 +252,7 @@ export const standsAtItsBox = (get          , error             ) => {
  *  (`.lf-compose-key`, response.css). */
 export const coveredBox = (get          , field                            ) => {
   const draft = field?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft");
-  if (!field || !draft || focused(get) === field || !holdsDraft(get, draft))
+  if (!field || !draft || focused(get) === field || !activeDraft(get, draft)?.text)
     return null;
   const frame = field.closest             (".lf-compose-field");
   const key = frame?.querySelector             (":scope > .lf-compose-key");

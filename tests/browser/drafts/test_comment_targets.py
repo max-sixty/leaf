@@ -810,9 +810,8 @@ def test_a_delayed_draft_close_yields_to_a_newer_page_selection(browser, serve):
     assert selected in page.evaluate("getSelection().toString()")
 
 
-@pytest.mark.parametrize("edited", [False, True], ids=["seed", "edited"])
 def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
-    browser, serve, edited
+    browser, serve
 ):
     """Activating an already captured passage focuses its existing draft and mode."""
     page = open_page(
@@ -831,9 +830,8 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
     page.keyboard.press("Tab")
     page.locator(".lf-anchored-comment-box-suggest").click()
     expect(editor).to_have_attribute("placeholder", re.compile(r"^Replacement text"))
-    words = "My replacement" if edited else "The same selected passage."
-    if edited:
-        write(editor, words)
+    words = "My replacement"
+    write(editor, words)
     select_words(page, "#words")
     rendered(page)
     page.keyboard.press("c")

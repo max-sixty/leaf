@@ -45,6 +45,7 @@ from render_harness import (
     open_threads,
     open_versions,
     page_comment,
+    page_path,
     panel_control,
     panel_field,
     panel_menu,
@@ -839,7 +840,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
         )
 
     def answer(route):
-        path = urlsplit(route.request.url).path
+        path = page_path(route.request.url)
         if documents["count"] < 2 and (
             path == "/registry.json" or documents["count"] == 0
         ):
@@ -908,9 +909,7 @@ def recover_from_a_failed_entry(page, replacement, meanwhile):
             route.continue_()
 
     def probe(route):
-        if documents["count"] == 1 and urlsplit(route.request.url).path == (
-            "/registry.json"
-        ):
+        if documents["count"] == 1 and page_path(route.request.url) == "/registry.json":
             held.append(route)
         else:
             route.continue_()
@@ -1027,7 +1026,7 @@ def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve):
     # Recovery's own reload waits on its probe of the source, the registry at the
     # server's root, so the press is what reloads the page.
     def probe(route):
-        if urlsplit(route.request.url).path != "/registry.json":
+        if page_path(route.request.url) != "/registry.json":
             route.continue_()
 
     page.route("**/registry.json", probe)
@@ -2241,9 +2240,7 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     # never started, and the reloaded document's first reading waits while the user
     # presses a key.
     def probe(route):
-        if documents["count"] == 1 and urlsplit(route.request.url).path == (
-            "/registry.json"
-        ):
+        if documents["count"] == 1 and page_path(route.request.url) == "/registry.json":
             probes.append(route)
         else:
             route.continue_()
@@ -2390,8 +2387,8 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
     def answer(route):
         if documents["count"] == 0:
             another(route)
-        elif documents["count"] == 1 and urlsplit(route.request.url).path == (
-            "/registry.json"
+        elif (
+            documents["count"] == 1 and page_path(route.request.url) == "/registry.json"
         ):
             held.append(route)
         else:
@@ -2489,7 +2486,7 @@ def reload_with_its_answers_held(page, serve, *, hold_script=False):
 
     def answer(route):
         url = route.request.url
-        asked = "/api/" in url or urlsplit(url).path == "/registry.json"
+        asked = "/api/" in url or page_path(url) == "/registry.json"
         if documents["count"] == 0 or (
             documents["count"] == 1 and documents["again"] and asked
         ):

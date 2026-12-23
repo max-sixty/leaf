@@ -175,7 +175,8 @@ def test_server_round_trip(server, page_dir):
         f'<meta name="lf-executable" content="{artifact.executable}" data-lf-runtime>'
         '<meta name="lf-version" content="1" data-lf-runtime>'
     ).encode()
-    artifact_root = revision_root(page_dir, 2)
+    own = server_model.page_root(page_dir, TOKEN)
+    artifact_root = own + revision_root(page_dir, 2)
     entry = (
         f'<script type="module" src="{artifact_root}/leaf.js" data-lf-runtime></script>'
     ).encode()
@@ -586,7 +587,8 @@ def test_the_live_root_places_its_delivery_at_the_parsers_head_boundary(
     assert "Backfill plan\u2028Q3" in body
     assert "<title>Backfill plan\u2028Q3</title>" in body
     # The old splice corrupted this tag while leaving the page renderable.
-    artifact_root = revision_root(page_dir, 1)
+    own = server_model.page_root(page_dir, TOKEN)
+    artifact_root = own + revision_root(page_dir, 1)
     theme = structure_model.SourceDocument(body).tree.find(
         "link", attrs={"href": f"{artifact_root}/theme.css"}
     )
@@ -1433,7 +1435,7 @@ def test_a_page_runs_the_runtime_of_the_leaf_serving_it(server, page_dir):
     stamp_version(page_dir)
     runtime = serving_runtime().resources({}, {})
     executed = executing(artifact_model.read_artifact(page_dir, 1)).resources
-    root = revision_root(page_dir, 1)
+    root = server_model.page_root(page_dir, TOKEN) + revision_root(page_dir, 1)
 
     status, document = fetch(server + "/")
     assert status == 200
@@ -1629,7 +1631,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
     (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
     stamp_version(page_dir)
     with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as preview:
-        origin = preview.origin
+        origin = preview.origin + server_model.page_root(page_dir, TOKEN)
 
         allocation_pages = {}
 
@@ -1640,7 +1642,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
                 token=token,
             )
             assert status == 200, raw
-            url = origin + json.loads(raw)["url"].rstrip("/")
+            url = preview.origin + json.loads(raw)["url"].rstrip("/")
             if routed and parent == origin:
                 url += "~" + "1" * 64
             allocation_pages[url] = json.loads(raw)["page"]

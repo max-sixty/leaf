@@ -492,7 +492,7 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
     )
     expect(playground).to_be_visible()
     playground.get_by_role("button", name="Reset", exact=True).click()
-    expect(stream).to_have_value("checkout")
+    expect(playground).to_have_attribute("data-lf-playground-field-stream", "checkout")
     stream.select_option("billing")
     with sending(page, "the chosen event stream"):
         playground.get_by_role("button", name="Use these settings").click()

@@ -556,8 +556,10 @@ def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
     for _ in range(16):
         page.keyboard.press("Tab")
         focus = page.locator(":focus").last
-        # The reason moves with a transition of the control's.
-        page.evaluate("Promise.all(document.getAnimations().map((a) => a.finished))")
+        # The reason moves with a transition of the control's. Its `finished` never
+        # resolves here in Firefox, which runs no promise callback with scripts off.
+        while page.evaluate("document.getAnimations().length"):
+            pass
         said += says_why(page, focus)
         if focus.get_attribute("id") not in ("more", "edit", "top", "q", "search"):
             page.keyboard.press("Space")

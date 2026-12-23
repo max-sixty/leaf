@@ -81,11 +81,15 @@ def take_answer(
             {"ask": number, "title": ask["title"], "text": ask["text"]}
             for number, ask in enumerate(step["basis"]["answer"]["asks"], 1)
         ]
-        written = json.dumps({"threads": threads})
         applied = turn_end_check_model.written(
-            session, {"basis": step["basis"], "text": written}
+            session, {"basis": step["basis"], "text": in_writers_form(threads)}
         )
     return applied
+
+
+def in_writers_form(threads: list[dict]) -> str:
+    """The writer's reply holding `threads`, as `turn_end_check.writer` asks for it."""
+    return "\n\n".join(f"=== {t['ask']}: {t['title']}\n{t['text']}" for t in threads)
 
 
 def caches(group: str = "cache") -> str:
@@ -664,7 +668,7 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     ask = {
         "page": "/p",
         "title": "The cache",
-        "text": "Which cache? LRU or TTL; the agent advised LRU, at 81% hits.",
+        "text": "Which cache? LRU or TTL. The agent's advice: 'LRU, at 81% hits.'",
         "passage": "Cache choice",
         "again": "",
         "quote": "LRU or TTL?",
@@ -693,12 +697,13 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
         "## Ask 1\n\nWorking title: The cache\n\nThe page passage it stands on: "
         "Cache choice\n\nNotes from the session:\n" + ask["text"]
     )
-    assert '{"threads": [{"ask": <its number>, "title": ' in request["prompt"]
+    assert "`=== <number>: <title>`" in request["prompt"]
 
 
 def test_the_writer_titles_the_thread(claimed, capsys):
-    """The writer titles each thread as the agent's guidance has the agent title
-    one, in place of the fork's working title; its reply is read fenced or not."""
+    """The writer titles each thread as the agent's guidance has the agent title one, in
+    place of the fork's working title, and its message is posted as it wrote it, quotes
+    and apostrophes in an option's attributes included."""
     hook(capsys, "UserPromptSubmit")
     [step] = turn_end_check_model.take_answer(
         "s1", reply(claimed.resolve(), "Merging #812"), asked()["basis"]
@@ -706,11 +711,11 @@ def test_the_writer_titles_the_thread(claimed, capsys):
     thread = {
         "ask": 1,
         "title": "Merging #812, the LRU result cache",
-        "text": "Merge it?",
+        "text": 'Merge "it"?\n\n<lf-options id="merge">\n<lf-option id="merge-hold" '
+        'label="Don\'t merge yet">Hold it.</lf-option>\n</lf-options>',
     }
-    fenced = f"```json\n{json.dumps({'threads': [thread]})}\n```"
     [record] = turn_end_check_model.written(
-        "s1", {"basis": step["basis"], "text": fenced}
+        "s1", {"basis": step["basis"], "text": in_writers_form([thread])}
     )["wrote"]
     assert (record["title"], record["text"]) == (thread["title"], thread["text"])
 
@@ -733,7 +738,7 @@ def test_each_thread_lands_on_the_ask_it_names(claimed, capsys):
         {"ask": 3, "title": "Rollout day", "text": "Which day?"},
     ]
     done = turn_end_check_model.written(
-        "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
+        "s1", {"basis": step["basis"], "text": in_writers_form(threads)}
     )
     first, second = done["wrote"]
     assert (first["text"], second["text"]) == ("LRU or TTL?", "Merge #812?")
@@ -765,7 +770,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
     assert (applied["told"], agent_queue_model.queued("s1")) == ([], [])
     threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
     done = turn_end_check_model.written(
-        "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
+        "s1", {"basis": step["basis"], "text": in_writers_form(threads)}
     )
     [record] = done["wrote"]
     [on_me] = cmd_page_state(claimed)["on_lists"]["on_user"]
@@ -777,7 +782,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
 
 def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
     """A writer that gives no reply Leaf can read, as from a failed call or a reply
-    with no JSON, asks nothing: the agent hears the fork's notes and why, so it asks
+    with no thread, asks nothing: the agent hears the fork's notes and why, so it asks
     the user itself, and the answer's findings still apply. The
     module's report after Leaf's own step failed applies nothing, since that step
     may have applied part of the answer already."""
@@ -811,7 +816,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
     assert "writer" in note
     for report, why in [
         ({"failed": "api-error"}, "the writer gave no reply: api-error"),
-        ({"text": "I can't write that."}, "no JSON object"),
+        ({"text": "I can't write that."}, "the writer wrote no thread for it"),
     ]:
         done = turn_end_check_model.written("s1", {"basis": step["basis"], **report})
         assert done["wrote"] == []
@@ -840,7 +845,7 @@ def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsy
     hook(capsys, "UserPromptSubmit", prompt_id="p2")
     threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
     done = turn_end_check_model.written(
-        "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
+        "s1", {"basis": step["basis"], "text": in_writers_form(threads)}
     )
     assert (done["wrote"], done["told"]) == ([], [])
     [note] = read_observations(claimed, types=("turn_end_check",))
@@ -1208,7 +1213,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
         "s1",
         {
             "basis": step["basis"],
-            "text": json.dumps({"threads": [thread]}),
+            "text": in_writers_form([thread]),
             "usage": {"output_tokens": 4},
         },
     )

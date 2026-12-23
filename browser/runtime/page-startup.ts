@@ -49,6 +49,7 @@ import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
+import { watchOnScreenKeyboard } from "./dom/on-screen-keyboard.js";
 import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
@@ -66,7 +67,7 @@ import {
   type OpenThread,
 } from "./records/thread/address.js";
 import { AnchorTravel } from "./features/anchor-travel.js";
-import type { InitialDocument } from "./features/version.js";
+import { Versions, type InitialDocument } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
 import {
@@ -157,16 +158,10 @@ export const pageStartup = ({
       const serverClient = yield* ServerClient;
       const feed = yield* StateFeed;
       const notifications = yield* Notifications;
+      const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read: AtomRead = (atom) => registry.get(atom);
-      const {
-        version,
-        floatingPanel,
-        items,
-        writingResume,
-        threadDestinations,
-        overlay,
-      } = app;
+      const { floatingPanel, items, writingResume, threadDestinations, overlay } = app;
 
       // A page declared failed is its readable fallback from then on and never presents,
       // though an answer arrives. A page whose module staged words it cannot read
@@ -208,6 +203,7 @@ export const pageStartup = ({
           followFragment: (url) =>
             threadAddress.follow(url) ?? anchorTravel.followFragment(url),
           returnToFragment: anchorTravel.returnToFragment,
+          returnUnder: anchorTravel.returnUnder,
           view: entryView,
           thread: {
             claim: threadAddress.claim,
@@ -228,7 +224,7 @@ export const pageStartup = ({
                   ...(key.caret && { caret: key.caret }),
                   ...(key.control && { control: key.control }),
                 }),
-          controls: version.captureControls,
+          controls: versions.captureControls,
         });
         // The document's one arrival (records/document-arrival.js; records/history.js,
         // `beginArrival`), whose intent every route it starts runs under, and which the
@@ -250,7 +246,7 @@ export const pageStartup = ({
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
-          version.installArrival({
+          versions.installArrival({
             offline: offlineInteractive,
             navigation: navigationKind,
             restoration,
@@ -282,6 +278,7 @@ export const pageStartup = ({
         watchNativeContent();
         watchMediaImages();
         watchRootHeaders();
+        watchOnScreenKeyboard();
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.

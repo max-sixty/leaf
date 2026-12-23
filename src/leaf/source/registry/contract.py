@@ -109,6 +109,37 @@ def element_declarations(registry: dict) -> dict:
     return {name: entry for name, entry in registry.items() if is_element_name(name)}
 
 
+# The layer-wide facts the browser reads from a page's registry (`registry.$…` in
+# `browser/runtime/`).
+BROWSER_FACTS = frozenset(
+    {"$decisions", "$languages", "$layer", "$modules", "$reactions", "$states"}
+)
+# What a declaration says to the agent writing a page.
+AGENT_WORDS = frozenset({"description", "example", "instructions"})
+
+
+def browser_registry(registry: dict) -> dict:
+    """The part of one vocabulary a page loads: `BROWSER_FACTS`, and each entry
+    without `AGENT_WORDS`."""
+
+    def without_words(value):
+        if isinstance(value, list):
+            return [without_words(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        return {
+            key: without_words(item)
+            for key, item in value.items()
+            if not (key in AGENT_WORDS and isinstance(item, str))
+        }
+
+    return {
+        name: entry if name.startswith("$") else without_words(entry)
+        for name, entry in registry.items()
+        if not name.startswith("$") or name in BROWSER_FACTS
+    }
+
+
 @cache
 def leaf_idioms() -> Mapping[str, dict]:
     """Leaf's selector idioms: the entries a CSS selector keys in the kernel package's

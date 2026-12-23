@@ -2198,7 +2198,7 @@ function pathParts(h   , path        ) {
       ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
       : null,
     parent !== undefined ? slash() : null,
-    h.span.class("lf-diff-base").children(base),
+    h.span.class("lf-diff-base").children(h.bdi.attr("dir", "ltr").children(base)),
   ];
 }
 
@@ -3162,6 +3162,12 @@ function view(h   , props           , model           ) {
             )
           : body.children(
               derived.tools ? tools(h, derived, model.query, keys) : null,
+              derived.tools && derived.shown.length === 0
+                ? h.p
+                    .key("unmatched")
+                    .attrs(offerAttributes("p", "lf-rows-empty"))
+                    .children("Nothing matches.")
+                : null,
               files(h, props, model, derived, places),
             );
   return drawRoot(h, (root) =>
@@ -3251,21 +3257,18 @@ const attempt =    (work                                     ) =>
 // text and expansion state are missing, in a Subscription named by that text
 // (`fileKey`) and expansion, so a revision or expansion closes an older drawing before
 // it lands. Once the colours of plain rows land, another draws the rows in them. Rows
-// that replace coloured ones come coloured, so those of a new text are highlighted first.
+// that replace coloured ones come coloured, in the task their text arrives in, since Leaf
+// keeps the user's place only until the next frame.
 // An expansion of plain rows stays plain, since the user may have words of them selected.
 const renderOne = (
-  { expanded, expandedKey, current, coloured, rendering }       ,
+  { expanded, expandedKey, current, coloured }       ,
   source              ,
 ) => {
-  const { file, fileKey, path } = source;
+  const { fileKey, path } = source;
   return Subscription.make(
     `${current ? "colour" : "render"}:${fileKey}:${expandedKey}`,
     Stream.suspend(() => {
-      const first = current
-        ? userLeaves(path)
-        : coloured && rendering?.fileKey !== fileKey
-          ? attempt((signal) => highlight(file, signal)).pipe(Effect.ignore)
-          : Effect.void;
+      const first = current ? userLeaves(path) : Effect.void;
       return Stream.fromEffect(
         first.pipe(
           Effect.andThen(

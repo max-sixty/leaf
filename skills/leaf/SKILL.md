@@ -147,17 +147,17 @@ picture it saves (`browser.screens`): the page as it opens in the user's window.
 they would notice there, such as an empty chart or a decision pushed out of view. After a
 fix to wording or spacing, serve the page rather than check it again: `leaf server start`
 checks the saved source and prints an error in it as `source_error`. A revision answering
-a user's message goes straight to the reply, which checks the saved source and refuses
-errors, since a separate check delays the answer the user is waiting for.
+a user's message gets no check, which would delay the answer they are waiting for: go
+straight to the reply, which checks the saved source, or for a message in chat read
+`source.error` in `leaf page state <page>`.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
 layouts, but take minutes. They are worth those minutes in proportion to how long the user
 will rely on the page as it stands, within this conversation as much as after it, how much
 it holds and how much of its layout is your own, weighed against how urgently the user is
-waiting. So review an important page before its first handoff and, after replying, at
-later checkpoints such as an approved plan or a settled stage of work. A quick page the
-user reacts to once and then revises or drops needs no browser review.
+waiting. So review an important page once, before its first handoff. A quick page the user
+reacts to once and then revises or drops needs no browser review.
 
 A record is a page used beyond this conversation, so it is always important.
 After each review of a record, run
@@ -179,8 +179,8 @@ so settle that before you start the work (`references/authoring-revisions.md`, "
 user state").
 
 Whenever the user returns, the page should be the one you would write today for the
-work as it now stands. Each time the work moves on, as when the user redirects it,
-work lands, a decision is acted on or your understanding changes, reread the whole
+work as it now stands. Each time the work moves on, as when the user redirects it
+or is done with a question, work lands or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
 answered questions become settled records, and finished work shrinks to

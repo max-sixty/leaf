@@ -32,10 +32,7 @@ export const SECTION = "In the options";
 
 /** The face of an option's digit, which the group's keys fill (`withKeys`, `badge`). */
 export const KeyBadge =      (h             ) =>
-  h.span
-    .attrs(offerAttributes("span", "lf-key-badge"))
-    .attr("aria-hidden", "true")
-    .attr("part", "key");
+  h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
  *  pick, or nothing, with the mark's words, and its § reference. */
@@ -46,8 +43,6 @@ export const Face = Schema.Struct({
   name: Schema.String,
   available: Schema.Boolean,
   ref: Schema.NullOr(Schema.Struct({ target: Schema.String, text: InlineSchema })),
-  form: Schema.Literals(["card", "row"]),
-  settled: Schema.Boolean,
 });
 
 
@@ -213,10 +208,7 @@ const OptionMark = Html.component({
         .attr("part", "mark press")
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
-        .attr(
-          "data-lf-focus-face",
-          face.mark === "press" && !face.settled ? "control" : undefined,
-        )
+        .attr("data-lf-focus-face", "control")
         .attr("role", "checkbox")
         .attr("aria-label", face.name)
         .attr("aria-checked", face.checked ? "true" : "false")
@@ -293,9 +285,7 @@ export const OptionItem =      (
     selected: face.checked ? "" : undefined,
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? key : undefined,
-    "data-lf-form": face.form,
-    "data-lf-settled": face.settled ? "" : undefined,
-    "data-lf-focus-face": pressable && !face.settled ? "" : undefined,
+    "data-lf-focus-face": pressable ? "" : undefined,
   };
   const children = [
     pressable ? keys.badge(KeyBadge(h).key("key"), answer) : null,

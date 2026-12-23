@@ -7,7 +7,7 @@
    metadata of every answer from the page's server and checks every successful payload
    against the document's layer, runtime and website release, including a freshness
    token whose body has not changed: a server restarted under another runtime serves
-   state this code may not read. A foreign answer is always
+   state this code may not read. The state, drafts or data in a foreign answer are always
    refused. A file under a revision's assets path is no such answer: the path is named
    by the file's bytes (`http_assets.py`, `assets_path`), so the browser keeps the file for a
    year, across leaf.page deploys that leave those bytes alone, with the headers of the
@@ -17,12 +17,14 @@
    the page is the document source's to answer, through the same probe startup recovery
    uses, because only a source that has moved on has a different document to give and a
    page that reloads without one never stops. A forced
-   delivery reload waits while the user types (`dom/focus.js`, `typing`), unless they
-   take it from the floating panel, which says it waits (`reloadOwedAtom`). It
+   delivery reload waits while the user types or presses (`dom/focus.js`,
+   `typingOrPressing`), unless they take it from the floating panel, which says it waits
+   (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
-   and runs once neither holds (`onceIdle`). A server updated under the page still takes the page's
-   gestures, and its answer still says what became of each, so an answer to one is read
-   whichever Leaf gave it, and only the state it carries is refused (`EventAnswer`). A
+   and runs once neither holds (`onceIdle`). A server updated under the page, or a package
+   installed under its server, still takes the page's gestures and pasted images. Its
+   answer still says what became of each, so that much is read whichever delivery it comes
+   from, and only the state beside a gesture's outcome is refused (`EventAnswer`). A
    page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
@@ -75,7 +77,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
-import { typing } from "../dom/focus.js";
+import { typingOrPressing } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
 import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
@@ -306,7 +308,7 @@ export type ServerClientService = Readonly<{
   reloadDocument: () => void;
   deliveryReloading: () => boolean;
   takeReload: () => boolean;
-  layerHeaders: (headers?: HeadersInit) => Headers;
+  documentHeaders: (headers?: HeadersInit) => Headers;
   requestJson: <T>(url: string, init: RequestInit, what: string) => Promise<T>;
   requestJsonEffect: <T>(
     url: string,
@@ -326,13 +328,13 @@ export type ServerClientService = Readonly<{
   abandonRequests: Effect.Effect<unknown>;
   postEvent: (event: BrowserCommand) => Promise<EventAnswer>;
   postEventEffect: (event: BrowserCommand) => Effect.Effect<EventAnswer, unknown>;
-  uploadMedia: (file: Blob) => Promise<string | null>;
+  uploadMedia: (file: Blob) => Promise<string>;
   reportPageError: (reason: unknown, context?: string) => void;
   reportCarried: (reason: unknown, context?: string) => void;
 }>;
 
 // The reload a forced delivery owes, or null where the page owes none: `waiting` for the
-// user to stop typing, until Open latest makes it `taken` (`takeReload`, which says
+// user to stop typing or pressing, until Open latest makes it `taken` (`takeReload`, which says
 // whether there was one to take), and either way for what they did to be answered
 // (`onceIdle`). The floating panel says that it waits (`reloadOwedAtom`).
 const owedReload = createStateAtom<"waiting" | "taken" | null>(null);
@@ -466,9 +468,8 @@ function createServerClient({
     );
   }
 
-  function layerHeadersFn(headers?: HeadersInit) {
+  function documentHeadersFn(headers?: HeadersInit) {
     const result = new Headers({
-      ...(layerIdentity && { "Leaf-Layer": layerIdentity }),
       ...(runtime.currentRevision && {
         "Leaf-View-Revision": String(runtime.currentRevision),
       }),
@@ -505,13 +506,9 @@ function createServerClient({
     return false;
   }
 
-  function admitted(response: Response, ofThisLayer: boolean) {
-    observeSession(response);
-    observeKey(response);
-    // Failure responses still name session activation and its public reference. Their
-    // status and error body belong to the caller, not to successful-payload admission.
-    if (!response.ok) return true;
-    if (layerReloading) return false;
+  // Whether an answer comes from this document's delivery. One from another starts the
+  // reload onto it.
+  function sameDelivery(response: Response, ofThisLayer: boolean) {
     // The release goes first: a new release's answer may also name a new layer, and the
     // probe that would settle a layer is this release's own asset, gone once the edge
     // has moved on.
@@ -525,6 +522,16 @@ function createServerClient({
       reloadDelivery();
       return false;
     }
+    return true;
+  }
+
+  function admitted(response: Response, ofThisLayer: boolean) {
+    observeSession(response);
+    observeKey(response);
+    // Failure responses still name session activation and its public reference. Their
+    // status and error body belong to the caller, not to successful-payload admission.
+    if (!response.ok) return true;
+    if (layerReloading || !sameDelivery(response, ofThisLayer)) return false;
     holdWaiting(null);
     return true;
   }
@@ -532,11 +539,7 @@ function createServerClient({
   const admitResponseFn = (response: Response) => admitted(response, true);
   const admitReadingFn = (response: Response) => admitted(response, false);
 
-  const parseJsonResponse = async <T>(response: Response, what: string): Promise<T> => {
-    if (!admitResponseFn(response))
-      throw new LayerRefused({
-        message: `Leaf's layer changed while requesting ${what}`,
-      });
+  const jsonOf = async <T>(response: Response, what: string): Promise<T> => {
     const text = await response.text();
     const failed = (
       message: string,
@@ -583,17 +586,30 @@ function createServerClient({
     return answer;
   };
 
+  const request = <T>(
+    url: string,
+    init: RequestInit,
+    read: (response: Response) => Promise<T>,
+  ): Effect.Effect<T, unknown> =>
+    executeHttp(
+      url,
+      { ...init, headers: documentHeadersFn(init.headers) },
+      (response) =>
+        Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
+    ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+
   const requestJsonEffectFn = <T>(
     url: string,
     init: RequestInit,
     what: string,
   ): Effect.Effect<T, unknown> =>
-    executeHttp(url, { ...init, headers: layerHeadersFn(init.headers) }, (response) =>
-      Effect.tryPromise({
-        try: () => parseJsonResponse<T>(response, what),
-        catch: (error) => error,
-      }),
-    ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+    request(url, init, async (response) => {
+      if (!admitResponseFn(response))
+        throw new LayerRefused({
+          message: `Leaf's layer changed while requesting ${what}`,
+        });
+      return jsonOf<T>(response, what);
+    });
 
   const requestJsonFn = <T>(url: string, init: RequestInit, what: string): Promise<T> =>
     runPromise(requestJsonEffectFn<T>(url, init, what));
@@ -602,8 +618,8 @@ function createServerClient({
   // carries none this document can read: another Leaf's, or a malformed one, which is
   // reported. What became of the event is in the answer beside it either way.
   const stateIn = (response: Response, answer: EventAnswerBody | null, held: Held) => {
-    const readable = admitResponseFn(response) && sameRelease(response);
-    if (!readable || !sameRuntime(response) || !answer?.state) return null;
+    const readable = admitResponseFn(response) && sameDelivery(response, true);
+    if (!readable || !answer?.state) return null;
     try {
       return completeState(answer.state, held);
     } catch (error) {
@@ -636,7 +652,7 @@ function createServerClient({
             urlFor("api/event"),
             {
               method: "POST",
-              headers: layerHeadersFn({
+              headers: documentHeadersFn({
                 "Content-Type": "application/json",
                 ...heldHeaders(held),
               }),
@@ -696,20 +712,18 @@ function createServerClient({
       throw new Error("no agent or server is available in an interactive export");
     await layerReady;
     traffic.count("sends");
-    let answer: ServedMediaResponse;
+    const init = { method: "POST", headers: { "Content-Type": file.type }, body: file };
     try {
-      answer = await requestJsonFn(
-        urlFor("api/media"),
-        { method: "POST", headers: { "Content-Type": file.type }, body: file },
-        "image upload",
+      const answer = await runPromise(
+        request(urlFor("api/media"), init, (response) => {
+          admitResponseFn(response);
+          return jsonOf<ServedMediaResponse>(response, "image upload");
+        }),
       );
-    } catch (error) {
-      if (error instanceof LayerRefused) return null;
-      throw error;
+      return answer.path;
     } finally {
       traffic.count("acked");
     }
-    return answer.path;
   };
 
   function reportPageErrorFn(reason: unknown, context: string = "") {
@@ -754,7 +768,7 @@ function createServerClient({
         owedReload.set("taken");
         return true;
       },
-      layerHeaders: layerHeadersFn,
+      documentHeaders: documentHeadersFn,
       requestJson: requestJsonFn,
       requestJsonEffect: requestJsonEffectFn,
       sameLayer: sameLayerFn,
@@ -801,7 +815,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       );
       const busy = Atom.make(
         (get) =>
-          (typing(get) && get(owedReload.atom) !== "taken") ||
+          (typingOrPressing(get) && get(owedReload.atom) !== "taken") ||
           get(sendingAtom).length > 0,
       );
       const runPromise = yield* FiberSet.makeRuntimePromise();
@@ -827,7 +841,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing, or has taken the reload, and nothing they did is still being sent, or
+        // Acts once the user isn't typing or pressing, or has taken the reload, and nothing they did is still being sent, or
         // at once where neither holds, read as each move is delivered, once the script
         // that made it has ended, so focus a script passes through on its way to another
         // editor ends nothing.

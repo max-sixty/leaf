@@ -79,8 +79,10 @@ across options rather than recording a choice.
 
 Name submitted fields with lowercase letters, digits and hyphens,
 starting with a letter or digit. Range and number inputs send numbers,
-checkboxes send booleans, multiple selects send arrays, password and file
-inputs send nothing, and other fields send strings. A radio group with no
+checkboxes send booleans, multiple selects send arrays, and other fields send
+strings. File inputs send nothing, nor do fields for a password, a card number,
+its security code or a one-time code (`autocomplete="cc-number"`, `cc-csc` or
+`one-time-code`). A radio group with no
 selection and an empty number box send `null`, and a number box can send a
 number outside its `min` and `max`. Place `<output for="NAME">` beside the
 label. For a working CSS preview see the `lf-playground` example in `leaf page reference <page>`.

@@ -95,6 +95,7 @@ from render_harness import (
     selection_field,
     sending,
     stamp_page,
+    stored_drafts,
     suggestion_control,
     told,
     wait_for_revision,
@@ -6024,30 +6025,6 @@ def test_a_search_match_running_into_a_shadow_stage_shows_its_start(browser, ser
     assert 0 <= start["top"] and start["bottom"] <= 600, start
 
 
-# What the page hears as it starts that it counts as the user's input
-# (dom/user-inputs.js), and where focus lands: startup reopens a saved draft only while
-# neither has moved (`recoverAnchoredCommentBox` in leaf.js). Registered before the reload, so its
-# listeners come before the count's.
-HEARD_AS_IT_STARTS = """(() => {
-  const heard = (window.__lfHeard = []);
-  const named = (node) =>
-    node === window
-      ? 'window'
-      : node instanceof Element
-        ? node.localName + (node.id ? '#' + node.id : '') +
-          [...node.classList].slice(0, 2).map((name) => '.' + name).join('')
-        : String(node?.nodeName ?? node);
-  const types = ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'blur', 'focusin'];
-  for (const type of types)
-    addEventListener(type, (event) => {
-      if (type === 'blur' && (event.target !== window || document.hasFocus())) return;
-      const trust = event.isTrusted ? 'trusted' : 'untrusted';
-      const at = named(event.composedPath()[0]);
-      heard.push(`${Math.round(event.timeStamp)} ms: ${trust} ${type} on ${at}`);
-    }, {capture: true, passive: true});
-})();"""
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request, serve):
     """The comment box of a draft on a passage that runs from the page's words into a
@@ -6074,15 +6051,10 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     render_anchors.keep_comment_draft(
         page, "both", "match starts here and ends inside", "My draft words"
     )
-    page.add_init_script(script=HEARD_AS_IT_STARTS)
+    # A page opened afresh, unlike a reload, has only the drafts its server held.
+    assert stored_drafts(page)
     page.goto(page.url)
-    try:
-        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    except AssertionError as closed:
-        heard = page.evaluate("() => window.__lfHeard")
-        raise AssertionError(
-            f"the draft's box stayed closed; the page heard as it started: {heard}"
-        ) from closed
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.evaluate("() => scrollTo(0, 0)")
     anchored_box.bring_back(page.locator(".lf-anchored-comment-box"))
     # The landing, and every pass it queued, has drawn.
@@ -7300,6 +7272,50 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         anchor = anchors.selected_passage(page)
         assert anchor and anchor["quote"] == quote, anchor
         assert anchor["detached"], anchor
+
+
+def test_chrome_before_137_quotes_selected_words(chromium_browser, serve):
+    """Chrome 132 to 136 has no composed ranges and reports no direction. A drag over
+    the page's words and one over a shadow stage's, either way, quote those words, and
+    one made backwards stays backwards."""
+    url = serve(
+        leaf_page(
+            "Before composed ranges",
+            '<p id="first">The first line stands on the page.</p>'
+            '<lf-late-stage id="late"><p>The second stands inside the widget.</p>'
+            "</lf-late-stage>",
+        ),
+        layer_registry={"lf-late-stage": LATE_STAGE},
+        layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
+    )
+    page = chromium_browser.new_page(viewport={"width": 1200, "height": 900})
+    page.add_init_script("""
+      delete Selection.prototype.getComposedRanges;
+      delete Selection.prototype.direction;
+    """)
+    page.goto(url, wait_until="load")
+    wait_until_ready(page)
+    page.wait_for_function("() => document.getElementById('late').shadowRoot")
+    for where, first, last in [
+        ("first", "line", "stands"),
+        ("late", "second", "stands"),
+    ]:
+        start = page.evaluate(WORD_AT, [where, first])
+        end = page.evaluate(WORD_AT, [where, last])
+        ends = (start["x"] + 1, start["y"]), (end["right"] - 1, end["y"])
+        for drag in (ends, ends[::-1]):
+            page.evaluate("getSelection().removeAllRanges()")
+            select(page, *drag)
+            assert anchors.selected_passage(page)["quote"] == f"{first} {last}"
+    # Dragged back from inside a word, so that Leaf writes the ends itself, the selection
+    # still grows from its start.
+    start, end = (
+        page.evaluate(WORD_AT, ["first", word]) for word in ("line", "stands")
+    )
+    page.evaluate("getSelection().removeAllRanges()")
+    select(page, (end["right"] - 10, end["y"]), (start["x"] + 10, start["y"]))
+    assert anchors.selected_passage(page)["quote"] == "line stands"
+    assert page.evaluate("getSelection().focusOffset < getSelection().anchorOffset")
 
 
 @pytest.mark.parametrize("staged", [False, True], ids=["page", "shadow"])

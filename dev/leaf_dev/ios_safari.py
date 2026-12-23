@@ -7,10 +7,9 @@ Playwright drives no iOS browser, so this drives the simulator's Safari through
 safaridriver, Apple's WebDriver server, with Selenium as its client.
 
 The simulator shares the Mac's loopback, so a page served here opens at its own
-address. The run uses an iPhone on the newest iOS runtime installed, since an older one
-can lack what Leaf needs to start (iOS 26.1 has no `window.navigation`). A booted one
-is used and left running; otherwise the runtime's first iPhone boots for the run and
-shuts down after it. The host needs Xcode with an iOS runtime
+address. The run uses an iPhone on the newest iOS runtime installed. A booted one is
+used and left running; otherwise the runtime's first iPhone boots for the run and shuts
+down after it. The host needs Xcode with an iOS runtime
 (`xcodebuild -downloadPlatform iOS`).
 """
 

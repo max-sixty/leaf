@@ -66,6 +66,7 @@ export function createMenu() {
     return {
       key,
       label,
+      foundBy: entry.foundBy,
       value: entry.value,
       keys: advertisesKeys(get) ? steps : [],
       command,
@@ -156,13 +157,13 @@ export function createMenu() {
         ...errorRows(get),
         ...groupRows(get).map((row) => ({ ...row, value: "" })),
         ...reached.map((entry) => controlRow(entry, get)),
-        ...get(threadStateAtom).collection.threads.map((thread) => ({
+        ...get(threadStateAtom).collection.threads.map((thread): MenuItem => ({
           key: `thread:${thread.key}`,
           label: threadName(thread),
           value: "Thread",
           press: PanelEvents.PressedThread({ key: thread.key }),
         })),
-      ].filter((row) => holds(inlineText(row.label))),
+      ].filter((row) => holds(row.foundBy ?? inlineText(row.label))),
       ...get(versionsAtom)
         .rows.filter((entry) => holds(`${entry.name} ${entry.note ?? ""}`))
         .map((entry) => ({

@@ -266,6 +266,9 @@ body {
 :root {
   overflow-wrap: break-word;
 }
+:where(pre) {
+  overflow: auto hidden;
+}
 /* Safari on an iPhone enlarges the text of a box wider than the window, line by line, so
  * the lines of one code block come out in two sizes. Text keeps the size its rule gives. */
 :root {

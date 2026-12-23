@@ -35,12 +35,21 @@ test("import and a closed readDocumentHeaders schedule start no document layout 
   }
 });
 
-test("an opened readDocumentHeaders completes unchanged readings with no main", async () => {
+test("an opened document layout reads unchanged headers with no main and says nothing moved", async () => {
   const owner = await import("/runtime/readings/content-layout.js");
   assert.equal(document.querySelector("main"), null);
-  const completed = [];
-  owner.openDocumentLayout({ onRead: (changed) => completed.push(changed) });
-  assert.deepEqual(completed, [false]);
-  owner.settleDocumentLayout();
-  assert.deepEqual(completed, [false, false]);
+  const moved = [];
+  const hear = (event) => moved.push(event.type);
+  document.addEventListener("lf-layout", hear);
+  try {
+    owner.openDocumentLayout();
+    owner.settleDocumentLayout();
+    assert.deepEqual(moved, []);
+    assert.equal(
+      document.documentElement.style.getPropertyValue("--lf-layout-head-h"),
+      "",
+    );
+  } finally {
+    document.removeEventListener("lf-layout", hear);
+  }
 });

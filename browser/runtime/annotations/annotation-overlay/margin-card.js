@@ -197,7 +197,6 @@ import { tweenMotion } from "../../dom/motion.js";
 import { motionEasing, motionTime } from "../../lib/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
-import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
 import { leaveCommand,              } from "../../records/dialog-opening.js";
@@ -213,7 +212,7 @@ import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
-import { seatedThreadsAtom } from "../../records/thread/outlets.js";
+import { THREAD_CARD, seatedThreadsAtom } from "../../records/thread/outlets.js";
 import {
   anchorLabel,
   threadHeadingWords,
@@ -474,10 +473,6 @@ export function createMarginCard({
 
 
 
-
-
-
-
  ) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the
@@ -521,9 +516,7 @@ export function createMarginCard({
   const openerControl = (get          )                 => {
     const shown = get(shownCardAtom);
     if (!shown) return null;
-    const control = controlFor(get, shown.entry, {
-      accompanies: shown.intent.accompanies,
-    });
+    const control = controlFor(get, shown.entry, shown.intent.accompanies);
     return control?.isConnected ? control : null;
   };
   const visibleOpener = (get          )                 => {
@@ -1678,12 +1671,10 @@ export function createMarginCard({
     threadItem = null,
     origin = null,
     accompanies = false,
-    forced = false,
     disclosed = false,
-    prepare = null,
+    prepare,
     reader,
   }
-
 
 
 
@@ -1706,8 +1697,8 @@ export function createMarginCard({
     const selected = items[selectedIndex] ?? items[0];
     const selectedKey = selected.thread.key;
     const prevIntent = ownPlace();
-    const beforeControl =
-      openerControl(readAtom) ?? controlFor(readAtom, entry, { accompanies });
+    const control = () => controlFor(readAtom, entry, accompanies);
+    const beforeControl = openerControl(readAtom) ?? control();
     const carryOpener = beforeControl !== null && focused(readAtom) === beforeControl;
     const sameThread = prevIntent?.threadKey === selectedKey;
     const nextIntent             = {
@@ -1715,7 +1706,6 @@ export function createMarginCard({
       entryKey: entry.key,
       index: selectedIndex,
       accompanies,
-      forced,
       disclosed,
       origin: sameThread ? (prevIntent?.origin ?? origin) : origin,
       route: randomId(),
@@ -1723,19 +1713,18 @@ export function createMarginCard({
     if (sameThread) holdReading(selectedKey);
     else held = null;
     preparing = true;
-    let preparedControl                ;
     try {
       Atom.batch(() => {
         if (reader !== undefined) opening.record(selectedKey, reader);
         cardPlace.set({ place: nextIntent, leaving: null });
       });
-      preparedControl = prepare ? prepare(carryOpener) : openerControl(readAtom);
+      prepare?.(carryOpener);
     } finally {
       preparing = false;
     }
     if (ownPlace()?.threadKey !== selectedKey) return null;
     // A control the margin has yet to show takes the user once it draws it (`prepare`).
-    const liveControl = preparedControl ?? openerControl(readAtom);
+    const liveControl = control();
     if (
       carryOpener &&
       liveControl &&

@@ -56,7 +56,6 @@ import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { endGoneReplies } from "./records/thread/replies.js";
 import {
-  advance,
   attachPrimary,
   createThreadDestinations,
   drawn,
@@ -130,7 +129,7 @@ import {
   reactionsLayer,
 } from "./annotations/reactions.js";
 import { visualActionsLayer } from "./annotations/visual-actions.js";
-import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
+import { commentMarksLayer } from "./annotations/comment-marks.js";
 import { revealOnShrink } from "./readings/off-flow.js";
 import {
   pageGeometryLayer,
@@ -385,10 +384,9 @@ function createApplication({
     openPageThread,
     openPageMap,
     pageMapDialogContains,
-    marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
     openInPanel: (id) => moveThread(id, "panel"),
     drawn,
-    opening: { record, advance, release, supplyCard },
+    opening: { record, release, supplyCard },
     supplyFocus,
   });
 

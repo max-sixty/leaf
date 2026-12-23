@@ -6,6 +6,11 @@
  * their existing demand boundary. Import maps precede these links so preloading
  * cannot resolve a module against a different map than its ordinary execution.
  * The compiler supplies static edges; each document selects its widget entries.
+ *
+ * Each document also shows its words before the runtime has loaded (standing-copy.mjs).
+ * The entry then follows those words as an async module, so the document finishes
+ * parsing without it: a browser goes to the address's fragment as the parse ends, which
+ * a deferred module would hold back until after the reader has moved on.
  */
 
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -22,6 +27,7 @@ import {
   runtimeEntries,
 } from "../build/runtime-bundle.mjs";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
+import { standingCopy } from "./standing-copy.mjs";
 
 // Brotli's highest quality is its default.
 const compress = promisify(brotliCompress);
@@ -48,9 +54,8 @@ async function preloadDocuments(pageRoot, layers) {
     });
     try {
       const markup = dom.window.document;
-      const entry = markup
-        .querySelector('script[type="module"][data-lf-runtime]')
-        ?.getAttribute("src");
+      const entryScript = markup.querySelector('script[type="module"][data-lf-runtime]');
+      const entry = entryScript?.getAttribute("src");
       const layer = layers.get(entry);
       if (!layer) throw new Error(`document has no bundled runtime entry: ${path}`);
       const { layerRoot, assetRoot, graph, startup } = layer;
@@ -107,6 +112,19 @@ async function preloadDocuments(pageRoot, layers) {
       // First-paint scripts write template openers at execution time. Edit only
       // the parser's actual hint/map locations, preserving every authored byte.
       edits.push({ startOffset: insertion, endOffset: insertion, text: links });
+      if (sourceTemplate) {
+        const address =
+          markup.querySelector('meta[property="og:url"]')?.content ?? markup.URL;
+        const { startOffset, endOffset } = dom.nodeLocation(entryScript);
+        const after = dom.nodeLocation(sourceTemplate).endOffset;
+        const text =
+          standingCopy(sourceTemplate, layer.registry, address) +
+          source.slice(startOffset, endOffset).replace("<script ", "<script async ");
+        edits.push(
+          { startOffset, endOffset, text: "" },
+          { startOffset: after, endOffset: after, text },
+        );
+      }
       edits.sort((a, b) => b.startOffset - a.startOffset || b.endOffset - a.endOffset);
       let document = source;
       for (const { startOffset, endOffset, text } of edits)

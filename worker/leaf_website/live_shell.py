@@ -87,7 +87,7 @@ def write_live_shell(
             executable=artifact.executable,
             resources=artifact.resources,
             registry=artifact.registry,
-            delivery=replace(delivery, head=head, shows_source=True),
+            delivery=replace(delivery, head=head),
         ).encode()
         address = DeliveryAddress(page_root, revision_root)
         for logical in sorted(

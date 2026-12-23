@@ -200,8 +200,8 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
      * down as the strip arrives. */
     /* Native layout keeps the strip's room while its controls load, as the set's
      * loading view (`[inert]`) stands in for it, or a published page's copy shown
-     * before the runtime arrives (`[data-lf-standing]`, `standing_copy` in
-     * revision_delivery.py). The same stated row height sizes
+     * before the runtime arrives (`[data-lf-standing]`,
+     * worker/standing-copy.mjs). The same stated row height sizes
      * both; side columns reserve no additional row. A set whose module failed draws
      * its panels beside the failure box (`.lf-error`, a child of the set) and no
      * strip, so it keeps no room for one and its panels keep their names (below). */

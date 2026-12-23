@@ -771,6 +771,8 @@ export async function mountDocument<Provided = never>(
   memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
 ): Promise<() => Promise<void>> {
   const parsed = [...document.body.childNodes];
+  // The copy of the page its host showed after the source template, if any.
+  const copied = [...document.body.querySelectorAll(":scope > #lf-source ~ *")];
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
   const props: DocumentProps = {
     authored,
@@ -807,9 +809,9 @@ export async function mountDocument<Provided = never>(
           // Emptied as it goes: the root's own closures share this function's scope, and
           // would hold what the body held as parsed for as long as the page stands.
           Effect.sync(() => {
-            const copy = parsed.splice(0);
-            const arrive = leaveCopy(copy);
-            for (const node of copy) node.remove();
+            const nodes = parsed.splice(0);
+            const arrive = leaveCopy(copied.splice(0));
+            for (const node of nodes) node.remove();
             arrive();
           }),
         ),

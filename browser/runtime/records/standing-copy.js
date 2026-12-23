@@ -1,54 +1,70 @@
 /* Compiled from standing-copy.ts by build/typescript.mjs; edit that file. */ /* The reader's place on the copy of the page its host showed before the runtime loaded
-   (`standing_copy` in src/leaf/serving/revision_delivery.py), carried onto the page the
-   root draws in that copy's place (document-root.js, `mountDocument`).
+   (worker/standing-copy.mjs), carried onto the page the root draws in that copy's place
+   (document-root.js, `mountDocument`).
 
    A reader scrolls, selects words and opens disclosures while a phone is still loading
    the runtime, and the root draws every node anew, so nothing the browser does by itself
    carries those across: scroll anchoring needs a node both pages hold, and a selection
-   and focus go with their nodes. The root draws the same source the copy holds, so an
-   element of the copy is the page's element of the same tag at the same count
-   (`matching`). A page scrolled nowhere stays at its top, and a selection whose words
-   the page draws differently is let go.
+   and focus go with their nodes. The copy holds the markup the page's Source was read
+   from, so the two trees pair element by element (`pairSources`), and the page's
+   element is the one drawn from that Source. A page scrolled nowhere stays at its top,
+   and a selection whose words the page draws differently is let go.
 
    Rejected: having the root adopt the copy's nodes (Effect UI's `HtmlHydrate`), which
    leaves nothing to carry, but needs the build to write a marker round every component
    the runtime will draw, in the order it draws them. */
+import { readAtom } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { getService } from "../base/document-context.js";
+import { browserScrolls } from "../dom/arrivals.js";
 import { focusDestination } from "../dom/focus.js";
 import {
   clearSelection,
   selectEnds,
 
 } from "../dom/native-selection.js";
-import { moveScrollerBy, pageScroller } from "../dom/scrolling.js";
+import { chosenSince, pageScroller, scrollChoices } from "../dom/scrolling.js";
 import { inputCount, UserInputs } from "../dom/user-inputs.js";
-import { holdingElement, isElement } from "../lib/shadow-tree.js";
+import { holdingElement } from "../lib/shadow-tree.js";
 import { afterPresentation, whenArrived } from "../readings/presentation.js";
-import { holdPlaceOf } from "../readings/user-place.js";
+import { carriersOf, edgeAt } from "../readings/scroll-containers.js";
+import { holdPlaceOf, readingAt, returnPlace } from "../readings/user-place.js";
+import {
+  readPageSource,
 
-const byTag = (elements                   ) =>
-  Map.groupBy(elements, (element) => element.localName);
 
-// Finds the page's element for each of the copy's, or null where a widget draws more or
-// fewer elements of that tag than its author wrote.
+} from "../state/page-source.js";
+
+
+
+// Finds the page's element for each element the copy holds.
 function matching(copied                    )        {
-  const copy = byTag(copied);
-  const page = byTag(
-    [...document.body.querySelectorAll("*")].filter((element) => drawnFrom(element)),
-  );
-  return (element) => {
-    const from = copy.get(element.localName) ?? [];
-    const to = page.get(element.localName) ?? [];
-    return (from.length === to.length && to[from.indexOf(element)]) || null;
+  const copyOf = new Map                        ();
+  const pairSources = (elements                   , nodes                       ) => {
+    const shown = [...elements].filter(({ localName }) => localName !== "script");
+    const sources = nodes.filter(
+      (node) => typeof node !== "string" && node.tag !== "script",
+    )                   ;
+    sources.forEach((source, at) => {
+      const element = shown[at];
+      if (!element) return;
+      copyOf.set(source, element);
+      pairSources(element.children, source.children);
+    });
   };
+  pairSources(copied, readPageSource(readAtom));
+  const onPage = new Map                  ();
+  for (const element of document.body.querySelectorAll("*")) {
+    const source = drawnFrom(element);
+    const copy = source && copyOf.get(source);
+    if (copy) onPage.set(copy, element);
+  }
+  return (element) => onPage.get(element);
 }
 
-
-
-// Where a selection's end in the copy stands on the page: as many letters into the
-// nearest element around it that the page draws too.
-const endOnPage = (node      , offset        , onPage       )                      => {
+// The point in the page's words where a point in the copy's stands: as many letters
+// into the nearest element around it that the page draws too.
+const pointOnPage = (node      , offset        , onPage       )                      => {
   for (let from = holdingElement(node); from; from = from.parentElement) {
     const to = onPage(from);
     if (!to) continue;
@@ -67,45 +83,53 @@ const endOnPage = (node      , offset        , onPage       )                   
   return null;
 };
 
-// Keeps what the reader reads in place until the page has arrived, unless they act: a
-// widget that draws once its code or its own page arrives, such as a sample, resizes the
-// page above them, and WebKit has no scroll anchoring to answer it.
-const keepPlace = (element         ) => {
+// Keeps `place` where it stands until the page has arrived, or the reader acts: a widget
+// that draws once its code or its own page arrives, such as a sample, resizes the page
+// above them, and WebKit has no scroll anchoring to answer it.
+const keepPlace = (place                 ) => {
   const inputs = inputCount();
-  const hold = holdPlaceOf(element);
-  const watching = new ResizeObserver(() => {
-    if (inputCount() === inputs) hold();
+  const choices = scrollChoices();
+  const carriers = [...carriersOf(place)];
+  const hold = holdPlaceOf(place);
+  const resized = new ResizeObserver(() => {
+    if (
+      inputCount() !== inputs ||
+      carriers.some((box) => browserScrolls(box) || chosenSince(box, choices))
+    )
+      resized.disconnect();
+    else hold();
   });
-  watching.observe(document.body);
+  resized.observe(document.body);
   void afterPresentation(() => undefined)
     .then(whenArrived)
-    .then(() => watching.disconnect());
+    .then(() => resized.disconnect());
 };
 
-/** Reads where the reader is on `copy`, the nodes the host showed, and returns the step
- *  that puts them there once those nodes have gone and the page stands in their place. */
-export function leaveCopy(copy                 )             {
-  const copied = copy
-    .filter((node) => isElement(node) && !(node instanceof HTMLTemplateElement))
-    .flatMap((node) => [node           , ...(node           ).querySelectorAll("*")]);
-  if (!copied.length) return () => {};
-  // What stands a quarter of the way down the window, and what holds it.
-  const above                                      = [];
-  if (pageScroller.scrollTop > 0)
-    for (const element of copied) {
-      const { top, height } = element.getBoundingClientRect();
-      if (height && top <= window.innerHeight / 4 && element.checkVisibility())
-        above.push({ element, top });
-    }
+/** Reads where the reader is on the copy `copied` tops, and returns the step that puts
+ *  them there once those nodes have gone and the page stands in their place. */
+export function leaveCopy(copied                    )             {
+  const elements = copied.flatMap((element) => [
+    element,
+    ...element.querySelectorAll("*"),
+  ]);
+  const scrolled = elements
+    .filter(({ scrollTop, scrollLeft }) => scrollTop || scrollLeft)
+    .map((element) => [element, element.scrollLeft, element.scrollTop]         );
+  const reading = pageScroller.scrollTop > 0 ? readingAt(document.body) : null;
+  const top = reading && edgeAt(reading, "top");
+  // A range collapses as its words leave the document.
+  const letter =
+    reading instanceof Range ? ([reading.endContainer, reading.endOffset]         ) : null;
   const selection = getSelection();
   const words = selection && !selection.isCollapsed ? String(selection) : "";
   const { anchorNode, anchorOffset, focusNode, focusOffset } = selection ?? {};
   const { activeElement } = document;
 
   return () => {
+    if (!elements.length) return;
     const onPage = matching(copied);
     const { changed } = getService(UserInputs);
-    for (const node of copied) {
+    for (const node of elements) {
       const details = node instanceof HTMLDetailsElement && onPage(node);
       if (!(details instanceof HTMLDetailsElement)) continue;
       const { open } = node                      ;
@@ -113,20 +137,24 @@ export function leaveCopy(copy                 )             {
       details.open = open;
       changed.add(details);
     }
-    for (const { element, top } of above.toReversed()) {
-      const drawn = onPage(element);
-      const box = drawn?.getBoundingClientRect();
-      if (!drawn || !box?.height) continue;
-      moveScrollerBy(pageScroller, box.top - top);
-      keepPlace(drawn);
-      break;
+    for (const [element, left, top] of scrolled) onPage(element)?.scrollTo(left, top);
+    let place                                     =
+      reading instanceof Element ? onPage(reading) : null;
+    const at = letter && pointOnPage(...letter, onPage);
+    if (at) {
+      place = document.createRange();
+      place.setEnd(...at);
+      place.setStart(at[0], Math.max(0, at[1] - 1));
     }
-    const focused = activeElement && copied.includes(activeElement);
-    const link = focused ? onPage(activeElement) : null;
+    if (place) {
+      returnPlace(place, top );
+      keepPlace(place);
+    }
+    const link = activeElement && onPage(activeElement);
     if (link) focusDestination(link, "return");
     if (!words) return;
-    const from = endOnPage(anchorNode , anchorOffset , onPage);
-    const to = endOnPage(focusNode , focusOffset , onPage);
+    const from = pointOnPage(anchorNode , anchorOffset , onPage);
+    const to = pointOnPage(focusNode , focusOffset , onPage);
     if (!from || !to) return;
     selectEnds(from, to);
     if (String(getSelection()) !== words) clearSelection(getSelection());

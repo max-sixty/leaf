@@ -265,7 +265,7 @@ export function readingAt(column         )                         {
 
 // Put `held`'s top at `top` (scroll-containers.js, `returnTo`), and say whether that
 // moved anything.
-function returnPlace(held                 , top        ) {
+export function returnPlace(held                 , top        ) {
   const boxes = [...scrollersOf(held)].map((box) => ({
     box,
     was: box.scrollTop,

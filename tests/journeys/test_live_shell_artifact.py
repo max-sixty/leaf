@@ -19,6 +19,8 @@ from leaf.source.render_probes import wait_until_ready
 from leaf.source.revision_artifact import resource_type
 from leaf_website.live_shell import write_live_shell
 
+BUNDLER = Path(__file__).parents[2] / "worker" / "bundle-runtime.mjs"
+
 
 @pytest.mark.parametrize("bundled", [False, True])
 def test_a_browser_executes_the_published_capture_with_live_api_routes(
@@ -75,14 +77,13 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
         assert activation.revision is not None
         root = "/revisions/" + revision_path(page_dir, activation.revision).stem
         if bundled:
-            bundler = Path(__file__).parents[2] / "worker" / "bundle-runtime.mjs"
             subprocess.run(
                 [
                     "node",
                     "--input-type=module",
                     "-e",
                     (
-                        f"import {{ bundleLayer }} from {json.dumps(bundler.as_uri())}; "
+                        f"import {{ bundleLayer }} from {json.dumps(BUNDLER.as_uri())}; "
                         "await bundleLayer(process.argv[1], process.argv[2]);"
                     ),
                     str(destination / root.lstrip("/")),
@@ -166,6 +167,11 @@ def published(page_dir, tmp_path, request):
             )
             destination = tmp_path / "public"
             write_live_shell(page_dir, destination, server_id=server.httpd.server_id)
+            (destination / "_leaf").mkdir()
+            (destination / "_leaf" / "site.json").write_text(
+                json.dumps({"pages": {"/": {"assets": ""}}})
+            )
+            subprocess.run(["node", BUNDLER, destination], check=True)
             assert context.request.get(server.url).ok
 
             waiting: list | None = None
@@ -289,6 +295,10 @@ def test_the_page_stands_where_its_first_words_stood(published, width):
     with before_the_runtime():
         page.goto(url, wait_until="commit")
         expect(page.get_by_text("Last words.")).to_be_visible()
+        page.wait_for_function(
+            "() => [...document.querySelectorAll('link[rel=stylesheet]')]"
+            ".every(link => link.sheet)"
+        )
         first = page.evaluate(boxes)
     wait_until_ready(page)
     assert page.evaluate(boxes) == first

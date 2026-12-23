@@ -2,11 +2,12 @@
    purely over `Source` trees for both page content and agent thread messages.
 
    Also owns `isPagePaint`, identifying runtime- and registry-painted attributes that
-   are not authored markup. */
+   are not authored markup. The website's build runs it in Node too, over the words a
+   page shows first (worker/standing-copy.mjs), so nothing here or in what it imports
+   needs a browser. */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
-import { holdsForAttrs } from "../state/registry.js";
-import { isElementName } from "../state/registry-contract.js";
+import { holdsForAttrs, isElementName } from "../state/registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 
 const PAGE_PAINT_ATTRIBUTES: ReadonlySet<string> = new Set(

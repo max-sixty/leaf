@@ -62,3 +62,36 @@ export function sameStateDefinition(recorded         , current         )        
 // Registry keys share `$names.widget` with Python. Exact custom-element names
 // declare widgets; CSS selectors (including lf-options.selected) declare idioms.
 export const isElementName = (name        ) => WIDGET_NAME.test(name);
+
+// Every declared attribute holds one of the admitted values. A boolean asks whether a
+// flag is present; other values compare with the attribute's text. The lint holds each
+// value to the attribute's schema.
+const matchesWhen = (
+  readAttr                                 ,
+  when                                                                  ,
+) =>
+  Object.entries(when ?? {}).every(([attr, values]) => {
+    const actual = readAttr(attr);
+    return values.some((value) =>
+      typeof value === "boolean" ? (actual !== null) === value : actual === value,
+    );
+  });
+
+export const evaluateRule = (
+  readAttr                                 ,
+  rule         ,
+)          =>
+  typeof rule === "object" &&
+  rule !== null &&
+  "when" in rule &&
+  Object.keys(rule).length === 1
+    ? matchesWhen(readAttr, rule.when                                     )
+    : rule;
+
+// A declared fact as it holds for one occurrence over plain authored attributes
+// (`readings/declared-marks.js`, `readings/authored-tree.js`).
+export const holdsForAttrs = (
+  attrs                                  ,
+  rule         ,
+)          =>
+  evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]  : null), rule);

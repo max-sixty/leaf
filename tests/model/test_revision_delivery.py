@@ -22,8 +22,6 @@ from leaf.serving.revision_delivery import (
     json_script,
     rebase_css,
     rebase_document,
-    standing_copy,
-    unwrap_source_template,
     wrap_source_template,
 )
 from leaf.source.capture_refusals import ArtifactError
@@ -886,44 +884,6 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     assert place(reply["revision"]) == reply["seq"]
 
 
-def test_a_standing_copy_runs_nothing_and_takes_no_input():
-    """A host that shows the page before its runtime loads delivers the body a second
-    time, after the template: its scripts would run twice, and what a reader typed into
-    it would go with it. A set of views shows its first, and a link to another site has
-    its arrow, as the runtime will draw them."""
-    body = (
-        '<main id="m"><p>Hello</p><script>document.title = "x"</script>'
-        '<input id="town"><button type="submit">Go</button>'
-        '<p contenteditable="true">Notes <a href="https://example.com/">out</a> '
-        '<a href="/in">in</a></p>'
-        '<lf-tabs id="t"><lf-tab id="a">A</lf-tab><lf-tab id="b">B</lf-tab></lf-tabs>'
-        "</main>"
-    )
-    source = f"<!doctype html><html><head></head><body>{body}</body></html>"
-    registry = {"lf-tabs": {"views": {"members": "lf-tab"}}}
-    document = SourceDocument(source)
-    served = wrap_source_template(
-        document, standing_copy(document, registry, "/leaf.js")
-    )
-    head, _, copy = served.partition("</template>")
-    assert head == (
-        f'<!doctype html><html><head></head><body><template id="lf-source">{body}'
-    )
-    assert unwrap_source_template(served) == source
-    assert copy == (
-        "<noscript><style>[data-lf-view][hidden] { display: block !important; }"
-        "</style></noscript>"
-        '<main id="m"><p>Hello</p><input disabled id="town">'
-        '<button disabled type="submit">Go</button>'
-        '<p inert contenteditable="true">Notes '
-        '<a data-lf-external href="https://example.com/">out</a> '
-        '<a href="/in">in</a></p>'
-        '<lf-tabs data-lf-views="" data-lf-standing id="t"><lf-tab data-lf-view id="a">A'
-        '</lf-tab><lf-tab data-lf-view hidden id="b">B</lf-tab></lf-tabs></main>'
-        '<script type="module" async src="/leaf.js" data-lf-runtime></script></body></html>'
-    )
-
-
 def test_source_template_wraps_body_and_moves_executable_head_scripts():
     """Runtime-backed delivery wraps authored body markup and executable head scripts in
     `<template id="lf-source">` so no page script runs before the body mounts; data
@@ -1085,6 +1045,8 @@ def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_do
     """Every delivery rewrites a `content: data` or `content: markdown` widget's
     `<script type="text/plain">` into `<pre>` holding escaped text and preserving
     intentional leading blank lines."""
+    from leaf.serving.revision_delivery import unwrap_source_template
+
     source = (
         "<!doctype html><html><head><title>Delivery</title></head><body><main>"
         '<lf-code id="c"><script type="text/plain">\n\nif a < b & c > d:\n    pass</script></lf-code>'

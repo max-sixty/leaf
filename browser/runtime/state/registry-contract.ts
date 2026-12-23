@@ -62,3 +62,36 @@ export function sameStateDefinition(recorded: unknown, current: unknown): boolea
 // Registry keys share `$names.widget` with Python. Exact custom-element names
 // declare widgets; CSS selectors (including lf-options.selected) declare idioms.
 export const isElementName = (name: string) => WIDGET_NAME.test(name);
+
+// Every declared attribute holds one of the admitted values. A boolean asks whether a
+// flag is present; other values compare with the attribute's text. The lint holds each
+// value to the attribute's schema.
+const matchesWhen = (
+  readAttr: (name: string) => string | null,
+  when: Record<string, readonly (string | boolean)[]> | null | undefined,
+) =>
+  Object.entries(when ?? {}).every(([attr, values]) => {
+    const actual = readAttr(attr);
+    return values.some((value) =>
+      typeof value === "boolean" ? (actual !== null) === value : actual === value,
+    );
+  });
+
+export const evaluateRule = (
+  readAttr: (name: string) => string | null,
+  rule: unknown,
+): unknown =>
+  typeof rule === "object" &&
+  rule !== null &&
+  "when" in rule &&
+  Object.keys(rule).length === 1
+    ? matchesWhen(readAttr, rule.when as Parameters<typeof matchesWhen>[1])
+    : rule;
+
+// A declared fact as it holds for one occurrence over plain authored attributes
+// (`readings/declared-marks.js`, `readings/authored-tree.js`).
+export const holdsForAttrs = (
+  attrs: Readonly<Record<string, string>>,
+  rule: unknown,
+): unknown =>
+  evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]! : null), rule);

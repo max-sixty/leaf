@@ -598,7 +598,7 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
     """Materialization reuses Leaf's delivery transforms rather than approximating them,
     and adds only the copy of the page that shows before its runtime loads, after the
     source template, which the runtime's entry ends rather than the head
-    (`standing_copy`).
+    (`worker/standing-copy.mjs`).
 
     Every address a page answers is checked, not just its root: the shell and the
     server compose the same transforms, and a route either of them composes

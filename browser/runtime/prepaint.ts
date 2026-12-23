@@ -77,12 +77,12 @@
   // Delivery sends the body inside the source template (`#lf-source`), which shows
   // nothing, and a startup fault, which names itself on the root, shows a copy of the
   // source (`revealSource`). A page that starts writes its own checkpoint as it leaves.
-  // Firefox can send an arriving sandboxed window an inaccessible foreign wheel object,
-  // which is not this realm's Event.
   // The inputs a reader makes on a copy of the page, which stands after the source
   // template until the root draws the page (`revealSource`), are counted here, and the
   // runtime's own count starts from them (dom/user-inputs.js, `userInputsLayer`), so an
   // arrival moves no reader who is already using the page.
+  // Firefox can send an arriving sandboxed window an inaccessible foreign wheel object,
+  // which is not this realm's Event.
   let inputs = 0;
   const heard = (event: Event) => {
     if (!(event instanceof Event)) return;
@@ -130,9 +130,9 @@
   };
   // The first fault shows a copy of the page's source after the template that holds the
   // source, where the root has yet to draw the page and the host delivered no copy there
-  // (`standing_copy` in revision_delivery.py). The copy takes no typing either. A
-  // page that starts after all draws from the template and then removes the copy, which
-  // would take any words typed into it along (document-root.js, `mountDocument`).
+  // (worker/standing-copy.mjs). The copy takes no typing either. A page that starts
+  // after all draws from the template and then removes the copy, which would take any
+  // words typed into it along (document-root.js, `mountDocument`).
   const revealSource = () => {
     const source = document.getElementById("lf-source");
     if (!(source instanceof HTMLTemplateElement) || source.nextElementSibling) return;

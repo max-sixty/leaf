@@ -213,8 +213,9 @@ def press_each_control(page, within, restore=None):
             if travelling != face:
                 changed = True
             # A control the press replaced, as Undo takes Accept's seat, is another
-            # control, whose press may rightly send nothing.
-            elif not all(unsent for *_, unsent in new) and page.evaluate(
+            # control, whose press may rightly send nothing. Nor does Leaf take a gesture
+            # back while another that the same press sent is travelling.
+            elif [unsent for *_, unsent in new] == [False] and page.evaluate(
                 UNDER_POINTER, [*point, index]
             ):
                 past_a_double_press(page)

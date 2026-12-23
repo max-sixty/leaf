@@ -117,16 +117,15 @@ const pagePlace = (
 // page (records/thread/anchor-placement.js), read through `get`.
 export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
-// Travel reads the first passage segment or semantic element from canonical placement,
-// independently of whether the selected presentation paints a mark. A thread pointed
-// into its target is travelled to at the row its own margin row stands by
-// (readings/pointed-place.js), which a target taller than the window would otherwise
-// leave off screen. A `nearest` landing takes all of a passage where its height and width
-// both fit, and otherwise its first line, as it does for a passage running into a shadow
-// tree, whose range is collapsed.
-export function threadDestination(id        , block                       = "center") {
+// Travel reads the passage or semantic element from canonical placement, independently of
+// whether the selected presentation paints a mark. A thread pointed into its target is
+// travelled to at the row its own margin row stands by (readings/pointed-place.js), which a
+// target taller than the window would otherwise leave off screen. A landing takes all of a
+// passage where its height and width both fit, and otherwise its first line, as it does for
+// a passage running into a shadow tree, whose range is collapsed.
+export function threadDestination(id        ) {
   const placement = placedThread(readAtom, id);
-  const passage = block === "nearest" ? targetRange(placement) : null;
+  const passage = targetRange(placement);
   const start = passageStart(targetSegments(placement));
   const where =
     passage && !passage.collapsed && fitsWhole(passage)
@@ -153,7 +152,7 @@ export function threadLanding(
   target                         ,
   block                       = "center",
 ) {
-  const where = threadDestination(id, block);
+  const where = threadDestination(id);
   if (!where) return null;
   const at = target && focusElement(target);
   const scroll                    = [];

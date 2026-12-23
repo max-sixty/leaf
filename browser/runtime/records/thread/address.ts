@@ -56,7 +56,8 @@
    element, which places the page, the thread opens beside it without focus. So a widget
    that names the view it opens in the fragment, as a view holder names the panel the
    thread's passage stands in, leaves an address a reload or a copied link still reaches
-   the thread by. A thread the page doesn't hold is said once: the entry stops naming it.
+   the thread by. An entry naming a thread the page doesn't hold stops naming it once
+   the user has been told.
 
    A message's Copy link (messages.js) copies `messageLink`: the page's address naming
    the message, with no fragment, since a fragment left from an earlier step in the page
@@ -181,15 +182,16 @@ export function createThreadAddress({
     const { context = "" } = currentWritingPlace() ?? {};
     const reply = draftHoldsWork(context) && threadDraft(context);
     const kept = reply && !threadNamed(reply.name, state);
-    // Only the page that sent a pending thread knew it by that id. Where its comment came
-    // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
-    if (kept || !id.startsWith(PENDING))
-      getService(Notifications).notice("Thread gone", {
-        background: true,
-        holds: true,
-        press: kept ? RESUME_WRITING : null,
-        stands: (get) => !kept || get(draftAtom(context)) !== null,
-      });
+    // Only the page that sent a pending thread knew it by that id, and its comment may be
+    // on its way still, or back unsent, which a notice says (records/drafts.js,
+    // `tellUnsent`).
+    if (!kept && id.startsWith(PENDING)) return null;
+    getService(Notifications).notice(kept ? "Draft kept" : "Thread gone", {
+      background: true,
+      holds: true,
+      press: kept ? RESUME_WRITING : null,
+      stands: (get) => !kept || get(draftAtom(context)) !== null,
+    });
     replaceEntry();
     return null;
   }

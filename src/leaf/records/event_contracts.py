@@ -987,9 +987,8 @@ def on_this_page(page: OpenTransaction, event: dict) -> dict:
     A page can be made again at the address of one before it, as an agent makes one
     this Leaf can't read and as a leaf.page release that starts visitors' copies again
     does, while a tab still shows the one before. That tab names a revision this page
-    never had. Words stand whichever page they were written on, so they are read on the
-    newest revision. A widget's act is refused as any on an unknown revision is, since
-    what it chose may mean something else here."""
+    never had, so its words are read on the newest one. A widget's act is refused as any
+    on an unknown revision is, since what it chose may mean something else here."""
     if event["author"] != "user" or event["kind"] not in kinds_declaring("message"):
         return event
     revisions = PageView(page.page_dir).revisions

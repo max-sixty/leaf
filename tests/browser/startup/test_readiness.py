@@ -2683,7 +2683,7 @@ def test_a_reply_whose_thread_is_gone_is_kept_as_a_draft(
     with restarting(page):
         make_again(serve, initialized_page, monkeypatch)
         box.press("ControlOrMeta+Enter")
-        expect(page.locator(".lf-live")).to_contain_text(
+        expect(page.locator(".lf-page-thread .lf-compose-error")).to_contain_text(
             "Reply not saved — Thread gone"
         )
         expect(box).to_have_js_property("value", words)
@@ -2712,8 +2712,8 @@ def test_a_half_typed_reply_whose_thread_is_gone_offers_its_words(
     request, serve, initialized_page, monkeypatch, engine
 ):
     """The user starts a thread, half types a reply under it, and reloads onto a page made
-    again without it. The page says the thread is gone and offers the words, which
-    Resume writing puts in the page's comment box."""
+    again without it. The page says the draft is kept, and Resume writing puts its
+    words in the page's comment box."""
     page = open_page(request.getfixturevalue(engine), live_url(serve(LONG_PAGE)))
     write(page_comment(page), "Which count?")
     with sending(page, "the comment"):
@@ -2724,12 +2724,12 @@ def test_a_half_typed_reply_whose_thread_is_gone_offers_its_words(
         make_again(serve, initialized_page, monkeypatch)
         page.reload()
         expect(page.get_by_text("Made again.")).to_be_attached()
-    expect_panel_says(page, "Thread gone")
+    expect_panel_says(page, "Draft kept")
     page.locator(".lf-fp-field").get_by_role("button", name="Resume writing").click()
     comment = page.locator('.lf-fp-field leaf-text[name="comment"]')
     expect(comment).to_be_focused()
     expect(comment).to_have_js_property("value", "Yes, the second")
-    expect_panel_says(page, "Thread gone", says=False)
+    expect_panel_says(page, "Draft kept", says=False)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

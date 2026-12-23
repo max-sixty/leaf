@@ -331,7 +331,8 @@ def saved_with(turn: str) -> str:
 <lf-group id="{turn}-tone" label="Which size?">
   <h2 id="{turn}-tone-h">Which size?</h2>
   <lf-playground id="{turn}-playground">
-    <aside><label>Size <input name="size" type="range" value="4"></label></aside>
+    <form><label>Size <input name="size" type="range" value="4"></label>
+    <button>Use this size</button></form>
     <p id="{turn}-preview">Preview</p>
   </lf-playground>
 </lf-group>

@@ -251,7 +251,9 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   affect each other.
 - **`depends`** lists the ids the event rests on. An id counts only while the current
   document holds it inside the widget, so restating an element that has moved out of the
-  widget doesn't affect the event.
+  widget doesn't affect the event. An action that sends what the user set across the
+  widget, as Done on a multiple choice or a table and a form's send do, rests on every
+  element inside it.
 - **`state`** is what the verb set and the values it accepted, as the event's revision
   declared them (`contract.state_definition`). When a later layer has the verb set
   something else, or no longer accepts the event's value, the event stays in the log but
@@ -261,10 +263,11 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed.
 
-Admission also records in `facts` what the document an event was made in said: the
-event's revision, or the message holding the widget as it then read. Every description
-of an event takes its words from there, so rewording or removing an element later, or
-taking the version's files away, changes nothing the event says. `$events.kinds.comment`
+Admission also records in `facts` what the page said as an event was made: the event's
+revision, or the message holding the widget, with the drafts the user rewrote and the
+suggestions they decided as they then stood. Every description of an event takes its
+words from there, so rewording or removing an element later, or taking the version's
+files away, changes nothing the event says. `$events.kinds.comment`
 declares the fields, and `log/action_words.py` says what the words of an action are.
 Nothing a tab is sent carries `facts`; only the raw log (`GET /api/events`) does.
 

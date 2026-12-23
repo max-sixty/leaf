@@ -545,6 +545,17 @@ def ensure_session(session_id: str, owner: dict) -> dict:
         return write_session(next_record)
 
 
+def carry_on_session(over: dict, session_id: str, owner: dict) -> None:
+    """Begin the session `session_id`, under `owner` and with no turn open, for the
+    conversation of `over`'s lifecycle, which was moved there. A record it has stands."""
+    with flocked(session_lock_path(session_id)):
+        if session_record(session_id) is None:
+            begun = new_session(session_id, owner)
+            write_session(
+                {**begun, "provider": over["provider"], "turn_closed": now_iso()}
+            )
+
+
 def take_up_session(over: dict, owner: dict) -> None:
     """Take up again, under `owner`, the generation of `over`, a lifecycle whose
     session has ended, unless the record has moved since it was read, as where the

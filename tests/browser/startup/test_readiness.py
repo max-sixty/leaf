@@ -35,6 +35,7 @@ from render_harness import (
     consume_browser_errors,
     drafts_on_server,
     expect_panel_offers,
+    expect_panel_says,
     expect_questions_answered,
     hide_and_show,
     hold_routes,
@@ -2642,12 +2643,14 @@ def test_a_tab_reloads_into_a_page_made_again_in_its_place(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_words_sent_before_the_reload_stand_on_the_page_made_again(
+def test_a_reply_whose_thread_is_gone_is_kept_as_a_draft(
     request, serve, initialized_page, monkeypatch, engine
 ):
     """A user still typing holds the reload, so Send goes from the page that stood here
-    to the one made again. A reply is taken as a comment, since its thread was left
-    behind, and it shows once the tab has reloaded, with no words left in a draft."""
+    to the one made again, which never held the reply's thread. The reply is refused, and
+    its box shows the words again. The reloaded tab says they weren't sent, and its
+    address names the thread no longer. The reply stands under Drafts, whose press puts
+    the words in the page's comment box, ready to send."""
     url = serve(LONG_PAGE)
     page_dir = serve.page_dir
     append_carried_log_record(
@@ -2667,7 +2670,8 @@ def test_words_sent_before_the_reload_stand_on_the_page_made_again(
     box = page.locator(
         '.lf-page-thread[data-lf-thread="old"] .lf-thread-reply leaf-text'
     )
-    write(box, "Because of the third count.")
+    words = "Because of the third count."
+    write(box, words)
 
     def said():
         return [
@@ -2679,13 +2683,53 @@ def test_words_sent_before_the_reload_stand_on_the_page_made_again(
     with restarting(page):
         make_again(serve, initialized_page, monkeypatch)
         box.press("ControlOrMeta+Enter")
-        wait_for(said, bool, failure="the page made again never took the reply")
+        expect(page.locator(".lf-page-thread .lf-compose-error")).to_contain_text(
+            "Reply not saved — Thread gone"
+        )
+        expect(box).to_have_js_property("value", words)
         page.evaluate("document.activeElement.blur()")
         expect(page.get_by_text("Made again.")).to_be_attached()
-    assert said() == [("comment", 1, "Because of the third count.")]
-    assert not page.evaluate(
-        "fetch('/api/drafts').then((answer) => answer.text())"
-    ).count("third count")
+    assert said() == []
+    expect_panel_says(page, "Not sent. Kept as a draft")
+    page.wait_for_url(lambda url: "thread=" not in url)
+
+    with restarting(page):
+        page.reload()
+    page.locator(".lf-fp-leaf").click()
+    draft = page.locator(".lf-fp-draft")
+    expect(draft).to_contain_text(words)
+    expect(draft).to_contain_text("Thread gone")
+    draft.click()
+    comment = page.locator('.lf-fp-field leaf-text[name="comment"]')
+    expect(comment).to_have_js_property("value", words)
+    with sending(page, "the words as a comment"):
+        comment.press("ControlOrMeta+Enter")
+    assert said() == [("comment", 1, words)]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_half_typed_reply_whose_thread_is_gone_offers_its_words(
+    request, serve, initialized_page, monkeypatch, engine
+):
+    """The user starts a thread, half types a reply under it, and reloads onto a page made
+    again without it. The page says the draft is kept, and Resume writing puts its
+    words in the page's comment box."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(LONG_PAGE)))
+    write(page_comment(page), "Which count?")
+    with sending(page, "the comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    write(panel_field(page), "Yes, the second")
+    stored_drafts(page)
+    with restarting(page):
+        make_again(serve, initialized_page, monkeypatch)
+        page.reload()
+        expect(page.get_by_text("Made again.")).to_be_attached()
+    expect_panel_says(page, "Draft kept")
+    page.locator(".lf-fp-field").get_by_role("button", name="Resume writing").click()
+    comment = page.locator('.lf-fp-field leaf-text[name="comment"]')
+    expect(comment).to_be_focused()
+    expect(comment).to_have_js_property("value", "Yes, the second")
+    expect_panel_says(page, "Draft kept", says=False)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

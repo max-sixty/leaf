@@ -637,6 +637,14 @@ class Passages(NamedTuple):
     # is what lets a search be scoped by slicing.
     spans: dict
 
+    def said(self, identity: str) -> str:
+        """The words under one id, empty where the reading holds none there."""
+        # Stripped: the separator the walk puts between blocks lands inside whichever
+        # element the next block opens, so a slice can start or end on one. It marks
+        # a boundary rather than saying anything.
+        lo, hi = self.spans.get(identity, (0, 0))
+        return self.text[lo:hi].strip()
+
 
 def page_passages(
     document: SourceDocument,

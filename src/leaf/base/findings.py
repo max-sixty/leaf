@@ -2413,6 +2413,7 @@ _USER = {
     "stale-decision": "The agent has rewritten this; try again on the latest version",
     "stale-edit": "The message changed while I edited it; edit it again",
     "withdrawn-event": "This has already been undone",
+    "unknown-parent": "Thread gone",
     "withdrawn-parent": "The message this answers was deleted",
     "withdrawn-message": "The message was deleted",
     "missing-thread": "The comment that started this thread was deleted",

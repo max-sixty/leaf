@@ -71,10 +71,11 @@ import {
 } from "./interactions";
 import { proxyModelRequest } from "./model-proxy";
 import {
-  activeCookie,
   activeScope,
   askSession,
   containerId,
+  COPY_KEPT,
+  copyCookies,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
@@ -146,6 +147,10 @@ const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // timeout, which Cloudflare counts from when the object goes inactive, and without which
 // it stops the container soon after that.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
+// The session object's key for when its visitor last came, noted at most once an hour,
+// since each note is a write.
+const LAST_VISIT = "last-visit";
+const VISIT_NOTED_MS = 60 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
 // A started container answers on its port within about 7 s. One that has not answered
@@ -195,13 +200,12 @@ declare global {
  * container busy would never reach the deployed release.
  */
 export class VisitorSession extends DurableObject<Env> {
-  private pages: PageStore;
+  private store: PageStore | null = null;
   // The start in progress, which every request arriving meanwhile waits on.
   private starting: Promise<void> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.pages = new PageStore(ctx.storage);
     // A container outlives the object's restart, but not the idle timeout the previous
     // instance set, and its outbound routes still name the previous code's handler.
     const container = ctx.container;
@@ -213,6 +217,22 @@ export class VisitorSession extends DurableObject<Env> {
       });
   }
 
+  // Made at its first use, since making it writes its tables, and a deleted copy's object
+  // must hold nothing.
+  private get pages(): PageStore {
+    return (this.store ??= new PageStore(this.ctx.storage));
+  }
+
+  // Every request from the visitor's browser is a visit, an open tab's own included.
+  private async visited(): Promise<void> {
+    const { kv } = this.ctx.storage;
+    const now = Date.now();
+    if (now - (kv.get<number>(LAST_VISIT) ?? 0) < VISIT_NOTED_MS) return;
+    if ((await this.ctx.storage.getAlarm()) === null)
+      await this.ctx.storage.setAlarm(now + CONTAINER_IDLE_MS);
+    kv.put(LAST_VISIT, now);
+  }
+
   /** Run the container for `CONTAINER_IDLE_MS` from now: the visitor did something, if
    * only scroll, or their agent asked the model something. */
   async stay(): Promise<void> {
@@ -220,11 +240,20 @@ export class VisitorSession extends DurableObject<Env> {
   }
 
   /** Stop the container once `CONTAINER_IDLE_MS` have passed since the last `stay`. A tab
-   * in front holds a request for news, so its object is never inactive. */
+   * in front holds a request for news, so its object is never inactive. Delete the
+   * visitor's copy once the cookies that lead to it have ended (`copyCookies`): `COPY_KEPT`
+   * after their last visit, and two hours for a visit not noted. */
   async alarm(): Promise<void> {
-    const { container } = this.ctx;
-    if (container?.running)
-      await this.ctx.blockConcurrencyWhile(() => container.destroy());
+    const { container, storage } = this.ctx;
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (container?.running) await container.destroy();
+      const visit = storage.kv.get<number>(LAST_VISIT);
+      if (visit === undefined) return;
+      const due = visit + COPY_KEPT * 1000 + 2 * VISIT_NOTED_MS;
+      if (Date.now() < due) return storage.setAlarm(due);
+      await storage.deleteAll();
+      this.store = null;
+    });
   }
 
   // Hear the container stop, however it stops, so that `running` reads false at once
@@ -515,6 +544,7 @@ export class VisitorSession extends DurableObject<Env> {
     const { own: manifest } = await heldReleases(this.env);
     const asked = request.headers.get(RECORD_SCOPE);
     if (asked !== null && asked !== manifest.scope) return siteUpdating();
+    await this.visited();
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
     if (
       this.ctx.container?.running &&
@@ -941,6 +971,15 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
   return null;
 }
 
+// What a tab gets that shows the visitor's own copy, once that copy is out of reach.
+// Naming a release that isn't the tab's has it reload onto the published page.
+function copyGone(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: { "Leaf-Release": "none", "Cache-Control": "no-store" },
+  });
+}
+
 /** The page's published state for the revision a tab shows, or its active one's where the
  * page never had that revision, as a tab left open across a release that starts
  * visitors' copies again names one of the copy before. */
@@ -1149,6 +1188,9 @@ export default {
     if (!active && request.method === "GET" && route.inside === "api/state") {
       return staticState(request, env, manifest, route, reference);
     }
+    // Only a tab on the visitor's own copy asks for news.
+    if (!active && request.method === "GET" && route.inside === "api/news")
+      return copyGone();
     // An active page's current document and its versions belong to its private
     // record, including on ordinary reload, since their addresses don't name their
     // content: a record an earlier release saved holds its own versions, which the
@@ -1166,6 +1208,13 @@ export default {
       if (response.status === 404 && route.resource === "session" && other !== null)
         response = await releaseAsset(request, env, other, pathname);
       stampDelivery(response.headers, route, manifest);
+      // A tab reloading at the address of a version only the visitor's own copy had.
+      if (
+        response.status === 404 &&
+        !active &&
+        request.headers.get("Sec-Fetch-Mode") === "navigate"
+      )
+        return Response.redirect(url.origin + route.root.replace(/\/?$/, "/"), 302);
       if (
         response.status !== 404 ||
         route.resource !== "session" ||
@@ -1243,9 +1292,6 @@ export default {
       answer.headers.delete("Content-Encoding");
     }
     answer.headers.set("Leaf-Session-Reference", reference);
-    if (existing === null) {
-      answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
-    }
     if (showing) stampDelivery(answer.headers, route, manifest);
     // Only Python's own answer, which names its session (`Leaf-Session: active`), shows
     // the container holds the page. The session object's failure for a container that
@@ -1255,8 +1301,11 @@ export default {
     // whose open tab asks no container for news. The same goes for a sample's release.
     if (request.method === "POST" && route.inside === "api/samples")
       answer.headers.delete("Leaf-Session");
-    else if (!active && response.headers.has("Leaf-Session"))
-      answer.headers.append("Set-Cookie", activeCookie(secure, route.root, scope));
+    if (answer.headers.has("Leaf-Session"))
+      for (const each of copyCookies(sessionId, secure, route.root, scope, cookie))
+        answer.headers.append("Set-Cookie", each);
+    else if (existing === null)
+      answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
     if (response.headers.get("Content-Type")?.startsWith("text/html")) {
       answer.headers.set("Server-Timing", `leaf;dur=${Date.now() - requestStarted}`);
     }

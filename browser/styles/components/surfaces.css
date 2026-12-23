@@ -184,8 +184,11 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   user-select: none;
   -webkit-user-select: none;
 }
-.lf-key-badge:empty {
+.lf-key-badge:empty:not([data-lf-key-face]) {
   display: none;
+}
+.lf-key-badge[data-lf-key-face]::before {
+  content: attr(data-lf-key-face);
 }
 /* A lent command hint never participates in flow, whether empty, filled or restored.
    Its widget positions the external seat beside the control it labels. It takes no

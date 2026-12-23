@@ -50,6 +50,7 @@ from render_harness import (
     _traffic,
     _until,
     compare_with,
+    expect_key_faces,
     expect_panel_offers,
     expect_questions_answered,
     hold_routes,
@@ -246,7 +247,7 @@ def test_substantial_options_stack_and_align_their_facts(browser, serve):
     card_before = page.locator("#st-sd").bounding_box()
     page.locator("#st-sd").click()
     state = page.locator("#st-sd .lf-pick")
-    expect(state).to_have_text("selected")
+    expect(state).to_have_accessible_name(re.compile("^selected: "))
     assert page.locator("#st-sd").bounding_box() == card_before
     state_box = state.bounding_box()
     for chip in [chips.nth(i).bounding_box() for i in range(5)]:
@@ -308,7 +309,7 @@ def test_a_live_card_pick_shows_the_check_and_remains_pressable(browser, serve):
     mark = page.locator("#opt-lax .lf-pick")
     assert mark.get_attribute("aria-checked") == "true"
     assert mark.get_attribute("aria-label") == "selected: Lax cookie, 1 of 3"
-    assert mark.evaluate("el => getComputedStyle(el).fontSize") == "0px", (
+    assert mark.evaluate("el => el.textContent") == "", (
         "a picked card draws no word beside its check"
     )
     assert_selected_mark(mark)
@@ -364,9 +365,9 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     expect(page.locator("#apply")).to_be_focused()
     # The digits of the options' own roots and of the group's, which a locator lists
     # by tree rather than by where they stand, so they are read down the group.
-    hints = group.locator(".lf-key-badge:not(:empty)")
+    hints = group.locator(".lf-key-badge[data-lf-key-face]")
     down = """es => es.map(e => { const r = e.getBoundingClientRect();
-                                return [e.textContent, r.x, r.y]; })
+                                return [e.dataset.lfKeyFace, r.x, r.y]; })
                      .sort((a, b) => a[2] - b[2])"""
     expect(hints).to_have_count(4)
     assert [digit for digit, _, _ in hints.evaluate_all(down)] == ["1", "2", "3", "4"]
@@ -442,7 +443,7 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
     holding(page, held, 1, "the choice whose delivery is held")
     widget_preparation.application_presented.wait(page)
     expect(mark).to_have_attribute("aria-checked", "true")
-    expect(mark).to_have_text("selected")
+    expect(mark).to_have_accessible_name(re.compile("^selected: "))
     assert "widget:transport:render" not in widget_preparation.presentation_pending(
         page
     )
@@ -489,7 +490,7 @@ def test_question_addresses_are_screen_only_apparatus(browser, serve):
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     page.keyboard.press("m")
     badges = page.locator("#storage-options lf-option .lf-key-badge")
-    expect(badges).to_have_text(["1", "2"])
+    expect_key_faces(badges, "1", "2")
     expect(badges.first).to_be_visible()
 
     selected = page.locator("#storage-options").evaluate(
@@ -589,8 +590,7 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     page.evaluate("() => document.activeElement.blur()")
     before = option.bounding_box()
     option.click()
-    expect(mark).to_have_text("selected")
-    expect(mark).to_have_css("font-size", "0px")
+    expect(mark).to_have_accessible_name(re.compile("^selected: "))
     assert option.bounding_box() == before, "the selected header state resized its card"
     # The digit stands in the mark's place until the user leaves the question.
     page.locator("h1").click()
@@ -1500,25 +1500,28 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     assert page.locator("#job-camera .lf-ref").count() == 0
 
     # No mark says its word, which is its accessible name.
-    hidden = "el => getComputedStyle(el).fontSize"
+    text = "el => el.textContent"
     dot = "el => getComputedStyle(el, '::before').visibility"
-    assert page.locator("#job-mounts .lf-pick").evaluate(hidden) == "0px"
-    assert page.locator("#br-steel .lf-pick").evaluate(hidden) == "0px"
+    assert page.locator("#job-mounts .lf-pick").evaluate(text) == ""
+    assert page.locator("#br-steel .lf-pick").evaluate(text) == ""
     assert page.locator("#job-mounts .lf-pick").evaluate(dot) == "visible"
     assert page.locator("#br-steel .lf-pick").evaluate(dot) == "visible"
 
     page.locator("#br-steel").click()
-    expect(page.locator("#br-steel .lf-pick")).to_have_text("selected")
+    expect(page.locator("#br-steel .lf-pick")).to_have_accessible_name(
+        re.compile("^selected: ")
+    )
     mark = page.locator("#br-steel .lf-pick")
-    expect(mark).to_have_css("font-size", "0px")
     page.locator("h1").click()
     expect(mark).to_have_css("opacity", "1")
     assert_selected_mark(mark)
 
     page.locator("#job-heater").click()
     expect(page.locator("#job-heater[selected]")).to_have_count(1)
-    expect(page.locator("#job-heater .lf-pick")).to_have_text("selected")
-    assert page.locator("#job-heater .lf-pick").evaluate(hidden) == "0px"
+    expect(page.locator("#job-heater .lf-pick")).to_have_accessible_name(
+        re.compile("^selected: ")
+    )
+    assert page.locator("#job-heater .lf-pick").evaluate(text) == ""
     # The control's accessible name carries the state and the authored option label,
     # which leaves out the row's tag chip ("reversible") as every name does; no visible
     # status caption is added to the row.
@@ -1735,7 +1738,7 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
                          return [x, y + parseFloat(getComputedStyle(el).paddingTop), width]; }"""
         before = mark.evaluate(dot)
         page.locator("#job-heater").click()
-        expect(mark).to_have_text("selected")
+        expect(mark).to_have_accessible_name(re.compile("^selected: "))
         assert mark.evaluate(dot) == pytest.approx(before, abs=0.1), (
             "the press moved the mark it landed on"
         )
@@ -1785,7 +1788,7 @@ def test_a_nested_question_keeps_its_own_arity_and_commands(browser, serve, subt
         outer_hints = page.locator(
             "#out-drill > .lf-key-badge, #out-keys > .lf-key-badge"
         )
-        expect(outer_hints).to_have_text(["1", "2"])
+        expect_key_faces(outer_hints, "1", "2")
         expect(outer_hints.first).to_be_visible()
         expect(page.locator("#inner lf-option > .lf-key-badge").first).to_be_hidden()
         page.keyboard.press("2")
@@ -1815,7 +1818,9 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
         page.locator(f"{own} .lf-done"),
         page.locator("#inner .lf-done"),
     )
-    page.keyboard.press(page.locator(f"{own} .lf-key-badge").inner_text())
+    page.keyboard.press(
+        page.locator(f"{own} .lf-key-badge").get_attribute("data-lf-key-face")
+    )
     round_trip(page)
     expect(outer_done).to_have_attribute("aria-pressed", "true")
     expect(inner_done).to_have_attribute("aria-pressed", "false")
@@ -1927,7 +1932,9 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     page.locator("#ro-column-p").click()
-    expect(page.locator("#ro-column .lf-pick")).to_have_text("selected")
+    expect(page.locator("#ro-column .lf-pick")).to_have_accessible_name(
+        re.compile("^selected: ")
+    )
     round_trip(page)
     assert [
         e["detail"]["value"]
@@ -1998,13 +2005,13 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
     assert page.evaluate("() => getSelection().toString()").strip()
     stop.locator(".lf-pick").hover()
     page.mouse.down()
-    expect(stop.locator(".lf-key-badge")).to_have_text(re.compile(r"\S"))
+    expect_key_faces(stop.locator(".lf-key-badge"), re.compile(r"\S"))
     page.mouse.up()
     expect(stop).to_have_attribute("selected", re.compile(".*"))
 
     # The group's digits show now, the field's among them. A press there is the field's, which a digit that took the press would leave unfocused.
     digit = page.locator("#retry .lf-options-write > .lf-key-badge")
-    expect(digit).to_have_text(re.compile(r"\S"))
+    expect_key_faces(digit, re.compile(r"\S"))
     seat = digit.bounding_box()
     page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
     expect(page.locator("#retry .lf-options-write leaf-text")).to_be_focused()
@@ -2118,7 +2125,7 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(day.locator(".lf-pick")).to_be_focused()
-    expect(digit).to_have_text(re.compile(r"\S"))
+    expect_key_faces(digit, re.compile(r"\S"))
 
     day_row, day_seat = day.bounding_box(), day.locator(".lf-key-badge").bounding_box()
     row, seat = night.bounding_box(), digit.bounding_box()
@@ -2133,7 +2140,7 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
 
     day.locator(".lf-pick").focus()
     write_digit = page.locator("#when .lf-options-write > .lf-key-badge")
-    expect(write_digit).to_have_text(re.compile(r"\S"))
+    expect_key_faces(write_digit, re.compile(r"\S"))
     seat = write_digit.bounding_box()
     page.mouse.click(seat["x"] + 1, seat["y"] + seat["height"] / 2)
     expect(page.locator("#when .lf-options-write leaf-text")).to_be_focused()
@@ -2174,7 +2181,9 @@ def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, ser
     mark that said so is out of sight."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     marks = page.locator("#storage-options lf-option > .lf-pick")
-    digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
+    digits = page.locator(
+        "#storage-options lf-option > .lf-key-badge[data-lf-key-face]"
+    )
     expect(digits).to_have_count(0)
     # From the card's own corner, since the press below scrolls the card into view.
     seats = """els => els.map((el) => {
@@ -2192,7 +2201,7 @@ def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, ser
     at_rest = marks.evaluate_all(centres)
     words_at_rest = names.evaluate_all(seats)
     page.locator("#storage-evict").click(position={"x": 100, "y": 16})
-    expect(digits).to_have_text(["1", "2"])
+    expect_key_faces(digits, "1", "2")
     for digit, mark in zip(digits.evaluate_all(centres), at_rest, strict=True):
         assert digit == pytest.approx(mark, abs=0.6)
     assert names.evaluate_all(seats) == words_at_rest
@@ -2465,7 +2474,7 @@ def test_a_drag_over_an_options_words_from_its_digit_or_circle_keeps_the_answer(
     resized(page, 900, 900)
     chosen = page.locator("#row-tue")
     chosen.click(position={"x": 100, "y": 16})
-    expect(chosen.locator(".lf-key-badge")).to_have_text("2")
+    expect_key_faces(chosen.locator(".lf-key-badge"), "2")
     row = chosen.bounding_box()
     y = row["y"] + 16
     for part in (".lf-key-badge", ".lf-pick"):
@@ -2517,7 +2526,7 @@ def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     page.keyboard.press("Tab")
     expect(page.locator("#wh-day .lf-pick")).to_be_focused()
     expect(page.locator("#wh-day")).to_have_css("outline-style", "solid")
-    expect(page.locator("#wh-day .lf-key-badge")).to_have_text(re.compile(r"\S"))
+    expect_key_faces(page.locator("#wh-day .lf-key-badge"), re.compile(r"\S"))
     rendered(page)
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)
@@ -3266,7 +3275,7 @@ def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, 
     # one stands), and its badge says the same digit ARIA names.
     expect(done).to_have_attribute("aria-keyshortcuts", re.compile(r"^\d$"))
     digit = done.get_attribute("aria-keyshortcuts")
-    expect(done.locator(".lf-key-badge:not(:empty)")).to_have_text(digit)
+    expect_key_faces(done.locator(".lf-key-badge[data-lf-key-face]"), digit)
     frame = question.bounding_box()
     done_row = question.locator("lf-options-done").bounding_box()
     assert frame["y"] + frame["height"] - done_row["y"] - done_row[
@@ -3331,7 +3340,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
         """() => [...document.querySelectorAll('#ar-canary-choice lf-option')].map((o) => {
           const badge = o.querySelector('.lf-key-badge');
           const box = badge.getBoundingClientRect();
-          return {worn: badge.textContent !== '',
+          return {worn: 'lfKeyFace' in badge.dataset,
                   top: box.top - o.getBoundingClientRect().top};
         })"""
     )
@@ -3361,7 +3370,7 @@ def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
     mark = page.locator("#c-lax .lf-pick")
     assert mark.get_attribute("role") == "img"
     assert mark.get_attribute("aria-label") == "selected: Lax cookie"
-    assert mark.evaluate("el => getComputedStyle(el).fontSize") == "0px"
+    assert mark.evaluate("el => el.textContent") == ""
     assert_selected_mark(mark)
 
     # The generated check is not authored text, so rewording another option marks only
@@ -3655,6 +3664,39 @@ def test_a_double_click_on_a_shown_pick_leaves_its_question_asked(browser, serve
     press_words(page, f"{group}-a")
     assert picked_options(page, group) == "a"
     expect_questions_answered(page, "1/5")
+
+
+def test_a_drawn_options_text_is_its_author_s(browser, serve):
+    """A page's script that reads a drawn option gets the words its author wrote, spaces
+    included, with the digit showing and the option picked."""
+    words = {
+        "noon": "Leave at  noon",
+        "dusk": "Leave at <em>dusk</em> with Ana",
+        "aisle": "<strong>Aisle</strong><p>Easy to stand.</p>",
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "words",
+                '<lf-group id="day"><h2 id="day-h">Which day?</h2><lf-options id="days">'
+                f'<lf-option id="noon">{words["noon"]}</lf-option>'
+                f'<lf-option id="dusk">{words["dusk"]}</lf-option></lf-options></lf-group>'
+                '<lf-group id="seat"><h2 id="seat-h">Which seats?</h2>'
+                '<lf-options id="seats" multiple>'
+                f'<lf-option id="aisle" label="Aisle">{words["aisle"]}</lf-option>'
+                "</lf-options></lf-group>",
+            )
+        ),
+    )
+    for option in words:
+        page.locator(f"#{option} .lf-pick").focus()
+        page.keyboard.press("Space")
+        expect(page.locator(f"#{option}")).to_have_attribute("selected", "")
+        expect(page.locator(f"#{option} > .lf-key-badge")).to_be_visible()
+        assert page.locator(f"#{option}").evaluate("el => el.textContent") == re.sub(
+            "<[^>]*>", "", words[option]
+        )
 
 
 def test_options_laid_across_share_one_row_or_stack(browser, serve):

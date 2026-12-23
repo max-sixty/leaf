@@ -19,6 +19,7 @@ from render_harness import (
     consume_browser_errors,
     example_media,
     expect_error_waits_in_menu,
+    expect_key_faces,
     expect_questions_answered,
     holding,
     http_error_console,
@@ -71,7 +72,7 @@ def test_words_answer_a_question_and_undo_puts_them_back_in_the_field(browser, s
 
     expect(own).to_have_count(1)
     expect(own).to_have_attribute("selected", "")
-    expect(own).to_have_text("selectedAsk the neighbours first")
+    expect(own).to_have_text("Ask the neighbours first")
     expect(steel).not_to_have_attribute("selected", "")
     expect(field).to_have_js_property("value", "")
     expect(field).to_be_focused()
@@ -313,7 +314,7 @@ def test_the_field_reads_as_an_unpicked_option(browser, serve):
     digits = page.locator(
         "#bracket > :is(lf-option, .lf-options-write) > .lf-key-badge"
     )
-    expect(digits).to_have_text(["1", "2", "3"])
+    expect_key_faces(digits, "1", "2", "3")
     starts = digits.evaluate_all("els => els.map((el) => el.getBoundingClientRect().x)")
     assert max(starts) - min(starts) < 0.5, starts
 
@@ -642,7 +643,7 @@ def test_a_closed_group_answers_only_from_its_options(browser, serve):
     assert below_last_cell <= 2, below_last_cell
     # Nor does it keep the field's number: Done takes the one after the last option.
     page.keyboard.press("m")
-    expect(page.locator("#jobs lf-options-done .lf-key-badge")).to_have_text("4")
+    expect_key_faces(page.locator("#jobs lf-options-done .lf-key-badge"), "4")
 
 
 def test_firefox_s_copy_of_a_group_builds_no_field(firefox_browser, serve):
@@ -705,7 +706,7 @@ def test_on_a_phone_options_draw_no_keys_and_words_answer(browser, serve):
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
     page = open_page(browser, live_url(serve(QUESTION_PAGE)), context=context)
-    faces = page.locator(".lf-key-badge:not(:empty), .lf-command-binding-badge")
+    faces = page.locator(".lf-key-badge[data-lf-key-face], .lf-command-binding-badge")
     # A tap on a mark takes the user into the group, where a keyboard would show its
     # digits. The mark names its keys, its digit among them, so a keyboard someone
     # attaches hears them; the same reading draws no face. The name is read first, so

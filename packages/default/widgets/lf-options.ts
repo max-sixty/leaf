@@ -779,7 +779,6 @@ export const Options = Html.component({
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
           delivered: checked && delivered,
-          word,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,
@@ -837,7 +836,6 @@ export const Options = Html.component({
                     mark: offered ? "press" : "image",
                     checked: true,
                     delivered,
-                    word: SELECTED,
                     name: `${SELECTED}: ${inlineText(name)}`,
                     available: canChoose,
                     ref: null,

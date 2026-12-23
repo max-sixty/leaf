@@ -704,7 +704,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         record["id"]: "1946b466",
         record["ts"]: "2026-09-21T20:12:30-07:00",
         envelope["id"]: "e8417b8a",
-        delivered["answer"]["ref"].rpartition(":")[2]: "<owner>",
+        delivered["answer"]["ref"].split(":")[1]: "<owner>",
         str(page_dir): "/path/to/page",
     }
 

@@ -162,7 +162,7 @@ leaf wait:
               kind: reply
               parent: 1946b466
               responds: 1946b466
-              ref: /path/to/page:1946b466:e3b0c442
+              ref: 1946b466:e3b0c442:/path/to/page
             handling: [h1, h2]
 
 Claude Code hook:
@@ -257,7 +257,7 @@ Claude Code hook:
                 kind: reply
                 parent: 1946b466
                 responds: 1946b466
-                ref: /path/to/page:1946b466:<owner>
+                ref: 1946b466:<owner>:/path/to/page
               handling: [h1, h2]
     attention: ""
 
@@ -350,7 +350,7 @@ Codex queue:
               kind: reply
               parent: 1946b466
               responds: 1946b466
-              ref: /path/to/page:1946b466:e3b0c442
+              ref: 1946b466:e3b0c442:/path/to/page
             handling: [h1, h2]
 
 Codex App Server:
@@ -452,6 +452,6 @@ Codex App Server:
                     kind: reply
                     parent: 1946b466
                     responds: 1946b466
-                    ref: /path/to/page:1946b466:0ce4f56c
+                    ref: 1946b466:0ce4f56c:/path/to/page
                   handling: [h1, h2]
     turnTrigger: leaf

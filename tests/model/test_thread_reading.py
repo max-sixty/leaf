@@ -598,7 +598,7 @@ def test_agent_sees_a_real_summary_suggestion(page_dir, capsys, snapshot):
     envelope = json.loads(
         json.dumps(payload)
         .replace(payload["id"], "<delivery>")
-        .replace(ref.rpartition(":")[2], "<owner>")
+        .replace(ref.split(":")[1], "<owner>")
     )
     [batch] = envelope["batches"]
     assert batch["threads"][0]["summary_hint"]

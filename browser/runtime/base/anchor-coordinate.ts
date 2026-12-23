@@ -41,7 +41,7 @@ export const sameAnchor = (
 // (`?thread=<id>`). A link in a reply must stay in the document, and only a change of
 // fragment does. Also rejected: a separator HTML forbids in an id, such as a space,
 // which spells `#items%20b/3` in every link an agent writes.
-const decoded = (raw: string) => {
+export const decoded = (raw: string) => {
   try {
     return decodeURIComponent(raw);
   } catch {

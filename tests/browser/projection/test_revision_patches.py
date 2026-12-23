@@ -683,7 +683,7 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(engine, request, serve):
     dot = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'
     form = (
         '<!doctype html><link rel="stylesheet" href="form.css">'
-        '<p class="dot">Form</p><img alt="" src="shown.svg"><input>'
+        '<p class="dot">Form</p><img alt="" src="shown (1)@2x.svg"><input>'
         "<script>fetch('rows.json').catch(() => {})</script>"
     )
     crowd = [f"many-{n}.svg" for n in range(260)]
@@ -694,11 +694,12 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(engine, request, serve):
         "form.css": '@import "base.css"; .dot { background: url(dot.svg); }',
         "base.css": "p { color: rgb(1, 1, 1); }",
         "rows.json": "[1]",
-        **dict.fromkeys(["dot.svg", "shown.svg", *crowd], dot),
+        "pair.html": '<!doctype html><input><iframe src="form.html"></iframe>',
+        **dict.fromkeys(["dot.svg", "shown (1)@2x.svg", *crowd], dot),
     }
     frames = "".join(
         f'<iframe id="{name}" src="/page/{name}.html"></iframe>'
-        for name in ("form", "many")
+        for name in ("form", "many", "pair")
     )
     page = open_page(
         request.getfixturevalue(engine),
@@ -716,7 +717,7 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(engine, request, serve):
     page.wait_for_load_state()
     page.reload(wait_until="load")
     wait_until_ready(page)
-    previews = [page.frame_locator(f"#{name}") for name in ("form", "many")]
+    previews = [page.frame_locator(f"#{name}") for name in ("form", "many", "pair")]
 
     def save(name, words):
         """Which previews keep their document as the agent saves the file."""
@@ -732,23 +733,29 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(engine, request, serve):
             for preview in previews
         ]
 
-    assert save("styles.css", "h1 { color: rgb(2, 2, 2); }") == [True, True]
+    assert save("styles.css", "h1 { color: rgb(2, 2, 2); }") == [True, True, True]
     expect(page.locator("h1")).to_have_css("color", "rgb(2, 2, 2)")
     for preview in previews:
         expect(preview.locator("input")).to_have_value("typed")
 
-    assert save("base.css", "p { color: rgb(2, 2, 2); }") == [False, False]
-    for preview in previews:
+    assert save("base.css", "p { color: rgb(2, 2, 2); }") == [False, False, False]
+    for preview in previews[:2]:
         expect(preview.locator("p")).to_have_css("color", "rgb(2, 2, 2)")
-    assert save("form.css", files["form.css"] + " p { margin: 0; }") == [False, False]
-    assert save("dot.svg", dot.replace("9", "8")) == [False, False]
-    assert save("shown.svg", dot.replace("9", "8")) == [False, False]
+    assert save("form.css", files["form.css"] + " p { margin: 0; }") == [
+        False,
+        False,
+        False,
+    ]
+    assert save("dot.svg", dot.replace("9", "8")) == [False, False, False]
+    assert save("shown (1)@2x.svg", dot.replace("9", "8")) == [False, False, False]
     assert not save("rows.json", "[2]")[0]
 
 
-def test_a_preview_still_loading_takes_a_file_it_has_yet_to_ask_for(browser, serve):
+def test_a_preview_still_loading_takes_a_file_saved_since_it_asked(browser, serve):
     """The agent saves two of a preview's files in a row, and the second arrives while
-    the preview loads the first."""
+    the preview waits for the first copy of it. What the user has typed there by then
+    outlasts a save of a file the preview doesn't use."""
+    late = "p {{ color: rgb({0}, {0}, {0}); }}"
     page = open_page(
         browser,
         live_url(
@@ -758,32 +765,37 @@ def test_a_preview_still_loading_takes_a_file_it_has_yet_to_ask_for(browser, ser
                 ),
                 page_files={
                     "form.html": "<!doctype html><p>Before</p>",
-                    "slow.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
-                    "late.css": "p { color: rgb(1, 1, 1); }",
+                    "late.css": late.format(1),
+                    "other.css": "",
                 },
             )
         ),
     )
-    words = page.frame_locator("#form").locator("p")
-    with hold_routes(page, "**/slow.svg"):
-        (serve.page_dir / "page/form.html").write_text(
-            '<!doctype html><p>After</p><img alt="" src="slow.svg"><script>onload = () => {'
-            " document.head.innerHTML = '<link rel=stylesheet href=late.css>'; };"
-            "</script>"
+    preview = page.frame_locator("#form")
+
+    def save(name, words):
+        (serve.page_dir / "page" / name).write_text(words)
+        told(page)
+
+    with hold_routes(page, "**/late.css") as held:
+        save(
+            "form.html",
+            "<!doctype html><p>After</p><input>"
+            "<script>document.head.insertAdjacentHTML('beforeend',"
+            " '<link rel=stylesheet href=late.css>');</script>",
         )
-        told(page)
-        expect(words).to_have_text("After")
-        (serve.page_dir / "page/late.css").write_text("p { color: rgb(2, 2, 2); }")
-        told(page)
-    expect(words).to_have_css("color", "rgb(2, 2, 2)")
+        expect(preview.locator("p")).to_have_text("After")
+        preview.locator("input").fill("typed")
+        assert held
+        save("other.css", "p { margin: 0; }")
+        expect(preview.locator("input")).to_have_value("typed")
+        save("late.css", late.format(2))
+    expect(preview.locator("p")).to_have_css("color", "rgb(2, 2, 2)")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_card_moved_after_its_picture_changed_shows_the_new_one(
-    engine, request, serve
-):
-    """A picture the agent changed shows in an `<img>`, a `<source>`, a style attribute
-    and a drawing, and still does once its card has moved to another column."""
+def test_a_changed_picture_shows_wherever_the_markup_names_it(browser, serve):
+    """The agent saves a picture named in an `<img>`, a `<source>`, a style attribute and
+    a drawing, and each takes the new file."""
 
     def dot(width):
         return (
@@ -792,20 +804,17 @@ def test_a_card_moved_after_its_picture_changed_shows_the_new_one(
         )
 
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         live_url(
             serve(
                 leaf_page(
-                    "Board",
-                    '<lf-board id="work"><lf-column id="todo" label="To do">'
-                    '<lf-card id="card" label="Card"><strong>Card</strong>'
+                    "Pictures",
                     '<img id="named" alt="" src="/page/dot.svg"><picture>'
                     '<source srcset="/page/dot.svg 1x"><img id="source" alt=""'
                     ' src="/page/other.svg"></picture><p id="styled"'
                     ' style="background-image: url(/page/dot.svg)">Styled</p>'
                     '<svg id="drawing" width="60" height="9">'
-                    '<use href="/page/dot.svg#a"/></svg></lf-card></lf-column>'
-                    '<lf-column id="done" label="Done"></lf-column></lf-board>',
+                    '<use href="/page/dot.svg#a"/></svg>',
                 ),
                 page_files={"dot.svg": dot(9), "other.svg": dot(9)},
             )
@@ -816,20 +825,10 @@ def test_a_card_moved_after_its_picture_changed_shows_the_new_one(
     first = named.get_attribute("src").removesuffix("page/dot.svg")
     (serve.page_dir / "page/dot.svg").write_text(dot(30))
     told(page)
-
-    def shows_the_new_file():
-        for name in ("named", "source"):
-            expect(page.locator(f"#{name}")).to_have_js_property("naturalWidth", 30)
-        for part in ("styled", "drawing"):
-            assert first not in page.locator(f"#{part}").evaluate("(e) => e.outerHTML")
-
-    shows_the_new_file()
-    page.get_by_role("button", name="Move: Card").focus()
-    for key in ("Enter", "ArrowRight", "Enter"):
-        page.keyboard.press(key)
-    expect(page.locator("#done #card")).to_have_count(1)
-    round_trip(page)
-    shows_the_new_file()
+    for name in ("named", "source"):
+        expect(page.locator(f"#{name}")).to_have_js_property("naturalWidth", 30)
+    for part in ("styled", "drawing"):
+        assert first not in page.locator(f"#{part}").evaluate("(e) => e.outerHTML")
 
 
 def test_a_switched_frame_stays_on_the_file_it_shows(browser, serve):

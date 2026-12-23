@@ -30,6 +30,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { decoded } from "../base/anchor-coordinate.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
 import { Views } from "../base/views.js";
@@ -94,14 +95,6 @@ export const viewMembers = (holder: Element): Element[] => {
   return [...authoredHolder(holder).children].filter(
     (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
   );
-};
-
-const decoded = (raw: string) => {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
 };
 
 // The ids that may name the member a holder opens on, in the order they count: the URL

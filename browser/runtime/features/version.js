@@ -67,6 +67,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { decoded } from "../base/anchor-coordinate.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
@@ -344,10 +345,10 @@ function activateHead(
   return new Set(next);
 }
 
-/** The addresses of the files `doc` draws with. An engine lists every file a script
- *  fetched, and leaves out some that the markup and its stylesheets name: Firefox a
- *  picture or an `@import` its cache holds, WebKit those with stylesheets and scripts
- *  too, and every engine what loads after the first 250. */
+/** The addresses of `doc` and the files it draws with. An engine's list leaves out what
+ *  loads after the first 250, and some files its cache holds: Firefox pictures and
+ *  `@import`s, WebKit those, stylesheets and scripts. So this adds each `<img>`, and each
+ *  stylesheet with the pictures it names. */
 function filesUsed(doc          )           {
   const inSheet = (sheet               )           => {
     const base = sheet.href ?? doc.baseURI;
@@ -367,11 +368,15 @@ function filesUsed(doc          )           {
     }
   };
   return [
+    doc.URL,
     ...doc
       .defaultView .performance.getEntriesByType("resource")
       .map(({ name }) => name),
     ...Array.from(doc.images, (image) => image.currentSrc),
     ...Array.from(doc.styleSheets).flatMap(inSheet),
+    ...Array.from(doc.querySelectorAll("iframe")).flatMap((frame) =>
+      frame.contentDocument ? filesUsed(frame.contentDocument) : [],
+    ),
   ];
 }
 
@@ -379,23 +384,25 @@ function filesUsed(doc          )           {
 const changedFiles = (doc          )                    =>
   doc.documentElement.dataset.lfChanged?.match(/\S+/g) ?? [];
 
-/** Load each frame again whose document draws with a page file the revision arriving
- *  changed. */
+/** Load each frame again that draws with a page file the revision arriving changed. */
 function reloadFrames(doc          ) {
-  const changed = changedFiles(doc);
+  const changed = changedFiles(doc).map(decoded);
   if (!changed.length) return;
-  for (const frame of document.querySelectorAll("iframe")) {
+  const isChanged = (address        ) =>
+    changed.some((path) => decoded(address).includes(path));
+  const reload = (frame                   ) => {
     // What a script or a link has put here since, unless the frame is sandboxed or lazy.
     const inside = frame.contentDocument;
     const shown = inside?.URL.includes("/page/") ? inside : null;
     const address = shown?.URL ?? frame.src;
-    if (!address.includes("/page/")) continue;
-    // One still loading may yet draw with any of them, and holds no words. A sandboxed
-    // one can't be asked, so it keeps its words, and an old stylesheet or picture.
-    const loading = inside && shown?.readyState !== "complete";
-    const used = [address, ...(shown ? filesUsed(shown) : [])];
-    if (!loading && !used.some((name) => changed.some((path) => name.includes(path))))
-      continue;
+    // A sandboxed frame can't be asked what it uses, so it keeps its words, and may keep
+    // an old stylesheet or picture.
+    if (!(shown ? filesUsed(shown) : [address]).some(isChanged)) {
+      // One still loading is asked again once it has loaded.
+      if (inside && address.includes("/page/") && shown?.readyState !== "complete")
+        frame.addEventListener("load", () => reload(frame), { once: true });
+      return;
+    }
     const focused = deepFocus() === frame;
     // Firefox reports focus lost as the frame goes, and a listener that reads the layout
     // then finds the page a frame shorter and scrolled up to match.
@@ -405,7 +412,8 @@ function reloadFrames(doc          ) {
     // A frame sent to the new file where it stands would leave the old one to Back.
     frame.replaceWith(frame);
     if (focused) focusDestination(frame, "return");
-  }
+  };
+  document.querySelectorAll("iframe").forEach(reload);
 }
 
 // The version the user last saw, or the draft they left where no version is that old, as

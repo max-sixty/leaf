@@ -10,14 +10,14 @@
  * A fresh-document install is a reload, and every reload, the user's own or one Leaf
  * asks for (transport/server-client.js, `reloadDocument`) for an update, a revision it
  * can't patch in place or startup recovery, lands from the one checkpoint the entry
- * keeps (records/history.js, `beginArrival`): the page's place, the thread view and
- * where they were in it, which reader the margin's rule opens it in where its passage
- * is gone (records/thread/address.js, `claim`), the panel's list, focus with its caret,
- * the selection, and the values typed into authored controls and their disclosures,
- * but for a control the user has changed since the document started. What the
- * checkpoint doesn't hold, a reload loses whoever asked for it: a reading region's
- * own place, an open popover, the comparison, the pointer's place and a resolved
- * thread's reply session (the maintainer's pick).
+ * keeps (records/history.js, `beginArrival`): the view an in-place patch restores
+ * (`captureView`), the thread view and where they were in it, which reader the margin's
+ * rule opens it in where its passage is gone (records/thread/address.js, `claim`), the
+ * panel's list, focus with its caret, the selection, and the values typed into authored
+ * controls and their disclosures, but for a control the user has changed since the
+ * document started. What the checkpoint doesn't hold, a reload loses whoever asked for
+ * it: an open popover, the comparison, the pointer's place and a resolved thread's
+ * reply session (the maintainer's pick).
  *
  * An in-place patch is no navigation, so it restores the page's place, focus, and the
  * selected question by id itself; it gives an unnamed replaced control no guessed focus.
@@ -125,7 +125,7 @@ import {
   restoreDraftEditing,
 } from "../records/draft-editors.js";
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
-import type { Restoration } from "../records/history.js";
+import type { CapturedView, RestoreView, Restoration } from "../records/history.js";
 import { type AtomRead, readAtom, stateOf } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
@@ -135,13 +135,6 @@ import type { RevisionHostService } from "./version.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
-
-export type CapturedView = {
-  page: ReadingPlace | null;
-  revision: number | null;
-  activeRegion: string | undefined;
-  regions: Record<string, ReadingPlace>;
-};
 
 type Controls = readonly (CarryRecord | TypedWords)[];
 
@@ -225,24 +218,22 @@ export function createVersionContinuity({
   function captureView(): CapturedView {
     dropGonePlaces();
     const active = activeReadingRegion(readingRegions());
-    const view: CapturedView = {
-      page: capturePlace(null),
-      revision: runtime.currentRevision,
-      activeRegion: active?.id,
-      regions: Object.fromEntries(
-        [...places].flatMap(([id, { reading }]) =>
-          id === PAGE ? [] : [[id, reading]],
-        ),
-      ),
-    };
+    const regions: Record<string, ReadingPlace> = Object.fromEntries(
+      [...places].flatMap(([id, { reading }]) => (id === PAGE ? [] : [[id, reading]])),
+    );
     for (const region of readingRegions()) {
       if (!shownRegionBounds(region)) continue;
       if (regionScrollBehavior(region) !== "bounded" && region.id !== active?.id)
         continue;
       const reading = capturePlace(region);
-      if (reading) view.regions[region.id] = reading;
+      if (reading) regions[region.id] = reading;
     }
-    return view;
+    return {
+      page: capturePlace(null),
+      revision: runtime.currentRevision,
+      activeRegion: active?.id,
+      regions,
+    };
   }
 
   function restoreView(view: CapturedView, currentIntent: UserIntent) {
@@ -259,7 +250,7 @@ export function createVersionContinuity({
     const activePlace = active
       ? {
           region: active,
-          reading: view.regions[active.id],
+          reading: view.regions?.[active.id],
           box: effectiveScroller(active),
         }
       : null;
@@ -290,7 +281,17 @@ export function createVersionContinuity({
     }
     for (const [id, reading] of Object.entries(view.regions ?? {})) {
       const region = regions.get(id);
-      if (!region || !shownRegionBounds(region)) continue;
+      if (!region) continue;
+      if (!shownRegionBounds(region)) {
+        if (!places.get(id)?.at)
+          places.set(id, {
+            reading,
+            at: 0,
+            choices: scrollChoices(),
+            inputs: inputCount(),
+          });
+        continue;
+      }
       const box = effectiveScroller(region);
       if (restored.has(box)) continue;
       if (!hasLandmark(reading) && !rawOffsetFits(reading, box)) continue;
@@ -1161,7 +1162,7 @@ export function createVersionContinuity({
     };
     // The arrival in order, returning to the entry's record where it calls for it
     // (`returnToRecord`, records/history.js `arrive`).
-    const landArrival = (returnToRecord: () => Promise<void>) =>
+    const landArrival = (returnToRecord: (restore: RestoreView) => Promise<void>) =>
       landContinuity(async () => {
         // Words the user typed that no control holds now, as where their field's id names
         // none that can hold them, join the page's own draft, unless the user has typed
@@ -1178,7 +1179,7 @@ export function createVersionContinuity({
         owesWords = false;
         delivered();
         if (!currentIntent()) return;
-        await returnToRecord();
+        await returnToRecord(restoreView);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&

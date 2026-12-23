@@ -374,7 +374,13 @@ test("a save puts the user's words where the agent moved their paragraph", () =>
   const [open, mine] = ["Prices go up in May. Nobody likes it.", "Prices rise in May."];
   for (const [name, was, own, now, merged] of [
     ["moved", [open, "B", "C"], [mine, "B", "C"], ["B", "D", open], ["B", "D", mine]],
-    ["two moved", ["A", "B", "C"], ["A1", "B1", "C"], ["B", "C", "A"], ["B1", "C", "A1"]],
+    [
+      "two moved",
+      ["A", "B", "C"],
+      ["A1", "B1", "C"],
+      ["B", "C", "A"],
+      ["B1", "C", "A1"],
+    ],
     // The user's words stay where they typed them when the agent changed them too.
     [
       "one moved and another changed",

@@ -623,7 +623,9 @@ export function mergeParagraphs(was: string, own: string, now: string) {
   const parts = (text: string) => text.split(/(\n\s*\n)/);
   const [base, edited, current] = [parts(was), parts(own), parts(now)];
   const keptOnce = (paragraph: string) =>
-    [base, current].every((text) => text.filter((part) => part === paragraph).length === 1);
+    [base, current].every(
+      (text) => text.filter((part) => part === paragraph).length === 1,
+    );
   if (
     edited.length === base.length &&
     base.every((part, at) => part === edited[at] || keptOnce(part))

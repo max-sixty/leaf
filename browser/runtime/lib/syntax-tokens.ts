@@ -212,3 +212,34 @@ export const hangColumns = (text: string, tab: number) => {
   }
   return Math.min(indent, 22) + 2;
 };
+
+const NAME_BREAK =
+  /(?<=[\p{L}\p{N}]_+)(?=[\p{L}\p{N}])|(?<=::|[([/])(?=[\p{L}\p{N}_"'&*])|(?=\.\p{L})/gu;
+const PHONE_COLUMNS = 32;
+
+export function codePieces<T extends { text: string }>(
+  tokens: readonly T[],
+  column: number,
+): T[][] {
+  const line = tokens.map(({ text }) => text).join("");
+  const cuts = [...line.matchAll(/\S+/g)]
+    .filter(([run]) => column + run.length > PHONE_COLUMNS)
+    .flatMap(({ 0: run, index }) =>
+      [...run.matchAll(NAME_BREAK)].flatMap((at) => (at.index ? index + at.index : [])),
+    );
+  const pieces: T[][] = [[]];
+  let from = 0;
+  for (const token of tokens) {
+    const end = from + token.text.length;
+    while (from < end) {
+      if (cuts[0] === from) {
+        cuts.shift();
+        pieces.push([]);
+      }
+      const to = Math.min(end, cuts[0] ?? end);
+      pieces.at(-1)!.push({ ...token, text: line.slice(from, to) });
+      from = to;
+    }
+  }
+  return pieces;
+}

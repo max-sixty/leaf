@@ -1247,7 +1247,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     [batch] = delivered["batches"]
     [event] = batch["events"]
     assert (event["text"], event["was"]) == ("Chart 2025.", "Chart 2024.")
-    assert any("rewrote" in batch["handling"][ref] for ref in event["handling"])
+    assert any("user rewrote" in batch["handling"][ref] for ref in event["handling"])
     [thread] = batch["threads"]
     assert [m["text"] for m in thread["messages"]] == ["Chart 2025.", "Charted 2024."]
 
@@ -1313,7 +1313,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     assert (event["text"], event["was"]) == ("", "Chart both!")
     told = [batch["handling"][ref] for ref in event["handling"]]
     assert any("deleted" in clause for clause in told), told
-    assert not any("rewrote" in clause for clause in told), told
+    assert not any("user rewrote" in clause for clause in told), told
     [thread] = batch["threads"]
     assert thread["messages"][0]["id"] == asked["id"]
     assert thread["messages"][0]["text"] == ""

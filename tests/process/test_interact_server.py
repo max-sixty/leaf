@@ -428,9 +428,6 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     (page_dir / "page/pixel.png").write_bytes(pixel)
     (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
     stamp_version(page_dir)
-    _, raw_state = fetch(f"{server}/api/state")
-    parent_state = json.loads(raw_state)
-    parent_layer = parent_state["layer"]["identity"]
     layer_theme = (
         executing(artifact_model.read_artifact(page_dir, 1))
         .resources["/theme.css"]
@@ -448,7 +445,6 @@ def test_samples_use_captured_resources_and_independent_event_logs(
             if generated
             else {"template": "practice"}
         ).encode(),
-        layer=parent_layer,
         headers={"Leaf-View-Revision": "1"},
     )
     assert status == 200, raw
@@ -495,7 +491,6 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     parent_before = event_model.read_events(page_dir)
     status, answer = fetch(
         child + "/api/event",
-        layer=parent_layer,
         data=json.dumps(
             {
                 "kind": "comment",
@@ -514,7 +509,6 @@ def test_samples_use_captured_resources_and_independent_event_logs(
         # the ordinary authored-source validation result.
         status, answer = fetch(
             f"{server}/api/samples",
-            layer=parent_layer,
             headers={"Leaf-View-Revision": "1"},
             data=json.dumps(
                 {"source": '<main><lf-unknown id="bad"></lf-unknown></main>'}
@@ -526,7 +520,6 @@ def test_samples_use_captured_resources_and_independent_event_logs(
 
     status, answer = fetch(
         child + "/api/event",
-        layer=parent_layer,
         data=b'{"kind":"unknown","attempt":"refused"}',
     )
     assert status == 400, answer
@@ -811,7 +804,6 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
         status, raw = fetch(
             preview.origin + "/api/samples",
             data=b'{"template":"practice"}',
-            layer=snapshot.layer(None)["identity"],
             headers={"Leaf-View-Revision": "2"} if explicit_revision else {},
         )
         assert status == 200, raw
@@ -848,23 +840,64 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
     assert files_model.list_revisions(page_dir) == [1]
 
 
-def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page_dir):
-    """A tab speaking another layer hears that its event is refused for good, in the
-    shape every refusal has, so it stops sending it and says so to the user."""
-    stamp_version(page_dir)
-    before = event_model.read_events(page_dir)
+def test_a_tab_opened_before_a_package_changed_sends_what_the_new_one_takes(page_dir):
+    """A package replaced under a running server leaves the page's open tabs on the
+    older layer. The log takes such a tab's comment, once however often the tab sends
+    it, and refuses an action whose verb the package no longer declares, for that
+    reason. Every answer names the server's own layer and runtime, which has the tab
+    reload."""
+    package = page_dir.parent / "ui"
+    selection = (*page_packages(), "./ui")
+    packages_model.cmd_package_init(package, ("lf-signal",))
+    vendoring_model.cmd_init(page_dir, selection)
+    signal = '<lf-signal id="signal"></lf-signal></main>'
+    (page_dir / "index.html").write_text(PAGE.replace("</main>", signal))
+    opened = revisioning_model.activate_source(page_dir)
+    assert opened.error is None and opened.revision is not None
+    older = vocabulary_model.page_layer(page_dir, opened.revision)["identity"]
 
-    status, body = fetch(
-        f"{server}/api/event",
-        data=b"this is not even JSON in the current contract",
-        layer="superseded-layer",
-    )
+    with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as server:
+        registry = package / "registry.json"
+        registry.write_text(registry.read_text().replace('"choose"', '"pick"'))
+        vendoring_model.cmd_init(page_dir, selection)
+        newer = vocabulary_model.page_layer(page_dir, opened.revision)["identity"]
+        assert newer != older
 
-    assert status == 200, body
-    answer = json.loads(body)
-    assert (answer["ok"], answer["final"]) == (False, True)
-    assert answer["error"] == "Leaf has been updated"
-    assert event_model.read_events(page_dir) == before
+        def send(event):
+            """The status and body of the server's answer to `event`, sent as the tab
+            sends it."""
+            request = urllib.request.Request(
+                f"{server.origin}/api/event?t={TOKEN}",
+                data=json.dumps({"revision": opened.revision, **event}).encode(),
+                headers={
+                    "Content-Type": "application/json",
+                    "Leaf-View-Revision": str(opened.revision),
+                },
+            )
+            try:
+                response = urllib.request.urlopen(request)
+            except urllib.error.HTTPError as refused:
+                response = refused
+            with response:
+                assert response.headers["Leaf-Layer"] == newer
+                assert response.headers["Leaf-Runtime"] == serving_runtime().identity
+                return response.status, json.loads(response.read())
+
+        comment = {"kind": "comment", "text": "Hi", "attempt": "older-tab-comment-1"}
+        status, answer = send(comment)
+        assert status == 200, answer
+        logged = event_model.read_events(page_dir)
+        assert logged[-1]["text"] == "Hi"
+        assert answer["event"]["id"] == logged[-1]["id"]
+        assert send(comment)[1]["event"]["id"] == logged[-1]["id"]
+
+        press = {"kind": "action", "widget": "signal", "detail": {"value": "yes"}}
+        status, answer = send(
+            press | {"verb": "choose", "attempt": "older-tab-press-1"}
+        )
+        assert (status, answer["final"]) == (400, True)
+        assert refused_on(answer).code == "undeclared-verb"
+        assert event_model.read_events(page_dir) == logged
 
 
 def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
@@ -892,35 +925,6 @@ def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
     own = {"Leaf-Page": named.decode()}
     assert fetch(f"{server}/api/state", headers=own)[0] == 200
     assert fetch(f"{server}/api/event", data=comment, headers=own)[0] == 200
-    assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
-
-
-def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_header(
-    server, page_dir
-):
-    """`Leaf-Runtime` is a response header that triggers browser reloads, not a
-    write gate: an event from an older tab whose `Leaf-Layer` still matches lands
-    in the log, and the response still names this server's runtime so the tab
-    reloads instead of reading the newer server's state with older JS."""
-    stamp_version(page_dir)
-    identity = serving_runtime().identity
-    with urllib.request.urlopen(f"{server}/api/state?t={TOKEN}") as response:
-        assert response.headers["Leaf-Runtime"] == identity
-        current = json.loads(response.read())["layer"]["identity"]
-    comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
-    request = urllib.request.Request(
-        f"{server}/api/event?t={TOKEN}",
-        data=comment,
-        headers={
-            "Content-Type": "application/json",
-            "Leaf-Layer": current,
-            "Leaf-Runtime": "0123456789abcdef",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(request) as response:
-        assert response.status == 200
-        assert response.headers["Leaf-Runtime"] == identity
     assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
 
 
@@ -1050,14 +1054,11 @@ def test_the_browser_media_door_refuses_untrusted_or_unbounded_bytes(server, pag
         assert status == 400
         assert message in json.loads(answer)["error"]
 
-    _, state = fetch(f"{server}/api/state")
-    layer = json.loads(state)["layer"]["identity"]
     door = http.client.HTTPConnection(
         urllib.parse.urlsplit(server).netloc, timeout=STATED_TIMEOUT
     )
     try:
         door.putrequest("POST", f"/api/media?t={TOKEN}")
-        door.putheader("Leaf-Layer", layer)
         door.putheader("Content-Length", str(http_security_model.MAX_POSTED_BYTES + 1))
         door.putheader("Content-Type", "image/png")
         door.endheaders()
@@ -1443,7 +1444,7 @@ def test_a_tab_on_a_re_vendored_page_hears_news_in_its_own_layer(page_dir):
     with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as replaced:
         stale = news_layer(
             replaced.origin,
-            **{"Leaf-Layer": first_layer, "Leaf-View-Revision": str(first.revision)},
+            **{"Leaf-View-Revision": str(first.revision)},
         )
         current = news_layer(replaced.origin)
     assert stale == first_layer
@@ -1476,7 +1477,6 @@ def test_an_open_page_takes_the_users_words_once_its_package_is_gone(
         status, answer = fetch(
             f"{server.origin}/api/event",
             data=json.dumps(said).encode(),
-            layer=state["layer"]["identity"],
         )
         assert (status, json.loads(answer)["ok"]) == (200, True)
         assert fetch(f"{server.origin}/api/state")[0] == 200
@@ -2511,7 +2511,6 @@ def test_state_refuses_a_view_revision_the_page_does_not_have(server, page_dir):
 def test_an_event_with_an_unknown_view_revision_is_not_appended(server, page_dir):
     stamp_version(page_dir)
     before = event_model.read_events(page_dir)
-    layer = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     address = urllib.parse.urlsplit(server)
     connection = http.client.HTTPConnection(address.hostname, address.port)
     event = {
@@ -2527,7 +2526,6 @@ def test_an_event_with_an_unknown_view_revision_is_not_appended(server, page_dir
         body=json.dumps(event),
         headers={
             "Content-Type": "application/json",
-            "Leaf-Layer": layer,
             "Leaf-View-Revision": "999",
         },
     )
@@ -2656,11 +2654,8 @@ def test_a_state_fault_after_append_leaves_the_attempt_retryable(
     def fail_state(*_args, **_kwargs):
         raise RuntimeError("state response failed")
 
-    layer = vocabulary_model.page_layer(page_dir, None)["identity"]
     monkeypatch.setattr(served_page, "read_served_page", fail_state)
-    status, body = fetch(
-        f"{server}/api/event", data=json.dumps(sent).encode(), layer=layer
-    )
+    status, body = fetch(f"{server}/api/event", data=json.dumps(sent).encode())
     assert status == 500
     assert json.loads(body) == {
         "ok": False,
@@ -2707,9 +2702,7 @@ def test_a_fault_before_the_event_body_is_read_answers_in_the_doors_shape(
 
     monkeypatch.setattr(http_model.PageEndpoint, "_select_page", fail_selection)
     sent = {"kind": "comment", "revision": 1, "text": "Hi", "attempt": "attempt-1"}
-    status, body = fetch(
-        f"{server}/api/event", data=json.dumps(sent).encode(), layer="any"
-    )
+    status, body = fetch(f"{server}/api/event", data=json.dumps(sent).encode())
     assert status == 500
     assert json.loads(body) == {"ok": False, "error": "RuntimeError: selection failed"}
 
@@ -3143,11 +3136,9 @@ def test_sample_hides_other_live_pages(server, page_dir):
     neighbour_page(neighbor, title="Neighbor")
     assert news(server, pages=True)["pages"]["pages"]
 
-    parent_layer = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     status, raw = fetch(
         f"{server}/api/samples",
         data=b'{"template":"practice"}',
-        layer=parent_layer,
         headers={"Leaf-View-Revision": "1"},
     )
     assert status == 200, raw
@@ -4123,11 +4114,6 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     # declares its length or arrives in chunks that declare none. A door that answered
     # with bytes still arriving would close on them, and the reset can discard the
     # answer before the sender reads it.
-    # It arrives under this page's layer, as every runtime's POST does: a request from
-    # another layer is refused under the one to reload into, ahead of any verdict
-    # on a body written in a vocabulary this server no longer speaks.
-    _, served = fetch(f"{server}/api/state")
-    layer = json.loads(served)["layer"]["identity"]
     host, _, port = urllib.parse.urlsplit(server).netloc.partition(":")
     chunk = b"x" * (1024 * 1024)
     filled, rest = divmod(http_security_model.MAX_POSTED_BYTES, len(chunk))
@@ -4148,12 +4134,11 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
         try:
             door.sendall(
                 b"POST /api/event?t=%s HTTP/1.1\r\nHost: %s\r\n"
-                b"Leaf-Layer: %s\r\nContent-Type: application/json\r\n"
+                b"Content-Type: application/json\r\n"
                 b"Connection: close\r\n%s\r\n\r\n"
                 % (
                     TOKEN.encode(),
                     urllib.parse.urlsplit(server).netloc.encode(),
-                    layer.encode(),
                     framing,
                 )
                 + body
@@ -5742,7 +5727,6 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
     (page_dir / "index.html").write_text(source)
     stamp_version(page_dir)
     parent_before = event_model.read_events(page_dir)
-    parent_layer = json.loads(fetch(server + "/api/state")[1])["layer"]["identity"]
     # Allocations pinned to the reviewed revision read its fixture bytes, even
     # after the mutable source is edited to a different fixture.
     (page_dir / "index.html").write_text(
@@ -5752,7 +5736,6 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
     def allocate(identity):
         status, raw = fetch(
             server + "/api/samples",
-            layer=parent_layer,
             headers={"Leaf-View-Revision": "1"},
             data=json.dumps({"template": identity}).encode(),
         )
@@ -5776,7 +5759,6 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
     assert events(second) == initial
     status, raw = fetch(
         first + "api/event",
-        layer=parent_layer,
         data=json.dumps(
             {
                 "kind": "reply",
@@ -5791,7 +5773,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
     assert len(events(first)) == 4
     assert events(second) == initial
     assert event_model.read_events(page_dir) == parent_before
-    assert fetch(first + "api/release", layer=parent_layer, data=b"{}")[0] == 200
+    assert fetch(first + "api/release", data=b"{}")[0] == 200
     reset = allocate("first")
     assert events(reset) == initial
 
@@ -5808,12 +5790,10 @@ def test_nested_sample_fixtures_resolve_in_the_immediate_parent_document(
     (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
     stamp_version(page_dir)
     parent_before = event_model.read_events(page_dir)
-    parent_layer = json.loads(fetch(server + "/api/state")[1])["layer"]["identity"]
 
     def allocate(parent, identity):
         status, raw = fetch(
             parent + "api/samples",
-            layer=parent_layer,
             data=json.dumps({"template": identity}).encode(),
         )
         assert status == 200, raw

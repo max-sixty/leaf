@@ -1361,8 +1361,9 @@ def test_a_thread_card_opens_on_its_latest_message_and_fades_where_words_run_on(
 def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     browser, serve, scaled
 ):
-    """A whole-frame cap reserves the choices and Send before text scrolls; the attached
-    image hangs outside the frame (annotation-chrome.css). A window too short for the
+    """A narrow window holds the draft, Send and the response choices all at once, and
+    text scrolls for them; the attached image hangs outside the frame
+    (annotation-chrome.css). A window too short for the
     box keeps it on screen, its words with it.
 
     Scaled, the bar's containing block is a transformed box the window's size, which
@@ -1410,10 +1411,12 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
             bounds,
             parts,
         )
-        assert bounds["top"] <= part["top"] < part["bottom"] <= bounds["bottom"], (
-            bounds,
-            parts,
-        )
+        assert 0 <= part["top"] < part["bottom"] <= height, (bounds, parts)
+    # Nothing standing near the choices or Send takes a press meant for them.
+    presses = bar.locator(".lf-compose-submit, .lf-response-action:visible")
+    assert presses.count() >= 7
+    for at in range(presses.count()):
+        presses.nth(at).click(trial=True)
     resized(page, width, 120)
     # Unscaled, the box stays on screen. A chrome the page scales still stands it out of
     # a window this short.

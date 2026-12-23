@@ -15,7 +15,7 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
-from leaf.log.action_words import described, element_names, unsent, widget_facts
+from leaf.log.action_words import described, element_names, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
@@ -29,6 +29,7 @@ from leaf.log.events import (
     retractions,
     spoken_messages,
     undo_error,
+    unsent,
     unshown,
     withdrawn_ids,
 )
@@ -511,7 +512,11 @@ def stale_decision_error(view, event: dict, events: list) -> Finding | None:
     if event["kind"] != "action":
         return None
     restated = restated_under(event, retractions(events), view.within)
-    if not restated or restated_reading(event, set(restated)) is not None:
+    if (
+        not restated
+        or (unsent(event) and restated == [event["widget"]])
+        or restated_reading(event, set(restated)) is not None
+    ):
         return None
     return Finding(
         "stale-decision",

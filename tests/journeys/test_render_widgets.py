@@ -1557,7 +1557,8 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
 ):
     """A bar and a value count what pressing them leaves, by keyboard and by pointer. An
     empty result offers the least change that finds a planet. A comment on the planets
-    showing names the filters that leave them, and its thread brings them back."""
+    showing names the filters that leave them, its card opens over the chart, clear of the
+    filters, and its thread brings them back."""
     url = serve(named_source("data-explorer"))
     page = open_page(browser, url)
     explorer = page.locator("#planets")
@@ -1603,6 +1604,9 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     )
     assert asked["anchor"]["element"] == "planets"
     assert asked["anchor"]["datum"] == "size=0.8..1.25&light=0.25..1.6"
+    expect(page.locator(".lf-margin-preview")).to_have_attribute(
+        "data-lf-thread-placement", "above"
+    )
 
     # Nothing like Earth is known at a star like the Sun; a few a little larger are.
     explorer.get_by_role("button", name=re.compile("^Like the Sun")).click()
@@ -1672,8 +1676,18 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     # The twelfth goes round an orange star.
     explorer.get_by_role("button", name=re.compile("^Orange")).click()
     expect(names).to_have_count(12)
-    boxes = names.or_(explorer.locator(".neighbour.earth")).evaluate_all(
-        "names => names.map(name => name.getBoundingClientRect().toJSON())"
+    # The words of each name, without the sky around them that keeps the dots clear.
+    boxes = names.evaluate_all(
+        """names => names.map(name => {
+          const { x, y } = name.ownerSVGElement.getBoundingClientRect();
+          const words = name.getBBox();
+          return new DOMRect(x + words.x, y + words.y, words.width, words.height).toJSON();
+        })"""
+    )
+    boxes.append(
+        explorer.locator(".neighbour.earth").evaluate(
+            "earth => earth.getBoundingClientRect().toJSON()"
+        )
     )
     for one, other in combinations(boxes, 2):
         assert (

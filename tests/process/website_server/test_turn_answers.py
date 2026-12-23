@@ -334,7 +334,7 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
     }
     provider.rollout.hooked(provider.tool_step(capsys))
 
-    def inputs(turn: str) -> dict[str, dict]:
+    def words(turn: str) -> dict[str, dict]:
         return {
             "comment": send(page, kind="comment", text="Say when each is refilled."),
             "reply": send(
@@ -349,6 +349,10 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
                 parent=threads[f"{turn}-emoji"]["id"],
                 emoji="🤔",
             ),
+        }
+
+    def presses(turn: str) -> dict[str, dict]:
+        return {
             "option": act(page, f"{turn}-options", "choose", value=[f"{turn}-flag"]),
             "playground": act(
                 page,
@@ -371,15 +375,18 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
             ),
         }
 
-    during = inputs("during")
-    output = provider.tool_step(capsys)
-    context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
-    in_turn = told(inlined(context), during)
-    provider.rollout.hooked(output)
+    in_turn = {}
+    # A hook hands over only so much inline, so the running turn is sent two lots.
+    for lot in (words, presses):
+        during = lot("during")
+        output = provider.tool_step(capsys)
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        in_turn |= told(inlined(context), during)
+        provider.rollout.hooked(output)
 
     provider.harness._run_follow_turn(turn)
     provider.settle()
-    start = inputs("start")
+    start = words("start") | presses("start")
     provider.harness.attach(page, start["comment"]["id"])
     provider.settle()
     at_start = told(provider.started[-1], start)
@@ -954,7 +961,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
     root = f"http://127.0.0.1:{httpd.server_address[1]}/examples/decision"
     with running_http_server(httpd):
         state = json.loads(get(f"{root}/api/state")[0])
-        headers = {"Leaf-Layer": state["layer"]["identity"]}
         post(
             f"{root}/api/event",
             {
@@ -963,7 +969,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
                 "text": "First question",
                 "attempt": "first-question-01",
             },
-            headers,
         )
         first = read_events(published)[-1]
         post(
@@ -975,7 +980,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
                 "text": "A more specific follow-up",
                 "attempt": "second-question-1",
             },
-            headers,
         )
 
         answer, _ = post(

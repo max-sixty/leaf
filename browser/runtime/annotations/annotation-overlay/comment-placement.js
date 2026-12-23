@@ -232,6 +232,7 @@ import {
 } from "../../dom/scrolling.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
+import { windowHoldsCard } from "../../readings/content-layout.js";
 import { pointBand } from "../../readings/pointed-place.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
 import { floatingGeometry, positioningScale } from "./floating.js";
@@ -252,6 +253,7 @@ import { floatingGeometry, positioningScale } from "./floating.js";
 
 // One fresh mechanical reading for the editor and the card it becomes. Resolving the
 // durable subject or passage remains with the caller; both surfaces read its boxes here.
+
 
 
 
@@ -404,8 +406,16 @@ export function commentAttachment({
       : "ltr";
   // An element, or a whole block's words, holds its surface from its top to its foot.
   const held = !first || passage?.whole;
+  // A window too narrow for cards has no margin and turns the box into no card there, so
+  // the box stands by the selected words themselves, over the rest of their paragraph,
+  // rather than past it over whatever comes next.
+  const beside =
+    first && passage?.box && !windowHoldsCard()
+      ? { clear: passage.box, extent: passage.box, room: NO_ROOM }
+      : null;
   return {
     ...near,
+    ...beside,
     contextNode: context,
     geometry: floatingGeometry([element, context]),
     row: (first ?? extent).top,
@@ -500,10 +510,7 @@ const AXES                         = ["x", "y"];
 // chrome's covers alone do, and null where they bound it.
 // Both surfaces stand in the layout viewport, as fixed chrome and margin rows do, so
 // pinch-zooming magnifies the page without moving open cards or comment boxes into the
-// zoomed view.
-// TODO: decide how threads and new comments should work on mobile (including software
-// keyboards); narrow screens already open threads in the floating panel, and mobile may
-// want to route all threads and comments there.
+// zoomed view. An on-screen keyboard over the window's foot shortens that room.
 export function commentBoundary({
   context = null,
   scroller = context ? enclosingScroller(context) : pageScroller,

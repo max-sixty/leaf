@@ -696,6 +696,7 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
             "ts": at(29),
             "revision": 1,
             "widget": "pick-1",
+            "facts": {},
             "verb": "select",
             "detail": {"value": ["opt-a"]},
             "answered": True,

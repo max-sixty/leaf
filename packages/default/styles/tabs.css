@@ -517,7 +517,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       justify-items: start;
       min-block-size: var(--lf-aim-floor);
       /* The row face supplies the first 2px of the inset. */
-      padding: 3px 7px 3px 5px;
+      padding: 6px 7px 6px 5px;
       &:not(:has(> .lf-tab-status)) > .lf-tab-matches {
         margin-inline-end: 5px;
       }

@@ -37,10 +37,12 @@ FLEET = (
 
 def _listed(origin, key, title, *, questions=(), session=None, name=None, **activity):
     """A page of the listing, held by its own session unless `session` names one, which
-    `name` names."""
+    `name` names. It stands at a sample's address, by which the console check knows a
+    framed page and drops Firefox's warning that it was laid out while still loading
+    (`console_finding`)."""
     return {
         "page_key": key,
-        "url": f"{origin}/fleet-fixture/{key}/",
+        "url": f"{origin}/api/samples/{key}/",
         "title": title,
         "claim_session": session or f"session-{key}",
         "session_name": name,
@@ -91,7 +93,7 @@ def _listing(browser, pages):
 
     page.route("**/api/news*", news)
     page.route(
-        "**/fleet-fixture/**",
+        "**/api/samples/**",
         lambda route: route.fulfill(
             body='<!doctype html><meta charset="utf-8"><textarea></textarea>',
             content_type="text/html",
@@ -142,10 +144,7 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     expect(shown).to_contain_text("Cut the importer over")
 
     # A press on a row opens its page with focus in it, so the page's keys answer at once.
-    # Firefox warns of a framed page laid out while it still loads, as moving focus to
-    # another frame can lay it out, so the press waits for the shown page to load.
     frame = page.locator('lf-fleet iframe[data-lf-active="1"]')
-    frame.element_handle().content_frame().wait_for_load_state()
     page.locator(".lf-fleet-row", has_text="Survey notes").click()
     expect(shown).to_contain_text("Survey notes")
     expect(frame).to_be_focused()

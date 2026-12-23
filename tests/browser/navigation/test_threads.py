@@ -2144,7 +2144,7 @@ def test_a_thread_url_says_when_the_threads_could_not_be_loaded(browser, serve):
     expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
 
 
-def test_thread_url_takes_priority_over_automatic_draft_recovery(browser, serve):
+def test_a_thread_url_opens_over_an_unsent_comment(browser, serve):
     url = thread_page(serve)
     page = open_page(browser, url)
     compose(page, "#target", "Keep this unsent comment")

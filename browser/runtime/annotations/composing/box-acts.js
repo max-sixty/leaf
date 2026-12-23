@@ -57,7 +57,6 @@ import {
   anchoredCommentBoxPayload,
   clearDraft,
   draftAtom,
-  draftContexts,
   loadDraft,
   noticeDraftKept,
   saveDraft,
@@ -171,18 +170,6 @@ export function setDraftDrawing(
       () => setDraftDrawing(anchor, drawing, { replayed: true }),
     );
 }
-/** The newest draft with words or ink, which startup reopens, even one whose passage is
- *  gone: it opens in the window, since losing the passage never loses its words. */
-export function newestDraft() {
-  return (
-    draftContexts()
-      .filter((ctx) => ctx.startsWith(COMMENT_SESSION))
-      .map(keptDraft)
-      .filter((draft) => draft !== null && holdsWork(draft))
-      .sort((a, b) => b .touched - a .touched)[0] ?? null
-  );
-}
-
 // The box is one view of its passage's draft, whose words its field shows by itself
 // (records/comment-field.js). It hears what comes from elsewhere: the draft it holds sent
 // or discarded, which leaves the box nothing to be open about; and a drawing or an anchor
@@ -581,7 +568,7 @@ function resumeAt(ctx        ) {
 const isOn = (ctx        ) => box.peek().on?.draft === ctx;
 registerDraftHost(COMMENT_SESSION, { destination: resumeAt });
 /** Opens the box on a kept draft, under the anchor and revision it was written on. */
-export const openDraft = (
+const openDraft = (
   { anchor, revision }                                                    ,
   { focus = true } = {},
 ) => openBox(anchor, { revision, focus });

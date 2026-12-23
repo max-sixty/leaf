@@ -220,7 +220,9 @@ def left_line(page: PageTransaction, left: Left) -> str:
         inputs = {item["input"] for item in left.updates}
         said.append(
             f"your turn left {unanswered(left.updates, page.page_dir)}, and Leaf sees no "
-            f"work of yours going on for {'it' if len(inputs) == 1 else 'them'}."
+            f"work of yours going on for {'it' if len(inputs) == 1 else 'them'}. What "
+            "you say in the terminal doesn't reach the page, so if you want the user's "
+            "word first, ask on the page."
         )
         said.append(
             quoted_input(
@@ -241,16 +243,27 @@ def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     """What a wake says of new input, whose delivery the prompt hook of the turn it
     opens carries: what the user said or chose in it (`delivery.quoted_input`). Where
     no hook carries it (`Harness.input_reaches`), or the last wake's didn't
-    (`sessions.unanswered_wake`), the command that does."""
+    (`sessions.unanswered_wake`), the command that does. Where the last turn ended with
+    no Stop, as Escape ends one, it says that the user waits for an answer: Claude Code
+    tells the turn after an Escape that the user hasn't written since."""
     claim = page.active_claim
     harness = claim_harness(claim)
+    reaches = harness is None or harness.input_reaches()
+    live = harness.live_turn() if claim and harness and reaches else None
     arrives = "which arrives with this message"
-    if harness is not None and not harness.input_reaches():
+    if not reaches:
         arrives = f"which `leaf wait {page.page_dir}` hands you"
-    elif claim and harness and unanswered_wake(claim, harness.live_turn()):
+    elif claim and unanswered_wake(claim, live):
         arrives += f"; if it didn't, `leaf wait {page.page_dir}` hands it to you"
-    quoted = quoted_input(page.page_dir, page.events, inputs)
-    return f"{page.page_dir} has new input, {arrives}. {quoted}".rstrip()
+    line = f"{page.page_dir} has new input, {arrives}."
+    if quoted := quoted_input(page.page_dir, page.events, inputs):
+        if live and live["state"] == "idle" and not turn_closed(claim):
+            line += (
+                " The user is waiting on the page for your answer, whatever you were"
+                " stopped doing in the terminal."
+            )
+        line += f" {quoted}"
+    return line
 
 
 def _unwatched_input(page: PageTransaction) -> list[dict]:

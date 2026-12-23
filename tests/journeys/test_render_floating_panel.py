@@ -881,7 +881,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "")
-    expect(page.locator(".lf-live")).to_have_text("No saved draft of a page comment")
+    expect(page.locator(".lf-live")).to_have_text("No saved page comment")
 
     # Mod+Shift+s with text parks the draft, clears and leaves the box so "Draft kept",
     # Resume writing, and the Leaf icon's draft dot show at once.

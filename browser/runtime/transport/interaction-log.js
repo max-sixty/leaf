@@ -15,6 +15,7 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { deepFocus } from "../dom/focus-targets.js";
+import { COMMAND_INVOKED } from "../dom/keyboard/key-scopes.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
@@ -441,11 +442,7 @@ export class InteractionLog extends Context.Service
         "fullscreenchange",
       ]         )
         window.addEventListener(type, onCapture, { capture: true, signal });
-      document.addEventListener(
-        "lf-command-invoked"                                 ,
-        onCommandInvoked,
-        { signal },
-      );
+      document.addEventListener(COMMAND_INVOKED, onCommandInvoked, { signal });
       window.addEventListener("pagehide", onPageHide, { capture: true, signal });
 
       const observer = new window.PerformanceObserver((list) => {

@@ -132,8 +132,7 @@ landed. "Completed items" lists the PRs.
   released the box, rather than in the seat's reading before; 3c, which owns where a
   thread can be drawn, moves it into the seat's reading.
 - Keep `dom/layer-stack.ts` where native dialogs and authored shadow-root popovers need
-  observation; keep `outside-keys.ts` (`relayedKeyboard`) while `partView` keeps its
-  root.
+  observation.
 
 ### Milestone 2 — Retire orphaned document-pass stages and boot glue: done
 
@@ -231,12 +230,6 @@ of lines where porting each piece removed hundreds, and the maintainer chose Mil
   ask made at the press would land on an entry a closing press is about to hide; the
   landing needs the map to read the press's result first; the closing trace takes it
   with the page map.
-- The margin's location keeper for an install in place (`margin-projection.ts`,
-  `captureCurrentLocation`, `restoreCard`) holds only an open card: where the install
-  hides the card's passage, it opens the card's thread in the floating panel with the
-  user in it, and without it the card would close and the thread open nowhere. 3c
-  retires it into the thread's destination (`records/thread/destination.ts`, `carry`). _Case:_
-  `test_a_card_open_across_a_revision_opens_where_its_passage_stands[in-a-closed-tab-in-place]`.
 
 ### Milestone 3 — Rebuild each remaining chrome area whole
 

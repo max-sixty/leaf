@@ -24,10 +24,6 @@ lf-playground {
   outline: 2px solid var(--lf-ok);
   outline-offset: var(--lf-focus-ring-gap);
 }
-[data-lf-playground-submit="refused"] {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 
 :where(lf-playground[controls] lf-playground-output) {
   background-color: var(--lf-card);
@@ -124,9 +120,6 @@ lf-playground {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-  }
-  &[data-lf-playground-note="refused"] > .lf-chrome > span {
-    white-space: normal;
   }
   /* The sentence's own line says it, so Undo stands alone, except in a row that says it
    * for the sentence. */
@@ -479,9 +472,6 @@ lf-playground[controls] {
     margin-block-end: 0;
     font: var(--lf-font-small);
 
-    &[data-lf-playground-note="refused"] {
-      block-size: auto;
-    }
     &[data-lf-playground-note="none"] {
       visibility: hidden;
     }

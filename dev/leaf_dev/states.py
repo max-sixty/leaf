@@ -551,7 +551,7 @@ def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
     unfold_row(page)
-    raised_errors.raise_passed(page, "Unsent words are kept, but can't be edited here")
+    raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
@@ -2772,7 +2772,7 @@ def error_about(page: Page, box: str) -> None:
     the draft its field writes."""
     raised_errors.raise_about(
         page.locator(f"{box} leaf-text"),
-        "Unsent words are kept, but can't be edited here",
+        "Draft kept; can't be edited here",
     )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 

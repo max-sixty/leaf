@@ -129,7 +129,6 @@ the host's Claude Code login, or on the one `CLAUDE_CODE_OAUTH_TOKEN` holds.
 
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess

@@ -677,9 +677,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     assert session_model.cmd_wait(page_dir) == 0
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["acknowledge"] is not None
-    delivery_ack_model.receive_delivery(
-        delivery_model.read_delivery(envelope["id"])
-    )
+    delivery_ack_model.receive_delivery(delivery_model.read_delivery(envelope["id"]))
     record = json.loads(logged)
     [batch] = envelope["batches"]
     [delivered] = batch["events"]

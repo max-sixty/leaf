@@ -473,7 +473,9 @@ def as_they_stand(
         *(event for event in page.events if event.get("undoes") in ids),
         *(event for event in owed if subjects & about(event)),
     ]
-    return sorted({event["id"]: event for event in shown}.values(), key=itemgetter("seq"))
+    return sorted(
+        {event["id"]: event for event in shown}.values(), key=itemgetter("seq")
+    )
 
 
 def read_batch(page: PageTransaction, named: list[dict]) -> dict:

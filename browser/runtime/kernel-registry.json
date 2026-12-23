@@ -1784,6 +1784,11 @@
                   "uniqueItems": true
                 },
                 "answer": { "type": ["string", "null"], "minLength": 1 },
+                "creates": {
+                  "description": "Nothing writes this. It goes when the protocol next moves.",
+                  "type": "string",
+                  "minLength": 1
+                },
                 "state": {
                   "type": "object",
                   "properties": {
@@ -1793,6 +1798,10 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
+                    "creates": {
+                      "description": "Nothing writes this. It goes when the protocol next moves.",
+                      "type": ["object", "null"]
+                    },
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
@@ -1933,6 +1942,10 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
+                    "creates": {
+                      "description": "Nothing writes this. It goes when the protocol next moves.",
+                      "type": ["object", "null"]
+                    },
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },

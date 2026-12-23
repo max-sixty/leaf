@@ -1029,13 +1029,6 @@ _TEXT = {
             " body in a <pre> with & < > escaped"
         ),
     ),
-    "message-markup": _refuses(
-        _SHOWS,
-        lambda at, v: (
-            f"a message can't hold {at}. To show markup as words, write it in backticks or"
-            " a fence; to name a drawing, give its <svg> an aria-label"
-        ),
-    ),
     "unnamed-sample": _refuses(
         _OPENS,
         lambda at, v: f"<template data-sample> at line {v['line']}: needs a stable id",

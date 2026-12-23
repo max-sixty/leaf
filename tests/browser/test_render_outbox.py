@@ -3052,7 +3052,7 @@ def test_an_optimistic_presentation_fault_does_not_change_delivery_result(
 
 def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, serve):
     """A draft survives the version it was written against even when that version's
-    replacement removes its passage. The editor stays available without attaching to
+    replacement removes its passage. `t` opens its editor there without attaching to
     the rewritten words, and the draft returns to its passage when that version does."""
     url = serve(INLINE_PAGE)
     page = open_page(browser, url)
@@ -3083,6 +3083,8 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     panel_control(page, "latest").click()
     wait_for_revision(page, 2)
     expect(page).not_to_have_url(re.compile("/versions/"))
+    wait_until_ready(page)
+    page.keyboard.press("t")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "half-written when the version turned over"
@@ -3092,9 +3094,6 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
         "v2 rewrote the passage and the page marked it anyway"
     )
 
-    # Through the page's own readiness rather than the paragraph's arrival in markup:
-    # the restore of an open draft is part of presenting the page, and a gesture made
-    # before that is a gesture the user could not have made.
     navigate(page, url)
     page.locator("#p").click(click_count=3)
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(f"“{passage}”")

@@ -64,7 +64,7 @@ const REASON_WORDS                                                  = Object.fre
   stopped: "Stopped",
   quiet: "Gone quiet",
   undelivered: "Still queued",
-  terminal: "Waiting in the terminal",
+  terminal: "Waiting for you in the terminal",
   handed_back: "Not answered",
 });
 

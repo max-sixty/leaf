@@ -1090,9 +1090,8 @@ class InForce:
         self._coordinate: dict[str, tuple] = {}
         # identity → the actions in force resting on it, in log order.
         self._resting: dict[str, OrderedDict[str, None]] = {}
-        # Widget → the actions on it since the user last sent it, and what they sent.
-        self._unsent: dict[str, set[str]] = {}
-        self._sent: dict[str, dict] = {}
+        # Widget → what the user sent from it and hasn't taken back, in log order.
+        self._sent: dict[str, OrderedDict[str, dict]] = {}
 
     def __contains__(self, identity: str) -> bool:
         return identity in self._coordinate
@@ -1129,11 +1128,8 @@ class InForce:
         """Stand `action` at its coordinate, as the revisions since the one it was made
         on read it."""
         widget = action["widget"]
-        if unsent(action):
-            self._unsent.setdefault(widget, set()).add(action["id"])
-        else:
-            self._unsent.pop(widget, None)
-            self._sent[widget] = action
+        if not unsent(action):
+            self._sent.setdefault(widget, OrderedDict())[action["id"]] = action
         restated = set(restated_under(action, self.floors, self.within))
         reading = self._reading(action, restated) if restated else action
         if reading is None:
@@ -1149,8 +1145,11 @@ class InForce:
     def _reading(self, action: dict, restated: set) -> dict | None:
         """`action` as a revision that restated `restated`, ids it rests on, reads it."""
         widget = action["widget"]
-        if restated == {widget} and action["id"] in self._unsent.get(widget, ()):
-            return unsent_reading(action, self._sent.get(widget))
+        if restated == {widget} and unsent(action):
+            sends = self._sent.get(widget)
+            sent = sends[next(reversed(sends))] if sends else None
+            if sent is None or sent["seq"] < action["seq"]:
+                return unsent_reading(action, sent)
         return restated_reading(action, restated)
 
     def _withdraw(self, identity: str) -> list[Change]:
@@ -1160,6 +1159,7 @@ class InForce:
             return []
         before = self.winner(coordinate)
         self._remove(identity)
+        self._sent.get(coordinate[0], {}).pop(identity, None)
         after = self.winner(coordinate)
         return [Change(coordinate, before, after)] if after is not before else []
 

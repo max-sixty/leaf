@@ -2239,9 +2239,11 @@ def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, ser
     marks = page.locator("#storage-options lf-option > .lf-pick")
     digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
     expect(digits).to_have_count(0)
+    # From the card's own corner, since the press below scrolls the card into view.
     seats = """els => els.map((el) => {
       const {left, top, width, height} = el.getBoundingClientRect();
-      return [left, top, width, height].map(Math.round);
+      const card = el.closest("lf-option").getBoundingClientRect();
+      return [left - card.left, top - card.top, width, height].map(Math.round);
     })"""
     fill = "el => getComputedStyle(el).backgroundColor"
     names = page.locator("#storage-options lf-option > strong")

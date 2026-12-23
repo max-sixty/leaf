@@ -26,7 +26,8 @@
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short
    one in the gap the blocks left, which the user asked for so that nothing breaks where
-   a change's new side reaches zero. A change's mark is an annotation, so hiding
+   a change's new side reaches zero. A change in a closed `details` puts its bar beside
+   the disclosure's own line until it opens. A change's mark is an annotation, so hiding
    annotations (`g H`) hides its bar. The bar marks the block, not its words: its change's
    Change entry opens which words went and came. The user chose the bar
    over a wash of the block's own background, which hid whatever the block shades
@@ -334,6 +335,33 @@ const bar = (
   },
   watches: [target],
 });
+// The bar beside a closed disclosure's own line, for the changes it holds out of sight.
+const foldBar = (line         )       => {
+  const own = bar("change", line);
+  const key = `fold ${elementKey(line)}`;
+  const fold = line.parentElement                      ;
+  return {
+    ...own,
+    key,
+    face: { ...own.face , key },
+    rect: (placed) => {
+      const rect = own.rect(placed);
+      return fold.open ? { ...rect, bottom: rect.top } : rect;
+    },
+    watches: [fold],
+  };
+};
+// The line of each disclosure holding `change`.
+function foldLines(change        ) {
+  const lines            = [];
+  for (let at                 = change.blocks[0] ?? gapHolder(change); at;) {
+    const fold                 = at.closest("details");
+    const line = fold?.querySelector(":scope > summary");
+    if (line && !line.contains(at)) lines.push(line);
+    at = fold?.parentElement ?? null;
+  }
+  return lines;
+}
 // The bar standing in a gap, centred in it.
 const gapBar = (change        )       => ({
   key: `gap ${changeKey(change)}`,
@@ -393,6 +421,7 @@ const paintAtom = Atom.family((ringed               ) =>
         change.blocks.map((block) => bar("change", block, ownRange(block))),
       ),
       ...gaps.map(gapBar),
+      ...[...new Set(changes.flatMap(foldLines))].map(foldBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),
       ...(pointed ? [round("outline", pointed)] : []),
       ...(ringedChange && ringedChange !== card?.change

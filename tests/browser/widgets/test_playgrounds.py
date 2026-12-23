@@ -1903,7 +1903,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
 
 def test_a_press_in_flight_reads_as_sent(browser, serve):
     """The press draws its result at once, before the server answers, on the button that
-    was pressed, which keeps the focus."""
+    was pressed, which keeps the focus. Pressed again before then, it sends nothing more."""
     page = open_page(browser, serve(PLAYGROUND_PAGE))
     choose = page.locator("#card-playground [data-lf-playground-submit]")
     held = []
@@ -1914,12 +1914,13 @@ def test_a_press_in_flight_reads_as_sent(browser, serve):
     holding(page, held, 1, "the playground choice")
     expect(choose).to_have_attribute("aria-pressed", "true")
     expect(choose).to_be_focused()
+    past_a_double_press(page)
+    choose.press("Enter")
 
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
-    expect(choose).to_have_attribute("aria-pressed", "true")
     assert len(actions(serve.page_dir)) == 1
 
 
@@ -3286,6 +3287,7 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
             expect(playground).not_to_have_attribute(
                 "data-lf-playground-chosen", re.compile("")
             )
+            past_a_double_press(page)
 
     # The script draws its fields again after a reload, and Leaf fills them in with the rest.
     page.evaluate("() => { sessionStorage.drawn = '1'; }")
@@ -3563,6 +3565,17 @@ def test_a_button_stays_pressed_until_something_changes(
     with sending(page, "the new size"):
         save.dblclick()
     reads(True, "choose", "undo", "choose", "choose")
+    # A change made between two quick presses is sent.
+    with sending(page, "the fifth size"):
+        size.fill("5")
+        save.click()
+        size.fill("6")
+        save.click()
+    reads(True, "choose", "undo", *["choose"] * 4)
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {"size": "6"}
+    with sending(page, "the last answer taken back"):
+        save.dblclick()
+    reads(False, "choose", "undo", *["choose"] * 4, "undo")
 
 
 def past_a_double_press(page):

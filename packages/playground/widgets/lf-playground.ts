@@ -1351,7 +1351,11 @@ const hearing = (
     },
     { capture: true, signal },
   );
-  let last: { button: Element | null; at: number } = { button: null, at: -Infinity };
+  let last: { button: Element | null; chosen: boolean; at: number } = {
+    button: null,
+    chosen: false,
+    at: -Infinity,
+  };
   host.addEventListener(
     "click",
     (event) => {
@@ -1381,13 +1385,14 @@ const hearing = (
         formMembers.requestSubmit.call(standing.form, standing);
         return;
       }
-      // The second press of a double click or tap would take back what the first sent, and
-      // WebKit counts the taps apart.
-      const twice =
-        event.detail > 1 ||
-        (button === last.button && event.timeStamp - last.at < DOUBLE_MS);
-      last = { button, at: event.timeStamp };
       const chosen = button.getAttribute(STANDING) === "chosen";
+      // The second press of a double click or tap would reverse the first, taking back what
+      // it sent or sending what it took back. WebKit counts the taps apart.
+      const twice =
+        button === last.button &&
+        chosen !== last.chosen &&
+        (event.detail > 1 || event.timeStamp - last.at < DOUBLE_MS);
+      last = { button, chosen: twice ? last.chosen : chosen, at: event.timeStamp };
       if (twice || chosen) event.preventDefault();
       if (chosen && !twice) send(Message.PressedUndo());
     },

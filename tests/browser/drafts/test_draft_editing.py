@@ -2479,8 +2479,9 @@ def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
 def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user):
     """The user saves an edit and undoes it, and the draft reads as it did before. A
     reload and a second tab show it closed on those words too, so a press elsewhere saves
-    nothing. Edit opens on the undone words, and once the user types on in them, a
-    reload keeps the editor open on what they typed."""
+    nothing. Edit opens on the undone words, and leaving them with nothing typed, by a
+    press elsewhere or Escape, saves nothing and keeps them. Once the user types on in
+    them, a reload keeps the editor open on what they typed."""
     url = serve(email_page("Open Monday."))
     page = open_page(browser, url, context=one_user)
     editor = page.locator("#email leaf-text")
@@ -2501,6 +2502,14 @@ def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user)
         expect(tab.locator("#email leaf-text")).to_have_count(0)
         tab.locator("h1").click()
         round_trip(tab)
+
+    for leave in (page.locator("h1").click, lambda: page.keyboard.press("Escape")):
+        draft_control(page, "edit", "email").click()
+        expect(editor).to_have_js_property("value", "Open Tuesday.")
+        leave()
+        expect(editor).to_have_count(0)
+        expect(shown).to_have_text("Open Monday.")
+        round_trip(page)
     assert saved_edits(serve.page_dir) == ["Open Tuesday."]
 
     draft_control(page, "edit", "email").click()
@@ -2583,8 +2592,39 @@ def test_two_undone_saves_leave_the_newest_words_once(browser, serve, one_user, 
     newest = f"Open Wednesday.{typed}"
     expect(editor).to_have_js_property("value", newest)
     with sending(page, "the save"):
-        page.locator("h1").click()
+        press_draft_control(page, "save", "email")
     assert saved_edits(serve.page_dir)[2:] == [newest]
+
+
+def test_words_kept_from_an_earlier_visit_wait_until_the_user_is_back_in_them(
+    browser, serve, one_user
+):
+    """The user closes the page halfway through a sentence, and the agent rewrites that
+    paragraph. They open the page later and press elsewhere on it, which sends nothing:
+    the editor stands open on their words. Once they've been back in it, a press
+    elsewhere saves."""
+    url = live_url(serve(email_page("Open Monday.")))
+    page = open_page(browser, url, context=one_user)
+    draft_control(page, "edit", "email").click()
+    write(page.locator("#email leaf-text"), "Open Tuesday, and")
+    round_trip(page)
+    page.close()
+    stamp_page(serve.page_dir, email_page("Open Monday at nine."), "Tighten")
+
+    page = open_page(browser, url, context=one_user)
+    editor = page.locator("#email leaf-text")
+    expect(editor).to_have_js_property("value", "Open Tuesday, and")
+    page.locator("h1").click()
+    round_trip(page)
+    expect(editor).to_have_js_property("value", "Open Tuesday, and")
+    assert saved_edits(serve.page_dir) == []
+
+    editor.click()
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" Friday.")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    assert saved_edits(serve.page_dir) == ["Open Tuesday, and Friday."]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

@@ -25,6 +25,7 @@ const props = {
 const rest = {
   editing: false,
   text: null,
+  entered: false,
   opened: null,
   held: null,
   submitted: null,

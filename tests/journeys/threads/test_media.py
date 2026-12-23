@@ -259,7 +259,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
         )
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
-    expect(attachment).to_be_visible()
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
     image = Image.open(
         serve.page_dir / page_path(attachment.get_attribute("src")).lstrip("/")
     )

@@ -40,6 +40,7 @@ from render_harness import (
     resized,
     scroll_settled,
     select_words,
+    selection_field,
     sending,
     stamp_page,
     stored_draft_text,
@@ -479,6 +480,57 @@ def test_resume_writing_is_a_touch_action_and_does_not_steal_hint_addresses(
     panel_control(touch, "command:writing.resume", at="navigate").click()
     expect(general).to_be_focused()
     expect(general).to_have_js_property("value", "A touch draft")
+
+
+@pytest.mark.parametrize("width", [390, 375])
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_typing_beside_the_leaf_button_keeps_a_phones_page_still(
+    request, serve, engine, width
+):
+    """On a phone, a comment on words at the window's foot opens beside Leaf's folded
+    button, level with it. The first letter moves nothing, since the user sees the
+    caret. A line that runs under the button brings the page up by what the button
+    covers, and no further."""
+    words = "Leaf keeps the page still while a person reads and writes on it. " * 4
+    source = leaf_page("Foot", "".join(f'<p id="p-{n}">{words}</p>' for n in range(30)))
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": width, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(None, serve(source), context=context)
+    page.evaluate(
+        """() => {
+      const text = document.querySelector('#p-12').firstChild;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 14);
+      scrollBy({
+        top: range.getBoundingClientRect().bottom - innerHeight + 8,
+        behavior: 'instant',
+      });
+    }"""
+    )
+    rendered(page)
+    scroll_settled(page)
+    page.evaluate(
+        """() => {
+      const text = document.querySelector('#p-12').firstChild;
+      getSelection().setBaseAndExtent(text, 0, text, 14);
+    }"""
+    )
+    selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_focused()
+    rendered(page)
+    opened = page.evaluate("scrollY")
+    page.keyboard.type("W")
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == opened
+    page.keyboard.type("hy does this line hold so many words here")
+    rendered(page)
+    scroll_settled(page)
+    assert 0 <= page.evaluate("scrollY") - opened <= 60
+    expect(field).to_be_focused()
 
 
 @pytest.mark.parametrize("hidden_tab", [False, True])

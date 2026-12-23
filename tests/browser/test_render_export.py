@@ -656,7 +656,7 @@ def test_a_copy_on_a_phone_fits_its_drawings(browser, serve, tmp_path):
             "marks: [Plot.barY([1, 3, 2])]}</pre></lf-chart>"
             f'<lf-shot id="runs" alt="the runs" before="{shots[0]}" '
             f'after="{shots[1]}"></lf-shot>'
-            f'<lf-shot id="pair" view="pair" alt="the pair" before="{shots[0]}" '
+            f'<lf-shot id="pair" alt="the pair" before="{shots[0]}" '
             f'after="{shots[1]}"></lf-shot>',
         ),
         media=media,

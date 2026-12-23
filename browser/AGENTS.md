@@ -61,8 +61,7 @@ they are in and the secondary controls named below.
   stand the card clear of its target.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
-  move. In both it declares `--lf-holds-height: 1`, which tells the widget quality check
-  that the fixed height is meant.
+  move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
 
 ### Typed words survive
 
@@ -172,8 +171,8 @@ over a drawing goes on scrolling the page.
 ## Styles and layouts
 
 `wt lint` refuses raw values for colours, radii and durations, viewport width queries, a
-sheet or script that names a Layout's class outside `layouts.css`, a control built
-without its role, and selectors that make the browser restyle elements they don't match.
+sheet that names a Layout's class outside `layouts.css`, a control built without its
+role, and selectors that make the browser restyle elements they don't match.
 Each message says what to write. The rest is yours to weigh:
 
 - A rule that several packages need belongs in the kernel's sheets, never in one

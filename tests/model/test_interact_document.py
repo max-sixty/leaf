@@ -2555,7 +2555,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
 
     not_a_thread = run("thread", "resolve", "g1")
     assert not_a_thread.exit_code != 0
-    assert refused_on(not_a_thread.stdout).code == "widget-not-thread"
+    assert refused_on(not_a_thread.stdout).code == "unknown-comment"
     [closed] = [
         json.loads(line)
         for line in run("thread", "resolve", "t-store").output.splitlines()

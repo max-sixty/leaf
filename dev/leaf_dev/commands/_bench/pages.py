@@ -940,7 +940,7 @@ COLLECTIONS: dict[str, Collection] = {
         lambda n: page(
             "Screenshot comparisons",
             "".join(
-                f'<lf-shot id="shot-{index}" alt="Run list before and after"'
+                f'<lf-shot id="shot-{index}" view="slider" alt="Run list before and after"'
                 ' before="/media/051bee487bfb5d13.png"'
                 ' after="/media/a99a1b63048502d0.png"></lf-shot>'
                 for index in range(n)

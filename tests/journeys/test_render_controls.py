@@ -197,7 +197,7 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    return "over" if approvals &gt; 12 else limit
 </pre></lf-diff>
 """
-    f"""<lf-shot id="stable-shot" alt="the release card"
+    f"""<lf-shot id="stable-shot" view="slider" alt="the release card"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 """,
 )
@@ -309,12 +309,11 @@ RING_CASES = (
                 (".lf-diff-search input", FACE_RING),
                 ("lf-diff summary", "[data-lf-mark]"),
             ),
+            "review-parts": (
+                ("#parts-overview-shot .lf-shot-divider-input", FACE_RING),
+            ),
             "release-notes": (
                 ('main p[tabindex="0"]', "[data-lf-mark]"),
-                (
-                    "lf-shot .lf-shotcomparison .lf-shot-divider-input",
-                    FACE_RING,
-                ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
             "wt-merge": (

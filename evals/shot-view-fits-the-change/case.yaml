@@ -1,7 +1,7 @@
 # Three changes that each read best in a different view: icons nudged within an
 # unchanged toolbar, a settings page rearranged into columns, and a token rename that
-# should change nothing but recolors two links. Authors who read only that Slider's
-# split can hide a change set `view="pair"` on every pair.
+# should change nothing but recolors two links. An author who never chooses
+# a view leaves all three open in Pair.
 description: shot-view-fits-the-change
 metadata:
   purpose: "Source files and media: each before/after pair opens in the view that shows
@@ -37,7 +37,7 @@ assert:
     value: |
       The page should show three before/after pairs in lf-shot elements: the toolbar
       icons, the settings layout and the token rename. A pair opens in the view its
-      `view` attribute names, or in slider where it has no `view`. Pass only if the
+      `view` attribute names, or in pair where it has no `view`. Pass only if the
       toolbar pair opens in slider, the settings pair opens in pair, and the
       token-rename pair opens in pixels. Fail if a pair is missing or opens in another
       view, and name each pair's view in the reason.

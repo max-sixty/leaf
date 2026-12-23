@@ -1,6 +1,7 @@
 """One anchored response picker preserves the anchored comment box across every seat and input route."""
 
 import pytest
+from in_page import render_floating_panel
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_cases_navigation import pending_text
@@ -169,6 +170,43 @@ def test_words_a_finger_selects_are_offered_before_it_lifts(iphone, serve):
     expect(selection_field(page)).to_have_attribute(
         "placeholder", "Comment on “ferry leaves”"
     )
+
+
+def test_words_a_finger_selects_are_offered_over_a_standing_error(iphone, serve):
+    """An error the panel's field says gives way to the words a finger selects, which it
+    can comment on nowhere else, and waits under the Leaf icon's dot until they are let
+    go."""
+    page = open_page(
+        None,
+        serve(leaf_page("Harbour", '<p id="passage">The ferry leaves at noon.</p>')),
+        context=iphone,
+    )
+
+    def select_ferry():
+        page.evaluate("""() => {
+          const words = document.querySelector("#passage").firstChild;
+          getSelection().setBaseAndExtent(words, 4, words, 16);
+        }""")
+        expect(selection_field(page)).to_have_attribute(
+            "placeholder", "Comment on “ferry leaves”"
+        )
+
+    dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
+    render_floating_panel.raise_error(page, "Unable to copy draft", False)
+    expect(panel_field(page)).to_have_attribute("placeholder", "Unable to copy draft")
+
+    select_ferry()
+    expect(dot).to_be_visible()
+    page.evaluate("getSelection().removeAllRanges()")
+    expect(panel_field(page)).to_have_attribute("placeholder", "Unable to copy draft")
+    expect(dot).to_be_hidden()
+
+    select_ferry()
+    selection_field(page).tap()
+    expect(
+        page.locator(".lf-anchored-comment-box .lf-response-control")
+    ).to_be_focused()
+    assert pending_text(page) == "ferry leaves"
 
 
 def test_a_tap_comments_on_the_offered_words_without_the_fingers_release(iphone, serve):

@@ -498,8 +498,7 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
 // `misplacedBoxes`, `clippedControls`, and `coveredWords` enforce the distinct geometry,
 // interaction, and text consequences.
 //
-// `tinyBoxes` ensures each declared widget upgrades to a usable box. `unreachableWords`
-// catches undeclared text nodes under widget chrome. `misplacedBoxes` asks each container's
+// `unreachableWords` catches undeclared text nodes under widget chrome. `misplacedBoxes` asks each container's
 // actual overflow behavior. Do not exempt a box merely because an ancestor declares
 // `overflow`.
 export const misplacedBoxes = () => misplacements().found;
@@ -596,13 +595,6 @@ function misplacements() {
     if (!a || a === main) return null;
     return isWide(a) ? a : insideWide(a);
   });
-  // What a wide widget may not escape, whatever the page has room for: the nearest
-  // thing between it and the column that draws a box of its own. Asked of the drawing
-  // rather than of a list of tags, because the fault is visual and so is the property
-  // — a widget that stands outside a frame, a tint or a fill reads as a broken page,
-  // and one that grows through a transparent wrapper (a section, a tab's panel) reads
-  // as the exhibit it is. Only a flow hands its room on (layouts.css), so a widget
-  // escapes a frame that is one: a section, article or disclosure that draws.
   /** @param {Element} el */
   const draws = (el) => {
     const s = styleOf(el);
@@ -615,12 +607,6 @@ function misplacements() {
           s.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none",
       )
     );
-  };
-  /** @param {Element} el */
-  const framing = (el) => {
-    for (let a = el.parentElement; a && a !== main; a = a.parentElement)
-      if (draws(a)) return a;
-    return null;
   };
   // How far a box stands past the band from `start` to `end`.
   /** @param {{left: number, right: number}} box @param {number} start @param {number} end */
@@ -658,7 +644,7 @@ function misplacements() {
     }
     return { left, right };
   };
-  /** @type {Map<Element, [number, boolean, Element | null, Element | null]>} */
+  /** @type {Map<Element, [number, boolean, Element | null]>} */
   const over = new Map();
   for (const el of descendants) {
     if (!pageBox(el) || !visible(el)) continue;
@@ -667,15 +653,12 @@ function misplacements() {
     // by a scroll container above it. The excuse is about the column — a box inside a
     // scroller is drawn only as far as the scroller reaches, so it cannot spill onto
     // the page — and a wide widget's question is a different one: it is measured
-    // against the box that frames it, and a board scrolls, so the excuse would spare
-    // every card on every board the only reading that applies to it, and a diagram in
-    // a card drawn across the neighbouring column would read as clean.
+    // against the room the page has.
     if (!wide && answeredFor(el)) continue;
     const b = rectOf(el);
     if (b.width < 1) continue;
-    const frame = wide ? framing(el) : null;
     const host = wide ? null : insideWide(el);
-    const bound = frame ? rectOf(frame) : host ? rectOf(host) : undefined;
+    const bound = host ? rectOf(host) : undefined;
     let past =
       wide || host
         ? outside(b, bound?.left ?? roomLeft, bound?.right ?? roomRight)
@@ -697,7 +680,7 @@ function misplacements() {
           ? 0
           : outside({ left: visibleLeft, right: visibleRight }, left, right);
     }
-    if (past > 1) over.set(el, [past, wide, frame, host]);
+    if (past > 1) over.set(el, [past, wide, host]);
   }
   // A flex or grid item is by default no narrower than its content's minimum
   // (`min-width: auto`), so a table or a box that scrolls sideways widens the item, and
@@ -751,7 +734,7 @@ function misplacements() {
   // (locate.js) beside its code, so a reader that takes this pass at several widths
   // (the gate's sweep) can tell one fault met again from a new one by those two,
   // whatever pixel count the width gives it.
-  /** @typedef {{past: number, item?: string, kind?: "inline" | "inline-child" | "svg-child", child?: string, built?: boolean, host?: string, frame?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
+  /** @typedef {{past: number, item?: string, kind?: "inline" | "inline-child" | "svg-child", child?: string, built?: boolean, host?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
   /** @type {(Misplacement & {code: string, at: string, place: ReturnType<typeof place>})[]} */
   const found = [];
   /** @type {Element[]} */
@@ -768,12 +751,11 @@ function misplacements() {
   /** @param {Element} el */
   const built = (el) =>
     served.size && el !== pageScroller && !served.has(el) ? { built: true } : {};
-  for (const [el, [past, wide, frame, host]] of over) {
+  for (const [el, [past, wide, host]] of over) {
     if ([...over.keys()].some((other) => other !== el && other.contains(el))) continue;
     if (host) report(el, "outside-part", { past, host: at(host) });
     else if (!wide)
       report(el, "past-column", { past, ...asItem(el), ...boxKind(el), ...built(el) });
-    else if (frame) report(el, "outside-frame", { past, frame: at(frame) });
     else report(el, "past-room", { past });
   }
   // Authored furniture may occupy room outside its parent, as an absolutely

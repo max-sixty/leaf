@@ -183,5 +183,4 @@ write the rest.
 
 Python and the browser also read some facts straight from the serving Leaf's kernel
 registry: the ones listed in `registry.layer.KERNEL_FACTS`, and what `$events.kinds`
-says of each kind. A package can't change these, and the check commands tell its author
-when it tries.
+says of each kind. A package can't change these.

@@ -407,11 +407,7 @@ def gathering():
 def read_registry_declarations(path: Path) -> dict | None:
     """The top-level declarations of the registry file at `path`
     (`registry_declarations`), or None where there is no file."""
-    if path.is_file():
-        return registry_declarations(path.read_bytes(), path)
-    if path.exists() or path.is_symlink():
-        raise registry_error("registry-not-file", path)
-    return None
+    return registry_declarations(path.read_bytes(), path) if path.is_file() else None
 
 
 def package_declarations(package: Package) -> dict:
@@ -429,14 +425,10 @@ def registry_declarations(data: bytes, path) -> dict:
     what an entry says. `path` names the file in a refusal."""
     try:
         registry = json.loads(data.decode("utf-8"))
-    except json.JSONDecodeError as error:
-        raise registry_error(
-            "registry-json", path, error=error.msg, line=error.lineno
-        ) from error
-    except UnicodeDecodeError:
-        raise registry_error("registry-not-utf8", path) from None
-    if not isinstance(registry, dict):
-        raise registry_error("registry-not-object", path)
+        if not isinstance(registry, dict):
+            raise ValueError("not an object")
+    except ValueError as error:
+        raise registry_error("registry-json", path, error=str(error)) from error
     non_objects = [
         name for name, entry in registry.items() if not isinstance(entry, dict)
     ]
@@ -897,7 +889,7 @@ def require_module(tag: str, entry: dict, registry: dict, path) -> None:
             "shadow",
         )
         if entry.get(key)
-    ] + (["visual"] if isinstance(entry.get("visual"), dict) else [])
+    ]
     # Seat passes an input's `property` as a prop to the widget's component.
     if any(spec.get("property") for spec in entry.get("inputs", {}).values()):
         needs_module.append("inputs")

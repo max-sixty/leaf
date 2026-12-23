@@ -23,7 +23,7 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 13552
+  delivery_clauses_distinct_total_chars: 13632
   typical_event_clause_chars:
     comment_untitled: 3314
     reply_titled: 3422
@@ -154,7 +154,7 @@ delivery_clauses_index:
       - {"properties": {"text": {"minLength": 1}}}
     opening: 'The user rewrote their message `message`: `text` is the'
   c13:
-    chars: 285
+    chars: 365
     applies_to: [handling.edit]
     when:
       - {"properties": {"text": {"maxLength": 0}}}

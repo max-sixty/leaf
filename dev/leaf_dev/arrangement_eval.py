@@ -39,12 +39,7 @@ from leaf_dev.eval_cases import (
     selected_viewports,
     stage_task_files,
 )
-from leaf_dev.eval_pages import (
-    Run,
-    capture_phase,
-    preference,
-    snapshot_phase,
-)
+from leaf_dev.eval_pages import Run, capture_phase, snapshot_phase
 from leaf_dev.eval_user import comment_on_passage, decide
 from leaf_dev.sandbox import child_home, sandboxed_browser, scratch
 from leaf_dev.serving import pages
@@ -148,7 +143,11 @@ def first_prompt(
 
 
 def preference_message(viewports: tuple[str, ...]) -> str:
-    return DEFINITION["prompts"]["preference"].format(preference=preference(viewports))
+    return DEFINITION["prompts"]["preference"].format(
+        windows="; ".join(
+            window.description for window in selected_viewports(viewports).values()
+        )
+    )
 
 
 def comment_message(comment: Comment) -> str:
@@ -409,9 +408,7 @@ def later_messages(
 ) -> list[str]:
     """The common scenario; recorded decision handovers reach judges separately."""
     scenario = CASES[subject]
-    lines = [
-        f'After {first}, the user added a lasting preference: "{preference(viewports)}"'
-    ]
+    lines = [f'After {first}, the user wrote: "{preference_message(viewports)}"']
     if comment := scenario.comment:
         lines += ["", f'Then the user commented: "{comment_message(comment)}"']
     if decision := scenario.decision:

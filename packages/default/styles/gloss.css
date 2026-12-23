@@ -64,7 +64,7 @@ lf-gloss .lf-gloss-mark {
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
-  overflow: visible;
+  max-block-size: 75dvh;
 }
 /* On paper, and where no runtime runs, the explanation follows the phrase in
  * parentheses, out of the popover the platform keeps it in. Where the runtime runs on

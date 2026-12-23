@@ -4573,6 +4573,45 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     expect(page.locator(panel_view("on-list"))).to_be_visible()
 
 
+def test_a_thread_picked_from_the_list_over_its_card_leaves_the_row(browser, serve):
+    """A thread picked from Threads can open its card where the list still stands. The
+    list goes, and the row it opened from stays, since it hides none of the card."""
+    row = "Some words of the row run on so that it fills the page and wraps, as prose does. "
+    url = serve(
+        titled_page(
+            "Wide rows",
+            "<style>main { max-width: none; width: 1300px }"
+            " main p { max-width: none }</style>"
+            + "".join(f"<p id=row{n}>{row * 3}</p>" for n in range(60)),
+        ),
+        comments=12,
+    )
+    thread = panel_comment(
+        serve.page_dir,
+        "Should every row run this wide? " * 40,
+        {"element": "row9", "quote": "as prose does. Some words of the row run"},
+    )
+    page = open_page(browser, url)
+    resized(page, 1512, 860)
+    page.locator("#row9").evaluate(
+        "row => scrollBy({top: row.getBoundingClientRect().top - 600,"
+        " behavior: 'instant'})"
+    )
+    scroll_settled(page)
+    open_threads(page)
+    view = page.locator(panel_view("threads"))
+    listed = view.bounding_box()
+    view.locator(f'.lf-fp-thread[data-lf-key="{thread}"]').click()
+    reply = page.locator(".lf-margin-preview leaf-text")
+    expect(reply).to_be_focused()
+    expect(view).to_have_count(0)
+    box = reply.bounding_box()
+    assert listed["y"] < box["y"] < listed["y"] + listed["height"], (listed, box)
+    assert box["x"] < listed["x"] + listed["width"], (listed, box)
+    assert listed["x"] < box["x"] + box["width"], (listed, box)
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "row")
+
+
 def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     """Looking at On Me from the folded Leaf icon leaves the panel folded, however the
     user puts it away and whichever tab they turned to, and changes nothing about the
@@ -7765,6 +7804,27 @@ def test_a_press_inside_the_field_s_ring_keeps_its_words_focused(browser, serve)
         assert words["x"] > x or y < words["y"] or y > words["y"] + words["height"]
         page.mouse.click(x, y)
         expect(field(page)).to_be_focused()
+
+
+def test_a_drag_on_the_panel_s_head_leaves_the_caret_in_the_reply(browser, serve):
+    """The panel's head, beside its name and its presses, is nothing to go to, so a press
+    or a drag there leaves the user writing the reply they had begun."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    open_threads(page)
+    page.locator(".lf-fp-thread").click()
+    reply = page.locator('.lf-fp-field leaf-text[name="reply"]')
+    expect(reply).to_be_focused()
+    page.keyboard.type("Make it")
+    head = page.locator(".lf-fp-head").bounding_box()
+    page.mouse.move(head["x"] + head["width"] / 2, head["y"] + 3)
+    page.mouse.down()
+    page.mouse.move(head["x"] + head["width"] / 2 - 60, head["y"] + 6, steps=4)
+    page.mouse.up()
+    expect(reply).to_be_focused()
+    page.keyboard.type(" longer")
+    expect(reply).to_have_js_property("value", "Make it longer")
 
 
 def test_the_comment_box_seated_in_the_row_keeps_its_line(browser, serve):

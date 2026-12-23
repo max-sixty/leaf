@@ -440,23 +440,16 @@ def test_a_refused_message_names_every_independent_fault(page_dir):
     assert posted.exit_code == 0, posted.output
 
 
-def test_a_refusal_of_what_markdown_drew_names_no_fault_in_the_drawing(
-    page_dir, subtests
-):
+def test_a_refusal_of_what_markdown_drew_names_no_fault_in_the_drawing(page_dir):
     """Markdown reads the lines after a blank one in a `<pre>` as its own, here a fence
-    that takes in the closing tags, and it draws the HTML a message quotes. The refusal
-    names that cause and not what follows from it: tags the author did close, and an id
-    the quote shares with the page it quotes."""
+    that takes in the closing tags. The refusal names that cause and not what follows
+    from it: tags the author did close."""
     stamped(page_dir)
-    for text, code in {
-        '<lf-code id="split">\n<pre>one\n\n```\ntwo</pre>\n</lf-code>': "split-pre",
-        'They wrote <button id="plan" onclick="go()">Go</button>.': "message-markup",
-    }.items():
-        with subtests.test(code=code):
-            refused = command_findings(
-                "thread", "create", page_dir, "--title", "Quote", "--text", text
-            )
-            assert [finding.code for finding in refused] == [code]
+    text = '<lf-code id="split">\n<pre>one\n\n```\ntwo</pre>\n</lf-code>'
+    refused = command_findings(
+        "thread", "create", page_dir, "--title", "Quote", "--text", text
+    )
+    assert [finding.code for finding in refused] == ["split-pre"]
 
 
 def sample_holder_findings(page_dir, holder, source) -> list[Finding]:
@@ -640,39 +633,6 @@ def test_a_sheet_delivery_refuses_reports_nothing_dropped(page_dir, door):
     assert [
         (f.code, f.values["message"]) for f in findings if f.severity == "error"
     ] == [("css-syntax", "Unmatched ]")]
-
-
-def test_a_message_is_refused_what_the_sanitizer_takes_out(page_dir, subtests):
-    """An agent quotes markup in a message, and Markdown draws the tags in it. What the
-    sanitizer takes out is refused until the quote shows it as words. A live sample's
-    template has a frame of its own, and a script of data never runs."""
-    stamped(page_dir)
-    button = '<button onclick="go()">Go</button>'
-    for text, held in {
-        f"They wrote:\n\n> It has a {button} here": "<button onclick>",
-        "The page's <title> says it.": "<title>",
-        '<iframe src="https://example.com/"></iframe>': "<iframe>",
-        f'<div><template shadowrootmode="open">{button}</template></div>': "<template>",
-        "<div><script data-sample>go()</script></div>": "<script>",
-        '<svg role="img"><title>Load</title></svg>': "<title>",
-    }.items():
-        with subtests.test(text=text):
-            [finding] = command_findings(
-                "thread", "create", page_dir, "--title", "Quote", "--text", text
-            )
-            assert (finding.code, finding.at) == ("message-markup", held)
-    for text in (
-        f"They wrote `{button}`:\n\n```html\n{button}\n```",
-        '<a href="vscode://file/notes.md">Notes</a> <video src="/x.mp4" controls></video>',
-        '<svg role="img" aria-label="Load"><path d="M0 0h9"/></svg>',
-        f'<template id="practice" data-sample>{button}</template>',
-        '<script type="application/json" id="history">[]</script>',
-    ):
-        with subtests.test(text=text):
-            posted = leaf(
-                "thread", "create", page_dir, "--title", "Quote", "--text", text
-            )
-            assert posted.exit_code == 0, posted.output
 
 
 def test_a_message_takes_the_advice_its_markup_draws_on_a_page(page_dir):

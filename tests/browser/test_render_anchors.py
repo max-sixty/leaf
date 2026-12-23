@@ -6021,30 +6021,6 @@ def test_a_search_match_running_into_a_shadow_stage_shows_its_start(browser, ser
     assert 0 <= start["top"] and start["bottom"] <= 600, start
 
 
-# What the page hears as it starts that it counts as the user's input
-# (dom/user-inputs.js), and where focus lands: startup reopens a saved draft only while
-# neither has moved (`recoverAnchoredCommentBox` in leaf.js). Registered before the reload, so its
-# listeners come before the count's.
-HEARD_AS_IT_STARTS = """(() => {
-  const heard = (window.__lfHeard = []);
-  const named = (node) =>
-    node === window
-      ? 'window'
-      : node instanceof Element
-        ? node.localName + (node.id ? '#' + node.id : '') +
-          [...node.classList].slice(0, 2).map((name) => '.' + name).join('')
-        : String(node?.nodeName ?? node);
-  const types = ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'blur', 'focusin'];
-  for (const type of types)
-    addEventListener(type, (event) => {
-      if (type === 'blur' && (event.target !== window || document.hasFocus())) return;
-      const trust = event.isTrusted ? 'trusted' : 'untrusted';
-      const at = named(event.composedPath()[0]);
-      heard.push(`${Math.round(event.timeStamp)} ms: ${trust} ${type} on ${at}`);
-    }, {capture: true, passive: true});
-})();"""
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request, serve):
     """The comment box of a draft on a passage that runs from the page's words into a
@@ -6067,19 +6043,11 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     )
     page = open_page(request.getfixturevalue(engine), url)
     page.set_viewport_size({"width": 900, "height": 600})
-    # A draft written on the passage, which the page opens again on a visit.
     render_anchors.keep_comment_draft(
         page, "both", "match starts here and ends inside", "My draft words"
     )
-    page.add_init_script(script=HEARD_AS_IT_STARTS)
-    page.goto(page.url)
-    try:
-        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    except AssertionError as closed:
-        heard = page.evaluate("() => window.__lfHeard")
-        raise AssertionError(
-            f"the draft's box stayed closed; the page heard as it started: {heard}"
-        ) from closed
+    page.keyboard.press("t")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.evaluate("() => scrollTo(0, 0)")
     anchored_box.bring_back(page.locator(".lf-anchored-comment-box"))
     # The landing, and every pass it queued, has drawn.

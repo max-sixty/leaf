@@ -191,12 +191,13 @@ export function focusDestination(
 // the focus being left shows its ring: an explicit `focusVisible: false` holds through
 // later keys in both engines, so asking for it where the platform's guess is already
 // unseen would keep a key the user presses next from ringing the node, as Chromium's
-// own rule rings it.
+// own rule rings it. A press in the document before this one (`resumePress`) is one the
+// platform's guess doesn't know.
 function placeOn(node: Element, showFocus = false): Element | null {
   const visible =
     showFocus || !pressLed() || typesText(node)
       ? true
-      : deepFocus()?.matches(":focus-visible")
+      : pressedPath?.length === 0 || deepFocus()?.matches(":focus-visible")
         ? false
         : undefined;
   const options = {
@@ -538,6 +539,8 @@ const pressedOn = (node: Element | null) =>
 // route a press began: what the platform's `:focus-visible` guesses from, read here
 // from the inputs themselves. No input yet reads as no press.
 export const pressLed = () => pressedPath !== null;
+/** Take the user's latest input as a press in the document this one replaced. */
+export const resumePress = () => setPressedPath([]);
 // Whether that latest input was a press, as state a reading follows (`shownFocus`). A
 // reading told against the input that began it, inside `reconcile`, asks `pressLed`
 // instead; this follows the inputs alone. Its turn can change where the user's focus
@@ -607,7 +610,8 @@ const TAB_PANEL = "[role='tabpanel']";
 let takenOver = false;
 // The panel a tap focused, until it lands a task later.
 let passing: Element | null = null;
-const PRESS_FOCUSES = `${TAB_STOP}, [tabindex], iframe`;
+/** What a press focuses, the nearest around what it lands on. */
+export const PRESS_FOCUSES = `${TAB_STOP}, [tabindex], iframe`;
 // Where a press on what `panel` holds lands: the nearest box around it that a press
 // focuses and that is no tab panel, or nowhere.
 function landing(panel: Element) {

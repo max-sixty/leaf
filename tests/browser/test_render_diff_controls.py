@@ -381,10 +381,10 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
           const folders = head.querySelector('.lf-diff-dir');
           const parent = [...folders.querySelectorAll('wbr')].at(-1).previousSibling;
           const base = head.querySelector('.lf-diff-base');
-          const prefix = new Range();
-          prefix.setStart(parent, 0);
-          prefix.setEnd(parent, Math.min(3, parent.length - 1));
-          const ink = prefix.getBoundingClientRect();
+          const end = new Range();
+          end.setStart(parent, Math.max(0, parent.length - 6));
+          end.setEnd(parent, parent.length);
+          const ink = end.getBoundingClientRect();
           const box = folders.getBoundingClientRect();
           return {text: parent.data, left: ink.left, start: box.left,
             base: base.textContent, baseCut: base.scrollWidth > base.clientWidth};

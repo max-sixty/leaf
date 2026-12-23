@@ -1999,19 +1999,16 @@ const meetRow = (event       ) => {
   if (past > 0) scrollerFor(fold).scrollBy({ top: -past, behavior: "instant" });
 };
 
-const answering = ({ type, target, currentTarget }       ) => {
-  if (!(target instanceof Element && currentTarget instanceof Element)) return;
+const answering = ({ type, target }       ) => {
+  if (!(target instanceof Element)) return;
   const outlet = target.closest(".lf-diff-file-thread-outlet");
-  const stuck = currentTarget.querySelector(".lf-diff-answering");
+  const stuck = document.querySelector(".lf-diff-answering");
   if (stuck !== outlet || (type === "pointerdown" && !stuck?.matches(":focus-within")))
     stuck?.classList.remove("lf-diff-answering");
-  if (
-    type === "focusin" &&
-    target.closest("[data-lf-anchored-comment-box-row]") &&
-    outlet &&
-    outlet.getBoundingClientRect().top > innerHeight
-  )
-    outlet.classList.add("lf-diff-answering");
+  const writing = target.closest("[data-lf-anchored-comment-box-row]");
+  if (type === "focusin" && outlet && writing)
+    if (outlet.getBoundingClientRect().top > innerHeight)
+      outlet.classList.add("lf-diff-answering");
 };
 
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
@@ -2227,27 +2224,15 @@ const Tell = Mount.makeStream(
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
 // opportunity.
 function pathParts(h   , path        , cut        ) {
+  const slash = () => h.wbr.class("lf-diff-break");
   const folders = path.split("/");
-  const base = folders.pop() ?? "";
+  const base = folders.pop();
+  const dirs = folders.flatMap((folder) => [`${folder}/`, slash()]);
   const whole = () => h.bdi.attr("dir", "ltr");
   return [
-    folders.length
-      ? h.span
-          .class("lf-diff-dir")
-          .children(
-            whole().children(
-              folders.flatMap((folder) => [
-                `${folder}/`,
-                h.wbr.class("lf-diff-break"),
-              ]),
-            ),
-          )
-      : null,
+    dirs.length ? h.span.class("lf-diff-dir").children(whole().children(dirs)) : null,
     base
-      ? h.span
-          .class("lf-diff-base")
-          .attr("dir", cut)
-          .children(whole().children(base))
+      ? h.span.class("lf-diff-base").attr("dir", cut).children(whole().children(base))
       : null,
   ];
 }
@@ -2257,23 +2242,16 @@ const basename = (path        ) => path.slice(path.lastIndexOf("/") + 1);
 function filePath(h   , { path, previousPath }             ) {
   const [before, after] = [basename(previousPath ?? ""), basename(path)];
   const moved = before === after && path.includes("/");
+  const source = (moved && previousPath?.slice(0, -after.length)) || previousPath;
   const apart = [...before].findIndex((letter, at) => letter !== after[at]);
   const cut = apart >= 0 && apart < before.length / 2 ? "ltr" : undefined;
   return h.span
     .key(JSON.stringify([path, previousPath ?? null]))
     .class("lf-diff-path")
     .children(
-      previousPath
+      source
         ? [
-            h.span
-              .class("lf-diff-source-path")
-              .children(
-                pathParts(
-                  h,
-                  (moved && previousPath.slice(0, -before.length)) || previousPath,
-                  cut,
-                ),
-              ),
+            h.span.class("lf-diff-source-path").children(pathParts(h, source, cut)),
             h.span.class("lf-diff-arrow").children(" → "),
             h.span.class("lf-diff-destination-path").children(pathParts(h, path, cut)),
           ]

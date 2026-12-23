@@ -1312,6 +1312,11 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     [thread] = batch["threads"]
     assert thread["messages"][0]["id"] == asked["id"]
     assert thread["messages"][0]["text"] == ""
+    quiet = leaf(
+        "thread", "reply", response_reference(page_dir, gone["id"]), "--no-reply"
+    )
+    assert quiet.exit_code == 0, quiet.output
+    assert owed_answers() == []
 
     reaction = append_command(
         page_dir,

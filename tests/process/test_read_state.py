@@ -184,5 +184,6 @@ def test_read_does_not_nudge_a_closed_agent_turn(page_dir, monkeypatch):
     # The nudge quotes what the user wrote.
     assert nudges == [
         f"leaf wake: {page_dir.resolve()} has new input, which arrives with this "
-        "message. The user wrote “Please continue.”"
+        "message. The user wrote “Please continue.” They are waiting on the page for "
+        "your answer."
     ]

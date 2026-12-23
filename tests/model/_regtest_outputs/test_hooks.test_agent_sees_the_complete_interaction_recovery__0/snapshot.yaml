@@ -12,7 +12,7 @@ idle before pickup:
 
 the watch wakes the session: >-
   <page> has new input, which arrives with this message. The user wrote “Add the
-  camera first.”
+  camera first.” They are waiting on the page for your answer.
 
 delivered at prompt:
   instruction: >-

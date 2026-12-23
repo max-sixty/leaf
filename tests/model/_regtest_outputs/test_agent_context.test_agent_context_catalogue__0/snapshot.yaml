@@ -71,7 +71,7 @@ budget_summary:
     unpicked_antigravity: 108
     unpicked_embedded: 104
   wakes_chars:
-    wake_input: 93
+    wake_input: 139
     wake_owed_update: 177
     wake_due_task: 324
     wake_running_check: 378
@@ -438,7 +438,7 @@ remedies:
 wakes:
   wake_input: >-
     <page> has new input, which arrives with this message. The user wrote “Add the
-    camera first.”
+    camera first.” They are waiting on the page for your answer.
   wake_owed_update: >-
     <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
     and Leaf sees no work of yours going on for it. The user wrote “Add the camera

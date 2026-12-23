@@ -239,9 +239,10 @@ def left_line(page: PageTransaction, left: Left) -> str:
 
 def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     """What a wake says of new input, whose delivery the prompt hook of the turn it
-    opens carries: what the user said or chose in it (`delivery.quoted_input`). Where
-    no hook carries it (`Harness.input_reaches`), or the last wake's didn't
-    (`sessions.unanswered_wake`), the command that does."""
+    opens carries: what the user said or chose in it (`delivery.quoted_input`), and that
+    they wait for an answer, since Claude Code tells the first turn after an Escape that
+    the user hasn't written. Where no hook carries it (`Harness.input_reaches`), or the
+    last wake's didn't (`sessions.unanswered_wake`), the command that does."""
     claim = page.active_claim
     harness = claim_harness(claim)
     arrives = "which arrives with this message"
@@ -250,7 +251,8 @@ def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     elif claim and harness and unanswered_wake(claim, harness.live_turn()):
         arrives += f"; if it didn't, `leaf wait {page.page_dir}` hands it to you"
     quoted = quoted_input(page.page_dir, page.events, inputs)
-    return f"{page.page_dir} has new input, {arrives}. {quoted}".rstrip()
+    waits = " They are waiting on the page for your answer." if quoted else ""
+    return f"{page.page_dir} has new input, {arrives}. {quoted}{waits}".rstrip()
 
 
 def _unwatched_input(page: PageTransaction) -> list[dict]:

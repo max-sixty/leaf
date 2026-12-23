@@ -816,7 +816,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     # not the delivery the prompt hook carries.
     assert woke == (
         f"{claimed} has new input, which arrives with this message. "
-        "The user wrote “after”"
+        "The user wrote “after” They are waiting on the page for your answer."
     )
 
     # A watch whose harness process has gone, as a retired background job's worker

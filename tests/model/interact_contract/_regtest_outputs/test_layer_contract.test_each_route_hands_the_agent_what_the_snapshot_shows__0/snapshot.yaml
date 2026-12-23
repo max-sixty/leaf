@@ -179,7 +179,7 @@ leaf wait:
 
 Claude Code hook:
   watch notification: /path/to/page has new input, which arrives with this message.
-    The user wrote “why here?”
+    The user wrote “why here?” They are waiting on the page for your answer.
   UserPromptSubmit additionalContext:
     instruction: >-
       Leaf has new input for your turn. Read this complete delivery before answering.

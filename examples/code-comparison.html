@@ -127,6 +127,13 @@
           grid-template-columns: minmax(0, 1fr);
         }
       }
+
+      /* Too narrow for the widths it offers, the window sets the code's width itself. */
+      @media (width < 36rem) {
+        #code-comparison-playground > form:has(#width) {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body>

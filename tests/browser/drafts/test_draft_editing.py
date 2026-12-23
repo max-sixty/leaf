@@ -2529,6 +2529,32 @@ def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user)
     ]
 
 
+def test_undone_words_stay_unsent_after_typing_that_came_to_nothing(browser, serve):
+    """The user saves an edit, then opens the draft again, types a letter and takes it
+    out. They undo the save and open Edit to look at the undone words, and a press
+    elsewhere sends nothing."""
+    page = open_page(browser, serve(email_page("Open Monday.")))
+    editor = page.locator("#email leaf-text")
+    shown = page.locator("#email .lf-draft-body")
+    draft_control(page, "edit", "email").click()
+    write(editor, "Open Tuesday.")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    draft_control(page, "edit", "email").click()
+    page.keyboard.type("x")
+    page.keyboard.press("Backspace")
+    page.locator("h1").click()
+    expect(editor).to_have_count(0)
+    undo(page)
+    expect(shown).to_have_text("Open Monday.")
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_have_js_property("value", "Open Tuesday.")
+    page.locator("h1").click()
+    expect(editor).to_have_count(0)
+    round_trip(page)
+    assert saved_edits(serve.page_dir) == ["Open Tuesday."]
+
+
 def test_an_undone_edit_saved_again_keeps_what_a_version_added(browser, serve):
     """The user changes one paragraph, takes another out, saves and undoes it, and the
     agent adds a paragraph. The page reloads with the draft closed, and Edit opens on the

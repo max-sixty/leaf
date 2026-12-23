@@ -25,7 +25,7 @@ const props = {
 const rest = {
   editing: false,
   text: null,
-  wrote: false,
+  wrote: null,
   opened: null,
   held: null,
   submitted: null,
@@ -131,7 +131,7 @@ test("typing puts the toolbar away until the pointer rests on it", () =>
     type(open(s), "Old word");
     assert.deepEqual(s.model, {
       ...opened,
-      wrote: true,
+      wrote: "Old word",
       text: "Old word",
       typing: true,
     });
@@ -139,14 +139,14 @@ test("typing puts the toolbar away until the pointer rests on it", () =>
     s.send({ _tag: "KeptTools" });
     assert.deepEqual(s.model, {
       ...opened,
-      wrote: true,
+      wrote: "Old word",
       text: "Old word",
       held: "Old word",
     });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
     assert.deepEqual(s.model, {
       ...opened,
-      wrote: true,
+      wrote: "Old word",
       text: "Old word",
       held: "Old word",
     });
@@ -169,14 +169,14 @@ test("leaving the editor gives the toolbar back once the window still has focus"
     s.resolve(leaveAgain.command, { _tag: "KeptTools" });
     assert.deepEqual(s.model, {
       ...opened,
-      wrote: true,
+      wrote: "Old word",
       text: "Old word",
       held: "Old word",
     });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
     assert.deepEqual(s.model, {
       ...opened,
-      wrote: true,
+      wrote: "Old word",
       text: "Old word",
       held: "Old word",
     });
@@ -193,7 +193,7 @@ test("the output holds the editor's words as it opens and as typing rests, until
     assert.equal(s.model.held, null);
     // A rest the closing overtook holds nothing.
     s.send({ _tag: "RestedTyping" });
-    assert.deepEqual(s.model, { ...rest, wrote: true });
+    assert.deepEqual(s.model, { ...rest, wrote: "Old wor" });
   }));
 
 test("the modifier held over the prose arms Edit, and leaving the prose disarms it", () =>
@@ -286,7 +286,7 @@ test("closing the editor gives the toolbar back at rest", () =>
     type(open(s), "Old word")
       .send({ _tag: "ClosedEditor", focused: false, fold: null })
       .resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, { ...rest, wrote: true });
+    assert.deepEqual(s.model, { ...rest, wrote: "Old word" });
   }));
 
 test("closing the editor the user is in returns focus to the draft", () =>

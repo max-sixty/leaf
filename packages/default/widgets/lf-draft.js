@@ -149,9 +149,9 @@ const DraftModel = Schema.Struct({
   // while it stands.
   editing: Schema.Boolean,
   text: Schema.NullOr(Schema.String),
-  // Whether the user has typed in the draft since the page loaded or they last saved it,
-  // so leaving the editor saves. A discard they take back is still theirs to save.
-  wrote: Schema.Boolean,
+  // The unsaved words the user last typed on this visit, or null, so leaving the editor on
+  // them saves. A discard they take back is still theirs to save.
+  wrote: Schema.NullOr(Schema.String),
   // The words the editor opened on, which it takes as it stands. From then on it holds
   // its own words, and the Model follows them (`TypedInEditor`). A Model hears an input
   // after it happens, so drawing the editor from `text` would load a step's older words
@@ -879,6 +879,7 @@ const draftKeys = (
 
 
 
+
    ,
   available         ,
 )                      => ({
@@ -894,13 +895,13 @@ const draftKeys = (
     },
     {
       id: "draft.save",
-      keys: ["Mod+s", "Mod+Enter", ...(model.wrote ? ["Escape"] : [])],
+      keys: ["Mod+s", "Mod+Enter", ...(model.text === model.wrote ? ["Escape"] : [])],
       decision: true,
       title: model.failed ? "Retry" : "Save",
       when: live("save", model, available),
       message: DraftMessage.PressedTool({ tool: "save" }),
     },
-    ...(model.wrote
+    ...(model.text === model.wrote
       ? []
       : [
           {
@@ -1018,7 +1019,7 @@ export const Draft = Html.component({
     return {
       editing: pending !== null,
       text: pending,
-      wrote: false,
+      wrote: null,
       opened: pending,
       held: pending,
       submitted: null,
@@ -1059,7 +1060,7 @@ export const Draft = Html.component({
       const { saved } = readingOf($.props.state);
       const id = $.props.id ?? "";
       return $.run(
-        $.model.wrote
+        $.model.text === $.model.wrote
           ? SaveEdit.make({ id, saved })
           : LeaveEdit.make({ id, saved, away: true }),
       );
@@ -1071,9 +1072,12 @@ export const Draft = Html.component({
     },
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text
-        ? $.evolve({ text, wrote: true, typing: true, failed: false }).run(
-            RestTyping.make(),
-          )
+        ? $.evolve({
+            text,
+            wrote: text === readingOf($.props.state).saved ? null : text,
+            typing: true,
+            failed: false,
+          }).run(RestTyping.make())
         : $,
     RestedTyping: ($) =>
       $.model.editing && $.model.typing ? $.evolve({ held: $.model.text }) : $,
@@ -1098,7 +1102,7 @@ export const Draft = Html.component({
     },
     StartedSave: ($, { text, attempt, focused }) =>
       closeEditor(
-        $.evolve({ submitted: text, wrote: false, failed: false, confirming: true }),
+        $.evolve({ submitted: text, wrote: null, failed: false, confirming: true }),
         focused,
         null,
       ).run(

@@ -952,8 +952,6 @@ def test_a_screenshot_comment_contour_paints_above_its_edge_to_edge_frame(
     page = open_page(browser, serve(example))
     shot = page.locator("#rn-console-shot")
     shot.get_by_role("radio", name="Slider", exact=True).click()
-    comparison = shot.locator(".lf-shotcomparison")
-    expect(comparison).to_be_visible()
     # Clear of the floating panel at the window's foot, which stands over the page.
     shot.evaluate("node => node.scrollIntoView({block: 'center'})")
     box = shot.bounding_box()
@@ -968,6 +966,7 @@ def test_a_screenshot_comment_contour_paints_above_its_edge_to_edge_frame(
         return Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("RGB")
 
     quiet = screenshot()
+    comparison = shot.locator(".lf-shotcomparison")
     comparison.click(modifiers=["Alt"], position={"x": box["width"] / 4, "y": 80})
     expect(comparison).to_have_attribute("data-lf-position", "50")
     expect(page.locator(".lf-response-control")).to_be_visible()
@@ -1083,6 +1082,8 @@ def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     resized(page, 1200, 900)
     margins_laid_out(page)
     shot = page.locator("#rn-console-shot")
+    shot.get_by_role("radio", name="Slider", exact=True).click()
+    expect(shot.locator(".lf-shotcomparison")).to_be_visible()
     # Clear of the floating panel at the window's foot, which stands over the page.
     shot.evaluate("node => node.scrollIntoView({block: 'center'})")
     box = shot.bounding_box()

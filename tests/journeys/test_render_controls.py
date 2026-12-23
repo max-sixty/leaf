@@ -284,7 +284,6 @@ RING_CASES = (
                     FLOOR_RING,
                 ),
                 (".lf-draft-edit", FACE_RING),
-                ("#bg-shot-focus .lf-shot-divider-input", FACE_RING),
             ),
             # A picture's response proxy, which a screen reader reaches from the
             # picture, rings the picture (features/details-shelf.js).
@@ -312,6 +311,9 @@ RING_CASES = (
                 ),
                 (".lf-diff-search input", FACE_RING),
                 ("lf-diff summary", "[data-lf-mark]"),
+            ),
+            "review-parts": (
+                ("#parts-overview-shot .lf-shot-divider-input", FACE_RING),
             ),
             "release-notes": (
                 ('main p[tabindex="0"]', "[data-lf-mark]"),

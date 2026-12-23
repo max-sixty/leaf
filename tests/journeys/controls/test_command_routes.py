@@ -10,7 +10,7 @@ from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import KEYBOARD_HINT_REGISTRY
 from render_cases_navigation import go_to_address
-from render_harness import available_commands, leaf_page, open_page
+from render_harness import available_commands, expect_key_faces, leaf_page, open_page
 
 from leaf.source.render_probes import rendered
 
@@ -152,7 +152,7 @@ def test_a_widget_s_keys_work_where_its_scope_stands(browser, serve, annotation_
     page.keyboard.press("1")
     expect(result).to_have_text("1")
     expect(badge).to_be_visible()
-    expect(badge).to_have_text("1")
+    expect_key_faces(badge, "1")
     # The outer command the widget's own `1` takes doesn't work here, so `?` omits it.
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_be_visible()
@@ -215,7 +215,7 @@ def test_a_question_s_answer_works_by_its_digit_while_its_command_runs(browser, 
 
     page.keyboard.press("m")
     expect(page.locator("#question")).to_be_focused()
-    expect(badge).to_have_text("1")
+    expect_key_faces(badge, "1")
     expect(badge).to_be_visible()
     assert control_boxes() == unfocused_boxes
     page.keyboard.press("1")
@@ -251,7 +251,7 @@ def test_a_question_s_answer_works_by_its_digit_while_its_command_runs(browser, 
         widget.get_by_role("button", name=toggle).click()
         expect(badge).to_be_visible()
 
-    expect(badge).to_have_text("1")
+    expect_key_faces(badge, "1")
     page.keyboard.press("1")
     expect(result).to_have_text("3")
     page.keyboard.press("q")
@@ -300,7 +300,7 @@ def test_an_unavailable_command_keeps_its_key_beside_an_enabled_sibling(browser,
     rendered(page)
     expect(first).to_be_disabled()
     expect(page.locator("#probe .first-badge")).to_be_hidden()
-    expect(page.locator("#probe .second-badge")).to_have_text("2")
+    expect_key_faces(page.locator("#probe .second-badge"), "2")
     expect(second).to_have_attribute("aria-keyshortcuts", "2")
     offered = available_commands(page)
     assert offered["probe.second"] == ["2"]

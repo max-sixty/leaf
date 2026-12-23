@@ -25,8 +25,8 @@ fetches again.
 A change to the registry or to any JavaScript file under `page/`, a preview's included,
 reloads the page, which clears script variables but keeps reading position, drafts, focus,
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
-`id` in your markup. That state is back before your script runs, so keep what the reader
-sets in those elements and draw from them.
+`id` in your markup. That state is back before your script runs, and each control the
+reader set then sends `input`, so draw from them.
 
 ## A page script
 

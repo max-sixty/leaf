@@ -1126,9 +1126,9 @@ export function createVersionContinuity({
         (record) =>
           ![first.get(record), control(record)].some((node) => node && edited(node)),
       );
-    const restoreArrived = () => {
+    const restoreArrived = (tell = false) => {
       if (initialCarry)
-        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff, tell);
     };
     restoreArrived();
     // What the arrival still owes the page of what it carried: the words until they have
@@ -1184,7 +1184,7 @@ export function createVersionContinuity({
       landFragment,
       landArrival,
       reapplyCarry: () => {
-        restoreArrived();
+        restoreArrived(true);
         owesValues = false;
         delivered();
       },

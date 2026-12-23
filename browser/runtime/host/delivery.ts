@@ -141,8 +141,7 @@ function createDelivery({
       if (!event) return { accepted: null };
       if (entry.admitted) return { accepted: entry.admitted };
       const kind = eventKindWord(event);
-      const through =
-        event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
+      const waits = `${capitalized(kind)} not through yet — trying again…`;
       const answered = yield* serverClient.postEventEffect(event).pipe(
         Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
@@ -152,10 +151,10 @@ function createDelivery({
             // can't be reached, the status and the gesture itself say when it goes.
             retrying(
               runtime.keyRefused
-                ? `Lost access — reopen the link in a new tab so ${through}`
+                ? "This tab lost access — open its link in a new tab"
                 : unreachable()
                   ? null
-                  : `Lost the connection — keep this tab open so ${through}`,
+                  : waits,
             );
           }),
         ),
@@ -169,7 +168,7 @@ function createDelivery({
           state: answered.state,
           refusal: `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${outcome.refused}`,
         };
-      retrying(`${capitalized(kind)} not through yet — trying again…`);
+      retrying(waits);
       return yield* new DeliveryRetry({});
     });
 
@@ -329,7 +328,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               unreachable() &&
               !drawsReceipt(readApplication(), sent.event.attempt)
             )
-              notifications.notice("Kept in this tab until the page is back");
+              notifications.notice("Not sent yet");
             drain();
           },
           drainEffect,

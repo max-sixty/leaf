@@ -719,8 +719,8 @@ function changeRuns(
 
 // What changed since a base, read from its document and the server's reading of it
 // (`loadBase`) without touching the page: the blocks a comparison marks, the earlier
-// readings its cards show, and its changes (`commitDiff` puts them on the page). A
-// count of the changes reads the same answer and marks nothing (`changesSince`).
+// readings its cards show, and its changes. A count of the changes reads the same
+// answer and marks nothing (`changesSince`).
 export function diffWith(
   doc          ,
   baseAuthored                                        ,

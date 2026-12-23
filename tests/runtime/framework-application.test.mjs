@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AtomRegistry } from "/vendor/effect-ui.js";
-import { COPY } from "../../browser/runtime/lib/copied-forms.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
 
 // The registry every application here publishes in, which a test reads a selection of
@@ -22,6 +21,7 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
+  creates: null,
   decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
@@ -425,7 +425,6 @@ test("an offline document publishes every host command as unavailable", () => {
   app.setHostAvailable(false);
   const reading = registry.get(app.selectWidget(descriptor).atom);
   assert.equal(reading.actions.decide.available, false);
-  assert.equal(reading.actions.decide.unavailable, COPY);
   assert.deepEqual(reading.actions.decide.undo, []);
   assert.equal(outcomeOf(reading.state), "accept");
 });

@@ -42,7 +42,7 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     start = datetime.fromisoformat("2026-08-25T12:00:00-07:00")
     refreshed_at = (start - timedelta(seconds=5)).isoformat()
     reported_at = start.isoformat()
-    monkeypatch.setattr("leaf.log.event_log.now_iso", lambda: reported_at)
+    monkeypatch.setattr("leaf.records.event_contracts.now_iso", lambda: reported_at)
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     hold_time_at(context.clock, monkeypatch, start)
     page = open_page(browser, live_url(serve(COMMAND_HUB_EXAMPLE)), context=context)

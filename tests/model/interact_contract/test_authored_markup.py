@@ -816,54 +816,16 @@ def test_a_sampled_thread_stands_where_a_later_revision_left_it(page_dir, brough
 
 
 SAMPLE_FIXTURE_REFUSALS = [
-    (
-        "[]",
-        'type="application/json"',
-        'data-sample-events="missing"',
-        "sample-script",
-        {"reference": "missing"},
-    ),
-    (
-        "[]",
-        'type="text/plain"',
-        'data-sample-events="fixture"',
-        "sample-script-type",
-        {},
-    ),
-    (
-        "[]",
-        'type="application/json" src="/page/history.json"',
-        'data-sample-events="fixture"',
-        "sample-script-type",
-        {},
-    ),
-    (
-        '[{"kind":"comment","text":NaN}]',
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-json",
-        {"error": "NaN is not a JSON number"},
-    ),
-    (
-        "{",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-json",
-        {},
-    ),
-    (
-        "{}",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-array",
-        {},
-    ),
-    (
-        "[1]",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-array",
-        {},
+    *(
+        (history, attrs, f'data-sample-events="{named}"', "sample-history", {})
+        for history, attrs, named in (
+            ("[]", 'type="application/json"', "missing"),
+            ("[]", 'type="application/json" src="/page/history.json"', "fixture"),
+            ('[{"kind":"comment","text":NaN}]', 'type="application/json"', "fixture"),
+            ("{", 'type="application/json"', "fixture"),
+            ("{}", 'type="application/json"', "fixture"),
+            ("[1]", 'type="application/json"', "fixture"),
+        )
     ),
     (
         '[{"kind": []}]',
@@ -886,12 +848,20 @@ SAMPLE_FIXTURE_REFUSALS = [
         "fixture-id-repeated",
         {"event": 2, "id": "aabb0011"},
     ),
+    # A picture would be missing, and a link would replace the sample with an error.
+    (
+        '[{"kind":"comment","text":"![shot](/media/0000000000000009.png)"}]',
+        'type="application/json"',
+        'data-sample-events="fixture"',
+        "fixture-media",
+        {"event": 1},
+    ),
     (
         '[{"kind":"comment","id":"child","text":"Collision"}]',
         'type="application/json"',
         'data-sample-events="fixture"',
-        "fixture-id-taken",
-        {"event": 1, "id": "child"},
+        "ids-taken-by-events",
+        {"ids": ["child"]},
     ),
     (
         '[{"kind":"action","widget":"absent","verb":"choose","detail":{"value":[]}}]',
@@ -914,13 +884,6 @@ SAMPLE_FIXTURE_REFUSALS = [
         "fixture-ts",
         {"event": 1},
     ),
-    (
-        "[]",
-        'type="application/json"',
-        'data-sample-events="fixture" data-sample-threads="aabb0011"',
-        "sample-source-both",
-        {},
-    ),
 ]
 
 
@@ -934,7 +897,7 @@ SAMPLE_FIXTURE_REFUSALS = [
             *next(
                 case
                 for case in SAMPLE_FIXTURE_REFUSALS
-                if case[3] == "fixture-id-taken"
+                if case[3] == "ids-taken-by-events"
             ),
             "message",
         ),

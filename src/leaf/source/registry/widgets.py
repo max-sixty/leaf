@@ -117,7 +117,6 @@ def widget_advice(tag: str, registry: dict, path) -> list[Finding]:
     because it can still work: a container outside the declared membership may stand in
     a member's markup, and another package may declare the membership that places it."""
     entry = registry[tag]
-    properties = entry["attributes"].get("properties", {})
     found = []
     members = _members(registry)
     for verb, spec in state_specs(entry):
@@ -133,14 +132,6 @@ def widget_advice(tag: str, registry: dict, path) -> list[Finding]:
                     verb=verb,
                     within=record["within"],
                     containers=containers,
-                )
-            )
-    for input_name, spec in entry.get("inputs", {}).items():
-        source_attr = spec.get("source")
-        if source_attr and not _typed(properties, source_attr, "string"):
-            found.append(
-                registry_finding(
-                    "data-source", path, tag, input=input_name, attr=source_attr
                 )
             )
     return found

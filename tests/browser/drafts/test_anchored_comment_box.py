@@ -657,7 +657,7 @@ def test_resume_writing_opens_words_whose_box_is_gone_as_a_comment_on_the_page(
     ]
     # The caret stands in the field, where nothing passing is said but to a listener.
     expect(page.locator(".lf-live")).to_have_text(
-        "This draft's box is gone, so its words moved to the page's comment box"
+        "Draft moved to the page's comment box"
     )
     assert stored_draft_text(page, "widget:edit:editable") is None
     assert stored_draft_text(page, "general") == joined
@@ -735,9 +735,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect_panel_says(
-        page, "Unsent words are kept, but can't be edited on this version"
-    )
+    expect_panel_says(page, "Draft kept; can't be edited on this version")
     assert stored_draft_text(page, "widget:edit:editable") == "An unsent edit."
     assert stored_draft_text(page, "general") is None
 

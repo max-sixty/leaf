@@ -407,6 +407,7 @@ def test_the_event_log_page_quotes_the_registry():
         '"awaits": ',
         '"value": ',
         '"when": ',
+        '"receipt": ',
     ]
     assert [line[: len(key)] for line, key in zip(noted, explained, strict=True)] == (
         explained

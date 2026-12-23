@@ -198,7 +198,7 @@ FAILURE_ANSWERS = {
         "The agent's turn ended without an answer. Send it again to retry."
     ),
 }
-CROWDED = "This demo is crowded right now, so your answer will take longer than usual."
+CROWDED = "The demo is busy, so your answer will take longer."
 # The one code the container writes from its own reading of a turn it followed. The
 # rest arrive from the Worker, whose type for the codes it sends leaves this one out
 # (`worker/src/agent.ts`), so that a failure answer claiming a turn was observed comes only

@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import time
+from datetime import datetime
 
 import pytest
 from interact_support import (
@@ -500,6 +501,28 @@ def test_session_end_does_not_wait_for_a_page_transaction(claimed):
         )
         assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
         assert not service_model.claim_is_active(service_model.page_claim(claimed))
+
+
+@pytest.mark.parametrize("resumed", [True, False])
+def test_a_late_end_spares_a_session_the_user_has_resumed(claimed, resumed):
+    """Codex's end hook returns before Leaf records the end, so the first prompt after
+    a quick `codex resume` can come before the end does. The hook dates the end to the
+    second, and one dated to the second a turn opened in came after that turn."""
+    from click.testing import CliRunner
+
+    from leaf.commands.cli import cli
+
+    turn = sessions_model.prompt_turn("s1")
+    assert turn is not None
+    opened = int(datetime.fromisoformat(turn["turn_opened"]).timestamp())
+    ended = CliRunner().invoke(
+        cli,
+        ["session-end", "--ended-at", str(opened - 2 if resumed else opened)],
+        input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"}),
+    )
+    assert ended.exit_code == 0, ended.output
+    claim = service_model.page_claim(claimed)
+    assert service_model.claim_is_active(claim) is resumed
 
 
 def test_a_stale_stop_cannot_plan_or_continue_a_newer_turn(claimed, capsys):

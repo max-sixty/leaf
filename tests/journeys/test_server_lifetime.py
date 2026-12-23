@@ -308,6 +308,7 @@ def test_a_refused_revendor_leaves_the_running_server_alone(page_dir):
                     "origin": "lf-draft",
                     "unit": "widget",
                     "record": None,
+                    "creates": None,
                     "decides": True,
                     "detail": True,
                 },

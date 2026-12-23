@@ -3,7 +3,7 @@
     "answering": {
       "reply": [
         {
-          "text": "Post one line of progress first, then change the page and answer, each as your instructions say under “On leaf.page”."
+          "text": "Post one line of progress first, then change the page and answer, each as your instructions say under “Answers”."
         },
         {
           "when": {
@@ -36,7 +36,7 @@
       ],
       "status": [
         {
-          "text": "What they chose is in `detail`; an option's words are in `names`. Before you end its task, write what would come of it into the page, right after the control, as your instructions say under “On leaf.page”. A suggested rewording gets only its own words in the page, with no paragraph about it."
+          "text": "What they chose is in `detail`; an option's words are in `names`. Before you end its task, write what would come of it into the page, as your instructions say under “Saved choices”. A suggested rewording gets only its own words in the page, with no paragraph about it."
         },
         {
           "when": {

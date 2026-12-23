@@ -37,7 +37,7 @@
    describes its own.
 
    The change the user points at with its Change entry, under the pointer or focus
-   (margin-projection.js, `refreshHighlight`), wears the trace a comment's entry draws
+   (margin-projection.js, `trace`), wears the trace a comment's entry draws
    round its passage (`[data-lf-traced]`, element-marks.css), as 1.5px open brackets round
    all its blocks, or round its gap and clear of the words either side (`outlineChange`), which
    says how far the change reaches before the press. The user chose the trace over an

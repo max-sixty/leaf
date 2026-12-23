@@ -585,7 +585,7 @@ export function createThreadRoutes(
       // Where the page shows the thread's place but draws no view of it, as a phone-width
       // window does (margin-projection.js), a route that travels brings that
       // place into view and lands on the margin control standing for the thread, whose
-      // focus traces the place (`refreshHighlight`) after a pointer's press as after a
+      // focus traces the place (`trace`) after a pointer's press as after a
       // key's, and from which a tap or Enter opens the thread again; with no margin, on
       // the place itself, its current target. The thread then closes, keeping a reply's
       // words as a close does (`release`), so a window widening later opens no card for

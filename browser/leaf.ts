@@ -119,9 +119,9 @@ async function boot() {
       validationEntry.lfNativeLayers = nativeLayers;
     }
 
-    // Automatic recovery belongs to this arrival. A press made while its presentation
-    // waits owns the page; recovery must not capture a fresh focus intent after that wait.
-    const recoverAnchoredCommentBox = retainUserIntent({ since: 0 });
+    // A press made while the page arrives owns the page, so the arrival's release of
+    // initial focus runs under the intent held from here, not one taken after its waits.
+    const bootIntent = retainUserIntent({ since: 0 });
 
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
@@ -277,7 +277,7 @@ async function boot() {
         app,
         scripts: initialDocument.scripts,
         initialStateRead,
-        recovery: recoverAnchoredCommentBox,
+        bootIntent,
         layoutRead: annotationRenderer?.syncMarginContentLayout,
       }),
       entryScope,

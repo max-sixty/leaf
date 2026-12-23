@@ -2,7 +2,7 @@
 
 The arm's WebsiteCodexHarness owns the model, instructions and delivery. A subprocess
 imports it normally from the arm's worker directory, with a private login home. The
-page's log holds the replies and progress messages the agent posted; the adapter's
+page's log holds the replies and progress messages a visitor reads; the adapter's
 private page diagnostics hold native status and follower completion. The evaluator
 reads both without replacing the adapter's classes or lifecycle.
 Promptfoo judges meaning, while fixed checks require completed exact-input replies.
@@ -228,7 +228,7 @@ def run_hosted() -> None:
         for record in records
         if record["type"] == kinds["terminal"] and ended.get(record["turnId"])
     ]
-    # The progress messages the agent posted for each input (`--ephemeral`), each
+    # The progress messages the adapter or the agent posted for each input, each
     # carrying the input it took in hand (`thread.post_reply`).
     progress = [
         {"text": event.get("text")}

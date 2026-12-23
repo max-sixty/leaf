@@ -346,7 +346,7 @@ describe("product-site delivery", () => {
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
   });
 
-  it("answers no request for a service worker's script", async () => {
+  it("answers a request for a service worker's script with one that removes itself", async () => {
     const pages = { idFromString: vi.fn(), get: vi.fn() };
     const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
     for (const path of [
@@ -360,7 +360,11 @@ describe("product-site delivery", () => {
         env,
         executionContext(),
       );
-      expect(response.status).toBe(404);
+      // A worker keeps its scope only if its new script may have it.
+      expect(response.headers.get("Service-Worker-Allowed")).toBe("/");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Content-Type")).toBe("text/javascript");
+      expect(await response.text()).toContain("registration.unregister()");
     }
     expect(pages.get).not.toHaveBeenCalled();
     expect(getByName).not.toHaveBeenCalled();
@@ -1289,6 +1293,32 @@ describe("product-site delivery", () => {
       /^__Host-leaf-page=[0-9a-f]{32}; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
     );
     expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("takes no post from another site, and starts no session for one", async () => {
+    getByName.mockImplementation(() => ({
+      fetch: async () => Response.json({}, { headers: { "Leaf-Session": "active" } }),
+    }));
+    const post = (site: string, path: string) =>
+      worker.fetch(
+        new Request(`https://leaf.page/examples/triage-board/${path}`, {
+          method: "POST",
+          headers: { "Sec-Fetch-Site": site },
+          body: "words",
+        }),
+        environment(),
+        executionContext(),
+      );
+
+    for (const path of ["api/event", ""]) {
+      const refused = await post("cross-site", path);
+      expect(refused.status).toBe(403);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+    }
+    expect(getByName).not.toHaveBeenCalled();
+
+    expect((await post("same-origin", "api/event")).status).toBe(200);
+    expect(getByName).toHaveBeenCalled();
   });
 
   it("maps a release-addressed module graph to immutable edge assets", async () => {
@@ -3260,7 +3290,6 @@ describe("website page agent", () => {
       ).toEqual([
         "model_request_started",
         "model_response_headers",
-        "model_response_first_byte",
         "model_response_first_output",
         "model_response_completed",
       ]);
@@ -3275,17 +3304,86 @@ describe("website page agent", () => {
         tokenLimit: 2_000_000,
         tokensLeft: 1_900_000,
       });
-      expect(records[3]).toMatchObject({
+      expect(records[2]).toMatchObject({
         responseEvent: "response.output_item.added",
         outputType: "reasoning",
         upstreamRequestId: "upstream-request",
       });
-      expect(records[4]).toMatchObject({
+      expect(records[3]).toMatchObject({
         status: 200,
       });
       expect(JSON.stringify(records)).not.toContain("private");
     } finally {
       logged.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ["with a 429", 429, false],
+    ["inside the stream of a 200", 200, true],
+  ])("spreads out the tries OpenAI's limit refuses %s", async (_, status, streamed) => {
+    const error = {
+      code: "rate_limit_exceeded",
+      message: "Please try again in 317ms.",
+    };
+    const opening = "x".repeat(40_000);
+    const refusal = streamed
+      ? [
+          { type: "response.created", response: opening },
+          { type: "response.in_progress", response: opening },
+          { type: "error", error },
+        ]
+          .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+          .join("")
+      : JSON.stringify({ error });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(refusal, { status, headers: { "retry-after": "1" } }),
+      ),
+    );
+    const random = vi.spyOn(Math, "random");
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const waits = [];
+      for (const drawn of [0, 0.999]) {
+        random.mockReturnValue(drawn);
+        const response = await outbound(modelRequest(), environment(), {
+          containerId: "user-container",
+        });
+        expect(response.status).toBe(429);
+        expect(await response.json()).toMatchObject({ error });
+        waits.push(response.headers.get("retry-after"));
+      }
+      expect(waits).toEqual(["3", "9"]);
+      const events = logged.mock.calls.map(([record]) => record);
+      expect(events.at(-1)).toMatchObject({
+        event: "model_response_refused",
+        status,
+        retryAfter: 9,
+      });
+      expect(events).toHaveLength(6);
+    } finally {
+      logged.mockRestore();
+      random.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("passes on a stream whose error is not the account's limit", async () => {
+    const body = 'data: {"type":"error","error":{"code":"server_error"}}\n\n';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body)),
+    );
+    try {
+      const response = await outbound(modelRequest(), environment(), {
+        containerId: "user-container",
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(body);
+    } finally {
       vi.unstubAllGlobals();
     }
   });
@@ -3330,11 +3428,10 @@ describe("website page agent", () => {
       expect(records.map((record) => record.event)).toEqual([
         "model_request_started",
         "model_response_headers",
-        "model_response_first_byte",
         "model_response_first_output",
         "model_response_cancelled",
       ]);
-      expect(records[4]).toMatchObject({
+      expect(records[3]).toMatchObject({
         bytes: keepalive.byteLength,
         idleMs: expect.any(Number),
         status: 200,

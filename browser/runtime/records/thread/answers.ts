@@ -31,7 +31,7 @@ import { focusDestination, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { keeps } from "../../lib/keeps.js";
 import { stepTo, SCROLL_SLACK, scrollLimit, scrollToEnd } from "../../dom/scrolling.js";
-import { browserScrolls, readerScrolls } from "../../dom/arrivals.js";
+import { browserScrolls, readerScrolls, setScroll } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { renderedOrder } from "../../lib/shadow-tree.js";
@@ -126,8 +126,15 @@ export function threadAnswers({
   // The wait this box last stood holding: one it placed, or one the thread brought from
   // another surface, which it reads as it first stands holding it (`settled`).
   let heard: AnswerWait | null = null;
-  // How the box and the transcript stood as the latest draw began (`measure`).
-  let measured: (Extent & { height: number }) | null = null;
+  // How the box and the transcript stood as the latest draw began (`measure`): the box's
+  // offset, and the last message then drawn with where it stood in the transcript.
+  type Measured = Extent & {
+    height: number;
+    top: number;
+    last: HTMLElement | null;
+    lastTop: number;
+  };
+  let measured: Measured | null = null;
   // The placement that brings the user's turn into sight above New reply once the draw
   // showing New reply has committed (`awaitedDrawn`).
   let revealTurn: (() => void) | null = null;
@@ -273,6 +280,16 @@ export function threadAnswers({
     });
   }
 
+  // WebKit can lay the thread out halfway through a draw, once the rows it takes away are
+  // gone and before those it adds are in, which pulls back a box standing near its end.
+  // The box goes back where it stood, less the height that left above the last message,
+  // which scroll anchoring has already taken off.
+  function standAgain(scroller: HTMLElement, { top, last, lastTop }: Measured) {
+    if (readerScrolls(scroller)) return;
+    const stood = top + Math.min(0, (last?.offsetTop ?? 0) - lastTop);
+    if (scroller.scrollTop < stood) setScroll(scroller, { top: stood });
+  }
+
   function trackUnfold(rows: readonly TranscriptRow[], unfolds: boolean) {
     if (!unfolds) pendingUnfold = null;
     const hadFace = priorRows.some((row) => row.kind === "face");
@@ -345,11 +362,16 @@ export function threadAnswers({
      *  call that follows its commit. */
     measure() {
       const scroller = box();
+      const key = drawn?.messages.findLast((message) => !message.progress)?.key;
+      const last = key ? transcriptMessage(transcript(), key) : null;
       measured = scroller
         ? {
             extent: scroller.scrollHeight,
             limit: scrollLimit(scroller),
             height: transcript().getBoundingClientRect().height,
+            top: scroller.scrollTop,
+            last,
+            lastTop: last?.offsetTop ?? 0,
           }
         : null;
     },
@@ -359,6 +381,7 @@ export function threadAnswers({
       const prior = drawn;
       drawn = model;
       const scroller = box();
+      if (scroller && measured) standAgain(scroller, measured);
       const change = prior && scroller ? threadChange(prior, model) : null;
       if (followed && lastTurn(model) !== followed.turn) followed = null;
       if (change?.answers && scroller)

@@ -171,17 +171,10 @@ function drawPlot(
     settled.margins = dimensions;
     return null;
   };
-  const { axis = options.axis, label = options.label } = options.y ?? {};
-  const titled = axis !== null && label !== null && !options.projection;
   let built: HTMLElement | SVGSVGElement = Plot.plot({
     ...options,
     ...margins,
-    marks: [
-      titled ? Plot.text([], { x: null, y: null, marginTop: 26 }) : null,
-      options.marks,
-      points.marks,
-      readMargins,
-    ],
+    marks: [options.marks, points.marks, readMargins],
   });
   // With a legend, Plot returns a <figure> holding it and the drawing. The page gives
   // its own figures margins and reads them as blocks a comment can stand on, and this
@@ -317,9 +310,9 @@ export class ChartDrawing {
     this.plotHeight = Math.max(1, height);
   }
 
-  /** Margins that hold the words this drawing cuts off, or null where wider ones hold no
-   * more. A drawing with wider margins may cut other words, since widening one side moves
-   * the frame toward the other. */
+  /** Margins that hold the words this drawing cuts off or crowds, or null where wider
+   * ones hold no more. A drawing with wider margins may cut other words, since widening
+   * one side moves the frame toward the other. */
   widerMargins(): Margins | null {
     const { svg, margins } = this.nodes;
     if (!margins) return null;
@@ -328,7 +321,10 @@ export class ChartDrawing {
     const height = svg.height.baseVal.value;
     const edge = svg.getBoundingClientRect();
     const zoom = edge.width / width;
-    const short = { top: 0, right: 0, bottom: 0, left: 0 };
+    // Plot leaves 20px over the plot, where a side axis's title at Leaf's size touches the
+    // axis's top number.
+    const top = svg.querySelector('[data-lf-plot="y-axis label"]') ? 26 - marginTop : 0;
+    const short = { top: Math.max(0, top), right: 0, bottom: 0, left: 0 };
     for (const text of svg.querySelectorAll("text")) {
       const box = text.getBoundingClientRect();
       const mark = text.closest("g[data-lf-plot]");

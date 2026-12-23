@@ -411,6 +411,42 @@ def test_a_side_axis_s_title_stands_clear_of_its_top_number(browser, serve):
     assert top.bounding_box()["y"] - (title["y"] + title["height"]) >= 3
 
 
+def test_a_chart_with_no_side_title_keeps_plot_s_room(browser, serve):
+    """Plot draws no title over unnamed values and no side axis for one row of dots, so
+    neither gives up any of its plot."""
+    rows = {
+        "values": "Plot.lineY([181, 268, 404])",
+        "row": "Plot.dotX([1, 2, 3])",
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "untitled axes",
+                '<h1 id="t">Rows</h1>'
+                + "".join(
+                    chart_markup(name, f'{{ariaLabel: "{name}", marks: [{mark}]}}')
+                    for name, mark in rows.items()
+                ),
+            )
+        ),
+    )
+    expect(page.locator('[data-lf-plot="y-axis label"]')).to_have_count(0)
+    line, dots, height = page.evaluate(
+        """() => {
+          const [line, dot] = [...document.querySelectorAll(
+            '#values [data-lf-plot="line"] path, #row [data-lf-plot="dot"] circle')];
+          const at = mark => [mark.getBoundingClientRect(),
+            mark.closest('svg').getBoundingClientRect()];
+          const [[path, one], [circle, two]] = [at(line), at(dot)];
+          return [path.top - one.top, circle.top + circle.height / 2 - two.top,
+            two.height];
+        }"""
+    )
+    assert line == pytest.approx(20, abs=2)
+    assert dots == pytest.approx((height - 30) / 2, abs=2)
+
+
 def test_a_chart_makes_room_for_its_own_words(browser, serve):
     """A chart whose words don't fit Plot's margins gives them the room they take, at a
     desktop's width and a phone's. Words too long for a phone leave the bars a third of

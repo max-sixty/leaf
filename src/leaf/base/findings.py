@@ -2756,7 +2756,7 @@ _TEXT = {
     ),
     "new-words": lambda at, v: (
         "the page now says the lines below, which it didn't when the user wrote or you"
-        " answered. Where one says what a change of yours does or will do, try a case"
+        " answered. Where one says what a change of yours does, try a case"
         " that its words cover and you haven't tried. Where the case fails, or you can't"
         " try it, correct the page and your answer.\n"
         + "\n".join(f"- {line}" for line in v["lines"])

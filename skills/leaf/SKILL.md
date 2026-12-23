@@ -45,6 +45,7 @@ allowed-tools:
   - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
+  - Read(~/.local/state/leaf/screens/**)
 ---
 
 Make the user a Leaf page: they comment on any passage, their answers reach you, and

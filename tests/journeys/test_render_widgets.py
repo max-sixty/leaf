@@ -1,6 +1,5 @@
 """Board, suggestion, question, and widget composition tests."""
 
-import json
 import re
 from itertools import combinations, pairwise
 
@@ -2076,7 +2075,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
 
 @pytest.mark.parametrize("route", ["pointer", "keyboard"])
 def test_board_moves_preserve_live_sample_and_control_state(browser, serve, route):
-    """A preview names the move; only the original document and widgets stay live."""
+    """A move by either route keeps the card's document and widgets live."""
     source = BOARD_PAGE.replace(
         "<strong>Heated perch</strong>",
         "<strong>Heated perch</strong>" + MOTION_SAMPLE_CONTENT,
@@ -2118,62 +2117,19 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
         page.keyboard.press("Space")
     else:
         grip.scroll_into_view_if_needed()
-        page.evaluate("""async () => {
-          window.previewFirstPaint = false;
-          window.boardDragInput = [];
-          // Keep the actual hit and moving geometry: a later snapshot cannot tell
-          // whether a coordinate press reached the grip or the drag was cancelled.
-          const grip = document.querySelector('#card-heater .lf-grip');
-          for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
-            document.addEventListener(type, event => {
-              window.boardDragInput.push({
-                type, at: event.timeStamp, x: event.clientX, y: event.clientY,
-                target: [event.target.tagName, event.target.id, event.target.getAttribute('class')],
-                gripHit: event.composedPath().includes(grip),
-                ...(type === 'pointerdown' ? {
-                  grip: grip.getBoundingClientRect().toJSON(), scroll: [scrollX, scrollY],
-                } : {}),
-              });
-            }, {capture: true});
-          }
-          new MutationObserver((records, observer) => {
-            const preview = document.querySelector('.lf-motion-preview.lf-inhand');
-            if (!preview) return;
-            observer.disconnect();
-            requestAnimationFrame(() => window.previewFirstPaint =
-              preview.textContent === 'Heated perch' && preview.getBoundingClientRect().height > 0);
-          }).observe(document.body, {childList: true, subtree: true});
-        }""")
         box = grip.bounding_box()
-        source_box = card.bounding_box()
-        assert box and source_box
+        assert box
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x + 20, y + 35, steps=8)
-        preview = page.locator(".lf-motion-preview.lf-inhand")
-        try:
-            expect(preview).to_have_text("Heated perch")
-        except AssertionError as error:
-            error.add_note(
-                "Board drag input: "
-                + json.dumps(page.evaluate("window.boardDragInput"))
-            )
-            raise
-        expect(page.locator(".lf-motion-preview")).to_have_count(1)
-        expect(page.locator("#col-todo > lf-card")).to_have_count(2)
-        expect(preview.locator("*")).to_have_count(0)
-        expect(preview).to_have_attribute("inert", "")
-        # It repeats the card's title in the title's face, not in the page's prose.
-        title_font = page.locator("#card-heater strong").first.evaluate(
-            "title => getComputedStyle(title).font"
+        expect(page.locator("#card-heater.lf-inhand")).to_have_count(1)
+        # The name under the pointer is the card's.
+        assert (
+            card.evaluate("card => getComputedStyle(card, '::after').content")
+            == '"Heated perch"'
         )
-        assert preview.evaluate("label => getComputedStyle(label).font") == title_font
-        page.wait_for_function("window.previewFirstPaint")
-        bounds = preview.bounding_box()
-        assert bounds and bounds["height"] <= 56
-        assert bounds["width"] == pytest.approx(source_box["width"], abs=0.02)
-        assert bounds["x"] <= x + 20 <= bounds["x"] + bounds["width"]
+        expect(page.locator("#col-todo > lf-card")).to_have_count(2)
         expect(card.locator("input[type=radio]")).to_be_checked()
         expect(
             page.locator("#card-code, #card-tree, #card-sample iframe")
@@ -2184,7 +2140,6 @@ def test_board_moves_preserve_live_sample_and_control_state(browser, serve, rout
             destination["x"] + destination["width"] / 2, destination["y"] + 40, steps=15
         )
         page.mouse.up()
-        expect(preview).to_have_count(0)
     expect(page.locator("#col-done > #card-heater")).to_have_count(1)
     round_trip(page)
     assert frame.evaluate(

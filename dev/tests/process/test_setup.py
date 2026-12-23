@@ -47,6 +47,8 @@ else:
     key = tool
 events = Path(os.environ["SETUP_EVENTS"])
 (events / (key + ".started")).touch()
+if args[3:5] == ["install", "--dry-run"]:
+    print("Install location:    " + str(events / "browsers" / "chromium-1"))
 if os.environ["SETUP_HOLD"] == key:
     os.read(0, 1)
 (events / (key + ".finished")).touch()
@@ -105,6 +107,8 @@ cli(["setup"])
                 "SETUP_EVENTS": str(events),
                 "SETUP_HOLD": hold,
                 "SETUP_FAIL": fail,
+                # Port 9 answers nothing, so no download reaches the network.
+                "https_proxy": "http://127.0.0.1:9",
             },
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -180,6 +184,8 @@ def test_setup_finishes_without_a_browser_it_cannot_install_then_names_it(
 ):
     process, events = setup_process("refused", fail="chromium")
     output = completed(process, success=False)
+    if sys.platform == "linux":
+        assert "container image didn't serve" in output
     assert "could not install chromium." in output
     assert "--no-remove firefox" in output
     assert {path.stem for path in events.glob("*.finished")} == INSTALLERS

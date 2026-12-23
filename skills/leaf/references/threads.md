@@ -22,8 +22,8 @@ fall within one of its parts. A visual is a widget whose `leaf page reference <p
 under `widget.parts`. To name a thread in a later command, give the id of any message in
 it.
 
-Threads lists each thread by its title, a few words naming its subject. Give one
-with `--title` when you open a thread with `leaf thread create`. When the user opens a
+Threads lists each thread by its title: the question it asks, or a few words naming its
+subject. Give one with `--title` when you open a thread with `leaf thread create`. When the user opens a
 thread, Leaf titles it automatically (falling back to the opening words or quote when
 needed).
 

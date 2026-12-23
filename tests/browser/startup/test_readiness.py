@@ -564,7 +564,8 @@ def test_visual_comments_arrive_with_the_initialized_document(browser, serve):
 
 
 def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
-    """An invalid package inventory fails through the ordinary startup reporter."""
+    """An invalid package inventory fails through the ordinary startup reporter, and a
+    state answer that arrives afterwards doesn't stand for a page that started."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     with page.expect_console_message(
         predicate=lambda message: "page failed to start" in message.text
@@ -581,6 +582,9 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
             ),
             wait_until="load",
         )
+    expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
+    panel_comment(serve.page_dir, "The agent's note", author="agent")
+    expect(page.locator(".lf-live")).to_contain_text("The agent's note")
     expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     consume_browser_errors(page, "Visual part 1 has no single-token id")

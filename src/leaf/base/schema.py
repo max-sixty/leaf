@@ -694,7 +694,6 @@ SERVED_PATH = re.compile(
     )
     + ")"
 )
-BINARY_TYPES = frozenset(MEDIA_TYPES.values()) - {"image/svg+xml"}
 
 
 def agent_name(event: dict) -> str | None:

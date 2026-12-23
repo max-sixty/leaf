@@ -4,6 +4,7 @@ left unanswered."""
 
 import json
 import os
+import re
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -460,7 +461,7 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
 
     assert in_turn == at_start
     answered = [clauses for name, clauses in in_turn.items() if name != "undo"]
-    assert all("“On leaf.page”" in clauses[-1] for clauses in answered)
+    assert all("your instructions say under" in clauses[-1] for clauses in answered)
     [decide] = [
         clause["text"]
         for clause in kernel_registry()["$events"]["handling"]["action"]
@@ -471,13 +472,16 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
 
 def test_the_site_changes_only_how_a_visitor_is_answered():
     """A package restates an answer's clauses as one list, so the site's lists repeat
-    each of Leaf's for a particular case and replace only what every answer is told."""
+    each of Leaf's for a particular case and replace only what every answer is told,
+    which sends the agent to a section of its own instructions."""
     leaf = kernel_registry()["$events"]["answering"]
     package = json.loads((PLUGIN_ROOT / HOSTED_PACKAGE / "registry.json").read_text())
     assert package.keys() == {"$events"}
     assert package["$events"].keys() == {"answering"}
+    instructions = (PLUGIN_ROOT / HOSTED_PACKAGE).with_suffix(".md").read_text()
     for shape, [own, *kept] in package["$events"]["answering"].items():
-        assert "“On leaf.page”" in own["text"]
+        [section] = re.findall("your instructions say under “(.+?)”", own["text"])
+        assert f"\n## {section}\n" in instructions
         assert kept == [clause for clause in leaf[shape] if "when" in clause]
 
 

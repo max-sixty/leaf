@@ -159,7 +159,10 @@ const holdsWords = (line         )          =>
 // The block whose words share a line with `target`, as a slider's label does.
 function wordedLine(target         ) {
   let line = target.parentElement;
-  if (!line || !(shownAs(target).startsWith("inline") || shownAs(line).endsWith("flex")))
+  if (
+    !line ||
+    !(shownAs(target).startsWith("inline") || shownAs(line).endsWith("flex"))
+  )
     return null;
   while (shownAs(line) === "inline" && line.parentElement) line = line.parentElement;
   return holdsWords(line) ? line : null;

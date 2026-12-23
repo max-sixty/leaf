@@ -600,7 +600,7 @@ def _capture_artifact(
     # runtime or a bundled package reaches the tab as a server that refuses it
     # (`runtime_selection`), and a package installed or copied anew as a server
     # that answers in another layer identity (`layer.layer_identity`), which a tab
-    # speaks to the server (`runtime/transport/server-client.js`).
+    # compares with its own (`runtime/transport/server-client.js`).
     declarations = resources.get(PAGE_DECLARATIONS)
     executable = _digest(
         _canonical_json(

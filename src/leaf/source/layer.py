@@ -591,7 +591,7 @@ def layer_metadata(record: dict, vocabulary: LayerVocabulary) -> dict:
     """What the layer `record` selects is to a document delivered in it, the
     `$layer` of the registry it loads (`runtime_selection.executing`): the selection,
     and the identity of the layer this Leaf composes from it, which the document
-    speaks to its server (`layer_identity`). `vocabulary` is the layer
+    compares with each answer's (`layer_identity`). `vocabulary` is the layer
     `selected_vocabulary` composed for `record`."""
     return {"packages": list(record["packages"]), "identity": vocabulary.identity}
 

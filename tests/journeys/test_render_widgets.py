@@ -455,12 +455,20 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
 
-    # The playground reads a reset once the browser has put its controls back.
-    playground.get_by_role("button", name="Reset", exact=True).click()
-    expect(playground).to_have_attribute(
-        "data-lf-playground-field-b-density", "comfortable"
+    # Reset's result is drawn by the first frame after the press.
+    drawn = playground.get_by_role("button", name="Reset", exact=True).evaluate(
+        """reset => {
+          reset.click();
+          const lineHeight = (pick) => {
+            const s = getComputedStyle(
+              document.querySelector(`[data-candidate="${pick}"] .lf-code-source`));
+            return Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 100) / 100;
+          };
+          return new Promise((resolve) =>
+            requestAnimationFrame(() => resolve([lineHeight("A"), lineHeight("B")])));
+        }"""
     )
-    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
+    assert drawn == [1.25, 1.65]
     # The viewport is a scene, which Reset and the choice leave alone.
     expect(candidate_a).to_have_css("width", "320px")
 

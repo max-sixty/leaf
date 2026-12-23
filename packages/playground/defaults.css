@@ -329,7 +329,12 @@ lf-playground[controls] {
     }
     :where(.lf-playground-settings) {
       flex-wrap: nowrap;
+      align-items: start;
       scrollbar-width: none;
+    }
+    :where(fieldset) {
+      flex-wrap: nowrap;
+      max-inline-size: none;
     }
   }
 }

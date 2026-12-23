@@ -97,16 +97,6 @@ AWAITING_CONDITION = {
     },
 }
 
-ACTION_CREATES = {
-    "type": "object",
-    "properties": {
-        "child": {"type": "string", "pattern": f"^{WIDGET_NAME}$"},
-        "words": {"type": "string", "pattern": f"^{HTML_NAME}$"},
-    },
-    "required": ["child", "words"],
-    "additionalProperties": False,
-}
-
 # The relation an authored attribute names: an empty object, which accepts any element
 # id.
 REFERENCE_SCHEMA = {
@@ -160,7 +150,6 @@ VERB_SCHEMA = {
         "writer": {"const": "agent"},
         "attention": {"const": True},
         "unsent": {"const": True},
-        "creates": ACTION_CREATES,
         "decides": {"const": True},
         # The deciding verb's outcome that declines the proposal (`$verbs`).
         "withdraws": {"type": "string", "pattern": f"^{HTML_NAME}$"},
@@ -173,18 +162,19 @@ VERB_SCHEMA = {
             "required": ["field", "attribute"],
             "additionalProperties": False,
         },
-        # The effect owns the payload; `text` adds a required non-empty detail.text.
+        # The effect owns the payload; `text` adds a required non-empty detail.text, and
+        # `words` an optional list of the user's own words, detail.words.
         "text": {"const": True},
+        "words": {"const": True},
     },
     "required": ["unit"],
-    "dependentRequired": {"withdraws": ["decides"]},
+    "dependentRequired": {"withdraws": ["decides"], "words": ["record"]},
     "allOf": [
         {
             "if": {"required": ["record"]},
             "then": {
                 "properties": {
                     "detail": False,
-                    "creates": False,
                     "contract": False,
                     "decides": False,
                 }
@@ -200,14 +190,13 @@ VERB_SCHEMA = {
     # the revision owns and a rank reads between the neighbours a widget
     # shows the user. Its record is required: the gate compares record forms,
     # and a recordless report would be a claim nothing could check a revision
-    # against. Only the user adds children, and only an agent verb
-    # declares `text`.
+    # against. Only an agent verb declares `text`, and only a user's `words`.
     "if": {"required": ["writer"]},
     "then": {
         "required": ["record"],
         "properties": {
             "record": {"properties": {"kind": {"enum": ["attribute", "value"]}}},
-            "creates": False,
+            "words": False,
         },
     },
     "else": {"properties": {"text": False}},

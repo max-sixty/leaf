@@ -117,8 +117,7 @@
  *
  * The content node inside is the field's one textbox, where focus and assistive
  * technology land: it wears the host's `aria-label`, the placeholder as
- * `aria-placeholder`, whether it holds one line as `aria-multiline`, and the host's
- * description through `ariaDescribedByElements`, the one reference that reaches from
+ * `aria-placeholder`, and the host's description through `ariaDescribedByElements`, the one reference that reaches from
  * inside a shadow root to the page around it. The host is the group around that
  * textbox and the box's own press, and the control accessibility tooling addresses,
  * since nothing outside a closed root sees into it: it takes `role="group"` and a tab
@@ -156,10 +155,7 @@
  * and list item the caret stands in, and on a line holding only their markers, it leaves
  * the innermost (`continueBlocks`, field-editor-blocks.js). In a list, Return begins the
  * next item and Shift+Enter a line of the same one, and where the owner reserves Return,
- * Shift+Enter begins the next item. A host the page marks `one-line`,
- * such as an option's title, holds one line: Shift+Enter inserts nothing, a line break
- * pasted or inserted any other way becomes a space, and its owner reserves Return. Mod+Z
- * and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
+ * Shift+Enter begins the next item. Mod+Z and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
  * for what its draft holds beside them (`record`), such as an anchored comment box's drawing, each
  * taken back or redone in the order it was made.
  *
@@ -673,12 +669,7 @@ class LeafText extends HTMLElement {
     return reading;
   }
 
-  static observedAttributes = [
-    "aria-label",
-    "aria-describedby",
-    "one-line",
-    "placeholder",
-  ];
+  static observedAttributes = ["aria-label", "aria-describedby", "placeholder"];
 
   constructor() {
     super();
@@ -755,8 +746,7 @@ class LeafText extends HTMLElement {
   // place, and the draft takes it from there, words and caret, so the editor builds
   // holding it: read again after each input, as the page's own `input`, and after an
   // input method finishes. Return asks its owner first, as in the editor, whether it
-  // may make a new line; Shift+Return, a line break, does unless the field holds one
-  // line (`#oneLine`).
+  // may make a new line; Shift+Return, a line break, does.
   #typeAtRest(event: Event) {
     if (this.#content.kind !== "draft") return;
     if (event.type === "compositionstart") {
@@ -765,8 +755,7 @@ class LeafText extends HTMLElement {
     }
     if (event instanceof InputEvent && event.type === "beforeinput") {
       if (event.inputType !== "insertLineBreak") return;
-      if ((!this.#shiftedReturn && !this.#returned()) || this.#oneLine)
-        event.preventDefault();
+      if (!this.#shiftedReturn && !this.#returned()) event.preventDefault();
       return;
     }
     if (event.type === "compositionend") this.#composing = false;
@@ -778,18 +767,15 @@ class LeafText extends HTMLElement {
     if (event.type === "compositionend" && editor) this.#build();
   }
 
-  // Takes the words and caret of the empty line's place into the draft. A one-line
-  // field takes a pasted line break as a space, as its editor does.
+  // Takes the words and caret of the empty line's place into the draft.
   #readRest(draft: Draft) {
     const { value, selectionStart, selectionEnd, selectionDirection } = this.#rest;
-    const text = this.#oneLine ? value.replaceAll("\n", " ") : value;
     const backward = selectionDirection === "backward";
     Object.assign(draft, {
-      text,
+      text: value,
       anchor: backward ? selectionEnd : selectionStart,
       head: backward ? selectionStart : selectionEnd,
     });
-    if (text !== value) this.#paintRest();
   }
 
   // The words a field without an editor shows, plain, in the empty line's place, and,
@@ -821,7 +807,6 @@ class LeafText extends HTMLElement {
       readOnly: this.#readOnly,
       attributes: this.#contentAttributes(),
       returned: () => this.#returned(),
-      oneLine: () => this.#oneLine,
       body: () => this.hasAttribute("body"),
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
@@ -1093,16 +1078,12 @@ class LeafText extends HTMLElement {
     this.#view.dispatch({ selection: { anchor: at } });
   }
 
-  get #oneLine() {
-    return this.hasAttribute("one-line");
-  }
-
   #contentAttributes() {
     const attributes: Record<string, string> = {
       spellcheck: "true",
       autocorrect: "on",
       autocapitalize: "sentences",
-      "aria-multiline": String(!this.#oneLine),
+      "aria-multiline": "true",
     };
     if (this.placeholder) attributes["aria-placeholder"] = this.placeholder;
     const label = this.getAttribute("aria-label");

@@ -68,10 +68,10 @@ export const inChrome = (node: Node | null) =>
 //
 // Those are two questions with one answer until a label is a copy of words the page
 // says somewhere else — a roster row naming a worker, a generated index entry, any
-// route built out of its target's own words. Such a label must not anchor, because two
-// passages carrying the same text and the same empty context cannot be told apart and
-// both detach; and it must still print, because it is the only thing naming the row it
-// stands in. data-lf-echo is that third answer: the label stays chrome, so no passage,
+// route built out of its target's own words — or of the user's own, as an answer they
+// typed. Such a label must not anchor, because two passages carrying the same text and
+// the same empty context cannot be told apart and both detach; and it must still print,
+// because it is the only thing naming the row it stands in. data-lf-echo is that third answer: the label stays chrome, so no passage,
 // and paper strikes the same bargain with it as with data-lf-said — the press goes,
 // the words stay. Paper is the medium that bargain holds in.
 //

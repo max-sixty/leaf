@@ -940,17 +940,17 @@ def test_words_whose_box_is_gone_join_what_another_device_wrote_on_the_page(
     assert stored_draft_text(page, "widget:edit:editable") is None
 
 
-def test_resume_writing_returns_to_an_option_being_added(browser, serve):
-    """The field adding an option the author did not list is a writing place like any
-    other: Resume writing comes back to it with its words, which stay its own."""
+def test_resume_writing_returns_to_an_answer_being_written(browser, serve):
+    """The field for an answer the options don't hold is a writing place like any other:
+    Resume writing comes back to it with its words, which stay its own."""
     page = open_page(browser, serve(QUESTION_PAGE))
-    field = page.locator("#jobs .lf-another leaf-text")
-    write(field, "An option of mine.")
+    field = page.locator("#jobs .lf-options-write leaf-text")
+    write(field, "An answer of mine.")
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(field).to_be_focused()
-    expect(field).to_have_js_property("value", "An option of mine.")
+    expect(field).to_have_js_property("value", "An answer of mine.")
     assert stored_draft_text(page, "general") is None
 
 

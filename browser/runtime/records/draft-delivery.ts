@@ -157,14 +157,14 @@ const onceUnmasked = (attempt: string, then: () => void) => {
 };
 
 // An action the sender waits on: a rewrite, or a widget's action sending its verb's
-// draft, such as an edit or an added option (host/leaf-services.js, `RecordAction`).
+// draft, such as an edit or an answer in words (host/leaf-services.js, `RecordAction`).
 // Its dispatch paints the projected outcome before the delivery it returns resolves,
 // so the words are already shown in the document by the time this awaits them. The
 // caller's own control shows the wait.
 //
 // `apart` says whether words written in the draft after the send are composed apart
-// from its own, as a verb's that adds a child is (`creates`), rather than over them, as
-// a rewrite's or a body edit's are (`standGesture`).
+// from its own, as an answer in words is, rather than over them, as a rewrite's or a
+// body edit's are (`standGesture`).
 export async function sendDraft<T>(
   ctx: string,
   owns: () => boolean,

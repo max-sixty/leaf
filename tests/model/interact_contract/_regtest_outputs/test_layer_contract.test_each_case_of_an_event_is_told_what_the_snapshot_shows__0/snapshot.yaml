@@ -2054,41 +2054,19 @@ pick on the page:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
-
-option the user added:
-  event:
-    kind: action
-    meaning:
-      scope: page
-      creates: lf-option
-  told:
-    - text: >-
-        The user already sees the action applied.
-    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
-      text: >-
-        The log keeps this action across later revisions, so leave it out of the
-        markup.
-    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
-      text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
-    - when: {"not": {"anyOf": [{"required": ["answer"]}, {"required": ["command"]}]}}
-      text: >-
-        This action owes no answer of its own.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
 
 pick on a page with a held task:
   event:
@@ -2118,19 +2096,19 @@ pick on a page with a held task:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
     - when: {"required": ["on_hold"]}
       text: >-
         Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
@@ -2223,19 +2201,19 @@ pick a thread's open question is about:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
 
 decided suggestion:
   event:
@@ -2263,19 +2241,19 @@ decided suggestion:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
 
 form sent on the page:
   event:
@@ -2307,19 +2285,19 @@ form sent on the page:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. So the answer alone
         changes nothing else there, and what came of it goes where they pressed
-        before your turn ends, as the last line of the option they picked or right
-        under the form: what you found or changed and what is still open, but not
-        what they picked or sent, which the page already shows. Once it has led
-        to finished work outside the page, such as a fix, have the question’s heading
-        say the outcome, and correct every part that still asks for that work or
-        shows things as they were, your advice, the page’s title and opening and
-        any patch included. Work that failed or is half done still reads as open.
-        Keep the options and the evidence until they say they are done or move on,
-        and say whether picking another would replace what you did or add to it.
-        If they choose again, put the question back in its heading before you start.
-        Before work it unblocks, run `leaf task status <page> <event-id> running
-        --text "<the work>"`; always end with `leaf task status <page> <event-id>
-        done`.
+        before your turn ends, as the last line of the option they picked, or right
+        under the options or form they wrote in: what you found or changed and what
+        is still open, but not what they picked or sent, which the page already
+        shows. Once it has led to finished work outside the page, such as a fix,
+        have the question’s heading say the outcome, and correct every part that
+        still asks for that work or shows things as they were, your advice, the
+        page’s title and opening and any patch included. Work that failed or is
+        half done still reads as open. Keep the options and the evidence until they
+        say they are done or move on, and say whether picking another would replace
+        what you did or add to it. If they choose again, put the question back in
+        its heading before you start. Before work it unblocks, run `leaf task status
+        <page> <event-id> running --text "<the work>"`; always end with `leaf task
+        status <page> <event-id> done`.
 
 pick inside a thread:
   event:

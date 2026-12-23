@@ -1564,30 +1564,6 @@ _TEXT = {
             f"verb `{v['verb']}` (`verbs`) has an invalid detail schema: {v['reason']}"
         )
     ),
-    "creates-unit": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates a child, so its fold unit must"
-            " name the detail field carrying the child's id and it declares no record"
-            " form"
-        )
-    ),
-    "creates-detail": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates a child, so its detail must be"
-            f" exactly the required id string `{v['unit']}` and the required non-empty"
-            f" words `{v['words']}`"
-        )
-    ),
-    "creates-unknown": _declared(
-        lambda v: f"verb `{v['verb']}` (`verbs`) creates unknown child <{v['child']}>"
-    ),
-    "creates-semantic-owner": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates <{v['child']}>, which must be a"
-            " parent-owned member without independent owner capabilities: "
-            + ", ".join(v["keys"])
-        )
-    ),
     "shared-slot": _declared(
         lambda v: (
             f"`verbs` `{v['verbs'][0]}` and `{v['verbs'][1]}` claim the"
@@ -1843,13 +1819,6 @@ _TEXT = {
         lambda at, v: (
             f"<{v['tag']}> declares no `awaits`, so its actions say nothing of an"
             " answer; send no `answered`"
-        ),
-    ),
-    "created-exists": _refuses(
-        _ONE_ID,
-        lambda at, v: (
-            f"<{v['tag']}> action {v['verb']!r} creates {v['created']!r}, which already"
-            " names an authored element"
         ),
     ),
     "foreign-destination": _refuses(

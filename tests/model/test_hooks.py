@@ -3182,6 +3182,48 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
     assert str(claimed) not in capsys.readouterr().out
 
 
+def test_an_old_log_gives_the_words_of_an_option_the_user_added(claimed, capsys):
+    """An earlier Leaf logged an answer its question's options didn't hold as an option
+    the user added and a pick of its id. The agent makes that page again from the log the
+    prompt points it to, which holds what the user typed under the id they picked."""
+    words = "Neither; ask Ana first"
+    for verb, detail in (
+        ("add", {"option": "choice-option-1", "text": words}),
+        ("choose", {"value": ["choice-option-1"]}),
+    ):
+        append_event(
+            claimed,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "choice",
+                "verb": verb,
+                "detail": detail,
+                "answered": verb == "choose",
+                "attention": verb == "choose",
+            },
+        )
+    vendored_at_another_protocol(claimed)
+    hooks_model.cmd_hook(
+        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+    )
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+        "additionalContext"
+    ]
+    assert f"leaf page events {claimed}" in context
+
+    printed = CliRunner().invoke(cli_model.cli, ["page", "events", str(claimed)])
+    assert printed.exit_code == 0, printed.output
+    details = {
+        event["verb"]: event["detail"]
+        for event in map(json.loads, printed.output.splitlines())
+        if event["kind"] == "action"
+    }
+    assert details["choose"]["value"] == [details["add"]["option"]]
+    assert details["add"]["text"] == words
+
+
 def test_a_page_an_update_left_unreadable_is_named_once_with_its_server_down(
     claimed, capsys
 ):

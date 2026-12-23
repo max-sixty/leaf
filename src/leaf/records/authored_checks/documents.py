@@ -33,7 +33,7 @@ from leaf.base.schema import MEDIA_DIR
 from leaf.base.state import aware_instant, now_iso
 from leaf.log.event_log import EventRefused, logged_ids
 from leaf.log.events import logged_fragment, thread_structure
-from leaf.log.projection import generated_children, logged_words
+from leaf.log.projection import logged_words
 from leaf.log.thread_context import sample_events, thread_ids, thread_names
 from leaf.records.event_contracts import admitted_event, command_error
 from leaf.records.event_meaning import AdmissionReadings
@@ -386,19 +386,11 @@ def _fixture_anchor(
     document, projection = page.document, page.projection
     element = anchor.get("element") or ""
     thread = readings.thread
-    created_in_thread = {
-        child["id"]: owner
-        for owner, children in generated_children(
-            thread.projection.desired, thread.structure.ids
-        ).items()
-        for child in children
-    }
-    target = created_in_thread.get(element, element)
-    if target in thread.structure.ids:
+    if element in thread.structure.ids:
         document = next(
             fragment
             for fragment in thread.structure.fragments.values()
-            if target in fragment.ids
+            if element in fragment.ids
         )
         projection = thread.projection
     captured, found = capture_anchor(
@@ -409,7 +401,7 @@ def _fixture_anchor(
         "" if "datum" in anchor else anchor.get("quote", ""),
         element,
         part=anchor.get("part"),
-        **logged_words(projection, document.ids),
+        **logged_words(projection),
     )
     if not ({"prefix", "suffix"} & anchor.keys()):
         return {**anchor, **captured}, found

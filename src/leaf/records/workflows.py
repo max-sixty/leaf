@@ -429,9 +429,7 @@ def handed_over(
         assert page is not None
         unit = source["meaning"]["unit"]
         byid = page.document.by_id
-        if unit not in byid and (
-            spec.get("creates") or (not owed and spec.get("record"))
-        ):
+        if unit not in byid and not owed and spec.get("record"):
             continue
         if owed:
             if _page_action_unsettled(source, coord_seq, settled_widget_seq):

@@ -1507,33 +1507,27 @@ def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_ta
     leases_model.release_lease(lease)
 
 
-def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(
-    claimed,
-):
-    """An option the user added stands in its group from the log, where the user put
-    it, and a pick of it settles with `leaf task status … done` without editing markup."""
+def test_an_answer_in_words_settles_with_task_status_without_markup_echo(claimed):
+    """What the user answered in their own words stands in the log, and settles with `leaf
+    task status … done` without editing markup."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
         '<lf-option id="flag-first" label="Flag first">',
         '<lf-option id="flag-first" label="Flag first" selected>',
     )
     (claimed / "index.html").write_text(source)
     stamp_version(claimed)
-    for action, detail, answered in [
-        ("add", {"option": "choice-option-mine", "text": "Neither yet."}, False),
-        ("choose", {"value": ["choice-option-mine"]}, True),
-    ]:
-        picked = append_command(
-            claimed,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 1,
-                "widget": "choice",
-                "verb": action,
-                "detail": detail,
-                "answered": answered,
-            },
-        )
+    picked = append_command(
+        claimed,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "choice",
+            "verb": "choose",
+            "detail": {"value": [], "words": ["Neither yet."]},
+            "answered": True,
+        },
+    )
     assert [workflow["answer"] for workflow in owed(state_json(claimed))] == [
         {"kind": "status", "action": picked["id"]}
     ]
@@ -1555,18 +1549,17 @@ def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(
         for item in final["state"]
         if item["widget"] == "choice" and item["verb"] == "choose"
     ]
-    assert recorded_pick["detail"]["value"] == ["choice-option-mine"]
+    assert recorded_pick["detail"]["words"] == ["Neither yet."]
 
 
 def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):
     """Done finishes a multiple-choice answer and owes one `task status … done`
-    settlement while the log keeps both authored and added picks."""
+    settlement while the log keeps the pick and the user's own words beside it."""
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>')
     (claimed / "index.html").write_text(source)
     stamp_version(claimed)
     for action, detail, answered in [
-        ("add", {"option": "choice-option-mine", "text": "Both, staged."}, False),
-        ("choose", {"value": ["flag-first", "choice-option-mine"]}, False),
+        ("choose", {"value": ["flag-first"], "words": ["Both, staged."]}, False),
         ("answer", {}, True),
     ]:
         done = append_command(
@@ -1599,10 +1592,10 @@ def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):
         for item in final["state"]
         if item["widget"] == "choice" and item["verb"] == "choose"
     ]
-    assert recorded_pick["detail"]["value"] == [
-        "flag-first",
-        "choice-option-mine",
-    ]
+    assert recorded_pick["detail"] == {
+        "value": ["flag-first"],
+        "words": ["Both, staged."],
+    }
 
 
 def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):

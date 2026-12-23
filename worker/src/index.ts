@@ -913,6 +913,29 @@ async function releaseAsset(
   return answer;
 }
 
+/** The copy of a release's file that the build compressed as far as Brotli goes
+ * (`worker/bundle-runtime.mjs`, `compressStartup`), or null where it made none or the
+ * browser doesn't read Brotli. Cloudflare rewrites the request's own header, and says
+ * apart from it what the browser accepts. */
+async function compressedAsset(
+  request: Request,
+  env: Env,
+  manifest: HeldRelease,
+  pathname: string,
+): Promise<Response | null> {
+  const { clientAcceptEncoding } = (request.cf ?? {}) as IncomingRequestCfProperties;
+  if (!/\bbr\b/.test(clientAcceptEncoding ?? "")) return null;
+  const file = await releaseAsset(request, env, manifest, `/_leaf/br${pathname}`);
+  if (file.status === 404) return null;
+  file.headers.set("Content-Encoding", "br");
+  file.headers.set("Vary", "Accept-Encoding");
+  return new Response(file.body, {
+    status: file.status,
+    headers: file.headers,
+    encodeBody: "manual",
+  });
+}
+
 /** The file at a release's own address (`/_leaf-release/<release>/<page>/…`), or null
  * where this version doesn't hold that release. Once the version is open its headers name
  * its own release, so a tab that couldn't start on the one it replaces reloads onto it
@@ -923,7 +946,9 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
   for (const manifest of replaced === null ? [own] : [own, replaced]) {
     const released = releaseAssetRoute(pathname, manifest);
     if (released === null) continue;
-    const response = await releaseAsset(request, env, manifest, released.pathname);
+    const response =
+      (await compressedAsset(request, env, manifest, released.pathname)) ??
+      (await releaseAsset(request, env, manifest, released.pathname));
     stampDelivery(response.headers, released.page, settling(env) ? manifest : own);
     response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
     response.headers.set("Access-Control-Allow-Origin", "*");

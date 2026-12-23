@@ -296,7 +296,7 @@ def _local_resource(value: str) -> tuple[str, str] | None:
 
     A pure reading of the value, asked of every attribute a document carries, so it
     is kept by value: a layer's examples and a page's revisions repeat the same
-    attributes, each of which costs two WHATWG parses."""
+    attributes, each of which costs a WHATWG parse."""
     try:
         return resource_reference(value, "/index.html")
     except ReferenceError:

@@ -71,6 +71,8 @@ import { replaceEntry } from "../history.js";
 import { getService } from "../../base/document-context.js";
 import { Errors } from "../../transport/errors.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
+import { cameBackUnsent } from "../drafts.js";
+import { PENDING } from "../../state/thread/identity.js";
 
 
 import { retainUserIntent,                 } from "../../dom/user-intent.js";
@@ -163,7 +165,10 @@ export function createThreadAddress({
   function threadOrError(id        ) {
     const state = readAtom(threadStateAtom);
     const thread = threadNamed(id, state);
-    if (!thread)
+    // A notice says so of a comment that came back unsent (records/drafts.js,
+    // `tellUnsent`).
+    const unsent = id.startsWith(PENDING) && cameBackUnsent(id.slice(PENDING.length));
+    if (!thread && !unsent)
       getService(Errors).raiseError(
         state.collection.phase === "offline"
           ? THREADS_OFFLINE

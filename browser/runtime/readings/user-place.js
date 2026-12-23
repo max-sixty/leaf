@@ -104,7 +104,14 @@ import {
   scrollChoices,
 } from "../dom/scrolling.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
-import { hostIn, isHTML, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
+import {
+  hostIn,
+  isHTML,
+  isText,
+  renderedParent,
+  under,
+  upFrom,
+} from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
@@ -465,7 +472,9 @@ const pointed = () => {
  *  finger scrolls. */
 export const pointsAt = (node         ) => {
   const at = pointed();
-  return Boolean(at && (under(at, node) || (isHTML(at, "label") && at.control === node)));
+  return Boolean(
+    at && (under(at, node) || (isHTML(at, "label") && at.control === node)),
+  );
 };
 export function holdUserPlace() {
   const node = focused(readAtom);

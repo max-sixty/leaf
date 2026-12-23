@@ -341,16 +341,5 @@
   // discarded before it shows.
   if (document.visibilityState === "hidden") passOn();
   window.lfCheckpoint = { arrived: checkpoint, arrivedAt, keep };
-  window.lfStandingCopy = {
-    inputs: () => inputs,
-    // Chromium lands a document on its fragment only once its module scripts have run,
-    // so a fresh visit to `/#install` would show the page's top until then. Following
-    // the fragment again lands it now. A return is left to the place it returns to.
-    land() {
-      const [entry] = performance.getEntriesByType("navigation");
-      const { type } = entry as PerformanceNavigationTiming;
-      if (location.hash && type === "navigate" && !inputs)
-        location.replace(location.hash);
-    },
-  };
+  window.lfCopyInputs = () => inputs;
 })();

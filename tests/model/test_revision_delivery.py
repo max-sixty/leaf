@@ -22,6 +22,8 @@ from leaf.serving.revision_delivery import (
     json_script,
     rebase_css,
     rebase_document,
+    standing_copy,
+    unwrap_source_template,
     wrap_source_template,
 )
 from leaf.source.capture_refusals import ArtifactError
@@ -899,22 +901,26 @@ def test_a_standing_copy_runs_nothing_and_takes_no_input():
     )
     source = f"<!doctype html><html><head></head><body>{body}</body></html>"
     registry = {"lf-tabs": {"views": {"members": "lf-tab"}}}
-    served = wrap_source_template(SourceDocument(source), copy=registry)
+    document = SourceDocument(source)
+    served = wrap_source_template(
+        document, standing_copy(document, registry, "/leaf.js")
+    )
     head, _, copy = served.partition("</template>")
     assert head == (
         f'<!doctype html><html><head></head><body><template id="lf-source">{body}'
     )
+    assert unwrap_source_template(served) == source
     assert copy == (
         "<noscript><style>[data-lf-view][hidden] { display: block !important; }"
         "</style></noscript>"
-        '<main id="m"><p>Hello</p><input inert id="town">'
-        '<button inert type="submit">Go</button>'
+        '<main id="m"><p>Hello</p><input disabled id="town">'
+        '<button disabled type="submit">Go</button>'
         '<p inert contenteditable="true">Notes '
         '<a data-lf-external href="https://example.com/">out</a> '
         '<a href="/in">in</a></p>'
         '<lf-tabs data-lf-views data-lf-standing id="t"><lf-tab data-lf-view id="a">A'
         '</lf-tab><lf-tab data-lf-view hidden id="b">B</lf-tab></lf-tabs></main>'
-        "<script data-lf-runtime>lfStandingCopy.land()</script></body></html>"
+        '<script type="module" async src="/leaf.js" data-lf-runtime></script></body></html>'
     )
 
 
@@ -1079,8 +1085,6 @@ def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_do
     """Every delivery rewrites a `content: data` or `content: markdown` widget's
     `<script type="text/plain">` into `<pre>` holding escaped text and preserving
     intentional leading blank lines."""
-    from leaf.serving.revision_delivery import unwrap_source_template
-
     source = (
         "<!doctype html><html><head><title>Delivery</title></head><body><main>"
         '<lf-code id="c"><script type="text/plain">\n\nif a < b & c > d:\n    pass</script></lf-code>'

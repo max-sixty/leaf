@@ -202,7 +202,7 @@ if (!("highlights" in globalThis.CSS))
   });
 // What prepaint says of a copy of the page shown before the runtime (prepaint.js), which
 // no document here had.
-window.lfStandingCopy = { inputs: () => 0, land() {} };
+window.lfCopyInputs = () => 0;
 // Nor does it parse an `@layer` block, which every engine ships and Leaf's vendor build
 // puts CodeMirror's styles in (build/vendor.mjs), so a comment field holding words could
 // not build its editor here (text-field.js). A block goes in as one holding its rules

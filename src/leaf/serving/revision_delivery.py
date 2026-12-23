@@ -336,22 +336,38 @@ _ALL_VIEWS = (
 )
 
 
-def standing_copy(doc: SourceDocument, start: int, end: int, registry: Mapping) -> str:
-    """The body markup `doc` holds from `start` to `end`, to show until the runtime
-    draws the page.
+def _body_span(doc: SourceDocument) -> tuple[int, int]:
+    """Where the markup `<body>` holds starts and ends in `doc`."""
+    end = len(doc.html)
+    for tag in ("body", "html"):
+        element = doc.tree.find(tag)
+        if element and (location := element.source_location) and location.end_tag:
+            end = doc.offsets(location.end_tag)[0]
+            break
+    return doc.authoring.wrapper_tags["body"][1], end
+
+
+def standing_copy(doc: SourceDocument, registry: Mapping, entry: str) -> str:
+    """The markup `doc`'s body holds, to show until the runtime draws the page.
 
     A template shows nothing, so without this copy a reader sees an empty page until the
     runtime has loaded and drawn. The runtime takes the copy away as it draws the page
     (`browser/runtime/document-root.ts`, `mountDocument`), and a page that can't start
     keeps it. It runs no script, since the runtime runs the page's own, and its controls
-    are inert, since nothing typed or pressed in it would reach the page that replaces
-    it.
+    are disabled and look it, since nothing typed or pressed in it would reach the page
+    that replaces it.
+
+    The runtime's `entry` follows the copy as an async module, so the document has parsed
+    whenever it runs and doesn't wait for it. A browser goes to the address's fragment as
+    the parse ends, which a deferred module holds back: the browser then took a reader
+    who had scrolled on back to the section, once the runtime had loaded.
 
     What the page shows here has to stand where the runtime will draw it, so the copy
     wears the marks that change how tall the page is: a set of views shows its first, as
     its loading view does (`browser/runtime/host/widget-seat.ts`, `drawLoadingAuthored`),
     and a link to another site keeps the room of its arrow
     (`browser/runtime/base/links.ts`)."""
+    start, end = _body_span(doc)
     edits: list[tuple[int, int, str]] = []
     marks: dict[int, dict[str, str | Literal[True]]] = {}
 
@@ -374,7 +390,9 @@ def standing_copy(doc: SourceDocument, start: int, end: int, registry: Mapping) 
             closes = doc.offsets(location.end_tag or location.start_tag)[1]
             edits.append((opens - start, closes - start, ""))
             continue
-        if element.tag in _CONTROLS or "contenteditable" in element.attrs:
+        if element.tag in _CONTROLS:
+            mark(element, disabled=True)
+        if "contenteditable" in element.attrs:
             mark(element, inert=True)
         if (
             element.tag == "a"
@@ -396,22 +414,21 @@ def standing_copy(doc: SourceDocument, start: int, end: int, registry: Mapping) 
     return (
         _ALL_VIEWS
         + splice(doc.html[start:end], edits)
-        + runtime_element("script", {}, "lfStandingCopy.land()")
+        + runtime_element("script", {"type": "module", "async": True, "src": entry})
     )
 
 
-def wrap_source_template(doc: SourceDocument, copy: Mapping | None = None) -> str:
+def wrap_source_template(doc: SourceDocument, copy: str = "") -> str:
     """Wrap authored body markup and executable head scripts inside `<template id="lf-source">`.
 
     The runtime mounts one Effect UI tree from `<template id="lf-source">.content` and
     then runs authored scripts into `<head>` in document order once the first draw commits.
     Data blocks (`application/json`, `importmap`, `speculationrules`), `nomodule` scripts,
-    and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched. Given
-    the page's registry as `copy`, its `standing_copy` follows the template.
+    and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched. The page's
+    `standing_copy`, where the host shows one, follows the template.
     """
     source = doc.html
     tree = doc.tree
-    wrapper_tags = doc.authoring.wrapper_tags
     moved_scripts: list[str] = []
     edits: list[tuple[int, int, str]] = []
     for element in tree.find_all("script"):
@@ -433,17 +450,9 @@ def wrap_source_template(doc: SourceDocument, copy: Mapping | None = None) -> st
         end = doc.offsets(location.end_tag or location.start_tag)[1]
         moved_scripts.append(source[start:end])
         edits.append((start, end, ""))
-    open_at = wrapper_tags["body"][1]
-    close_at = len(source)
-    for tag in ("body", "html"):
-        element = tree.find(tag)
-        if element and (location := element.source_location) and location.end_tag:
-            close_at = doc.offsets(location.end_tag)[0]
-            break
+    open_at, close_at = _body_span(doc)
     opening = '<template id="lf-source">' + "".join(moved_scripts)
-    closing = "</template>"
-    if copy is not None:
-        closing += standing_copy(doc, open_at, close_at, copy)
+    closing = "</template>" + copy
     if open_at == close_at:
         edits.append((open_at, open_at, opening + closing))
     else:
@@ -454,8 +463,8 @@ def wrap_source_template(doc: SourceDocument, copy: Mapping | None = None) -> st
 
 def unwrap_source_template(source: str) -> str:
     """Remove the `<template id="lf-source">...</template>` wrapper added by
-    `wrap_source_template` so HTML parsers (such as `SourceDocument`) index the
-    authored body directly."""
+    `wrap_source_template`, and the copy that can follow it, so HTML parsers (such as
+    `SourceDocument`) index the authored body directly."""
     doc = SourceDocument(source)
     template = doc.tree.find("template", id="lf-source")
     if template is None or template.source_location is None:
@@ -465,7 +474,10 @@ def unwrap_source_template(source: str) -> str:
         return source
     return splice(
         source,
-        [(*doc.offsets(tag), "") for tag in (location.start_tag, location.end_tag)],
+        [
+            (*doc.offsets(location.start_tag), ""),
+            (doc.offsets(location.end_tag)[0], _body_span(doc)[1], ""),
+        ],
     )
 
 
@@ -694,7 +706,8 @@ class Delivery:
     # The host's own head metadata, such as a published page's link card.
     head: str = ""
     # Shows the page's words before its runtime has loaded (`standing_copy`), for a
-    # host whose readers load the runtime over a mobile network.
+    # host whose readers load the runtime over a mobile network. The runtime's entry
+    # then ends the body rather than the head.
     shows_source: bool = False
     # The page root the document names as canonical: the live root, each stamped
     # version, and each immutable revision all serve it, and the page root stands for
@@ -735,10 +748,12 @@ def compose_document(
     document = SourceDocument(source)
     if "head" not in document.authoring.wrapper_tags:
         raise ValueError("document has no explicit <head>")
+    entry = delivery.address("/leaf.js")
+    copy = ""
+    if delivery.shows_source and entry is not None:
+        copy = standing_copy(document, registry, entry)
     if delivery.runtime is not None:
-        source = wrap_source_template(
-            document, copy=registry if delivery.shows_source else None
-        )
+        source = wrap_source_template(document, copy)
     theme_css = (
         delivery.inline_stylesheet("/theme.css") if delivery.inline_stylesheet else None
     )
@@ -805,7 +820,7 @@ def compose_document(
         + delivery.head
         + (
             runtime_element("script", {"type": "module", "src": entry})
-            if (entry := delivery.address("/leaf.js")) is not None
+            if entry is not None and not copy
             else ""
         )
     )

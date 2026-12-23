@@ -5,38 +5,56 @@
    A reader scrolls, selects words and opens disclosures while a phone is still loading
    the runtime, and the root draws every node anew, so nothing the browser does by itself
    carries those across: scroll anchoring needs a node both pages hold, and a selection
-   goes with its nodes. Each is named by the nearest element with an id, which the root
-   draws from the same source: the block a quarter of the way down the window by its id,
-   an end of the selection by its element's id and how many letters come before it, and a
-   disclosure by its own. A page scrolled nowhere stays at its top, and a selection whose
-   words the page draws differently is let go. Focus on a link isn't carried, so Tab
-   starts again from the top.
+   and focus go with their nodes. The root draws the same source the copy holds, so an
+   element of the copy is the page's element of the same tag at the same count
+   (`matching`). A page scrolled nowhere stays at its top, and a selection whose words
+   the page draws differently is let go.
 
    Rejected: having the root adopt the copy's nodes (Effect UI's `HtmlHydrate`), which
    leaves nothing to carry, but needs the build to write a marker round every component
    the runtime will draw, in the order it draws them. */
-import { pageScroller, moveScrollerBy } from "../dom/scrolling.js";
+import { drawnFrom } from "../base/ui-marks.js";
+import { getService } from "../base/document-context.js";
+import { focusDestination } from "../dom/focus.js";
 import {
   clearSelection,
   selectEnds,
 
 } from "../dom/native-selection.js";
+import { moveScrollerBy, pageScroller } from "../dom/scrolling.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { holdingElement, isElement } from "../lib/shadow-tree.js";
-import { elementById } from "../readings/passages.js";
 
+const byTag = (elements                   ) =>
+  Map.groupBy(elements, (element) => element.localName);
+
+// Finds the page's element for each of the copy's, or null where a widget draws more or
+// fewer elements of that tag than its author wrote.
+function matching(copied                    ) {
+  const copy = byTag(copied);
+  const page = byTag(
+    [...document.body.querySelectorAll("*")].filter((element) => drawnFrom(element)),
+  );
+  return (element         ) => {
+    const from = copy.get(element.localName) ?? [];
+    const to = page.get(element.localName) ?? [];
+    return (from.length === to.length && to[from.indexOf(element)]) || null;
+  };
+}
+
+// A selection's end as the element holding it and how many letters come before it there.
 
 
 const placeOf = (node             , offset        )                    => {
-  const holder = node && holdingElement(node)?.closest("[id]");
+  const holder = node && holdingElement(node);
   if (!holder) return null;
   const before = document.createRange();
   before.setStart(holder, 0);
   before.setEnd(node, offset);
-  return { id: holder.id, letters: before.toString().length };
+  return { holder, letters: before.toString().length };
 };
 
-const endAt = ({ id, letters }            )                      => {
-  const holder = elementById(id);
+const endAt = (holder                , letters        )                      => {
   if (!holder) return null;
   const texts = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
   let left = letters;
@@ -51,35 +69,45 @@ const endAt = ({ id, letters }            )                      => {
 /** Reads where the reader is on `copy`, the nodes the host showed, and returns the step
  *  that puts them there once those nodes have gone and the page stands in their place. */
 export function leaveCopy(copy                 )             {
-  const named = copy
+  const copied = copy
     .filter((node) => isElement(node) && !(node instanceof HTMLTemplateElement))
-    .flatMap((node) => [
-      ...((node           ).id ? [node           ] : []),
-      ...(node           ).querySelectorAll("[id]"),
-    ]);
-  let block                                     = null;
-  if (named.length && pageScroller.scrollTop > 0)
-    for (const element of named) {
+    .flatMap((node) => [node           , ...(node           ).querySelectorAll("*")]);
+  if (!copied.length) return () => {};
+  // What stands a quarter of the way down the window, and what holds it.
+  const above                                      = [];
+  if (pageScroller.scrollTop > 0)
+    for (const element of copied) {
       const { top, height } = element.getBoundingClientRect();
-      if (height && top <= window.innerHeight / 4) block = { id: element.id, top };
+      if (height && top <= window.innerHeight / 4) above.push({ element, top });
     }
-  const opened = named.filter(
-    (node) => node instanceof HTMLDetailsElement && node.open,
-  );
-  const selection = named.length ? getSelection() : null;
+  const selection = getSelection();
   const words = selection && !selection.isCollapsed ? String(selection) : "";
   const anchor = words ? placeOf(selection .anchorNode, selection .anchorOffset) : null;
   const focus = words ? placeOf(selection .focusNode, selection .focusOffset) : null;
+  const { activeElement } = document;
 
   return () => {
-    for (const { id } of opened) {
-      const details = elementById(id);
-      if (details instanceof HTMLDetailsElement && !details.open) details.open = true;
+    const onPage = matching(copied);
+    const { changed } = getService(UserInputs);
+    for (const node of copied) {
+      const details = node instanceof HTMLDetailsElement && onPage(node);
+      if (!(details instanceof HTMLDetailsElement)) continue;
+      const { open } = node                      ;
+      if (details.open === open) continue;
+      details.open = open;
+      changed.add(details);
     }
-    const drawn = block && elementById(block.id)?.getBoundingClientRect();
-    if (block && drawn?.height) moveScrollerBy(pageScroller, drawn.top - block.top);
-    const from = anchor && endAt(anchor);
-    const to = focus && endAt(focus);
+    for (const { element, top } of above.toReversed()) {
+      const drawn = onPage(element)?.getBoundingClientRect();
+      if (!drawn?.height) continue;
+      moveScrollerBy(pageScroller, drawn.top - top);
+      break;
+    }
+    const focused = activeElement && copied.includes(activeElement);
+    const link = focused ? onPage(activeElement) : null;
+    if (link) focusDestination(link, "return");
+    const from = anchor && endAt(onPage(anchor.holder), anchor.letters);
+    const to = focus && endAt(onPage(focus.holder), focus.letters);
     if (!from || !to) return;
     selectEnds(from, to);
     if (String(getSelection()) !== words) clearSelection(getSelection());

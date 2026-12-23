@@ -231,7 +231,9 @@ class RevisionArtifact:
         }:
             changed |= more
         return sorted(
-            path for path in changed if after[path]["mime"] != "application/javascript"
+            path
+            for path in changed
+            if self.resources[path].mime != "application/javascript"
         )
 
     @cached_property

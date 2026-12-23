@@ -477,6 +477,12 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
+  /* The command to type, verbatim and whole: a slash is a line break to Firefox. */
+  .lf-fleet-band-command {
+    font: var(--lf-font-code);
+    white-space: nowrap;
+  }
+
   /* As tall a target as Leaf's aim floor, overhanging its line as a word press's
    * padding would grow it. */
   .lf-fleet-ask-btn {

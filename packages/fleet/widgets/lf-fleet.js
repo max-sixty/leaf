@@ -59,9 +59,9 @@
  * messages that session to open a page, or to load the Leaf update that lets Fleet read
  * the page it has. Fleet can't tell which of the two a session needs, since it reads
  * only listings of its own Leaf's shape, so a line in Leaf's words under the sessions
- * says that one whose page runs an older Leaf stands there too until it loads the
- * update. The line comes after the rows, since it answers a question a row raises, and
- * on the page rather than in a tooltip, which touch never shows.
+ * says that one whose page runs an older Leaf stands there too until it updates. The
+ * line comes after the rows, since it answers a question a row raises, and on the
+ * page rather than in a tooltip, which touch never shows.
  *
  * Each of the three draws as a row in the rail (`model.ts`, "What the user asks"). A
  * press on a listed page or session shows its result there at once, "End requested" on
@@ -1395,7 +1395,9 @@ function renderSessions(
               h.span
                 .attr("data-lf-voice", "leaf")
                 .children(
-                  "A session whose page runs an older Leaf than Fleet’s shows here too, until it loads the update (/reload-plugins in Claude Code).",
+                  "Also listed: sessions whose page runs an older Leaf than Fleet’s, until they update (",
+                  h.code.class("lf-fleet-band-command").children("/reload-plugins"),
+                  " in Claude Code).",
                 ),
             )
         : null,

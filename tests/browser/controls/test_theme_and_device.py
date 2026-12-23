@@ -561,14 +561,17 @@ and on</mark> {long}</pre>
 def test_dynamic_chrome_offsets_keep_the_safe_area_in_their_arithmetic(browser, serve):
     """The panel keeps the inset tokens stated by the stylesheet: it stands clear of the
     window's foot by the bottom inset, and inside the side insets, with a view open as
-    with none. The insets are stated on the root, where the panel's own offsets read
-    them."""
+    with none. The insets are stated on the root, and the bottom one on the panel too,
+    which states its own while nobody types in it."""
     page = open_page(browser, serve(LONG_PAGE), init_script=ROW_STANDS)
     insets = {"left": 17, "right": 31, "bottom": 23}
     page.evaluate(
         """insets => {
           for (const [side, value] of Object.entries(insets))
             document.documentElement.style.setProperty(`--lf-safe-${side}`, `${value}px`);
+          document
+            .querySelector('.lf-floating-panel')
+            .style.setProperty('--lf-safe-bottom', `${insets.bottom}px`);
         }""",
         insets,
     )

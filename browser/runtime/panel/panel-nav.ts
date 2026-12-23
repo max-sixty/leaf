@@ -8,7 +8,6 @@
    lands the user in it goes to the view as a `PanelAct` (panel-events.js). The box
    moves as the state these acts leave changes (box-motion.js), so no act here moves it. */
 import { Atom } from "/vendor/effect-ui.js";
-import { letGoOfOffer } from "../annotations/composing/page-selection.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -27,7 +26,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { agentAtom } from "../state/semantic-state.js";
 import type { ChromeRest } from "../state/storage.js";
 import { contentTop } from "./box-motion.js";
-import { drawnPanelLeaf, isPanelAnchored } from "./leaf-icon.js";
+import { drawnPanelLeaf } from "./leaf-icon.js";
 import {
   panelRouteKey,
   type PanelRoute,
@@ -288,9 +287,7 @@ export function closePanel() {
 // immediately and the panel commits once at the final state.
 export function putAwayThen(run: () => unknown) {
   if (inPanel()) focusLeaf();
-  // The row stays as it stood, so a command that folds it finds it to fold.
-  if (isPanelAnchored()) closePanel();
-  else closeRoutes();
+  closePanel();
   run();
 }
 // ---------- reactive commit lifecycle ----------
@@ -299,8 +296,6 @@ export function setPanelRest(rest: ChromeRest) {
   // keeps them on the Leaf icon it folds to; from the page they stay where they are.
   const inside = inPanel();
   Atom.batch(() => {
-    // Words that would unfold the panel again go with the fold.
-    if (rest === "mark" && panelRow().offers) letGoOfOffer();
     restPanel(rest);
     restRoutes(rest);
   });

@@ -2140,7 +2140,7 @@ input[data-lf-voice="leaf"]::placeholder {
   appearance: none;
 }
 .lf-search-input::-webkit-search-cancel-button {
-  appearance: none;
+  display: none;
 }
 .lf-search-clear {
   flex: none;

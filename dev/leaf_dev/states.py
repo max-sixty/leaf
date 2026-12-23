@@ -564,6 +564,41 @@ def without_news(page: Page) -> None:
     page.reload()
 
 
+def panel_status_terminal(page: Page) -> None:
+    """The Leaf menu while the agent's turn waits on a dialog the user answers in the
+    agent's own window, which leads the line the agent wrote before it."""
+    asked = PageClient(served_page.get().address).post(
+        {
+            "kind": "comment",
+            "attempt": "stills-status-terminal",
+            "text": ASKED_README,
+        }
+    )
+    as_agent("task", "status", asked["id"], "running", "--text", "Cutting the README")
+
+    def waits(state: dict) -> None:
+        state["activity"] |= {
+            "presence": "here",
+            "state": "running",
+            "intervention": "terminal",
+            "observed_kind": "terminal",
+        }
+
+    def held(route):
+        response = route.fetch()
+        state = response.json()
+        if "activity" in state:  # an answer leaves out what the page already holds
+            waits(state)
+        route.fulfill(response=response, json=state)
+
+    state = PageClient(served_page.get().address).state()
+    waits(state)
+    page.route("**/api/state*", held)
+    without_news(page)
+    wait_until_ready(page, state)
+    more_menu(page)
+
+
 def panel_unreachable(page: Page) -> None:
     """The panel's status once the server of a page its agent holds stops answering. An
     unheld page reports it in the calm tone (activity-words.js, `pageStatus`), so the
@@ -2818,7 +2853,7 @@ def card_grabbed(page: Page) -> None:
 
 def card_dragged(page: Page) -> None:
     """A board card dragged by its grip into the column left of it and held there: the
-    card stands as the slot the drop would fill, and its label follows the pointer."""
+    column and a line mark where it would land, and its name follows the pointer."""
     grip = page.locator("#card-tz .lf-grip").bounding_box()
     blocking = page.locator("#col-blocking").bounding_box()
     assert grip and blocking
@@ -2829,8 +2864,8 @@ def card_dragged(page: Page) -> None:
         blocking["y"] + blocking["height"] - 8,
         steps=12,
     )
-    expect(page.locator("#col-blocking #card-tz.lf-ghost")).to_be_visible()
-    expect(page.locator("lf-board .lf-motion-preview")).to_be_visible()
+    expect(page.locator("#card-tz.lf-inhand")).to_be_visible()
+    expect(page.locator("#col-blocking.lf-lands-in")).to_be_visible()
 
 
 def activity_feed(page: Page) -> None:
@@ -3699,14 +3734,12 @@ def topic_contents(page: Page) -> None:
     page.evaluate("document.getElementById('bg-topic-contents').ready")
 
 
-def overflowing_tabs(page: Page) -> None:
-    """Reveal the far end of a boxed tab strip through its overflow arrow."""
+def wrapped_tabs(page: Page) -> None:
+    """A boxed tab strip whose names take more than one row."""
     page.locator("#bg-gallery-tabs").get_by_role(
         "tab", name="Page & layout", exact=True
     ).click()
-    strip = page.locator("#bg-rollout-tabs [role=tablist]").first
-    strip.scroll_into_view_if_needed()
-    strip.locator('.lf-tabstrip-scroll[data-lf-to="end"] > span').click()
+    page.locator("#bg-rollout-tabs [role=tablist]").first.scroll_into_view_if_needed()
     scroll_settled(page)
 
 
@@ -4321,6 +4354,7 @@ STATES = (
     State("panel-tab-hover", "ship-review", panel_tab_hover),
     State("message-copy-hover", "ship-review", message_copy_hover),
     State("panel-status-cut", "review-a-plan", panel_status_cut),
+    State("panel-status-terminal", "review-a-plan", panel_status_terminal),
     State("panel-errors", "review-a-plan", panel_errors, region=".lf-floating-panel"),
     State("panel-unreachable", "review-a-plan", panel_unreachable, region=PANEL),
     State("panel-unsent", "review-a-plan", panel_unsent, region=PANEL),
@@ -4743,9 +4777,9 @@ STATES = (
     State("release-draft-hover", "release-notes", draft_hover, region="#rn-cli"),
     State("release-draft-aim", "release-notes", draft_aim, region="#rn-cli"),
     State(
-        "gallery-tabs-overflow",
+        "gallery-tabs-wrapped",
         "feature-gallery",
-        overflowing_tabs,
+        wrapped_tabs,
         region="#bg-rollout-tabs",
     ),
     State("gallery-tab-focus", "feature-gallery", tab_by_keyboard),

@@ -26,7 +26,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
     live_url,
-    panel_comment,
 )
 from render_cases_layout import (
     CODE_CONTROL_PAGE,
@@ -3532,33 +3531,32 @@ def test_a_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar(
     browser, serve
 ):
     """macOS draws an overlay scrollbar over a scroller's own block end and widens it to
-    a 15px track under the pointer, so a thread's code block, 8px of padding under its
-    last line, would lose half that line to the bar the moment the user reached for it.
-    A table, or a code block that keeps its lines (`white-space: pre`) where the theme
-    would wrap them, scrolls sideways and keeps 15px clear under its last line,
+    a 15px track under the pointer, so a code block, 8px of padding under its last
+    line, would lose half that line to the bar the moment the user reached for it.
+    A table, or a code block whose author keeps its lines (`white-space: pre`) where the
+    theme would wrap them, scrolls sideways and keeps 15px clear under its last line,
     and the room costs it none of its width: a block child would drop the code block's
     inline-end padding from what it scrolls, enough to stop a block that overflowed by
     less than that and loop. One that fits keeps the same clearance, so becoming
     scrollable never moves the following content a frame after layout."""
-    url = serve(WIDE_TABLE_PAGE)
     wide = "word " * 60
-    root = panel_comment(
-        serve.page_dir,
-        "A wide block that keeps its lines:\n\n"
-        f'<pre style="white-space: pre"><code>{wide}\n{wide}</code></pre>'
-        "\n\nAnd one that fits:\n\n```\nshort\n```",
-        {"element": "p"},
-        author="agent",
+    page = open_page(
+        browser,
+        serve(
+            WIDE_TABLE_PAGE.replace(
+                "</table>",
+                f"""</table>
+<pre id="keeps" style="white-space: pre"><code>{wide}\n{wide}</code></pre>
+<pre id="fits"><code>short</code></pre>""",
+            )
+        ),
     )
-    page = open_page(browser, url)
-    open_panel_thread(page, root)
     measured = page.evaluate(
         """() => {
         const read = """
         + TEXT_CLEAR_OF_BAR
         + """;
-        const [wide, fits] = document.querySelectorAll(
-          '.lf-fp-view[data-lf-route="thread"] .lf-msg-body pre');
+        const [wide, fits] = document.querySelectorAll('#keeps, #fits');
         const reading = { table: read(document.querySelector('#sessions')),
                           wide: read(wide), fits: read(fits),
                           fitsPad: parseFloat(getComputedStyle(fits).paddingBottom),
@@ -3713,18 +3711,11 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         packages=("diff",),
     )
     wide = "_".join(["argument"] * 40)
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "calls-data",
-        call_diff(
-            call_node(
-                "changed()",
-                "app.py",
-                1,
-                children=[call_node(f"{wide}()", "app.py", 2, status="added")],
-            )
-        ),
-    )
+    # A call's name wraps, so only calls nested past the tree's width make it scroll.
+    calls = call_node("last()", "app.py", 2, status="added")
+    for depth in range(60):
+        calls = call_node(f"call_{depth}()", "app.py", 1, children=[calls])
+    page_data_model.cmd_data_set(serve.page_dir, "calls-data", call_diff(calls))
     page_data_model.cmd_data_set(
         serve.page_dir,
         "patch-data",

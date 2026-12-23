@@ -4444,9 +4444,6 @@ def _open_attachment_draft(browser, url, target):
         "data-lf-says", "notice"
     )
     destination = page.locator(target).first
-    # Tab from the page's top: a draft an earlier call left comes back focused, and
-    # Firefox's Tab past the last stop returns to it rather than to the first.
-    focus.release_focus(page)
     for _ in range(50):
         if destination.evaluate("el => el.matches(':focus-within')"):
             break

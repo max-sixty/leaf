@@ -141,21 +141,28 @@ def test_a_rewritten_option_the_user_moved_away_from_asks_again_with_the_pick_ke
     assert asks(state)
 
 
-def test_a_rewritten_option_leaves_the_rest_of_a_multiple_pick_and_asks_again():
-    """The user picked a, then a and b, pressed Done, and a version rewrote b: a stays
-    picked, and the question asks again although the Done stands."""
-    documents = {1: group(multiple=True), 2: group(multiple=True, restated=("b",))}
+@pytest.mark.parametrize(("rewritten", "kept"), [("b", ["a"]), ("c", ["a", "b"])])
+def test_a_rewritten_option_leaves_the_rest_of_a_multiple_pick_and_asks_again(
+    rewritten, kept
+):
+    """The user picked a, then a and b, pressed Done, and a version rewrote b, or c,
+    which they had left: the other picks stay, and the question asks again. The Done,
+    which said the picks were complete with the options as they stood, goes."""
+    documents = {
+        1: group(multiple=True),
+        2: group(multiple=True, restated=(rewritten,)),
+    }
     state = model.reading(
         documents,
         [
             picked("a", answered=False),
             picked("a", "b", answered=False),
             DONE_PRESS,
-            rewrote("b"),
+            rewrote(rewritten),
         ],
     )
-    assert standing(state, CHOOSE) == ["a"]
-    assert done(state)
+    assert standing(state, CHOOSE) == kept
+    assert not done(state)
     assert asks(state)
 
 

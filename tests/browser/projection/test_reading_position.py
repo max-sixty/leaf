@@ -772,7 +772,7 @@ def test_revision_remembers_the_active_region_when_a_workspace_reflows(browser, 
     left.evaluate("el => el.scrollTop = 180")
     right.evaluate("el => el.scrollTop = 360")
     page.locator("#right-subject").click()
-    before = page.locator("#right-landmark").evaluate(
+    before = page.locator("#right-subject").evaluate(
         """el => el.getBoundingClientRect().top -
           el.closest('lf-pane > div').getBoundingClientRect().top"""
     )
@@ -785,9 +785,9 @@ def test_revision_remembers_the_active_region_when_a_workspace_reflows(browser, 
     stamp_page(serve.page_dir, revised, "put the workspace in the document")
     wait_for_revision(page, 2)
     pane_scroll_behavior(page, right_pane, "flow")
-    # The page's band starts where scroll-padding says; the landmark
+    # The page's band starts where scroll-padding says; the control pressed
     # keeps its distance below the top of what the user can see.
-    after = page.locator("#right-landmark").evaluate(
+    after = page.locator("#right-subject").evaluate(
         """el => el.getBoundingClientRect().top -
           parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"""
     )

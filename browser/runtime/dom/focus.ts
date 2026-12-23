@@ -1031,8 +1031,9 @@ for (const type of ["pointerdown", "wheel"])
     capture: true,
     passive: true,
   });
-// WebKit also sends a move at the pointer's standing point when a scroll or a layout
-// passes under it, Leaf's own restore of a place included.
+// WebKit also sends a move at the point where the pointer already stands when a scroll or
+// a layout passes under it, Leaf's own restore of a place included. The window hears a
+// move before the document, where `pointerAt` takes its position.
 addEventListener(
   "pointermove",
   ({ clientX, clientY }) => {

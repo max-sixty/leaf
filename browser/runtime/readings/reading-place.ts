@@ -41,17 +41,22 @@
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace`
  * returns the user to it: the passage is found again by its words, so a place survives
  * what moved the pixels under it — a new revision, a resize, a view that was hidden
- * while its width changed. Where the user is on a control they can see (user-place.js,
- * `focusPlace`), that control is the place instead, and a restore puts its top back
- * where it stood: focus named their place last, they type in it, or the pointer rests on
- * it. So what they type in or press stays put, and words above it move by whatever a
- * revision adds between. The words stand in where the control is gone, hidden or no
- * longer holds focus, and where it can't mark the place: it rides a stuck box
- * (dom/geometry.js, `stuckBox`), or it holds the passage at the edge, as an option cut at
- * its top does, or is the reading surface itself. The control's DOM identity stays local;
- * serialized places and replaced elements use the passage alone, and the node is held
- * weakly, since a place can outlive the document that drew it. A restore jumps rather
- * than glides. It keeps the reader's
+ * while its width changed.
+ *
+ * Where the user is on a control they can see (user-place.js, `focusPlace`), the control
+ * is the place instead, ahead of the box's start or end, and a restore puts its top back
+ * where it stood. They are on it while focus named their place last, while it is a text
+ * field, wherever the pointer has gone since, and while the pointer rests on it. A
+ * pointer resting anywhere else names what they read there. So a field they type in or an
+ * option they press stays put, and the words above it move by whatever a revision adds
+ * between. The passage stands in once the control is gone, hidden or no longer holds
+ * focus. It is also the place where the control can't mark one: where it rides a stuck
+ * box (dom/geometry.js, `stuckBox`), or holds the passage at the edge, as an option cut
+ * at its top and a section a fragment landed on do. The control's DOM identity stays
+ * local; serialized places and replaced elements use the passage alone, and the node is
+ * held weakly, since a place can outlive the document that drew it.
+ *
+ * A restore jumps rather than glides. It keeps the reader's
  * current disclosures and views: a landmark they concealed supplies no geometry. It
  * returns the reader to a place they had rather than choosing one, so it says where it
  * left each box it moved (dom/scrolling.js, `placeKept`).
@@ -191,6 +196,7 @@ const focusedPlace = (reading: ReadingPlace | null | undefined) => {
   const node = place?.node.deref();
   return place &&
     node?.checkVisibility() &&
+    !stuckBox(node) &&
     node === focused(readAtom) &&
     under(node, place.body.deref()) &&
     containingReadingRegionFor(node)?.id === place.region &&
@@ -1146,12 +1152,11 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   const currentLocation = at && !stuckBox(at) ? at : null;
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
-  const pointer = pointerAt();
   const focusedRecord =
     currentLocation &&
     (recentPlaceInput() === "focus" ||
       typesText(currentLocation) ||
-      under(document.elementFromPoint(pointer.x, pointer.y), currentLocation)) &&
+      currentLocation.matches(":hover")) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {
@@ -1170,8 +1175,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     };
   const bounds = readingBounds(region);
   const column = bounds && readerColumn(bounds, body);
-  // The block whose words name the place. Focus on a container of it, such as a section
-  // a fragment landed on, adds no control.
+  // The block whose words name the place, or the drawing the edge cuts.
   let named = null;
   // The first line at or below the edge, read down the blocks on screen in document
   // order. Where blocks stand side by side at that line, as columns do, the one across
@@ -1293,6 +1297,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       view[DRAWN_PLACE] = { node: new WeakRef(drawn.box), through: drawn.through };
     }
   }
+  // Focus on a box holding the passage marks no place of its own.
   if (focusedRecord && !(named && under(named, currentLocation)))
     view[FOCUSED_PLACE] = focusedRecord;
   return view;

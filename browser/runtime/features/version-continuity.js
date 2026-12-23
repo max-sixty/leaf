@@ -211,8 +211,9 @@ export function createVersionContinuity({
 
   // ---------- reading continuity across a replacement ----------
   // Capture passage and decision landmarks plus each reading region's position. Resolve
-  // a passage first, then its section, then a raw offset in the same scroller at the
-  // same width and revision (readings/reading-place.js, `rawOffsetFits`). Document travel stores
+  // the control the user is on first, then a passage, then its section, then a raw offset
+  // in the same scroller at the same width and revision
+  // (readings/reading-place.js, `rawOffsetFits`). Document travel stores
   // this reading per tab; restored chrome layout precedes scroll recovery.
 
   function captureView()               {

@@ -909,12 +909,13 @@ def put_pane(page, built):
 
 def put_pick(page, built):
     """The user picks an option the window's foot cuts, pressing what shows of it, and
-    leaves the pointer there."""
+    leaves the pointer resting on it, a little way from the press."""
     option = page.locator("#tidy")
     height = option.bounding_box()["height"]
     scroll_to(page, option, 900 - height / 2)
     box = option.bounding_box()
     page.mouse.click(box["x"] + box["width"] - 20, box["y"] + height / 4)
+    page.mouse.move(box["x"] + box["width"] - 26, box["y"] + height / 4 + 4)
     expect(option).to_have_attribute("selected", "")
 
 

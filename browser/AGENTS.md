@@ -48,7 +48,9 @@ they are in and the secondary controls named below.
   goes to it, and shows a notice of fixed size that news is waiting. As a thread grows,
   secondary controls such as Resolve may move out from under a resting pointer, but the
   words being written and their Send may not (`runtime/records/thread/held-news.js`).
-- **What the reader reads stays put through re-renders and revisions.** The browser's
+- **What the reader reads stays put through re-renders and revisions.** Where they are
+  typing in a field or on a control, that stays put, and a revision that adds words
+  between moves the words above it (`runtime/readings/reading-place.js`). The browser's
   scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
   anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
   code scrolls to put the reader back, except to place a fold before it closes

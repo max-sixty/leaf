@@ -69,7 +69,7 @@ repos:
         stages: [manual]
         types: [file]
         types_or: [javascript, ts, css]
-        args: [--max-warnings=0, --no-warn-ignored]
+        args: [--config=.config/eslint.config.mjs, --max-warnings=0, --no-warn-ignored]
   - repo: local
     hooks:
       - id: leaf-lint

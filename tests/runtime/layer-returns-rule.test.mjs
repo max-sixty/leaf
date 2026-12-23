@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { layerReturnsRule } from "../../eslint.config.mjs";
+import { layerReturnsRule } from "../../.config/eslint.config.mjs";
 import { ruleReports } from "./lint-rule.mjs";
 
 const filename = fileURLToPath(

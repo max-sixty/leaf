@@ -708,7 +708,7 @@ export const Motion = Html.component({
                   .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
                   .attr("part", "time")
                   .attr("type", "range")
-                  .attr("name", "time")
+                  .attr("form", "")
                   .attr("min", "0")
                   .attr("max", String(duration))
                   .attr("step", "1")
@@ -730,7 +730,7 @@ export const Motion = Html.component({
                     h.select
                       .attrs(offerAttributes("select"))
                       .attr("part", "speed-select")
-                      .attr("name", "speed")
+                      .attr("form", "")
                       .value(String(model.rate))
                       .on("change", ({ value }) =>
                         MotionMessage.ChoseRate({ rate: Number(value) }),

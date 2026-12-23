@@ -8,13 +8,16 @@ import pytest
 from interact_support import WIDGET_FIXTURES, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_navigation import actions
 from render_harness import (
     example_media,
     leaf_page,
     open_page,
     reported_browser_errors,
     resized,
+    round_trip,
     scroll_settled,
+    sending,
     stamp_page,
     wait_for_revision,
 )
@@ -122,7 +125,7 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
     )
     page.clock.run_for(160)
     stopped = float(
-        page.evaluate("detachedStudy.querySelector('input[name=\"time\"]').value")
+        page.evaluate("detachedStudy.querySelector('input[type=range]').value")
     )
     assert stopped == pytest.approx(current, abs=4)
     page.evaluate("document.getElementById('holder').append(detachedStudy)")
@@ -289,6 +292,43 @@ def test_play_arrives_available_only_where_there_is_something_to_play(browser, s
     # A study with nothing to play takes no press.
     sketch.click(force=True)
     expect(sketch).to_have_accessible_name("Play")
+
+
+def test_playing_a_study_in_a_form_leaves_the_forms_answer_alone(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Timing",
+                """<h1>Timing</h1>
+<lf-playground id="timing" label="Which timing?"><form>
+  <lf-motion id="study" duration="1000" label="Two timings">
+    <label>Crisp <input type="radio" name="timing" value="crisp"></label>
+    <label>Calm <input type="radio" name="timing" value="calm" checked></label>
+  </lf-motion>
+  <button>Use it</button> <button type="reset">Reset</button>
+</form></lf-playground>""",
+            ),
+            packages=("motion", "playground"),
+        ),
+    )
+    time = page.get_by_role("slider", name="Time", exact=True)
+    time.press("End")
+    page.get_by_label("Crisp").check()
+    with sending(page, "the answer"):
+        page.get_by_role("button", name="Use it").click()
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {"timing": "crisp"}
+
+    time.press("ArrowLeft")
+    page.get_by_role("combobox", name="Speed").select_option("0.5")
+    round_trip(page)
+    expect(page.get_by_role("button", name="Use it")).to_be_hidden()
+
+    page.get_by_role("button", name="Reset").click()
+    expect(page.get_by_label("Calm")).to_be_checked()
+    expect(time).to_have_value("999")
+    page.get_by_role("button", name="Undo").and_(page.locator("[type=reset]")).click()
+    expect(page.get_by_label("Crisp")).to_be_checked()
 
 
 def revised_study(added=""):

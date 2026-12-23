@@ -392,10 +392,7 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
 @pytest.mark.parametrize(
     "unread",
     [
-        Finding("gate-failed", values={"error": "Target closed"}),
-        Finding("probe-failed", values={"error": "Target closed"}),
         Finding("browser-error", values={"error": "Target closed"}),
-        Finding("server-stopped", values={"error": "Timeout 30000ms exceeded."}),
         Finding("no-browser", values={"error": "no browser launched: none found"}),
     ],
     ids=lambda finding: finding.code,

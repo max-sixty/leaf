@@ -433,9 +433,9 @@ SHORT_SUGGESTION = leaf_page(
 """,
 )
 # Every animation the page starts, held at time zero so a test can read it rather than
-# race it. What it catches is every `Element.animate` call: `motion()`'s folds and the
-# board's FLIP, each started synchronously inside the gesture that causes it, and the
-# floating panel's own motion. CSS animations run outside it and are never seen.
+# race it. What it catches is every `Element.animate` call: `motion()`'s folds, each
+# started synchronously inside the gesture that causes it, and the floating panel's own
+# motion. CSS animations run outside it and are never seen.
 # Installed before anything runs, so the first frame is already held.
 #
 # `__lfHeld` is what is still held, which is what a test asks it: a count is "the gesture
@@ -446,7 +446,7 @@ SHORT_SUGGESTION = leaf_page(
 # rewind a finished motion into the middle of a move the page has made. So a motion drops out of the list when it finishes. Cancelling
 # is the other way to end one, and it stays: `motion()` cancels its own last frame after
 # the caller's cleanup, and a cancelled motion is the positive control for a gesture the
-# page took back, which the board's refusal case reads out of this list by play state.
+# page took back.
 HOLD_MOTION = """
   window.__lfHeld = [];
   const inner = Element.prototype.animate;
@@ -1004,14 +1004,14 @@ IN_FORCE_PAGE = leaf_page(
   <lf-option id="ab-capacity" label="Partition capacity"><strong>Partition capacity</strong></lf-option>
 </lf-options></lf-group>
 <lf-group id="ab-card-decision" label="How should the cutover note look?"><h2 id="ab-card-decision-h">How should the cutover note look?</h2>
-<lf-playground id="ab-card" submit-label="Use these settings">
-  <aside>
+<lf-playground id="ab-card" controls="top">
+  <form>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button>Use these settings</button></form>
   <div id="ab-card-preview">
     <article id="ab-card-note"><strong>The cutover lands on Friday</strong><p>Read the migration notes before the freeze.</p></article>
   </div>
@@ -1234,17 +1234,6 @@ TWO_HOLDER_PAGE = leaf_page(
 )
 
 
-# The two-holder page with a second, undecided trial beside the first: the instance a
-# module that invents settlement gets caught on, since on the decided one its mark
-# only repeats the log.
-TWO_HOLDER_SPARE_PAGE = TWO_HOLDER_PAGE.replace(
-    "</main>",
-    """<lf-trial id="th-spare">
-  <lf-current><p id="sp-now">The spare stands as it is.</p></lf-current>
-  <lf-proposed><p id="sp-next">The spare would move.</p></lf-proposed>
-</lf-trial>
-</main>""",
-)
 MARKDOWN_REPLY = """Two things, then the fix — details in https://example.com/notes.
 
 - the poll drops a response **behind** the one already rendered
@@ -1257,9 +1246,9 @@ def resolve(a, b):
 
 > which one wins?
 
-<lf-callout>
+<aside class="lf-callout">
   <div>a tile</div>
-</lf-callout>
+</aside>
 
 Unsafe destinations stay words: [script](javascript:alert(1)), [inline data](data:text/html,boom), [local file](file:///tmp/secret), and [custom handler](editor://open/project).
 """

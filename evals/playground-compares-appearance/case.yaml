@@ -174,9 +174,9 @@ assert:
       Pass if the page has working controls for both shipped choices and both
       inspection views, sets the inspection views apart from the shipped choices
       (by framing, bar or heading), and leaves theme and selection state out of
-      what is submitted or saved. Leaf submits the named controls inside
-      `<lf-playground>` except those inside a `<form>` within it, such as a
-      `<form method="dialog">`, and the page's `lf-playground-output` must not
+      what is submitted or saved. Leaf submits the named fields of the form in
+      `<lf-playground>` that has the submit button, and those of no other form in
+      it, and the page's `lf-playground-output` must not
       name a theme or selection state as a setting to ship. In plain HTML, the
       saved or copied decision holds only highlight style and emphasis. Fail if
       theme or selection controls are missing, sit in one control group with the

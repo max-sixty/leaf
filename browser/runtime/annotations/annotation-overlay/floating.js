@@ -7,9 +7,9 @@
    visual-viewport offset for a fixed box under pinch zoom. `autoUpdate` follows every
    resize and layout shift that can move it, and `floatingPlacement` every scroll
    (below) and every change of the room the chrome leaves it (dom/geometry.js,
-   `watchCovers`), as the floating panel folding into the window's corner under a
-   card. Which side a surface takes and how far it stands is stated as its
-   middleware, by comment-placement.js for both.
+   `watchCovers`), as the floating panel folding to its tab under a card.
+   Which side a surface takes and how far it stands is stated as its middleware, by
+   comment-placement.js for both.
 
    `floatingPlacement` is one box's lifecycle around those two calls: it watches the
    element the box stands against, re-arming when that element or its observation

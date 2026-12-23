@@ -426,7 +426,8 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-draft);
 }
 /* A control's badges: a count, and dots for news and for an error, on the top edge of
-   the folded Leaf icon and of a margin entry. They stand in one row, so no badge covers
+   a margin entry and of the Leaf icon in the panel's row; the folded panel's tab places
+   its own (floating-panel.css). They stand in one row, so no badge covers
    another whichever show. The count holds one corner and the dots stand side by side
    at the other, with room between them (`::after`), so a dot stays where it is as a
    count comes and goes. The user chose that over dots that took the count's corner
@@ -446,8 +447,7 @@ input[data-lf-voice="leaf"]::placeholder {
    (`--lf-badge-reach`), which centres its end there too. A carrier whose frame would clip badges standing
    past its edge stands them clear inside it instead, as the panel's row does
    (floating-panel.css). Each badge keeps its size. Where the badges together are wider
-   than their carrier, as a two-digit count, news and an error are on the folded Leaf icon,
-   the row runs past its left end rather than squeeze them.
+   than their carrier, the row runs past its left end rather than squeeze them.
 
    Each badge wears one face whichever control carries it, since a count or a dot
    means the same on both: the folded Leaf icon's, which the user chose in the panel's

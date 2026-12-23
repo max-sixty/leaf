@@ -1687,7 +1687,7 @@ export function panelLeafView<Msg>(
                   .children(
                     iconSvg(h, "waiting", "lf-fp-stuck").attr(
                       "data-lf-shown",
-                      leaf.tone === "blocked" ? "" : undefined,
+                      leaf.stuck ? "" : undefined,
                     ),
                     h.span
                       .class("lf-fp-error-dot")

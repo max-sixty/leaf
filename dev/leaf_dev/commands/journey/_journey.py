@@ -484,7 +484,8 @@ def write_comment(session: Session, text: str, passage: str | None = None) -> Lo
     page = session.page
     if passage is None:
         # The field writes a page comment while no view stands open over it. A send
-        # opens its thread there, the field becoming its reply box, and a page arrives folded, so stand the panel at its resting row first.
+        # opens its thread there, the field becoming its reply box, and a page arrives
+        # folded, so stand the row first.
         unfold_row(page)
         box = page.locator(".lf-fp-field leaf-text")
         box.click()

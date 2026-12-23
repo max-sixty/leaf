@@ -109,6 +109,7 @@ export function createLeaf(field                                ) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
+      stuck: status.tone === "blocked" || status.kind === "unreachable",
       expanded: anchored
         ? !folded
         : folded && opens(get) !== "user"

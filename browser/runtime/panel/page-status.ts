@@ -238,6 +238,7 @@ export const PageStatus = Html.component({
 
 // What the status says before the page has one (page-status.js, `statusEntryAtom`).
 export const CONNECTING = {
+  kind: "connecting",
   tone: "",
   summary: "Connecting…",
   summaryParts: [leafSays("Connecting…")],

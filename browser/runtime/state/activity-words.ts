@@ -514,6 +514,7 @@ export function statusModel(status: Status, lists: OnLists, agent: string) {
     }));
   };
   return Object.freeze({
+    kind,
     tone,
     summary,
     summaryParts: status.summaryParts ?? textParts(summary),

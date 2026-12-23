@@ -286,7 +286,7 @@ export function createPanelKeys(
   // stand under it. Whether the panel stands over the place at all is its cover's
   // answer, by the rule every reading of what the user sees takes (dom/geometry.js,
   // `covered`), so a place in the top layer or the panel's own is never under it; the
-  // view gives way only where it is the part that does, and the row stays either way.
+  // view gives way only where it is the part that does, and a row the user keeps stays.
   // A route that opens a thread here and takes the page to its passage leaves the user
   // in the view (records/thread/destination.js, `taken`), so travel that moves no one to the
   // passage of the thread the view shows leaves the view standing (`ownPassage`).
@@ -327,13 +327,13 @@ export function createPanelKeys(
   // action at the foot of a workspace that fills the window, an arrow onto a tab low in
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
-  // there: an open view closes first, and only where the row would still hide all of the
-  // place does the panel fold to the Leaf icon as `.` folds it. It stays folded until the
-  // user unfolds it, asks to write (`clearPanelRow`) or selects words with a finger. "All
-  // of it" is cut by the rule every reading of what the user sees takes (dom/geometry.js,
-  // `uncovered`), which gives the row every column of a place it reaches into, so a
-  // control mostly beside the row folds it too, as the let-go would otherwise read it out
-  // of sight.
+  // there: an open view closes first, with a row that stood only for now, and where a row
+  // the user keeps would still hide all of the place, it folds as `.` folds it. It stays
+  // folded until the user unfolds it, asks to write (`clearPanelRow`) or selects words with
+  // a finger. "All of it" is cut by the rule every reading of what the user sees takes
+  // (dom/geometry.js, `uncovered`), which gives the row every column of a place it reaches
+  // into, so a control mostly beside the row folds it too, as the let-go would otherwise
+  // read it out of sight.
   // On Me stays open over an item it lists, as travel leaves it, since its card rings
   // the stop the walk reached (`standsAt`), and a place the user is held at elsewhere
   // folds nothing. The readers hear only a script's last move (dom/focus.js,
@@ -347,14 +347,15 @@ export function createPanelKeys(
     if (!hiddenByCovers(node, landedBox(node))) return;
     if (panelRow().passing) restForNow("mark");
     else setPanelRest("mark");
-    announce(FOLDED);
   }
   const giveWayAt = () =>
     onCurrentLocation((node, cause) => {
       if (!node || cause === "drop" || underPanel(node)) return;
+      const { folded } = panelRow();
       if (cause === "return") clearFor({ where: node, focus: node }, landedBox(node));
       else if (cause === "step" && standsOver(node, landedBox(node))) closePanel();
       giveWay(node);
+      if (!folded && panelRow().folded) announce(FOLDED);
     });
   return { scopes, press, clearFor, giveWayAt };
 }

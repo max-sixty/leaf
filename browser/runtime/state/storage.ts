@@ -166,7 +166,7 @@ type EntryOptions<S extends Schema.ConstraintCodec<unknown, unknown>> = {
  *  of its key in an atom of its own (`effect/src/reactivity/Atom.ts`, `kvs`), and
  *  refreshing the atom `kvs` returns recomputes it from that read without reading the
  *  store again. `kvs` also writes its default under a key it finds missing, which would
- *  keep a folded page's default panel as the user's choice for every page. So this builds
+ *  keep the default as the user's choice for every page. So this builds
  *  the same atom from the runtime's `atom` and `fn`. Removed by `Atom.kvs` reading its
  *  key again on refresh, leaving a missing key missing (not filed).
  *

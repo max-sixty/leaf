@@ -55,9 +55,11 @@ they are in and the secondary controls named below.
   (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
 - **Nothing Leaf draws moves the page's content, or stands over its words at rest.** No pin,
   mark, control or panel pads, narrows or re-wraps the page's blocks. The page lays
-  out in the whole window. At rest the floating panel is a tab no wider than the side
-  margin a page's words keep, so it covers only what a page runs out to the window's
-  edge. Open, it may cover text until the user folds it.
+  out in the whole window. At rest the floating panel is a tab as wide as the side
+  margin a page's words keep, so it covers only what runs further out: a wide figure, or
+  the last 12px of what fills a workspace. A notice that waits for the user may stand
+  beside the tab, over the words, and open, the panel may cover text until the user
+  folds it.
 - **A box floating over the page grows inside the window**, toward the side with room.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
   stand the card clear of its target.

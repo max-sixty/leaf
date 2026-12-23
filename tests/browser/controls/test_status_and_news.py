@@ -27,6 +27,7 @@ from render_harness import (
     panel_field,
     refuse,
     stamp_page,
+    take_browser_errors,
 )
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -87,6 +88,21 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
     finally:
         if not page.is_closed():
             page.unroute("**/api/**")
+
+
+def test_the_folded_tab_of_a_page_nobody_holds_says_its_server_is_gone(browser, serve):
+    """A page no agent holds reports a lost server without alarm, in the leaf's own
+    colour, so the tab's clock is all that tells it from a page at rest."""
+    page = open_page(browser, serve(SUGGESTION_PAGE))
+    leaf = page.locator(".lf-fp-leaf")
+    expect(leaf.locator(".lf-fp-stuck")).to_be_hidden()
+    page.route("**/api/**", refuse)
+    nudge(serve.page_dir)
+    expect(leaf.locator(".lf-fp-stuck")).to_be_visible()
+    expect(leaf.locator(':scope > svg[data-lf-icon="leaf"]')).to_be_hidden()
+    expect(leaf).not_to_have_attribute("data-lf-tone", "blocked")
+    page.close()
+    take_browser_errors(page)
 
 
 def test_the_neighbour_reading_detects_a_whole_row_moving_on_press(browser):

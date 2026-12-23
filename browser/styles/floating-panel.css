@@ -321,7 +321,7 @@
      dot for an error. Folded, they stand in the tab (below). In
      the row they stand clear inside the panel's corner (`--lf-clear`), their tops in
      line past the Leaf icon's top edge and the count over its mark: the panel's card clips
-     what crosses its edge, which an open view's corners rely on. A fold or an unfold
+     what crosses its edge, which an open view's corners rely on. A fold
      moves them between the two places with the Leaf icon. The row stands in
      the Leaf icon's padding box, so each inset also takes back the Leaf icon's 1px border. The
      user chose the folded Leaf icon's badge for the row too, over the count beside the mark
@@ -1157,7 +1157,6 @@
         inline-size: 19px;
         block-size: 19px;
         box-shadow: none;
-        color: var(--lf-danger-ink);
         ~ .lf-fp-error-dot {
           display: none;
         }
@@ -1193,7 +1192,10 @@
     .lf-fp-leaf > svg[data-lf-icon="leaf"] {
       grid-area: 2 / 1;
     }
-    .lf-fp-leaf[data-lf-tone="blocked"] > svg[data-lf-icon="leaf"] {
+    .lf-fp-leaf[data-lf-tone="blocked"] .lf-fp-stuck {
+      color: var(--lf-danger-ink);
+    }
+    .lf-fp-leaf:has(.lf-fp-stuck[data-lf-shown]) > svg[data-lf-icon="leaf"] {
       display: none;
     }
   }

@@ -28,8 +28,8 @@
  *   the top-right, and the Leaf icon's count badge holds the row's top-right. It
  *   folds itself where focus lands on a place the row alone would hide (`giveWay`).
  *   A press on the tab stands the row for now, or opens On Me over the fold when
- *   `opens` (leaf-press.js) points there; `.` and the menu choose how the panel
- *   rests on every page (`rest`). Words a finger selects unfold it while they stand,
+ *   `opens` (leaf-press.js) points there; `.` on the tab keeps the row on
+ *   every page (`rest`). Words a finger selects unfold it while they stand,
  *   unless the user folds it over them (panel-state.js, `unfoldsToOffer`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
@@ -819,7 +819,7 @@ function panelCore({
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
     // Keep keyboard focus on the Leaf icon when it remounts into another seat or the
-    // corner tile (including after `display: none` blurs the outgoing seat before
+    // folded tab (including after `display: none` blurs the outgoing seat before
     // `whenChanges` runs).
     const focusedLeaf                             = { at: null };
     setLeafHandlers({

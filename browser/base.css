@@ -354,8 +354,8 @@ body {
    * wheel reaches the containing page. The page's rhythm is set for a window; a block
    * takes a block's. The frame is the sample's window, and it holds the sample's
    * chrome below its page: the body keeps the floating panel's row room at its foot, so
-   * the frame is that much taller and the row stands under the sample's last block
-   * rather than over it. A window's body keeps none, since a window's size is the
+   * the frame is that much taller and the row, once open, stands under the sample's last
+   * block rather than over it. A window's body keeps none, since a window's size is the
    * user's, and the panel folds where it covers what they read. An open view covers
    * the sample at the height its page already has: opening one changes nothing about
    * the containing page's layout. */

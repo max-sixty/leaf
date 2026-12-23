@@ -829,14 +829,17 @@ def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> N
     """End a process-backed session, or suspend an instance its owner outlives.
 
     Desktop unloads an idle Codex instance while its chat remains available to
-    resume or receive queued input, and the App Server an embedded host such as
-    leaf.page's container drives unloads an idle thread the host resumes for its
-    next input. A Claude Code background job's daemon retires the job's worker
-    between sittings and resumes the job on its next prompt, and the Claude
-    desktop app stops a session's process to update and resumes it when the user
-    opens the session. Each owner but a pid outlives such an instance, so its
+    resume or receive queued input. A Claude Code background job's daemon retires the
+    job's worker between sittings and resumes the job on its next prompt, and the
+    Claude desktop app stops a session's process to update and resumes it when the
+    user opens the session. Each owner but a pid outlives such an instance, so its
     claims keep their generation while that owner lives (`harness.owner_lives`);
     the instance's end closes only turn and hook observations.
+
+    An embedded host, such as leaf.page's container, closes its own turns, so an
+    instance's end changes nothing there. App Server ends the idle thread's instance
+    about when the host resumes the thread for its next input, and that end can reach
+    here after the next turn has opened.
 
     `ended_at` is when the harness ended the instance, in POSIX seconds, for an end that
     reaches here later: where the session has had a turn since, the user has resumed it,
@@ -846,6 +849,8 @@ def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> N
         return
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
+        if record and "app_server" in record["owner"]:
+            return
         if record and ended_at is not None and _opened_since(record, ended_at):
             return
         if record and record["owner"] and "pid" not in record["owner"]:

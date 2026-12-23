@@ -145,6 +145,7 @@ import {
   applicationState,
   readApplication,
   stateApplying,
+  reachAtom,
 } from "../state/semantic-state.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
 import { writingEntry } from "../state/storage.js";
@@ -826,11 +827,21 @@ const unsentLayer = Layer.effectDiscard(
       } else if (kept) registry.set(unsent, undefined);
       kept = Boolean(act);
     };
+    // A closing page can end before its browser stores what it writes then, as in
+    // Firefox, so an act is kept from when the page finds its server gone.
+    const waits = Atom.make((get) => ({
+      acts: get(runtimeAtoms.unresolved),
+      gone: get(reachAtom).reach === "unreachable",
+    }));
     yield* registered(() => {
       const onVisibility = () => document.visibilityState === "hidden" && keep();
       addEventListener("pagehide", keep);
       document.addEventListener("visibilitychange", onVisibility);
+      const unsubscribe = registry.subscribe(waits, ({ gone }) => {
+        if (gone || kept) keep();
+      });
       return () => {
+        unsubscribe();
         window.removeEventListener("pagehide", keep);
         document.removeEventListener("visibilitychange", onVisibility);
       };

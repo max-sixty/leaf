@@ -3,11 +3,11 @@
 As of December 2026, a Claude cloud machine (Ubuntu 24.04 as root, 4 CPUs, 15 GB of
 memory) runs a builder's whole loop from a fresh clone: setup, lint, `pnpm run check`,
 the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `probe`,
-`leaf page check --render`, and authoring evals with Claude as author and judge. A
-session that starts on one gets this note from the hook in `.claude/settings.json`.
+`leaf page check --render`, and authoring evals with Claude as author and judge.
 
-Before building or testing, run `timeout 900 uv run --frozen leaf-dev setup`, which takes
-about two minutes.
+Before building or testing, run `uv run --frozen leaf-dev setup`, which takes about two
+minutes. Run the tests on the machine rather than in a `ci` workflow run, since every
+session on the repository shares GitHub's runners.
 
 ## What a builder meets there
 
@@ -29,6 +29,9 @@ about two minutes.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.
+- **Evals.** The fonts differ from a Mac's, so author and judge every page of a comparison
+  on the same kind of machine. A run's output is too big to push whole: push its
+  compressed report without `events.jsonl` and `observations.jsonl`.
 - **Load.** Two agents at once each ran a 12-test browser file about as fast as one agent
   alone. With three, each run took about 70% longer.
 

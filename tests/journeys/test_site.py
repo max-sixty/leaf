@@ -1655,7 +1655,7 @@ def test_a_sample_waits_for_slow_contained_page_state(serve, browser):
         page.evaluate("sessionStorage.setItem('lf-view', 'outer reading')")
         storage = site_page.contained_store(frame.element_handle().content_frame())
         assert storage["liveRoot"] is True
-        assert "/api/samples/" in storage["pageScope"]
+        assert sample_address(frame).endswith(f"/{storage['pageScope']}")
         interaction_url = f"{sample_address(frame)}api/interaction"
         with page.expect_response(
             lambda response: (

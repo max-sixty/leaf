@@ -13,6 +13,7 @@ from render_harness import (
     leaf_page,
     mode_exit,
     open_page,
+    page_path,
     press_visible,
     resized,
 )
@@ -259,7 +260,9 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
-    image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
+    image = Image.open(
+        serve.page_dir / page_path(attachment.get_attribute("src")).lstrip("/")
+    )
     assert image.size == (360, 260)
     # Which element each part of the removal tap reached, for the reading below.
     page.evaluate("""() => {

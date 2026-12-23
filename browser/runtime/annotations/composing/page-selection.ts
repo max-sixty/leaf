@@ -207,7 +207,7 @@ type PagePress = {
   // Whether a widget turned the press into a different gesture after pointerdown:
   // `preventDefault` on its bubbling pointermove is the shared claim boundary.
   claimed: boolean;
-  // The page's own words the press began with (`pageClick`).
+  // The page's own words the press began with.
   words: string;
   // A press on the box's own controls, or on chrome while a passage is offered, which
   // holds selectionchange out until the press is over.

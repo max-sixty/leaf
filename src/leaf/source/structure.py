@@ -727,11 +727,6 @@ class SourceDocument:
         """Ids that trespass on the runtime's own namespace (see id_errors)."""
         return sorted({i for i in self.all_ids if i.startswith("lf-")})
 
-    @property
-    def spaced_ids(self) -> list:
-        """Ids holding ASCII whitespace, which HTML forbids in one (see id_errors)."""
-        return sorted({i for i in self.all_ids if not ASCII_WHITESPACE.isdisjoint(i)})
-
 
 def enclosing_widgets(rec: dict):
     """The lf-* elements standing around one, innermost first."""

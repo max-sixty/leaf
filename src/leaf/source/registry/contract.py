@@ -284,11 +284,10 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     registry's `$events`: the event kind's `handling` clauses, then the `answering`
     clauses of the answer it owes, each kept when its `when` schema matches.
 
-    `entry` is the event record, plus the `answer` a delivery captured when the
+    `entry` is the event record, plus the `answer` a delivery gives it when the
     event owes one (`workflows` derives it), the `thread` digest of the thread
     it belongs to (`thread_context` owns that one), and its batch's `on_hold` tasks
-    (`delivery.batch_data`). `delivery.DELIVERY` declares
-    the shape of each, as its batches carry them. A `when` can therefore read any
+    (`delivery.batch_data`). A `when` can therefore read any
     of them as well as the record, so a clause states the case a delivery is in
     rather than naming a condition the delivery already settles, such as a
     thread's missing title. An event owing nothing is told nothing about

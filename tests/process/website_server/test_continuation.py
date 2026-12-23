@@ -13,7 +13,7 @@ from interact_support import append_carried_log_record as append_event
 from websockets.exceptions import ConnectionClosedError
 
 from leaf.agents.thread import cmd_resolve
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.log.observation_log import read_observations
 from leaf_website import server as website_server
 from process.website_server import accept_in_turn
@@ -36,7 +36,7 @@ def unfollowed_turn(harness, page_dir, *, following=None, event_ids=("first-even
         harness,
         page_dir,
         "hosted-thread",
-        "delivery-1",
+        {"id": "delivery-1", "batches": []},
         event_ids,
         "provider-turn",
         None,

@@ -7,7 +7,7 @@ from time import monotonic
 import pytest
 from click.testing import CliRunner
 from in_page import focus, margin_opening_threads
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -784,7 +784,7 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
             "value", "and then think of options for "
         )
         if posture == "resolved-reply":
-            events_model.append_event(
+            append_event(
                 serve.page_dir,
                 {
                     "kind": "resolve",

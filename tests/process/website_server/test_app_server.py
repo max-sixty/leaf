@@ -76,7 +76,6 @@ def test_hosted_agent_receives_the_response_instructions_and_delivery(
         event["id"]: "user-event",
         event["ts"]: "2026-09-22T10:00:00-07:00",
         payload["id"]: "00000001",
-        str(payload["created_at"]): "1790096400.0",
     }
     serialized = json.dumps(outgoing)
     for actual, stable in replacements.items():
@@ -159,15 +158,10 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 "toolOutput": {
                     "name": "leaf_delivery",
                     "output": delivery_model.inline_context(
-                        delivery_model.confirmed_envelope(
-                            {
-                                "id": "delivery-1",
-                                "acknowledge": None,
-                                "batches": [
-                                    {"events": [], "handling": {}, "threads": []}
-                                ],
-                            }
-                        )
+                        {
+                            "id": "delivery-1",
+                            "batches": [{"events": [], "handling": {}, "threads": []}],
+                        }
                     ),
                 },
                 "turnTrigger": "leaf",

@@ -248,7 +248,8 @@ def page_list() -> list[dict]:
 
     The counts a listing carries (`on_user`, `threads`) are a serving page's; a page
     with no live listing, stopped or restarting, has none here, and `page state`
-    reads it whole. Its title is its latest revision's."""
+    reads it whole. Its title is its latest revision's, or its directory's name where
+    this Leaf can't read that revision."""
     listings = {page.resolve(): listing for page, listing in live_pages()}
     claims = {Path(claim["page"]).resolve(): claim for claim in claim_records()}
     unlisted: dict[Path, tuple[bool, str | None]] = {}
@@ -270,7 +271,10 @@ def page_list() -> list[dict]:
         listing, claim = listings.get(page), claims.get(page)
         restarting, url = unlisted.get(page, (False, None))
         if listing is None:
-            title = latest_title(page)[1] or page.name
+            try:
+                title = latest_title(page)[1] or page.name
+            except PageUnreadable:
+                title = page.name
             on_user = None
             threads = None
         else:
@@ -454,6 +458,7 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
     revision = latest_revision(page_dir)
     source = read_revision(page_dir, revision) if revision is not None else None
     return work_state(
+        page_dir,
         events,
         source,
         revision,

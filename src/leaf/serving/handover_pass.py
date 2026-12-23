@@ -83,14 +83,15 @@ from pathlib import Path
 
 from leaf.agents.presence import claimant_reading
 from leaf.agents.wake import wake_page
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.harness import detached_environment
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import note
 from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted
 from leaf.records.render_reading import read_reading, write_reading
-from leaf.records.revisioning import activate_source
+from leaf.records.revision_activation import Activation
+from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction, requires_agent_attention
 from leaf.source.page_inputs import source_readings
 from leaf.source.revision_artifact import read_revision, revision_written
@@ -245,8 +246,8 @@ def _tell(
     version `data`, that the page's latest reading didn't hold, and leave them, with
     the `visuals` it read, as its reading, where that revision is still live and no
     reading of it beside this one told first. The findings told."""
-    with PageTransaction(page_dir) as page:
-        live = _live(page_dir, page)
+    with activated_page(page_dir) as (page, activation):
+        live = _live(page_dir, activation)
         before = read_reading(page_dir)
         # A reading of this revision beside this one that told first, under this
         # transaction, has told it.
@@ -274,14 +275,12 @@ def _has_read(reading: dict | None, digest: str) -> bool:
     return reading is not None and reading["digest"] == digest
 
 
-def _live(page_dir: Path, transaction: PageTransaction) -> tuple[int, str] | None:
-    """The page's live revision as of now, with its artifact digest, a save since a
-    check froze the source included, made live as a tab would make it; None where the
+def _live(page_dir: Path, activation: Activation) -> tuple[int, str] | None:
+    """The live revision `activation` left, with its artifact digest, or None where the
     page has no valid revision."""
-    revision = activate_source(page_dir, transaction=transaction).revision
-    if revision is None:
+    if activation.revision is None:
         return None
-    return revision, read_revision(page_dir, revision).digest
+    return activation.revision, read_revision(page_dir, activation.revision).digest
 
 
 def _unread(page_dir: Path) -> str | None:
@@ -290,8 +289,7 @@ def _unread(page_dir: Path) -> str | None:
     user still sees the revision before it, so this tells the agent why."""
     if not (page_dir / "index.html").is_file():
         return None
-    with PageTransaction(page_dir) as page:
-        made = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, made):
         if made.error is None:
             assert made.revision is not None
             digest = read_revision(page_dir, made.revision).digest

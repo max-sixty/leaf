@@ -23,13 +23,12 @@
 #                      arrives it wakes the session with one line naming the page,
 #                      which opens a turn. Leaf's prompt hook runs as that
 #                      turn begins, and its Stop hook as a turn ends; either
-#                      freezes the delivery, acknowledges it, and adds it to the
+#                      records the delivery, acknowledges it, and adds it to the
 #                      turn's context after one line saying so. The agent answers
 #                      with `leaf thread reply <answer.ref>`.
-#   Codex queue        Leaf's adapter freezes the delivery and runs `codex queue`
+#   Codex queue        Leaf's adapter records the delivery and runs `codex queue`
 #                      with a pointer to it as the task's next user message. The
-#                      agent reads the delivery with `leaf delivery read <id>` and
-#                      follows every `next` command; the single or final part
+#                      agent reads the delivery with `leaf delivery read <id>`, which
 #                      acknowledges it automatically (`ack: "confirmed"`,
 #                      with a `delivery-acknowledged` note at the agent's next
 #                      step), and the agent answers with
@@ -40,12 +39,8 @@
 #                      the agent answers with `leaf thread reply <answer.ref>`.
 #                      leaf.page's hosted agent uses this route.
 #
-# CLI readings print bounded JSON, paging large deliveries into numbered parts
-# (`ack: "pending_parts"`) with a `next` command; this comment fits in one
-# reading on every route.
-#
-# Each route freezes a delivery of its own. The envelope's shape is the same on
-# all four, and `ack` (`confirmed`, `pending_parts`, or `required`) states
+# Each route records a delivery of its own. Its shape is the same on
+# all four, and `ack` (`confirmed` or `required`) states
 # whether Leaf records the ack itself (`acknowledge: null`) or the reader runs
 # `acknowledge`.
 # The agent's lasting instructions (its harness contract, and on leaf.page the
@@ -78,19 +73,17 @@
 
 leaf wait:
   output:
-    format: leaf-delivery/82
     id: '11111111'
-    created_at: 1790046750.29
     ack: required
     acknowledge: >-
-      If the output was cut off, reread it with `leaf delivery read 11111111` and
-      follow any `next` commands. Then, before any other work, run `leaf delivery
-      ack 11111111` to acknowledge it. Once the batch is handled, start `leaf wait
-      /path/to/page` as the next background task.
+      Before any other work, run `leaf delivery ack 11111111` to acknowledge it.
+      Once the batch is handled, start `leaf wait /path/to/page` as the next background
+      task.
+    cut_short: If your harness cut this output short, `leaf page state <page>` lists
+      the answers you owe, and `leaf page state <page> <message>` prints one thread
+      whole.
     batches:
       - page: /path/to/page
-        claim: null
-        through_seq: 2
         threads:
           - id: 1946b466
             title: null
@@ -120,18 +113,18 @@ leaf wait:
             it had something wrong, declare the edit with `--task "<the edit>" --running
             "<line>"`, even when the reply also asks them to choose. Once no event
             waits for its answer, make one edit for them all, and end that command
-            with `leaf task status <page> <reply-id> done`, once for each reply
-            it settles, which checks the save as the reply does. Where a later event
-            overtakes an answer you gave, put it right in that answer's thread.
-            With nothing else waiting, make an edit of a few words and answer in
-            one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-            <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-            what changed and where it shows, in a sentence or two. The reply checks
-            your saved source and activates it before posting, so that edit needs
-            no task. If an edit rewrote the passage the thread is on, move the thread
-            with `--quote "<its new words>"`. Anything else a change needs comes
-            after the reply too, such as trying a control it added, or a new copy
-            for someone who reads the page as a file (`leaf page export`). The declaration
+            with `leaf page check <page> && leaf task status <page> <reply-id> done`,
+            once for each reply it settles. Where a later event overtakes an answer
+            you gave, put it right in that answer's thread. With nothing else waiting,
+            make an edit of a few words and answer in one command instead, `<save>
+            && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a
+            save that fails posts nothing (`set -e` isn't enough): what changed
+            and where it shows, in a sentence or two. The reply checks your saved
+            source and activates it before posting, so that edit needs no task.
+            If an edit rewrote the passage the thread is on, move the thread with
+            `--quote "<its new words>"`. Anything else a change needs comes after
+            the reply too, such as trying a control it added, or a new copy for
+            someone who reads the page as a file (`leaf page export`). The declaration
             says whose turn your answer leaves, which completing what was asked
             doesn't settle. `--question` when it is the user's (a decision, something
             to try or review before deciding, or an answer or permission) — puts
@@ -141,10 +134,11 @@ leaf wait:
             with a press (`references/threads.md`, "Ask for a pick"). `--task "<what
             you owe>"` when it is yours, with `--running "<line>"` to start now,
             `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-            `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-            quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-            with either only where they asked you to, another clause says to, or
-            nothing they could say would change the outcome.
+            Where either belongs to a larger task of yours, name that task with
+            `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
+            (no text) to settle quietly as for 👍 or "thanks!". The user closes the
+            thread, so add `--resolve` with either only where they asked you to,
+            another clause says to, or nothing they could say would change the outcome.
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
@@ -174,7 +168,7 @@ leaf wait:
               kind: reply
               parent: 1946b466
               responds: 1946b466
-              ref: 11111111:0:1946b466
+              ref: 1946b466:e3b0c442:/path/to/page
             handling: [h1, h2]
 
 Claude Code hook:
@@ -184,15 +178,11 @@ Claude Code hook:
     instruction: >-
       Leaf has new input for your turn. Read this complete delivery before answering.
     delivery:
-      format: leaf-delivery/82
       id: '44444444'
-      created_at: 1790046750.29
       ack: confirmed
       acknowledge: null
       batches:
         - page: /path/to/page
-          claim: claude-session
-          through_seq: 2
           threads:
             - id: 1946b466
               title: null
@@ -222,29 +212,30 @@ Claude Code hook:
               change, as when it had something wrong, declare the edit with `--task
               "<the edit>" --running "<line>"`, even when the reply also asks them
               to choose. Once no event waits for its answer, make one edit for them
-              all, and end that command with `leaf task status <page> <reply-id>
-              done`, once for each reply it settles, which checks the save as the
-              reply does. Where a later event overtakes an answer you gave, put
-              it right in that answer's thread. With nothing else waiting, make
-              an edit of a few words and answer in one command instead, `<save>
-              && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that
-              a save that fails posts nothing (`set -e` isn't enough): what changed
-              and where it shows, in a sentence or two. The reply checks your saved
-              source and activates it before posting, so that edit needs no task.
-              If an edit rewrote the passage the thread is on, move the thread with
-              `--quote "<its new words>"`. Anything else a change needs comes after
-              the reply too, such as trying a control it added, or a new copy for
-              someone who reads the page as a file (`leaf page export`). The declaration
-              says whose turn your answer leaves, which completing what was asked
-              doesn't settle. `--question` when it is the user's (a decision, something
-              to try or review before deciding, or an answer or permission) — puts
-              the reply on On Me even where the decision itself is already there.
-              When choices are listable, put them in an asking widget such as `<lf-options
-              id="…">` holding an `<lf-option id="…">` per choice so the user answers
-              with a press (`references/threads.md`, "Ask for a pick"). `--task
-              "<what you owe>"` when it is yours, with `--running "<line>"` to start
-              now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-              externally. `--done` when nobody has a next move, or `--no-reply`
+              all, and end that command with `leaf page check <page> && leaf task
+              status <page> <reply-id> done`, once for each reply it settles. Where
+              a later event overtakes an answer you gave, put it right in that answer's
+              thread. With nothing else waiting, make an edit of a few words and
+              answer in one command instead, `<save> && leaf thread reply <answer.ref>
+              <declaration> <<'EOF'`, so that a save that fails posts nothing (`set
+              -e` isn't enough): what changed and where it shows, in a sentence
+              or two. The reply checks your saved source and activates it before
+              posting, so that edit needs no task. If an edit rewrote the passage
+              the thread is on, move the thread with `--quote "<its new words>"`.
+              Anything else a change needs comes after the reply too, such as trying
+              a control it added, or a new copy for someone who reads the page as
+              a file (`leaf page export`). The declaration says whose turn your
+              answer leaves, which completing what was asked doesn't settle. `--question`
+              when it is the user's (a decision, something to try or review before
+              deciding, or an answer or permission) — puts the reply on On Me even
+              where the decision itself is already there. When choices are listable,
+              put them in an asking widget such as `<lf-options id="…">` holding
+              an `<lf-option id="…">` per choice so the user answers with a press
+              (`references/threads.md`, "Ask for a pick"). `--task "<what you owe>"`
+              when it is yours, with `--running "<line>"` to start now, `--later`
+              for deferred work, or `--on-hold "<what>"` if blocked externally.
+              Where either belongs to a larger task of yours, name that task with
+              `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
               (no text) to settle quietly as for 👍 or "thanks!". The user closes
               the thread, so add `--resolve` with either only where they asked you
               to, another clause says to, or nothing they could say would change
@@ -278,7 +269,7 @@ Claude Code hook:
                 kind: reply
                 parent: 1946b466
                 responds: 1946b466
-                ref: 44444444:0:1946b466
+                ref: 1946b466:<owner>:/path/to/page
               handling: [h1, h2]
     attention: ""
 
@@ -288,15 +279,11 @@ Codex queue:
     <leaf-delivery id="22222222" operation="delivery read" />
     ```
   leaf delivery read 22222222:
-    format: leaf-delivery/82
     id: '22222222'
-    created_at: 1790046750.29
     ack: confirmed
     acknowledge: null
     batches:
       - page: /path/to/page
-        claim: null
-        through_seq: 2
         threads:
           - id: 1946b466
             title: null
@@ -326,18 +313,18 @@ Codex queue:
             it had something wrong, declare the edit with `--task "<the edit>" --running
             "<line>"`, even when the reply also asks them to choose. Once no event
             waits for its answer, make one edit for them all, and end that command
-            with `leaf task status <page> <reply-id> done`, once for each reply
-            it settles, which checks the save as the reply does. Where a later event
-            overtakes an answer you gave, put it right in that answer's thread.
-            With nothing else waiting, make an edit of a few words and answer in
-            one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-            <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-            what changed and where it shows, in a sentence or two. The reply checks
-            your saved source and activates it before posting, so that edit needs
-            no task. If an edit rewrote the passage the thread is on, move the thread
-            with `--quote "<its new words>"`. Anything else a change needs comes
-            after the reply too, such as trying a control it added, or a new copy
-            for someone who reads the page as a file (`leaf page export`). The declaration
+            with `leaf page check <page> && leaf task status <page> <reply-id> done`,
+            once for each reply it settles. Where a later event overtakes an answer
+            you gave, put it right in that answer's thread. With nothing else waiting,
+            make an edit of a few words and answer in one command instead, `<save>
+            && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a
+            save that fails posts nothing (`set -e` isn't enough): what changed
+            and where it shows, in a sentence or two. The reply checks your saved
+            source and activates it before posting, so that edit needs no task.
+            If an edit rewrote the passage the thread is on, move the thread with
+            `--quote "<its new words>"`. Anything else a change needs comes after
+            the reply too, such as trying a control it added, or a new copy for
+            someone who reads the page as a file (`leaf page export`). The declaration
             says whose turn your answer leaves, which completing what was asked
             doesn't settle. `--question` when it is the user's (a decision, something
             to try or review before deciding, or an answer or permission) — puts
@@ -347,10 +334,11 @@ Codex queue:
             with a press (`references/threads.md`, "Ask for a pick"). `--task "<what
             you owe>"` when it is yours, with `--running "<line>"` to start now,
             `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-            `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-            quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-            with either only where they asked you to, another clause says to, or
-            nothing they could say would change the outcome.
+            Where either belongs to a larger task of yours, name that task with
+            `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
+            (no text) to settle quietly as for 👍 or "thanks!". The user closes the
+            thread, so add `--resolve` with either only where they asked you to,
+            another clause says to, or nothing they could say would change the outcome.
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
@@ -380,7 +368,7 @@ Codex queue:
               kind: reply
               parent: 1946b466
               responds: 1946b466
-              ref: 22222222:0:1946b466
+              ref: 1946b466:e3b0c442:/path/to/page
             handling: [h1, h2]
 
 Codex App Server:
@@ -394,15 +382,11 @@ Codex App Server:
         instruction: >-
           Leaf has new input for your turn. Read this complete delivery before answering.
         delivery:
-          format: leaf-delivery/82
           id: '33333333'
-          created_at: 1790046750.29
           ack: confirmed
           acknowledge: null
           batches:
             - page: /path/to/page
-              claim: codex-thread
-              through_seq: 2
               threads:
                 - id: 1946b466
                   title: null
@@ -433,34 +417,35 @@ Codex App Server:
                   wrong, declare the edit with `--task "<the edit>" --running "<line>"`,
                   even when the reply also asks them to choose. Once no event waits
                   for its answer, make one edit for them all, and end that command
-                  with `leaf task status <page> <reply-id> done`, once for each
-                  reply it settles, which checks the save as the reply does. Where
-                  a later event overtakes an answer you gave, put it right in that
-                  answer's thread. With nothing else waiting, make an edit of a
-                  few words and answer in one command instead, `<save> && leaf thread
-                  reply <answer.ref> <declaration> <<'EOF'`, so that a save that
-                  fails posts nothing (`set -e` isn't enough): what changed and
-                  where it shows, in a sentence or two. The reply checks your saved
-                  source and activates it before posting, so that edit needs no
-                  task. If an edit rewrote the passage the thread is on, move the
-                  thread with `--quote "<its new words>"`. Anything else a change
-                  needs comes after the reply too, such as trying a control it added,
-                  or a new copy for someone who reads the page as a file (`leaf
-                  page export`). The declaration says whose turn your answer leaves,
-                  which completing what was asked doesn't settle. `--question` when
-                  it is the user's (a decision, something to try or review before
-                  deciding, or an answer or permission) — puts the reply on On Me
-                  even where the decision itself is already there. When choices
-                  are listable, put them in an asking widget such as `<lf-options
-                  id="…">` holding an `<lf-option id="…">` per choice so the user
-                  answers with a press (`references/threads.md`, "Ask for a pick").
-                  `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-                  to start now, `--later` for deferred work, or `--on-hold "<what>"`
-                  if blocked externally. `--done` when nobody has a next move, or
-                  `--no-reply` (no text) to settle quietly as for 👍 or "thanks!".
-                  The user closes the thread, so add `--resolve` with either only
-                  where they asked you to, another clause says to, or nothing they
-                  could say would change the outcome.
+                  with `leaf page check <page> && leaf task status <page> <reply-id>
+                  done`, once for each reply it settles. Where a later event overtakes
+                  an answer you gave, put it right in that answer's thread. With
+                  nothing else waiting, make an edit of a few words and answer in
+                  one command instead, `<save> && leaf thread reply <answer.ref>
+                  <declaration> <<'EOF'`, so that a save that fails posts nothing
+                  (`set -e` isn't enough): what changed and where it shows, in a
+                  sentence or two. The reply checks your saved source and activates
+                  it before posting, so that edit needs no task. If an edit rewrote
+                  the passage the thread is on, move the thread with `--quote "<its
+                  new words>"`. Anything else a change needs comes after the reply
+                  too, such as trying a control it added, or a new copy for someone
+                  who reads the page as a file (`leaf page export`). The declaration
+                  says whose turn your answer leaves, which completing what was
+                  asked doesn't settle. `--question` when it is the user's (a decision,
+                  something to try or review before deciding, or an answer or permission)
+                  — puts the reply on On Me even where the decision itself is already
+                  there. When choices are listable, put them in an asking widget
+                  such as `<lf-options id="…">` holding an `<lf-option id="…">`
+                  per choice so the user answers with a press (`references/threads.md`,
+                  "Ask for a pick"). `--task "<what you owe>"` when it is yours,
+                  with `--running "<line>"` to start now, `--later` for deferred
+                  work, or `--on-hold "<what>"` if blocked externally. Where either
+                  belongs to a larger task of yours, name that task with `--parent
+                  <task>`. `--done` when nobody has a next move, or `--no-reply`
+                  (no text) to settle quietly as for 👍 or "thanks!". The user closes
+                  the thread, so add `--resolve` with either only where they asked
+                  you to, another clause says to, or nothing they could say would
+                  change the outcome.
                 h2: >-
                   Replies render as Markdown in a narrow card; keep points in short
                   paragraphs or list items and fence code or markup. The thread
@@ -491,6 +476,6 @@ Codex App Server:
                     kind: reply
                     parent: 1946b466
                     responds: 1946b466
-                    ref: 33333333:0:1946b466
+                    ref: 1946b466:0ce4f56c:/path/to/page
                   handling: [h1, h2]
     turnTrigger: leaf

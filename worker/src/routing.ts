@@ -199,7 +199,7 @@ export function containerId(sessionId: string, scope: string): string {
 }
 
 /** Ask a visitor's session object, naming the record scope its id begins with, so that
- * an object on a release with another scope can refuse (`LeafSession`). */
+ * an object on a release with another scope can refuse (`VisitorSession`). */
 export function askSession(
   env: Env,
   containerId: string,

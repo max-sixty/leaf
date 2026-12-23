@@ -143,7 +143,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert publish_result.returncode == 0, publish_result.stderr
-    assert interact_files.stamped_versions(page, events_model.read_events(page)) == [1]
+    assert interact_files.version_revisions(events_model.read_events(page)) == {1: 1}
 
 
 @pytest.mark.network

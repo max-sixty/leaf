@@ -15,10 +15,11 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
-from leaf.log.action_words import element_words
+from leaf.log.action_words import described, element_names, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
+    logged_ids,
     matching_attempt,
     new_event_id,
 )
@@ -29,6 +30,7 @@ from leaf.log.events import (
     retractions,
     spoken_messages,
     undo_error,
+    unsent,
     unshown,
     withdrawn_ids,
 )
@@ -41,14 +43,15 @@ from leaf.log.projection import (
     recorded_owner,
 )
 from leaf.log.questions import questions_in_words
-from leaf.log.thread_context import thread_names
+from leaf.log.thread_context import ACTION_FIELDS, thread_names
 from leaf.records.event_meaning import AdmissionReadings, admit_widget_event
+from leaf.records.goals import parent_task_error
 from leaf.records.markup_checks.instances import attribute_slot_errors
 from leaf.records.page_view import CandidatePageView, PageView
-from leaf.records.plans import plan_error
 from leaf.records.read_state import read_contract_error
 from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
+from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     created_child,
     detail_schema,
@@ -63,7 +66,7 @@ from leaf.source.registry.kernel import (
     kinds_declaring,
     verb_writers,
 )
-from leaf.source.registry.schema import schema_complaint
+from leaf.source.registry.schema import schema_complaint, with_leaf_resources
 from leaf.source.registry.storage import IncompatibleLayer, layer_record
 from leaf.source.structure import quoted_in
 
@@ -77,12 +80,12 @@ class OpenTransaction(Protocol):
     @property
     def events(self) -> list: ...
 
-    def _append_record(self, event: dict) -> dict: ...
+    def _append_records(self, records: list[dict]) -> list[dict]: ...
 
 
 def event_record_error(contract: dict, event: dict) -> Finding | None:
     """The first complaint from one event kind's stored-record contract."""
-    return invalid_event(contract["record"], event)
+    return invalid_event(with_leaf_resources(contract["record"]), event)
 
 
 def command_record_schema(contract: dict) -> dict:
@@ -94,15 +97,17 @@ def command_record_schema(contract: dict) -> dict:
     """
     schema = contract["record"]
     derived = kernel_event_ownership()["derived"]
-    return {
-        **schema,
-        "properties": {
-            key: value
-            for key, value in schema["properties"].items()
-            if key not in derived
-        },
-        "required": [key for key in schema["required"] if key not in derived],
-    }
+    return with_leaf_resources(
+        {
+            **schema,
+            "properties": {
+                key: value
+                for key, value in schema["properties"].items()
+                if key not in derived
+            },
+            "required": [key for key in schema["required"] if key not in derived],
+        }
+    )
 
 
 def browser_command_error(contract: dict, event: dict) -> Finding | None:
@@ -497,7 +502,11 @@ def stale_decision_error(view, event: dict, events: list) -> Finding | None:
     if event["kind"] != "action":
         return None
     restated = restated_under(event, retractions(events), view.within)
-    if not restated or restated_reading(event, set(restated)) is not None:
+    if (
+        not restated
+        or (unsent(event) and restated == [event["widget"]])
+        or restated_reading(event, set(restated)) is not None
+    ):
         return None
     return Finding(
         "stale-decision",
@@ -793,27 +802,13 @@ def admission_error(
         or read_contract_error(event, events)
         or _withdrawal_error(event, events, readings)
         or task_error(event, readings)
-        or _plan_error(event, readings)
+        or parent_task_error(event, readings)
     )
 
 
-def _plan_error(event: dict, readings) -> Finding | None:
-    """A plan's outline nests one level at a time and names only items the page
-    holds (`plans.plan_error`)."""
-    if event["kind"] != "plan":
-        return None
-    return plan_error(event, readings.log.own_tasks, readings.work.plan_ids)
-
-
 def _activation_error(view, event: dict) -> Finding | None:
-    if "activation" not in event:
-        return None
-    activation = {"activation": event["activation"]}
-    if (
-        not isinstance(view, CandidatePageView)
-        or event["activation"] != view.activation
-    ):
-        return Finding("activation-owner", values=activation)
+    if "activation" in event and not isinstance(view, CandidatePageView):
+        return Finding("activation-owner", values={"activation": event["activation"]})
     return None
 
 
@@ -836,18 +831,56 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
     return None
 
 
-def placed_element(view, event: dict, registry: dict) -> dict:
-    """The message with what the element its anchor names is in the revision it
-    was made on (`action_words.element_words`), read under `registry`, that revision's own.
-    So a thread about the element, or moved onto it off words in it, names it without
-    reading that revision again (`action_words.thread_element`). A message on a datum
-    or on no element records none."""
+def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
+    """The `facts` the event is logged with (`action_words`), read from the document it
+    was made in; empty where it has none."""
+    kind = event["kind"]
+    if kind in verb_writers():
+        if event["meaning"]["scope"] == "page":
+            page = readings.page(event["revision"])
+            return widget_facts(event, page.reading, page.projection)
+        thread = readings.thread
+        message = thread.structure.message_by_widget[event["widget"]]
+        fragment = thread.structure.fragments[message]
+        reading = SourceReading(fragment, readings.registry)
+        return widget_facts(event, reading, thread.projection)
+    facts: dict = {}
+    if viewing := event.get("viewing"):
+        reading = readings.view.reading(event["revision"], readings.registry)
+        facts["names"] = element_names(reading, viewing)
     anchor = event.get("anchor") or {}
-    named = anchor.get("element")
-    if not named or "datum" in anchor:
-        return event
-    element = element_words(view.reading(event["revision"], registry), named)
-    return event if element is None else {**event, "element": element}
+    if anchor.get("element") and "datum" not in anchor:
+        reading = readings.view.reading(event["revision"], readings.registry)
+        facts["element"] = described(reading, anchor["element"])
+    if event["author"] == "user" and kind in ("comment", "reply", "edit"):
+        facts["unsent"] = unsent_work(event, readings)
+    return {key: fact for key, fact in facts.items() if fact}
+
+
+def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
+    """The work the user hasn't sent (`$verbs.unsent`) as they write `event`, on each
+    widget their words are about: those enclosing its thread's anchor, and those sent in
+    its thread. The anchor's place is the revision they wrote on, or the live one where
+    a later revision brought its element.
+
+    Such work asks for nothing, so no batch carries it, and a message about a
+    playground's preview would reach the agent without the settings the preview showed;
+    current state may hold later ones."""
+    work = readings.work
+    thread = work.thread.thread_by_name.get(event.get("parent", event.get("message")))
+    anchor = work.threads[thread]["anchor"] if thread else event.get("anchor")
+    page = readings.page(event["revision"]) if "revision" in event else work.page
+    element = (anchor or {}).get("element")
+    about = {
+        *(page.within.get(element) or work.within.get(element, ())),
+        *(w for w, home in work.thread.thread_by_widget.items() if home == thread),
+    }
+    return [
+        {key: action[key] for key in ACTION_FIELDS}
+        for projection in (page.projection, work.thread.projection)
+        for (widget, _unit, _verb), (action, _spec) in projection.actions.items()
+        if widget in about and unsent(action)
+    ]
 
 
 def admitted_event(view, events: list, event: dict) -> dict:
@@ -874,10 +907,10 @@ def admitted_event(view, events: list, event: dict) -> dict:
         raise EventRefused(error, event)
     if kind in verb_writers():
         event = admit_widget_event(view.document(event["revision"]), event, readings)
-        if error := stale_decision_error(view, event, events):
-            raise EventRefused(error, event)
-    if kind in ("comment", "reply"):
-        event = placed_element(view, event, registry)
+    if facts := recorded_facts(event, readings):
+        event = {**event, "facts": facts}
+    if error := stale_decision_error(view, event, events):
+        raise EventRefused(error, event)
     if opens_on_newest(event):
         # The revision the task was opened against, so views of older revisions
         # hide widget tasks opened after them (`annotation-inventory.ts`).
@@ -949,56 +982,72 @@ def voiced(event: dict) -> dict:
     return {"kind": event["kind"], "author": "agent", **message_identity(), **event}
 
 
-def append_admitted(
-    page: OpenTransaction, event: dict, *, view=None
-) -> tuple[dict, bool]:
+def on_this_page(page: OpenTransaction, event: dict) -> dict:
+    """What the user said, as this page can hold it.
+
+    A page can be made again at the address of one before it, as an agent makes one
+    this Leaf can't read and as a leaf.page release that starts visitors' copies again
+    does, while a tab still shows the one before. That tab names a revision this page
+    never had, and its thread may be in the log left behind. Words stand whichever page
+    they were written on, so they are read on the newest revision, and a reply to a
+    message this log never held is a comment on the page. A widget's act is refused as
+    any on an unknown revision is, since what it chose may mean something else here."""
+    if event["author"] != "user" or event["kind"] not in kinds_declaring("message"):
+        return event
+    revisions = PageView(page.page_dir).revisions
+    if revisions and event.get("revision", revisions[-1]) not in revisions:
+        event = {**event, "revision": revisions[-1]}
+    worded_reply = event["kind"] == "reply" and "text" in event
+    if worded_reply and event["parent"] not in logged_ids(page.events):
+        event = {key: value for key, value in event.items() if key != "parent"}
+        event["kind"] = "comment"
+    return event
+
+
+def append_admitted(page: OpenTransaction, event: dict) -> tuple[dict, bool]:
     """Admit one event and append it, under the page transaction's log lease; the
     record, and whether this call appended it.
 
-    The one door. `page` is an open `transaction.PageTransaction`, whose lease makes
+    `page` is an open `transaction.PageTransaction`, whose lease makes
     every decision here one transaction: the current log the gates read, the
     meaning derived from it, and the write. A refusal raises `EventRefused` on the
     finding that says what to do about it, which the CLI presents as an error and the browser
     endpoint answers as a final 400. An `attempt` the log already holds returns that record unappended,
     or raises `AttemptConflict` when it names another payload. The event speaks in
-    its writer's voice (`voiced`).
+    its writer's voice (`voiced`), and is read on this page (`on_this_page`).
     """
-    event = voiced(event)
+    event = on_this_page(page, voiced(event))
     # Ahead of the gates, not only ahead of the write: a retry asks for the event
     # its attempt already carried, and the page it was admitted against may since
     # have moved past admitting it. Content and time play no part: an intentional
     # later identical message has a fresh attempt and is a second event.
     if accepted := matching_attempt(page.events, event):
         return accepted, False
-    if refusal := write_refusal(page.page_dir):
-        raise EventRefused(refusal, event)
-    record = page._append_record(
-        admitted_event(
-            view if view is not None else PageView(page.page_dir), page.events, event
-        )
-    )
+    [record] = append_all_admitted(page, [event])
     return record, True
 
 
-def append_all_admitted(
-    page: OpenTransaction, events: list[dict], *, view=None
-) -> list[dict]:
-    """Admit `events` in order, each against the log as the ones before it leave it,
-    then append them; their records. A refusal of any appends none, so a command that
-    writes several events writes all of them or none. An event keeps the `id` it
-    names, so a later one in `events` can name it."""
-    view = view if view is not None else PageView(page.page_dir)
-    trial = list(page.events)
+def append_all_admitted(page: OpenTransaction, events: list[dict]) -> list[dict]:
+    """Admit `events` (`admitted_events`) and append them in one write; their records.
+    A refusal of any appends none, so a command that writes several events writes all
+    of them or none."""
+    if refusal := write_refusal(page.page_dir):
+        raise EventRefused(refusal, events[0])
+    return page._append_records(
+        admitted_events(PageView(page.page_dir), page.events, events)
+    )
+
+
+def admitted_events(view, log: list[dict], events: list[dict]) -> list[dict]:
+    """The records `events` become, each admitted against `log` as the ones before it
+    leave it, and stamped as the append stamps it. An event keeps the `id` it names,
+    so a later one can name it."""
+    trial = list(log)
     for event in events:
-        # A retry the trial already holds appends nothing, and one whose attempt
-        # names another payload is refused here, before anything is written.
-        if matching_attempt(trial, voiced(event)) is not None:
-            continue
         record = admitted_event(view, trial, voiced(event))
-        # Stamped as the append stamps it, so the next is read after it.
-        seq = trial[-1]["seq"] + 1 if trial else 1
-        trial.append({**record, "ts": now_iso(), "seq": seq})
-    return [append_admitted(page, event, view=view)[0] for event in events]
+        record.setdefault("ts", now_iso())
+        trial.append({**record, "seq": trial[-1]["seq"] + 1 if trial else 1})
+    return trial[len(log) :]
 
 
 def hand_over(page: OpenTransaction) -> dict:

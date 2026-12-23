@@ -26,7 +26,7 @@ import hashlib
 from pathlib import Path
 
 from leaf.base.claims import CLAIM, claim_path
-from leaf.base.files import STAGED, entry_stamps, file_stamp
+from leaf.base.files import STAGED, file_stamp
 from leaf.base.schema import (
     DATA_DIR,
     DRAFTS_FILE,
@@ -34,6 +34,7 @@ from leaf.base.schema import (
     OBSERVATIONS_ARCHIVE_DIR,
     OBSERVATIONS_FILE,
     READER_FILE,
+    REVISIONS_DIR,
     SESSION_FILES,
 )
 from leaf.base.service import page_claim
@@ -46,7 +47,8 @@ from leaf.source.file_bindings import bound_paths, observed
 # `observations.jsonl` for every request it answers; counting either would make a
 # read say it changed itself, and waking on either would rouse every watcher of a
 # page a tab is merely looking at. `drafts.json` is the user's typing, which tabs
-# hear on their own (`drafts.py`) and the agent never reads.
+# hear on their own (`drafts.py`) and the agent never reads. Nothing in `revisions/`
+# is the page's until the log names it (`revision_artifact`).
 UNWATCHED = frozenset(
     {
         OBSERVATIONS_FILE,
@@ -54,6 +56,7 @@ UNWATCHED = frozenset(
         READER_FILE,
         DRAFTS_FILE,
         DRAFTS_LOCK,
+        REVISIONS_DIR,
     }
 )
 # The page's trees stamped entry by entry: the authored `page/` tree and `data/`.
@@ -64,7 +67,7 @@ def page_input(page_dir: Path, path: Path) -> bool:
     """Whether a write at `path` inside or above the page directory is a page input.
 
     The directory itself and its ancestors count, since replacing one replaces the
-    page. Inside it: each direct child but the diagnostics (`UNWATCHED`); every entry
+    page. Inside it: each direct child but those in `UNWATCHED`; every entry
     in `TREES`; and each entry of another directory, whose stamp moves when one is
     added or removed. A file an atomic write is still staging (`STAGED`) is not one:
     the rename that publishes it is."""
@@ -88,8 +91,8 @@ def page_roots(page_dir: Path) -> set[Path]:
     parent reports the page directory being replaced, and the page directory its
     direct children. Each other direct subdirectory reports the entries whose
     arrival or removal moves its stamp, and each directory in `TREES`, at any depth,
-    every file in it. Nothing deeper is an input, so what each revision in
-    `revisions/` holds and the page's package copies go unwatched.
+    every file in it. Nothing deeper is an input, so the page's package copies go
+    unwatched.
 
     None counts its tree, so a process watching pages holds no recursive watcher
     (`file_changes`). The roots follow the directories as they stand: the reading
@@ -183,8 +186,8 @@ def unleased_page_reading(page_dir: Path) -> str:
     unchanged. So is `data/`, whose publication files `leaf data set` replaces
     atomically. Both trees' directories are stamped as well as their files, so a
     new directory moves the reading and its watchers take it in (`page_roots`).
-    Other directories are stamped without descending — a new revision
-    moves `revisions/`, a stamp moves `events.jsonl`, and the layer cannot change
+    Other directories are stamped without descending — a new revision and a stamp
+    each move `events.jsonl`, and the layer cannot change
     under a served page at all: the server composes it once (`layer.selected_layer`),
     and `page init`, which rewrites the record and the page's package copies,
     restarts the server.
@@ -213,16 +216,11 @@ def _bound_stamps(page_dir: Path) -> list[tuple[str, object]]:
     return [(name, observed(path)) for name, path in _bound(page_dir)]
 
 
-# What a page has accumulated rather than what its author wrote: the log, and the
-# revisions activation writes from the source.
-HISTORY = frozenset({EVENTS_FILE, "revisions"})
-
-
 def source_readings(page_dir: Path) -> tuple[str, str]:
     """The page's reading split in two: its source, and its history.
 
     The same stamps `page_reading` takes, less the claim and the session files
-    (`SESSION_FILES`). History is `HISTORY`; source is every other stamp, so a file
+    (`SESSION_FILES`). History is the log; source is every other stamp, so a file
     nothing names here counts as source and moves the activation it could change.
     Leaving the session out is what lets a harness stream a turn or a wait take its
     lease without the next state read validating the whole page again; declaring a
@@ -234,20 +232,21 @@ def source_readings(page_dir: Path) -> tuple[str, str]:
 def _split(stamps: list[tuple[str, object]]) -> tuple[str, str]:
     stamps = [stamp for stamp in stamps if stamp[0] not in SESSION_FILES]
     return (
-        _token([stamp for stamp in stamps if stamp[0] not in HISTORY]),
-        _token([stamp for stamp in stamps if stamp[0] in HISTORY]),
+        _token([stamp for stamp in stamps if stamp[0] != EVENTS_FILE]),
+        _token([stamp for stamp in stamps if stamp[0] == EVENTS_FILE]),
     )
 
 
 def page_stamps(page_dir: Path) -> list[tuple[str, object]]:
     """Each stamp a reading takes inside the page directory, by name: each direct
-    child's but the diagnostics', a record's under the name its readers give it
+    child's that is a `page_input`, a record's under the name its readers give it
     (`state.record_name`), and every entry's in `TREES`, named by its path from the
     page directory, so a stamp inside a tree is named under the tree's own name."""
     stamps = [
-        (record_name(name), stamp)
-        for name, stamp in entry_stamps(page_dir, ())
-        if record_name(name) not in UNWATCHED
+        (name, file_stamp(entry))
+        for entry in sorted(page_dir.iterdir())
+        if (name := record_name(entry.name)) not in UNWATCHED
+        and not STAGED.fullmatch(entry.name)
     ]
     stamps.extend(
         (entry.relative_to(page_dir).as_posix(), file_stamp(entry))

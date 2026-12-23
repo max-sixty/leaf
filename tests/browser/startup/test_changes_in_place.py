@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import focus, startup_changes_in_place, widget_preparation
-from interact_support import append_command, record_claim, wait_for
+from interact_support import append_command, append_event, record_claim, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -835,7 +835,7 @@ def _start(d, item, text, ts=None):
     if ts is None:
         return append_command(d, {**event, "text": text})
     # A start long past, as a turn that went quiet left it.
-    return events_model.append_event(
+    return append_event(
         d,
         {**event, "text": text, "id": "stalled1", "ts": ts, "attention": False},
     )

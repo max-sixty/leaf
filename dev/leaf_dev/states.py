@@ -763,24 +763,27 @@ def on_agent_plan(page: Page) -> None:
     """On the agent's tab, headed by the agent's plan: one step done with what its end
     said, one under way with its running line, one waiting on the user, one ahead."""
     served = served_page.get()
-    made = served.leaf(
-        "task",
-        "plan",
-        str(served.directory),
-        "--text",
-        '[{"depth": 0, "title": "Ship the resend"},'
-        ' {"depth": 1, "task": "Reproduce the stall"},'
-        ' {"depth": 1, "task": "Patch the retry loop"},'
-        ' {"depth": 1, "item": "widget:off-release"},'
-        ' {"depth": 1, "task": "Write the release note"}]',
+
+    def opened(*args: str) -> str:
+        made = served.leaf(args[0], "create", str(served.directory), *args[1:])
+        return json.loads(made.stdout.strip().splitlines()[-1])["id"]
+
+    goal = opened("task", "page", "--title", "Ship the resend")
+    under = ("--parent", goal)
+    reproduce = opened("task", "page", "--title", "Reproduce the stall", *under)
+    patch = opened("task", "page", "--title", "Patch the retry loop", *under)
+    opened(
+        *("thread", "--title", "Release window", "--question", *under),
+        *("--text", "Can the resend ship on Friday?"),
     )
-    _, reproduce, patch, _, _ = json.loads(made.stdout.strip().splitlines()[-1])[
-        "steps"
-    ]
+    opened(
+        *("task", "page", "--title", "Write the release note", "--status", "later"),
+        *under,
+    )
     as_agent(
         "task",
         "status",
-        reproduce["item"],
+        reproduce,
         "done",
         "--text",
         "Reproduced in tests/test_resend.py",
@@ -788,7 +791,7 @@ def on_agent_plan(page: Page) -> None:
     as_agent(
         "task",
         "status",
-        patch["item"],
+        patch,
         "running",
         "--text",
         "Backing off the resend on a stalled socket",

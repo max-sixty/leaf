@@ -4,6 +4,7 @@ wait for it, and the readable page a startup fault leaves."""
 import itertools
 import re
 from contextlib import suppress
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
@@ -30,6 +31,7 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     SHOW_AS,
+    TOKEN,
     consume_browser_errors,
     expect_panel_offers,
     expect_questions_answered,
@@ -50,9 +52,11 @@ from render_harness import (
     refuse,
     reported_browser_errors,
     resized,
+    restarting,
     said,
     selection_field,
     sending,
+    stored_draft_text,
     stored_drafts,
     take_browser_errors,
     told,
@@ -61,7 +65,9 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check.page_code import run_page_code
+from leaf.serving import http_assets, http_security
 from leaf.source.render_probes import asked_again, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, open_on_me
 from leaf_dev.example_data import named_source
@@ -2491,6 +2497,108 @@ def test_a_tab_reloads_into_the_runtime_its_restarted_server_runs(browser, serve
     page.evaluate("() => { window.lfSameDocument = true; }")
     restart_under_another_runtime(page, serve)
     assert page.evaluate("() => window.lfSameDocument") is None
+
+
+def make_again(serve, initialized_page, monkeypatch):
+    """Put another page where `serve`'s stands, from its first revision and under another
+    Leaf's runtime, at the address an open tab knows."""
+    page_dir, port = serve.page_dir, serve.servers[-1].port
+    serve.servers.pop().close()
+    page_dir.rename(page_dir.with_name("aside"))
+    initialized_page(page_dir, ())
+    made_again = LONG_PAGE.replace("</main>", "<p>Made again.</p></main>")
+    _publish(page_dir, 1, made_again, "made again")
+    for module in (http_assets, http_security):
+        monkeypatch.setattr(
+            module,
+            "serving_runtime",
+            lambda: SimpleNamespace(identity="0123456789abcdef"),
+        )
+    serve.servers.append(
+        hosting_model.TemporaryPageServer(page_dir, token=TOKEN, port=port).start()
+    )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_tab_reloads_into_a_page_made_again_in_its_place(
+    request, serve, initialized_page, monkeypatch, engine
+):
+    """A page this Leaf can't read is made again at its own address, from its first
+    revision (`refusals.PageUnreadable`). A tab left open on a later revision of the page
+    that stood there reloads onto the new one by itself once the user leaves the box they
+    are typing in, with the words they hadn't sent still in it, and a comment kept on a
+    passage sends from its own box."""
+    url = serve(LONG_PAGE)
+    page_dir = serve.page_dir
+    _publish(page_dir, 2, LONG_PAGE, "second")
+    page = open_page(request.getfixturevalue(engine), live_url(url))
+    typed = "Words not sent yet."
+    write(page_comment(page), typed)
+    assert stored_draft_text(page, "general") == typed
+    passage = "On this passage, not sent either."
+    page.locator("#p3").click(click_count=3)
+    page.locator(".lf-response-control").click()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), passage)
+
+    with restarting(page):
+        make_again(serve, initialized_page, monkeypatch)
+        page.evaluate("document.activeElement.blur()")
+        expect(page.get_by_text("Made again.")).to_be_attached()
+    expect(page_comment(page)).to_have_js_property("value", typed)
+    page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click()
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_have_js_property("value", passage)
+    with sending(page, "the kept comment"):
+        box.press("ControlOrMeta+Enter")
+    sent = [e for e in events_model.read_events(page_dir) if e["kind"] == "comment"]
+    assert [(e["text"], e["revision"]) for e in sent] == [(passage, 1)]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_words_sent_before_the_reload_stand_on_the_page_made_again(
+    request, serve, initialized_page, monkeypatch, engine
+):
+    """A user still typing holds the reload, so Send goes from the page that stood here
+    to the one made again. A reply is taken as a comment, since its thread was left
+    behind, and it shows once the tab has reloaded, with no words left in a draft."""
+    url = serve(LONG_PAGE)
+    page_dir = serve.page_dir
+    append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "old",
+            "text": "Why?",
+        }
+        | {"anchor": {"element": "p3"}},
+    )
+    _publish(page_dir, 2, LONG_PAGE, "second")
+    page = open_page(request.getfixturevalue(engine), live_url(url))
+    page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click()
+    box = page.locator(
+        '.lf-page-thread[data-lf-thread="old"] .lf-thread-reply leaf-text'
+    )
+    write(box, "Because of the third count.")
+
+    def said():
+        return [
+            (event["kind"], event["revision"], event["text"])
+            for event in events_model.read_events(page_dir)
+            if event.get("author") == "user" and "text" in event
+        ]
+
+    with restarting(page):
+        make_again(serve, initialized_page, monkeypatch)
+        box.press("ControlOrMeta+Enter")
+        wait_for(said, bool, failure="the page made again never took the reply")
+        page.evaluate("document.activeElement.blur()")
+        expect(page.get_by_text("Made again.")).to_be_attached()
+    assert said() == [("comment", 1, "Because of the third count.")]
+    assert not page.evaluate(
+        "fetch('/api/drafts').then((answer) => answer.text())"
+    ).count("third count")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

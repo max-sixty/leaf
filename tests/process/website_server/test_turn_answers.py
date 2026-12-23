@@ -28,14 +28,15 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.codex import delivery_owed_updates, record_taken
-from leaf.agents.delivery import answer_addresses
 from leaf.agents.presence import read_work
 from leaf.agents.thread import post_answer
+from leaf.base.event_reader import read_events
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.schema import kernel_registry
 from leaf.base.sessions import session_record, write_session
 from leaf.commands import hooks as hooks_model
-from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.records.transaction import PageTransaction
 from leaf_website import HOSTED_PACKAGE
 from leaf_website import server as website_server
@@ -179,9 +180,10 @@ def test_a_turns_first_message_shows_on_each_comment_it_has_yet_to_answer(page_d
     ]
     turn, delivery = _hosted_turn(page_dir)
     [ref] = [
-        address["ref"]
-        for address in answer_addresses(delivery)
-        if address["input"]["id"] == answered["id"]
+        event["answer"]["ref"]
+        for batch in delivery["batches"]
+        for event in batch["events"]
+        if event["id"] == answered["id"]
     ]
     post_answer(ref, "Added.")
     before = _posted(page_dir)
@@ -268,9 +270,9 @@ class Provider:
 
         return Socket()
 
-    def first_turn(self, page_dir):
-        """The turn a first comment started, which has answered that comment."""
-        append_event(
+    def begin(self, page_dir):
+        """The turn a first comment started, that comment, and its delivery's id."""
+        comment = append_event(
             page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
         )
         prepared = website_server.prepare_codex_delivery(
@@ -281,7 +283,12 @@ class Provider:
         )
         self.rollout.started("app-server-turn")
         assert record_taken(prepared.payload, "hosted-thread", "app-server-turn")
-        answer_as_the_agent(prepared.payload["id"], "Done.")
+        return turn, comment, prepared.payload["id"]
+
+    def first_turn(self, page_dir):
+        """The turn a first comment started, which has answered that comment."""
+        turn, _, delivery = self.begin(page_dir)
+        answer_as_the_agent(delivery, "Done.")
         return turn
 
     def tool_step(self, capsys) -> str:
@@ -390,12 +397,14 @@ def told(delivery: dict, sent: dict[str, dict]) -> dict[str, list[str]]:
 
 
 def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
-    site_page, provider, capsys
+    site_page, provider, capsys, monkeypatch
 ):
     """The hosted model follows a clause beside an input over its instructions, so an
     input that reaches a running turn through the plugin's hook carries the site's
     clauses, as one that starts a turn does. A decided suggestion is also told to be
     written into the page, which `hosted-agent.md` leaves to that clause."""
+    # Eight inputs at once would otherwise go by pointer where the page's path is long.
+    monkeypatch.setattr(CodexHarness, "hook_context_bytes", None)
     page = site_page
     threads = {
         name: send(page, kind="comment", text=f"About the {name}.")
@@ -408,7 +417,7 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
     }
     provider.rollout.hooked(provider.tool_step(capsys))
 
-    def inputs(turn: str) -> dict[str, dict]:
+    def words(turn: str) -> dict[str, dict]:
         return {
             "comment": send(page, kind="comment", text="Say when each is refilled."),
             "reply": send(
@@ -423,6 +432,10 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
                 parent=threads[f"{turn}-emoji"]["id"],
                 emoji="🤔",
             ),
+        }
+
+    def presses(turn: str) -> dict[str, dict]:
+        return {
             "option": act(page, f"{turn}-options", "choose", value=[f"{turn}-flag"]),
             "playground": act(
                 page,
@@ -445,15 +458,18 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
             ),
         }
 
-    during = inputs("during")
-    output = provider.tool_step(capsys)
-    context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
-    in_turn = told(inlined(context), during)
-    provider.rollout.hooked(output)
+    in_turn = {}
+    # A hook hands over only so much inline, so the running turn is sent two lots.
+    for lot in (words, presses):
+        during = lot("during")
+        output = provider.tool_step(capsys)
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        in_turn |= told(inlined(context), during)
+        provider.rollout.hooked(output)
 
     provider.harness._run_follow_turn(turn)
     provider.settle()
-    start = inputs("start")
+    start = words("start") | presses("start")
     provider.harness.attach(page, start["comment"]["id"])
     provider.settle()
     at_start = told(provider.started[-1], start)
@@ -576,6 +592,40 @@ def test_a_comment_handed_to_a_turn_that_died_before_reading_it_gets_the_next_tu
             "cannot start": "startup_failed",
         }[next_turn]
     )
+    assert owed_answers(page_dir) == []
+
+
+@pytest.mark.parametrize("read", [False, True])
+def test_a_comment_rewritten_once_its_turn_began_is_answered_in_its_new_words(
+    page_dir, provider, capsys, read
+):
+    """A turn that ends before reading the visitor's new words leaves them to the next
+    turn, and says nothing of its own ending. One that read them and answered nothing
+    gets one failure answer, on the rewrite."""
+    stamp_version(page_dir)
+    turn, comment, _ = provider.begin(page_dir)
+    rewrite = append_command(
+        page_dir,
+        {
+            "kind": "edit",
+            "author": "user",
+            "message": comment["id"],
+            "text": "edit the title",
+        },
+    )
+    output = provider.tool_step(capsys)
+    if read:
+        provider.rollout.hooked(output)
+    provider.during = lambda delivery: answer_as_the_agent(delivery["id"], "Edited.")
+
+    provider.harness._run_follow_turn(turn)
+    provider.settle()
+
+    assert failures(page_dir) == ([rewrite["id"]] if read else [])
+    assert [
+        [event["text"] for batch in delivery["batches"] for event in batch["events"]]
+        for delivery in provider.started
+    ] == ([] if read else [["edit the title"]])
     assert owed_answers(page_dir) == []
 
 
@@ -748,7 +798,7 @@ def test_a_harness_failure_answer_reaches_a_gesture_on_its_thread(page_dir):
     page, gets the gesture back, and refuses its own earlier failure answer as another
     event's. The durable attempt is the answer, and the writer reads it first.
     """
-    website_server.activate_source(page_dir)
+    revisioning.activate_source(page_dir)
     asked = append_event(
         page_dir,
         {
@@ -808,7 +858,7 @@ def test_an_unanswered_widget_gesture_gets_its_failure_answer_on_its_thread(
     turn below starts, takes the gesture, and then loses its stream, which is the
     ending that owes this failure answer.
     """
-    website_server.activate_source(page_dir)
+    revisioning.activate_source(page_dir)
     asked = append_event(
         page_dir,
         {

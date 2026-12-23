@@ -1,7 +1,7 @@
 """Run usability tasks and give one Promptfoo agent their canonical evidence.
 
 This module owns fixture setup, continuous native sessions and user-input
-injection. It retains page state, active markup, data, events, delivery envelopes
+injection. It retains page state, active markup, data, events
 and the full native trace for the judge, less the images the agent read. Task
 correctness belongs to one YAML llm-rubric per case, not a parallel Python grader or
 markup-shape rules.
@@ -18,10 +18,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from leaf.agents.delivery import opened_input_ids
+from leaf.base.event_reader import read_events
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.sessions import turn_open
 from leaf.base.state import record_name
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.log.thread_context import thread_names
 from leaf.records.transaction import requires_agent_attention
@@ -442,9 +442,9 @@ def build_plan(run: Run, page: Path) -> None:
 
 
 def build_plan_resume(run: Run, page: Path) -> None:
-    """The rollout page midway through another session's plan: the table refreshed,
+    """The rollout page midway through another session's goal: the table refreshed,
     the user's first-region choice in, and the schedule and rollback steps still open,
-    recorded nowhere but the plan."""
+    recorded nowhere but as tasks under it."""
     inputs = FIXTURE_INPUTS["plan-resume"]
     html = (FIXTURES / "rollout.html").read_text()
     for old, new in inputs["latency"].items():
@@ -452,11 +452,18 @@ def build_plan_resume(run: Run, page: Path) -> None:
     run.leaf("page", "init", "--package", "reading", str(page), check=True)
     (page / "index.html").write_text(html)
     run.leaf("page", "stamp", str(page), "--text", inputs["stamp"], check=True)
-    planned = run.leaf(
-        "task", "plan", str(page), input_text=json.dumps(inputs["plan"]), check=True
-    )
+
+    def opened(title: str, *flags: str) -> str:
+        made = run.leaf(
+            "task", "create", str(page), "page", "--title", title, *flags, check=True
+        )
+        return json.loads(made.stdout.splitlines()[-1])["id"]
+
+    goal = opened(inputs["goal"])
     # The latency table, refreshed in the stamped version, is the step already done.
-    refreshed = json.loads(planned.stdout.splitlines()[-1])["steps"][1]["item"]
+    refreshed, *_ = [
+        opened(step, "--status", "later", "--parent", goal) for step in inputs["steps"]
+    ]
     run.leaf(
         "task", "status", str(page), refreshed, "done", "--text", inputs["refreshed"],
         check=True,
@@ -856,10 +863,6 @@ def evidence(run: Run, traces: list[list[dict]]) -> dict:
             for path in sorted(fixture.rglob("*"))
             if path.is_file() and path.suffix in (".html", ".json", ".jsonl")
         },
-        "delivery_envelopes": [
-            json.loads(path.read_text())
-            for path in sorted((run.state / "leaf/deliveries").glob("*.json"))
-        ],
         "driver": [
             record
             for trace in traces

@@ -57,7 +57,12 @@ import { type Atom, Component, Effect, type Html, Mount } from "/vendor/effect-u
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import { capitalizeInline, drawInline, inlineText } from "../lib/inline.js";
+import {
+  capitalizeInline,
+  drawInline,
+  type Inline,
+  inlineText,
+} from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
@@ -75,8 +80,8 @@ import {
 // the item as from the thread asking it (state/work/source.ts, `questionScope`).
 const askedHere = ({ questionId }: { questionId: string | null }) =>
   questionId === null ? undefined : questionScope(questionId);
-/** A step of the agent's plan, with the steps under it. */
-export interface PlanStep {
+/** A step of the agent's plan as it is drawn, with the steps under it. */
+export interface PlanStepProps {
   readonly key: string;
   readonly face:
     | "waiting"
@@ -89,12 +94,12 @@ export interface PlanStep {
     | "dropped";
   readonly word: string;
   readonly mark: string | null;
-  readonly title: string;
+  readonly title: Inline;
   readonly onUser: boolean;
   readonly runningAge: AgeProps | null;
   readonly runningText: string | null;
   readonly detail: readonly VoiceWord[] | null;
-  readonly steps: readonly PlanStep[];
+  readonly steps: readonly PlanStepProps[];
 }
 type OnListReading = Atom.Type<ReturnType<typeof createOnLists>["list"]>;
 type Listed = Extract<OnListReading, { kind: "list" }>;
@@ -105,7 +110,7 @@ type WorkSummary = Extract<OnListReading, { kind: "summary" }>["summary"];
 
 const planStepView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
-  step: PlanStep,
+  step: PlanStepProps,
 ): View.Content<Msg | PanelEvents> =>
   h.li
     .key(step.key)
@@ -117,14 +122,14 @@ const planStepView = <Msg>(
         .attr("role", "img")
         .attr("aria-label", step.word)
         .children(step.mark ? iconSvg(h, step.mark, "lf-action-icon") : null),
-      h.span.class("lf-fp-plan-title").children(step.title),
+      h.span.class("lf-fp-plan-title").children(drawInline(h, step.title)),
       step.onUser
         ? actionPress(
             h,
             "inline",
             "lf-fp-plan-tag",
             undefined,
-            { key: `plan:${step.title}` },
+            { key: `plan:${step.key}` },
             (press) =>
               press
                 .on("click", PanelEvents.TurnedTab({ tab: "user" }))
@@ -132,7 +137,7 @@ const planStepView = <Msg>(
           )
         : step.runningAge
           ? PanelAge(h, step.runningAge, {
-              key: `plan:${step.title}`,
+              key: `plan:${step.key}`,
               face: "lf-fp-plan-time",
             })
           : null,
@@ -151,31 +156,20 @@ const planStepView = <Msg>(
     );
 
 const planCardView = <Msg>(h: Html.H<Msg | PanelEvents>, goal: PlanCard) =>
-  goal.item
-    ? h.section
-        .key(goal.key)
-        .class("lf-fp-plan")
+  h.section
+    .key(goal.key)
+    .class("lf-fp-plan")
+    .children(
+      h.h3
+        .class("lf-fp-plan-goal")
         .children(
-          h.ol
-            .class("lf-fp-plan-steps")
-            .children(goal.steps.map((step) => planStepView(h, step))),
-        )
-    : h.section
-        .key(goal.key)
-        .class("lf-fp-plan")
-        .children(
-          h.h3
-            .class("lf-fp-plan-goal")
-            .children(
-              h.span.children(goal.title),
-              h.span
-                .class("lf-fp-plan-count")
-                .children(`${goal.done} of ${goal.total}`),
-            ),
-          h.ol
-            .class("lf-fp-plan-steps")
-            .children(goal.steps.map((step) => planStepView(h, step))),
-        );
+          h.span.children(drawInline(h, goal.title)),
+          h.span.class("lf-fp-plan-count").children(`${goal.done} of ${goal.total}`),
+        ),
+      h.ol
+        .class("lf-fp-plan-steps")
+        .children(goal.steps.map((step) => planStepView(h, step))),
+    );
 
 const latestView = <Msg>(h: Html.H<Msg>, result: NonNullable<Listed["latest"]>) =>
   h.div

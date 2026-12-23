@@ -4,9 +4,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.findings import Finding
+from leaf.base.page_memory import Slot, memo
 from leaf.log.thread_context import (
     active_threads,
-    placed_thread,
+    placements,
     thread_ids,
     thread_names,
 )
@@ -16,10 +17,10 @@ from leaf.records.authored_checks.documents import (
 )
 from leaf.records.authored_checks.source_history import (
     EMPTY_READING,
-    NO_PREDECESSOR,
-    PredecessorReading,
-    predecessor_reading,
-    revision_reanchors,
+    FIRST_REVISION,
+    Transition,
+    revision_moves,
+    transition,
 )
 from leaf.records.markup_checks.markup import unpointable_blocks
 from leaf.source.anchor_capture import value_copies
@@ -51,21 +52,20 @@ class SourceCheck(NamedTuple):
 
     `reading` is the document under `registry` (none where the page has no
     vocabulary), read once for the whole check; the revision activation writes from
-    it adopts it (`revision_artifact.write_artifact`). `declarations` are the page's
+    it adopts it (`revision_artifact.adopt_reading`). `declarations` are the page's
     own, which `registry` composes over its layer. `errors` holds what refuses the
     source and `notes` what the check advises, which `source_advice` reports.
     `artifact` is the source's capture, which `page check` can draw even where `errors`
     refuse the source, or None where a file or the vocabulary leaves none to take.
-    `advice` names the threads the revision would relocate; `source_advice` reads the
-    source's other drift."""
+    `moves` says where the revision would leave the threads it moves
+    (`source_history.revision_moves`)."""
 
     reading: SourceReading
     registry: dict | None
     errors: list[Finding]
-    advice: list[Finding]
+    moves: dict[str, dict | None]
     artifact: RevisionArtifact | None = None
-    reanchors: dict | None = None
-    revision: PredecessorReading = NO_PREDECESSOR
+    revision: Transition = FIRST_REVISION
     notes: tuple[Finding, ...] = ()
     declarations: dict | None = None
 
@@ -112,36 +112,36 @@ def moved_threads(
     """The open threads that revisions after `after` moved and that still stand
     where the move put them.
 
-    The server activates a valid save before anyone checks it, writing a `reanchor`
-    event for each thread the revision moved, so the moves are read from the log;
-    the moves activating `checked` would make (`checked.advice`) take their
+    The server activates a valid save before anyone checks it, and the event that
+    does names each thread the revision moved, so the moves are read from the log;
+    the moves activating `checked` would make (`checked.moves`) take their
     thread's place. A reply that has since placed the thread itself, resolving it,
-    or taking back the reaction that opened it leaves the move out. `page check` asks for the moves at the active revision,
-    and the first reply on a revision (`thread.revision_advice`) for those since
-    the agent's last reply or finished task."""
-    pending = {finding.values["thread"]: finding for finding in checked.advice}
+    or taking back the reaction that opened it leaves the move out. `page check` asks
+    for the moves at the active revision, and the first reply on a revision
+    (`thread.revision_advice`) for those since the agent's last reply or finished
+    task."""
     names = thread_names(events)
     placed = {}
     for event in events:
-        if event["kind"] != "comment" and (thread := placed_thread(event, names)):
-            placed[thread] = event
+        for thread, anchor in placements(event, names).items():
+            placed[thread] = event, anchor
     threads = active_threads(page_dir, events)
-    recorded = [
-        Finding(
-            "relocated-anchor",
-            values={
-                "thread": thread,
-                "element": (event["anchor"] or {}).get("element"),
-            },
-        )
-        for thread, event in placed.items()
-        if event["kind"] == "reanchor"
-        and event["revision"] > after
-        and thread not in pending
+    recorded = {
+        thread: anchor
+        for thread, (event, anchor) in placed.items()
+        if event.get("revision", 0) > after
+        and thread in event.get("moved", {})
+        and thread not in checked.moves
         and thread in threads
         and not threads[thread]["resolved"]
+    }
+    return [
+        Finding(
+            "relocated-anchor",
+            values={"thread": thread, "element": anchor["element"] if anchor else None},
+        )
+        for thread, anchor in {**recorded, **checked.moves}.items()
     ]
-    return [*recorded, *pending.values()]
 
 
 def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[Finding]:
@@ -246,6 +246,13 @@ def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:
     ]
 
 
+class _Reading(Slot):
+    """The page's last source reading, by the document's bytes and the vocabulary. Most
+    of a check is reading the document, so one made again because the log moved, which a
+    transaction may have to make while the user's own message waits for it, costs
+    little."""
+
+
 def check_source(page_dir: Path, events: list) -> SourceCheck:
     """Validate the saved source's declarations and derive automatic anchor moves.
 
@@ -253,9 +260,8 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     reported beside it (`notes`)."""
     data, source_error = _source_bytes(page_dir)
     if source_error:
-        return SourceCheck(EMPTY_READING, None, [source_error], [])
+        return SourceCheck(EMPTY_READING, None, [source_error], {})
     html = data.decode("utf-8")
-    document = SourceDocument(html)
     errors = []
     page_registry = None
     try:
@@ -265,12 +271,15 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
             errors.append(Finding("no-layer", values={"page": str(page_dir)}))
     except IncompatibleLayer as error:
         return SourceCheck(
-            SourceReading(document, None), None, list(error.findings), []
+            SourceReading(SourceDocument(html), None), None, list(error.findings), {}
         )
     except RegistryError as error:
         registry = None
         errors.extend(error.findings)
-    reading = SourceReading(document, registry)
+    reading = memo(page_dir, _Reading).get(
+        (data, registry), lambda: SourceReading(SourceDocument(html), registry)
+    )
+    document = reading.document
     contracts = read_contracts(page_dir)
     document_errors = authored_document_checks(
         document,
@@ -298,17 +307,13 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     errors.extend(_page_file_drops(page_dir))
     notes = tuple(error for error in errors if not error.refuses)
     errors = [error for error in errors if error.refuses]
-    revision = predecessor_reading(page_dir, data, events, artifact)
-    reanchors, advice = revision_reanchors(
-        events, reading, revision, candidate_revision=revision.candidate
-    )
+    revision = transition(page_dir, artifact)
     return SourceCheck(
         reading,
         registry,
         errors,
-        advice,
+        revision_moves(page_dir, events, reading, revision),
         artifact,
-        reanchors,
         revision,
         notes,
         page_registry.declarations if page_registry is not None else None,

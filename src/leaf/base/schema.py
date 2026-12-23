@@ -591,6 +591,8 @@ PACKAGES_DIR = "package-copies"
 # The diagnostic request and interaction trace (`observation_log.py`).
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
+# What every revision of the page holds (`revision_artifact.py`).
+REVISIONS_DIR = "revisions"
 PREVIEW_FILE = "preview.json"
 READER_FILE = "reader.json"
 DRAFTS_FILE = "drafts.json"
@@ -632,7 +634,7 @@ PAGE_STATE_FILES = (
 )
 PAGE_OWNED_FILES = ("index.html", *PAGE_STATE_FILES)
 PAGE_OWNED_DIRS = (
-    "revisions",
+    REVISIONS_DIR,
     MEDIA_DIR,
     DATA_DIR,
     "page",
@@ -652,7 +654,7 @@ VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"
 # `leaf-dev site build` writes: a static miss under a session directory is a file the
 # page's container has. `api` is the page server's protocol prefix, which the Worker
 # names with the endpoints under it.
-SESSION_ROUTE_DIRS = (MEDIA_DIR, "revisions", "versions", RENDER_PROBES_DIR)
+SESSION_ROUTE_DIRS = (MEDIA_DIR, REVISIONS_DIR, "versions", RENDER_PROBES_DIR)
 PAGE_ROUTE_DIRS = ("api", *BROWSER_DIRS, *SESSION_ROUTE_DIRS)
 CONTENT_TYPES = {
     ".js": "application/javascript",

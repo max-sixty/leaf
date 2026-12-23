@@ -312,7 +312,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 90,
+    "protocol": 91,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 54,
@@ -364,7 +364,7 @@
       }
     },
     "ownership": {
-      "derived": ["meaning", "attention", "element"],
+      "derived": ["meaning", "attention", "facts"],
       "browser_discard": ["id", "author", "agent", "session", "ts", "seq", "attention"]
     },
     "description": "The kernel's event kinds; `src/leaf/events.md` says what each one means. Each kind's `record` is the closed schema of the event as the log stores it, and a kind with a `browser` schema can also be posted to POST /api/event. Admission fills in the fields `ownership.derived` names; browser ingress drops those `ownership.browser_discard` names before validating. A layer extends widget behavior through `verbs`, but cannot add kinds or change who owns a field. `protocol` is the page protocol, a page's only version number (`layer-registry.md`, \"Page protocol\"). A `bookkeeping` kind never asks the agent for anything and travels outside the queue of the user's updates. A `message` kind is said in a thread. An `undoable` kind is an event of the user's own that an `undo` may withdraw. A kind with a `verb_writer` carries a widget's verb (`verbs`), which only that side writes. Python and the browser both read these classifications from here (`registry.kernel` and `runtime/state/kernel-facts.js`). `handling` and `answering` hold the instructions delivered with each event, and a later layer may restate them one kind at a time. Each maps a kind (of event, or of the answer it owes: `reply` or `status`) to an ordered list of clauses: a `text`, and an optional `when` JSON Schema matched against the event's record, the `answer` it owes and its thread's entry in the batch's `threads`. A delivered event carries its kind's matching clauses, then its answer's, so it is told only its own case. Instructions that differ by route are not clauses: the delivery says once who acknowledges it.",
@@ -464,7 +464,7 @@
           "when": {
             "required": ["settled"]
           },
-          "text": "The user's message answered your questions in `settled`, as their next message in a thread always does, so those have left On Me. Judge from each one's `text` whether it did. One still stands where its answer is still missing, as when they asked something back or the step is still to do: give `--question` its id on your reply in this thread, which asks again, repeating the flag for each such: `leaf thread reply <answer.ref> --question <id> --text \"<your reply>\"`. The same question returns to On Me, standing on your reply, and a plan step naming it reads open again. One they answered stays answered, and anything more you need from them, even on the same subject, is a new question: ask it with `--question` and no id."
+          "text": "The user's message answered your questions in `settled`, as their next message in a thread always does, so those have left On Me. Judge from each one's `text` whether it did. One still stands where its answer is still missing, as when they asked something back or the step is still to do: give `--question` its id on your reply in this thread, which asks again, repeating the flag for each such: `leaf thread reply <answer.ref> --question <id> --text \"<your reply>\"`. The same question returns to On Me, standing on your reply. One they answered stays answered, and anything more you need from them, even on the same subject, is a new question: ask it with `--question` and no id."
         },
         {
           "when": {
@@ -577,20 +577,51 @@
         {
           "when": {
             "not": {
-              "required": ["meaning"],
-              "properties": {
-                "meaning": {
-                  "required": ["scope"],
+              "anyOf": [
+                {
+                  "required": ["meaning"],
                   "properties": {
-                    "scope": {
-                      "const": "thread"
+                    "meaning": {
+                      "required": ["scope"],
+                      "properties": {
+                        "scope": {
+                          "const": "thread"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "required": ["detail"],
+                  "properties": {
+                    "detail": {
+                      "required": ["values", "changed"]
                     }
                   }
                 }
-              }
+              ]
             }
           },
           "text": "If you need clarification, ask in a thread on the affected element. Before you change anything the user set, read how in the widget's entry of `leaf page reference <page>`, and tell them why."
+        },
+        {
+          "when": {
+            "required": ["meaning", "detail"],
+            "properties": {
+              "meaning": {
+                "required": ["scope"],
+                "properties": {
+                  "scope": {
+                    "const": "page"
+                  }
+                }
+              },
+              "detail": {
+                "required": ["values", "changed"]
+              }
+            }
+          },
+          "text": "If you need clarification, ask in a thread on the affected element. Where their words overrule a setting in the form, mark the form `restated` and write every value in `detail.values` into it, with that one as their words ask, and have the page's opening and totals follow. What they have changed since they sent it stays."
         },
         {
           "when": {
@@ -631,7 +662,7 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. First do any work outside the page, such as code and its tests, and read the result. A change to a plan or a proposal is the page's alone: say what you would try first rather than building it, since the user reads it before anything is built. Read every waiting event, then answer each in words as soon as you have settled it, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf task status <page> <reply-id> done`, once for each reply it settles, which checks the save as the reply does. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough): what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. Anything else a change needs comes after the reply too, such as trying a control it added, or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. First do any work outside the page, such as code and its tests, and read the result. A change to a plan or a proposal is the page's alone: say what you would try first rather than building it, since the user reads it before anything is built. Read every waiting event, then answer each in words as soon as you have settled it, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf task status <page> <reply-id> done`, once for each reply it settles, which checks the save as the reply does. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough): what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. Anything else a change needs comes after the reply too, such as trying a control it added, or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
         },
         {
           "when": { "required": ["discussed"] },
@@ -835,15 +866,47 @@
             "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" },
             "holds": { "type": "string", "minLength": 1 },
             "question": { "const": true },
-            "element": {
-              "description": "What the element the anchor names is, as the revision the message was made on reads it, its words cut to fit (`action_words.element_words`). Admission writes it on any anchor with an element and no datum, so a thread about the element, or moved onto it off words in it, names it without reading that revision, after a later one removes it too.",
+            "parent_task": { "type": "string", "minLength": 1 },
+            "facts": {
+              "description": "What the document the event was made in said that a later reader needs (`src/leaf/log/action_words.py`), which admission writes so that no reader opens that document again. An action or report always has `says` and `names`. The state a tab is sent leaves it out.",
               "type": "object",
               "properties": {
-                "tag": { "type": "string", "minLength": 1 },
-                "name": { "type": "string" },
-                "says": { "type": "string" }
+                "says": {
+                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Three are only in `names`: an element that encloses another one named, the list a move puts a unit into, and a widget that sends a form or whose unsent work changes. A Done has the words of the pick it confirms, and an option the user added what they typed.",
+                  "type": "object",
+                  "additionalProperties": { "type": "string" }
+                },
+                "names": {
+                  "description": "The name of each element an action or report names that has one its `says` doesn't already give, by id; on a comment, of each element in `viewing` that has one.",
+                  "type": "object",
+                  "additionalProperties": { "type": "string" }
+                },
+                "picked": {
+                  "description": "The options a multiple choice held as the user pressed its Done.",
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "sent": {
+                  "description": "False on an action whose verb records work the user hasn't sent (`$verbs.unsent`).",
+                  "const": false
+                },
+                "element": {
+                  "description": "The element a message's anchor names, its words cut to fit, on an anchor with an element and no datum.",
+                  "type": "object",
+                  "properties": {
+                    "tag": { "type": "string", "minLength": 1 },
+                    "name": { "type": "string" },
+                    "says": { "type": "string" }
+                  },
+                  "required": ["tag", "name", "says"],
+                  "additionalProperties": false
+                },
+                "unsent": {
+                  "description": "The actions holding work the user hadn't sent, on the widgets their words are about, as they wrote (`event_contracts.unsent_work`).",
+                  "type": "array",
+                  "items": { "type": "object" }
+                }
               },
-              "required": ["tag", "name", "says"],
               "additionalProperties": false
             },
             "viewing": {
@@ -861,8 +924,8 @@
             { "required": ["drawing"], "not": { "required": ["text"] } }
           ],
           "dependentSchemas": {
+            "parent_task": { "properties": { "author": { "const": "agent" } } },
             "title": { "properties": { "author": { "const": "agent" } } },
-            "element": { "required": ["anchor"] },
             "emoji": {
               "not": {
                 "anyOf": [{ "required": ["suggestion"] }, { "required": ["holds"] }]
@@ -917,44 +980,10 @@
             "seq": { "type": "integer", "minimum": 1 },
             "parent": { "type": "string", "minLength": 1 },
             "revision": { "type": "integer", "minimum": 1 },
-            "activation": {
-              "type": "string",
-              "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
-            },
-            "replaced": {
-              "description": "What the revision this one replaces held that this one doesn't (`replaced_revisions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under; and `ranks`, by move id, the rank each standing position move takes in this revision where it authors the move's container in another order (`projection.translated_ranks`).",
-              "type": "object",
-              "properties": {
-                "asked": {
-                  "type": "array",
-                  "items": { "type": "string", "minLength": 1 },
-                  "uniqueItems": true
-                },
-                "ids": {
-                  "type": "array",
-                  "items": { "type": "string", "minLength": 1 },
-                  "uniqueItems": true
-                },
-                "bindings": {
-                  "type": "object",
-                  "additionalProperties": { "type": "string", "minLength": 1 }
-                },
-                "ranks": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string",
-                    "pattern": "^[0-9a-z]*[1-9a-z]$"
-                  }
-                }
-              },
-              "required": ["asked", "ids", "bindings", "ranks"],
-              "additionalProperties": false
-            },
-            "restated": {
-              "type": "array",
-              "items": { "type": "string", "minLength": 1 },
-              "uniqueItems": true
-            },
+            "moved": { "$ref": "leaf:event/activation#/properties/moved" },
+            "activation": { "$ref": "leaf:event/activation#/properties/activation" },
+            "replaced": { "$ref": "leaf:event/activation#/properties/replaced" },
+            "restated": { "$ref": "leaf:event/activation#/properties/restated" },
             "text": { "type": "string", "minLength": 1 },
             "emoji": {
               "type": "string",
@@ -1004,17 +1033,7 @@
               },
               "additionalProperties": false
             },
-            "element": {
-              "description": "What the element the anchor names is, as the revision the reply was made on reads it (`kinds.comment.record.properties.element`).",
-              "type": "object",
-              "properties": {
-                "tag": { "type": "string", "minLength": 1 },
-                "name": { "type": "string" },
-                "says": { "type": "string" }
-              },
-              "required": ["tag", "name", "says"],
-              "additionalProperties": false
-            },
+            "facts": { "$ref": "leaf:event/comment#/properties/facts" },
             "title": {
               "type": "string",
               "minLength": 1,
@@ -1086,7 +1105,8 @@
                   "items": { "type": "string", "minLength": 1 }
                 }
               ]
-            }
+            },
+            "parent_task": { "type": "string", "minLength": 1 }
           },
           "required": ["attention", "id", "ts", "author", "kind", "seq", "parent"],
           "additionalProperties": false,
@@ -1096,6 +1116,7 @@
             { "required": ["no_reply"] }
           ],
           "dependentSchemas": {
+            "parent_task": { "properties": { "author": { "const": "agent" } } },
             "start": {
               "required": ["ephemeral", "text"],
               "properties": {
@@ -1112,6 +1133,7 @@
               "properties": { "author": { "const": "agent" } }
             },
             "replaced": { "required": ["activation"] },
+            "moved": { "required": ["activation"] },
             "ephemeral": {
               "required": ["text"],
               "properties": { "author": { "const": "agent" } },
@@ -1160,7 +1182,6 @@
               "required": ["revision", "text"],
               "properties": { "author": { "const": "agent" } }
             },
-            "element": { "required": ["anchor"] },
             "question": {
               "required": ["text"],
               "properties": { "author": { "const": "agent" } },
@@ -1238,6 +1259,7 @@
               "description": "The message's new words. None deletes it: readings keep it in its place with no words (events.md, \"Messages\")."
             },
             "base": { "type": "string", "minLength": 1 },
+            "facts": { "$ref": "leaf:event/comment#/properties/facts" },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 }
           },
@@ -1259,6 +1281,7 @@
             },
             {
               "properties": { "author": { "const": "user" } },
+              "required": ["base"],
               "not": {
                 "anyOf": [{ "required": ["agent"] }, { "required": ["session"] }]
               }
@@ -1438,7 +1461,8 @@
               "items": { "type": "string", "minLength": 1 },
               "minItems": 1,
               "uniqueItems": true
-            }
+            },
+            "parent_task": { "type": "string", "minLength": 1 }
           },
           "required": [
             "attention",
@@ -1513,53 +1537,6 @@
             "session": { "type": "string", "minLength": 1 }
           },
           "required": ["attention", "id", "ts", "author", "kind", "seq"],
-          "additionalProperties": false
-        }
-      },
-      "plan": {
-        "record": {
-          "type": "object",
-          "properties": {
-            "attention": { "type": "boolean" },
-            "id": { "type": "string", "minLength": 1 },
-            "ts": { "type": "string", "minLength": 1 },
-            "author": { "const": "agent" },
-            "kind": { "const": "plan" },
-            "seq": { "type": "integer", "minimum": 1 },
-            "steps": {
-              "type": "array",
-              "items": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "depth": { "type": "integer", "minimum": 0, "maximum": 8 },
-                      "title": {
-                        "type": "string",
-                        "minLength": 1,
-                        "pattern": "\\S",
-                        "not": { "pattern": "[\\r\\n]" }
-                      }
-                    },
-                    "required": ["depth", "title"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "depth": { "type": "integer", "minimum": 0, "maximum": 8 },
-                      "item": { "type": "string", "minLength": 1 }
-                    },
-                    "required": ["depth", "item"],
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            },
-            "agent": { "type": "string", "minLength": 1 },
-            "session": { "type": "string", "minLength": 1 }
-          },
-          "required": ["attention", "id", "ts", "author", "kind", "seq", "steps"],
           "additionalProperties": false
         }
       },
@@ -1671,6 +1648,16 @@
               "type": "integer",
               "minimum": 1
             },
+            "moved": {
+              "description": "Where this revision leaves each open thread whose words it dropped, by the thread's id: on the element that held them, or null where the revision drops that too (`source_history.revision_moves`).",
+              "type": "object",
+              "additionalProperties": {
+                "type": ["object", "null"],
+                "properties": { "element": { "type": "string", "minLength": 1 } },
+                "required": ["element"],
+                "additionalProperties": false
+              }
+            },
             "activation": {
               "type": "string",
               "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
@@ -1718,68 +1705,7 @@
             "kind",
             "seq",
             "revision",
-            "activation",
-            "replaced"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "reanchor": {
-        "bookkeeping": true,
-        "record": {
-          "type": "object",
-          "properties": {
-            "attention": {
-              "type": "boolean"
-            },
-            "id": {
-              "type": "string",
-              "minLength": 1
-            },
-            "ts": {
-              "type": "string",
-              "minLength": 1
-            },
-            "author": {
-              "const": "page"
-            },
-            "kind": {
-              "const": "reanchor"
-            },
-            "seq": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "thread": {
-              "type": "string",
-              "minLength": 1
-            },
-            "revision": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "anchor": {
-              "type": ["object", "null"],
-              "properties": {
-                "element": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "required": ["element"],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "attention",
-            "id",
-            "ts",
-            "author",
-            "kind",
-            "seq",
-            "thread",
-            "revision",
-            "anchor"
+            "activation"
           ],
           "additionalProperties": false
         }
@@ -1841,6 +1767,7 @@
             "widget": { "type": "string", "minLength": 1 },
             "verb": { "type": "string", "minLength": 1 },
             "detail": { "type": "object" },
+            "facts": { "$ref": "leaf:event/comment#/properties/facts" },
             "meaning": {
               "type": "object",
               "properties": {
@@ -1924,19 +1851,7 @@
             "session": { "type": ["string", "null"], "minLength": 1 },
             "turn": { "type": ["string", "null"], "minLength": 1 },
             "failure": { "type": "string", "minLength": 1 },
-            "refs": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "object",
-                "properties": {
-                  "ref": { "type": "string", "minLength": 1 },
-                  "claim": { "type": ["string", "null"], "minLength": 1 }
-                },
-                "required": ["ref", "claim"],
-                "additionalProperties": false
-              },
-              "minProperties": 1
-            }
+            "reminder": { "const": true }
           },
           "required": [
             "attention",
@@ -2005,6 +1920,7 @@
             "widget": { "type": "string", "minLength": 1 },
             "verb": { "type": "string", "minLength": 1 },
             "detail": { "type": "object" },
+            "facts": { "$ref": "leaf:event/comment#/properties/facts" },
             "meaning": {
               "type": "object",
               "properties": {
@@ -2074,45 +1990,11 @@
             "seq": { "type": "integer", "minimum": 1 },
             "version": { "type": "integer", "minimum": 1 },
             "revision": { "type": "integer", "minimum": 1 },
-            "activation": {
-              "type": "string",
-              "pattern": "^r[1-9][0-9]*-[a-f0-9]{16}$"
-            },
-            "replaced": {
-              "description": "What the revision this one replaces held that this one doesn't (`replaced_revisions.py`): `asked`, the widgets that asked the user there and don't here; `ids`, the ids it authored that this one doesn't; and `bindings`, each data source it bound and this one doesn't, with the contract it bound the source under; and `ranks`, by move id, the rank each standing position move takes in this revision where it authors the move's container in another order (`projection.translated_ranks`).",
-              "type": "object",
-              "properties": {
-                "asked": {
-                  "type": "array",
-                  "items": { "type": "string", "minLength": 1 },
-                  "uniqueItems": true
-                },
-                "ids": {
-                  "type": "array",
-                  "items": { "type": "string", "minLength": 1 },
-                  "uniqueItems": true
-                },
-                "bindings": {
-                  "type": "object",
-                  "additionalProperties": { "type": "string", "minLength": 1 }
-                },
-                "ranks": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string",
-                    "pattern": "^[0-9a-z]*[1-9a-z]$"
-                  }
-                }
-              },
-              "required": ["asked", "ids", "bindings", "ranks"],
-              "additionalProperties": false
-            },
+            "moved": { "$ref": "leaf:event/activation#/properties/moved" },
+            "activation": { "$ref": "leaf:event/activation#/properties/activation" },
+            "replaced": { "$ref": "leaf:event/activation#/properties/replaced" },
             "text": { "type": "string", "minLength": 1 },
-            "restated": {
-              "type": "array",
-              "items": { "type": "string", "minLength": 1 },
-              "uniqueItems": true
-            },
+            "restated": { "$ref": "leaf:event/activation#/properties/restated" },
             "settles": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
@@ -2134,7 +2016,8 @@
           ],
           "dependentSchemas": {
             "activation": { "properties": { "author": { "const": "agent" } } },
-            "replaced": { "required": ["activation"] }
+            "replaced": { "required": ["activation"] },
+            "moved": { "required": ["activation"] }
           },
           "additionalProperties": false
         }

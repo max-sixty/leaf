@@ -343,9 +343,6 @@ class _QuestionReducer:
     def _entry(self, record):
         return self.registry[record["tag"]]
 
-    def _declaration(self, record):
-        return self._entry(record).get("awaits", {})
-
     def _local(self, record):
         return asks(record, self.registry)
 

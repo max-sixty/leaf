@@ -1478,16 +1478,20 @@ def test_words_a_replaced_store_never_took_return_to_their_box_unsent(
     page.unroute("**/api/news")
 
 
+@pytest.mark.parametrize("replaced", [False, True], ids=["same store", "new store"])
 def test_a_send_the_log_took_as_its_page_went_leaves_its_box_empty(
-    browser, serve, one_user
+    browser, serve, one_user, replaced
 ):
     """A reload can go before the page hears that the log took its comment, whose last
     words no draft write had landed. The words the reload carries settle against the
-    log, so they leave their box and stand once, as the comment."""
+    log, whichever drafts store the page has by then, so they leave their box and stand
+    once, as the comment."""
     page = open_page(browser, serve(LONG_PAGE), context=one_user)
 
     def send():
         _send_cut_short(page)[0].fetch()
+        if replaced:
+            DRAFTS.file(serve.page_dir / "drafts.json").unlink()
 
     writes, _, reads = _reload_while_writing(page, before_reload=send)
     _land_in_order(page, writes, reads)

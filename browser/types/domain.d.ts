@@ -24,7 +24,6 @@ export interface ActionSpec {
   text?: boolean;
   creates?: { child: string; words: string };
   detail?: object | boolean;
-  unsent?: boolean;
 }
 export type Command = BrowserCommand & { attempt: string };
 type OptionalAttempt<T> = T extends unknown

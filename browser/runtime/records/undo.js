@@ -763,9 +763,8 @@ export const UndoKeys = Html.component({
 
 // What the user did that the log hadn't answered for as the page went, kept by this
 // browser until the page next opens here, which says how much of it was never sent and
-// shows where the last was. An act and its undo cancel out, an edit on its way to a
-// send (`unsent`, the registry) goes with what followed it there, and words come back
-// as a draft instead (records/drafts.js, `tellUnsent`).
+// shows where the last was. An act and its undo cancel out, and words come back as a
+// draft instead (records/drafts.js, `tellUnsent`).
 const Unsent = Schema.Struct({
   attempts: Schema.Array(Schema.String),
   words: Schema.String,
@@ -793,16 +792,10 @@ const unsentLayer = (show                                                   ) =>
         const undoes = ({ event }                             ) =>
           event.kind === "undo" ? event.undoes : null;
         const acts = unresolved.filter(
-          (one, at) =>
+          (one) =>
             !fromDraft(one.event.attempt) &&
             !unresolved.some(
-              (other, then) =>
-                undoes(other) === one.localId ||
-                undoes(one) === other.localId ||
-                (then > at &&
-                  other.widget === one.widget &&
-                  one.projection?.kind !== "undo" &&
-                  one.projection?.spec.unsent),
+              (other) => undoes(other) === one.localId || undoes(one) === other.localId,
             ),
         );
         const last = acts.at(-1);

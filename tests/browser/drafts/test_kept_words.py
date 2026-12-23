@@ -535,10 +535,6 @@ TRIP_PAGE = leaf_page(
     "Trip",
     "<h1>Trip</h1>"
     + choice("when", "June", "July")
-    + """<lf-playground id="budget" label="How much?"><form>
-  <label>Nights <input type="number" name="nights" value="3"></label>
-  <button>Use it</button>
-</form></lf-playground>"""
     + "".join(f"<p>Night {night}.</p>" for night in range(40))
     + choice("where", "North", "South")
     + choice("how", "Train", "Car"),
@@ -561,7 +557,7 @@ def acts(serve):
 def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
     """An option picked while the page's server was gone isn't picked when the page next
     opens, which says so once. Show brings the question back into view."""
-    url = serve(TRIP_PAGE, packages=("playground",))
+    url = serve(TRIP_PAGE)
     page = open_page(None, url, context=user)
     with server_gone(serve, page):
         pick(page, "north")
@@ -583,21 +579,19 @@ def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
 
 def test_several_acts_the_server_never_took_are_counted(serve, user):
     """The page names the last act and counts the others. A pick the user undid isn't
-    among them, and a form's changes go with the send they led to."""
-    url = serve(TRIP_PAGE, packages=("playground",))
+    among them."""
+    url = serve(TRIP_PAGE)
     page = open_page(None, url, context=user)
     with server_gone(serve, page):
         pick(page, "june")
         undo_offered(page)
         page.keyboard.press("ControlOrMeta+z")
         expect(page.locator("#june")).not_to_have_attribute("selected", "")
-        page.get_by_label("Nights").fill("5")
-        page.get_by_role("button", name="Use it").click()
         pick(page, "north")
         pick(page, "train")
 
     page = open_page(None, url, context=user)
-    expect_panel_says(page, "Not sent: Chose “Train” and 2 more")
+    expect_panel_says(page, "Not sent: Chose “Train” and 1 more")
     assert acts(serve) == []
 
 
@@ -606,7 +600,7 @@ def test_a_first_pick_the_log_holds_is_not_called_unsent(serve, user, late):
     """A leaf.page visitor picks an option and reloads before the answer that makes the
     page their own. The page asks for their own, and shows the pick where the log holds
     it. Where the pick lands only later, the page takes back that it wasn't sent."""
-    url = serve(TRIP_PAGE, packages=("playground",))
+    url = serve(TRIP_PAGE)
     published, first, own = [], [], []
 
     def document(route):

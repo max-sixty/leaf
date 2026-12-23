@@ -129,7 +129,7 @@
     direction: ltr;
   }
   .lf-diff-path:has(> .lf-diff-source-path > .lf-diff-dir:last-child) .lf-diff-dir {
-    flex: 1 0 8ch;
+    flex: 1 0 6ch;
   }
   /* One basename takes its full width before folders. A rename shares its two
      basenames instead, so neither can take the whole path allocation. */

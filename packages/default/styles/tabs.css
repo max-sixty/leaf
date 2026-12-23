@@ -220,7 +220,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       --lf-tabstrip-bg: var(--lf-card);
       background: var(--lf-tabstrip-bg);
     }
-    @media (width <= 30rem) {
+    @container (width < 30rem) {
       .lf-tabstrip {
         gap: 0;
         --lf-tabstrip-pad: 2px;
@@ -681,7 +681,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     lf-tabs:not([list="side"]) > lf-tab {
       --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
     }
-    .lf-tabstrip[data-lf-wrapped] ~ lf-tab {
+    lf-tabs:not([list="side"]) > .lf-tabstrip[data-lf-wrapped] ~ lf-tab {
       --lf-top: var(--lf-tabs-top-outer);
     }
     lf-tabs:not([list="side"]) > .lf-tabstrip {

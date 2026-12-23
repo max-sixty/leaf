@@ -27,7 +27,7 @@ on it:
 - “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
   run it against the production data. The page asks whether to commit it.”
 
-Once the page is up, answer in chat a question the user types there.
+Put a question you'd ask next, such as whether to commit, on the page.
 
 Give the exact page URL (exports give their file URL; harnesses with an embedded panel
 use their handoff link). Progress messages omit it.

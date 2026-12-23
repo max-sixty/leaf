@@ -53,7 +53,10 @@ from journeys.test_render_export import (  # noqa: F401 (fixtures)
     requested_documents,
 )
 
-COPY = "this is a copy, so answer by replying to the message it came with"
+COPY = (
+    "This is a copy, so its controls don’t work. "
+    "To answer, reply to the message it came with."
+)
 
 
 @pytest.mark.parametrize("draft", [False, True], ids=["stamped", "draft"])
@@ -279,7 +282,6 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
     assert page.url.endswith("#destination")
 
     expect(page.locator("#offline-widget #choose")).to_be_disabled()
-    expect(page.locator("#offline-widget #unavailable")).to_have_text(COPY)
     page.locator("#offline-widget #force-attempt").click()
     expect(page.locator("#offline-widget #attempt-results")).to_have_text(
         "unrecorded,unrecorded"
@@ -398,12 +400,26 @@ plot.fillRect(0, 0, 30, 20);
     )
 
 
+def says_why(page, control) -> bool:
+    """Whether the reason a copy's control doesn't work stands beside `control`."""
+    by = control.bounding_box()
+    return any(
+        (at := tip.bounding_box())["y"] >= 0
+        and (
+            abs(at["y"] + at["height"] - by["y"]) < 10
+            or abs(at["y"] - by["y"] - by["height"]) < 10
+        )
+        for tip in page.get_by_role("tooltip").filter(has_text=COPY, visible=True).all()
+    )
+
+
 def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
     browser, serve, tmp_path
 ):
     """No press or Enter in a copy reloads it or clears a field, whichever kind of copy
-    it is and whether a widget or the author wrote the form, and each form says once how
-    to answer. A form that another server answers still sends."""
+    it is and whether a widget or the author wrote the form, and a button that can't send
+    says how to answer when pointed at. A form that another server answers still
+    sends."""
     serve(
         leaf_page(
             "Forms in a copy",
@@ -442,34 +458,146 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
         diet = page.locator("#food input[name=method]")
         lunch = page.locator("#food input[name=lunch]")
         find = page.locator("#find input")
-        for field in (note, diet, find):
-            field.fill("Nut allergy")
-        lunch.check()
+        if runtime:
+            for field in (note, diet, find):
+                field.fill("Nut allergy")
+            lunch.check()
         for field in (note, find, diet):
             field.press("Enter")
-        page.locator("#venue .lf-playground-submit").click(force=True)
-        page.locator("#food button").click(force=True)
-        expect(page.locator("#food button")).to_be_disabled()
-        expect(page.locator("#food")).to_contain_text(f"{COPY[0].upper()}{COPY[1:]}.")
-        expect(page.locator("#venue").get_by_text(COPY)).to_have_count(1)
+        for button in ("#venue .lf-playground-submit", "#food button"):
+            page.locator(button).click(force=True)
+            expect(page.locator(button)).to_be_disabled()
+            assert says_why(page, page.locator(button))
 
         # A navigation any press began would land before this one does.
         page.locator("#elsewhere input").fill("barn")
         for field in (note, diet, find):
-            expect(field).to_have_value("Nut allergy")
-        expect(lunch).to_be_checked()
+            expect(field).to_have_value("Nut allergy" if runtime else "")
+        expect(lunch).to_be_checked(checked=runtime)
         page.locator("#elsewhere button").click()
         page.wait_for_url("https://example.com/**")
         assert loads == ["https://example.com/search?q=barn"], kind
         page.context.close()
 
 
-def test_a_copy_on_a_phone_fits_its_drawings_and_shows_typed_words_alone(
+def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
     browser, serve, tmp_path
 ):
+    """In a copy without scripts, a control nothing answers can't be changed, and says
+    why while the pointer or the keyboard is on it, a question's and the author's alike.
+    What the browser answers itself still works, and an answer already given shows."""
+    serve(
+        leaf_page(
+            "Controls in a copy",
+            """
+<h1>Controls in a copy</h1>
+<lf-group id="ask"><h2>Which venue?</h2>
+<lf-options id="venue"><lf-option id="barn" label="The barn">Holds eighty.</lf-option>
+<lf-option id="hall" label="The hall">Holds two hundred.</lf-option></lf-options></lf-group>
+<p><button id="toss" type="button">Toss a coin</button></p>
+<p><label>Heads <input id="heads" type="range" max="20" value="15"></label></p>
+<p><label>Lunch <input id="lunch" type="checkbox"></label></p>
+<p><label><input id="one" type="radio" name="tail"> One tail</label>
+<label><input id="two" type="radio" name="tail" checked> Two tails</label></p>
+<p><label>Coin <select id="coin"><option>Penny<option selected>Dime</select></label></p>
+<p><label>Name <input id="name" value="Ada"></label></p>
+<p><button id="more" type="button" popovertarget="extra">More</button></p>
+<div id="extra" popover>Extra words</div>
+<p><button id="edit" type="button" command="show-modal" commandfor="editor">Edit</button></p>
+<dialog id="editor"><form><label>Title <input id="title"></label>
+<button id="save">Save</button></form>
+<form method="dialog"><button id="close">Close</button></form></dialog>
+<p><a id="top" role="button" href="#ask">Back to the question</a></p>
+<form action="https://example.com/search"><label>Search <input id="q" name="q"></label>
+<button id="search">Search</button></form>
+""",
+        )
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "venue",
+            "verb": "choose",
+            "detail": {"value": ["barn"]},
+            "answered": True,
+        },
+    )
+    out = tmp_path / "copy.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    mark = page.locator("#hall > [role=checkbox]")
+    shut = [
+        mark,
+        page.locator("#venue leaf-text"),
+        *(
+            page.locator(f"#{name}")
+            for name in ("toss", "heads", "lunch", "one", "two", "coin", "name")
+        ),
+    ]
+    height = page.evaluate("document.documentElement.scrollHeight")
+    for control in shut:
+        control.hover(force=True)
+        assert says_why(page, control), control
+        page.mouse.move(0, 0)
+        assert not says_why(page, control), control
+    assert page.evaluate("document.documentElement.scrollHeight") == height
+
+    # Everything a reader reaches by keyboard: each shut control, or its label, says why,
+    # and nothing typed or pressed there changes it.
+    page.locator("h1").click()
+    said = 0
+    for _ in range(16):
+        page.keyboard.press("Tab")
+        focus = page.locator(":focus").last
+        said += says_why(page, focus)
+        if focus.get_attribute("id") not in ("more", "edit", "top", "q", "search"):
+            page.keyboard.press("Space")
+            page.keyboard.press("ArrowDown")
+    assert said >= len(shut)
+    expect(page.locator("#heads")).to_have_value("15")
+    expect(page.locator("#lunch")).not_to_be_checked()
+    expect(page.locator("#two")).to_be_checked()
+    expect(page.locator("#coin")).to_have_value("Dime")
+    expect(page.locator("#name")).to_have_value("Ada")
+
+    # A press anywhere on an option's card says why at its mark.
+    page.locator("#hall").get_by_text("Holds two hundred.").click()
+    page.mouse.move(0, 0)
+    assert says_why(page, mark)
+
+    def opacity(control):
+        return control.evaluate("e => Number(getComputedStyle(e).opacity)")
+
+    assert opacity(mark) < 1
+    assert opacity(page.locator("#toss")) < 1
+    assert opacity(page.locator("#barn > [role=checkbox]")) == 1
+
+    page.locator("#more").click()
+    expect(page.locator("#extra")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.locator("#q").fill("barn")
+    for control in ("#more", "#edit", "#top", "#q", "#search"):
+        page.locator(control).hover()
+        assert not says_why(page, page.locator(control))
+
+    # In an open dialog the reason stands over the dialog, and only its own button closes it.
+    page.locator("#edit").click()
+    page.locator("#title").press("Enter")
+    page.locator("#save").click(force=True)
+    expect(page.locator("#editor")).to_be_visible()
+    assert says_why(page, page.locator("#save"))
+    page.locator("#close").click()
+    expect(page.locator("#editor")).to_be_hidden()
+
+
+def test_a_copy_on_a_phone_fits_its_drawings(browser, serve, tmp_path):
     """The file is drawn once, on a desktop, so on a phone a chart keeps no blank room
-    round it, a comparison shows both of its captures whole, and words typed over a
-    placeholder replace it."""
+    round it, and a comparison shows both of its captures whole."""
     before, after = (
         solid_png(1600, 800, rgb) for rgb in ((40, 90, 160), (160, 90, 40))
     )
@@ -486,22 +614,12 @@ def test_a_copy_on_a_phone_fits_its_drawings_and_shows_typed_words_alone(
             f'<lf-shot id="runs" alt="the runs" before="{shots[0]}" '
             f'after="{shots[1]}"></lf-shot>'
             f'<lf-shot id="pair" view="pair" alt="the pair" before="{shots[0]}" '
-            f'after="{shots[1]}"></lf-shot>'
-            '<lf-group id="ask"><h2>Which?</h2><lf-options id="pick">'
-            '<lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option>'
-            "</lf-options></lf-group>",
+            f'after="{shots[1]}"></lf-shot>',
         ),
         media=media,
     )
     out = tmp_path / "phone.html"
     exporting_model.cmd_export(serve.page_dir, out, None)
-    # Playwright reads into a shadow root only where it is open.
-    out.write_text(
-        out.read_text(encoding="utf-8-sig").replace(
-            'shadowrootmode="closed"', 'shadowrootmode="open"'
-        ),
-        encoding="utf-8",
-    )
     page = browser.new_context(
         java_script_enabled=False, viewport={"width": 390, "height": 844}
     ).new_page()
@@ -525,13 +643,6 @@ def test_a_copy_on_a_phone_fits_its_drawings_and_shows_typed_words_alone(
             assert stage["x"] <= box["x"]
             assert box["x"] + box["width"] <= stage["x"] + stage["width"]
             assert box["width"] / box["height"] == pytest.approx(2, rel=0.02)
-
-    placeholder = page.locator("#pick .lf-field-placeholder")
-    expect(placeholder).to_be_visible()
-    field = page.locator("#pick .lf-field-rest")
-    expect(field).to_have_attribute("placeholder", "Add another option…")
-    field.fill("Later")
-    expect(placeholder).to_be_hidden()
 
 
 def test_an_export_without_scripts_shows_every_tab_and_card(browser, serve, tmp_path):

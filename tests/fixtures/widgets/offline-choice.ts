@@ -58,7 +58,6 @@ const OfflineTest = Html.component({
     const action = h.props.state?.choose;
     const available = Boolean(action?.available);
     const choice = action?.value ?? h.props.attrs?.["choice"] ?? "";
-    const unavailable = action?.unavailable;
     return drawRoot(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
@@ -90,9 +89,6 @@ const OfflineTest = Html.component({
             .el("lf-age")
             .attr("id", "chosen-at")
             .attr("datetime", "2026-11-20T02:10:00Z"),
-          unavailable
-            ? h.p.attr("id", "unavailable").children(String(unavailable))
-            : null,
         ),
       ),
     );

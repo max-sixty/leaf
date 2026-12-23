@@ -2237,9 +2237,6 @@ export const Playground = Html.component({
                   );
 
             const instructionId = `${id}-instruction`;
-            const unavailable =
-              choose?.unavailable ??
-              (model.settled && !text ? "no instruction text" : null);
             const actionsFooter =
               explore || customActions
                 ? null
@@ -2363,10 +2360,10 @@ export const Playground = Html.component({
                                     : null,
                                 ),
                         ),
-                      unavailable
+                      model.settled && !text
                         ? h.span
                             .class("lf-playground-unavailable")
-                            .children(`Submission unavailable: ${unavailable}.`)
+                            .children("Submission unavailable: no instruction text.")
                         : null,
                     );
 

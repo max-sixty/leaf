@@ -226,6 +226,15 @@ by the scroll distance until the next rendering update, though Chromium paints i
 animation frame callback and reading the box there and in the next frame; the gap closes
 once the two agree.
 
+### A fixed box whose anchor's name moves in WebKit
+
+When `anchor-name` moves from one element to another, or goes, as on `:hover`, the box
+anchored to it stays where it was until something else on the page restyles. An exported
+page's one tip moves this way with no script to restyle anything, so each control it
+names also starts a transition that draws nothing (`lib/copied-controls.ts`). Before
+Safari 26 no box can be anchored in CSS, so there the tip never shows. Recheck by
+removing the transition and pointing at two options of an exported page in turn.
+
 ## Layout and painting
 
 ### Frame margin trimming

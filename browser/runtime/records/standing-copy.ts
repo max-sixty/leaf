@@ -94,7 +94,8 @@ export function leaveCopy(copy: readonly Node[]): () => void {
   if (pageScroller.scrollTop > 0)
     for (const element of copied) {
       const { top, height } = element.getBoundingClientRect();
-      if (height && top <= window.innerHeight / 4) above.push({ element, top });
+      if (height && top <= window.innerHeight / 4 && element.checkVisibility())
+        above.push({ element, top });
     }
   const selection = getSelection();
   const words = selection && !selection.isCollapsed ? String(selection) : "";

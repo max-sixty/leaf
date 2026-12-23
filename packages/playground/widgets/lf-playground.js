@@ -83,7 +83,7 @@ import {
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -1451,8 +1451,10 @@ const hearing = (
       if (!form || event.defaultPrevented || !loaded()) return;
       const names = namesIn(host, form);
       // The browser clears the form's controls once this event is over, those a
-      // page script draws from a field among them.
-      setTimeout(() => {
+      // page script draws from a field among them, and fires nothing when it has. The
+      // next frame's pass reads them and draws the reset before that frame paints: a
+      // chosen trade over Leaf running the reset itself, which needs a second path.
+      nextRender(() => {
         start(names);
         send(Message.WasReset({ names }));
       });

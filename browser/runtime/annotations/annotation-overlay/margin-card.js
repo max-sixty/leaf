@@ -1597,6 +1597,7 @@ export function createMarginCard({
                               thread: active.threadKey,
                               surface: "margin",
                               folded: false,
+                              leaving: fading,
                               line: active.line,
                               region: "margin-thread",
                             },

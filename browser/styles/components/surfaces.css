@@ -301,6 +301,8 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
      tab panel, listing, diff block, or floating panel view;
    - or on an authored pane (`[data-lf-reading-role="pane"]`) whose direct `[data-lf-scroll]`
      body holds visible focus.
+   The nested faces are written out: Firefox takes an `:is()` of them as asking about
+   every element that joins or leaves the page.
    The box is positioned so its ::after covers it at zero specificity; a surface's own
    rule sets only `z-index` or `inset` when it needs custom stacking or anchor bounds. */
 [data-lf-reading-role="pane"] > [data-lf-scroll]:focus-visible {
@@ -312,7 +314,9 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
       [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
     ):not(
       :has(
-        :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
+        [data-lf-focus-face=""]
+          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus),
+        [data-lf-focus-face="over"]
           [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
       )
     )

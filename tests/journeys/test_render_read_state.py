@@ -78,7 +78,7 @@ def _thread_row(page, thread):
 
 def _select_new_route(page):
     """Drag across "new route" on the diff's routes.py line 201, as a user selects it."""
-    row = page.locator('lf-diff [data-lf-datum=\'["app/routes.py","new",201]\']')
+    row = page.locator("lf-diff [data-lf-datum-label='app/routes.py · new line 201']")
     row.scroll_into_view_if_needed()
     points = row.evaluate("""element => {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);

@@ -13,12 +13,12 @@ const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
   [data-lf-shut] {
     cursor: not-allowed !important;
-    opacity: 0.5;
     /* Draws nothing, but moves the tip in WebKit (browser-support.md). */
     transition: column-rule-color 50ms;
   }
-  [data-lf-shut]:is(label, .lf-row, [checked], [aria-checked="true"], [aria-pressed="true"]) { opacity: 1; }
-  label:has([data-lf-shut]:disabled:not([checked])) { color: var(--lf-muted) !important; }
+  [data-lf-shut]:not([type=radio][checked]) { opacity: 0.5; }
+  [data-lf-shut]:is(label, .lf-row, [type=checkbox][checked], [aria-checked="true"], [aria-pressed="true"]) { opacity: 1; }
+  label:has([data-lf-shut]:disabled) { color: var(--lf-muted) !important; }
   [data-lf-focus-face=""]:has([data-lf-focus-face="control"][data-lf-shut]:not([aria-checked="true"])) {
     background-color: var(--lf-chip) !important;
   }
@@ -63,15 +63,18 @@ function shut(control             )       {
   keeps(control, "aria-disabled", "true");
   control.closest('[data-lf-focus-face=""]')?.setAttribute("tabindex", "-1");
   if (control.tabIndex < 0) control.tabIndex = 0;
-  if (control.matches("input:not(:read-write), select")) {
+  if (control.matches("input:not(:read-write)")) {
     const field = control                    ;
-    field.disabled = true;
+    // A picked radio button can't be unpicked, so it keeps its look.
+    field.disabled = !control.matches("[type=radio][checked]");
     for (const label of field.labels ) {
       label.setAttribute("data-lf-shut", "");
       label.tabIndex = 0;
     }
   } else {
     control.toggleAttribute("readonly", true);
+    for (const option of control.querySelectorAll("option"))
+      option.disabled = !option.selected;
     // Or a press or Enter would reload the page, or close the dialog the form is in.
     control.setAttribute("form", "");
   }
@@ -79,9 +82,9 @@ function shut(control             )       {
 
 // Another server's address is the only one a copy can still send to, since an address
 // relative to the page names the copy itself.
-const sends = (form                         , by                 ) =>
+const sends = (form                 , by                 ) =>
   /^\s*(?:https?|mailto):/i.test(
-    by?.getAttribute("formaction") ?? form?.getAttribute("action") ?? "",
+    by?.getAttribute("formaction") ?? form.getAttribute("action") ?? "",
   );
 
 /** Keeps an unanswered form of a copy that runs scripts from reloading it. */
@@ -101,12 +104,14 @@ export function shutUnanswered({ target }       )       {
   if (control) shut(control);
 }
 
-/** Shuts every control of `tree` that only a script would answer. */
 export function shutControls(tree                       )       {
   // The box a `leaf-text` stands in is the control the reader sees, so its host says why.
   if (tree instanceof ShadowRoot && tree.host.localName === "leaf-text")
     tree.querySelector("textarea")?.toggleAttribute("readonly", true);
   else
-    for (const control of tree.querySelectorAll                  (IDLE))
-      if (!sends(control.form, control)) shut(control);
+    for (const control of tree.querySelectorAll                  (IDLE)) {
+      const { form } = control;
+      const by = control.matches("button") ? [control] : [...(form?.elements ?? [])];
+      if (!form || !by.some((sender) => sends(form, sender))) shut(control);
+    }
 }

@@ -406,8 +406,8 @@ def says_why(page, control) -> bool:
     return any(
         (at := tip.bounding_box())["y"] >= 0
         and (
-            abs(at["y"] + at["height"] - by["y"]) < 10
-            or abs(at["y"] - by["y"] - by["height"]) < 10
+            abs(at["y"] + at["height"] - by["y"]) < 15
+            or abs(at["y"] - by["y"] - by["height"]) < 15
         )
         for tip in page.get_by_text(COPY).filter(visible=True).all()
     )

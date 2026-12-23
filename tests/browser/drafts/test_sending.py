@@ -1585,8 +1585,9 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
 ):
     """A comment on a passage goes back to its passage's draft, whose box is down, and
     a rewrite to its message's rewrite, whose editor is shut. Resume writing opens that
-    box holding the words. Undoing two rewrites in a row gives both back, joined in the
-    order they were written, so no rewrite the user wrote leaves the draft."""
+    box holding the words. Undoing two rewrites in a row gives back the newest, which
+    holds the whole message, over the words first sent, so the box doesn't say that the
+    message has changed."""
     url = serve(LONG_PAGE)
     words = "Words the user wrote, then took back."
     sent = words if gesture == "comment" else "The words first sent."
@@ -1618,9 +1619,8 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
         ".lf-response-control" if gesture == "comment" else ".lf-msg-editor leaf-text"
     )
     expect(box).to_be_focused()
-    expect(box).to_have_js_property(
-        "value", "\n\n".join(rewrites) if gesture == "rewrite" else words
-    )
+    expect(box).to_have_js_property("value", words)
+    expect(page.get_by_text("changed since this edit began")).to_have_count(0)
 
 
 WIDGET_WORDS_PAGE = leaf_page(
@@ -1638,15 +1638,13 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
     """Undo takes back to draft the words a widget's gesture recorded, as it takes a
     message's, to the draft Leaf keeps for the widget's verb: an `lf-draft` edit's to
     its editor, which stays shut over the words the undo restores, as a rewrite's does,
-    and an answer in words to the field it was written in. Resume writing goes to them. Undoing two edits in
-    a row gives both back, joined in the order they were written, as a message's words
-    join what its draft holds."""
+    and an answer in words to the field it was written in. Resume writing goes to them.
+    Undoing two edits in a row gives back the newest, which holds the whole draft."""
     page = open_page(browser, serve(WIDGET_WORDS_PAGE))
     words = "Words the user wrote, then took back."
     if widget == "lf-draft":
         box = page.locator("#note leaf-text")
-        saves = ("Words first saved.", words)
-        for saved in saves:
+        for saved in ("Words first saved.", words):
             draft_control(page, "edit", "note").click()
             write(box, saved)
             with sending(page, "the edit"):
@@ -1657,7 +1655,6 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
         undo(page)
         expect(page.locator("#note .lf-draft-body")).to_have_text("Saved words.")
         expect(box).to_have_count(0)
-        given = "\n\n".join(saves)
     else:
         box = text_field(
             page.locator("#pick .lf-options-write"), name="Something else", exact=True
@@ -1672,13 +1669,12 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
         undo(page)
         expect(page.locator("#pick lf-option[data-lf-gen]")).to_have_count(0)
         expect(box).to_have_js_property("value", words)
-        given = words
-    assert [record["text"] for record in stored_drafts(page).values()] == [given]
+    assert [record["text"] for record in stored_drafts(page).values()] == [words]
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(box).to_be_focused()
-    expect(box).to_have_js_property("value", given)
+    expect(box).to_have_js_property("value", words)
 
 
 # A package's own widget whose verb declares the words it records, with no code for undo.

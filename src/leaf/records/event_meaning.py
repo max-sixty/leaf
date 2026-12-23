@@ -110,8 +110,7 @@ def answer_meaning(
     (`questions.action_answers`). The answering action is one that says it is while
     the widget asks or keeps an earlier registration, and either records the answer
     itself (its verb is `awaits.value`) or turns the question from open to answered,
-    as Done on a multiple choice does. So adding an option to a question already
-    answered answers nothing. The widget asks while its authored attributes match its
+    as Done on a multiple choice does. The widget asks while its authored attributes match its
     `when` (`$keys.awaits`). The thread it closes is the widget's authored
     `resolves`, read from the immutable document that sent it rather than carried in the
     command. A decision whose outcome is the one its verb `withdraws` leaves the page as

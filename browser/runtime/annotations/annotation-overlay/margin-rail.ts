@@ -9,8 +9,7 @@
    lane, the frames a sticky header cuts or a carrier, which the rail draws with the
    styles the layout measured for them (margin-carriers.js, `LaneHome`). A row the layout
    has yet to place stands at the root lane's end until it does. Moving a row's placement
-   keeps the row, its Model and its nodes, and the layout is done once the rail has drawn
-   where the pass stood each row (`homesDrawn`).
+   keeps the row, its Model and its nodes (`StandLanes` reports each committed draw).
 
    The rail draws every control in a row, faces and attributes included (`entryFace`,
    `entryAttributes`): the marker, More, the options group, each reading the options
@@ -89,14 +88,20 @@ import {
   unreadOnUser,
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
-import { THREAD_CARD } from "./margin-layout.js";
-import { ROOT_LANE, StandHome, type LaneHome } from "./margin-carriers.js";
+import {
+  StandHome,
+  marginHomesAtom,
+  supplyMarginLayout,
+  type MarginLayout,
+  type RailRow,
+} from "./margin-layout.js";
+import { THREAD_CARD } from "../../records/thread/outlets.js";
+import { ROOT_LANE, type LaneHome } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { counted } from "../../lib/words.js";
-import { registered } from "../../lib/effect-helpers.js";
 import { focusDestination, focusLost, getLastLocation } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -139,15 +144,6 @@ export type RowReading = {
   readonly receipts: ReadonlyMap<string, Workflow | null | undefined>;
 };
 
-/** A row the rail drew, as its Mount registers it with the projection. */
-export type RailRow = {
-  readonly key: string;
-  readonly element: HTMLElement;
-  readonly marker: HTMLElement;
-  readonly more: HTMLElement;
-  readonly keyScope: string;
-};
-
 /** Where a gesture asks a row to put the user once its draw commits (header): on its
  *  first or last option, back on its toggle, on the control the card hangs from, or on
  *  one control by its id (`controlId`, `readingId`, `MARKER`). */
@@ -169,10 +165,6 @@ export type RailHost<Registered = unknown> = {
     readonly keys: readonly string[];
     readonly count: number;
   }>;
-  // Where the layout last stood each row, by its key.
-  readonly homes: Atom.Atom<readonly LaneHome<string>[]>;
-  // The rail has drawn the homes it read.
-  readonly homesDrawn: () => void;
   readonly row: (key: string) => Atom.Atom<RowReading | null>;
   // The landing asked of the row for `key`, if any.
   readonly landing: (key: string) => Atom.Atom<Landing | null>;
@@ -180,7 +172,9 @@ export type RailHost<Registered = unknown> = {
   readonly asked: Atom.Atom<AskedRow | null>;
   // Puts the user on a contributed control the rail draws, the margin's way.
   readonly placeControl: PlaceControl;
-  readonly mountRail: (toolbar: HTMLElement, nav: HTMLElement) => () => void;
+  // Reads the rail's way in again, as the layout the rail stands asks (margin-layout.js,
+  // `rowsChanged`).
+  readonly rowsChanged: (layout: MarginLayout) => void;
   // What a drawn row registers, read through `get`, which the row follows (`RowMount`).
   readonly registration: (key: string) => Atom.Atom<Registered>;
   // Takes a drawn row up, until the release it returns, registering it again as what
@@ -372,7 +366,7 @@ const RowMessage = UiSchema.TaggedEnum({
 
 export function createMarginRail<Registered>(host: RailHost<Registered>) {
   const Rows = UiAtom.share(host.rows, { name: "MarginRail.rows" });
-  const Homes = UiAtom.share(host.homes, { name: "MarginRail.homes" });
+  const Homes = UiAtom.share(marginHomesAtom, { name: "MarginRail.homes" });
   const Row = UiAtom.family(host.row, { name: "MarginRail.row" });
   const Landings = UiAtom.family(host.landing, { name: "MarginRail.landing" });
   const Asked = UiAtom.share(host.asked, { name: "MarginRail.asked" });
@@ -385,9 +379,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   const ReadingRef = Html.ref("MarginRow.reading", "span");
   const ControlRef = Html.ref("MarginRow.control", "button");
 
-  // The row's registrations: the projection's directory and the layout and roving it
-  // hands the row to, as it moves the row from its seat into the rail's root lane; and,
-  // as it goes, the row back into its seat (header).
+  // The row's registration with the projection, which registers it with the margin's
+  // layout as what it registers changes, and lets it go as the row goes.
   const RowMount = Mount.make(
     "MarginRow.row",
     { args: { key: Schema.String }, beforeCommit: true },
@@ -448,20 +441,24 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   );
 
-  // The rail's lanes and the margin's layout, from when the rail's nav and toolbar stand
-  // until they go.
-  const RailMount = Mount.makeStream(
-    "MarginRail.nav",
-    { args: {}, beforeCommit: true },
-    (nav: HTMLElement) =>
-      Stream.callback<never>(() =>
-        registered(() =>
-          host.mountRail(
-            nav.querySelector<HTMLElement>(":scope > .lf-margin-toolbar")!,
-            nav,
-          ),
-        ),
-      ),
+  // The margin's layout in the rail's lanes, for as long as the toolbar, the root lane,
+  // stands; each committed draw reports the homes it drew (margin-layout.js,
+  // `marginHomesAtom`).
+  const StandLanes = Mount.make(
+    "MarginRail.lanes",
+    { args: { homes: Schema.Any } },
+    (toolbar: HTMLElement, _first, changes) =>
+      Effect.gen(function* () {
+        const layout = yield* supplyMarginLayout(
+          toolbar,
+          toolbar.parentElement!,
+          host.rowsChanged,
+        );
+        yield* Stream.runForEach(changes, ({ homes }) =>
+          Effect.sync(() => layout.homesDrawn(homes as readonly LaneHome[])),
+        );
+        return Component.noop;
+      }),
   );
 
   // Lands the user on the row's control the commit put up, as a posted landing asks
@@ -928,7 +925,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           "data-lf-margin-for": cluster.target,
           "aria-label": cluster.label,
           "data-lf-options-open": cluster.optionsOpen ? "" : undefined,
-          "data-lf-options-expanded": cluster.optionsExpanded ? "" : undefined,
           "data-lf-folded": cluster.folded ? "" : undefined,
           "data-lf-state": cluster.state,
         })
@@ -938,25 +934,16 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   });
 
-  // The rail has drawn the homes the layout last published, which ends the layout's pass.
-  const Placed = Command.make("MarginRail.placed", { args: {} }, () =>
-    Effect.sync(() => {
-      host.homesDrawn();
-      return Component.noop;
-    }),
-  );
-  const RailMessage = UiSchema.TaggedEnum({ Placed: {} });
-  type RailMsg = typeof RailMessage.Type;
-  type RailContent = View.Content<RailMsg, AtomRegistry.AtomRegistry>;
-  type RailChildren = View.Children<RailMsg, AtomRegistry.AtomRegistry>;
+  type RailContent = View.Content<never, AtomRegistry.AtomRegistry>;
+  type RailChildren = View.Children<never, AtomRegistry.AtomRegistry>;
 
   // The rail, each of its rows bound once and placed in its home.
   const RailView = Html.component({
     name: "MarginRailView",
     props: Schema.Struct({ keys: Schema.Array(Schema.String), count: Schema.Number }),
     model: Schema.Null,
-    message: RailMessage,
-    reads: { homes: { provider: Homes, onChange: () => RailMessage.Placed() } },
+    message: Schema.Never,
+    reads: { homes: Homes },
     children: ($) => ({
       rows: Component.childMany(MarginRow, {
         keys: $.props.keys,
@@ -965,7 +952,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     }),
   }).make({
     init: () => null,
-    update: { Placed: ($) => $.run(Placed.make({})) },
+    update: {},
     view: (h) => {
       const { keys, count } = h.props;
       const placed = new Set<string>();
@@ -988,7 +975,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             .children(node ?? inner);
         return node;
       };
-      const items = (list: LaneHome<string>["items"]): RailChildren =>
+      const items = (list: LaneHome["items"]): RailChildren =>
         list.map((item) =>
           item.kind === "row"
             ? row(item.row)
@@ -1015,7 +1002,6 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           "aria-label": `Page Map, ${counted(count, "location")}`,
           hidden: count === 0 ? "" : undefined,
         })
-        .onMount(RailMount({}))
         .children(
           // A group, not a toolbar: a toolbar is one tab stop walked across, while each
           // entry an open cluster shows takes Tab of its own and the markers walk up and
@@ -1027,6 +1013,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
               role: "group",
               "aria-label": "Marks",
             })
+            .onMount(StandLanes({ homes: lanes }))
             .children(root, fresh),
           panes,
         );

@@ -1641,14 +1641,7 @@ export const WidgetField =    (
   const draft = widgetDraft(widget, verb);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: {
-      ...props,
-      draft,
-      content: "text",
-      ring: "surface",
-      shelf: "under",
-      cornerAtRest: false,
-    },
+    props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

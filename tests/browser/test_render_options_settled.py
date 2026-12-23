@@ -3,9 +3,12 @@
 import re
 
 import pytest
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    QUESTION_SHAPES_PAGE,
     SETTLED_QUESTION_PAGE,
+    live_url,
 )
 from render_cases_layout import token_colour
 from render_cases_navigation import (
@@ -240,3 +243,57 @@ def test_a_settled_question_folds_an_answer_in_words_with_its_options(browser, s
     row.click()
     undo(page)
     expect(own).to_have_count(0)
+
+
+def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):
+    """Print drops the dead controls but retains the selected option's check."""
+    page = open_page(browser, serve(SETTLED_PAGE))
+    row = page.locator("#transport .lf-settled")
+    expect(row).to_contain_text("Settled: Lax cookie")
+    expect(page.locator(".lf-floating-panel")).to_be_visible()
+
+    pick = page.locator("#opt-lax .lf-pick")
+    page.emulate_media(media="print")
+    expect(page.locator(".lf-floating-panel")).to_be_hidden()
+    expect(row).to_be_hidden()
+    expect(pick).to_be_hidden()
+    expect(page.locator("#opt-strict .lf-pick")).to_be_hidden()
+    after = "el => getComputedStyle(el, '::after').content"
+    assert page.locator("#opt-lax").evaluate(after) == '"✓"'
+    assert page.locator("#opt-strict").evaluate(after) == "none"
+
+
+def test_a_settled_question_keeps_its_heading_above_the_answer(browser, serve):
+    """A settled answer still follows the authored question, on-page and in a reply."""
+    url = serve(QUESTION_SHAPES_PAGE)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "And settled in here.\n\n"
+            '<section id="th-done-decision"><h3>Where, again?</h3>'
+            '<lf-options id="th-done" settled>'
+            '<lf-option id="th-redis" label="Redis" selected><strong>Redis</strong></lf-option>'
+            '<lf-option id="th-pg" label="Postgres"><strong>Postgres</strong></lf-option>'
+            "</lf-options></section>",
+        },
+    )
+    [root] = [
+        e["id"]
+        for e in events_model.read_events(serve.page_dir)
+        if e["kind"] == "comment" and e["text"].startswith("And settled in here.")
+    ]
+    page = open_page(browser, live_url(url))
+    open_panel_thread(page, root)
+
+    top = "el => el.getBoundingClientRect().top"
+    for item, group in (("done-decision", "done"), ("th-done-decision", "th-done")):
+        expect(page.locator(f"#{group} .lf-settled")).to_have_count(1)
+        question = page.locator(f"#{item} > :is(h1, h2, h3, h4, h5, h6)").evaluate(top)
+        summary = page.locator(f"#{group} .lf-settled").evaluate(top)
+        assert question < summary, (
+            f"#{group}'s question is drawn at {question:.0f} and its answer at "
+            f"{summary:.0f}, so the group states what it settled before what it asked"
+        )

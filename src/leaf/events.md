@@ -272,8 +272,9 @@ Nothing a tab is sent carries `facts`; only the raw log (`GET /api/events`) does
 
 - An `action` or `report` records the whole words and the names of the elements it names
   (`says`, `names`). A Done on a multiple choice records the options picked at that
-  moment (`picked`), in the words of the pick it confirms. An action whose verb declares
-  `unsent` records that it isn't `sent`.
+  moment (`picked`), in the words of the pick it confirms, and what the user had written
+  in their own words beside them (`words`). An action whose verb declares `unsent` records
+  that it isn't `sent`.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`). The user's message or rewrite also records their
   unsent work on the widgets it is about (`unsent`).

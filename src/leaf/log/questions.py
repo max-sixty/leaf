@@ -63,6 +63,7 @@ from math import inf
 
 from leaf.base import standing
 from leaf.base.standing import ended, event_reference, is_open, on
+from leaf.log.action_words import own_words
 from leaf.log.events import (
     unanswered_agent_turn,
     updates_to_answer,
@@ -412,7 +413,7 @@ class _QuestionReducer:
                 default=None,
             )
             held = owned.get((unit, unit, value_verb))
-            words = held[0]["detail"].get("words") if held else None
+            words = own_words(held[0]) if held else []
             records.append(
                 {
                     "id": "widget:" + unit,

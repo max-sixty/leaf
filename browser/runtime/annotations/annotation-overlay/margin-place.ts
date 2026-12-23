@@ -57,7 +57,6 @@ export type CardIntent = {
   readonly entryKey: string;
   readonly index: number;
   readonly accompanies: boolean;
-  readonly forced: boolean;
   readonly disclosed: boolean;
   readonly origin: CardOrigin | null;
   readonly route: string | null;
@@ -196,7 +195,6 @@ export function advanceCardIntent(
       entryKey: sameRow.key,
       index: nextIndex,
       accompanies: prev.accompanies,
-      forced: prev.forced,
       disclosed: prev.disclosed,
       origin: null,
       route: null,
@@ -213,7 +211,6 @@ export function advanceCardIntent(
     entryKey: nextEntry.key,
     index: 0,
     accompanies: true,
-    forced: true,
     disclosed: false,
     origin: null,
     route: null,
@@ -246,7 +243,7 @@ export function decideCardTransition({
   accompaniesOnMove: (entry: Entry) => boolean;
   controlFor: (
     entry: Entry,
-    options: { accompanies: boolean; forced: boolean },
+    accompanies: boolean,
   ) => { state: ControlState; changed: boolean };
 }): CardTransition {
   const closeLanding: "none" | "target" = posture === "in-card" ? "target" : "none";
@@ -268,7 +265,7 @@ export function decideCardTransition({
       : resolved.index !== prev.index
         ? { ...prev, index: resolved.index }
         : prev;
-    const control = controlFor(resolved.entry, intent);
+    const control = controlFor(resolved.entry, intent.accompanies);
     if (control.state === "needs-unfold")
       return {
         kind: "unfold",
@@ -289,7 +286,9 @@ export function decideCardTransition({
   const found = resolveCard(advanced, inventory, seated);
   const moved = advanced?.entryKey !== prev.entryKey;
   const control =
-    advanced && found && (room || !moved) ? controlFor(found.entry, advanced) : null;
+    advanced && found && (room || !moved)
+      ? controlFor(found.entry, advanced.accompanies)
+      : null;
   // The opening waits at its own thread while a fold hides the next one.
   const folded = control?.state === "needs-unfold";
   const next = folded

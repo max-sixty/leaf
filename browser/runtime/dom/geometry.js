@@ -131,7 +131,7 @@ export const layoutWindow = (doc           = document) => ({
 // What the user sees of the window, in the coordinates `getBoundingClientRect` answers in.
 // Safari on a phone answers from the visible viewport's corner and other browsers from the
 // layout viewport's, so that corner is read off where the two stand on the page.
-const visibleWindow = () => {
+export const visibleWindow = () => {
   const { pageLeft, pageTop, width, height } = visualViewport;
   return {
     offsetLeft: Math.round(pageLeft - scrollX),
@@ -654,18 +654,18 @@ export const landingBand = (
 };
 // How far up from the window's foot a landing stops for an on-screen keyboard over it and
 // the covers standing at that foot (`coverBoxes`), read where they come to rest: their reach, with the room the
-// root keeps above them (`--lf-landing-foot`, base.css), or null where none stands
-// there or nothing states that room, as on an export. `across` narrows them to the
+// root keeps above them or the window's foot (`--lf-landing-foot`, base.css), or null
+// where nothing states that room, as on an export. `across` narrows them to the
 // covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
-// thread opened in the panel lands its passage, `m` walks with On Me open, or a press
-// on words the view opens over brings them clear. A fixed room above the window's foot
-// needs none of this code. Sized to the panel's row, it left each of those landings
-// under the open view; sized at half the window, it still left some under a tall view,
-// and it moved tall boxes the user already saw whole. The maintainer chose to read the
-// covers, though it may be more than landings need. Once it needs more code than this,
-// replace it with a fixed room and let those landings stand under an open view.
+// thread opened in the panel lands its passage or `m` walks with On Me open. A fixed
+// room above the window's foot needs none of this code. Sized to the panel's row, it
+// left each of those landings under the open view; sized at half the window, it still
+// left some under a tall view, and it moved tall boxes the user already saw whole. The
+// maintainer chose to read the covers, though it may be more than landings need. Once it
+// needs more code than this, replace it with a fixed room and let those landings stand
+// under an open view.
 function footCover(
   rootStyle                     ,
   boxes       ,
@@ -679,7 +679,7 @@ function footCover(
   for (const box of boxes)
     if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
       top = Math.min(top, box.top);
-  return top < bottom ? bottom - top + clear : null;
+  return bottom - top + clear;
 }
 // How far a scroll of `box` by `by`, in its scroll offset and down positive, carries
 // `node` before `node` first stops riding it, in the same measure: the whole scroll for
@@ -765,7 +765,10 @@ export function landingInsets(scroller         ) {
       (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
       (root ? unpaintedHeaders() : 0),
     bottom: root
-      ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
+      ? Math.max(
+          padding.bottom,
+          footCover(style, coverBoxes(null, { rest: true })) ?? 0,
+        )
       : padding.bottom,
   };
 }

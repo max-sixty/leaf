@@ -201,11 +201,11 @@ export function createPanelThread({
     return () => {
       if (!mayLand() || panelTop() !== route) return false;
       // The next thread opens where every route to a thread opens it
-      // (records/thread/destination.js): here, in place of the resolved one, or beside its
-      // passage, where this view goes.
+      // (records/thread/destination.js): here, in place of the resolved one and with the
+      // page left where it is, or beside its passage, where this view goes.
       if (next)
         return threadActions
-          .open(next, { part: "thread", intent: mayLand })
+          .open(next, { part: "thread", intent: mayLand, passage: false })
           .then(Boolean);
       goBack();
       return true;

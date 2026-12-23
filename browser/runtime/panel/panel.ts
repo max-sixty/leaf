@@ -120,7 +120,8 @@
  *   Close in the row, which takes room from the field at rest; only a search's or a
  *   mode's ✕ stands there then (**The row**). The
  *   panel stands on the window's foot, so a view grows and shrinks from its top edge,
- *   and its head line moves with it: news, such as an answer growing a thread, carries
+ *   and its head line moves with it (a thread about something low in the window stands
+ *   at the top instead, and grows down; thread-place.js): news, such as an answer growing a thread, carries
  *   the thread's presses up with its name. A press on the head line that grows the view
  *   holds its height as it acts, so the presses there stay under the pointer for the
  *   next press, as a press in the view holds it (`judgePress`); Resolve, which takes the thread

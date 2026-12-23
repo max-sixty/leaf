@@ -5,8 +5,10 @@
  * keyboard, and a comment box keeps to the room that leaves (dom/geometry.js,
  * `shownWindow`). A browser that shortens the window instead leaves nothing to state.
  *
- * Safari can also pan the window up behind the keyboard, as when the user scrolls, which
- * brings that much of the window's foot back into view. Pinch zoom shrinks the visible
+ * Safari can also pan the window up behind the keyboard, as when the user scrolls or a box
+ * takes focus, which brings that much of the window's foot back into view and takes as
+ * much of its top out of it. `--lf-window-pan` states that, and `--lf-safe-top` counts it,
+ * so what Leaf fixes at the window's top stands where the user sees it. Pinch zoom shrinks the visible
  * viewport with no keyboard up, so while it is zoomed nothing is stated. */
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { nextAnimation } from "../lib/frame-pass.js";
@@ -15,7 +17,15 @@ import { layoutWindow, visualViewport } from "./geometry.js";
 
 export function watchOnScreenKeyboard() {
   let following = false;
-  let stated = 0;
+  const stated = { "--lf-keyboard": 0, "--lf-window-pan": 0 };
+  const state = (name                     , length        ) => {
+    const px = Math.max(0, Math.round(length));
+    if (px === stated[name]) return;
+    stated[name] = px;
+    const root = document.documentElement;
+    if (px) setRuntimeRootStyle(root, name, `${px}px`);
+    else removeRuntimeRootStyle(root, name);
+  };
   // Safari can move the window behind the keyboard after the last event it sends, so while
   // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
   // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
@@ -24,12 +34,9 @@ export function watchOnScreenKeyboard() {
     const keyboard = layoutWindow().bottom - windowHeight();
     following = keyboard > 0;
     if (following) nextAnimation(follow);
-    const covered = Math.max(0, Math.round(keyboard - visualViewport.offsetTop));
-    if (covered === stated) return;
-    stated = covered;
-    const root = document.documentElement;
-    if (covered) setRuntimeRootStyle(root, "--lf-keyboard", `${covered}px`);
-    else removeRuntimeRootStyle(root, "--lf-keyboard");
+    const pan = following ? visualViewport.offsetTop : 0;
+    state("--lf-keyboard", keyboard - pan);
+    state("--lf-window-pan", pan);
   };
   visualViewport.addEventListener("resize", () => {
     if (!following) follow();

@@ -28,6 +28,7 @@ from render_cases_navigation import patch_value
 from render_harness import (
     CHROME_ROOT,
     LONG_PAGE,
+    OVERLAID_KEYBOARD,
     PANEL,
     expect_design_mode,
     expect_panel_says,
@@ -1767,21 +1768,6 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     ]
     assert comment["text"] == "From a phone"
     assert comment["anchor"]["quote"] == "Paragraph one", comment
-
-
-# An on-screen keyboard as Safari draws it before iOS 27.3: over the page's foot, which
-# shrinks the visible viewport and leaves the window its height.
-OVERLAID_KEYBOARD = """(() => {
-  const { get } = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height");
-  let covered = 0;
-  Object.defineProperty(VisualViewport.prototype, "height", {
-    get() { return get.call(this) - covered; },
-  });
-  window.__cover = (height) => {
-    covered = height;
-    visualViewport.dispatchEvent(new Event("resize"));
-  };
-})()"""
 
 
 @pytest.mark.parametrize(

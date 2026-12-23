@@ -10,7 +10,7 @@
    resolution does (records/undo.js). The user chose the two places and the two presses that
    switch between them, with cards the default, and adopted a review's rules for the
    rest: the placements Leaf forces (below) never change the choice; a route that
-   moves the page into the panel still brings the thread's passage into view (below);
+   travels into the panel still brings the thread's passage into view (below);
    the choice lasts for the tab, and its two presses say so; and `t` from a thread in
    the panel stays there. That last rule needs no code of its own: under the panel
    choice every route opens a thread there, and under the cards choice only a forced
@@ -200,14 +200,16 @@ export type ThreadDrawn = {
   readonly placed: boolean;
 };
 /** What a route to a thread is asked (features/thread-routes.js, `openPageThread`):
- *  the part it lands on, whether it takes focus, travels, adds a Back step and moves
- *  scrollers, the intent it keeps, the frame a card grows from, and the reader. */
+ *  the part it lands on, whether it takes focus, travels, adds a Back step, moves
+ *  scrollers and brings the passage into view beside the primary's view, the intent it
+ *  keeps, the frame a card grows from, and the reader. */
 export type OpenThreadOptions = {
   part?: "thread" | "reply" | "message" | null;
   focus?: boolean;
   travel?: boolean;
   history?: boolean;
   scroll?: boolean;
+  passage?: boolean;
   intent?: UserIntent;
   origin?: SendFrame | null;
   reader?: ThreadReader | "standing";

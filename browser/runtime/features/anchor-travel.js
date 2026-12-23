@@ -849,9 +849,7 @@ function createAnchorTravel({
       open = null,
       departure,
       block = "center",
-      drawn = false,
     }
-
 
 
 
@@ -863,16 +861,6 @@ function createAnchorTravel({
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
     const destination = threadDestination(id);
-    // `drawn` lands the place only where the page shows it now, for an arrival that
-    // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
-    // and moves only the scrollers the landing needs.
-    if (drawn) {
-      if (!(destination && placeHolder(destination)?.checkVisibility())) return false;
-      const landing = threadLanding(id, null, block);
-      if (!landing || !mayArrive()) return false;
-      for (const place of landing.scroll) placeScroll(place);
-      return true;
-    }
     // Decided before the navigation step awaits anything: a destination that is not
     // readable now is somewhere else, and so is one a widget has yet to draw, though
     // what stands in for it shows, as a closed file's row shows while the line it

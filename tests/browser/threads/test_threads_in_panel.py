@@ -84,7 +84,7 @@ def test_open_in_panel_and_show_on_page_choose_where_threads_open(browser, serve
     """A card's Open in panel chooses the panel for the threads the user opens after it,
     by `t`, a press on their words or a row of Threads, until the panel's Show on page
     chooses cards again, and `p` presses whichever of the two the thread shows. A walk
-    into the panel brings the thread's passage into view above the panel's view, and a
+    into the panel brings the thread's passage into view clear of the panel, and a
     press on words the user sees leaves the page where it stands. The choice lasts for
     the tab, across a reload."""
     url, roots = threads_page(serve)
@@ -111,10 +111,11 @@ def test_open_in_panel_and_show_on_page_choose_where_threads_open(browser, serve
     scroll_settled(page)
     words = page.locator("#mid p")
     expect(words).to_be_in_viewport()
+    said, stood = words.bounding_box(), page.locator(PANEL).bounding_box()
     assert (
-        words.bounding_box()["y"] + words.bounding_box()["height"]
-        <= (view("mid").bounding_box()["y"])
-    ), "the passage stands clear of the panel's view"
+        said["y"] + said["height"] <= stood["y"]
+        or said["y"] >= stood["y"] + stood["height"]
+    ), "the passage stands clear of the panel"
 
     page.locator("#far").scroll_into_view_if_needed()
     scroll_settled(page)
@@ -322,10 +323,9 @@ def test_a_click_on_either_switch_offers_its_way_back(browser, serve):
     ).to_be_focused()
 
 
-def test_a_press_on_words_the_panel_opens_over_brings_them_clear(browser, serve):
-    """With the panel chosen, a press on a passage's words low in the window, where the
-    panel's view of its thread opens, scrolls the page just far enough to show the
-    words above the view."""
+def test_a_press_on_words_opens_the_panel_clear_of_them(browser, serve):
+    """With the panel chosen, a press on a passage's words low in the window opens its
+    thread clear of them, at the window's top, and leaves the page where it is."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
     resized(page, 1440, 900)
@@ -336,15 +336,40 @@ def test_a_press_on_words_the_panel_opens_over_brings_them_clear(browser, serve)
         " behavior: 'instant'})"
     )
     scroll_settled(page)
+    before = page.evaluate("scrollY")
     point = word_point(words, "question")
     page.mouse.click(point["x"], point["y"])
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots["mid"]}"]')
     expect(view).to_be_visible()
     scroll_settled(page)
-    box = words.bounding_box()
-    assert box["y"] + box["height"] <= view.bounding_box()["y"] + 1, (
-        "the words stand under the panel's view"
+    assert page.evaluate("scrollY") == before
+    card = page.locator(".lf-fp-card").bounding_box()
+    assert card["y"] + card["height"] <= words.bounding_box()["y"], card
+
+
+def test_a_thread_on_a_line_in_a_scroller_of_its_own_opens_clear_of_the_line(
+    browser, serve
+):
+    """`t` to a line a pane has scrolled out of sight brings the line to the pane's foot,
+    and the thread, taller than half the window, stands clear of it there."""
+    lines = "".join(f"<p id='q{n}'>Entry {n} of the log.</p>" for n in range(40))
+    url = serve(
+        leaf_page("Log", f"<div style='height: 330px; overflow: auto'>{lines}</div>")
     )
+    root = panel_comment(serve.page_dir, "About the log", {"element": "q30"})
+    append_agent_reply(serve.page_dir, root, "The door opened twice. " * 200)
+    page = open_page(browser, url)
+    resized(page, 1280, 800)
+    threads_in_panel.choose(page)
+    page.keyboard.press("t")
+    expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')).to_be_visible()
+    scroll_settled(page)
+    line = page.locator("#q30").bounding_box()
+    card = page.locator(".lf-fp-card").bounding_box()
+    assert (
+        line["y"] >= card["y"] + card["height"]
+        or line["y"] + line["height"] <= card["y"]
+    ), (line, card)
 
 
 def test_p_moves_a_thread_whose_reply_holds_words_the_user_left(browser, serve):

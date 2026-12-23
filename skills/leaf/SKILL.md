@@ -70,10 +70,9 @@ Leaf is a platform with several levels, and one page can draw on all of them:
 - **The core** is on every page: comments on any passage, revisions that arrive while the
   user reads, their On Me list, and a record of it all.
 - **Bundled packages** add widgets and themes. Choices, editable drafts, charts and boards
-  are on every page, and diffs, diagrams, live readings and playgrounds (including
-  non-submitting explorers) come with a package you select. A widget brings what is slow to
-  build well by hand: the user's answer is recorded, a chart's points and a patch's lines
-  take comments, and the keyboard works.
+  are on every page, and diffs, diagrams, live readings and playgrounds come with a package
+  you select. A widget brings what is slow to build well by hand: the user's answer is
+  recorded, a chart's points and a patch's lines take comments, and the keyboard works.
 - **The user's own packages** add more of both. One they installed shows how they want their
   pages to look and work, so it comes before a bundled one that does the same job.
 - **A widget you write for one page** can record an answer or follow live data as a bundled
@@ -81,8 +80,6 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   package if later pages would use it.
 - **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
   arrangement and whatever is particular to this page (`references/page-behavior.md`).
-  Leaf records what the user enters in an ordinary field, as in a form
-  or a quiz, only inside a widget such as `lf-playground`.
 
 Choose the level for each part by what it gives the user and what it takes to build. Look
 first for a widget that does the job. Where none fits the design, your own HTML is better

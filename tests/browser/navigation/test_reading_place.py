@@ -655,6 +655,37 @@ def test_back_returns_past_a_place_that_takes_focus(
     expect(page.locator("#panel")).not_to_be_focused()
 
 
+FOCUSES_ITS_TARGET = leaf_page(
+    "Focuses its target",
+    """
+<h1>Focuses its target</h1>
+<section id="one" tabindex="-1"><h2>One</h2><p><a id="to-two" href="#two">Two</a></p></section>
+<div style="height:1600px"></div>
+<section id="two" tabindex="-1"><h2>Two</h2></section>
+""",
+    head="""<script>
+addEventListener("hashchange", () => document.querySelector(location.hash).focus());
+</script>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_back_leaves_focus_where_the_page_moved_it(request, serve, engine):
+    """A page that focuses its own target as it hears the step keeps that focus. WebKit
+    is left out: it may have focused the same element first, and nothing can tell the
+    two apart."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(FOCUSES_ITS_TARGET)) + "#one"
+    )
+    page.locator("#to-two").click()
+    expect(page.locator("#two")).to_be_focused()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function("navigation.transition === null && location.hash === '#one'")
+    rendered(page)
+    expect(page.locator("#one")).to_be_focused()
+
+
 NAMES_ITS_PLACE = leaf_page(
     "Names its place",
     """

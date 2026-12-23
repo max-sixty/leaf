@@ -103,12 +103,14 @@
  * to a since-hidden `#tabbed` left it 471px down in Firefox, where Chromium landed it
  * at 59px. So once the browser has applied the traversal (`traversalApplied`), and once
  * more a frame later, the page scrolls back by however far the first block on screen
- * moved since the placement, and focus that Firefox dropped to the body, or WebKit gave
- * the element the fragment names, goes back to where the return put it
+ * moved since the placement. Focus the browser moved as it applied the traversal, as
+ * Firefox drops it to the body and WebKit gives it to the element the fragment names,
+ * goes back to where the return put it, while focus the page's own listeners moved stays
  * (browser/browser-support.md, "Scrolling, history and frames"). Scroll anchoring holds
  * that block still through a change above it, but a change inside it in that frame moves
- * it as the browser does, and a pinned block stays put while the browser scrolls. The view's reveal and travel read the page before
- * the browser applies the traversal, while it still hides what the user hid since.
+ * it as the browser does, and a pinned block stays put while the browser scrolls. The
+ * view's reveal and travel read the page before the browser applies the traversal, while
+ * it still hides what the user hid since.
  * Rejected: placing only after the browser applies the traversal, which let Firefox
  * and WebKit reveal a root view's target before travel read the page, and let a quick
  * second Back save the entry between before it was placed; putting back the
@@ -1169,12 +1171,12 @@ export function mountHistory({
           returned && !caret && selection && !selection.isCollapsed
             ? drawnEnds(selection)
             : null;
-        await applied;
+        const given = await applied;
         const at = deepFocus();
         if (
           returned?.isConnected &&
+          at === given &&
           at !== returned &&
-          (at === document.body || at?.matches(":target")) &&
           restoration.owes()
         ) {
           focusDestination(returned, "return", { caret });
@@ -1217,13 +1219,18 @@ export function mountHistory({
 // engine fires as it applies a same-document traversal, or when the traversal is
 // aborted. Firefox restores the entry's saved offset just after that `popstate`, in
 // the same task, so the rendering update is the first point past it that comes
-// before the next paint.
-function traversalApplied(signal             )                {
-  const applied                = new Promise((resolve) =>
-    addEventListener("popstate", () => nextRender(() => resolve()), {
-      once: true,
-      signal,
-    }),
+// before the next paint. It resolves with what the browser left focus on, read as
+// `popstate` captures, before the page's own listeners can move it.
+function traversalApplied(signal             )                                 {
+  const applied = new Promise                ((resolve) =>
+    addEventListener(
+      "popstate",
+      () => {
+        const given = deepFocus();
+        nextRender(() => resolve(given));
+      },
+      { capture: true, once: true, signal },
+    ),
   );
   return Promise.race([applied, aborted(signal)]);
 }

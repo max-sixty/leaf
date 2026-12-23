@@ -674,8 +674,9 @@ gone.
 
 WebKit 27.2 focuses the element the destination's fragment names as it applies an
 intercepted traversal, where that element takes focus, as a tab's panel does. It scrolls
-there before `popstate`, and again in the rendering update after the traversal finishes.
-`records/history.ts` puts focus back and holds the user's place for one more frame.
+there before `popstate`, and again in the second rendering update after it, ahead of that
+update's frame callbacks. `records/history.ts` puts focus back in the first update and the
+user's place in both.
 `test_back_returns_past_a_place_that_takes_focus` covers it. Recheck: open a page at
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.

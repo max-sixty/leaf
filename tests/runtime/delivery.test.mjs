@@ -178,9 +178,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
       assert.equal(calls, 1);
       assert.ok(
         readAtom(errorsAtom).some(
-          (error) =>
-            error.message ===
-            "Lost the connection — keep this tab open so the comment saves",
+          (error) => error.message === "Comment not through yet — trying again…",
         ),
       );
 
@@ -204,18 +202,14 @@ test("transient network and 503 failures hold an error and retry on TestClock un
   assert.equal(applied.length, 1);
   assert.equal((await handle.answer)?.attempt, handle.event.attempt);
   assert.equal(
-    readAtom(errorsAtom).some(
-      (error) =>
-        error.message.includes("Lost the connection") ||
-        error.message.includes("not through yet"),
-    ),
+    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
     false,
     "held retry error must clear once delivery settles",
   );
   assert.equal((await handle.answer).attempt, handle.event.attempt);
 });
 
-test("retry errors name a reaction and lost access, and an undo says it goes through", async (t) => {
+test("retry errors name a reaction, lost access and an undo", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
   let calls = 0;
   let first;
@@ -242,7 +236,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost the connection — keep this tab open so the reaction saves",
+        "Reaction not through yet — trying again…",
       );
 
       // Lose tab access before the next retry, and queue an undo behind the reaction.
@@ -251,7 +245,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost access — reopen the link in a new tab so the reaction saves",
+        "This tab lost access — open its link in a new tab",
       );
 
       // Reaction succeeds on call 3; undo fails offline on call 4.
@@ -259,7 +253,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost the connection — keep this tab open so the undo goes through",
+        "Undo not through yet — trying again…",
       );
 
       yield* TestClock.adjust(2000);
@@ -346,9 +340,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 1);
       assert.ok(
-        readAtom(errorsAtom).some((error) =>
-          error.message.includes("Lost the connection"),
-        ),
+        readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
       );
 
       // Do NOT advance TestClock: resolving `read` interrupts the sleep at once.
@@ -359,7 +351,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
 
   assert.equal(calls, 1, "poll admission must not wait for or send another POST");
   assert.equal(
-    readAtom(errorsAtom).some((error) => error.message.includes("Lost the connection")),
+    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
     false,
     "held retry error must clear when poll admission wins",
   );
@@ -428,7 +420,7 @@ test("a send abandoned with its server goes again, and the gesture behind it fol
 
       yield* getService(ServerClient).abandonRequests;
       yield* Effect.promise(() => setImmediate());
-      assert.match(readAtom(errorsAtom)[0]?.message, /^Lost the connection/u);
+      assert.match(readAtom(errorsAtom)[0]?.message, /not through yet/u);
 
       answers = true;
       yield* TestClock.adjust(2000);

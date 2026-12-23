@@ -1,5 +1,6 @@
 """Pure folds over the append-only event model."""
 
+import re
 from bisect import insort
 from collections import OrderedDict
 from collections.abc import Iterator
@@ -294,14 +295,12 @@ NAME_CHARS = 120
 
 
 def thread_name(thread: dict) -> str | None:
-    """What every surface calls `thread`: the title the agent opened it with, else its
-    opening words and then what they are about, the passage they stand on or, on none,
-    the next message. So a short opening, a drawing or a reaction is told apart by what
-    follows it, and a long one fills the name alone. None where nothing says anything.
-    The browser names a thread its server hasn't read yet by its opening words alone
+    """What every surface calls `thread`: its opening words, less a command they lead
+    with, and then what they are about, the passage they stand on or, on none, the next
+    message. So a short opening, a drawing or a reaction is told apart by what follows
+    it, and a long one fills the name alone. None where nothing says anything. The
+    browser names a thread its server hasn't read yet by its opening words alone
     (`records/thread/messages.js`, `threadName`)."""
-    if title := thread["root"].get("title"):
-        return title
     said = [
         words
         for message in conversation_turns(thread)
@@ -316,7 +315,8 @@ def thread_name(thread: dict) -> str | None:
     element = thread["root"].get("element") or {}
     quote = (thread["root"].get("anchor") or {}).get("quote")
     about = f"“{quote}”" if quote else element.get("name") or element.get("says")
-    parts = [*said[:1], *([about] if about else said[1:2])]
+    opening = [re.sub(r"^/[\w:-]+ ", "", words) for words in said[:1]]
+    parts = [*opening, *([about] if about else said[1:2])]
     return fitted(" · ".join(parts), NAME_CHARS) or None
 
 

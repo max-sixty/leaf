@@ -26,7 +26,7 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
 
    ```bash
    leaf package run fleet answer.py <page> <action id> "Started · Claude Code in leaf" \
-     --title "<the task in a few words>" --text "…"
+     --text "…"
    ```
 
    On `ok`, say which harness started the session, where (`cwd`) and its `session_id`. Otherwise add `--failed`, with words such as "Couldn't start: folder untrusted", and give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app, with `--question` where that is the user's to do. The row's words are at most 32 characters.
@@ -80,7 +80,7 @@ leaf package run fleet sessions.py watch <page>
 
 The second keeps Sessions without a page current: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes, leaving out your own session. It runs until a later `sessions.py watch` of the page takes over, and exits only with the error where a harness or Leaf failed; start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
 
-It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, or new messages in a thread, with its title. A row that leaves Fleet wakes no one, and neither does a row whose page no session holds, which Fleet keeps in a band below every held page with something waiting or running; what changed there wakes you once a session holds the page again. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
+It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its words, questions answered, or new messages in a thread, with its opening words. A row that leaves Fleet wakes no one, and neither does a row whose page no session holds, which Fleet keeps in a band below every held page with something waiting or running; what changed there wakes you once a session holds the page again. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
 
 - Keep the order when the change can't move another row: a question answered that nothing else waited on, or new messages in a row whose rank they don't change. Run `leaf package run fleet order.py keep <page>`. The changed row shows Fleet's own second line until your next order.
 - Otherwise hand the order to a subagent of your own, and wait for its answer, so your context grows by that one line rather than the listing. Its brief:

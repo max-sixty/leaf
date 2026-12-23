@@ -17,7 +17,7 @@ option leads to in a case the user can picture, and what each costs, including t
 you recommend, so they could reach your recommendation or turn it down for reasons the
 question gives. Find out what an option does before asking. Beside each pull request,
 issue, or commit the question mentions, describe what it does in words the user uses:
-title its thread “Merging #431, the retry for dropped uploads”, rather than “Merging #431”.
+“Merge #431, the retry for dropped uploads?”, rather than “Merge #431?”.
 
 Say above the options what you will do once the user answers, so they can tell before
 pressing whether a pick starts work, and how far that work goes: “Once you pick, I'll make

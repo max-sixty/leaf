@@ -423,7 +423,7 @@ def test_a_refused_message_names_every_independent_fault(page_dir):
     right = message.format(id="plan-note", style="", attr="", target="plan", sample="")
 
     def post(markup):
-        return ("thread", "create", page_dir, "--title", "Ask", "--text", markup)
+        return ("thread", "create", page_dir, "--text", markup)
 
     refused = command_findings(*post(wrong))
     assert sorted(finding.code for finding in refused if finding.refuses) == [
@@ -443,9 +443,7 @@ def test_a_refusal_of_what_markdown_drew_names_no_fault_in_the_drawing(page_dir)
     from it: tags the author did close."""
     stamped(page_dir)
     text = '<lf-code id="split">\n<pre>one\n\n```\ntwo</pre>\n</lf-code>'
-    refused = command_findings(
-        "thread", "create", page_dir, "--title", "Quote", "--text", text
-    )
+    refused = command_findings("thread", "create", page_dir, "--text", text)
     assert [finding.code for finding in refused] == ["split-pre"]
 
 
@@ -465,8 +463,6 @@ def sample_holder_findings(page_dir, holder, source) -> list[Finding]:
         str(page_dir),
         "--text",
         f"Try it:\n\n{source}",
-        "--title",
-        "Agent thread",
     )
 
 
@@ -586,8 +582,6 @@ def test_what_delivery_cannot_read_is_refused_at_each_door(
             page_dir,
             "--text",
             f"Look:\n\n{markup}",
-            "--title",
-            "Agent thread",
         )
     [refused] = findings if door == "message" else found(findings, "css-syntax")
     assert refused.code == "css-syntax"
@@ -608,8 +602,6 @@ def test_a_sheet_delivery_refuses_reports_nothing_dropped(page_dir, door):
             page_dir,
             "--text",
             f"Try:\n\n{sample}",
-            "--title",
-            "Agent thread",
         )
     else:
         (page_dir / "index.html").write_text(
@@ -632,8 +624,6 @@ def test_a_message_takes_the_advice_its_markup_draws_on_a_page(page_dir):
         page_dir,
         "--text",
         "Run:\n\n<div>Use **bold** here.</div>",
-        "--title",
-        "Agent thread",
     )
     assert [f.code for f in noted] == ["literal-markdown"]
 
@@ -659,8 +649,6 @@ def test_a_dropped_declaration_is_advice(page_dir):
         page_dir,
         "--text",
         f"Try:\n\n{published_markup}",
-        "--title",
-        "Agent thread",
     )
     assert [(f.code, f.severity) for f in noted] == [("css-dropped", "advice")]
 

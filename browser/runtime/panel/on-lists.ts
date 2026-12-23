@@ -377,7 +377,10 @@ export function createOnLists({
     if (message && (card || opened)) drawing.add(message.reading.id);
     const title =
       message && (asking || card)
-        ? threadName(message.thread)
+        ? // A card's message leads it where it opened its thread, whose name is its words.
+          card && message.thread.root.id === message.reading.id
+          ? ""
+          : threadName(message.thread)
         : asking && thread
           ? threadName(thread)
           : onListTitleWith(get, item.record);

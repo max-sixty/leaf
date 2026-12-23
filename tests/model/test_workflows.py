@@ -1384,9 +1384,8 @@ def test_no_reply_clears_ephemeral_progress_in_browser_thread(page_dir):
     assert "completed_by" in progress and progress["completed_by"] is None
 
 
-def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
-    """A quiet `--no-reply` settlement leaves no visible message: it can title an
-    untitled thread, never keeps a withdrawn parent alive as a ghost, stays out of
+def test_no_reply_lifecycle_undo_history_and_refusals(page_dir):
+    """A quiet `--no-reply` settlement leaves no visible message: it never keeps a withdrawn parent alive as a ghost, stays out of
     the log's history rows (`log_history`), cannot be named as a reply parent, and
     refuses an already-answered reference with `no-reply-nothing-owed`."""
     from leaf.log.action_words import ActionWords
@@ -1412,7 +1411,6 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     assert settled is not None
 
     [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
-    assert thread["title"] == "Ship dark"
     assert [m["id"] for m in thread["msgs"]] == [root["id"]]
 
     # Repeating `--no-reply` on an already-answered reference refuses clearly.

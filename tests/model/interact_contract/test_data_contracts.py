@@ -376,7 +376,11 @@ def test_a_message_is_refused_only_for_its_own_bindings(page_dir):
     assert found(check_findings(page_dir)[1], "contract-conflict", source="shared")
     message = "The plan:\n\n<p><strong>Flag first</strong></p>"
     command_notes(
-        "thread", "create", str(page_dir), "--text", message, "--title", "Plan"
+        "thread",
+        "create",
+        str(page_dir),
+        "--text",
+        message,
     )
     [posted] = [e for e in events_model.read_events(page_dir) if e["kind"] == "comment"]
     assert posted["text"] == message

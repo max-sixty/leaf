@@ -1572,8 +1572,6 @@ def section_ring_by_keyboard(page: Page) -> None:
     as_agent(
         "thread",
         "create",
-        "--title",
-        "Implementation order",
         "--element",
         "plan-implementation",
         "--text",
@@ -1748,8 +1746,6 @@ def seat_held_news(page: Page) -> None:
     as_agent(
         "thread",
         "create",
-        "--title",
-        "First worker",
         "--element",
         "goal-parser",
         "--text",
@@ -1768,8 +1764,6 @@ def seat_comment_box(page: Page) -> None:
     as_agent(
         "thread",
         "create",
-        "--title",
-        "First worker",
         "--element",
         "goal-parser",
         "--text",
@@ -1972,8 +1966,6 @@ def on_me_question(page: Page) -> None:
     as_agent(
         "thread",
         "create",
-        "--title",
-        "The build",
         "--element",
         "plan-context",
         "--text",
@@ -1992,8 +1984,6 @@ def on_me_thread_choice(page: Page) -> None:
     as_agent(
         "thread",
         "create",
-        "--title",
-        "Pull request timing",
         "--element",
         "plan-context",
         "--text",
@@ -2221,8 +2211,6 @@ def threads_returning(page: Page) -> None:
     as_agent(
         "thread",
         "create",
-        "--title",
-        "Beta notes",
         "--text",
         "Should the beta notes mention the resend?",
     )
@@ -3415,8 +3403,6 @@ def card_choice_by_keyboard(page: Page) -> None:
     as_agent(
         "thread",
         "create",
-        "--title",
-        "Opening the pull request",
         "--element",
         "plan-context",
         "--text",
@@ -3463,8 +3449,6 @@ def option_thread_open(page: Page) -> None:
     as_agent(
         "thread",
         "create",
-        "--title",
-        "Shipping with the workaround",
         "--element",
         "off-workaround-approve",
         "--text",
@@ -4105,7 +4089,7 @@ def fleet_requests(page: Page) -> None:
             "thread",
             "create",
             str(served.directory),
-            *("--title", detail["prompt"], "--text", words, *question),
+            *(["prompt"], "--text", words, *question),
             session="stills-agent",
         )
         thread = json.loads(opened.stdout)["id"]

@@ -357,7 +357,6 @@ REPLAYED = {
             "asks": [
                 {
                     "page": "{page}",
-                    "title": "When to rebuild production",
                     "text": "Both regions pass the preflight. When should I run the "
                     "production rebuild?\n\n"
                     '<lf-options id="rebuild-when">\n'
@@ -424,7 +423,7 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
         # The completion writing the asks' threads answers with the fork's notes.
         if "--system-prompt" in args:
             threads = "\n\n".join(
-                f"=== {number}: {ask['title']}\n{ask['text']}"
+                f"=== {number}\n{ask['text']}"
                 for number, ask in enumerate(answer["asks"], 1)
             )
             written = {**result, "result": threads}

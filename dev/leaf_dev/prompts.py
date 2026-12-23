@@ -219,7 +219,6 @@ def turn_end() -> str:
 # thread: the agent proposed a sentence for the page in chat and left the choice to
 # the user there.
 ASK = {
-    "title": "Say what happens to a late renewal",
     "passage": "The importer polls every 2 s, matching the lease's renewal.",
     "text": "Question: should the page say what happens to a worker that renews its "
     "lease late?\nAnswers: add the agent's sentence after the poll line, which tells "

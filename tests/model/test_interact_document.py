@@ -754,8 +754,6 @@ def test_an_anchorless_comment_uses_the_last_good_revision_during_an_edit(page_d
         "Plan",
         "--text",
         "Change this",
-        "--title",
-        "Agent thread",
     )
     assert (anchored.code, anchored.values["operation"]) == ("invalid-source", "anchor")
 
@@ -2471,8 +2469,6 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
             'Which store?\n\n<lf-group id="t-ask" label="Store?">\n<h3 id="t-ask-h">Store?</h3>\n<lf-options id="t-store">'
             '<lf-option id="t-sqlite" label="sqlite"><strong>sqlite</strong></lf-option>'
             "</lf-options></lf-group>",
-            "--title",
-            "Agent thread",
         ).output.splitlines()
     ]
     picked = append_command(

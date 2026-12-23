@@ -328,8 +328,6 @@ def test_a_quote_of_words_a_script_draws_anchors_where_the_page_draws_them(
                 "thread",
                 "create",
                 str(serve.page_dir),
-                "--title",
-                "Lanterns",
                 "--quote",
                 quote,
                 "--text",
@@ -405,7 +403,7 @@ def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, ser
         )
 
     root = thread(
-        "create", str(serve.page_dir), "--title", "Dark path",
+        "create", str(serve.page_dir),
         "--element", "readme", "--quote", CUT_PARAGRAPH, "--text", "Repeats the opening?",
     )  # fmt: skip
     assert [found["code"] for found in root["findings"]] == ["unplaced-quote"]
@@ -466,8 +464,6 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
                 "thread",
                 "create",
                 str(serve.page_dir),
-                "--title",
-                "Slow step",
                 "--element",
                 section,
                 "--part",
@@ -525,8 +521,6 @@ def test_a_revision_preserves_every_open_quoted_thread(browser, serve):
                 "thread",
                 "create",
                 str(serve.page_dir),
-                "--title",
-                "Release wording",
                 "--element",
                 "revised-quotes",
                 "--quote",

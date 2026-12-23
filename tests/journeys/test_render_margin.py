@@ -111,7 +111,7 @@ THREAD_CARD_PAGE = leaf_page(
 <div id="title-pair">
   <section id="title-before">
     <p>Before · untitled</p>
-    <p id="thread-pending"><strong>An untitled thread.</strong> The workshop schedule
+    <p id="thread-pending"><strong>A thread.</strong> The workshop schedule
     leaves lunch open. The agent asked without naming the thread, so its row reads the
     question itself until the agent gives it a short name.</p>
   </section>

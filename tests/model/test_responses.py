@@ -96,8 +96,8 @@ def test_reply_is_fenced_to_the_exact_current_question(page_dir):
 
 
 def test_a_thread_goes_by_its_opening_words_and_what_they_are_about(page_dir):
-    """One rule names every thread, wherever it shows: the title the agent opened it
-    with, else its opening words and then the passage they stand on, the name of the
+    """One rule names every thread, wherever it shows: its opening words, less a
+    command they lead with, and then the passage they stand on, the name of the
     part they are on, or, on neither, what was said next. The name follows an edit of
     the opening, and an answer needs no title."""
 
@@ -154,11 +154,16 @@ def test_a_thread_goes_by_its_opening_words_and_what_they_are_about(page_dir):
     )
     assert names()[asked].startswith("why the ninth? · ")
 
-    opened = leaf(
-        "thread", "create", page_dir, "--title", "Room to book", "--text", long
-    )
+    opened = leaf("thread", "create", page_dir, "--text", "Shall I book **the hall**?")
     assert opened.exit_code == 0, opened.output
-    assert names()[json.loads(opened.output)["id"]] == "Room to book"
+    assert names()[json.loads(opened.output)["id"]] == "Shall I book the hall?"
+
+    # A command the opening leads with is left out, and stands where it says all.
+    assert named(text="/dispatch leaf: the table runs off") == (
+        "leaf: the table runs off"
+    )
+    assert named(text="/done", anchor=part) == "/done · Floor plan"
+    assert named(text="/usr/bin is missing") == "/usr/bin is missing"
 
 
 def test_question_unifies_widget_and_prose_asks_on_thread_reply(
@@ -180,7 +185,11 @@ def test_question_unifies_widget_and_prose_asks_on_thread_reply(
             QUESTION,
         ),
         (
-            ["thread", "create", str(page_dir), "--title", "Agent thread"],
+            [
+                "thread",
+                "create",
+                str(page_dir),
+            ],
             QUESTION.replace("question", "again"),
         ),
     ):

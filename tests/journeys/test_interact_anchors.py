@@ -708,8 +708,6 @@ def test_leaf_names_each_thread_whose_words_a_bound_file_dropped(page_dir, tmp_p
         "essay",
         "--quote",
         "words nowhere",
-        "--title",
-        "Nowhere",
         "--text",
         "Look here.",
     )

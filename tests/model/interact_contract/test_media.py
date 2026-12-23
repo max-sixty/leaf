@@ -157,8 +157,6 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
         page_dir,
         "--text",
         f"the panel now:\n\n![shot]({missing})",
-        "--title",
-        "Agent thread",
     )
     assert posted.exit_code == 1, (
         f"the comment door froze a picture the page has not got into the log:\n"
@@ -173,8 +171,6 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
         page_dir,
         "--text",
         f"write it as `{missing}` in the message",
-        "--title",
-        "Agent thread",
     )
     assert mention.exit_code == 0, (
         f"a path named in a sentence is the author's words, the reading the markup "
@@ -187,8 +183,6 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
         page_dir,
         "--text",
         f"Here is the source:\n\n```md\n![shot]({missing})\n```\n\n[unused]: {missing}",
-        "--title",
-        "Agent thread",
     )
     assert quoted.exit_code == 0, (
         f"code and an unused reference definition render no media, so neither "
@@ -201,8 +195,6 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
         page_dir,
         "--text",
         f"the panel now:\n\n    ![shot]({missing})",
-        "--title",
-        "Agent thread",
     )
     assert indented.exit_code == 1, (
         f"a message reads a line's leading spaces as typed, not as code, so an "
@@ -215,8 +207,6 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
         page_dir,
         "--text",
         f'[the panel](<{missing}> "shot")',
-        "--title",
-        "Agent thread",
     )
     assert linked.exit_code == 1, (
         f"a link destination points at the same file an image does, angle brackets "
@@ -229,8 +219,6 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
         page_dir,
         "--text",
         f"![shot][ref]\n\n[ref]: {missing}",
-        "--title",
-        "Agent thread",
     )
     assert referenced.exit_code == 1, (
         f"a reference definition is where a reference-style image keeps its "
@@ -249,8 +237,6 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
             page_dir,
             "--text",
             f"look:\n\n![shot](/media/{unserved})",
-            "--title",
-            "Agent thread",
         )
         assert unnamed.exit_code == 1, (
             f"the server answers only a digest name, so a destination under /media/ "
@@ -269,8 +255,6 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
         page_dir,
         "--text",
         f"the panel now:\n\n![shot]({missing})",
-        "--title",
-        "Agent thread",
     )
     assert answered.exit_code == 0, (
         f"a reference the directory answers is the whole point of the door:\n"

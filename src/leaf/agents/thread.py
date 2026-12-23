@@ -305,7 +305,6 @@ def cmd_comment(
     part: str,
     text,
     *,
-    title: str | None = None,
     question: bool = False,
     drawn: Drawn | None = None,
     check: MessageCheck | None = None,
@@ -326,7 +325,6 @@ def cmd_comment(
     since the render check stands above this module; until then it is raised as
     `UndrawnPart`. For the same reason the command passes `check`, which runs the
     message's HTML before the page lease is taken."""
-    title = collapse(title) if title is not None else None
     body = checked_text(page_dir, text, html=True)
     if check is not None and (markup := drawn_markup(body)):
         check(page_dir, "comment", markup)
@@ -338,7 +336,6 @@ def cmd_comment(
             quote,
             element,
             part,
-            title=title,
             question=question,
             drawn=drawn,
         )
@@ -354,7 +351,6 @@ def open_thread(
     element: str = "",
     part: str = "",
     *,
-    title: str | None = None,
     question: bool = False,
     identity: dict | None = None,
     drawn: Drawn | None = None,
@@ -393,8 +389,6 @@ def open_thread(
         event["question"] = True
     if anchor:
         event["anchor"] = anchor
-    if title is not None:
-        event["title"] = title
     record = append_admitted(page, event)[0]
     # The caller says them once the message stands, which a later gate could still
     # refuse.

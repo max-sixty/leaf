@@ -7,7 +7,7 @@
 Run as `leaf package run fleet answer.py PAGE ACTION LINE [--failed]`: PAGE is the Fleet
 page's directory, ACTION the id of the user's `launch`, `end` or `ask` action, and LINE
 the few words its row in Fleet's sidebar shows. The first answer to an action also takes
-`--title` and `--text`, and `--question` where the user has to do something, and opens
+`--text`, and `--question` where the user has to do something, and opens
 the thread that holds it, as `leaf thread create` does. Later ones change the row's
 words alone, as when a launch that failed has since started, and what the agent says of
 it goes in that thread like any reply.
@@ -40,7 +40,6 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--failed", action="store_true", help="the request couldn't be carried out"
     )
-    parser.add_argument("--title", help="the new thread's title")
     parser.add_argument("--text", help="the new thread's message")
     parser.add_argument(
         "--question", action="store_true", help="put the message on On Me"
@@ -71,16 +70,16 @@ def main(argv: list[str] | None = None) -> None:
 
         if request in answers:
             thread = answers[request]["thread"]
-            if args.title or args.text or args.question:
+            if args.text or args.question:
                 parser.error(
                     f"thread {thread} holds this request's answer: reply there"
                 )
-        elif args.title and args.text:
-            words = ["--title", args.title, "--text", args.text]
+        elif args.text:
+            words = ["--text", args.text]
             question = ["--question"] if args.question else []
             thread = json.loads(leaf("thread", "create", page, *words, *question))["id"]
         else:
-            parser.error("a request's first answer needs --title and --text")
+            parser.error("a request's first answer needs --text")
         answers[request] = {"thread": thread, "line": args.line, "failed": args.failed}
         leaf("data", "set", page, SOURCE, stdin=json.dumps({"answers": answers}))
     print(thread)

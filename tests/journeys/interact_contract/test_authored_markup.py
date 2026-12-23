@@ -99,8 +99,6 @@ def test_an_id_the_log_gives_an_event_is_refused_in_a_page_and_a_message(page_di
         page_dir,
         "--text",
         'See:\n\n<lf-code id="6d1d57ac">\n<pre><code>1</code></pre></lf-code>',
-        "--title",
-        "Agent thread",
     )
     assert [(f.code, f.values) for f in message] == [
         ("ids-taken-by-events", {"ids": ["6d1d57ac"]})

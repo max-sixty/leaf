@@ -83,8 +83,6 @@ def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
             "--text",
             "Merge or abandon?",
             "--question",
-            "--title",
-            "Agent thread",
         )
     )
     queue = state_json(page_dir)
@@ -404,8 +402,6 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
             "--text",
             "Merge?",
             "--question",
-            "--title",
-            "Agent thread",
         )
     )
     asked = f"message:{question['id']}"
@@ -2432,7 +2428,6 @@ def test_explicit_message_questions_need_no_html(page_dir, route):
     message = written(
         leaf(
             *command,
-            *(("--title", "Release environment") if route == "open" else ()),
             *("--question", "--text", "Which environment?"),
         )
     )
@@ -2516,7 +2511,11 @@ def test_questions_are_not_progress_or_user_authored(page_dir):
     stamp_version(page_dir)
     root = written(
         leaf(
-            "thread", "create", page_dir, "--text", "Status", "--title", "Agent thread"
+            "thread",
+            "create",
+            page_dir,
+            "--text",
+            "Status",
         )
     )
     before = events_model.read_events(page_dir)

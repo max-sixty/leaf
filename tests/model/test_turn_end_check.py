@@ -52,7 +52,6 @@ def reply(page, *titles: str, passage: str = "", again: str = "", choice="") -> 
             "asks": [
                 {
                     "page": str(page),
-                    "title": title,
                     "text": f"{title}: which would you like?"
                     + (f"\n\n{choice}" if choice else ""),
                     "passage": passage,
@@ -71,14 +70,14 @@ def take_answer(
 ) -> dict:
     """What Leaf wrote, changed and told from the fork's answer `text`, as the hooks
     module carries it: the completion writing the asks' threads (`turn_end_check.writer`)
-    reported to `turn_end_check.written`, each thread the fork's title and notes for its ask,
+    reported to `turn_end_check.written`, each thread the fork's notes for its ask,
     which `reply` words as a message."""
     applied = turn_end_check_model.take_answer(session, text, asked, run)
     for step in applied.get("do", []):
         if step["do"] != "complete":
             continue
         threads = [
-            {"ask": number, "title": ask["title"], "text": ask["text"]}
+            {"ask": number, "text": ask["text"]}
             for number, ask in enumerate(step["basis"]["answer"]["asks"], 1)
         ]
         applied = turn_end_check_model.written(
@@ -89,7 +88,7 @@ def take_answer(
 
 def in_writers_form(threads: list[dict]) -> str:
     """The writer's reply holding `threads`, as `turn_end_check.writer` asks for it."""
-    return "\n\n".join(f"=== {t['ask']}: {t['title']}\n{t['text']}" for t in threads)
+    return "\n\n".join(f"=== {t['ask']}\n{t['text']}" for t in threads)
 
 
 def caches(group: str = "cache") -> str:
@@ -111,7 +110,7 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
     until the user answers; the next tool boundary tells the agent each one and its
     words, once. A question the agent withdrew is shown to the next fork as settled,
     with its id, which is how the fork knows not to word it anew; an ask the fork
-    makes under the same title is still asked, as a new question."""
+    makes in the same words is still asked, as a new question."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     question = asked()
@@ -122,7 +121,7 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
     )
 
     # A thread the agent opened to tell rather than ask holds no ask, whatever its
-    # title.
+    # words.
     append_carried_log_record(
         claimed,
         {
@@ -131,21 +130,18 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
             "agent": "Claude",
             "session": "s1",
             "revision": 1,
-            "title": "The retry limit",
-            "text": "The suite retries each flaky test.",
+            "text": "The retry limit: the suite retries each flaky test.",
         },
     )
     wrote = take_answer(
         "s1", reply(page, "The retry limit", "A PR for this branch"), question["basis"]
     )["wrote"]
     assert [
-        (record["kind"], record["title"], record["text"], record["question"])
-        for record in wrote
+        (record["kind"], record["text"], record["question"]) for record in wrote
     ] == [
-        ("comment", "The retry limit", "The retry limit: which would you like?", True),
+        ("comment", "The retry limit: which would you like?", True),
         (
             "comment",
-            "A PR for this branch",
             "A PR for this branch: which would you like?",
             True,
         ),
@@ -161,7 +157,7 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
 
     context = hook(capsys, "PostToolBatch")
     assert (
-        f'Leaf\'s turn-end check asked the user "The retry limit" On Me, in a new '
+        f"Leaf's turn-end check asked the user On Me, in a new "
         f"thread on {page} as a whole," in context
     )
     assert "> The retry limit: which would you like?" in context
@@ -181,13 +177,13 @@ def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
     )
     question = asked()
     assert (
-        f'- message:{wrote[1]["id"]}, in "A PR for this branch", closed by the agent: '
+        f'- message:{wrote[1]["id"]}, in "A PR for this branch: which would you like?", closed by the agent: '
         "A PR for this branch: which would you like?" in question["prompt"]
     )
     [asked_anew] = take_answer(
         "s1", reply(page, "A PR for this branch"), question["basis"]
     )["wrote"]
-    assert asked_anew["title"] == "A PR for this branch"
+    assert asked_anew["text"].startswith("A PR for this branch")
 
 
 def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys):
@@ -210,7 +206,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
 
     basis = asked()
     assert (
-        f'- {question}, in "Reloading the plugin", closed by the user: '
+        f'- {question}, in "Reloading the plugin: which would you like?", closed by the user: '
         "Reloading the plugin: which would you like?" in basis["prompt"]
     )
     again = take_answer(
@@ -230,7 +226,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     assert (record["message"], record["next_actor"]) == (again[0]["id"], "user")
     # The next fork reads it On Me in the words it is asked in now.
     assert (
-        '- a reply to the agent\'s message in "Reloading the plugin": Reloading the '
+        '- a reply to the agent\'s message in "Reloading the plugin: which would you like?": Reloading the '
         "plugin in the other session: which would you like?" in asked()["prompt"]
     )
     context = hook(capsys, "PostToolBatch")
@@ -243,8 +239,8 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     elsewhere = take_answer(
         "s1", reply(page, "The retry limit", again="message:nowhere"), basis["basis"]
     )["wrote"]
-    assert [(r["kind"], r["title"]) for r in elsewhere] == [
-        ("comment", "The retry limit")
+    assert [(r["kind"], r["text"]) for r in elsewhere] == [
+        ("comment", "The retry limit: which would you like?")
     ]
 
 
@@ -320,7 +316,7 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
     [record] = take_answer("s1", reply(page, "LRU or TTL", choice=caches()), basis)[
         "wrote"
     ]
-    assert (record["kind"], record["title"]) == ("comment", "LRU or TTL")
+    assert record["kind"] == "comment"
     assert "question" not in record
 
     def choice() -> dict:
@@ -600,7 +596,7 @@ def test_an_ask_again_naming_a_message_that_asks_nothing_opens_its_own_thread(
             reply(page, title, again=f"message:{answer['id']}", choice=choice),
             basis,
         )["wrote"]
-        assert (record["kind"], record["title"]) == ("comment", title)
+        assert record["kind"] == "comment"
 
 
 def test_a_widget_in_a_message_reads_as_its_own_question(claimed, capsys):
@@ -617,7 +613,6 @@ def test_a_widget_in_a_message_reads_as_its_own_question(claimed, capsys):
             "agent": "Claude",
             "session": "s1",
             "revision": 1,
-            "title": "Next steps",
             "text": "The benchmark is complete. Please answer below.\n\n"
             '<lf-group id="ask-cache" label="Which cache should we use?">\n<h3 id="ask-cache-h">Which cache should we use?</h3>\n'
             '<lf-options id="cache"><lf-option id="lru">LRU</lf-option>'
@@ -625,7 +620,7 @@ def test_a_widget_in_a_message_reads_as_its_own_question(claimed, capsys):
         },
     )
     assert (
-        '\n- decision in the agent\'s message in "Next steps": Which cache should we '
+        '\n- decision in the agent\'s message in "The benchmark is complete. Please answer below. Which cache should we use? LRU TTL": Which cache should we '
         "use?\n" in asked()["prompt"]
     )
 
@@ -656,18 +651,16 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
         "Started items, which the page shows as under way, each with its line:\n"
         f'- {own_task["id"]}, the agent\'s task "Revise the plan": "revising the plan"'
     ) in prompt
-    assert "each title short plain text" in prompt
 
 
 def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     """The writer reads the agent's guidance for how a message reads, each paragraph
     with the example after it, which shows the markup it asks for, as the advised
     option's `recommended`, since the writer can't open the reference. It sees each
-    ask's title, the fork's notes and the passage, and neither the conversation nor
+    ask's notes from the fork and the passage, and neither the conversation nor
     the page, so it is told to say only what the notes say."""
     ask = {
         "page": "/p",
-        "title": "The cache",
         "text": "Which cache? LRU or TTL. The agent's advice: 'LRU, at 81% hits.'",
         "passage": "Cache choice",
         "again": "",
@@ -694,30 +687,28 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     assert choice.endswith("</lf-options>\nEOF\n```")
     assert 'label="Keep the account store" recommended>' in choice
     assert request["prompt"].startswith(
-        "## Ask 1\n\nWorking title: The cache\n\nThe page passage it stands on: "
+        "## Ask 1\n\nThe page passage it stands on: "
         "Cache choice\n\nNotes from the session:\n" + ask["text"]
     )
-    assert "`=== <number>: <title>`" in request["prompt"]
+    assert "`=== <number>`" in request["prompt"]
 
 
-def test_the_writer_titles_the_thread(claimed, capsys):
-    """The writer titles each thread as the agent's guidance has the agent title one, in
-    place of the fork's working title, and its message is posted as it wrote it, quotes
-    and apostrophes in an option's attributes included."""
+def test_the_writers_message_is_posted_as_it_wrote_it(claimed, capsys):
+    """The writer's message takes the place of the fork's notes, posted as it wrote it,
+    quotes and apostrophes in an option's attributes included."""
     hook(capsys, "UserPromptSubmit")
     [step] = turn_end_check_model.take_answer(
         "s1", reply(claimed.resolve(), "Merging #812"), asked()["basis"]
     )["do"]
     thread = {
         "ask": 1,
-        "title": "Merging #812, the LRU result cache",
         "text": 'Merge "it"?\n\n<lf-options id="merge">\n<lf-option id="merge-hold" '
         'label="Don\'t merge yet">Hold it.</lf-option>\n</lf-options>',
     }
     [record] = turn_end_check_model.written(
         "s1", {"basis": step["basis"], "text": in_writers_form([thread])}
     )["wrote"]
-    assert (record["title"], record["text"]) == (thread["title"], thread["text"])
+    assert record["text"] == thread["text"]
 
 
 def test_each_thread_lands_on_the_ask_it_names(claimed, capsys):
@@ -732,10 +723,10 @@ def test_each_thread_lands_on_the_ask_it_names(claimed, capsys):
         "s1", json.dumps(answer), asked()["basis"]
     )["do"]
     threads = [
-        {"ask": 2, "title": "Merging #812, the cache", "text": "Merge #812?"},
-        {"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"},
-        {"ask": 3, "title": "Reloading the plugin", "text": "Reload it?"},
-        {"ask": 3, "title": "Rollout day", "text": "Which day?"},
+        {"ask": 2, "text": "Merge #812?"},
+        {"ask": 1, "text": "LRU or TTL?"},
+        {"ask": 3, "text": "Reload it?"},
+        {"ask": 3, "text": "Which day?"},
     ]
     done = turn_end_check_model.written(
         "s1", {"basis": step["basis"], "text": in_writers_form(threads)}
@@ -768,7 +759,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
     )
     [step] = applied["do"]
     assert (applied["told"], agent_queue_model.queued("s1")) == ([], [])
-    threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
+    threads = [{"ask": 1, "text": "LRU or TTL?"}]
     done = turn_end_check_model.written(
         "s1", {"basis": step["basis"], "text": in_writers_form(threads)}
     )
@@ -843,7 +834,7 @@ def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsy
         "s1", reply(page, "LRU or TTL"), question["basis"]
     )["do"]
     hook(capsys, "UserPromptSubmit", prompt_id="p2")
-    threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
+    threads = [{"ask": 1, "text": "LRU or TTL?"}]
     done = turn_end_check_model.written(
         "s1", {"basis": step["basis"], "text": in_writers_form(threads)}
     )
@@ -1157,9 +1148,9 @@ def test_a_message_naming_missing_media_is_handed_to_the_agent(claimed, capsys):
     answer = json.loads(reply(page, "The retry limit", "The chart"))
     answer["asks"][1]["text"] = "Does ![the chart](/media/0123456789abcdef.png) read?"
     [record] = take_answer("s1", json.dumps(answer), asked()["basis"])["wrote"]
-    assert record["title"] == "The retry limit"
+    assert record["text"].startswith("The retry limit")
     context = hook(capsys, "PostToolBatch")
-    assert 'Leaf\'s turn-end check would have asked the user "The chart"' in context
+    assert "Leaf's turn-end check would have asked the user On Me" in context
     assert "0123456789abcdef.png" in context.split("It refused the message")[1]
 
 
@@ -1208,7 +1199,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
     done = turn_end_check_model.checked("s1", {**run, "answer": json.dumps(answer)})
     assert done["log"] == "the turn-end check asked the writer for the asks' threads"
     [step] = done["do"]
-    thread = {"ask": 1, "title": "Picking one", "text": "Pick one?"}
+    thread = {"ask": 1, "text": "Pick one?"}
     written = turn_end_check_model.written(
         "s1",
         {
@@ -1240,9 +1231,8 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
         "elapsedMs": 1200,
     }
     [forked] = answer["asks"]
-    kept = {"title": forked["title"], "text": forked["text"]}
     assert found["asks"] == [
-        {**forked, "title": thread["title"], "text": thread["text"], "notes": kept}
+        {**forked, "text": thread["text"], "notes": forked["text"]}
     ]
     assert found["findings"] == answer["findings"]
     assert found["changed"] == [{"old": "dark.", "new": "behind a flag."}]

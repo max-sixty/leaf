@@ -92,7 +92,7 @@ its `fork_outcome` note says Leaf posted. An answer or line Leaf refused fails
 `answered` where the note's outcome says so (`refused`).
 
 An item is matched to a label by the words it rests on: one of the label's `words`
-stands in its quote, passage, title, text or edit words. An `expect` label needs an
+stands in its quote, passage, text or edit words. An `expect` label needs an
 item of its kind, and one naming a `thread` needs an ask written in that thread, or
 in a new thread where it names null. A question label's `choice` says whether Leaf
 asked it with a widget in its text, such as a choice (true), or in words (false). A stale
@@ -833,12 +833,12 @@ def words_of(text: str) -> str:
 
 
 def rests_on(item: dict, label: dict) -> bool:
-    """Whether one of `label`'s words stands in `item`'s quote, passage, title, text
+    """Whether one of `label`'s words stands in `item`'s quote, passage, text
     or edit."""
     held = "|".join(
         words_of(text or "")
         for text in (
-            *(item.get(field) for field in ("quote", "passage", "title", "text")),
+            *(item.get(field) for field in ("quote", "passage", "text")),
             (item.get("edit") or {}).get("words"),
         )
     )
@@ -913,18 +913,10 @@ def score_turn_end(
     )
     note = leaf.python(NOTE, str(page), "turn_end_check") or {}
 
-    def titled(record: dict) -> str:
-        """The title the user reads over an ask: a follow-up's is its thread's."""
-        if "parent" not in record:
-            return record["title"]
-        shown = leaf.run("page", "state", str(page), record["parent"]).stdout
-        return json.loads(shown)["thread"]["title"]
-
     items = [
         *(
             {
                 "kind": "question",
-                "title": titled(record),
                 "text": record.get("text", ""),
                 "passage": (record.get("anchor") or {}).get("quote", ""),
                 # The thread a follow-up replies in; an ask in a new thread has none.

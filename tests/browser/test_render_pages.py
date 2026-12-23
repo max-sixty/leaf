@@ -449,8 +449,6 @@ def test_a_written_anchor_keeps_its_copy_when_the_page_grows_another(browser, se
             "thread",
             "create",
             str(d),
-            "--title",
-            "Version stamp",
             # Both copies stand in this section, so only the neighbours tell them apart.
             "--element",
             "twin",
@@ -504,8 +502,6 @@ def test_a_written_comment_keeps_its_originating_agent(browser, serve, monkeypat
                 "thread",
                 "create",
                 str(d),
-                "--title",
-                "Retry cap",
                 "--quote",
                 "Retries are capped at three",
                 "--text",

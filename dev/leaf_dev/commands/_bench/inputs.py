@@ -956,8 +956,6 @@ def ask_agent(tab: Tab) -> Goals:
         created = tab.bench.leaf(
             "thread",
             "create",
-            "--title",
-            "Bench thread",
             tab.bench.directory,
             "--text",
             THREAD_TEXT,

@@ -52,7 +52,7 @@ They also made these choices:
 - An ask that repeats an earlier question goes to that question's thread, under its id
   (`thread.ask_again`). So the fork is shown the questions that have ended and those
   waiting on the agent, besides the On Me list. Without them it opens a second thread on
-  the same subject. An ask whose title matches an old one's is still posted, since
+  the same subject. An ask whose words match an old one's is still posted, since
   dropping it could silently lose a new question.
 - For a thread the user would misread (`overtaken`), the fork says what is misread, and
   the agent chooses whether to edit, reply or fold. When the fork named the remedy
@@ -81,7 +81,6 @@ from pathlib import Path
 from leaf.agents import agent_queue, instructions, page_repair
 from leaf.base.sessions import session_lock_path, session_record
 from leaf.base.state import flocked
-from leaf.source.passages import collapse
 
 # What the fork is asked, kept beside this module rather than in the shipped skill.
 REFERENCE = Path(__file__).with_name("turn-end-check.md")
@@ -98,7 +97,7 @@ GUIDANCE = (
 # agent's paragraphs are left out, on a question that can be answered from it alone and on
 # options drawn as results, since a thread stands beside its passage.
 WRITING = (
-    ("threads.md", "Threads lists each thread you open by its title"),
+    ("threads.md", "Threads and On Me list a thread by its opening words"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
     ("authoring-on-me.md", "Each option is a result the user can pick"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),
@@ -111,7 +110,7 @@ WRITING = (
 WRITER_MODEL = "opus"
 # What the writer is told before the agent's guidance (`WRITING`).
 WRITER = (
-    "You write threads, each a title and a message, that Leaf posts on the user's "
+    "You write threads, each opened by one message, that Leaf posts on the user's "
     "page as the agent's own, each asking the user something. The agent, working with "
     "the user in a long session, left these asks to the user in its replies, and notes "
     "from that session say what the user needs to decide on each. You see the notes, "
@@ -142,7 +141,6 @@ ANSWER = {
                 "type": "object",
                 "properties": {
                     "page": {"type": "string", "minLength": 1},
-                    "title": instructions.WORDS,
                     # The notes the writer writes its message from (`writer`).
                     "text": instructions.WORDS,
                     # The page's words the ask concerns, or "" for the page as a whole.
@@ -150,10 +148,10 @@ ANSWER = {
                     # The earlier question it asks again (`message:<id>`), or "".
                     "again": {"type": "string"},
                     # The agent's words, which ground the ask in the conversation;
-                    # Leaf writes only the title, text and passage.
+                    # Leaf writes only the text and passage.
                     "quote": {"type": "string"},
                 },
-                "required": ["page", "title", "text", "passage", "again", "quote"],
+                "required": ["page", "text", "passage", "again", "quote"],
                 "additionalProperties": False,
             },
         },
@@ -197,17 +195,17 @@ ANSWER = {
 }
 
 # The line that begins each thread in the writer's reply (`writer`): the number of its
-# ask in the writer's prompt, then its title. The message is what follows, as written: in a
+# ask in the writer's prompt. The message is what follows, as written: in a
 # JSON string, a quote the writer leaves unescaped in its HTML would lose the thread.
-THREAD = re.compile(r"^=== (\d+): (.+)$", re.MULTILINE)
+THREAD = re.compile(r"^=== (\d+)$", re.MULTILINE)
 
 
 def answer_form() -> str:
     """The answer's form, which follows the pages' facts in the fork's question."""
     return (
         "Reply with only this JSON object, no code fence, with empty lists where there "
-        "is nothing, and each title short plain text:\n"
-        '{"asks": [{"page": "<page path>", "title": "<title>", "text": '
+        "is nothing:\n"
+        '{"asks": [{"page": "<page path>", "text": '
         '"<notes>", "passage": "<the page\'s words, or empty>", "again": "<the '
         'id of the question it asks again, or empty>", "quote": "<the agent\'s '
         'words>"}], "findings": [{"kind": '
@@ -267,7 +265,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
 
     def thread_named(thread: str) -> str:
         title = (threads.get(thread) or {}).get("title")
-        return f'"{title}"' if title else "an untitled thread"
+        return f'"{title}"' if title else "a thread"
 
     def question(record: dict) -> str:
         """A question the agent asked, as the fork reads it: in words, by a widget in
@@ -404,23 +402,22 @@ def fork_prompt(pages: list[dict]) -> str:
 
 
 def writer(answer: dict, asked: dict | None, run: dict) -> dict:
-    """The completion that writes a thread's title and message for each of `answer`'s
+    """The completion that writes a thread's message for each of `answer`'s
     asks, by the agent's guidance for threads (`WRITER`, `WRITING`). It sees each ask's
-    notes, working title and passage, and neither the conversation nor the page.
+    notes and passage, and neither the conversation nor the page.
     `written` takes its report, whose basis carries `answer`, the turn the fork read
     (`asked`) and the fork's usage and time (`run`)."""
     import uuid
 
     notes = "\n\n".join(
-        f"## Ask {number}\n\nWorking title: {ask['title']}\n\nThe page passage "
+        f"## Ask {number}\n\nThe page passage "
         f"it stands on: {ask['passage'].strip() or 'the page as a whole'}\n\nNotes "
         f"from the session:\n{ask['text']}"
         for number, ask in enumerate(answer["asks"], 1)
     )
     prompt = (
         f"{notes}\n\nReply with only the threads, one for each ask above. Begin each "
-        "with a line of its ask's number and its title, short plain text: "
-        "`=== <number>: <title>`. Its message follows from the next line, Markdown and "
+        "with a line of its ask's number: `=== <number>`. Its message follows from the next line, Markdown and "
         "HTML as `leaf thread` takes it."
     )
     return instructions.complete(
@@ -718,7 +715,7 @@ def written(session_id: str, payload: dict) -> dict:
     """Apply the fork's answer once the writer has reported (`hooks.cmd_fork`). The
     report's `text` holds a thread for each ask (`THREAD`), and its `basis` the fork's
     answer, the turn it read and its run (`writer`). An ask that exactly one thread names
-    takes that thread's title and message, keeping the fork's own in `notes`. Any other
+    takes that thread's message, keeping the fork's own in `notes`. Any other
     ask, which is every ask where the writer failed, goes to the agent to put to the
     user itself (`_unasked`), and the answer's findings still apply. Where this
     step itself failed, the module reports again with `step_failed`, which applies
@@ -751,8 +748,8 @@ def written(session_id: str, payload: dict) -> dict:
     else:
         _, *parts = THREAD.split(payload["text"])
         replied = [
-            {"ask": int(number), "title": title.strip(), "text": message.strip()}
-            for number, title, message in batched(parts, 3)
+            {"ask": int(number), "text": message.strip()}
+            for number, message in batched(parts, 2)
             if message.strip()
         ]
         named = Counter(thread["ask"] for thread in replied)
@@ -761,9 +758,8 @@ def written(session_id: str, payload: dict) -> dict:
     asks = [
         {
             **ask,
-            "title": threads[number]["title"],
             "text": threads[number]["text"],
-            "notes": {"title": ask["title"], "text": ask["text"]},
+            "notes": ask["text"],
         }
         if number in threads
         else {**ask, "unwritten": unwritten}
@@ -916,27 +912,27 @@ def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
 
     registry = require_registry(page_dir)
     for item in asks:
-        title, text = collapse(item["title"]), item["text"]
+        text = item["text"]
         if "unwritten" in item:
             reason = item["unwritten"]
-            yield None, _unasked(str(page_dir), title, text, reason, notes=True)
+            yield None, _unasked(str(page_dir), text, reason, notes=True)
             continue
         passage, again = item["passage"].strip(), item["again"].strip()
-        ask = (page_dir, page, title, text, passage, again, identity, registry)
+        ask = (page_dir, page, text, passage, again, identity, registry)
         try:
             checked_text(page_dir, text, html=True)
             record, found = _ask_one(*ask)
         except Rejected as error:
-            yield None, _unasked(str(page_dir), title, text, error)
+            yield None, _unasked(str(page_dir), text, error)
             continue
         except OwedAnswer as owed:
-            yield None, _owed(str(page_dir), title, again, owed)
+            yield None, _owed(str(page_dir), again, owed)
             continue
-        yield record, _told(str(page_dir), title, text, passage, record, again, found)
+        yield record, _told(str(page_dir), text, passage, record, again, found)
 
 
 def _ask_one(
-    page_dir, page, title, text, passage, again, identity, registry
+    page_dir, page, text, passage, again, identity, registry
 ) -> tuple[dict, list]:
     """Post one ask, in the thread of the question it asks `again` or in a thread of its
     own, and return its record and what Leaf noted beside it. Raises where Leaf refuses
@@ -947,7 +943,7 @@ def _ask_one(
     if again and (record := ask_again(page, again, text, identity)):
         return record, []
     asks = markup_asks(drawn_markup(text), registry)
-    return _put(page_dir, page, title, text, identity, not asks, passage)
+    return _put(page_dir, page, text, identity, not asks, passage)
 
 
 def _found(
@@ -990,7 +986,7 @@ def _found(
     )
 
 
-def _put(page_dir, page, title, text, identity, question, passage) -> tuple:
+def _put(page_dir, page, text, identity, question, passage) -> tuple:
     """Open a thread for one ask in `page`, an open transaction, on `passage` where it
     names one, and return its record and what Leaf noted beside it, such as that the
     page's files don't show `passage` exactly once. `question` says the message asks in
@@ -1002,13 +998,12 @@ def _put(page_dir, page, title, text, identity, question, passage) -> tuple:
         page,
         text,
         passage,
-        title=title,
         question=question,
         identity=identity,
     )
 
 
-def _unasked(path: str, title: str, text: str, reason: object, *, notes=False) -> str:
+def _unasked(path: str, text: str, reason: object, *, notes=False) -> str:
     """The line handing the agent an ask Leaf didn't post, so that the agent asks the
     user itself: the message Leaf refused, or with `notes` the fork's notes where the
     writer wrote no message, and the reason."""
@@ -1020,19 +1015,19 @@ def _unasked(path: str, title: str, text: str, reason: object, *, notes=False) -
     )
     return (
         f"From your last reply, Leaf's turn-end check would have asked the user "
-        f'"{title}" On Me in {path} {source}:\n{quoted}\n{why}, so nothing was asked: '
+        f"On Me in {path} {source}:\n{quoted}\n{why}, so nothing was asked: "
         f"{reason}\nIf it is still theirs to decide, ask it yourself "
         "(`references/threads.md`)."
     )
 
 
-def _owed(path: str, title: str, again: str, owed: Exception) -> str:
+def _owed(path: str, again: str, owed: Exception) -> str:
     """The line telling the agent that Leaf asked nothing, because the thread of the
     question an ask repeats (`again`) waits on the agent's reply."""
     question = f"message:{again.removeprefix('message:')}"
     return (
         f"From your last reply, Leaf's turn-end check would have asked the user "
-        f'"{title}" On Me again, in the thread of {question} on {path}, but that '
+        f"On Me again, in the thread of {question} on {path}, but that "
         f"thread waits on your reply: {owed}. The question is On Me again once you "
         "reply there, so Leaf asked nothing."
     )
@@ -1040,7 +1035,6 @@ def _owed(path: str, title: str, again: str, owed: Exception) -> str:
 
 def _told(
     path: str,
-    title: str,
     text: str,
     passage: str,
     record: dict,
@@ -1080,7 +1074,7 @@ def _told(
     withdraw = f"leaf thread resolve {path} {record['id']}"
     noted = "".join(f"{finding}.\n" for finding in found)
     return (
-        f'From your last reply, Leaf\'s turn-end check asked the user "{title}" On '
+        f"From your last reply, Leaf's turn-end check asked the user On "
         f"Me{put}:\n{quoted}\n"
         f"{noted}It is yours like any message you write: {answer}; edit it, ask it "
         f"another way, or resolve its thread with `{withdraw}` if it isn't theirs to "

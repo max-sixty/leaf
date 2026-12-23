@@ -764,7 +764,13 @@ def test_the_runtimes_lf_id_namespace_is_off_limits(page_dir):
 
 def test_agent_messages_preserve_a_single_space(page_dir):
     """Only the zero-length string is empty; every typed character reaches the log."""
-    empty = leaf("thread", "create", page_dir, "--text", "", "--title", "Agent thread")
+    empty = leaf(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        "",
+    )
     assert empty.exit_code != 0
     assert json.loads(empty.stdout)["error"] == (
         "empty text (pass --text, --file PATH or a pipe on stdin; --file - reads"

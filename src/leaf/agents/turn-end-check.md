@@ -24,11 +24,9 @@ which are routine steps.
 List every ask that those rules put On Me if the agent left it to the user (in a reply
 or anywhere else in the conversation), the page state below does not already list it as
 On Me or still open, and the user has not answered it since. Leaf uses your notes to
-draft the thread title and message in the agent's voice and adds it to On Me; the main
+draft the message in the agent's voice and adds it to On Me; the main
 agent will handle the user's answer or withdraw the ask. For each ask, provide:
 
-- `title`: the question in a few words, as On Me and the terminal list it (for example,
-  `Merge the two mark styles?`, `Reload the plugin?`).
 - `text`: notes in the agent's voice, which Leaf's thread writer works from without
   seeing the conversation or the page. The user reads the thread beside the passage it's
   attached to, so don't repeat what the passage says. Without a `passage`, nothing stands

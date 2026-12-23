@@ -1660,11 +1660,6 @@ def _with_drawn_visuals(call):
 )
 @body_options("the comment's text")
 @click.option(
-    "--title",
-    required=True,
-    help="the thread's subject, in a few words",
-)
-@click.option(
     "--question",
     is_flag=True,
     help="put the message On Me until the user answers it",
@@ -1676,11 +1671,11 @@ def thread_create(
     part: str,
     text: str | None,
     body_file,
-    title: str,
     question: bool,
 ) -> dict:
     """Open a thread on the words --quote gives or on --element, or, with neither, on the
     page as a whole. The printed record's `id` is the thread's.
+    Every list names the thread by the text's opening words.
 
     The text is Markdown. HTML in it draws, and is checked before the thread opens. A
     --question is answered by a widget in the text that asks (such as an `lf-options`
@@ -1700,7 +1695,6 @@ def thread_create(
             element,
             part,
             body,
-            title=title,
             question=question,
             drawn=drawn,
             check=message_check,

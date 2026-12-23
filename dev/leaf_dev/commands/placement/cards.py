@@ -544,13 +544,8 @@ cost.</lf-option>
     )
 
 
-# The title the agent gives each thread, as `leaf thread` requires: the one it opens,
-# and the reader's with its first reply there.
-TITLE = "Card placement"
-
-
 def log_lines(case: Case) -> list[dict]:
-    """The agent's question that opens the thread, titled, as `leaf-dev probe --log`
+    """The agent's question that opens the thread, as `leaf-dev probe --log`
     takes it; `converse` adds the turns after it."""
     if not case.thread:
         return []
@@ -565,7 +560,6 @@ def log_lines(case: Case) -> list[dict]:
             "author": "agent",
             "revision": 1,
             "text": case.thread[0],
-            "title": TITLE,
             "anchor": anchor,
             "question": True,
         }

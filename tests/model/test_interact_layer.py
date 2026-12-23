@@ -24,7 +24,6 @@ from interact_support import (
     SHIPPED_PACKAGES,
     STATED_TIMEOUT,
     available_loopback_port,
-    command_findings,
     command_notes,
     composed_sheet,
     declare_on_page,
@@ -648,34 +647,10 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
             str(page_dir),
             "--text",
             "which store?",
-            "--title",
-            "Storage",
         ]
     )
     root = opened["id"]
     assert opened == logged(opened)
-    assert opened["title"] == "Storage"
-
-    # A refused title refuses the whole command, so no message goes up unnamed.
-    before = events_model.read_events(page_dir)
-    [unnamed] = command_findings(
-        "thread", "create", page_dir, "--text", "and the cache?", "--title", ""
-    )
-    assert (unnamed.code, unnamed.values["kind"]) == ("invalid-event", "comment")
-    assert events_model.read_events(page_dir) == before
-
-    # A long or multiline title is collapsed to one line and stored whole without truncation.
-    words = "Which store the cache should use,\nweighed by its write amplification and its recovery time"
-    expected = " ".join(words.split())
-    posted = leaf(
-        "thread", "create", page_dir, "--text", "and recovery?", "--title", words
-    )
-    assert posted.exit_code == 0, posted.output
-    created = json.loads(posted.output)
-    assert "findings" not in created
-    assert heard_next() == []
-    assert created == logged(created)
-    assert created["title"] == expected
 
     followed = leaf("thread", "reply", page_dir, root, "--text", "and wal mode")
     assert followed.exit_code == 0, followed.output

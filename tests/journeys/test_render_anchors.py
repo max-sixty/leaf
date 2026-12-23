@@ -1679,8 +1679,6 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
             "thread",
             "create",
             page,
-            "--title",
-            "Slow step",
             "--element",
             section,
             "--part",

@@ -524,7 +524,7 @@ sequenceDiagram
 # Write ./review/index.html with the harness's file tools.
 leaf page check ./review --render
 leaf page stamp ./review --text "Queue policy ready for review"
-leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"
+leaf thread create ./review --question --text "Which queue policy fits the importer?"
 leaf server start ./review</code></pre>
                 <p id="handoff-checkpoint">
                   This example is a record meant to be revisited, so the agent reviews
@@ -607,7 +607,7 @@ leaf page state ./review
 leaf page state ./review &lt;thread-id&gt;
 # Revise ./review/index.html.
 leaf thread reply &lt;answer.ref&gt; --done --text "The importer policy is updated."
-leaf thread create ./review --title "Revised policy" --question --text "Does the revised policy match the workload?"</code></pre>
+leaf thread create ./review --question --text "Does the revised policy match the workload?"</code></pre>
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
                   registry entry declares <code>awaits</code>, puts a
@@ -4044,7 +4044,7 @@ EOF</code></pre>
                 </li>
                 <li><a href="#drawings">Drawings</a></li>
                 <li><a href="#message-widgets">Widgets in messages</a></li>
-                <li><a href="#titles">Titles</a></li>
+                <li><a href="#titles">Thread names</a></li>
                 <li><a href="#summaries">Summaries</a></li>
               </ul>
             </nav>
@@ -4694,11 +4694,10 @@ EOF</code></pre>
               </p>
             </section>
             <section id="titles">
-              <h2>Titles</h2>
-              <p id="titles-agent" class="gist">
-                Every list names a thread by its opening words and the passage they are
-                on. A thread the agent opens goes by the title it gives
-                (<code>leaf thread create --title</code>).
+              <h2>Thread names</h2>
+              <p id="titles-rule" class="gist">
+                Every list names a thread by the opening words of its first message and
+                the passage it is on, or by the next message where it is on none.
               </p>
             </section>
             <section id="summaries">

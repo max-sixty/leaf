@@ -73,7 +73,7 @@ test("a thread card keeps the user on its resolution control as the thread resol
 });
 
 test("a thread card names its thread by the opening of its name, not its whole first message", async () => {
-  // An untitled thread's name is its first message, which the card reads next.
+  // A thread's name opens with its first message, which the card reads next.
   const words =
     "The CLI exiting does not mean its background children have stopped. They could " +
     "still replace an output while we read it. Make an empty sandbox a precondition.";

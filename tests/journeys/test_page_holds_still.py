@@ -1680,8 +1680,6 @@ def new_thread(page, built, target, place):
             "thread",
             "create",
             built.page_dir,
-            "--title",
-            "More questions",
             "--element",
             target,
             "--text",
@@ -1703,7 +1701,7 @@ def ask(page, built, target, place):
     arriving(
         page,
         place,
-        lambda: leaf("thread", "create", built.page_dir, "--title", "An ask", *asked),
+        lambda: leaf("thread", "create", built.page_dir, *asked),
         lambda: expect(page.locator(".lf-fp-on-item")).to_have_count(ASKS + 1),
     )
 

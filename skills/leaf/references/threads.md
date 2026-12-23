@@ -12,8 +12,8 @@ page. `--question` keeps it on their On Me list until they answer. Anchor it to 
 passage, an element id or a visual part, or to nothing for a comment on the whole page:
 
 ```bash
-leaf thread create <page> --quote "<passage in the current page>" --title "…" --question --text "…?"
-leaf thread create <page> --element <visual-id> --part <part-id> --title "…" --text "…"
+leaf thread create <page> --quote "<passage in the current page>" --question --text "…?"
+leaf thread create <page> --element <visual-id> --part <part-id> --text "…"
 ```
 
 Quote exact words that occur once in the active revision. Inside a widget, they must all
@@ -22,13 +22,12 @@ entry declares `visual`, and `leaf page state <page> <visual-id>` lists its part
 under `widget.parts`. To name a thread in a later command, give the id of any message in
 it.
 
-Threads lists each thread you open by its title: the question it asks, or a few words
-naming its subject. Give it with `--title` on `leaf thread create`. A thread the user
-opens goes by their opening words and the passage they are on, as does yours without a
-title.
+Threads and On Me list a thread by its opening words, then the passage it is on, on a
+line that shows about ten words. So open yours with the question it asks, or with what it
+is about.
 
 ```bash
-leaf thread create <page> --element <element-id> --title "Afternoon workshop" --text "…"
+leaf thread create <page> --element <element-id> --text "…"
 ```
 
 To link to a thread, add `thread=<message-id>` to the page's URL and keep the parameters

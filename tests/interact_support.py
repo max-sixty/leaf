@@ -2563,10 +2563,8 @@ def stamped(page_dir):
 
 
 def comment(page_dir, *args):
-    """Open a thread, titled "Agent thread" unless `args` give a title, with the
-    posted event on stdout for the caller to read."""
-    titled = () if "--title" in args else ("--title", "Agent thread")
-    return leaf("thread", "create", page_dir, *args, *titled)
+    """Open a thread, with the posted event on stdout for the caller to read."""
+    return leaf("thread", "create", page_dir, *args)
 
 
 DRAFTED = PAGE.replace(

@@ -59,10 +59,10 @@ def answer(monkeypatch, tmp_path, script):
 
 
 def test_the_first_answer_opens_a_thread_and_later_ones_change_the_words(answer):
-    asks = ("--title", "Bench flake", "--text", "Trust ~/work?", "--question")
+    asks = ("--text", "Trust ~/work?", "--question")
     answer("a1", "Couldn't start: folder untrusted", "--failed", *asks)
-    answers, opened = answer("a2", "Ended", "--title", "Survey", "--text", "Ended it.")
-    assert opened == [asks, ("--title", "Survey", "--text", "Ended it.")]
+    answers, opened = answer("a2", "Ended", "--text", "Ended it.")
+    assert opened == [asks, ("--text", "Ended it.")]
     ended = {"thread": "t2", "line": "Ended", "failed": False}
     untrusted = "Couldn't start: folder untrusted"
     assert answers == {
@@ -80,7 +80,7 @@ def test_the_first_answer_opens_a_thread_and_later_ones_change_the_words(answer)
 
 
 def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
-    message = ("--title", "Bench flake", "--text", "Started it.")
+    message = ("--text", "Started it.")
 
     def refused(*arguments):
         with pytest.raises(SystemExit):
@@ -88,14 +88,14 @@ def test_an_answer_the_row_could_not_show_is_refused(answer, capsys):
         return capsys.readouterr().err
 
     assert "no launch, end or ask action a3" in refused("a3", "Started", *message)
-    assert "needs --title and --text" in refused("a1", "Started")
+    assert "needs --text" in refused("a1", "Started")
     answer("a1", "Started", *message)
     assert "thread t1 holds this request's answer" in refused("a1", "Ended", *message)
 
 
 def test_answers_given_at_once_each_stand(answer, script, monkeypatch, tmp_path):
     """The second starts while the first is opening its thread, and waits its turn."""
-    message = ("--title", "Survey", "--text", "Ended it.")
+    message = ("--text", "Ended it.")
     second = threading.Thread(target=answer, args=("a2", "Ended", *message))
     waiting = lock_contention(
         monkeypatch, script.state_file(tmp_path).with_suffix(".answers-lock")
@@ -109,7 +109,7 @@ def test_answers_given_at_once_each_stand(answer, script, monkeypatch, tmp_path)
         return create(*arguments, **options)
 
     monkeypatch.setattr(script, "leaf", leaf)
-    answer("a1", "Started", "--title", "Bench flake", "--text", "Started it.")
+    answer("a1", "Started", "--text", "Started it.")
     second.join(STATED_TIMEOUT)
     answers, _ = answer("a1", "Started")
     assert {request: held["line"] for request, held in answers.items()} == {

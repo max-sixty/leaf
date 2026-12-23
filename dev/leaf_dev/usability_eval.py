@@ -194,7 +194,6 @@ def build_remaining_review(run: Run, page: Path) -> None:
     )  # fmt: skip
     run.leaf(
         "thread", "create", str(page), "--element", "remaining-next",
-        "--title", "#59: next extraction scope",
         "--text", f"My recommended next scope is #59.\n\n{question}", check=True,
     )  # fmt: skip
     state = read_page_state(run.payload, run.state, page)

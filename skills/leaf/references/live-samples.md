@@ -71,8 +71,7 @@ answers inside.
 `data-sample-events` names a JSON script beside the sample, as above. It holds the
 events the sample's log starts with, and Reset returns to them. Give an event an `id`
 where a later event or a button names it; Leaf fills in the rest. A thread goes
-by its opening words and the passage they are on; a `comment` from the agent can give
-the thread it opens a `title`.
+by its opening words and the passage they are on.
 To put a comment on a few words, add them to the `anchor` as `"quote"`. Several samples
 can share a script.
 

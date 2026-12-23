@@ -903,10 +903,6 @@ export function createUndo({
   // a thread in view opens where the user stands. Both wait for the page's draw of the
   // withdrawal (`land`).
   function walkTo(event           ) {
-    if (!walkCanTake(readAtom, event)) {
-      getService(Errors).raiseError(WAIT);
-      return null;
-    }
     const resolved = resolvedHere(event);
     const away = outOfView(event);
     const travels = resolved || away;

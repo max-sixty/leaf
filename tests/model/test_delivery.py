@@ -2230,6 +2230,10 @@ def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_
     [handed] = p.frozen(batch)["batches"]
     edit = handed["events"][-2]
     assert edit["detail"] == {"value": "Pay by 15 January."}
+    # The words the save replaced go nowhere: beside the new ones, an agent took the
+    # letter the page's author wrote for the one to send.
+    assert "says" not in edit and "names" not in edit
+    assert "8 January" not in json.dumps(edit)
     assert "answer" not in edit
     assert "This action owes no answer of its own." in [
         handed["handling"][clause] for clause in edit["handling"]
@@ -2250,6 +2254,8 @@ def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     back = p.undo(second, answered=True)
     p.undo(p.move("card-0", "doing"))
     asked = p.comment()
+    [handed] = p.frozen(p.deliverable())["batches"]
+    assert "8 January" not in json.dumps(handed["events"])
     assert p.heard() == ids(first, back, asked)
 
 

@@ -3605,9 +3605,9 @@ def test_a_double_click_on_an_option_s_word_leaves_the_pick_as_it_was(
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtests):
     """A double press on an option's mark or its empty ground, off its words, leaves the
-    option picked, in a list that takes one answer or several. A press after that takes
-    the pick back, by mouse or from the keyboard. A double press that drags on over its
-    words is for the words, though it ends past them, and picks nothing."""
+    option picked, in a list that takes one answer or several. A press on the mark after
+    that takes the pick back, by mouse or from the keyboard. A double press that drags on
+    over its words is for the words, though it ends past them, and picks nothing."""
     source = leaf_page(
         "Double presses",
         "".join(
@@ -3629,7 +3629,7 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
                 for clicks in (2, 3):
                     spot.click(click_count=clicks, position=at)
                     assert picked_options(page, group) == "a"
-                    spot.click(position=at)
+                    mark.click()
                     assert picked_options(page, group) == ""
                 spot.click(click_count=2, position=at)
                 mark.focus()
@@ -3648,6 +3648,51 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
             assert picked_options(page, group) == ""
             assert "Yes" in page.evaluate("getSelection().toString()")
     round_trip(page)
+
+
+def test_a_press_on_the_answer_a_single_choice_holds_leaves_it(browser, serve):
+    """A press on the body of the option the user chose, as one meant for something that
+    closed over it, leaves the answer, as a radio's does, and a press on another option
+    moves it. The chosen option's circle takes it back. In a list that takes several
+    answers, a press on an option's body still drops its tick."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Pressed again",
+                "".join(
+                    f'<lf-group id="{group}-q"><h2 id="{group}-h">Which soup?</h2>'
+                    f'<lf-options id="{group}" {several}>'
+                    f'<lf-option id="{group}-a"><p>Leek and potato</p></lf-option>'
+                    f'<lf-option id="{group}-b"><p>Tomato</p></lf-option>'
+                    "</lf-options></lf-group>"
+                    for group, several in (("one", ""), ("some", "multiple"))
+                ),
+            )
+        ),
+    )
+    body = {"x": 200, "y": 8}
+    for option in ("one-b", "one-a"):
+        page.locator(f"#{option}").click(position=body)
+        assert picked_options(page, "one") == option[-1]
+    round_trip(page)
+    answers = user_actions(serve)
+    chosen = page.locator("#one-a")
+    for press in (
+        lambda: chosen.click(position=body),
+        lambda: press_words(page, "one-a"),
+        lambda: press_words(page, "one-a", 2),
+    ):
+        press()
+        round_trip(page)
+        assert picked_options(page, "one") == "a"
+    assert user_actions(serve) == answers
+    chosen.locator("> [part~=mark]").click()
+    assert picked_options(page, "one") == ""
+
+    for picked in ("a", ""):
+        page.locator("#some-a").click(position=body)
+        assert picked_options(page, "some") == picked
 
 
 TWO_QUESTIONS_PAGE = leaf_page(

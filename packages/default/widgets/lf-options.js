@@ -782,7 +782,7 @@ export const Options = Html.component({
     const config = groupConfig(props);
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
-    const { changes, delivered } = h.reads.facts;
+    const { asking, changes, delivered } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -801,7 +801,15 @@ export const Options = Html.component({
         option,
         filteredOut: visibleKeys !== null && !visibleKeys.has(option.node.key),
         face: {
-          mark: choosable ? "press" : checked ? "image" : "none",
+          // A press on the answer a single choice holds leaves it, as on a radio, so a
+          // stray one on its words takes back no answer. Its circle does.
+          mark: choosable
+            ? checked && !multiple && !asking
+              ? "circle"
+              : "press"
+            : checked
+              ? "image"
+              : "none",
           checked,
           delivered: checked && delivered,
           name: choosable
@@ -858,7 +866,7 @@ export const Options = Html.component({
                 OwnAnswer(h, {
                   words,
                   face: {
-                    mark: offered ? "press" : "image",
+                    mark: offered ? "circle" : "image",
                     checked: true,
                     delivered,
                     name: `${SELECTED}: ${inlineText(name)}`,
@@ -976,12 +984,13 @@ const ShowChoice = Mount.makeStream(
           words = event.detail > 1 && (words || !aimed);
           if (words && first === option) say(OptionsMessage.ReachedForWords());
           if (words || (aimed !== option && aimed !== mark)) return;
+          if (aimed === option && mark.part.contains("circle")) return;
           if (event.detail && aimed === option && mark.matches(":focus")) return;
           event.preventDefault();
           if (aimed === option && onPage && !option.matches(":focus-within"))
             focusDestination(option, "press");
           picked = option;
-          // A double press on one option is one press; a later one can take the pick back.
+          // A double press on one option is one press.
           if (event.detail > 1 && first === option) return;
           say(OptionsMessage.Picked({ id: option.id }));
         },

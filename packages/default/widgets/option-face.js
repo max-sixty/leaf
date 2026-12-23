@@ -36,11 +36,11 @@ export const SECTION = "In the options";
 export const KeyBadge =      (h             ) =>
   h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
-/** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's name, whether the agent has the pick, and its §
- *  reference. */
+/** What an option shows of the group's state: its mark, with the mark's name, whether
+ *  the agent has the pick, and its § reference. The mark is a press the whole option
+ *  takes, a circle that alone takes one, an image of a pick, or nothing. */
 export const Face = Schema.Struct({
-  mark: Schema.Literals(["press", "image", "none"]),
+  mark: Schema.Literals(["press", "circle", "image", "none"]),
   checked: Schema.Boolean,
   delivered: Schema.Boolean,
   name: Schema.String,
@@ -209,7 +209,7 @@ const OptionMark = Html.component({
         .onMount(PopMark({ checked: face.checked }))
         .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
-        .attr("part", face.delivered ? "mark press delivered" : "mark press")
+        .attr("part", `mark ${face.mark}${face.delivered ? " delivered" : ""}`)
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
         .attr("data-lf-focus-face", "control")
@@ -274,7 +274,7 @@ export const OptionItem =      (
    ,
 ) => {
   const { id, node } = option;
-  const pressable = face.mark === "press";
+  const pressable = face.mark === "press" || face.mark === "circle";
   const answer = `option.choose-${id}`;
   const attrs = {
     selected: face.checked ? "" : undefined,
@@ -327,9 +327,9 @@ export const OwnAnswer =      (
     .attr("data-lf-gen", "1")
     .attr("selected", "")
     .attr("hidden", collapsed ? "until-found" : undefined)
-    .attr("data-lf-focus-face", face.mark === "press" ? "" : undefined)
+    .attr("data-lf-focus-face", face.mark === "circle" ? "" : undefined)
     .children(
-      face.mark === "press"
+      face.mark === "circle"
         ? OptionMark(h, {
             key: `mark:own:${words}`,
             props: { option: words, groupId: "", offered: true, face, picks: [] },

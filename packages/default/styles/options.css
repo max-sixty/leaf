@@ -294,10 +294,10 @@ lf-option > [part~="ref"] {
 /* An option that takes a press answers the pointer and the keyboard before it is pressed:
  * its ground deepens toward the ink, and its edge and mark with it. A pick keeps its
  * green. The focus ring is core's, drawn on the option's edge (`data-lf-focus-face`). */
-lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
+lf-option:has(> [part~="press"][aria-disabled="false"]) {
   cursor: pointer;
 }
-lf-option > [part~="press"] {
+lf-option > [part~="mark"] {
   cursor: inherit;
   &:hover {
     box-shadow: none;
@@ -319,9 +319,7 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
 @media (hover: hover) {
   lf-option:not([selected]):has(> [part~="press"][aria-disabled="false"]):hover,
   lf-options[multiple]:not(:has(> lf-option[label]))
-    > lf-option[selected]:not([data-lf-gen]):has(
-      > [part~="press"][aria-disabled="false"]
-    ):hover {
+    > lf-option[selected]:has(> [part~="press"][aria-disabled="false"]):hover {
     --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
     border-color: var(--lf-muted);
     & > [part~="mark"]::before {
@@ -461,11 +459,11 @@ lf-option[selected] > [part~="key"] {
   display: flow-root;
   overflow-wrap: anywhere;
 }
-lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"],
+lf-option > [part~="circle"][aria-disabled="false"],
 lf-options > [part~="write"] > [part~="circle"] {
   cursor: pointer;
 }
-lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"]::after,
+lf-option > [part~="circle"][aria-disabled="false"]::after,
 lf-options > [part~="write"] > [part~="circle"] {
   content: "";
   position: absolute;

@@ -721,15 +721,12 @@ const segmentIn = (node: Text, ctx: ReadingContext, breakBefore: boolean): Segme
 // upgrade generated, a declared label included; `named`, the words that name an element,
 // is `wrote` less a popover's and a tag chip's (`TAG`), as Python's name text is
 // (passages.py, `_text`).
-// `unsilenced` skips only the runtime's own words, for the one reader asking whether words
-// the page silences are still on screen (render-probes, `retiredSlots`). Like every
-// reading its chrome is bounded at the root's frame, so chrome above that widget is not
-// its apparatus: a settled slot under a bare `.lf-ui` ancestor still shows its words.
+// Like every reading its chrome is bounded at the root's frame, so chrome above that
+// widget is not its apparatus.
 const READINGS = {
   says: (ctx) => !ctx.chrome && !ctx.silenced && !ctx.popover,
   wrote: (ctx) => !ctx.generated,
   named: (ctx) => !ctx.generated && !ctx.popover && !ctx.tag,
-  unsilenced: (ctx) => !ctx.chrome,
 } satisfies Record<string, (ctx: ReadingContext) => boolean>;
 // The `wrote` reading asked of one node: whether it is authored, within the frame `root`
 // stands in. Revision installs ask it of every node they place, so it climbs natively
@@ -1763,8 +1760,8 @@ const movesWalk = (record: MutationRecord, held: Settlements | null) =>
 // frame is lent at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
 // no element comes or goes. Asked within the nearest frame over the text, which counts
 // the fewest marks, so where that frame's readings all leave the text out, so does every
-// reading framed further out. Only chrome (`.lf-ui`) leaves text out of the `unsilenced`
-// reading, so text with none over it in its own tree is read without the climb. Text
+// reading framed further out. Text with no chrome (`.lf-ui`) over it in its
+// own tree counts as read without the climb, which covers nearly every record. Text
 // coming or going among a declared host's children can change what its slots draw, as
 // the first assigned text takes the place of a slot's fallback, so that is a change too.
 function textNoneRead(record: MutationRecord) {

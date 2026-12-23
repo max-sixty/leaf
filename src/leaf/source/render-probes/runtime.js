@@ -85,19 +85,17 @@ export const restingIn = (/** @type {string[]} */ ...selectors) => {
   });
 };
 
-// The widgets that say they are still drawing: `aria-busy` on `<tag>`, which Leaf sets
+// Whether a widget says it is still drawing: `aria-busy` on `<tag>`, which Leaf sets
 // while the widget loads or its view places a `Busy`.
-export const busyWidgets = () =>
+const widgetBusy = () =>
   openRoots(document)
     .flatMap((root) => [...root.querySelectorAll('[aria-busy="true"]')])
-    .filter((element) => declarationFor(element))
-    .map(at);
+    .some((element) => declarationFor(element));
 
 // The page is settled once nothing is moving and no widget is still drawing: no finite
 // animation, no scroll in flight, such as a landing's glide, which is no animation and
 // moves every box it scrolls, and no widget `aria-busy`.
-export const pageSettled = () =>
-  moving().length === 0 && !scrolling() && busyWidgets().length === 0;
+export const pageSettled = () => moving().length === 0 && !scrolling() && !widgetBusy();
 
 // Every post this tab has made to /api/event has ended, the page's error reports
 // among them, and no gesture's attempt waits to be sent behind one that has

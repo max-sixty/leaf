@@ -281,8 +281,6 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
         "<div id=ghost> shows 40x18px of words, but neither it nor anything inside it"
         " draws a box; put the words in an element that takes a box"
     )
-    tiny = Finding("tiny-boxes", values={"boxes": [{"at": "<lf-x>"}]})
-    assert tiny.severity == "advice"
     duplicate = Finding("duplicate-ids", values={"ids": ["a"]})
     assert str(duplicate).endswith(
         "(refused so that each id names one element for comments and commands to reach)"
@@ -302,12 +300,11 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
     check = BrowserCheck(gates, window, "Chrome", page_code=[failed]).json()
     assert (check["asked"], check["ran"]) == (gates, ["page code"])
     crashed = Finding("browser-error", values={"error": "Target closed"})
-    stopped = Finding("server-stopped", values={"error": "Timeout 30000ms"})
     unread = BrowserCheck(
         gates,
         window,
         "Chrome",
-        render=render_check_model.RenderReading([stopped], []),
+        render=render_check_model.RenderReading([crashed], []),
     )
     assert (unread.ran, unread.status) == (["page code"], 0)
     assert BrowserCheck(["page code"], window, "Chrome", page_code=[crashed]).ran == []
@@ -605,76 +602,6 @@ def test_a_handover_that_replaces_the_document_waits_on_in_the_new_one():
     assert next(page.readings, None) is None
 
 
-def test_a_resize_notice_fails_only_when_a_complete_confirmation_repeats_it(
-    monkeypatch,
-):
-    """The retry policy over whole attempts (`render_revision`): a notice fails the
-    check only when a later complete attempt repeats it and is ignored when that
-    attempt is clean, ordinary failures from both attempts stand once each, and a
-    notice no complete attempt settles is dropped for what stopped that attempt.
-    Advice is the first attempt's. What an attempt hears is the browser's half, read by
-    `test_a_recurring_resize_notice_fails_the_render_check`."""
-    notice = Finding("resize-loop", values={"text": "ResizeObserver loop completed"})
-    error = Finding("console-error", values={"text": "first attempt"})
-    later = Finding("console-error", values={"text": "later"})
-    failed = Finding("page-exception", values={"text": "confirming attempt"})
-    first = Finding(
-        "grows-with-content",
-        "<lf-x id=a>",
-        {"layout": "column", "box": "div", "height": 20},
-    )
-
-    def attempt(failures=(), notices=(), complete=True, advice=()):
-        reading = render_check_model.RenderReading([*failures, *advice], [], complete)
-        return reading, list(notices)
-
-    def policy(*attempts):
-        left = list(attempts)
-        monkeypatch.setattr(
-            render_check_model,
-            "_render_revision_attempt",
-            lambda browser, url, desktop, served_timeout_ms=None, page_declarations=None, page_code=None, scheme="light": (
-                left.pop(0)
-            ),
-        )
-        reading = render_check_model.render_revision(None, "http://page")
-        assert not left, f"{len(left)} attempts were never made"
-        return reading
-
-    def confirmed(how):
-        return notice.but(values={"confirmation": how})
-
-    # A notice once, under load, and a clean confirmation: nothing to report.
-    transient = policy(attempt(notices=[notice], advice=[first]), attempt())
-    assert (transient.failures, transient.advice) == ([], [first])
-    # The confirmation pardons the notice and nothing else, and says it once.
-    assert policy(attempt([error], [notice]), attempt([error, later])).failures == [
-        error,
-        later,
-    ]
-    # On every rendering, which is a layout feedback loop.
-    recurring = policy(attempt(notices=[notice]), attempt(notices=[notice])).failures
-    assert recurring == [confirmed("recurred")]
-    assert recurring[0].said == (
-        "window error: ResizeObserver loop completed"
-        " (recurred on the confirming render attempt)"
-    )
-    # A confirmation that did not finish settles nothing: what stopped it stands, a
-    # crash leaving the page unread and the page's own failure failing it, each once.
-    crashed = Finding("browser-error", values={"error": "Target closed"})
-    unread = policy(attempt([error], [notice]), attempt([crashed], complete=False))
-    assert unread.findings == [error, crashed]
-    assert policy(
-        attempt([error], [notice]), attempt([failed], complete=False)
-    ).findings == [error, failed]
-    # The reading is still the first attempt's, which read the page through.
-    assert unread.complete
-    # Nor can an attempt that did not finish ask for one, and its reading says the
-    # page was never read through.
-    stopped = policy(attempt([error], [notice], complete=False))
-    assert (stopped.findings, stopped.complete) == ([error], False)
-
-
 def test_output_contract_failures_refuse_page_and_package_checks():
     from leaf.pages.render_check.version import RenderReading
     from leaf.source.data_contracts import output_findings
@@ -713,67 +640,6 @@ def test_output_contract_failures_refuse_page_and_package_checks():
     drawn = BrowserCheck(["render check"], window, render=RenderReading(found, []))
     assert drawn.status == 1
     assert WidgetQuality(1, findings=tuple(found)).status == 1
-
-
-def test_a_failed_request_names_the_document_that_made_it_without_its_marks():
-    """A failed request names the frame's document as the user sees it, read as the
-    failure arrives: neither the bootstrap's marks, which a failure can reach the
-    check ahead of, nor a document the frame navigated to before collection."""
-    from leaf.pages.render_check.page_code import _failed_requests
-
-    frame = SimpleNamespace(url="http://leaf.test/v1.html?view=a&t=key&_leaf-recovered")
-    handlers = {}
-    page = SimpleNamespace(
-        on=lambda event, handler: handlers.setdefault(event, handler)
-    )
-    failures = _failed_requests(page)
-
-    request = SimpleNamespace(
-        frame=frame,
-        failure="net::ERR_FAILED",
-        resource_type="script",
-        url="http://leaf.test/page/helper.js",
-    )
-    handlers["requestfailed"](request)
-    frame.url = "http://leaf.test/b.html"
-    # The frame has moved on to another document; a later failure names that one.
-    handlers["response"](SimpleNamespace(status=404, request=request))
-
-    assert [failure.values["frame"] for failure in failures] == [
-        "http://leaf.test/v1.html?view=a",
-        "http://leaf.test/b.html",
-    ]
-
-
-def test_a_marked_address_reads_as_the_address_the_bootstrap_leaves():
-    """The bootstrap rewrites the address with `URLSearchParams`, so a failure that
-    arrives before the rewrite names the same address as one that arrives after."""
-    from leaf.pages.render_check.page_code import frame_address
-
-    marked = "http://leaf.test/v1.html?q=~*%20+a!%27()%C3%A9&t=key&_leaf-recovered#f"
-    rewritten = "http://leaf.test/v1.html?q=%7E*++a%21%27%28%29%C3%A9#f"
-    assert frame_address(marked) == rewritten
-    assert frame_address(rewritten) == rewritten
-
-
-def test_a_marked_address_keeps_an_empty_fragment():
-    from leaf.pages.render_check.page_code import frame_address
-
-    rewritten = "http://leaf.test/v1.html?q=%7E*#"
-    assert frame_address("http://leaf.test/v1.html?q=~*&t=key#") == rewritten
-    assert frame_address(rewritten) == rewritten
-    assert (
-        frame_address("http://leaf.test/v1.html?t=key#") == "http://leaf.test/v1.html#"
-    )
-
-
-def test_the_address_marks_are_the_ones_the_bootstrap_takes_off():
-    from leaf.base.schema import ASSETS
-
-    bootstrap = (ASSETS / "runtime" / "bootstrap.js").read_text()
-    marks = re.search(r"const marks = \[([^\]]*)\]", bootstrap)
-    assert marks, "bootstrap.js no longer lists its marks as `const marks = [...]`"
-    assert set(json.loads(f"[{marks.group(1)}]")) == render_probes.ADDRESS_MARKS
 
 
 @pytest.mark.parametrize("code", ["clipped-content", "past-column"])

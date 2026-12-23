@@ -328,7 +328,7 @@ def browser_check(
                     page_dir,
                     desktop.viewport,
                     scheme,
-                    errors,
+                    [*errors, *reading.findings],
                 )
             except ScreenFailed as failed:
                 reading = replace(

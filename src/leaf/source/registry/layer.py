@@ -4,14 +4,11 @@ merged into one vocabulary, and the facts stamped into it that its readers read.
 Composing validates nothing; `registry.validation` does. A reader of a page reads its
 layer's vocabulary merged and stamped, and Leaf validates the vocabulary wherever it
 composes the layer's files (`layer._composition`). A package's restatement of a kernel
-fact is ignored (`merge_layer_declarations`), and `kernel_fact_advice` names it to
-the package's author."""
+fact is ignored (`merge_layer_declarations`)."""
 
-import json
 from collections.abc import Sequence
 from copy import deepcopy
 
-from leaf.base.findings import Finding
 from leaf.base.state import kernel_registry
 from leaf.source.package import Package
 from leaf.source.registry.contract import (
@@ -19,7 +16,6 @@ from leaf.source.registry.contract import (
     complete_declarations,
     module_paths,
     package_declarations,
-    registry_finding,
     stamp_decisions,
     stamp_grammars,
     stamp_retractions,
@@ -68,31 +64,6 @@ def merge_layer_declarations(merged: dict, declarations: dict) -> None:
                     k: v for k, v in {**earlier[key], **value}.items() if v is not None
                 }
         merged[name] = {k: v for k, v in combined.items() if v is not None}
-
-
-def _canonical(value) -> str:
-    return json.dumps(value, sort_keys=True)
-
-
-def kernel_fact_advice(declarations: dict, path) -> list[Finding]:
-    """Each kernel fact, or `$events` member a package may not restate, that one package's
-    `declarations` give another value than the kernel's, naming the file `path`. The
-    merge keeps the kernel's whatever the package says, so this advises the package's
-    author rather than refusing the package. Values compare as JSON, so that `true` or
-    `1.0` is not taken for a protocol of 1."""
-    kernel = kernel_registry()
-    found = [
-        registry_finding("fixed-kernel-fact", path, name=name)
-        for name in sorted(declarations.keys() & KERNEL_FACTS)
-        if name in kernel and _canonical(declarations[name]) != _canonical(kernel[name])
-    ]
-    events = declarations.get("$events") or {}
-    found += (
-        registry_finding("fixed-events", path, key=key)
-        for key in sorted(events.keys() - LAYER_OWNED_EVENTS)
-        if _canonical(events[key]) != _canonical(kernel["$events"].get(key))
-    )
-    return found
 
 
 def merged_registry(packages: Sequence[Package]) -> tuple[dict, str]:

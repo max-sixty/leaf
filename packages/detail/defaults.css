@@ -54,17 +54,6 @@ html[data-lf-interactive] lf-dial[inert]::before {
   anchor-name: --lf-dial-all;
 }
 
-/* A block Skim folds takes no room. Until-found keeps it findable but keeps its
-   size, margins, padding and borders, which the page's or its package's own rules set
-   (a diagram reserves its drawing's height) and this state must override. */
-[data-lf-dial-folded][hidden="until-found"] {
-  block-size: 0 !important;
-  min-block-size: 0 !important;
-  margin-block: 0 !important;
-  padding-block: 0 !important;
-  border-block-width: 0 !important;
-}
-
 /* Where a run of blocks is folded: a quiet mark the reader can press to show it. It
    takes a short row of its own, which its press overhangs, and stands into the gaps
    the blocks around it leave, so Skim's own marks spend little of the room it saves.

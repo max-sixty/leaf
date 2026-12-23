@@ -57,11 +57,9 @@ Leaf asks five things of page code:
   and stays through redraws. On a canvas or a photo that can be an empty box over the part
   that takes the pointer. Where the parts are too many to cover, or are places the user can
   zoom to, see `picture-parts.md`.
-- **Persist user answers through widgets**: send anything the agent must receive through
-  a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
-  page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,
-  questions, and bound data"). State kept in memory or `localStorage` never reaches the
-  log.
+- **Persist user answers through widgets**: send every answer through a widget that
+  declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
+  calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`, questions, and bound data").
 - **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
   `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters

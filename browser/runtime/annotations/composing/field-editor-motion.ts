@@ -4,7 +4,7 @@
  */
 import { Direction, EditorSelection, isolateHistory } from "/vendor/codemirror.esm.js";
 import { jointBefore, openingBefore } from "./field-editor-preview.js";
-import { codeAt, lineParts } from "./field-editor-reading.js";
+import { codeAt, lineParts, reading } from "./field-editor-reading.js";
 import type { SelectionRange } from "@codemirror/state";
 import type { BlockInfo, EditorView } from "@codemirror/view";
 
@@ -102,7 +102,8 @@ export const lineSteps = [
 // they show. A line a file's soft break joins to the one above (`joints`) shows no
 // markers to stop at, and its words may start mid-row. A press toward the end stops
 // before hidden syntax that opens the next row, such as a code span's backtick, so a
-// letter typed there joins the row's words rather than the code.
+// letter typed there joins the row's words rather than the code. In a table's row they
+// go to the first cell's words and the last's.
 export const rowEdge =
   (
     edge: "start" | "end" | "left" | "right",
@@ -115,12 +116,28 @@ export const rowEdge =
       edge === "end" || (edge === "right" && ltr) || (edge === "left" && !ltr);
     const selection = EditorSelection.create(
       state.selection.ranges.map((range) => {
+        const line = state.doc.lineAt(range.head);
+        const cell = state
+          .field(reading)
+          .placed.find((c) => c.token.type === "tr_open" && c.from === line.from)
+          ?.markers?.at(forward ? -1 : 0);
+        if (cell) {
+          // The field reads an empty line under a table as a row past the draft's end.
+          const from = Math.min(cell[0], line.to);
+          const words = state.sliceDoc(from, Math.min(cell[1], line.to));
+          const at = !words.trim()
+            ? Math.min(1, words.length)
+            : forward
+              ? words.trimEnd().length
+              : words.length - words.trimStart().length;
+          const caret = EditorSelection.cursor(from + at, forward ? -1 : 1);
+          return extend ? headTo(range, caret) : caret;
+        }
         let moved = view.moveToLineBoundary(range, forward);
         if (forward) {
           const head = openingBefore(state, moved.head);
           if (head < moved.head) moved = EditorSelection.cursor(head, -1);
         } else {
-          const line = state.doc.lineAt(range.head);
           const { words } = lineParts(state, line);
           if (moved.head <= words && !jointBefore(state, line))
             moved = EditorSelection.cursor(range.head > words ? words : line.from, 1);

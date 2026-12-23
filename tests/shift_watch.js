@@ -2453,6 +2453,7 @@ export function watchShifts({
   const presentationState = () => [
     innerWidth,
     innerHeight,
+    window.visualViewport?.height,
     ...presentationMedia.map((query) => query.matches),
   ];
   // Defer the first read until a frame or event arrives: reading `innerWidth` during
@@ -2476,6 +2477,9 @@ export function watchShifts({
     begin(nativePerformance.now());
   };
   listen(window, "resize", presentationChanged);
+  // An on-screen keyboard drawn over the page resizes this alone.
+  if (window.visualViewport)
+    listen(window.visualViewport, "resize", presentationChanged);
   for (const query of presentationMedia) listen(query, "change", presentationChanged);
   // When the page adopted each server reading.
   const readings = new MutationObserver(() => {

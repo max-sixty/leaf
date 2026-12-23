@@ -116,7 +116,7 @@ main > header p {
 #feel .phone.ordered .order-note {
   visibility: visible;
 }
-main > header #asked {
+main > header #drawer-asked {
   flex-basis: 100%;
 }
 #feel-stage.pointing iframe {

@@ -1,11 +1,11 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
 reload or a copied address comes back to it; that page stays shown while it is off the
 list; a press on a row opens its page with focus in it, while `k` keeps focus on the row
-it opens; a row's tooltip stands beside the sidebar, clear of the other rows; a Sweep steps through what waits on the user across pages, opening each at its
-question; a row's End session asks Fleet's agent to end its session; Sessions without a
-page lists the running sessions holding no page Fleet lists, each of which Ask for a
-page asks Fleet's agent to get one; and either request leaves the list where the user
-pressed for it.
+it opens; a row's tooltip stands beside the sidebar, clear of the other rows; a Sweep
+steps through what waits on the user across pages, opening each at its question; a row's
+End session asks Fleet's agent to end its session; Sessions without a page lists the
+running sessions holding no page Fleet lists, each of which Ask for a page asks Fleet's
+agent to get one; and either request leaves the list where the user pressed for it.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a document holding one text box, as one `pages` event

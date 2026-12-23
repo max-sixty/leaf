@@ -104,6 +104,6 @@
   "lf-playground-output": {
     "description": "Words of yours to send with the answer, where the names and values alone would leave it unclear.",
     "instructions": "Keep it to a sentence, after the button. A record of the decision that the user reads is your own HTML instead, shown once there is a decision. Leaf adds a line above its words that says whether the agent has them, so write no such line yourself, and strikes a value sent beside the one it has changed to. A checkbox’s `<output>` reads on or off. To keep the words out of the way, put them in a `<details>`. A page script can write words of its own into an element inside it. The recorded text keeps `<p>`, `<ul>` and `<br>` as separate lines.",
-    "example": "<lf-playground id=\"refund\" label=\"What should happen to this refund?\">\n  <form>\n    <label>Amount, £ <input type=\"number\" name=\"amount\" value=\"40\"></label>\n    <button>Pay it</button>\n    <lf-playground-output>Pay £<output for=\"amount\"></output> to the card it came from, and email the customer.</lf-playground-output>\n  </form>\n</lf-playground>"
+    "example": "<lf-playground id=\"door-sign\" label=\"What should the door sign say?\" controls=\"top\">\n  <form>\n    <label>Opens at <input type=\"time\" name=\"opens\" value=\"09:00\"></label>\n    <footer>\n      <button>Print this sign</button>\n      <lf-playground-output>Print two at A4, one for each door.</lf-playground-output>\n    </footer>\n  </form>\n  <p>Open from <output for=\"opens\"></output></p>\n</lf-playground>"
   }
 }

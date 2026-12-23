@@ -434,9 +434,9 @@ def recorded_delivery(delivery_id: str) -> dict:
 def as_they_stand(
     page: PageTransaction, work: "WorkState", named: list[dict]
 ) -> list[dict]:
-    """What to read of the page's events `named` now: each that still stands, what
-    replaced or withdrew one that doesn't, and the updates the agent owes an answer in
-    the same thread or on the same widget."""
+    """What to read of the page's events `named`, in log order, now: each that still
+    stands, what replaced or withdrew one that doesn't, and the updates since the first
+    that the agent owes an answer in the same thread or on the same widget."""
     from leaf.log.events import event_coordinate, turn_message, withdrawn_ids
 
     def place(event: dict) -> tuple | str:
@@ -468,7 +468,11 @@ def as_they_stand(
     owed = (by_id[item["input"]] for item in work.workflows if item["task"] in owing)
     places = {place(event) for event in named}
     withdrawals = [e for e in page.events if e.get("undoes") in ids | places]
-    places |= {place(event) for event in owed if subjects & about(event)}
+    places |= {
+        place(event)
+        for event in owed
+        if event["seq"] > named[0]["seq"] and subjects & about(event)
+    }
     return [*withdrawals, *(standing[at] for at in places if at in standing)]
 
 

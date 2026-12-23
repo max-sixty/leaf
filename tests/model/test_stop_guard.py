@@ -1199,7 +1199,8 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(claimed, caps
 
     delivery = delivery_through(claimed, last_deliverable_seq(claimed))
     [batch] = delivery_model.read_delivery(delivery)["batches"]
-    [event] = batch["events"]
+    along, event = batch["events"]
+    assert along["id"] == edit["id"]
     assert edit["attention"] is False
     assert {key: event["answer"][key] for key in workflow["answer"]} == workflow[
         "answer"
@@ -1615,7 +1616,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     (claimed / "index.html").write_text(source)
     stamp_version(claimed)
     lease = _watched(claimed)
-    append_command(
+    tick = append_command(
         claimed,
         {
             "kind": "action",
@@ -1661,7 +1662,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     )
     delivery = delivery_through(claimed, done["seq"])
     [batch] = delivery_model.read_delivery(delivery)["batches"]
-    assert [event["id"] for event in batch["events"]] == [done["id"]]
+    assert [event["id"] for event in batch["events"]] == [tick["id"], done["id"]]
     leases_model.release_lease(lease)
 
 

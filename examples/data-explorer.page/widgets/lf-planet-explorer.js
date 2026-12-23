@@ -10,13 +10,13 @@
  * planet by the light it gets and its size, on the scales of those two ranges, so a box
  * dragged on it sets both.
  *
- * Each row is a datum, and so is the count of the planets showing, keyed by the spelling
- * of the filters: Ask opens Leaf's comment box on either, and a link or a thread on
- * either brings its filters or its row back (`WidgetReveal`). While they are away, a
- * thread rests on the count of every planet, which always shows (`standIn`). Leaf rests
- * one that names its data's source on the whole widget instead, where its card opens
- * over the filters at each Tab, so the data here name none. The filters and the order of
- * the rows are this tab's (`kept`).
+ * Each row is a datum, and so is the line that counts the planets showing, keyed by the
+ * spelling of the filters: Ask opens Leaf's comment box on either, and a link or a thread
+ * on either brings its filters or its row back (`WidgetReveal`). While they are away, a
+ * thread rests on every planet, which is the same line and always shows (`standIn`). Leaf
+ * rests one that names its data's source on the whole widget instead, where its card
+ * opens over the filters at each Tab, so the data here name none. The filters and the
+ * order of the rows are this tab's (`kept`).
  *
  * What the page writes inside the element is its frame, in the classes drawn here, which
  * stands until the planets arrive. */
@@ -483,7 +483,11 @@ const Explorer = Html.component({
     return drawRoot(h, (root) =>
       root.children(
         chart(h, model, reading, planets),
-        summary(h, model, reading, planets),
+        h.div
+          .key("summary")
+          .class("summary")
+          .attrs(planetSet(ALL))
+          .children(showing(h, model, reading, planets)),
         filters(h, model, reading),
         reading.shown.length
           ? table(h, model, reading)
@@ -504,30 +508,23 @@ const datumLabel = (key) => {
   return on.length ? `Planets: ${on.map(lower).join(", ")}` : "Every planet";
 };
 
-// The words that count a set of planets, which a comment on the set stands on.
-const count = (h, key, ...words) =>
-  h.span
-    .key(key)
-    .attrs(datumMarks(key, null, { identity: key, label: datumLabel(key) }))
-    .children(words);
+// The marks that make an element stand for a set of planets, for a comment on the set.
+const planetSet = (key) =>
+  datumMarks(key, null, { identity: key, label: datumLabel(key) });
 
-function summary(h, { filters }, { shown, without }, planets) {
+function showing(h, { filters }, { shown, without }, planets) {
   const key = spell(filters);
   const on = filterWords(filters);
   return h.div
-    .key("summary")
-    .class("summary")
+    .class("showing")
+    .attrs(on.length ? planetSet(key) : {})
     .children(
       h.p
         .class("count")
         .attr("aria-live", "polite")
         .children(
-          on.length
-            ? [
-                count(h, key, h.strong.children(number(shown.length))),
-                count(h, ALL, ` of ${counted(planets.length)}`),
-              ]
-            : count(h, ALL, h.strong.children(number(shown.length)), " planets"),
+          h.strong.children(number(shown.length)),
+          on.length ? ` of ${counted(planets.length)}` : " planets",
         ),
       on.length
         ? h.ul

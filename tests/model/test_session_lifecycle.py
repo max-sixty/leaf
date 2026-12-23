@@ -12,6 +12,7 @@ import pytest
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
+    acknowledged_through,
     activity_reading,
     append_carried_log_record,
     claim_page,
@@ -396,6 +397,48 @@ def test_a_resumed_session_is_woken_for_what_never_reached_it(
 
     assert len(nudges) == (left == "unseen" and not prompted)
     assert all("Which port?" in line for line in nudges)
+
+
+@pytest.mark.parametrize("stopped_by", ["escape", "quit"])
+@pytest.mark.parametrize("read", [True, False])
+def test_a_comment_the_stopped_turn_had_read_starts_no_other(
+    claimed, context_record, monkeypatch, stopped_by, read
+):
+    """Escape and a quit run no hook, so a comment the turn had just been handed still
+    awaits its ack. Where the transcript shows it, the user stopped the agent on it, and
+    it waits for their next prompt, which hands it over as owed. Where Escape dropped the
+    handover, it reached no model, and the session is woken for it."""
+    nudges: list[str] = []
+
+    def nudge(self, line, *, title, on_failure=None):
+        nudges.append(line())
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    comment = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Which port?"}
+    )
+    prompt(prompt_id="stopped")
+    if not read:
+        context_record.dropped.add("stopped")
+    opened = sessions_model.session_record("s1")
+    assert opened is not None
+    if stopped_by == "quit":
+        sessions_model.end_harness_instance("s1")
+        start()
+    since = wait_for(
+        cleanup_model.now_iso, lambda now: now > opened["turn_opened"], failure="later"
+    )
+    idle = {"state": "idle", "since": since}
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda self: idle
+    )
+
+    wake_model.wake_interrupted(claimed, {"live_turn": idle, "listening": False})
+    assert len(nudges) == (not read)
+
+    prompt(prompt_id="next")
+    assert (acknowledged_through(claimed) >= comment["seq"]) == read
 
 
 @pytest.mark.parametrize("live", ["its own prompt", "another process"])

@@ -487,7 +487,7 @@ def test_independent_state_does_not_reopen_an_answer_even_after_retirement(
     # declared identities, tested in test_admission.py's named-dependency contrast.
     assert revision is not None
     assert not event_folds_model.restated_under(
-        labeled, {"proposed": revision + 1}, {"proposed": ("proposal", "proposed")}
+        labeled, {"proposed": revision + 1}, {"proposal": {"proposed": None}}
     )
     result = event_folds_model.build_threads(
         events_model.read_events(page_dir),

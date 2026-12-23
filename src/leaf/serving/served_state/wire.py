@@ -1,6 +1,6 @@
 """Wire serialization for one declared state projection."""
 
-from leaf.log.events import event_coordinate, restated_under
+from leaf.log.events import contents, event_coordinate, restated_under
 from leaf.log.projection import StateProjection, folded_value
 
 
@@ -23,6 +23,7 @@ def browser_projection(
     a revision that rewrote part of what it records narrows (`events.InForce`), and
     `value`, the record in it: the value the browser folds."""
     entries = []
+    inside = contents(within)
     for event, spec in projection.classified.values():
         standing = projection.in_force.get(event["id"], event)
         entries.append(
@@ -32,7 +33,7 @@ def browser_projection(
                 "spec": spec,
                 "value": folded_value(standing, spec) if spec.get("record") else None,
                 "scope": scope,
-                "restated": restated_under(event, floors, within)
+                "restated": restated_under(event, floors, inside)
                 if event["kind"] == "action"
                 else [],
                 "rank": projection.ranks.get(event["id"]),

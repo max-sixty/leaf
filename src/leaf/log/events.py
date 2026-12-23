@@ -924,7 +924,16 @@ def report_settlements(events: list, upto=None) -> dict:
     return at
 
 
-def action_rests_on(event: dict, within: dict) -> list:
+def contents(within: dict) -> dict:
+    """id → the ids inside it, itself among them, from each id's enclosing ids."""
+    inside = {}
+    for identity, around in within.items():
+        for holder in around:
+            inside.setdefault(holder, {})[identity] = None
+    return inside
+
+
+def action_rests_on(event: dict, inside: dict) -> list:
     """Declared direct identities under the document's current containment.
 
     The event keeps the identities the command named, not their ancestor path.
@@ -943,18 +952,17 @@ def action_rests_on(event: dict, within: dict) -> list:
         and meaning["unit"] == widget
         and not (state["record"] or state["decides"] or unsent(event))
     )
-    named = within if sends else meaning["depends"]
-    return list(
-        dict.fromkeys([widget, *(i for i in named if widget in within.get(i, ()))])
-    )
+    held = inside.get(widget, {})
+    named = held if sends else (i for i in meaning["depends"] if i in held)
+    return list(dict.fromkeys([widget, *named]))
 
 
-def restated_under(event: dict, floors: dict, within: dict) -> list:
+def restated_under(event: dict, floors: dict, inside: dict) -> list:
     """The ids `event` rests on that a revision later than the one it was made on
     restated (`retractions`), which the page marks as rewritten under it."""
     return [
         identity
-        for identity in action_rests_on(event, within)
+        for identity in action_rests_on(event, inside)
         if floors.get(identity, 0) > event["revision"]
     ]
 
@@ -1077,7 +1085,7 @@ class InForce:
     however many actions one coordinate collects."""
 
     def __init__(self, within: dict):
-        self.within = within
+        self.inside = contents(within)
         self.floors: dict[str, int] = {}
         self._at: dict[tuple, OrderedDict[str, dict]] = {}
         self._coordinate: dict[str, tuple] = {}
@@ -1123,7 +1131,7 @@ class InForce:
         widget = action["widget"]
         if not unsent(action):
             self._sent.setdefault(widget, OrderedDict())[action["id"]] = action
-        restated = set(restated_under(action, self.floors, self.within))
+        restated = set(restated_under(action, self.floors, self.inside))
         reading = self._reading(action, restated) if restated else action
         if reading is None:
             return []
@@ -1131,7 +1139,7 @@ class InForce:
         before = self.winner(coordinate)
         self._at.setdefault(coordinate, OrderedDict())[action["id"]] = reading
         self._coordinate[action["id"]] = coordinate
-        for identity in action_rests_on(reading, self.within):
+        for identity in action_rests_on(reading, self.inside):
             self._resting.setdefault(identity, OrderedDict())[action["id"]] = None
         return [Change(coordinate, before, reading)]
 
@@ -1183,7 +1191,7 @@ class InForce:
                 elif reading is not action:
                     self._at[coordinate][action_id] = reading
                     for identity in ids.difference(
-                        action_rests_on(reading, self.within)
+                        action_rests_on(reading, self.inside)
                     ):
                         self._resting[identity].pop(action_id, None)
             if (after := self.winner(coordinate)) is not before:
@@ -1193,5 +1201,5 @@ class InForce:
     def _remove(self, identity: str) -> None:
         coordinate = self._coordinate.pop(identity)
         action = self._at[coordinate].pop(identity)
-        for rested in action_rests_on(action, self.within):
+        for rested in action_rests_on(action, self.inside):
             self._resting.get(rested, {}).pop(identity, None)

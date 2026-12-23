@@ -130,13 +130,11 @@ identity is computed as the layer is composed and stored nowhere, so installing 
 package again, or replacing a page's copy of one, changes it under a server that is
 already running.
 
-A document carries the identity it was served with (`data-lf-layer`), and the tab sends
-it with each event (`Leaf-Layer`). The server resolves the layer of the tab's revision
-afresh for each request, names its identity in the same header of the response
-(`vocabulary.page_layer`), and doesn't admit an event sent under another. The tab
-rejects a response with another identity, and reloads only when its own request for the
-registry reports the new one too, so that it can't loop against a server still running
-older code.
+A document carries the identity it was served with (`data-lf-layer`). The server resolves
+the layer of the tab's revision afresh for each request (`vocabulary.page_layer`) and
+names its identity in the response (`Leaf-Layer`). The tab rejects a response with
+another identity, and reloads only when its own request for the registry reports the new
+one too, so that it can't loop against a server still running older code.
 
 A revision captures the selection and not the identity. A new selection therefore makes
 a new revision, which open tabs load as a fresh document rather than a patch. Another
@@ -148,12 +146,17 @@ open page, bundled packages included (`runtime_selection.py`). The server names 
 each document and each answer about the page (`Leaf-Runtime`), except on leaf.page,
 where the site's release does that job (`Leaf-Release`). A tab opened before a restart
 under another Leaf rejects the new server's state and reloads, rather than read a newer
-server's state with older code. The new server still admits the tab's events,
-unless it composes another layer, whose vocabulary they don't speak, so the reload
-first waits for each to be answered, and for the user to stop typing. A page that
-failed to start can't do that, so `runtime/bootstrap.js` asks the server once a second
-and reloads the page when the server, its layer or the site's release is a new one. If
-something the page needs didn't load, it also reloads once from the same server.
+server's state with older code. A page that failed to start can't compare answers, so
+`runtime/bootstrap.js` asks the server once a second and reloads the page when the
+server, its layer or the site's release is a new one. If something the page needs didn't
+load, it also reloads once from the same server.
+
+The server checks an event from a tab running an older layer or runtime as it checks any
+other: against the vocabulary of the event's revision (`events.md`, "Admission"), as the
+server composes that layer now. An event that vocabulary can't take is refused, and one
+whose verb kept its name and schema while its meaning changed is recorded in the new
+meaning. The tab reads what the answer says became of the event but not the state beside
+it, and reloads once everything the user did has an answer and they have stopped typing.
 
 ## Composition stamps
 

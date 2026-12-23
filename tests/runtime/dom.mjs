@@ -220,8 +220,8 @@ for (const [name, read] of Object.entries({
   offsetTop: () => 0,
   pageLeft: () => scrollX,
   pageTop: () => scrollY,
-  width: () => innerWidth,
-  height: () => innerHeight,
+  width: () => document.documentElement.clientWidth,
+  height: () => document.documentElement.clientHeight,
   scale: () => 1,
 }))
   Object.defineProperty(viewport, name, { configurable: true, get: read });

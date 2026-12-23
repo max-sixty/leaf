@@ -20,6 +20,8 @@ from render_harness import (
     PANEL,
     comment_note,
     expect_design_mode,
+    field_press,
+    is_problem,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -31,6 +33,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    take_browser_errors,
     told,
     undo,
     wait_for_revision,
@@ -314,6 +317,136 @@ def test_opening_a_thread_reveals_its_closed_tab(browser, serve, route):
     assert margin_opening_threads.open_thread(page, "closed-words", route) is True
     expect(page.locator("#closed-words")).to_be_visible()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
+
+
+SEASONS_PAGE = leaf_page(
+    "a thread in each of two tabs",
+    """
+  <lf-tabs id="seasons">
+    <lf-tab id="summer" label="Summer">
+      <p id="summer-words">Summer sailings leave from the north steps.</p>
+    </lf-tab>
+    <lf-tab id="winter" label="Winter">
+      <h3 id="winter-head">The winter timetable</h3>
+      <p id="winter-words">Winter sailings leave when the captain says so.</p>
+      <lf-group id="boat" label="Which boat?"><h3>Which boat?</h3><lf-options id="boats">
+        <lf-option id="ferry" label="Ferry">The ferry</lf-option>
+        <lf-option id="launch" label="Launch">The launch</lf-option>
+      </lf-options></lf-group>
+    </lf-tab>
+  </lf-tabs>""",
+)
+
+# Each thread the floating panel's view draws, as it comes to draw it.
+WATCH_PANEL_THREADS = """() => {
+  window.panelThreads = [];
+  new MutationObserver(() => {
+    const drawn = document.querySelector('.lf-fp-view[data-lf-route="thread"]');
+    if (drawn) panelThreads.push(drawn.dataset.lfThread);
+  }).observe(document, {subtree: true, childList: true, attributes: true});
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
+    request, serve, engine, subtests
+):
+    """Going from an open thread to a place in another tab hides the passage of the
+    thread the user leaves, whose card stands until they land: on a thread, whose card
+    takes its place, or on a place with none. The floating panel, which takes a thread
+    whose passage the page hides, never draws it on the way, and the user lands where
+    they were going rather than back in the thread they left."""
+    answer = {"kind": "reply", "author": "agent", "agent": "Claude", "revision": 1}
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            SEASONS_PAGE,
+            events=[
+                {**_comment_on("summer-words"), "id": "summer01"},
+                {**answer, "parent": "summer01", "text": "Not [winter](#winter-head)."},
+                {**_comment_on("winter-words"), "id": "winter01"},
+                {
+                    **answer,
+                    "parent": "winter01",
+                    "text": "Which captain?",
+                    "question": True,
+                },
+            ],
+        ),
+    )
+    page.evaluate(WATCH_PANEL_THREADS)
+    card = page.locator(".lf-margin-preview")
+    # Each thread's card with the user in it, whether on the thread or a message of it.
+    summer, winter = (
+        card.locator(f'.lf-page-thread[data-lf-thread="{name}"]:focus-within')
+        for name in ("summer01", "winter01")
+    )
+    heading, question = page.locator("#winter-head:focus"), page.locator("#boat:focus")
+
+    def press(*keys):
+        for key in keys:
+            page.keyboard.press(key)
+
+    def follow_the_heading():
+        summer.get_by_role("link", name="winter").focus()
+        press("Enter")
+
+    def pick_from_threads():
+        press("g", "Shift+t")
+        page.locator('.lf-fp-thread[data-lf-key="winter01"]').press("Enter")
+        # The row opens the thread with the caret in its reply box.
+        expect(text_field(winter)).to_be_focused()
+        press("Escape")
+
+    def type_a_reply():
+        press("c")
+        expect(text_field(summer)).to_be_focused()
+        page.keyboard.type("On the hour")
+        press("Escape", "t")
+
+    def step_back():
+        press("t")
+        expect(winter).to_be_visible()
+        page.go_back()
+
+    # Each way there, where it lands, and the threads `Shift+t` walks back over.
+    ways = {
+        "t": (lambda: press("t"), winter, [summer]),
+        "Shift+t": (lambda: press("Shift+t"), winter, [summer]),
+        "m": (lambda: press("m"), winter, [summer]),
+        "the Next press": (lambda: field_press(page).click(), winter, [summer]),
+        "a link to the thread": (
+            lambda: page.evaluate("location.hash = '#thread=winter01'"),
+            winter,
+            [summer],
+        ),
+        "a link to a heading": (follow_the_heading, heading, [summer]),
+        "m to a question": (lambda: press("Shift+m"), question, [winter, summer]),
+        "m to a question, from the page": (
+            lambda: press("g", "p", "Shift+m"),
+            question,
+            [winter, summer],
+        ),
+        "a row of Threads": (pick_from_threads, winter, [summer]),
+        "t, with a reply typed": (type_a_reply, winter, [summer]),
+    }
+    # WebKit puts focus on the tab's panel after the return, which closes the card.
+    if engine != "webkit_browser":
+        ways = {"Back from there": (step_back, summer, []), **ways}
+    press("t")
+    for way, (go, landing, back) in ways.items():
+        with subtests.test(way=way):
+            expect(summer).to_be_visible()
+            go()
+            expect(landing).to_be_in_viewport()
+            assert page.evaluate("panelThreads") == []
+            for thread in back:
+                press("Shift+t")
+                expect(thread).to_be_visible()
+    expect(text_field(summer)).to_have_js_property("value", "On the hour")
+    # The words left the screen for the thread `t` went on to, in a task after the key's.
+    gone = {"code": "words-left-screen", "words": "On the hour"}
+    assert all(is_problem(problem, gone) for problem in take_browser_errors(page))
 
 
 LONG_STRIP_PAGE = leaf_page(

@@ -1400,7 +1400,9 @@ export function createMarginProjection({
   //
   // Arrival through the keyboard shows the card, as arrival through Tab unfolds a
   // cluster; a pointer that lands on a control in a commented block asked for that
-  // control, and the mark and the marker are its way to the thread.
+  // control, and the mark and the marker are its way to the thread. A Tab from one
+  // control to another in the block arrives nowhere new, so it opens no card, though
+  // an open one, or one still waiting for its row, follows it.
   // The thread a margin entry stands for, the one its card shows first, or null.
   const entryThread = (node                ) => {
     if (under(node, preview()) && previewOpen()) {
@@ -1531,7 +1533,8 @@ export function createMarginProjection({
   // and a box holding the user's words goes only on a key or press meant to put it away
   // (dom/press.js), as the comment box and the floating panel's field do. A press away,
   // Escape or its Close put it away.
-  function followCurrentLocation() {
+  function followCurrentLocation(cause        , left                ) {
+    const owed = awaitingRow !== null;
     awaitingRow = null;
     const active = focused(readAtom);
     unfoldCurrentLocation(active);
@@ -1563,7 +1566,9 @@ export function createMarginProjection({
       return;
     }
     if (previewOpen() && selected?.entry.key === entry.key) return;
-    if (byKeyboard()) accompany(active, entry);
+    const stepWithin = cause === "step" && left && under(left, targetFor(entry));
+    if (byKeyboard() && (previewOpen() || owed || !stepWithin))
+      accompany(active, entry);
     else if (previewOpen()) closePreview();
   }
   // Letting go of where the user is leaves them nowhere, which takes the
@@ -1989,8 +1994,8 @@ export function createMarginProjection({
         );
         // A drop is the change's own to put right: the margin follows where the user is.
         yield* registered(() =>
-          onCurrentLocation((_node, cause) => {
-            if (cause !== "drop") followCurrentLocation();
+          onCurrentLocation((_node, cause, left) => {
+            if (cause !== "drop") followCurrentLocation(cause, left);
           }),
         );
         // Ahead of the document, where a mode claims its presses before anyone else

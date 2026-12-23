@@ -4,6 +4,7 @@ they do on Windows and Linux."""
 import hashlib
 
 import pytest
+from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
 from render_cases_layout import solid_png
 from render_harness import leaf_page, open_page, open_threads, resized
@@ -99,3 +100,26 @@ def test_a_shot_keeps_one_size_beside_a_scrollbar_that_comes_and_goes(
         fits = box.evaluate(FITS)
         assert fits["narrower"] == 15 and fits["shorter"] > 1, (view, fits)
         assert fits["moved"] == [], (view, fits)
+
+
+def test_fit_says_its_share_of_what_full_frame_shows(browser, serve):
+    shot = SHOT.replace(" before=", ' focus="100 80 300 180" before=')
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Focus", f'<h1>Focus</h1><div style="width:480px">{shot}</div>'),
+            media=CAPTURES,
+        ),
+    )
+    shot = page.locator("#pair")
+    shot.get_by_role("button", name="Image options").click()
+    fit = shot.get_by_role("button", name="Fit", exact=True)
+    drawn = shot.locator(".lf-shotframe img").first
+    shares = set()
+    for full in (False, True, False):
+        shot.get_by_role("checkbox", name="Full frame", exact=True).set_checked(full)
+        share = round(100 * drawn.bounding_box()["width"] / 1200)
+        fit.hover()
+        expect(fit).to_have_accessible_description(f"Fit · {share}%")
+        shares.add(share)
+    assert len(shares) == 2, shares

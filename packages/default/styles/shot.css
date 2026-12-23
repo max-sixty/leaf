@@ -96,14 +96,6 @@ lf-shot {
 .lf-shotview[data-lf-shot-scale="actual"] > :is(.lf-shot-toolbar, .lf-shotstage) {
   --lf-shot-frame-width: var(--lf-shot-actual);
 }
-@container not style(--lf-shot-stacked: 0px) {
-  .lf-shotcanvas {
-    --lf-shot-viewport-width: min(
-      var(--lf-shot-frame-width),
-      var(--lf-shot-whole-width)
-    );
-  }
-}
 .lf-shot-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -340,17 +332,6 @@ lf-shot {
   block-size: calc(var(--lf-shot-label-height) + var(--lf-shot-gap));
   padding-block-end: var(--lf-sp-1);
 }
-/* These frames carry their own names; the toolbar only holds controls. */
-@container not style(--lf-shot-stacked: 0px) {
-  .lf-shotview[data-lf-shot-mode="pair"] {
-    .lf-shot-frame-label {
-      display: flex;
-    }
-    .lf-shot-toolbar > .lf-shotcap {
-      display: none;
-    }
-  }
-}
 /* A frame's name may carry author-written labels (`before-label` / `after-label`), so
    it uses the UI heading font without `.lf-label`'s uppercase, keeping CSS units and
    identifiers in their authored capitals (browser/elements.css). */
@@ -410,9 +391,25 @@ lf-shot {
 .lf-shotview[data-lf-shot-mode="pair"] .lf-shotcanvas {
   grid-template-columns: repeat(2, calc(var(--lf-shot-viewport-width) + 2px));
 }
+/* Stacked frames each take the whole room and carry their own names, so the toolbar only
+   holds controls. */
 @container not style(--lf-shot-stacked: 0px) {
-  .lf-shotview[data-lf-shot-mode="pair"] .lf-shotcanvas {
-    grid-template-columns: calc(var(--lf-shot-viewport-width) + 2px);
+  .lf-shotcanvas {
+    --lf-shot-viewport-width: min(
+      var(--lf-shot-frame-width),
+      var(--lf-shot-whole-width)
+    );
+  }
+  .lf-shotview[data-lf-shot-mode="pair"] {
+    .lf-shotcanvas {
+      grid-template-columns: calc(var(--lf-shot-viewport-width) + 2px);
+    }
+    .lf-shot-frame-label {
+      display: flex;
+    }
+    .lf-shot-toolbar > .lf-shotcap {
+      display: none;
+    }
   }
 }
 .lf-shotview:not([data-lf-shot-mode="pair"]) .lf-shotcanvas {

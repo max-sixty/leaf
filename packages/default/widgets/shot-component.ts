@@ -397,7 +397,8 @@ const AnnounceLayout = Mount.makeStream(
       Stream.drain,
     ),
 );
-// Hears which of a capture's two names shot.css shows, its frame's or the header's.
+// Hears which of its two names shot.css shows a capture by, its frame's or the header's;
+// both captures' change together.
 export const WatchName = Mount.makeStream("WatchShotName", {}, (label: HTMLElement) =>
   Stream.callback<Msg>((queue) =>
     Effect.gen(function* () {
@@ -528,11 +529,11 @@ const ReadFit = Command.make("ReadShotFit", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const trigger = Option.getOrNull(yield* refs.lookup(Trigger));
-    return Message.FitRead({
-      fit: trigger
-        ? parseFloat(getComputedStyle(trigger).getPropertyValue("--lf-shot-fit"))
-        : null,
-    });
+    if (!trigger) return Message.FitRead({ fit: null });
+    const style = getComputedStyle(trigger);
+    const read = (name: string) => parseFloat(style.getPropertyValue(name));
+    const width = read("--lf-shot-width");
+    return Message.FitRead({ fit: width ? read("--lf-shot-fit") / width : null });
   }),
 );
 
@@ -656,6 +657,7 @@ export const Shot = Html.component({
     FullFrameChanged: ($, { full }) => {
       const next: Model = { ...$.model, full };
       return $.set(next).run(
+        ReadFit.make(),
         Kept.set(
           { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
           inspectionOf(next, $.props),
@@ -819,7 +821,7 @@ export const Shot = Html.component({
           ),
         )
         .children(
-          toolbar(h, model, shown, optionsId, shape.width, h.props),
+          toolbar(h, model, shown, optionsId, h.props),
           // The stage has a mount of its own, so it scrolls the capture's reading region
           // from a part's layer beside that mount.
           ReadingRegions(h, {
@@ -923,6 +925,9 @@ function shotFrame(
     "data-lf-state": side,
     "data-lf-scroll-host": side,
   });
+  const name = h.div
+    .class("lf-shot-frame-label")
+    .attrs({ ...generated, "data-lf-state": side });
   return (
     model.view === "slider"
       ? frame.on("click", ({ button, alt: altKey, ctrl, meta, shift }) =>
@@ -932,11 +937,9 @@ function shotFrame(
         )
       : frame
   ).children(
-    h.div
-      .class("lf-shot-frame-label")
-      .attrs({ ...generated, "data-lf-state": side })
-      .onMount(WatchName())
-      .children(caption(h, side, label, model.named)),
+    (side === "before" ? name.onMount(WatchName()) : name).children(
+      caption(h, side, label, model.named),
+    ),
     shotViewport(h, side, label, model, shown, alt),
   );
 }
@@ -1024,7 +1027,6 @@ function toolbar(
   model: Model,
   shown: Evidence,
   optionsId: string,
-  width: number,
   props: Props,
 ) {
   const metadata = metadataOf(shown, props);
@@ -1035,7 +1037,7 @@ function toolbar(
       ? metadata.pixelRatio
         ? "Captured CSS size"
         : "One image pixel per CSS pixel"
-      : model.fit !== null && `Fit · ${Math.round((100 * model.fit) / width)}%`;
+      : model.fit !== null && `Fit · ${Math.round(100 * model.fit)}%`;
   const options = h.div
     .attrs(offer("div", "lf-shotoptions lf-popover"))
     .attrs({

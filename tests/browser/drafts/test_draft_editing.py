@@ -2556,6 +2556,61 @@ def test_words_composed_on_a_blank_line_keep_the_block_gap(browser, serve):
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
 
 
+# Drafts whose source wraps its lines, each with the word the caret stands after.
+WRAPPED_LINES = {
+    "a paragraph": ("We moved the cache\nand builds got faster.", "cache"),
+    "a list item": ("- We moved the cache\n  and builds got faster.", "cache"),
+    "a quote": ("> We moved the cache\n> and builds got faster.", "cache"),
+    "above an empty last line": ("Alpha.\n\nWe moved\n", "moved"),
+}
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_words_typed_at_the_end_of_a_wrapped_line_stay_on_it(engine, request, serve):
+    """A draft joins the lines its source wraps, drawing the break between them as a
+    space. Words typed at the end of such a line stay before the break, spaces and all,
+    and undo takes them back. Coming to the line's end by key moves none of its words,
+    and Backspace at the start of the line below still joins the two."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Wrapped lines",
+                '<h1>Wrapped lines</h1><lf-draft id="wrapped"><pre>Words.</pre></lf-draft>',
+            )
+        ),
+        init_script=MARGIN_EDITOR_ROOTS,
+    )
+    draft = page.locator("#wrapped")
+    draft_control(page, "edit", "wrapped").click()
+    field = draft.locator("leaf-text")
+    expect(field).to_be_focused()
+    value = "field => field.value"
+    place = "(field, at) => field.setSelectionRange(at, at)"
+    for name, (source, word) in WRAPPED_LINES.items():
+        end = source.index(word) + len(word)
+        for typed in (" for good", "s now"):
+            write(field, source)
+            field.evaluate(place, end)
+            page.keyboard.type(typed)
+            assert field.evaluate(value) == source[:end] + typed + source[end:], name
+    write(field, source := WRAPPED_LINES["a paragraph"][0])
+    field.evaluate(place, source.index("cache"))
+    rendered(page)
+    words = ["cache", "and", "faster"]
+    stood = draft.evaluate(DRAFT_AS_DRAWN, words)
+    for _ in "cache":
+        page.keyboard.press("ArrowRight")
+    rendered(page)
+    assert draft.evaluate(DRAFT_AS_DRAWN, words) == stood
+    page.keyboard.type(" for good")
+    page.keyboard.press("ControlOrMeta+z")
+    assert field.evaluate(value) == source
+    field.evaluate(place, source.index("and"))
+    page.keyboard.press("Backspace")
+    assert field.evaluate(value) == source.replace("\n", "")
+
+
 def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
     browser, serve
 ):

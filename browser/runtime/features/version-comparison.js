@@ -52,23 +52,15 @@ import {
 import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
-import { readAtom,               } from "../base/state-atom.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { declaredElements } from "../state/registry.js";
 import { foldWidgetStates, questionValue } from "../state/projection/model.js";
-import {
-  bodyIsData,
-  inputBinding,
-  registry,
-  sameRecord,
-  tagsDeclaring,
-  upgrades,
-} from "../state/registry.js";
+import { registry, sameRecord } from "../state/registry.js";
 
 import { projectDocument, readApplication } from "../state/semantic-state.js";
-import { widgetMetaAtom } from "../state/widget-output.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
+import { drawnFromSource, sourceKey } from "./drawn-source.js";
 
 
 
@@ -113,26 +105,21 @@ export const revisionBase = ({ revision, version, url, visit }              ) =>
 
 
 
-// Opaque: a widget whose upgrade renders its data body or its bound data, so the text on
-// screen is the module's and can't compare; and one whose slots a decision retires,
-// which holds two versions of one passage and is already its own mark. Plus svg, drawn
-// by either. A widget that keeps its authored words (`verbatim`) compares them, whatever
-// data it takes in besides.
-const diffOpaqueSel = () =>
-  [
-    ...tagsDeclaring((e, tag) => upgrades(tag) && !e.verbatim && bodyIsData(e)),
-    // External data is absent from both authored documents. Its seat is opaque, and
-    // the authored binding and immutable selector below are the comparison key.
-    ...tagsDeclaring((e, tag) => upgrades(tag) && !e.verbatim && e.inputs),
-    ...Object.entries          (registry.$decisions)
-      .filter(([, { retires }]) => Object.keys(retires).length)
-      .map(([owner]) => owner),
-    "svg",
-  ].join(",");
+// Opaque: an element the page draws from its source (`drawnFromSource`), so the text on
+// screen is no block of words and its source is what compares; and a widget whose slots a
+// decision retires, which holds two versions of one passage and is already its own mark.
+// A widget that keeps its authored words (`verbatim`) compares them, whatever data it
+// takes in besides.
+const ownMarkSel = () =>
+  Object.entries          (registry.$decisions)
+    .filter(([, { retires }]) => Object.keys(retires).length)
+    .map(([owner]) => owner)
+    .join(",");
+const diffOpaqueSel = () => [ownMarkSel(), drawnFromSource()].filter(Boolean).join(",");
 
 // A containing prose block owns its words, not an opaque child's rendered data.
 // Use the same boundary for comparison keys, stored words and inline ranges.
-// The child has its own identity and binding key in diffBlocks below.
+// The child has a key of its own in diffBlocks below.
 const comparisonTextNodes = (root         , opaque         = diffOpaqueSel()) =>
   textNodesUnder(root, "wrote", (child) =>
     child.matches(`script, style, noscript, ${opaque}`),
@@ -159,7 +146,7 @@ const ownWords = (block         , opaque         ) =>
 
 // The blocks of a painted source (`paintedSource`), each keyed by its own authored text
 // (`wrote`), which leaves out what formatting generated, such as Markdown's media button.
-function diffBlocks(root         , get          )                      {
+function diffBlocks(root         )                      {
   const keys = new Map                 ();
   const opaque = diffOpaqueSel();
   // Comparing a Markdown body's source also detects changed emphasis.
@@ -182,19 +169,15 @@ function diffBlocks(root         , get          )                      {
     const key = quoteFrom(segments);
     if (key) keys.set(block, key);
   }
-  // Opaque widgets key by identity, not body, since the user reads their module's
-  // rendering rather than those words — but a widget the base didn't have still marks.
-  for (const w of root.querySelectorAll(opaque)) {
-    // parentElement, not w itself: an svg inside a widget stays its widget's.
-    if (w.parentElement?.closest(opaque)) continue;
-    // A data binding, the place its module selects included (`inputBinding`), is
-    // authored semantics even though the body it fills is opaque to comparison.
-    const attrs = Object.fromEntries([...w.attributes].map((a) => [a.name, a.value]));
-    const meta = get(widgetMetaAtom(w.localName));
-    const binding = Object.entries                  (
-      registry[w.localName]?.inputs ?? {},
-    ).map(([input, declaration]) => inputBinding(declaration, input, attrs, meta));
-    keys.set(w, ` ${w.tagName}#${w.id}${JSON.stringify(binding)}`);
+  const ownMark = ownMarkSel();
+  for (const el of root.querySelectorAll(opaque)) {
+    // An svg inside a widget is its widget's, and an image in Markdown its body's.
+    if (el.parentElement?.closest(`${opaque}, .lf-markdown-body`)) continue;
+    // One that is its own mark keys by its name, so that only a new one marks.
+    keys.set(
+      el,
+      ownMark && el.matches(ownMark) ? ` ${el.localName}#${el.id}` : ` ${sourceKey(el)}`,
+    );
   }
   // In document order, which the comparison's ordered diff lines up.
   return [...keys].sort(([a], [b]) =>
@@ -469,11 +452,10 @@ export function changedSince(
   base                                  ,
   current                                  ,
   liveBySource                                      = liveElementsBySource(),
-  get           = readAtom,
 ) {
-  const baseBlocks = diffBlocks(base.root, get);
+  const baseBlocks = diffBlocks(base.root);
   const before = baseBlocks.map(([, key]) => key);
-  const after = diffBlocks(current.root, get);
+  const after = diffBlocks(current.root);
   const parts =
     diffArrays(
       before,
@@ -568,6 +550,28 @@ export function changedSince(
       }
     pending = [];
   };
+  // The base element each drawing new to a hunk was redrawn from: of those the hunk took
+  // out of its kind, the one of its id where both revisions hold it, else the first. Its
+  // key is its whole source, so without this the hunk would read one replaced by another.
+  const drawnBefore = new Map                  ();
+  const redrawn = new Map                  ();
+  const opaque = diffOpaqueSel();
+  const added = new Set(parts.flatMap((part) => (part.added ? part.value : [])));
+  const pairRedrawn = (sources                     ) => {
+    for (const [source, key] of sources) {
+      if (removed.get(key) || !source.matches(opaque)) continue;
+      const at = pending.findIndex(
+        ([was, wasKey]) =>
+          was.localName === source.localName &&
+          !added.has(wasKey) &&
+          (was.id === source.id ||
+            (!current.doc.getElementById(was.id) &&
+              !base.doc.getElementById(source.id))),
+      );
+      const [was] = at < 0 ? [] : pending.splice(at, 1);
+      if (was) drawnBefore.set(source, was[0]);
+    }
+  };
   let last                = null;
   let next = 0;
   let gone = 0;
@@ -579,6 +583,7 @@ export function changedSince(
     const from = gone;
     if (!part.added) gone += part.value.length;
     const sources = after.slice(next, (next += part.value.length));
+    if (part.added) pairRedrawn(sources);
     for (const [i, key] of part.value.entries()) {
       const source = sources[i]?.[0];
       const block = source && standingFor(source, current, liveBySource);
@@ -589,7 +594,11 @@ export function changedSince(
         removed.set(key, (removed.get(key) ?? 0) - 1);
         moved.set(key, (moved.get(key) ?? 0) + 1);
         continue;
-      } else changed.add(block);
+      } else {
+        changed.add(block);
+        const from = drawnBefore.get(source);
+        if (from) redrawn.set(block, from);
+      }
       const placed = { live: block, source, was };
       flush(last, placed);
       last = placed;
@@ -614,6 +623,7 @@ export function changedSince(
   return {
     changed,
     kept,
+    redrawn,
     gapBefore: taken(gapBefore),
     gapAfter: taken(gapAfter),
     gapIn: taken(gapIn),
@@ -779,7 +789,7 @@ export function diffWith(
   const mark = (target         ) => marked.add(target);
   const base = paintedSource(pageDocument(doc), baseWidgets);
   const current = paintedSource(currentVersion, readApplication().effective.widgets);
-  const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
+  const { changed, kept, redrawn, gapBefore, gapAfter, gapIn, order } = changedSince(
     base,
     current,
   );
@@ -852,7 +862,8 @@ export function diffWith(
   const paired = new Map                        ();
   const words                                = new Map();
   for (const block of marked) {
-    const pair = block.id ? base.doc.getElementById(block.id) : null;
+    const pair =
+      (block.id ? base.doc.getElementById(block.id) : null) ?? redrawn.get(block);
     if (pair) paired.set(block, order.get(pair) ?? null);
     if (!block.matches(ADDRESSABLE) || block.closest(opaque)) continue;
     const [was, is] = [base, current].map(({ doc }) => doc.getElementById(block.id));
@@ -992,8 +1003,12 @@ function redlineOf(
   const words = blockWords(block, diffWordsOf);
   if (words?.was != null && words.is != null && words.was !== words.is)
     return { kind, runs: alignInlineText(words.was, words.is) };
-  const text = ownWords(block) || comparisonWords(block) || kindWord(block);
-  return { kind, runs: [{ kind: diffPaired.has(block) ? "same" : "insert", text }] };
+  const paired = diffPaired.has(block);
+  // A drawing holds no words to show, so the card says what became of it.
+  const text = block.matches(diffOpaqueSel())
+    ? `${kindWord(block)}${paired ? " changed" : ""}`
+    : ownWords(block) || comparisonWords(block) || kindWord(block);
+  return { kind, runs: [{ kind: paired ? "same" : "insert", text }] };
 }
 
 /** What a change's card reads: each of its blocks as `redlineOf` reads it, and each base

@@ -108,7 +108,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { pressAttributes } from "../lib/controls.js";
 import { stepping } from "../records/current-target.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { leafSurface } from "../readings/passages.js";
+import { leafSurface, phrasing } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
@@ -307,6 +307,14 @@ const atWorkAtom = Atom.make((get)                     => {
 // is drawn again as the revision shown is stamped, as the change's entry says it.
 const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
 
+// The block a line of words holding `target` reads in, or `target` where it is a block:
+// a drawing changed inside a line has its bar beside the line, clear of the words.
+const blockAround = (target         ) => {
+  let at = target;
+  while (phrasing(at) && at.parentElement && at.parentElement !== document.body)
+    at = at.parentElement;
+  return at;
+};
 // A bar beside `target`, or beside `words`, the part of it that changed.
 const bar = (
   kind                   ,
@@ -324,7 +332,9 @@ const bar = (
   target,
   rect: ({ rect }) => {
     const { top, bottom } = words?.getBoundingClientRect() ?? rect;
-    return { ...barLane(target, rect), top, bottom };
+    const block = blockAround(target);
+    const beside = block === target ? rect : block.getBoundingClientRect();
+    return { ...barLane(block, beside), top, bottom };
   },
   watches: [target],
 });

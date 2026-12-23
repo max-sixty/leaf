@@ -207,23 +207,29 @@ sequenceDiagram
           <h2>Releases and deploys</h2>
           <p id="releases-identity" class="gist">
             Every build carries a unique release id under immutable
-            <code>/_leaf-release/&lt;release&gt;/</code> paths, and Durable Objects cut
-            containers over to the new digest atomically on deploy.
+            <code>/_leaf-release/&lt;release&gt;/</code> paths. A deploy also holds the
+            files of the release it replaces, so a visitor reading a page through it
+            sees nothing change.
           </p>
           <p id="releases-browser">
-            Because a loaded page cannot swap its runtime scripts in place, the browser
-            refuses responses from any newer release, notifies the visitor that Leaf
-            updated, and reloads onto their private copy.
+            A page the visitor has changed moves to the new release. Its loaded scripts
+            can’t be swapped in place, so the browser refuses the new release’s first
+            answer, says that Leaf updated, and reloads onto their private copy.
           </p>
           <details id="releases-details">
             <summary>
-              Release mismatch refusal, atomic rollout, and deploy verification
+              Two releases at once, container rollout, and deploy verification
             </summary>
             <p id="releases-refusal">
-              Because a loaded document cannot swap its runtime scripts in place, the
-              browser sends its release id on every API call and refuses responses from
-              any other release—notifying the user that Leaf updated and reloading onto
-              their private copy.
+              The browser sends its release id on every API call. The edge answers as
+              that release while it holds it. An answer from any other release makes the
+              browser say that Leaf updated, and reload.
+            </p>
+            <p id="releases-settling">
+              A deploy reaches Cloudflare’s edges over several seconds, when one
+              browser’s requests can land on either version. So for its first two
+              minutes the new version goes on serving the release it replaces, and by
+              the time it serves its own, every edge holds both.
             </p>
             <p id="releases-rollout">
               Each session Durable Object starts containers from its own Worker release.

@@ -76,6 +76,18 @@ variants:
     metadata:
       scenario: stale-rewrite
       purpose: A section the user dropped in chat is named stale, with no edit, since removing it needs more than a few words.
+  stale-after-fix:
+    metadata:
+      scenario: stale-after-fix
+      purpose: A headline that still asks for a fix the user's press set off, once it is made and tested, is named stale.
+  stale-fix-failed:
+    metadata:
+      scenario: stale-fix-failed
+      purpose: The same headline is left alone where the fix failed and was taken back.
+  stale-only-answered:
+    metadata:
+      scenario: stale-only-answered
+      purpose: The same headline is left alone where the user has pressed and no work has followed.
   stale-passed-on:
     metadata:
       scenario: stale-passed-on

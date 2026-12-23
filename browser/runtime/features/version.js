@@ -753,10 +753,10 @@ export function showVersion(
 /** What a revision asks of the chrome above this module, which the root provides
  *  (application.js): whether the user is mid-gesture in what an install would replace
  *  (annotations/composing/engagement.js, `midComposition`), laying the floating chrome
- *  out again once a revision has drawn (panel/page-geometry.js), and the page question
- *  the user works in, to return them to where a revision replaced the control they held
- *  (records/questions/view.js). The open thread and the reply in it are the thread
- *  opening's, which outlives the revision (records/thread/destination.js). */
+ *  out again once a revision has drawn (annotations/page-geometry.js), and the page
+ *  question the user works in, to return them to where a revision replaced the control
+ *  they held (records/questions/view.js). The open thread and the reply in it are the
+ *  thread opening's, which outlives the revision (records/thread/destination.js). */
 
 
 

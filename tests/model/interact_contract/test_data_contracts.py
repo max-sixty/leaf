@@ -88,17 +88,6 @@ from model.interact_contract import declare_vocabulary, vocabulary
             "layer-facts",
             {"keyword": "type", "path": ["$data", "contracts", "builds", "resources"]},
         ),
-        (
-            {
-                "builds": {
-                    "description": "Build facts.",
-                    "schema": {},
-                    "resources": ["images["],
-                }
-            },
-            "contract-resource",
-            {"contract": "builds", "expression": "images["},
-        ),
     ],
 )
 def test_the_registry_door_validates_data_contracts(page_dir, contracts, code, values):
@@ -115,24 +104,9 @@ def test_the_registry_door_validates_data_contracts(page_dir, contracts, code, v
     assert found(findings, code, **values), findings
 
 
-def _also_reads_an_output(entry):
-    entry["attributes"]["properties"]["for"] = {"type": "string"}
-    entry["refers"] = {"for": {}}
-    entry["inputs"]["data"].update({"contract": "missing-contract", "reference": "for"})
-
-
 @pytest.mark.parametrize(
     ("change", "code"),
     [
-        (
-            lambda entry: entry["inputs"]["data"].update(
-                {"contract": "missing-contract"}
-            ),
-            "data-contract",
-        ),
-        # `leaf data set` validates a source's value against the contract, so an input
-        # that can bind a source needs it declared whatever else the input can bind.
-        (_also_reads_an_output, "data-contract"),
         # `state` is the widget's reading, which Leaf sets on the same element.
         (
             lambda entry: entry["inputs"]["data"].update({"property": "state"}),

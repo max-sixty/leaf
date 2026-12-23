@@ -2450,7 +2450,7 @@ def screenshot_pixels(page: Page) -> None:
 def screenshot_views_keyboard(page: Page) -> None:
     """The comparison's chosen view holding keyboard focus."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).evaluate(
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).evaluate(
         "node => node.focus({focusVisible: true})"
     )
     page.keyboard.press("Shift")  # keyboard modality, which Chromium's focus reads
@@ -2476,7 +2476,7 @@ def dial_keyboard(page: Page) -> None:
 def screenshot_view_hover(page: Page) -> None:
     """An unchosen view under the pointer, beside the chosen one."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).hover()
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).hover()
 
 
 def dial_press(page: Page) -> None:
@@ -3825,7 +3825,7 @@ def playground_controls(page: Page) -> None:
     control = page.get_by_role("slider", name="Concurrent release events")
     control.focus()
     control.press("ArrowRight")
-    page.locator("#notification-playground aside").scroll_into_view_if_needed()
+    page.locator("#notification-playground > form").scroll_into_view_if_needed()
 
 
 def playground_explanation(page: Page) -> None:
@@ -3846,8 +3846,8 @@ def playground_option_tip(page: Page) -> None:
 
 
 def playground_instruction(page: Page) -> None:
-    """The playground's instruction opened over the page, with its copy."""
-    page.get_by_role("button", name="Show instruction").click()
+    """The playground's instruction opened under its preview."""
+    page.get_by_text("Instruction to agent", exact=True).click()
     expect(page.locator("lf-playground-output")).to_be_visible()
     page.mouse.move(0, 0)
 
@@ -3892,17 +3892,6 @@ def trace_controls(page: Page) -> None:
     page.locator("#release-trace .lf-trace-bookmark-list").evaluate(
         "moments => moments.scrollIntoView({block: 'start'})"
     )
-
-
-def trace_image_scale(page: Page) -> None:
-    """A recording's image scale with its choices open, hung below their trigger."""
-    trace = page.locator("#release-trace")
-    scale = trace.get_by_role("button", name=re.compile(r"^Image scale, "))
-    expect(scale).to_be_enabled()
-    scale.evaluate("node => node.scrollIntoView({block: 'center'})")
-    scale.click()
-    expect(trace.locator(".lf-trace-scale-options:popover-open")).to_be_visible()
-    page.mouse.move(0, 0)
 
 
 def trace_comparison(page: Page) -> None:
@@ -4706,7 +4695,6 @@ STATES = (
         trace_controls,
         region=".lf-trace-pace",
     ),
-    State("trace-image-scale", "playwright-trace-gallery", trace_image_scale),
     State(
         "motion-controls",
         "motion",

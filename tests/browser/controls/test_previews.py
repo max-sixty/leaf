@@ -817,10 +817,10 @@ WIDGET_WORDS = (
     "</p></lf-old><lf-new><p>Refill a feeder when its camera shows it half-empty.</p>"
     "</lf-new></lf-suggestion>"
     '<lf-group id="pg-q" label="Which tone?">'
-    '<lf-playground id="pg"><aside><fieldset id="tone"><legend>Tone</legend>'
+    '<lf-playground id="pg" controls="top"><form><fieldset id="tone"><legend>Tone</legend>'
     '<label id="tone-quiet"><input type="radio" name="tone"'
     ' value="quiet" checked> Quiet</label><label id="tone-bold">'
-    '<input type="radio" name="tone" value="bold"> Bold</label></fieldset></aside>'
+    '<input type="radio" name="tone" value="bold"> Bold</label></fieldset><button>Use these settings</button></form>'
     '<p id="pg-words">The candidate banner reads well.</p>'
     "<lf-playground-output>Use"
     ' <output for="tone"></output></lf-playground-output>'

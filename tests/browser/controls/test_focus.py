@@ -589,10 +589,10 @@ EDGE_CONTROLS = {
     "radio": '<p><label><input id="at" type="radio" name="r" checked> Pick</label></p>',
     "playground": (
         '<lf-group id="pg-ask" label="Which tone?">'
-        '<lf-playground id="pg"><aside><fieldset id="tone"><legend>Tone</legend>'
+        '<lf-playground id="pg" controls="top"><form><fieldset id="tone"><legend>Tone</legend>'
         '<label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>'
         '<label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>'
-        "</fieldset></aside>"
+        "</fieldset><button>Use these settings</button></form>"
         "<p>Preview</p><lf-playground-output>Use"
         ' <output for="tone"></output></lf-playground-output>'
         "</lf-playground></lf-group>"

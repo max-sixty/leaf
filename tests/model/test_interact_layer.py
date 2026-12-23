@@ -462,6 +462,8 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         "Bash(leaf --root)",
         "Bash(leaf --version)",
         *(f"Bash({name} --help)" for name in {"leaf", *asks}),
+        # The pictures `leaf page check` saves, which are outside the user's project.
+        "Read(~/.local/state/leaf/screens/**)",
     }
     assert approved - commands.keys() == {"jq", "mktemp"}
     assert {name for name in asks if not isinstance(commands[name], click.Group)} == {
@@ -893,6 +895,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/page-layout.md",
         "skills/leaf/references/page-margins-and-layers.md",
         "skills/leaf/references/live-samples.md",
+        "skills/leaf/references/picture-parts.md",
         "skills/leaf/references/serving-pages.md",
         "skills/leaf-session-review/SKILL.md",
         "packages/default/registry.json",
@@ -2401,7 +2404,7 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
 @pytest.mark.parametrize(
     ("path", "contents", "named"),
     [
-        ("defaults.css", ".note { broken; }\n", "defaults.css syntax error"),
+        ("defaults.css", ".note { color: red } }\n", "defaults.css syntax error"),
         (
             "widgets/helper.js",
             'export { x } from "/runtime/state/semantic-state.js";\n',
@@ -2419,8 +2422,8 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
         ),
         (
             "registry.json",
-            '{"$languages": {"paths": {".notes": "notes"}}}\n',
-            "$languages.names does not declare",
+            '{".note": {"description": "A note."}}\n',
+            "names no widget",
         ),
     ],
     ids=["sheet", "module", "cross-package", "uncomposed-package", "registry"],
@@ -2813,7 +2816,7 @@ def test_a_package_holds_every_sheet_its_sheets_import(tmp_path):
         """p { content: '@import "new.css"'; } @import url(o\\6c d.css);\n"""
     )
     assert held() == {"styles/old.css"}
-    part.write_text('p { broken; } @import "new.css";')
+    part.write_text('p { color: ] } @import "new.css";')
     assert held() == {"styles/new.css"}
     with pytest.raises(Refused, match=r"part\.css syntax error"):
         read_package(package).sheet("defaults.css")
@@ -3015,7 +3018,7 @@ def test_a_rejected_init_leaves_a_precreated_directory_empty(tmp_path, monkeypat
     page.mkdir()
     layer = tmp_path / ".leaf"
     layer.mkdir()
-    (layer / "overrides.css").write_text(".bad { color red; }\n")
+    (layer / "overrides.css").write_text(".bad { color: red; } }\n")
 
     result = leaf("page", "init", "--package", "./.leaf", page)
 
@@ -3149,7 +3152,7 @@ def test_init_refuses_malformed_layer_css_before_revendoring(tmp_path, monkeypat
     }
     theme = tmp_path / ".leaf" / "overrides.css"
     theme.parent.mkdir(parents=True)
-    theme.write_text(".bad { color red; }\n")
+    theme.write_text(".bad { color: red; } }\n")
 
     result = leaf("page", "init", "--package", "./.leaf", page)
 
@@ -3632,7 +3635,7 @@ def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypat
     layer = tmp_path / ".leaf"
     layer.mkdir(parents=True)
     theme = layer / "overrides.css"
-    theme.write_text(".bad { color red; }\n")
+    theme.write_text(".bad { color: red; } }\n")
 
     before = theme.read_bytes()
     result = leaf("package", "check", ".leaf")
@@ -3668,7 +3671,7 @@ def test_package_install_refuses_a_source_it_cannot_check_or_name(
     for source in (broken, unnamable):
         created = leaf("package", "init", source)
         assert created.exit_code == 0, created.output
-    (broken / "overrides.css").write_text(".bad { color red; }\n")
+    (broken / "overrides.css").write_text(".bad { color: red; } }\n")
 
     failed = leaf("package", "install", broken)
     misnamed = leaf("package", "install", unnamable)
@@ -4305,7 +4308,9 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     capture listener (packages/file-tree/widgets/lf-file-tree.js) observes Enter while
     `@pierre/trees`'s search is open because Trees selects the match and stops
     propagation inside its shadow root without clicking the row, keeping search text
-    and focus in the field. Another is how
+    and focus in the field. The playground's (packages/playground/widgets/lf-playground.js)
+    cancels the repeats of an Enter or Space held on its send button, or on what takes
+    that button's place, so a held key presses once. Another is how
     every drift the keyboard replaced began — a `keydown` beside a display list, the two
     of them free to disagree about which keys the widget answers."""
     sources = [
@@ -4335,6 +4340,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "panel-view.js": 1,
         "media.js": 1,
         "lf-file-tree.js": 1,
+        "lf-playground.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
         "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "
@@ -4413,8 +4419,8 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
     monkeypatch,
 ):
     """For a page a Firefox last showed, the check launches the installed Firefox through
-    Playwright's WebDriver BiDi channel, and where the host has none, the Chrome it
-    launches for every other reader."""
+    Playwright's WebDriver BiDi channel, told to leave a waiting update alone, and where
+    the host has none, the Chrome it launches for every other reader."""
     from playwright.sync_api import Error as PlaywrightError
 
     for variable in browser_model.VARIABLES:
@@ -4440,17 +4446,16 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
         "a firefox",
         "Firefox",
     )
-    assert calls == [("firefox", {"channel": "moz-firefox"})]
+    env = {**os.environ, "MOZ_DISABLE_UPDATE_PROCESSING": "1"}
+    firefox = ("firefox", {"channel": "moz-firefox", "env": env})
+    assert calls == [firefox]
     calls.clear()
     assert browser_model.launch_browser(Playwright(False), "firefox") == (
         "a chromium",
         "Chrome, since the reader's Firefox didn't launch: BrowserType.launch: no"
         " firefox",
     )
-    assert calls == [
-        ("firefox", {"channel": "moz-firefox"}),
-        ("chromium", {"channel": "chrome"}),
-    ]
+    assert calls == [firefox, ("chromium", {"channel": "chrome"})]
     calls.clear()
     assert browser_model.launch_browser(Playwright(True)) == ("a chromium", "Chrome")
     assert calls == [("chromium", {"channel": "chrome"})]

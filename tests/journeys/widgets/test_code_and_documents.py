@@ -133,9 +133,10 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
             page.keyboard.press("ControlOrMeta+Enter")
         page.keyboard.press("Escape")
     assert far.evaluate(left) == pytest.approx(first_left, abs=0.5)
-    # The open card keeps its passage's run drawn; a returning reader finds it skipped.
-    page.reload()
-    wait_until_ready(page)
+    # The open card keeps its passage's run drawn; a returning reader, whose new tab
+    # opens at the top of the listing, finds it skipped.
+    page = open_page(request.getfixturevalue(engine), url)
+    far = page.locator(ROWS).nth(879)
     assert not far.evaluate(drawn)
     expect(comment_note(page, "#log pre")).to_have_text("2 comments")
     # Each travel jumps: a glide across the runs drew each one it passed, for seconds.

@@ -632,7 +632,7 @@ diff --git a/deploy/Dockerfile b/deploy/Dockerfile
 # A page carrying a comparison handle and a <summary> staged in widget shadow trees.
 NATIVE_CONTROL_PAGE = DIFF_PAGE.replace(
     "</main>",
-    f"""<lf-shot id="shot-keys" alt="the navigation rail"
+    f"""<lf-shot id="shot-keys" view="slider" alt="the navigation rail"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 </main>""",
 )

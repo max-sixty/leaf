@@ -207,15 +207,15 @@ SWEEP_PAGES = {
             '<div id="inner" data-bound="start" style="--lf-bound: 7rem">'
             f"{SWEEP_ROWS.format(prefix='in')}</div>{SWEEP_LEAD * 8}</div>"
             '<lf-group id="tb-q" label="Choose bar">'
-            '<lf-playground id="tb" data-width="available">'
-            '<aside><fieldset id="tb-scen"><legend>Scenario</legend>'
+            '<lf-playground id="tb" data-width="available" controls="top">'
+            '<form><fieldset id="tb-scen"><legend>Scenario</legend>'
             '<label><input type="radio" name="scen" value="a" checked> A</label>'
             '<label><input type="radio" name="scen" value="b"> B</label>'
             "</fieldset>"
             "<fieldset><legend>Look</legend>"
             '<label><input type="radio" name="look" value="x" checked> X</label>'
             '<label><input type="radio" name="look" value="y"> Y</label>'
-            "</fieldset></aside>"
+            "</fieldset><button>Use these settings</button></form>"
             '<p>Stage</p><lf-playground-output>Use <output for="look"></output>.'
             "</lf-playground-output></lf-playground></lf-group>"
             f"{SWEEP_LEAD * 4}",

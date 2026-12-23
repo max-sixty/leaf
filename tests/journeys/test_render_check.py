@@ -58,7 +58,6 @@ from render_cases_layout import (
     motions,
     moved_at,
     page_at_rest,
-    resize_notice_after_last_probe,
     toggle_on_me,
 )
 from render_cases_widgets import (
@@ -360,10 +359,7 @@ def test_a_failed_probe_import_keeps_its_original_throw_site(browser, serve, fau
         serve(LONG_PAGE),
     ).findings
     assert len(failures) == 1, failures
-    assert {failure.code for failure in failures} == {"probe-failed"}, failures
-    # A dynamic import's failure is no page fault. The gate's own wait must not echo it
-    # back as one, or its timing would split one finding per render.
-    assert all(failure.values["console"] == [] for failure in failures), failures
+    assert {failure.code for failure in failures} == {"browser-error"}, failures
     errors = [failure.values["error"] for failure in failures]
     assert all('File "' not in error for error in errors), failures
     if fault == "exception":
@@ -378,44 +374,6 @@ def test_a_failed_probe_import_keeps_its_original_throw_site(browser, serve, fau
         assert all(
             "null" in error and "did not load" not in error for error in errors
         ), failures
-
-
-def test_a_recurring_resize_notice_fails_the_render_check(browser, serve):
-    """A notice the page raises on the rendering turn after the gate's last probe, in
-    every attempt, is heard and confirmed by a second whole attempt, and the gate
-    reports it once as recurring. A console warning beside it is advice, reported once
-    however many attempts heard it."""
-    pages = []
-
-    def prepare(page):
-        resize_notice_after_last_probe(page)
-        page.add_init_script(
-            "addEventListener('DOMContentLoaded', () => "
-            "console.warn('authored warning'), {once: true});"
-        )
-        pages.append(page)
-
-    reading = render_check_model.render_revision(
-        primed(browser.unwatched, prepare), serve(LONG_PAGE)
-    )
-    failures = reading.failures
-
-    assert len(pages) == 2
-    recurring = [
-        failure
-        for failure in failures
-        if failure.code == "resize-loop"
-        and failure.values.get("confirmation") == "recurred"
-    ]
-    assert len(recurring) == 1, failures
-    assert recurring[0].values["text"].startswith("ResizeObserver loop"), recurring
-    warnings = [
-        advice
-        for advice in reading.advice
-        if advice.code == "console-warning"
-        and advice.values["text"] == "authored warning"
-    ]
-    assert len(warnings) == 1, reading.findings
 
 
 def test_the_gate_passes_what_the_renderer_draws(browser, serve):
@@ -1094,8 +1052,8 @@ def test_the_render_check_tells_what_a_column_loses_from_what_stands_beside_it(
     Words no mark can be shown on: an element with `display: contents` generates no
     box, and the runtime hangs a mark on the boxes it shows through instead. `#veiled`
     has one; `#ghost` has none, which reached a user as `d` appearing to do nothing.
-    `tinyBoxes` cannot take this reading, since checkVisibility() is false for an
-    element with no box.
+    `checkVisibility()` cannot take this reading, since it is false for an element with
+    no box.
 
     A scrolled box, which the runtime scrolls to bring an anchor into view, is read
     from its content rather than from rects that say where it is scrolled to; the
@@ -1658,7 +1616,7 @@ def test_an_unanswered_startup_resource_fails_the_render_check(
 
         page.route("**/runtime/*.js" if resource == "module" else "**/theme.css", hold)
 
-    failures, _, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         primed(browser.unwatched, configure),
         serve(
             leaf_page("Unanswered resource", "<h1>Waiting for a resource</h1>"),
@@ -1670,7 +1628,7 @@ def test_an_unanswered_startup_resource_fails_the_render_check(
     )
     assert holding, "the positive control held no resource"
     assert completed is False
-    assert [failure.code for failure in failures] == ["no-runtime"]
+    assert [failure.code for failure in failures] == ["not-ready"]
 
 
 @pytest.mark.parametrize("nested", [False, True], ids=["far", "nested"])

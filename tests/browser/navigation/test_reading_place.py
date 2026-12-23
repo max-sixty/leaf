@@ -961,8 +961,11 @@ def test_back_returns_the_passage_chosen_between_trips(
 
     if focusable:
         # Keep the card in its closing frame through Forward: a painted but inert
-        # card is already put away, so history must return through its page target.
-        page.locator(".lf-margin-preview").evaluate("""preview => {
+        # card is already put away, so history must return through its page target. One
+        # closed before it has begun to fade in goes with no fade to hold.
+        preview = page.locator(".lf-margin-preview")
+        expect(preview).to_have_css("opacity", "1")
+        preview.evaluate("""preview => {
           preview.addEventListener('transitionrun', event => {
             if (event.propertyName === 'opacity' && preview.inert)
               preview.getAnimations().forEach(animation => animation.pause());

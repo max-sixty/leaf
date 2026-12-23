@@ -2011,7 +2011,7 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
       const note = root.querySelector('.lf-code-note');
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, '::before');
-      const blockRect = block.getBoundingClientRect();
+      const blockRect = root.getBoundingClientRect();
       const noteRect = note.getBoundingClientRect();
       return {
         page: channels(getComputedStyle(document.body).backgroundColor),

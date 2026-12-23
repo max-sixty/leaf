@@ -170,14 +170,14 @@ CONTROL_STABILITY_PAGE = leaf_page(
 </lf-tabs>
 
 <lf-group id="stable-playground-decision" label="How should the release card look?"><h2 id="stable-playground-decision-h">How should the release card look?</h2>
-<lf-playground id="stable-playground" submit-label="Use these settings">
-  <aside>
+<lf-playground id="stable-playground" controls="top">
+  <form>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button type="reset">Reset</button><button>Use these settings</button></form>
   <div id="stable-playground-preview">
     <article id="stable-playground-card"><strong>Release card</strong><p>The ceiling doubles per approval.</p></article>
   </div>
@@ -197,7 +197,7 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    return "over" if approvals &gt; 12 else limit
 </pre></lf-diff>
 """
-    f"""<lf-shot id="stable-shot" alt="the release card"
+    f"""<lf-shot id="stable-shot" view="slider" alt="the release card"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 """,
 )
@@ -223,12 +223,9 @@ CONTROL_ARCHETYPES = (
         "target": "#stable-tabs .lf-tab-btn:nth-child(2)",
     },
     {
-        # The playground's action row: Reset and the send beside each other under the
-        # controls. The send is the press with something to prove — it posts the
-        # configuration and turns to Undo choice, and a control that changes its own
-        # words on the press is where a neighbour moves.
+        # A playground's Reset and send, beside each other after its fields.
         "name": "playground-actions",
-        "target": "#stable-playground .lf-playground-submit",
+        "target": "#stable-playground [data-lf-playground-submit]",
     },
     {
         # Switching views must not move the buttons under the pointer.
@@ -312,12 +309,11 @@ RING_CASES = (
                 (".lf-diff-search input", FACE_RING),
                 ("lf-diff summary", "[data-lf-mark]"),
             ),
+            "review-parts": (
+                ("#parts-overview-shot .lf-shot-divider-input", FACE_RING),
+            ),
             "release-notes": (
                 ('main p[tabindex="0"]', "[data-lf-mark]"),
-                (
-                    "lf-shot .lf-shotcomparison .lf-shot-divider-input",
-                    FACE_RING,
-                ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
             "wt-merge": (

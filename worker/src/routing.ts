@@ -8,6 +8,7 @@ export const ACTIVE_COOKIE_PREFIX = "__Host-leaf-active";
 export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
+const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 const SAMPLE_ROUTE = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/;
 
 // The manifest `leaf-dev site build` writes beside the assets (`dev/leaf_dev/commands/site/_build.py`), which
@@ -233,7 +234,8 @@ export function activeScope(
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
   const marker = `${pageCookieName(prefix, pageRoot)}=`;
   const item = cookie?.split(";").find((each) => each.trim().startsWith(marker));
-  return item?.trim().slice(marker.length) ?? null;
+  const scope = item?.trim().slice(marker.length);
+  return scope !== undefined && SCOPE.test(scope) ? scope : null;
 }
 
 function pageCookieName(prefix: string, pageRoot: string): string {

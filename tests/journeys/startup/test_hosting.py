@@ -403,7 +403,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
     chromium_browser, serve, clipboard_allowed
 ):
     """The cross-origin sidecar delegates clipboard access to the page and a nested
-    sample remains isolated. Copy keeps focus through an edit and reports the outcome
+    sample remains isolated. A code block's Copy reports the outcome
     of one write attempt, including when permissions policy denies the write.
     Antigravity's desktop app draws the sidecar in Chromium, and the delegation is
     Chromium's permissions policy, which Firefox implements no `clipboard-write` of, so
@@ -413,18 +413,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         """<h1 id="h">Sidecar clipboard</h1>
 <lf-group id="demo-group" label="Demo">
   <h2 id="demo-h">Demo</h2>
-  <lf-playground id="demo">
-    <div slot="preview"><p>Preview</p></div>
-    <aside slot="controls">
-      <label id="mode">Mode
-        <select name="mode">
-          <option value="stable" selected>Stable</option>
-          <option value="canary">Canary</option>
-        </select>
-      </label>
-    </aside>
-    <lf-playground-output>Apply mode <output for="mode"></output>.</lf-playground-output>
-  </lf-playground>
+  <lf-code id="demo"><pre>mode: canary</pre></lf-code>
 </lf-group>
 <lf-sample id="nested" label="Nested sample">
   <template id="nested-source" data-sample>
@@ -432,7 +421,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
   </template>
 </lf-sample>""",
     )
-    embedded_url = live_url(serve(source, packages=("playground",)))
+    embedded_url = live_url(serve(source))
     sidecar_dir = PLUGIN_ROOT / "sidecars" / "leaf"
     snapshot = {
         "conversationId": "conv-1",
@@ -503,7 +492,6 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         child = frame_el.element_handle().content_frame()
         wait_until_ready(child)
 
-        playground = child.locator("#demo")
         child.evaluate("""() => {
           window.clipboardWrites = [];
           const writeText = Clipboard.prototype.writeText;
@@ -512,33 +500,15 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
             return writeText.call(this, value);
           };
         }""")
-        reveal = playground.get_by_role("button", name="Show instruction")
-        reveal.press("Enter")
-        copy = playground.get_by_role(
-            "dialog", name="Instruction to agent"
-        ).get_by_role("button", name="Copy instruction")
-        page.keyboard.press("Tab")
-        expect(copy).to_be_focused()
-        focused_copy = copy.element_handle()
-
-        playground.evaluate("""widget => {
-          const select = widget.querySelector('select[name="mode"]');
-          select.value = 'canary';
-          select.dispatchEvent(new Event('input', { bubbles: true }));
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-        }""")
-        expect(playground.locator("lf-playground-output")).to_have_text(
-            "Apply mode canary."
-        )
-        expect(copy).to_be_focused()
-        assert copy.evaluate("(button, before) => button === before", focused_copy)
+        copy = child.locator("#demo").get_by_role("button", name="Copy code")
+        copy.focus()
 
         copy_outcomes.hear(copy)
-        instruction = "Apply mode canary."
+        words = "mode: canary"
         if clipboard_allowed:
             page.keyboard.press("Enter")
-            expect(child.locator(".lf-fp-peek")).to_have_text("Instruction copied")
-            assert page.evaluate("navigator.clipboard.readText()") == instruction
+            expect(child.locator(".lf-fp-peek")).to_have_text("Code copied")
+            assert page.evaluate("navigator.clipboard.readText()") == words
         else:
             copy.click()
             consume_browser_errors(
@@ -546,10 +516,10 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
             )
         copy_outcomes.count.wait(child)
         assert copy_outcomes.labels(child) == [
-            "Instruction copied" if clipboard_allowed else "Unable to copy instruction"
+            "Code copied" if clipboard_allowed else "Unable to copy code"
         ]
-        assert child.evaluate("window.clipboardWrites") == [instruction]
-        expect(copy).to_have_accessible_name("Copy instruction")
+        assert child.evaluate("window.clipboardWrites") == [words]
+        expect(copy).to_have_accessible_name("Copy code")
 
         # A nested `<lf-sample>` inside the embedded page keeps its own isolation.
         sample = child.locator("#nested")

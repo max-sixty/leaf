@@ -695,7 +695,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           ([ctx, { pending }]) =>
             pending &&
             (reloading || !FiberMap.hasUnsafe(writeMap, ctx)) &&
-            holdsWork(unsettledDraftRecord(ctx)),
+            draftHoldsWork(ctx),
         );
         if (stranded) event.preventDefault();
       };
@@ -1147,6 +1147,7 @@ const field = (payload: DraftPayload | undefined, key: string) =>
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record: ActiveDraft | null) =>
   Boolean(record?.text.trim() || draftDrawing(record?.payload));
+export const draftHoldsWork = (ctx: string) => holdsWork(unsettledDraftRecord(ctx));
 const listsAlike = (was: DraftPayload | undefined, now: DraftPayload | undefined) =>
   LISTED.every((key) => alike(field(was, key), field(now, key)));
 function listDraft(ctx: string) {
@@ -1316,7 +1317,7 @@ export const keepWritingPlace = (place: Omit<WritingPlace, "attempt">) => {
 };
 // Remove `ctx` from the writing-place stack (when `attempt` is given, only an entry
 // bound to that attempt), falling back to the latest earlier place whose draft still
-// holds the user's work (`holdsWork`).
+// holds the user's work (`draftHoldsWork`).
 export function dropWritingPlace(ctx: string, attempt?: string) {
   const places = writingPlaces.peek();
   const matches = (place: WritingPlace) =>
@@ -1324,9 +1325,7 @@ export function dropWritingPlace(ctx: string, attempt?: string) {
   const kept = places.filter((place) => !matches(place));
   if (kept.length === places.length) return;
   if (places[0] && matches(places[0])) {
-    const fallback = kept.findIndex(({ context }) =>
-      holdsWork(unsettledDraftRecord(context)),
-    );
+    const fallback = kept.findIndex(({ context }) => draftHoldsWork(context));
     writingPlaces.set(fallback === -1 ? [] : kept.slice(fallback));
     return;
   }

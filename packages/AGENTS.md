@@ -37,11 +37,8 @@ So a change that finds a widget needing something of Leaf asks:
   APIs add nothing to the interface. Neither does shared web code that keeps none of
   the page's state, which belongs in the library (`../browser/runtime/AGENTS.md`, "The library
   of shared web code").
-- **Whether Leaf can do it without the widget's help.** Every widget that draws moves
-  to `defineWidget` (`../browser/AGENTS.md`, "Renderers"), and `Seat` passes
-  `widgetProps` (with what Leaf computes for `<tag>`, which the widget draws with
-  `drawRoot`) and declared `inputs` as props, shows a failure the view states with
-  `ShowFailure`, and collects `WidgetOutput` publications. Work Leaf does there holds for
+- **Whether Leaf can do it without the widget's help.** Every widget that draws moves to
+  `defineWidget` (`../browser/AGENTS.md`, "Renderers"). Work Leaf does there holds for
   every widget with no code in the widget, so prefer it to a function or service the
   widget calls, and to a rule that every widget with the need follows.
 - **Which kind of thing it is.** Each kind of thing a package leans on Leaf for takes
@@ -76,7 +73,3 @@ Each capability a package leans on Leaf for takes one form:
 | What the widget's box tells Leaf               | A custom property the sheet sets                       | "Cascade layers, sheets, and tokens"               |
 | Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Interface goals"                                  |
 | A part of an element Leaf builds in the widget | A class on that part                                   | "Focus, step landings, and popovers"               |
-
-Scroll and sticky-header custom properties are under "Reading regions, sticky
-headers, motion, and notices", and resolved-thread parts under "Threads, visual parts,
-and margin contributions".

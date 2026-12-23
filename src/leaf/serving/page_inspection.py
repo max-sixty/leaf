@@ -49,7 +49,7 @@ from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument, links_with_rel, script_kind
 from leaf.source.styles import (
     css_block,
-    css_dependencies,
+    css_drops,
     css_stylesheet,
     read_css,
 )
@@ -162,9 +162,7 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
                 # not the guarantee a refusal tells the agent it keeps.
                 "syntax_errors": [
                     finding.json() | {"text": finding.said}
-                    for finding in read_css(css, kind == "inline").errors(
-                        f"{path}:{line}"
-                    )
+                    for finding in css_drops(css, f"{path}:{line}", kind == "inline")
                 ],
             }
         )
@@ -194,15 +192,13 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
             add_source(
                 sheet["css"], "index.html", sheet["line"], "style", "page", [name]
             )
-            for specifier in css_dependencies(sheet["css"], "/index.html"):
+            for specifier in read_css(sheet["css"]).references:
                 pending.append((resolve_dependency(specifier, "/index.html"), name))
         for inline in authoring.inline_styles:
             add_source(
                 inline["style"], "index.html", inline["line"], "inline", "page", [name]
             )
-            for specifier in css_dependencies(
-                inline["style"], "/index.html", declarations=True
-            ):
+            for specifier in read_css(inline["style"], True).references:
                 pending.append((resolve_dependency(specifier, "/index.html"), name))
         for link in links_with_rel(authoring.links, "stylesheet"):
             href = link["attrs"].get("href", "")

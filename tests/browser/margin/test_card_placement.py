@@ -1399,7 +1399,7 @@ The regression came from cache drag across six months of shared incremental buil
 
 
 def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, serve):
-    """A playground's sticky top bar, its `<aside>`, is a widget's own scrolling box
+    """A playground's sticky top bar, its form, is a widget's own scrolling box
     inside the page's flow, not a workspace pane. A long thread anchored on one of its
     controls grows past the bar's height into the window without scrolling or
     clipping, and clips at the bar's top edge only once the bar scrolls the control
@@ -1415,8 +1415,8 @@ def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, 
         "Toolbar card height",
         '<div style="height: 280px"></div>'
         '<lf-group id="bar-q" label="Pick a bar layout">'
-        '<lf-playground id="bar-pg" data-width="available">'
-        "<aside>"
+        '<lf-playground id="bar-pg" data-width="available" controls="top">'
+        "<form>"
         '<fieldset id="bar-scenario"><legend>Scenario</legend>'
         '<label><input type="radio" name="scen" value="ab" checked> In-place A/B</label>'
         '<label><input type="radio" name="scen" value="multi"> Small multiples</label>'
@@ -1425,11 +1425,11 @@ def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, 
         "<fieldset><legend>Look</legend>"
         '<label><input type="radio" name="look" value="caps" checked> Capsules</label>'
         '<label><input type="radio" name="look" value="tracks"> Tracks</label>'
-        "</fieldset></aside>"
+        "</fieldset><button>Use these settings</button></form>"
         '<div style="height: 600px"><p>Stage preview.</p></div>'
         '<lf-playground-output>Use <output for="look"></output>.</lf-playground-output>'
         "</lf-playground></lf-group>",
-        head="<style>#bar-pg aside { max-block-size: 160px; }</style>",
+        head="<style>#bar-pg > form { max-block-size: 160px; }</style>",
     )
     events = [
         {
@@ -1462,7 +1462,7 @@ def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, 
     expect(card).to_be_visible()
     rendered(page)
 
-    bar_box = page.locator("#bar-pg aside").bounding_box()
+    bar_box = page.locator("#bar-pg > form").bounding_box()
     card_box = card.bounding_box()
     scrolls = card.locator(".lf-thread-transcript").evaluate(
         "el => el.scrollHeight > el.clientHeight + 1"
@@ -1476,11 +1476,11 @@ def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, 
     # cleanly at that edge, as a bounded block does.
     page.evaluate(
         """() => {
-          const bar = document.querySelector('#bar-pg aside');
+          const bar = document.querySelector('#bar-pg > form');
           bar.scrollTop = 120;
         }"""
     )
-    scroll_settled(page, "#bar-pg aside")
+    scroll_settled(page, "#bar-pg > form")
     rendered(page)
     page.wait_for_function(
         "() => parseFloat(document.querySelector('.lf-margin-preview')"

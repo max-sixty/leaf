@@ -178,87 +178,98 @@
           your answers when you’ve done all five and I’ll go over any that caught you
           out.
         </p>
-        <lf-playground id="quiz" submit-label="Send my answers">
-          <div id="claims">
-            <div class="claim" id="claim-chance" data-truth="false">
-              <fieldset class="lf-radio-group">
-                <legend>p = 0.03 means there’s a 3% chance that H₀ is true.</legend>
-                <label><input type="radio" name="chance" value="true" /> True</label>
-                <label><input type="radio" name="chance" value="false" /> False</label>
-              </fieldset>
-              <p class="why" role="status" hidden>
-                <strong></strong> The calculation <em>starts</em> by assuming H₀ is
-                true, so it can’t tell you how likely H₀ is. It tells you how unusual
-                the data would be if H₀ held.
-              </p>
-            </div>
-            <div class="claim" id="claim-definition" data-truth="true">
-              <fieldset class="lf-radio-group">
-                <legend>
-                  p = 0.03 means that if H₀ were true, results at least this extreme
-                  would turn up 3% of the time.
-                </legend>
-                <label
-                  ><input type="radio" name="definition" value="true" /> True</label
+        <lf-playground id="quiz">
+          <form>
+            <div id="claims">
+              <div class="claim" id="claim-chance" data-truth="false">
+                <fieldset class="lf-radio-group">
+                  <legend>p = 0.03 means there’s a 3% chance that H₀ is true.</legend>
+                  <label><input type="radio" name="chance" value="true" /> True</label>
+                  <label
+                    ><input type="radio" name="chance" value="false" /> False</label
+                  >
+                </fieldset>
+                <p class="why" role="status" hidden>
+                  <strong></strong> The calculation <em>starts</em> by assuming H₀ is
+                  true, so it can’t tell you how likely H₀ is. It tells you how unusual
+                  the data would be if H₀ held.
+                </p>
+              </div>
+              <div class="claim" id="claim-definition" data-truth="true">
+                <fieldset class="lf-radio-group">
+                  <legend>
+                    p = 0.03 means that if H₀ were true, results at least this extreme
+                    would turn up 3% of the time.
+                  </legend>
+                  <label
+                    ><input type="radio" name="definition" value="true" /> True</label
+                  >
+                  <label
+                    ><input type="radio" name="definition" value="false" /> False</label
+                  >
+                </fieldset>
+                <p class="why" role="status" hidden>
+                  <strong></strong> This is the definition. Both halves matter: “if H₀
+                  were true” and “at least this extreme”.
+                </p>
+              </div>
+              <div class="claim" id="claim-proof" data-truth="false">
+                <fieldset class="lf-radio-group">
+                  <legend>p = 0.30 proves H₀ is true.</legend>
+                  <label><input type="radio" name="proof" value="true" /> True</label>
+                  <label><input type="radio" name="proof" value="false" /> False</label>
+                </fieldset>
+                <p class="why" role="status" hidden>
+                  <strong></strong> It only says the data are unremarkable under H₀. For
+                  your coin, 13 heads gives p = 0.263, but plenty of biased coins also
+                  give 13 heads. You “fail to reject” H₀, and never prove it.
+                </p>
+              </div>
+              <div class="claim" id="claim-size" data-truth="false">
+                <fieldset class="lf-radio-group">
+                  <legend>p = 0.001 means the effect is large.</legend>
+                  <label><input type="radio" name="size" value="true" /> True</label>
+                  <label><input type="radio" name="size" value="false" /> False</label>
+                </fieldset>
+                <p class="why" role="status" hidden>
+                  <strong></strong> A tiny effect in a huge sample can give a tiny p.
+                  For the size of the effect, look at the estimate itself or a
+                  confidence interval.
+                </p>
+              </div>
+              <div class="claim" id="claim-levels" data-truth="true">
+                <fieldset class="lf-radio-group">
+                  <legend>
+                    With p = 0.03, you reject H₀ at the 5% level but not at the 1%
+                    level.
+                  </legend>
+                  <label><input type="radio" name="levels" value="true" /> True</label>
+                  <label
+                    ><input type="radio" name="levels" value="false" /> False</label
+                  >
+                </fieldset>
+                <p class="why" role="status" hidden>
+                  <strong></strong> 0.03 is below 0.05 but above 0.01. That’s why α has
+                  to be chosen before you see the data.
+                </p>
+              </div>
+              <div id="own-words">
+                <label for="own-words-text"
+                  >Now say it yourself, as if to a friend who has never taken
+                  statistics: “I got 15 heads in 20 tosses, and p = 0.041. That
+                  means…”</label
                 >
-                <label
-                  ><input type="radio" name="definition" value="false" /> False</label
-                >
-              </fieldset>
-              <p class="why" role="status" hidden>
-                <strong></strong> This is the definition. Both halves matter: “if H₀
-                were true” and “at least this extreme”.
-              </p>
+                <textarea id="own-words-text" name="own-words" rows="3"></textarea>
+              </div>
             </div>
-            <div class="claim" id="claim-proof" data-truth="false">
-              <fieldset class="lf-radio-group">
-                <legend>p = 0.30 proves H₀ is true.</legend>
-                <label><input type="radio" name="proof" value="true" /> True</label>
-                <label><input type="radio" name="proof" value="false" /> False</label>
-              </fieldset>
-              <p class="why" role="status" hidden>
-                <strong></strong> It only says the data are unremarkable under H₀. For
-                your coin, 13 heads gives p = 0.263, but plenty of biased coins also
-                give 13 heads. You “fail to reject” H₀, and never prove it.
-              </p>
-            </div>
-            <div class="claim" id="claim-size" data-truth="false">
-              <fieldset class="lf-radio-group">
-                <legend>p = 0.001 means the effect is large.</legend>
-                <label><input type="radio" name="size" value="true" /> True</label>
-                <label><input type="radio" name="size" value="false" /> False</label>
-              </fieldset>
-              <p class="why" role="status" hidden>
-                <strong></strong> A tiny effect in a huge sample can give a tiny p. For
-                the size of the effect, look at the estimate itself or a confidence
-                interval.
-              </p>
-            </div>
-            <div class="claim" id="claim-levels" data-truth="true">
-              <fieldset class="lf-radio-group">
-                <legend>
-                  With p = 0.03, you reject H₀ at the 5% level but not at the 1% level.
-                </legend>
-                <label><input type="radio" name="levels" value="true" /> True</label>
-                <label><input type="radio" name="levels" value="false" /> False</label>
-              </fieldset>
-              <p class="why" role="status" hidden>
-                <strong></strong> 0.03 is below 0.05 but above 0.01. That’s why α has to
-                be chosen before you see the data.
-              </p>
-            </div>
-            <div id="own-words">
-              <label for="own-words-text"
-                >Now say it yourself, as if to a friend who has never taken statistics:
-                “I got 15 heads in 20 tosses, and p = 0.041. That means…”</label
+            <div hidden>
+              <lf-playground-output
+                >Go over the statements I got wrong, and tell me which parts of my own
+                explanation are right.</lf-playground-output
               >
-              <textarea id="own-words-text" name="own-words" rows="3"></textarea>
             </div>
-          </div>
-          <lf-playground-output
-            >Go over the statements I got wrong, and tell me which parts of my own
-            explanation are right.</lf-playground-output
-          >
+            <button>Send my answers</button>
+          </form>
         </lf-playground>
       </lf-group>
 

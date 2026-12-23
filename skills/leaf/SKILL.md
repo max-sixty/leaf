@@ -45,6 +45,7 @@ allowed-tools:
   - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
+  - Read(~/.local/state/leaf/screens/**)
 ---
 
 Develop the work with the user on a live web page.
@@ -79,8 +80,9 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   package if later pages would use it.
 - **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
   arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
-  page script"). Leaf records what the user enters in an ordinary field, as in a form
-  or a quiz, only inside a widget such as `lf-playground`.
+  page script"). A form or quiz of your own sends you nothing and keeps nothing for the
+  user until it stands inside a widget, such as `lf-playground`, even where they ask for a
+  page that needs no server.
 
 Choose the level for each part by what it gives the user and what it takes to build. Look
 first for a widget that does the job. Where none fits the design, your own HTML is better
@@ -262,6 +264,8 @@ summary from before a compaction, doesn't carry its rules.
 - `references/authoring-evidence.md`: for work updates or reviews, before drawing
   a figure, or using measured facts, diagrams, charts, source files or text edits,
   images, recordings, or before/after captures.
+- `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
+  parts the user may want to point at.
 
 ### Serving and handoff
 

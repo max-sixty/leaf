@@ -1441,8 +1441,8 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     # Escape.
     assert nudged == [
         f"leaf wake: {claimed} has new input, which arrives with this message. "
-        "The user wrote “which ships first?” They are waiting on the page for your "
-        "answer, whatever you were stopped doing in the terminal."
+        "The user is waiting on the page for your answer, whatever you were stopped "
+        "doing in the terminal. The user wrote “which ships first?”"
     ]
 
 

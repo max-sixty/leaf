@@ -72,7 +72,7 @@ budget_summary:
     unpicked_embedded: 104
   wakes_chars:
     wake_input: 93
-    wake_owed_update: 293
+    wake_owed_update: 285
     wake_due_task: 324
     wake_running_check: 378
   fork_prompts_static_chars:
@@ -447,9 +447,9 @@ wakes:
     camera first.”
   wake_owed_update: >-
     <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
-    and Leaf sees no work of yours going on for it. The user wrote “Add the camera
-    first.” What you say in the terminal doesn't reach the page, so if you want
-    their word before you do it, ask in that reply.
+    and Leaf sees no work of yours going on for it. What you say in the terminal
+    doesn't reach the page, so if you want the user's word first, ask on the page.
+    The user wrote “Add the camera first.”
   wake_due_task: >-
     <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text

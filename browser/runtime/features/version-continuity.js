@@ -929,15 +929,16 @@ export function createVersionContinuity({
     };
     // A user on a pane's own control beside the box it scrolls, as a listing's Show all
     // is, reads in the pane, as the reading keys have it (`readingRegionFor`).
-    const recordPane = (at                ) => {
+    const paneBeside = (at                ) => {
       const pane = readingRegionFor(at)?.body;
-      if (pane && pane !== boxOf(at) && !followingItsEnd(pane)) recordLocation(pane);
+      return pane && pane !== boxOf(at) && !followingItsEnd(pane) ? pane : null;
     };
     const recordCurrentLocation = () => {
       const at = focused(readAtom);
       if (!at || !focusInPage(at)) return;
       recordLocation(boxOf(at));
-      recordPane(at);
+      const pane = paneBeside(at);
+      if (pane) recordLocation(pane);
     };
     whileOpen(onCurrentLocation(recordCurrentLocation));
     whileOpen(onReadingInput(recordCurrentLocation));
@@ -955,7 +956,9 @@ export function createVersionContinuity({
         const box = inputScroller(element, event);
         touched.set(box, inputCount());
         held(box);
-        if (event.type === "pointerdown") recordPane(element);
+        // A quick press can act before the next frame.
+        const pane = event.type === "pointerdown" && paneBeside(element);
+        if (pane) recordPlaces([pane], { currentLocation: true });
       }),
     );
     nextRender(() =>

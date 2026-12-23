@@ -436,7 +436,9 @@ def test_a_document_longer_than_its_bound_scrolls_and_shows_whole_on_a_press(
 
 
 @pytest.mark.parametrize(
-    "top", [200, 40, -60], ids=["in-the-window", "below-the-edge", "cut-by-the-edge"]
+    "top",
+    [200, 40, -60, -200],
+    ids=["in-the-window", "below-the-edge", "cut-by-the-edge", "half-above"],
 )
 @pytest.mark.parametrize("read", [0, 100], ids=["unread", "read-on"])
 @pytest.mark.parametrize("by", ["press", "key"])

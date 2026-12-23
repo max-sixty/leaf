@@ -1424,8 +1424,10 @@ export function restorePlace(
         const words = segmentsBox(segments);
         const stood = sameScroller(view, box) ? undefined : view[REGION_BAND];
         const top = (stood ?? boxTop) + view.quoteTop;
-        const shows = top + words.height > band.top && top < band.bottom;
-        moveScrollerBy(box, words.top - (shows ? top : boxTop + view.quoteTop));
+        moveScrollerBy(
+          box,
+          words.top - (top < band.bottom ? top : boxTop + view.quoteTop),
+        );
       } else if (!currentLocation) {
         // An unresolved or concealed passage leaves live focus as the precise
         // destination; section and raw-offset fallbacks belong to readings without one.

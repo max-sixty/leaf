@@ -6152,9 +6152,19 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
 
 def test_a_comment_s_words_find_its_thread_and_not_its_undo(browser, serve):
     """The menu's Undo row quotes the comment it would take back. A search for those
-    words opens the thread, and "undo" finds the row."""
+    words opens the thread, whatever the agent named it, and "undo" finds the row."""
     url = serve(LONG_PAGE)
-    panel_comment(serve.page_dir, "Is the window long enough?")
+    root = panel_comment(serve.page_dir, "Is the window long enough?")
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "thread_title",
+            "author": "agent",
+            "agent": "Claude",
+            "thread": root,
+            "title": "Reading span",
+        },
+    )
     page = floating(browser, url)
     menu = panel_menu(page)
     undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]')

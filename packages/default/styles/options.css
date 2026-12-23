@@ -73,6 +73,7 @@ lf-option {
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   color: var(--lf-ink);
+  overflow-wrap: break-word;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 /* The mark's column stands from the page's first paint, before the view draws. It

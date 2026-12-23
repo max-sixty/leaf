@@ -16,7 +16,9 @@ the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `
 - **Approval prompts.** Claude Code asks before some commands, such as `rm` with a
   wildcard or `sed` on a tool result saved under `~/.claude`, and nobody is there to
   answer. The hook in `.claude/settings.json` refuses such a command on a cloud machine
-  and says what to do instead, so the builder carries on.
+  and says what to do instead, so the builder carries on. A prompt from another tool, such
+  as `add_repo`, still stops the builder. Only the session's run log shows that it stopped
+  there (`RemoteTrigger`, `get_run_log`).
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

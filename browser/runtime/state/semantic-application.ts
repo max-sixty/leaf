@@ -21,7 +21,6 @@ import {
 import { VERB_WRITERS } from "./kernel-facts.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
-import { COPY } from "../lib/copied-forms.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
   foldProjection,
@@ -721,7 +720,6 @@ function widgetReading(
             parts.hostAvailable &&
             parts.ready &&
             !descriptor.quoted,
-          unavailable: parts.hostAvailable ? null : COPY,
           inForce: desired
             .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),

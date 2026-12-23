@@ -26,7 +26,7 @@
 
    Leaf's margin stays in core. These names are public because packages draw their own
    markers beside threads and questions as the margin does, as `lf-toc`'s marks do
-   (`packages/default/widgets/toc-marks.ts`): here, `readThreads(get, document.body)`
+   (`packages/default/widgets/lf-toc.ts`): here, `readThreads(get, document.body)`
    (each thread's `id`, `title`, `resolved`, `unread` and `leading.next_actor`, and
    `places`) and `OpenThread`; in widget-api.js, `readWork(get, document.body)` (`user`
    and `places`) and `frameFor`; in effect-widget.js, `Navigate` to a question. Leaf

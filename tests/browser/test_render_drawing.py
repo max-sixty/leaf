@@ -1580,9 +1580,8 @@ def test_a_stroke_from_another_tab_leaves_a_picture_uploading(browser, serve, on
     expect(ink).to_have_count(1)
     held = []
     page.route("**/api/media", lambda route: held.append(route))
-    dispatch_paste(
-        page.locator(".lf-response-control"), solid_png(40, 30, (255, 128, 64))
-    )
+    box = page.locator(".lf-response-control")
+    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
     holding(page, held, 1, "the pasted picture")
     drawn = ink.get_attribute("d")
 
@@ -1593,6 +1592,7 @@ def test_a_stroke_from_another_tab_leaves_a_picture_uploading(browser, serve, on
     expect(ink).not_to_have_attribute("d", drawn)
     both = ink.get_attribute("d")
     held.pop().continue_()
+    expect(box).not_to_have_attribute("aria-busy", "true")
     shelf = page.locator(".lf-compose-media img")
     expect(shelf).to_have_count(1)
     for _ in range(2):

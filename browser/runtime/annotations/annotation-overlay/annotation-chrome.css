@@ -589,7 +589,7 @@
   /* A drawing or a live page can get shorter as it narrows, where words only get
      taller, so beside one a scrollbar could come and go on every frame. A thread that
      holds one keeps the bar's room. */
-  .lf-margin-thread .lf-thread-transcript:has(.lf-msg-body :is(svg, iframe)) {
+  .lf-margin-thread .lf-thread-transcript:has(.lf-msg-text :is(svg, iframe)) {
     scrollbar-gutter: stable;
   }
   /* New reply stands on the card's paper at the transcript's foot, from the card's

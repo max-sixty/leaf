@@ -1560,7 +1560,7 @@
     );
   }
   /* As in a margin card (annotation-chrome.css). */
-  .lf-fp-view[data-lf-route="thread"]:has(.lf-msg-body :is(svg, iframe)) {
+  .lf-fp-view[data-lf-route="thread"]:has(.lf-msg-text :is(svg, iframe)) {
     scrollbar-gutter: stable;
   }
   .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not(:has(.lf-awaited)) {

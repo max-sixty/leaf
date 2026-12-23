@@ -320,7 +320,7 @@ def test_versions_controls_changes_navigation_and_latest_target(browser, serve):
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     expect(page.locator(".lf-fp-mode")).to_have_text("")
 
-    # Clicking v3 (latest version) while comparing clears comparison on the live page.
+    # Clicking v3 (latest) while comparing clears comparison on the live page.
     show_changes(page)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     page.keyboard.press("g")
@@ -329,7 +329,7 @@ def test_versions_controls_changes_navigation_and_latest_target(browser, serve):
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     assert page.url == live
 
-    # From a pinned older version, clicking v3 (latest version) returns to live `/`.
+    # From a pinned older version, clicking v3 (latest) returns to live `/`.
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     with page.expect_navigation():

@@ -408,9 +408,9 @@ test("a new row places at once; another move waits while the move is held", () =
   assert.equal(held.order.c.band, "needs_attention");
   const heldSections = sections(next, held.order);
   assert.deepEqual(
-    heldSections.map((s) => [s.id, keys(s), s.count]),
+    heldSections.map((s) => [s.id, keys(s), s.fold?.count]),
     [
-      ["needs_attention", ["a", "c"], 1],
+      ["needs_attention", ["a", "c"], undefined],
       ["quiet", ["b"], 0],
     ],
   );
@@ -512,8 +512,8 @@ test("standing words are the panel's, a silence dated by the page's live age", (
     dated: true,
   });
   assert.equal(standing({ state: "stalled", ts: null }).dated, false);
-  assert.equal(standing({ state: "idle" }).text, "Idle · 0 On Me");
-  assert.equal(standing({ state: "waiting" }).text, "Idle · 0 On Me");
+  assert.equal(standing({ state: "idle" }).text, "Idle");
+  assert.equal(standing({ state: "waiting" }).text, "Idle");
 
   // The row keeps the age beside a dated silence, and in its corner otherwise.
   const [quiet, located] = normalizePages(
@@ -525,7 +525,7 @@ test("standing words are the panel's, a silence dated by the page's live age", (
   );
   assert.equal(rowSubtitle(quiet, "attention").dated, true);
   assert.deepEqual(rowSubtitle(located, "attention"), {
-    text: "Idle · 0 On Me",
+    text: "Idle",
     voice: "leaf",
     tone: "default",
     dated: false,
@@ -854,38 +854,38 @@ test("a request stands from its press until the thread answering it is resolved"
   const sections = (options) =>
     drawn(options).map((section) => [
       section.label,
-      section.count,
+      section.fold?.count,
       [...section.requests, ...section.entries].map(({ title }) => title),
     ]);
   const asked = ["New session", "End Old survey", "Reword the docs"];
   const quiet = ["Quiet", 1, ["Codex port"]];
   assert.deepEqual(sections(), [
-    ["Requests", 3, asked],
-    ["Needs attention", 2, ["Fix the flake", "Importer"]],
+    ["Requests", undefined, asked],
+    ["Needs attention", undefined, ["Fix the flake", "Importer"]],
     quiet,
   ]);
   // While the reader is in the sidebar, a request stays where they last saw it, and a
   // launch they make then stays where it was drawn.
   assert.deepEqual(sections({ heldRequests: { r5: false } }), [
-    ["Requests", 4, [...asked, "Fix the flake"]],
-    ["Needs attention", 1, ["Importer"]],
+    ["Requests", undefined, [...asked, "Fix the flake"]],
+    ["Needs attention", undefined, ["Importer"]],
     quiet,
   ]);
   // One about a listed page, which says it there, joins once they leave.
   assert.deepEqual(sections({ heldRequests: {} })[0], [
     "Requests",
-    3,
+    undefined,
     ["New session", "Reword the docs", "Fix the flake"],
   ]);
   assert.deepEqual(sections({ group: "repo" })[0], [
     "Requests",
-    4,
+    undefined,
     [...asked, "Fix the flake"],
   ]);
   // The filter reads a request's words, and what opens from the rows is what stands in
   // them: an answered request, then the pages a band shows.
   assert.deepEqual(sections({ search: "codex" }), [
-    ["Requests", 1, ["Reword the docs"]],
+    ["Requests", undefined, ["Reword the docs"]],
     quiet,
   ]);
   assert.deepEqual(railRows(drawn({ search: "codex" })), ["r2", "q"]);

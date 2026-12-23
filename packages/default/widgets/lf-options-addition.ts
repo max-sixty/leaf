@@ -167,7 +167,7 @@ export const AnotherOption = Html.component({
           sends: "add and select option",
           action: "add",
           sendClass: "lf-option-add",
-          refusesMedia: "Images can be added to comments, not options",
+          refusesMedia: "Images can’t go in an option",
           // An option's title is one line, so Return adds it from a phone's keyboard too.
           oneLine: true,
           busy: !canChoose || h.isRunning(Submit),

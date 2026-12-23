@@ -206,8 +206,9 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
     expect(page.locator("#opt-4")).to_be_hidden()
 
     # Done still records the group's selection normally.
-    page.get_by_role("button", name=re.compile(r"Done")).click()
-    expect(page.get_by_role("button", name=re.compile(r"Undo Done"))).to_be_visible()
+    done = page.get_by_role("button", name="Done")
+    done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
 
 
 def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):

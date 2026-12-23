@@ -492,7 +492,6 @@ const openKeys = Atom.make((get)                      => {
         {
           command: "reaction.open",
           keys: ["e"],
-          description: "On the selection or the focused item",
           title: "reactions",
           does,
         },

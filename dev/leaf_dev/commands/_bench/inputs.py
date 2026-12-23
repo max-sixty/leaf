@@ -1204,7 +1204,7 @@ def aim_at_reference(tab: Tab) -> Goals:
     put_away_reference(tab)
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.quiet(400)
-    return {"painted": ("shows", [".lf-command-reference-meta", "commands"])}
+    return {"painted": ("shows", [".lf-command-reference", "Threads"])}
 
 
 def open_reference(tab: Tab) -> None:

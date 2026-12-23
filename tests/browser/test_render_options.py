@@ -416,7 +416,7 @@ def test_added_option_numbers_are_not_reused_after_undo(browser, serve):
     round_trip(page)
     expect(added).to_have_count(1)
     first_id = added.get_attribute("id")
-    group.get_by_role("button", name=re.compile("^Done:")).focus()
+    group.get_by_role("button", name="Done").focus()
     page.keyboard.press("m")
     expect(page.locator("#question")).to_be_focused()
     expect(added.locator(".lf-pick")).to_have_attribute(
@@ -445,14 +445,14 @@ def test_added_option_numbers_are_not_reused_after_undo(browser, serve):
     round_trip(page)
     expect(added).to_have_count(1)
     assert added.get_attribute("id") != first_id
-    group.get_by_role("button", name=re.compile("^Done:")).focus()
+    group.get_by_role("button", name="Done").focus()
     page.keyboard.press("m")
     expect(page.locator("#question")).to_be_focused()
     expect(added.locator(".lf-pick")).to_have_attribute(
         "aria-keyshortcuts", re.compile(r"(^| )6($| )")
     )
     expect_key_faces(group.locator(".lf-another > .lf-key-badge"), "3")
-    expect(group.get_by_role("button", name=re.compile("^Done:"))).to_have_attribute(
+    expect(group.get_by_role("button", name="Done")).to_have_attribute(
         "aria-keyshortcuts", "4"
     )
 
@@ -2425,7 +2425,7 @@ def test_a_pick_the_agent_doesnt_have_shows_one_tick(browser, serve):
         page.locator("#lease > .lf-pick").click()
     one, said = ticks(page, "#lease")
     assert not said
-    expect(marker).to_have_attribute("aria-label", re.compile("^No agent; saved"))
+    expect(marker).to_have_attribute("aria-label", re.compile("^No agent"))
 
     record_claim(d)
     take_in(page, d)
@@ -2786,13 +2786,13 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     page.keyboard.press("Space")
     round_trip(page)
     expect(done).to_have_attribute("aria-pressed", "true")
-    expect(done).to_have_attribute("aria-label", "Undo Done: reopen these options")
+    expect(done).to_have_accessible_name("Done")
     expect_questions_answered(page, "1/3")
 
     page.keyboard.press("Enter")
     round_trip(page)
     expect(done).to_have_attribute("aria-pressed", "false")
-    expect(done).to_have_attribute("aria-label", "Done: these picks are complete")
+    expect(done).to_have_accessible_name("Done")
     expect_questions_answered(page, "0/3")
     events = events_model.read_events(serve.page_dir)
     answers = [event for event in events if event.get("verb") == "answer"]

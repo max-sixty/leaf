@@ -1046,7 +1046,7 @@ flowchart TD
               </table>
               <pre
                 id="instructions-command"
-              ><code class="language-bash">leaf page reference ./review lf-diagram</code></pre>
+              ><code class="language-bash">leaf page reference ./review | jq -er '.["lf-diagram"].instructions'</code></pre>
               <p id="instructions-evals">
                 This prints how to author a diagram. The repository scores changes to
                 the skill and package instructions with

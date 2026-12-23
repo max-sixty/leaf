@@ -63,7 +63,7 @@ and adds nothing to the conversation.
   (`agent_state.py`), `leaf page check` with its screens (`screens.py`),
   `leaf page events` and `leaf page observations`.
 - **The packages' vocabulary and instructions**: `leaf page reference`
-  (`reference.cmd_reference`).
+  (`vocabulary.cmd_reference`).
 - **The user's `instructions`** again: `leaf page init`, `leaf page claim` and a
   session's `leaf server start` (`machine.user_instructions`).
 - **Refusals and advice**, from any command: `findings.py`.

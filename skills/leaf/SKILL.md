@@ -115,7 +115,14 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    `--package reading` first in that command. Any other page has its own look, or a theme the
    user installed or asks for. `leaf package list` names what else you can add, such as patches
    and diagrams whose parts take comments, and `leaf page reference <page>` says how to write
-   each element.
+   each element. Read the selected packages' instructions, scan the names, and read the entry
+   of each element you use, with those of the other Leaf elements its `example` uses:
+
+   ```bash
+   leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
+   leaf page reference <page> | jq -r 'keys_unsorted[] | select(startswith("$") | not)'
+   leaf page reference <page> | jq -c '.["lf-options"]'
+   ```
 
 2. **Make the Leaf page.** Before you write, work out what you have been asked to do once the
    user has read the page. If that waits on their choice or approval, or they may change some

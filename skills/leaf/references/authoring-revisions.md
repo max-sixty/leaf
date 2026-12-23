@@ -12,8 +12,8 @@ you change a widget the user has acted in. It also says:
 - `data_bindings` names each data source and the widgets that read it (`leaf data set`
   changes a stored one's value), and `files` each file bound with `leaf file bind`.
 
-`leaf page reference <page> <name>` says how a widget keeps the user's answer and presents
-it once the question is settled.
+A widget's entry in `leaf page reference <page>` says how it keeps the user's answer and
+presents it once the question is settled.
 
 ## Stamp several authored files together
 

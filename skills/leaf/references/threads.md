@@ -17,8 +17,8 @@ leaf thread create <page> --element <visual-id> --part <part-id> --title "…" -
 ```
 
 Quote exact words that occur once in the active revision. Inside a widget, they must all
-fall within one of its parts. A visual is a widget whose `leaf page reference <page>
-<tag>` declares `visual`, and `leaf page state <page> <visual-id>` lists its part ids
+fall within one of its parts. A visual is a widget whose `leaf page reference <page>`
+entry declares `visual`, and `leaf page state <page> <visual-id>` lists its part ids
 under `widget.parts`. To name a thread in a later command, give the id of any message in
 it.
 

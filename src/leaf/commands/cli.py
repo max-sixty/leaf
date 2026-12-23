@@ -20,9 +20,8 @@ caller directly. Only output that cannot wait for the command to end prints wher
 arises, carrying what the command noted before it (`findings.with_held`): the URL a
 foreground server prints before serving, and a wait's delivery, printed while the
 wait still holds its watch. A command whose stdout carries something else, such as
-a stream like `page events`, a hook's answer, a package script's output or the
-Markdown an author reads (`page reference`), prints itself (`PrintsItself`), and what
-it notes goes to stderr.
+a stream like `page events`, a hook's answer or a package script's output, prints
+itself (`PrintsItself`), and what it notes goes to stderr.
 """
 
 import json
@@ -744,22 +743,18 @@ def media(page_dir: Path, files) -> dict:
     return {"files": cmd_media(page_dir, [Path(f) for f in files])}
 
 
-@page.command(
-    cls=PrintsItself,
-    short_help="Print the elements a page may use, and how to use them.",
-)
+@page.command(short_help="Print the elements a page may use, and how to use them.")
 @page_argument(renew=False)
-@click.argument("names", metavar="[ELEMENT]...", nargs=-1)
-def reference(page_dir: Path, names: tuple[str, ...]) -> None:
-    """Print how to write the page: what its packages say to an author, each element it
-    can use with its attributes and an example, and the packages it could add.
+def reference(page_dir: Path) -> dict:
+    """Print the registry PAGE/index.html is checked against: what its packages and the
+    page itself declare.
 
-    ELEMENT prints that element's full instructions, as in `leaf page reference PAGE
-    lf-options table`. The name of a data contract, or a `$` key such as '$data' or
-    '$public-styling', prints what the registry declares under it, as JSON."""
-    from leaf.pages.reference import cmd_reference
+    Keys are element names or CSS selectors. `$` keys hold facts of the whole layer, such
+    as `$data.contracts`, and `$instructions` the packages' instructions, by audience
+    and then package."""
+    from leaf.source.vocabulary import cmd_reference
 
-    click.echo(cmd_reference(page_dir, names))
+    return cmd_reference(page_dir)
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")

@@ -590,7 +590,7 @@
               }
             }
           },
-          "text": "If you need clarification, ask in a thread on the affected element. Before you change anything the user set, read how in `leaf page reference <page> <the widget's tag>`, and tell them why."
+          "text": "If you need clarification, ask in a thread on the affected element. Before you change anything the user set, read how in the widget's entry of `leaf page reference <page>`, and tell them why."
         },
         {
           "when": {

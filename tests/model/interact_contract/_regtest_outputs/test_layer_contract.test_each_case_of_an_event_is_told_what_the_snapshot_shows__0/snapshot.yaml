@@ -1973,8 +1973,8 @@ pick on the page:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. Before
-        you change anything the user set, read how in `leaf page reference <page>
-        <the widget's tag>`, and tell them why.
+        you change anything the user set, read how in the widget's entry of `leaf
+        page reference <page>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer
@@ -2009,8 +2009,8 @@ option the user added:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. Before
-        you change anything the user set, read how in `leaf page reference <page>
-        <the widget's tag>`, and tell them why.
+        you change anything the user set, read how in the widget's entry of `leaf
+        page reference <page>`, and tell them why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -2037,8 +2037,8 @@ pick on a page with a held task:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. Before
-        you change anything the user set, read how in `leaf page reference <page>
-        <the widget's tag>`, and tell them why.
+        you change anything the user set, read how in the widget's entry of `leaf
+        page reference <page>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer
@@ -2082,8 +2082,8 @@ pick before Done:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. Before
-        you change anything the user set, read how in `leaf page reference <page>
-        <the widget's tag>`, and tell them why.
+        you change anything the user set, read how in the widget's entry of `leaf
+        page reference <page>`, and tell them why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -2109,8 +2109,8 @@ pick a thread's open question is about:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. Before
-        you change anything the user set, read how in `leaf page reference <page>
-        <the widget's tag>`, and tell them why.
+        you change anything the user set, read how in the widget's entry of `leaf
+        page reference <page>`, and tell them why.
     - when: {"required": ["waiting"]}
       text: >-
         Your questions in `waiting`, asked in a thread about this widget, still
@@ -2154,8 +2154,8 @@ decided suggestion:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. Before
-        you change anything the user set, read how in `leaf page reference <page>
-        <the widget's tag>`, and tell them why.
+        you change anything the user set, read how in the widget's entry of `leaf
+        page reference <page>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer

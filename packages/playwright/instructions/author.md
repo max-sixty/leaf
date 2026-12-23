@@ -2,7 +2,8 @@ A Playwright recording of a browser journey, where each comment names the action
 the user pointed at (`lf-trace`).
 
 Bind it to an imported `playwright-trace` source; the contract's `producer` instructions
-(`leaf page reference <page> playwright-trace`) give the import command.
+(`.["$data"].contracts["playwright-trace"]` in `leaf page reference <page>`) give the
+import command.
 
 Write a caption saying what the recording shows, which outcomes the reader should judge,
 and what the captures establish. Make each of those outcomes reachable with a named

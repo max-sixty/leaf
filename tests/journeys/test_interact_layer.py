@@ -121,7 +121,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert reference.returncode == 0, reference.stderr
-    assert "## `lf-test-plan`" in reference.stdout
+    assert "lf-test-plan" in json.loads(reference.stdout)
     # The page holds its copy of the project package, so it reads the same anywhere.
     assert json.loads(init_result.stdout)["packages"] == [
         "./package-copies/work",

@@ -1955,7 +1955,7 @@ def settled_option_row_by_keyboard(page: Page) -> None:
     keyboard_modality(page)
     page.locator("#comparison-policy-current .lf-pick").focus()
     expect(
-        page.locator("#comparison-policy-current .lf-key-badge:not(:empty)")
+        page.locator("#comparison-policy-current .lf-key-badge[data-lf-key-face]")
     ).to_have_count(1)
 
 
@@ -3969,16 +3969,29 @@ def deck_card_by_keyboard(page: Page) -> None:
     settle(page)
 
 
-def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
+def fleet_row(
+    origin,
+    key,
+    title,
+    agent,
+    on_user,
+    unread,
+    *,
+    session=None,
+    name=None,
+    **activity,
+) -> dict:
     """One row of a fixture listing of Fleet's other live pages, as a `pages` event of
-    the news stream sends it, framed as a blank document (`serve_fleet_listing`)."""
+    the news stream sends it, framed as a blank document (`serve_fleet_listing`). The
+    page is its own session's unless `session` names one, which `name` names."""
     an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
     return {
         "page_key": key,
         "url": f"{origin}/fleet-listing/{key}",
         "title": title,
-        "claim_session": f"session-{key}",
-        "session_cwd": f"/Users/max/workspace/aviary.{key}",
+        "claim_session": session or f"session-{key}",
+        "session_name": name,
+        "session_cwd": f"/Users/max/workspace/aviary.{session or key}",
         "agent": agent,
         "activity": {
             "presence": "here",
@@ -4034,8 +4047,11 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
     )
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
+    # A row for each page, and one more for each session holding several.
+    held = [row["claim_session"] for row in pages]
+    sessions = {session for session in held if held.count(session) > 1}
     rows = page.locator(".lf-fleet-row-shell:not(.lf-fleet-request)")
-    expect(rows).to_have_count(len(pages))
+    expect(rows).to_have_count(len(pages) + len(sessions))
 
 
 def fleet_row_marks(page: Page) -> None:
@@ -4124,8 +4140,9 @@ def fleet_requests(page: Page) -> None:
 
 
 def fleet_row_popover(page: Page) -> None:
-    """A Fleet row's `···` popover, open on what waits on the user in its page and on
-    the row's own actions: Park, End session and Open tab."""
+    """A Fleet row's `···` popover for a session holding one page, open on what waits
+    on the user in its page and on the row's own actions: Park, End session and Open
+    tab."""
     fleet_row_marks(page)
     title = "Cut the importer over"
     # The row shows its `···` to a pointer over it.
@@ -4163,16 +4180,22 @@ def fleet_composer_picture(page: Page) -> None:
 
 
 def fleet_agent_order(page: Page) -> None:
-    """Fleet's rail ordered by its agent (`fleet.data.json`): two sessions idle until
-    the user answers above the one whose agent works with a question waiting and the
-    one with only unread threads, each group in the agent's rank, and each row in Needs
-    attention with the agent's reason as its second line; below them, one working with
-    nothing waiting."""
+    """Fleet's rail ordered by its agent (`fleet.data.json`): a session idle until the
+    user answers above one whose agent works on one of its two pages, each page with a
+    question, and one with only unread threads, each group in the agent's rank, and each
+    session in Needs attention with the agent's reason as its second line, the one with
+    two pages over a one-line row for each; below them, one working with nothing
+    waiting."""
     origin = page.evaluate("location.origin")
     working = {"state": "running"}
+    importer = {"session": "importer", "name": "Importer release"}
     pages = [
-        fleet_row(origin, "release", "Ship the importer release", "Claude", 1, 0),
-        fleet_row(origin, "schema", "Schema review", "Codex", 1, 0, **working),
+        fleet_row(
+            origin, "release", "Ship the importer release", "Claude", 1, 0, **importer
+        ),
+        fleet_row(
+            origin, "schema", "Schema review", "Claude", 1, 0, **importer, **working
+        ),
         fleet_row(origin, "notes", "Feeder survey notes", "Claude", 0, 2, state="idle"),
         fleet_row(origin, "fitting", "Fit the squirrel baffles", "Claude", 2, 0),
         fleet_row(
@@ -4182,17 +4205,37 @@ def fleet_agent_order(page: Page) -> None:
     serve_fleet_listing(page, pages)
 
 
+def fleet_session_menu(page: Page) -> None:
+    """The `···` of a Fleet session holding two pages, open on its Park and on its End
+    session, which says how many pages it takes."""
+    fleet_agent_order(page)
+    row = page.locator('lf-fleet [data-lf-row="session"]').first
+    if not row.is_visible():
+        # A phone folds the sidebar behind the shown page's title.
+        page.locator(".lf-fleet-ribbon-trigger").click()
+    row.hover()
+    row.get_by_role("button", name="Details and actions for Importer release").click()
+    expect(
+        page.get_by_role("dialog", name="Details and actions for Importer release")
+    ).to_be_visible()
+    settle(page)
+
+
 def fleet_sessions(page: Page) -> None:
     """Fleet's Sessions without a page, opened at the foot of the sidebar: the running
-    sessions `fleet.data.json` lists that no row names as its page's session, each with
-    its Ask for a page, and the first one asked."""
+    sessions `fleet.data.json` lists that no row names as its page's session, each as a
+    session's row with nothing beneath, and the first one asked for a page from its
+    `···`."""
     fleet_agent_order(page)
     group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
     if not group.is_visible():
         # A phone folds the sidebar behind the shown page's title.
         page.locator(".lf-fleet-ribbon-trigger").click()
     group.click()
-    page.locator(".lf-fleet-ask-btn").first.click()
+    first = group.locator("xpath=..").locator(".lf-fleet-row-shell").first
+    first.hover()
+    first.get_by_role("button", name=re.compile(r"^Details and actions for")).click()
+    page.get_by_role("button", name="Ask for a page").click()
     settle(page)
 
 
@@ -4228,6 +4271,12 @@ STATES = (
     ),
     State("fleet-row-tooltip", "fleet", fleet_row_tooltip, region="lf-fleet"),
     State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
+    State(
+        "fleet-session-menu",
+        "fleet",
+        fleet_session_menu,
+        region=".lf-fleet-popover:visible",
+    ),
     State("fleet-sessions", "fleet", fleet_sessions, region=".lf-fleet-list"),
     State(
         "fleet-composer-picture",

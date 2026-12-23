@@ -34,7 +34,11 @@
  * disclosure) carries no offset at all: reading one would make the browser style and
  * lay out all of that content first (`skipped`, lib/shadow-tree.js), a pass per hidden panel
  * on every revision.
- * Restoring this state creates no event and leaves draft values unsent.
+ * Restoring this state creates no event and leaves draft values unsent, but for the
+ * second time a reload does it, once the page's scripts have run. Each control the user
+ * had changed then sends the `input` and `change` it would for them, before the next is
+ * put back, so what a script writes as it hears one is under those still to come, and
+ * words a script writes over after their turn are put back once more.
  *
  * Which state a control carries, and how it goes back, is `controlState`'s and
  * `putControlState`'s: contenteditable markup and file-input values carry none.
@@ -353,6 +357,7 @@ export type CarryRecord = {
   id: string;
   name: string;
   state?: ControlState;
+  changed?: boolean;
   widget?: string;
   field?: string;
   layer?: "modal" | "popover";
@@ -408,7 +413,7 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
     const who = identity(node);
     const state = who.widget && formOf(node) ? null : controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
-      Object.assign(record, { state, ...who });
+      Object.assign(record, { state, changed: userInputs().changed.has(node), ...who });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
     if (!skipped(node)) {
@@ -536,8 +541,18 @@ export const pageState = (
   authored: ParentNode,
 ): (CarryRecord | TypedWords)[] => [
   ...captureCarry(root, authored).records.flatMap(
-    ({ id, name, state, widget, field }) =>
-      state ? [{ id, name, state, ...(widget && field && { widget, field }) }] : [],
+    ({ id, name, state, changed, widget, field }) =>
+      state
+        ? [
+            {
+              id,
+              name,
+              state,
+              ...(changed && { changed }),
+              ...(widget && field && { widget, field }),
+            },
+          ]
+        : [],
   ),
   ...captureTyped().map(([, words]) => words),
 ];
@@ -558,6 +573,15 @@ export const keepTyped = (words: string, now: Element | null, from?: Element) =>
   return held;
 };
 
+const tellPage = (node: Element) => {
+  if (node instanceof HTMLDetailsElement) return;
+  if (node instanceof HTMLInputElement && node.type === "radio" && !node.checked)
+    return;
+  if (!typesText(node)) userInputs().changed.add(node);
+  for (const type of ["input", "change"])
+    node.dispatchEvent(new Event(type, { bubbles: true }));
+};
+
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
 // typing continues while renderers settle. Generated controls become visible after
 // upgrade: their focus joins scroll in the returned post-layout correction, which
@@ -569,12 +593,14 @@ export function restoreCarry(
   records: readonly (CarryRecord | TypedWords)[] | null | undefined,
   held: ReadonlyMap<string, Element> = new Map(),
   handoffFocus: (move: () => void) => unknown = (move) => move(),
+  tell = false,
 ) {
   const standing = (record: CarryRecord) => {
     const node = elementById(record.id, pageDocument());
     return node?.localName === record.name ? node : null;
   };
   const positions: CarryRecord[] = [];
+  const told: [Element, ControlState][] = [];
   for (const record of records ?? []) {
     if ("words" in record) continue;
     const arrived = standing(record);
@@ -584,8 +610,13 @@ export function restoreCarry(
       record.state &&
       (!kept || arrived instanceof HTMLSelectElement) &&
       sameField(record, identity(arrived))
-    )
+    ) {
       putControlState(arrived, record.state);
+      if (tell && record.changed && !record.widget) {
+        tellPage(arrived);
+        told.push([arrived, record.state]);
+      }
+    }
     // A dialog drawn open from markup stands open but not modal, so it closes first.
     if (record.layer && !kept && nativeLayerKind(arrived) !== record.layer) {
       const layer = arrived as HTMLElement;
@@ -594,6 +625,14 @@ export function restoreCarry(
     }
     if (!kept) positions.push(record);
   }
+  for (const [node, state] of told)
+    if (
+      typesText(node) &&
+      JSON.stringify(controlState(node)) !== JSON.stringify(state)
+    ) {
+      putControlState(node, state);
+      tellPage(node);
+    }
   // Values and disclosures are owed even when a connected widget took focus during
   // replacement. Only focus yields to that newer owner; its handoff keeps the same
   // input generation and adopts the synchronous transfer when still permitted.

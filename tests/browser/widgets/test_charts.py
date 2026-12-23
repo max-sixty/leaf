@@ -2048,6 +2048,25 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     ]
 
 
+@pytest.mark.parametrize("chart", ["p-dots", "p-bins"])
+def test_c_after_a_click_on_a_point_takes_that_point(browser, serve, chart):
+    """The pointer reads one point and moves on to another before the click, as a hand
+    does crossing the chart."""
+    page = open_page(browser, serve(POINTS_PAGE))
+    quote = page.locator("#lf-anchored-comment-box-quote")
+    expect(page.locator(f"#{chart} svg[role=img]")).to_be_visible()
+    page.mouse.move(*_shape_middle(page, chart, 0))
+    x, y = _shape_middle(page, chart, 1)
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    expect(page.locator(PREVIEW)).to_be_visible()
+    words = ", ".join(said(page))
+    page.mouse.click(x, y)
+    expect(page.locator(PREVIEW)).to_be_hidden()
+    page.keyboard.press("c")
+    expect(quote).to_have_text(f"\u00a7 chart \u00b7 {words}")
+
+
 def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, serve):
     """With the pointer resting on one dot, `c` takes the whole chart once Escape has
     put away the reading of the point the keys reached, rather than the dot."""
@@ -2070,6 +2089,20 @@ def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, s
     page.keyboard.press("c")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(quote).not_to_have_text(re.compile("week"))
+
+
+def test_c_after_a_click_the_keys_and_escape_takes_the_whole_chart(browser, serve):
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    chart = page.locator("#p-bins")
+    expect(chart.locator("svg[role=img]")).to_be_visible()
+    page.mouse.click(*_shape_middle(page, "p-bins", 0))
+    page.keyboard.press("ArrowRight")
+    expect(chart.locator(".lf-chart-at")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(chart.locator(".lf-chart-at")).to_be_hidden()
+    page.keyboard.press("c")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).not_to_contain_text("ms")
 
 
 def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):

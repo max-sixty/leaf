@@ -668,9 +668,6 @@ lf-orders-shards.hover .now {
     background: var(--agent-wash);
   }
 }
-.note-slot[hidden] {
-  display: none;
-}
 .note {
   padding: 4px 16px 16px;
   background: var(--agent-wash);

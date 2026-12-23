@@ -113,8 +113,11 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    prints as the user's own: they come from `instructions` in `~/.config/leaf/config.toml`,
    where a preference the user states for every page goes once they agree.
 
-   `leaf package list` names what you can add to that command, such as patches and diagrams
-   whose parts take comments, and `leaf page reference <page>` says how to write each element.
+   Prose-led narratives, essays and editorial reports take Leaf's `reading` theme: put
+   `--package reading` first in that command. Any other page has its own look, or a theme the
+   user installed or asks for. `leaf package list` names what else you can add, such as patches
+   and diagrams whose parts take comments, and `leaf page reference <page>` says how to write
+   each element.
 
 2. **Make the Leaf page.** Before you write, work out what you have been asked to do once the
    user has read the page. If that waits on their choice or approval, or they may change some
@@ -132,12 +135,12 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    On the first screen, show the answer or state of things, what it rests on, and what you ask
    of the user; background comes after. Check every sum, and mark a figure or an example you
    made up as made up. Let size, weight and space say what matters most, not a coloured edge on
-   a box. Choose the type, colours and spacing that suit this subject, in the page's own CSS.
-   Setting `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to yours carries them to Leaf's
-   controls. Write `<page>/index.html` with its style and script inside it, so that one save
-   changes the whole page. A file it loads goes in `<page>/page/`. Give each section, table and
-   figure an `id`: a link or a comment lands there. Where a tab or a script hides one, use
-   `hidden="until-found"` and show it on `beforematch`.
+   a box. Without a theme, choose the type, colours and spacing that suit this subject, in the
+   page's own CSS. Setting `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to yours
+   carries them to Leaf's controls. Write `<page>/index.html` with its style and script inside
+   it, so that one save changes the whole page. A file it loads goes in `<page>/page/`. Give
+   each section, table and figure an `id`: a link or a comment lands there. Where a tab or a
+   script hides one, use `hidden="until-found"` and show it on `beforematch`.
 
    Take each choice with a plain `<form>` in the page's own design, with room for a condition
    on it, written in the HTML rather than by a script. One element round it sends the answer to
@@ -167,14 +170,14 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    its subject. Where one press decides, each choice is a button: `<button name="action"
    value="refund">Refund</button>`.
 
-3. **Look at it once,** since the user is waiting. Run `leaf page check <page>`, fix every
-   failure, and open all the pictures it saves (`browser.screens`) in one step. Fix in one save
-   what would stop or mislead them, such as an empty chart, a decision out of view or a result
-   you haven't seen yourself, and leave the other words and the layout as they are. Then run
-   `leaf server start <page>` and give the user the `url` it prints, before you do anything else
-   to the page. Where Claude Desktop offers `preview_start` or `browser_repl`, open it beside the
-   chat too. Try its controls after that, in the file opened from disk, since Leaf records a
-   press on the served page as the user's.
+3. **Look at it once.** Run `leaf page check <page>`, fix every failure, and open all the
+   pictures it saves (`browser.screens`) in one step. Fix in one save what would stop or
+   mislead them, such as an empty chart, a decision out of view or a result you haven't seen
+   yourself, and leave the other words and the layout as they are. Then run `leaf server start
+   <page>` and give the user the `url` it prints, before you do anything else to the page.
+   Where Claude Desktop offers `preview_start` or `browser_repl`, open it beside the chat too.
+   Try its controls after that, in the file opened from disk, since Leaf records a press on the
+   served page as the user's.
 
 4. **End your turn** with the page's address and anything you need from the user. Their
    input wakes you, and so does anything that breaks as Leaf then loads the page itself at other
@@ -194,25 +197,25 @@ say it in its thread: the answer to a question, whether an objection holds, or w
 they asked for turns up, such as the new count.
 
 **Change the page by saving it.** Edit `<page>/index.html` itself, and save as soon as the edit
-is written: while you try it on a copy, they have the old page. A save keeps the user's place
-and the words and picks they haven't sent, so a change of words, figures or data needs no check
-or reading first. Look at the page again, or dig further, only after the save, and only where
-that could change what you gave them, as a chart you rebuilt could. However they ask, change
-what they asked for and leave everything else where it was, including the options they could
-still pick. Where the change has to move something else, say what you moved. Where they judge
-the change by eye, such as more air, a bigger title or a calmer red, save your best guess and
-put the control for it on the page, so that they settle it themselves and send you the value.
-They have the page open, so end the turn with its address and a line on what it doesn't say.
+is written. A save keeps the user's place and the words and picks they haven't sent, so a
+change of words, figures or data needs no check or reading first. Look at the page again, or
+dig further, only after the save, and only where that could change what you gave them, as a
+chart you rebuilt could. However they ask, change what they asked for and leave everything else
+where it was, including the options they could still pick. Where the change has to move
+something else, say what you moved. Where they judge the change by eye, such as more air, a
+bigger title or a calmer red, save your best guess and put the control for it on the page, so
+that they settle it themselves and send you the value. End the turn with its address and a line
+on what it doesn't say.
 
 **Once they answer in chat or a comment,** an approval included, first say what they decided,
 in your reply and on the page, its opening included, so that it no longer reads as waiting for
 them. Write `settled` on the widget that asked, such as its `lf-playground`: the question
-leaves their list, and its button still sends you a change.
+leaves their list.
 
-Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
-you hand page work to a subagent; `references/serving-pages.md` when the user wants the page
-on another device, such as their phone, or wants to send it to someone; and
-`references/conversation-loop.md` for work that goes on after your turn.
+Read `references/harnesses.md` outside Claude Code before your first turn ends, and before you
+hand page work to a subagent; `references/serving-pages.md` when the user wants the page on
+their phone or another device, or to send it to someone; and `references/conversation-loop.md`
+for work that goes on after your turn.
 
 Where Leaf itself gets in your way, tell the user what you wanted to do, and offer to file an
 issue in its repository.

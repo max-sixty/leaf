@@ -170,7 +170,6 @@ def test_a_request_stands_in_the_list_until_its_answer_is_resolved(browser, serv
             "author": "agent",
             "agent": "Claude",
             "revision": 1,
-            "title": "Bench flake",
             "text": "Is ~/work trusted?",
             "question": True,
         },

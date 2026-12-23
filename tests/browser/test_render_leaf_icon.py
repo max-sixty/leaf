@@ -459,7 +459,6 @@ def test_leaf_icon_ignores_one_rendered_in_a_reply(browser, serve):
             "id": "c-reply-icon",
             "author": "agent",
             "revision": 1,
-            "title": "Leaf icon inside reply",
             "text": 'Ignore <lf-leaf-icon id="in-reply"></lf-leaf-icon> here.',
         },
     )

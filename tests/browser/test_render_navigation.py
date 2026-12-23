@@ -95,7 +95,7 @@ def test_thread_navigation_lands_after_resizing_an_open_reply(browser, serve):
     expect(thread).to_be_focused()
     page.keyboard.press("t")
     expect(
-        card.get_by_role("group", name="Thread, Workshop room photo")
+        card.get_by_role("group", name="Thread, I moved the practice exercise")
     ).to_be_focused()
     scroll_settled(page)
     page.keyboard.press("Enter")

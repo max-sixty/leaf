@@ -896,7 +896,11 @@ def cmd_serve(
     from leaf.serving.handover_pass import HandoverPass
     from leaf.serving.http import page_endpoint
     from leaf.serving.page_listing_publisher import PageListingPublisher
+    from leaf.source.passages import markdown_dialect
 
+    # A comment names its thread by its Markdown's words, and by then this copy of Leaf
+    # may have been deleted, so its Markdown loads now.
+    markdown_dialect(True)
     lease = None
     httpd = None
     held = contextlib.ExitStack()

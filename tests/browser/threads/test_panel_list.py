@@ -21,6 +21,7 @@ from render_harness import (
 
 from browser.threads import thread_row
 from leaf.agents import thread as thread_model
+from leaf.commands import tasks as tasks_model
 from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -34,7 +35,9 @@ def test_thread_rows_name_action_in_existing_status(browser, serve):
     )
     resized(page, 1440, 900)
     asked = thread_row(page, PHOTO_THREAD)
-    expect(asked.locator(".lf-fp-label")).to_have_text("Workshop room photo")
+    expect(asked.locator(".lf-fp-label")).to_contain_text(
+        "I moved the practice exercise before lunch."
+    )
     expect(asked.locator(".lf-row-end")).to_have_text("Your turn")
     line = asked.evaluate(
         """row => {
@@ -46,6 +49,40 @@ def test_thread_rows_name_action_in_existing_status(browser, serve):
         }"""
     )
     assert line == {"beside": True, "after": True}, line
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_a_long_state_gives_way_to_the_threads_names(browser, serve, width):
+    """A list's rows share one column for their states. A long one is cut before any
+    row's name has fewer than about forty characters, which tell threads apart by their
+    opening words."""
+    url = serve(PANEL_PAGE)
+    words = "Can the retry cap be raised for the overnight job, or is forty the limit?"
+    held = panel_comment(serve.page_dir, words, {"element": "how-cap"})
+    other = panel_comment(serve.page_dir, words, {"element": "how-store"})
+    tasks_model.cmd_create(
+        serve.page_dir,
+        held,
+        "Raise the cap",
+        status="on_hold",
+        text="the overnight job's owner to say how long a run may take",
+    )
+    page = open_page(browser, url)
+    resized(page, width, 844)
+    for thread in (held, other):
+        shown = thread_row(page, thread).evaluate(
+            """row => {
+              const name = row.querySelector('.lf-fp-label');
+              const state = row.querySelector('.lf-row-end').getBoundingClientRect();
+              const box = name.getBoundingClientRect();
+              return {characters: Math.floor(
+                        name.textContent.length * name.clientWidth / name.scrollWidth),
+                      parted: box.right <= state.left,
+                      inside: state.right <= row.getBoundingClientRect().right};
+            }"""
+        )
+        assert shown["characters"] >= 38, shown
+        assert shown["parted"] and shown["inside"], shown
 
 
 def test_an_agent_reply_says_when_the_user_owes_an_answer(browser, serve):

@@ -738,11 +738,27 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     )
     expect(you_button).to_be_focused()
 
-    for view, thread, title in (
-        ("you", "2be2443f0bb6cc49fc86b52f340e6073", "Workshop room photo"),
-        ("resolved", "bab3cdfcfb8c02aacbb27da731de947a", "Projector map"),
-        ("summary", "9ee465bb3f9c1fa309ea9cb1767fa365", "Afternoon workshop"),
-        ("progress", "bg-progress-question", "Schedule checks"),
+    for view, thread, name in (
+        (
+            "you",
+            "2be2443f0bb6cc49fc86b52f340e6073",
+            "Gallery thread: I moved the practice exercise before lunch",
+        ),
+        (
+            "resolved",
+            "bab3cdfcfb8c02aacbb27da731de947a",
+            "Gallery thread: can the facilitator show a map? · “The room has a projector.”",
+        ),
+        (
+            "summary",
+            "9ee465bb3f9c1fa309ea9cb1767fa365",
+            "Workshop planning: how should we use the afternoon?",
+        ),
+        (
+            "progress",
+            "bg-progress-question",
+            "Can you check that the workshop fits the afternoon?",
+        ),
         (
             "overview",
             "72e031c5bf0d485ba9054628e09869d4",
@@ -751,7 +767,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     ):
         page.locator(f'#bg-panel-presets [data-view="{view}"]').click()
         expect(shown).to_have_attribute("data-lf-thread", thread)
-        expect(frame.locator(".lf-fp-title")).to_have_text(title)
+        expect(frame.locator(".lf-fp-title")).to_contain_text(name)
 
     page.locator('#bg-panel-presets [data-view="resolved"]').click()
     expect(shown).to_have_attribute(
@@ -784,7 +800,9 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
         }"""
     )
     summary.click()
-    expect(frame.locator(".lf-fp-title")).to_have_text("Afternoon workshop")
+    expect(frame.locator(".lf-fp-title")).to_have_text(
+        "Workshop planning: how should we use the afternoon?"
+    )
 
     panel_control(page, "versions").click()
     expect(page.locator(".lf-fp-version").filter(has_text="v1")).to_be_visible()

@@ -896,7 +896,6 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         {
             "kind": "comment",
             "author": "agent",
-            "title": "Decision",
             "text": "Pick one.",
             "question": True,
         },

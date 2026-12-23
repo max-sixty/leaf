@@ -8,6 +8,7 @@ import io
 import itertools
 import json
 import os
+import queue
 import re
 import shutil
 import tarfile
@@ -875,6 +876,78 @@ def test_a_read_while_the_agents_edit_uploads_answers_at_once(
                 assert stored["published"].wait_for(
                     lambda: len(stored["publications"]) == 1, timeout=STATED_TIMEOUT
                 )
+
+
+def test_a_read_shows_a_visitors_comment_only_once_the_page_store_holds_it(
+    page_dir, tmp_path, monkeypatch
+):
+    """A tab stops sending a comment once a read shows it, so a read that finds one waits
+    for the upload that saves it. Otherwise a container that stopped during that upload
+    would leave the tab showing a comment that the next container never had."""
+    from leaf_website.storage import restore
+
+    stamp_version(page_dir)
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    uploading, uploaded = threading.Event(), threading.Event()
+    store = storage._store
+    # What the read does first: wait for the upload, or answer during it.
+    first: queue.Queue = queue.Queue()
+
+    class PageLock:
+        """The page's own lock, which says when a request waits for the upload that
+        holds it."""
+
+        def __init__(self, lock):
+            self.lock, self.release = lock, lock.release
+
+        def acquire(self, blocking=True):
+            if self.lock.acquire(blocking=False):
+                return True
+            follows = threading.current_thread() in publications.followers
+            if blocking and uploading.is_set() and not follows:
+                first.put("waited")
+            return blocking and self.lock.acquire()
+
+    def held(*arguments):
+        uploading.set()
+        assert uploaded.wait(timeout=STATED_TIMEOUT)
+        return store(*arguments)
+
+    words = "Is this right?"
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        publications = serving(restore(site), monkeypatch)
+        httpd = LeafHTTPServer(
+            ("127.0.0.1", 0),
+            website_server.site_endpoint(site, FakeCodexHarness(), publications),
+        )
+        root = f"http://127.0.0.1:{httpd.server_address[1]}/example"
+
+        def read():
+            answer, _ = get(f"{root}/api/state")
+            first.put("answered")
+            return answer
+
+        with running_http_server(httpd), ThreadPoolExecutor(max_workers=2) as tab:
+            get(f"{root}/api/state")
+            page = publications._page(private.resolve())
+            monkeypatch.setattr(page, "lock", PageLock(page.lock))
+            monkeypatch.setattr(storage, "_store", held)
+            comment = {"kind": "comment", "revision": 1, "text": words}
+            try:
+                sending = tab.submit(post, f"{root}/api/event", comment)
+                assert uploading.wait(timeout=STATED_TIMEOUT)
+                reading = tab.submit(read)
+                assert first.get(timeout=STATED_TIMEOUT) == "waited"
+                assert stored["publications"] == []
+            finally:
+                uploaded.set()
+            assert sending.result(timeout=STATED_TIMEOUT)[0]["event"]["text"] == words
+            assert words.encode() in reading.result(timeout=STATED_TIMEOUT)
+            assert stored["publications"]
 
 
 def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(

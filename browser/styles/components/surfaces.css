@@ -650,6 +650,23 @@ summary {
   inherits: false;
   initial-value: 0;
 }
+/* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
+   where words only get taller, so beside one a scrollbar could come and go on every
+   frame. A thread that holds one keeps the bar's room, in a margin card and in the
+   panel. */
+.lf-margin-thread
+  .lf-thread-transcript:has(
+    .lf-msg-text > :not([data-lf-gap], span),
+    :is(.lf-msg-text, .lf-msg-media)
+      :is(canvas, iframe, img, svg:not([data-lf-icon]), video)
+  ),
+.lf-fp-view[data-lf-route="thread"]:has(
+    .lf-msg-text > :not([data-lf-gap], span),
+    :is(.lf-msg-text, .lf-msg-media)
+      :is(canvas, iframe, img, svg:not([data-lf-icon]), video)
+  ) {
+  scrollbar-gutter: stable;
+}
 /* A message and a step's face arrive in one tint (messages.js, `arrivalTint`). */
 .lf-msg,
 .lf-thread-working {
@@ -895,11 +912,6 @@ summary {
 }
 .lf-thread-transcript > .lf-msg[data-lf-summarized] + .lf-thread-checkpoint {
   margin-block-start: var(--lf-msg-gap);
-}
-/* A closed fold hides its messages until found, which keeps each one's box, empty and
-   so without the gap between messages. */
-.lf-thread-transcript > .lf-msg[hidden="until-found"] {
-  margin-block: 0;
 }
 /* A summary's region starts at the frame's padding, reaching back over the words'
    inset as a rewrite's frame does, and ends at the messages' edge, which stands at

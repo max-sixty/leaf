@@ -177,11 +177,13 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // (transport/notifications.js, `showNotice`), is newer, so while it stands with the caret
   // elsewhere the error waits in the menu's Errors, as one the field has passed does,
   // and the field says it again once the notice has gone or the caret comes back, since
-  // the field says nothing that passes under the caret.
+  // the field says nothing that passes under the caret. It waits for selected words too,
+  // which a finger can comment on only through the field.
   {
     says: "error",
     claims: (f) =>
-      f.error && !(f.notice?.owned && !f.notice.news && !f.writing)
+      f.error &&
+      (f.writing || (f.selected === null && !(f.notice?.owned && !f.notice.news)))
         ? leafSays(f.error.message)
         : null,
     press: (f) => f.error?.press ?? null,

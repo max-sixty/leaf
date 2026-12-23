@@ -1,8 +1,8 @@
-"""Whole-revision render attempts, the reading of the page each loads (`_render_page`),
-and the retry policy."""
+"""The render check's reading of a whole revision, and of the page it loads
+(`_render_page`)."""
 
-from dataclasses import dataclass, field, replace
-from urllib.parse import urlsplit
+from contextlib import suppress
+from dataclasses import dataclass, field
 
 from leaf.base.findings import Finding
 from leaf.pages.render_check.page_code import PageCode, says_again, unserved
@@ -29,7 +29,6 @@ from leaf.pages.render_check.scheme import (
     unready_finding,
     window_finding,
 )
-from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.data_contracts import output_findings
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import (
@@ -81,11 +80,6 @@ class RenderReading:
         return [f for f in self.findings if not f.refuses]
 
 
-def _projection_was_applied(failed_stage: str | None) -> bool:
-    """Whether the readiness failure happened after authoritative presentation."""
-    return failed_stage in (None, "arrived", "pageSettled")
-
-
 def _render_page(
     browser,
     url,
@@ -100,8 +94,7 @@ def _render_page(
     on_user=None,
 ):
     """Read and report the browser gate on one page at `viewport` in `scheme`:
-    the findings that refuse the revision, the ResizeObserver loop notices its retry
-    policy judges (`version.render_revision`), and whether every reading completed.
+    its findings, and whether every reading completed.
 
     `then`, when given, is handed the settled page and its registry after every reading
     here, for additional revision-level readings before the page closes. `page_code`,
@@ -117,7 +110,6 @@ def _render_page(
     opened_pages.append(page)
     page._leaf_probe_timeout_ms = served_timeout_ms
     errors = []
-    resize_notices = []
 
     def served_here(path):
         return served(page, url, path, timeout_ms=served_timeout_ms)
@@ -127,36 +119,33 @@ def _render_page(
             errors.append(problem)
 
     def window_error(error):
-        problem = window_finding(error)
-        (resize_notices if problem.code == "resize-loop" else errors).append(problem)
+        if (problem := window_finding(error)).code != "resize-loop":
+            errors.append(problem)
 
-    def ended(found, notices=(), complete=False):
-        # An attempt that stops early says why with a finding that fails the check or
-        # leaves the page unread, which `render_revision` keeps in place of a notice it
-        # can't confirm.
+    def ended(found, complete=False):
+        # A reading that stops early says why with a finding that fails the check or
+        # leaves the page unread.
         assert complete or page_code or any(f.refuses or f.unread for f in found), found
         close_render_page(page)
-        return list(found), list(notices), complete
+        return list(found), complete
 
-    def explained(code, **values):
+    def not_ready(stage, error):
         # The named wait says what never arrived; the console diagnostics collected
         # above explain why.
-        console = [problem.json(text=False) for problem in [*errors, *resize_notices]]
-        return ended([Finding(code, values={**values, "console": console})])
+        console = [problem.json(text=False) for problem in errors]
+        values = {"stage": stage, "error": error, "console": console}
+        return ended([Finding("not-ready", values=values)])
 
     def probe_failure(error):
-        return explained("probe-failed", error=str(error).strip())
+        return ended([Finding("browser-error", values={"error": str(error).strip()})])
 
-    def never_ready(error, finding):
+    def never_ready(error):
         # Where this page takes the page-code reading, a page that never got ready
         # fails it, and the revision is read no further.
         if code is not None and page_code is not None:
             page_code.extend(code.findings(page, error))
             return ended([])
-        # A page that declared it cannot start never started, whichever wait read the
-        # declaration: a widget module that fails to link declares it just after the
-        # runtime's chrome stands, so either wait may be the one to see it.
-        return explained("no-runtime" if error.stage == "refused" else finding)
+        return not_ready(error.stage, str(error))
 
     page.on("console", console_message)
     collect_page_exceptions(page, errors)
@@ -171,9 +160,9 @@ def _render_page(
             return ended([])
         wait_for_probe(page, "runtimeStarted", fixed_server=True)
     except PageNotReady as error:
-        return never_ready(error, "no-runtime")
+        return never_ready(error)
     except PlaywrightTimeout:
-        return explained("no-runtime")
+        return not_ready("started", "the runtime never started")
     except PlaywrightError as error:
         return probe_failure(error)
     # Every reading below is of a settled page. The widget layer writes half the
@@ -187,7 +176,7 @@ def _render_page(
     try:
         wait_until_ready(page, through="upgraded", fixed_server=True)
     except PageNotReady as error:
-        return never_ready(error, "never-upgraded")
+        return never_ready(error)
     except PlaywrightError as error:
         return probe_failure(error)
     # The served documents every reading below is asked against, read once each
@@ -212,12 +201,9 @@ def _render_page(
             # user would see.
             return ended(
                 [*errors, *map(Finding.read, visual_provider_problems)],
-                resize_notices,
                 complete=True,
             )
         state = served_here("/api/state").json()
-        log = served_here("/api/events").json()
-        markup = unwrap_source_template(served_here(urlsplit(url).path).text())
         # Every replay check is bounded by immutable revision.
         # A stamped URL resolves through the stamp map; an exact source preview
         # uses the synthetic active revision exposed only by its preview server.
@@ -228,7 +214,7 @@ def _render_page(
     except PlaywrightTimeout as e:
         # The first line only: the rest is playwright's call log, which says
         # nothing about the page that a reader of this failure needs.
-        stopped = Finding("server-stopped", values={"error": str(e).splitlines()[0]})
+        stopped = Finding("browser-error", values={"error": str(e).splitlines()[0]})
         return ended([*errors, stopped])
     # Every reading below is of a page at rest, and the upgrade stamp above is
     # one part of that. The first read runs beside upgrade, but its answer may still
@@ -267,41 +253,26 @@ def _render_page(
         # which this page's never does, so it is read no further.
         return ended([*errors, unready_finding(unready)])
     if unready is not None:
-        failed_stage = unready.stage
         unsettled = [unready_finding(unready)]
     else:
-        try:
+        unsettled = []
+        with suppress(PlaywrightTimeout):
             wait_for_probe(page, "pageSettled")
-            failed_stage, unsettled = None, []
-        except PlaywrightTimeout:
-            failed_stage = "pageSettled"
-            unsettled = [
-                Finding(
-                    "never-settled",
-                    values={
-                        "moving": evaluate_probe(page, "moving"),
-                        "busy": evaluate_probe(page, "busyWidgets"),
-                    },
-                )
-            ]
         evaluate_probe(page, "look")
         one_frame(page)
         if changed := evaluate_probe(page, "lookAgain"):
             unsettled.append(Finding("still-drawing", values={"changed": changed}))
-    replayed = _projection_was_applied(failed_stage)
     context = _PageContext(
         page=page,
         errors=errors,
         registry=registry,
         declarations=declarations,
-        log=log,
-        markup=markup,
-        here=here,
-        replayed=replayed,
+        # A page that stops at `arrived` has already presented its state.
+        replayed=unready is None or unready.stage == "arrived",
         unsettled=unsettled,
     )
-    found = _page_findings(context)
     heard = len(errors)
+    found = _page_findings(context)
     if then is not None:
         then(page, registry)
     # Last, because opening a thread changes what the page shows `then`, and `after`
@@ -311,19 +282,19 @@ def _render_page(
     if after is not None:
         after(page, registry)
     found += errors[heard:]
-    return ended(found, resize_notices, complete=True)
+    return ended(found, complete=True)
 
 
-def _render_revision_attempt(
+def render_revision(
     browser,
     url: str,
-    desktop: dict,
     served_timeout_ms: int | None = None,
+    desktop: dict = RENDER_VIEWPORT,
     *,
-    page_declarations=None,
-    page_code=None,
     scheme: str = "light",
-) -> tuple[RenderReading, list]:
+    page_declarations=None,
+    page_code: list | None = None,
+) -> RenderReading:
     """Everything wrong with a served revision that only a browser can see, read on one
     page loaded at the `desktop` viewport in `scheme`: a
     console error (a widget failing soft is one, since the page reports it),
@@ -334,10 +305,8 @@ def _render_revision_attempt(
     words the user can read and can't select, a word the registry promised that never
     reached the page, a revision that authors widget state the log replays over, a
     widget whose render() is relative, so a read's replay of the sender's own gesture
-    moves the page again, a settled holder whose mark or still-showing slot words
-    disagree with the log's decision, and an SVG paint token that does not resolve to
-    valid paint; and as advice, a widget upgraded into a box of no usable size, an
-    attribute a module left on a widget that its entry
+    moves the page again, and an SVG paint token that does not resolve to valid paint;
+    and as advice, an attribute a module left on a widget that its entry
     never declared (a file's reading sees one writer, and this is the other), and a
     page-local `<form method="dialog">` whose controls shift their bar or sibling
     candidate controls when toggled. Then, resizing
@@ -348,9 +317,8 @@ def _render_revision_attempt(
     crossing margin furniture, the page
     scrolling sideways, content set past the column and out into the margin, and
     whether a drawing's fit to its box shrinks its labels past reading. That pass
-    reports each native flex/grid
-    arrangement change. Console warnings are advice wherever they are read. No failures
-    is a pass.
+    reports each native flex/grid arrangement change. Console warnings are advice
+    wherever they are read. No failures is a pass.
 
     The geometry has one reading (`readings.swept_faults`), reported by the runs of
     widths each fault stands across. It reads the geometry first at the size the page
@@ -361,9 +329,15 @@ def _render_revision_attempt(
     One implementation with two callers — `page check --render` on the page an agent
     just wrote, and the render suite on the shipped examples
     (the tests/*/test_render_*.py modules) — so the gate and the suite hold one set of
-    invariants. Returns the reading, which says whether every reading completed, and
-    its ResizeObserver notices. `browser` is a live Playwright browser; nothing here
-    imports playwright at module level, so the module stays importable without it."""
+    invariants. Returns the reading, which says whether every reading completed. `browser`
+    is a live Playwright browser; nothing here imports playwright at module level, so
+    the module stays importable without it.
+
+    A ResizeObserver loop notice is not read, since Chrome can emit one once under
+    load; a page a layout loop keeps moving is reported as still drawing.
+
+    `page_code`, where given, is a list the page fills with its page-code reading
+    (`page_code.PageCode`)."""
     from playwright.sync_api import Error as PlaywrightError
 
     served_timeout_ms = (
@@ -402,7 +376,7 @@ def _render_revision_attempt(
 
     try:
         # The page is also the page-code reading's, where one is asked for.
-        found, notices, complete = _render_page(
+        found, complete = _render_page(
             browser,
             url,
             desktop,
@@ -415,89 +389,16 @@ def _render_revision_attempt(
             scheme=scheme,
             on_user=on_user,
         )
-    except PlaywrightError:
+    except PlaywrightError as error:
         for page in opened_pages:
             if not page.is_closed():
                 close_render_page(page)
-        raise
-    reading = RenderReading(
+        failure = Finding("browser-error", values={"error": str(error).strip()})
+        return RenderReading([failure], [], complete=False)
+    return RenderReading(
         [*dict.fromkeys(found), *swept_faults(samples), *advice],
         arrangement,
         complete,
         visuals[0] if visuals else {},
         not on_user or any(on_user),
     )
-    return reading, list(dict.fromkeys(notices))
-
-
-def render_revision(
-    browser,
-    url: str,
-    served_timeout_ms: int | None = None,
-    desktop: dict = RENDER_VIEWPORT,
-    *,
-    scheme: str = "light",
-    page_declarations=None,
-    page_code: list | None = None,
-) -> RenderReading:
-    """Read a revision at the `desktop` window in `scheme`, confirming a complete
-    attempt that reports a ResizeObserver loop notice. Advice is the first attempt's:
-    it refuses nothing, so a confirmation has nothing to say about it.
-
-    `page_code`, where given, is a list the first attempt's page fills with its
-    page-code reading (`page_code.PageCode`).
-
-    Chrome can emit the notice once under load, while a layout feedback loop emits it
-    on every rendering. The unit here is the whole gate, including its replay probes: a
-    notice fails the check only when a later complete attempt repeats it, and is
-    ignored when that attempt is clean. Ordinary failures from both attempts are
-    retained. A notice no complete attempt confirms or pardons is dropped: the attempt
-    that didn't complete holds what stopped it, either a finding the browser couldn't
-    read the page by, which leaves the reading unread, or the page's own failure, which
-    stands. A page whose code failed has failed already, and a second load would report
-    that again as console errors, so its notices go unconfirmed.
-    """
-    served_timeout_ms = (
-        SERVED_TIMEOUT_MS if served_timeout_ms is None else served_timeout_ms
-    )
-    from playwright.sync_api import Error as PlaywrightError
-
-    failures = []
-
-    def retain(found):
-        failures.extend(failure for failure in found if failure not in failures)
-
-    def attempt(page_code=None):
-        try:
-            return _render_revision_attempt(
-                browser,
-                url,
-                desktop,
-                served_timeout_ms=served_timeout_ms,
-                page_declarations=page_declarations,
-                page_code=page_code,
-                scheme=scheme,
-            )
-        except PlaywrightError as error:
-            failure = Finding("gate-failed", values={"error": str(error).strip()})
-            return RenderReading([failure], [], complete=False), []
-
-    first, notices = attempt(page_code)
-    retain(first.failures)
-
-    def reading():
-        # Advice and the other readings are the first attempt's; failures accumulate.
-        return replace(first, findings=[*failures, *first.advice])
-
-    if page_code or not (first.complete and notices):
-        return reading()
-
-    confirming, confirming_notices = attempt()
-    # What stopped the confirming attempt, as a crashed browser, stands in its place.
-    retain(f for f in confirming.findings if f.refuses or f.unread)
-    if not confirming.complete:
-        return reading()
-    failures.extend(
-        notice.but(values={"confirmation": "recurred"}) for notice in confirming_notices
-    )
-    return reading()

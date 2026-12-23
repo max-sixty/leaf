@@ -914,13 +914,8 @@ def test_the_example_preview_command_exports_a_file_that_opens_on_its_own(
         "requestfailed",
         lambda request: page.lf_errors.append(
             Finding(
-                "request-failed",
-                values={
-                    "kind": request.resource_type,
-                    "error": request.failure,
-                    "frame": request.frame.url,
-                    "url": request.url,
-                },
+                "console-error",
+                values={"text": request.failure, "url": request.url},
             )
         ),
     )

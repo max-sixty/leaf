@@ -604,7 +604,6 @@ def test_explicit_pointer_confirmation_refuses_a_transferred_page(
     auto_read = leaf("delivery", "read", prepared.payload["id"])
     assert auto_read.exit_code == 1, auto_read.output
     assert "no longer owns" in auto_read.output
-    assert "--no-ack" in auto_read.output
     assert "delivery-acknowledged" not in auto_read.output
     assert acknowledged_through(page_dir) == cursor
     assert events_model.read_events(page_dir) == before

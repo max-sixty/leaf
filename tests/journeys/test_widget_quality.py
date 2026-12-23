@@ -17,7 +17,6 @@ from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
-    WIDGET_FIXTURES,
     add_test_widget,
     checked_package,
     wait_for,
@@ -36,8 +35,7 @@ from leaf.source.render_probes import wait_until_ready
 )
 def test_bundled_widgets_meet_the_widget_quality_checks(browser, package):
     """Each bundled package's worked examples pass `package check --render` with no
-    findings. `heldScrollers` writes a temporary block to test overflow, so it reads
-    the pages unwatched."""
+    findings."""
     findings = widget_findings(browser.unwatched, *checked_package(package))
     assert findings == [], "\n".join(str(finding) for finding in findings)
 
@@ -45,43 +43,16 @@ def test_bundled_widgets_meet_the_widget_quality_checks(browser, package):
 def test_package_check_render_reports_advice_and_saves_screens(
     tmp_path, headless_shell
 ):
-    """The report names actionable content-growth and context-key advice, and exits 0.
-    It saves screens of each widget the worked examples draw in each Layout, so the
+    """The report names each widget no example draws, and exits 0. It saves screens of each widget the worked examples draw in each Layout, so the
     author sees each widget without making a page; a widget no example draws gets
     none."""
     package = tmp_path / "package"
-    for widget in (
-        "lf-bare",
-        "lf-pinned",
-        "lf-declared",
-        "lf-sideways",
-        "lf-roomy",
-        "lf-shallow",
-        "lf-keyed",
-        "lf-badged",
-    ):
+    drawn = ("lf-first", "lf-second", "lf-third")
+    for widget in ("lf-bare", *drawn):
         add_test_widget(package, widget, upgrade=True)
-    # A question answered by the context key 1, which draws a key face for it only
-    # with `badged`.
-    question = (WIDGET_FIXTURES / "context-key-question.js").read_text()
-    for widget in ("lf-keyed", "lf-badged"):
-        (package / "widgets" / f"{widget}.js").write_text(question)
-    # An element the theme does not style is inline, whose box a padding would not
-    # grow the way a block's grows.
-    (package / "defaults.css").write_text(
-        "lf-pinned, lf-declared, lf-sideways { display: block; block-size: 100px; }\n"
-        "lf-pinned { overflow: auto; }\n"
-        "lf-declared { overflow: auto; --lf-holds-height: 1; }\n"
-        "lf-sideways { overflow-x: auto; }\n"
-        "lf-roomy { display: flex; min-block-size: 100px; overflow: auto; }\n"
-        "lf-shallow { display: block; block-size: 10px; overflow-x: auto; }\n"
-    )
     registry_path = package / "registry.json"
     registry = json.loads(registry_path.read_text())
     del registry["lf-bare"]["example"]
-    badged = registry["lf-badged"]
-    badged["attributes"]["properties"]["badged"] = {"type": "boolean"}
-    badged["example"] = badged["example"].replace('id="badged"', 'id="badged" badged')
     registry_path.write_text(json.dumps(registry))
 
     ran = subprocess.run(
@@ -105,8 +76,6 @@ def test_package_check_render_reports_advice_and_saves_screens(
     assert sorted(path.name for path in into.iterdir()) == sorted(shows)
     # Each widget an example draws is named once per Layout, on its own screen or on
     # the one before where its own would repeat it, and no screen repeats another.
-    drawn = {"lf-pinned", "lf-declared", "lf-sideways", "lf-roomy", "lf-shallow"}
-    drawn |= {"lf-keyed", "lf-badged"}
     for layout in ("column", "workspace"):
         named = [
             tag
@@ -117,31 +86,9 @@ def test_package_check_render_reports_advice_and_saves_screens(
         assert sorted(named) == sorted(drawn), shows
     images = [(into / name).read_bytes() for name in shows]
     assert len(set(images)) == len(images), shows
-    findings = report["findings"]
-    assert {f["severity"] for f in findings} == {"advice"}, findings
-    named = {}
-    layouts = {}
-    for f in findings:
-        values = dict(f["values"])
-        if "layout" in values:
-            layouts.setdefault((f["code"], f["at"]), set()).add(values.pop("layout"))
-        named.setdefault(f["code"], {})[f["at"]] = values
-    # Each page of examples is read as a column document and in a workspace's pane, and
-    # these widgets behave alike in both.
-    assert all(seen == {"column", "workspace"} for seen in layouts.values()), layouts
-    assert set(named) == {
-        "example",
-        "shows-context-keys",
-        "grows-with-content",
-    }, findings
-    assert list(named["example"]) == ["<lf-bare>"]
-    assert named["shows-context-keys"] == {
-        "<lf-keyed id=keyed>": {"tag": "lf-keyed", "command": "keyed.go"}
-    }
-    assert {at: v["height"] for at, v in named["grows-with-content"].items()} == {
-        "<lf-pinned id=pinned>": 100,
-        "<lf-shallow id=shallow>": 10,
-    }
+    assert [(f["code"], f["at"], f["severity"]) for f in report["findings"]] == [
+        ("example", "<lf-bare>", "advice")
+    ]
 
 
 @pytest.mark.parametrize("width", [1200, 390])

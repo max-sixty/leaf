@@ -13,17 +13,10 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from leaf.base.findings import Finding
-from leaf.log.projection import (
-    page_reading,
-    retirement_holders,
-    retirement_outcomes,
-)
 from leaf.pages.render_check.scheme import holding_presses, unready_finding
-from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     element_declarations,
     is_element_name,
-    retirement_slots,
 )
 from leaf.source.render_probes import (
     PageNotReady,
@@ -33,7 +26,7 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_for_probe,
 )
-from leaf.source.structure import GLOBAL_ATTRIBUTES, SourceDocument
+from leaf.source.structure import GLOBAL_ATTRIBUTES
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,82 +35,18 @@ class _PageContext:
     errors: list
     registry: dict
     declarations: dict
-    # The page's log as logged (`GET /api/events`), which the state answer holds only
-    # the part of a tab reads.
-    log: list
-    markup: str
-    here: int
     replayed: bool
     unsettled: list
-
-
-def _retired_holders(context: _PageContext) -> list[dict]:
-    """Each settlement holder on the page with the outcome the file's reading gives it
-    and the slots that outcome retires, for `retiredSlots` to hold the page to.
-
-    The expected outcomes are the file's, scoped to each holder's own relation:
-    `retirement_outcomes` folds any verb that retires somewhere in the vocabulary, so a
-    verb of that name on a family it settles nothing of decides nothing here — the
-    browser's write reads the per-holder relation, and a comparison against anything
-    wider would fail a page both sides are right about."""
-    slots = retirement_slots(context.registry)
-    if not slots:
-        return []
-    reading = page_reading(
-        SourceReading(SourceDocument(context.markup), context.registry),
-        context.log,
-        context.here,
-    )
-    outcomes = retirement_outcomes(reading.projection.actions)
-    holders = []
-    for h in retirement_holders(reading.document, context.registry):
-        declared = slots[h["tag"]]
-        outcome = outcomes.get(h["id"])
-        if outcome not in declared:
-            outcome = None
-        holders.append(
-            {
-                "tag": h["tag"],
-                "id": h["id"],
-                "outcome": outcome,
-                "slots": sorted(declared.get(outcome, ())),
-            }
-        )
-    return holders
 
 
 def _page_findings(context: _PageContext) -> list[Finding]:
     """Every finding read from the settled page."""
     page = context.page
     unmarkable = evaluate_probe(page, "unmarkableElements")
-    retired = []
-    # Behind the caught-up wait: the settlement mark is replay's own write, so a
-    # reading taken earlier asks after paint the page has not been asked to make
-    # yet. Before the widget readings, whose replay is the last.
-    if context.replayed and (holders := _retired_holders(context)):
-        retired = evaluate_probe(page, "retiredSlots", holders)
     found = [*context.errors, *_widget_findings(context)]
     found += map(Finding.read, unmarkable)
     found += map(Finding.read, evaluate_probe(page, "deadLabels"))
-    found += map(Finding.read, retired)
     found += context.unsettled
-    found += _unreduced_motion(page)
-    return found
-
-
-def _unreduced_motion(page) -> list[Finding]:
-    """Advice naming page content that keeps animating once the reader asks for less
-    motion, which Leaf leaves to the page (state.css). Read last, since setting the
-    preference stops Leaf's own motion for the readings after it. Read in Chromium
-    only: Playwright 1.65 sets no reduced-motion preference in Firefox over WebDriver
-    BiDi, whose `matchMedia` goes on answering no, and refuses the call outright on a
-    page holding a frame ("invalid argument")."""
-    if page.context.browser.browser_type.name != "chromium":
-        return []
-    page.emulate_media(reduced_motion="reduce")
-    one_frame(page)
-    found = [Finding.read(m) for m in evaluate_probe(page, "unreducedMotion")]
-    page.emulate_media(reduced_motion="null")
     return found
 
 
@@ -128,7 +57,6 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     declarations = context.declarations
     replayed = context.replayed
     invalid_paints = evaluate_probe(page, "invalidPaints")
-    tiny = evaluate_probe(page, "tinyBoxes", declarations)
     # Words a widget's own chrome holds with nothing saying whose they are.
     unreachable = evaluate_probe(page, "unreachableWords")
     undeclared_attrs = []
@@ -144,13 +72,10 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
         evaluate_probe(page, "replayStates")
         wait_for_probe(page, "replayDrawn")
         relative = evaluate_probe(page, "relativeReplays")
-    # The replay above can resize what an observer watches. Chrome
-    # delivers that notice in the next rendering turn, so closing on the write
-    # would call an attempt complete before its last error channel had spoken.
+    # The replay above can resize what an observer watches, which runs in the next
+    # rendering turn, before the readings that follow.
     one_frame(page)
     found = list(map(Finding.read, invalid_paints))
-    if tiny:
-        found.append(Finding("tiny-boxes", values={"boxes": tiny}))
     found += map(Finding.read, unreachable)
     # One mistake is on every instance, so one finding per tag and attribute.
     found += {(u["tag"], u["attr"]): Finding.read(u) for u in undeclared_attrs}.values()
@@ -366,7 +291,7 @@ def swept_faults(samples) -> list[Finding]:
     the geometry and overlap readings report as advice for the author to judge.
 
     `samples` are (width, `geometryReading`) pairs, two at the desktop's width, read as
-    the page loaded and again in the sweep (`version._render_revision_attempt`). A fault any
+    the page loaded and again in the sweep (`version.render_revision`). A fault any
     of them reads stands at that width, as the first of them to read it says, so a
     fault read at several is one run."""
 

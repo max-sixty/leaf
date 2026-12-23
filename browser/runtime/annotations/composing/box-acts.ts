@@ -618,11 +618,7 @@ export async function send(
 ) {
   const draft = draftNow();
   if (!draft) return;
-  const { anchor, suggest, about } = structuredClone(draft);
-  // A page made again starts from its first revision, while a draft kept from the page
-  // before it names one of that page's.
-  const newest = applicationState.peek().authoritative?.active?.revision ?? Infinity;
-  const revision = draft.revision && Math.min(draft.revision, newest);
+  const { anchor, revision, suggest, about } = structuredClone(draft);
   const drawing = draft.drawing && sentDrawing(structuredClone(draft.drawing));
   const holds = alternate ? anchor?.element : null;
   const ctx = anchoredCommentBoxCtx(anchor);

@@ -356,9 +356,9 @@ def test_a_rewritten_form_keeps_what_changed_since_it_was_sent(late):
     rewrite like the rest of what they sent."""
     page = lambda worktop, restated="": model.leaf_page(
         "Kitchen",
-        f'''<lf-playground id="choice"{restated}><aside>
+        f'''<lf-playground id="choice"{restated}><form>
 <label>Worktop <input name="worktop" value="{worktop}"></label>
-<label>Tap <input name="tap" value="brass"></label></aside>
+<label>Tap <input name="tap" value="brass"></label></form>
 <lf-playground-output>Build it.</lf-playground-output></lf-playground>''',
     )
     documents = {1: page("laminate"), 2: page("oak", " restated")}

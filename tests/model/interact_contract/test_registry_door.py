@@ -619,6 +619,18 @@ def test_runtime_features_require_a_module(page_dir, tag, key, fallback):
     assert key in refused.values["keys"]
 
 
+def test_a_picture_with_parts_needs_no_module(page_dir):
+    """A page's own script can name the parts of a canvas the page declares."""
+    declare_vocabulary(
+        page_dir,
+        vocabulary(page_dir)
+        | {"lf-bare": {"description": "x", "visual": {"prefixes": ["cell:"]}}},
+    )
+
+    _, findings = check_findings(page_dir)
+    assert not found(findings, "needs-module")
+
+
 def test_a_fact_read_through_another_names_the_one_it_lacks(page_dir):
     """A retiring member is read through its owners, so a declaration without them
     is refused naming both facts."""

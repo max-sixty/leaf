@@ -312,6 +312,7 @@ lf-shot {
 @media screen {
   .lf-shotview[data-lf-shot-mode="pair"] .lf-shotviewport {
     --lf-holds-height: 1;
+    --lf-ring-at: var(--lf-focus-ring-gap);
     inline-size: var(--lf-shot-viewport-width);
     block-size: var(--lf-shot-viewport-height);
     aspect-ratio: auto;

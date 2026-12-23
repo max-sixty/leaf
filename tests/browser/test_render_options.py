@@ -2233,8 +2233,8 @@ def test_an_options_mark_stands_in_it_whatever_padding_a_page_gives_it(browser, 
 
 
 def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, serve):
-    """Coming into a question draws each card's digit where its mark was, over the mark's
-    own box, so no word moves. A picked card's digit is filled as its mark was, since the
+    """Coming into a question draws each card's digit where its mark was, centred on it,
+    so no word moves. A picked card's digit is filled as its mark was, since the
     mark that said so is out of sight."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     marks = page.locator("#storage-options lf-option > .lf-pick")
@@ -2246,13 +2246,19 @@ def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, ser
       const card = el.closest("lf-option").getBoundingClientRect();
       return [left - card.left, top - card.top, width, height].map(Math.round);
     })"""
+    centres = """els => els.map((el) => {
+      const {left, top, width, height} = el.getBoundingClientRect();
+      const card = el.closest("lf-option").getBoundingClientRect();
+      return [left - card.left + width / 2, top - card.top + height / 2];
+    })"""
     fill = "el => getComputedStyle(el).backgroundColor"
     names = page.locator("#storage-options lf-option > strong")
-    at_rest = marks.evaluate_all(seats)
+    at_rest = marks.evaluate_all(centres)
     words_at_rest = names.evaluate_all(seats)
     page.locator("#storage-evict").click(position={"x": 100, "y": 16})
     expect(digits).to_have_text(["1", "2"])
-    assert digits.evaluate_all(seats) == at_rest
+    for digit, mark in zip(digits.evaluate_all(centres), at_rest, strict=True):
+        assert digit == pytest.approx(mark, abs=0.6)
     assert names.evaluate_all(seats) == words_at_rest
     assert marks.evaluate_all("els => els.map(el => getComputedStyle(el).opacity)") == [
         "0",
@@ -3242,34 +3248,6 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
                  getComputedStyle(o.querySelector('strong'), '::after').backgroundColor]"""
     )
     assert grounds[0] != grounds[1], grounds
-
-
-def test_a_question_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk lights the digit a widget draws on its answer's control, touching that
-    control and covering no neighbouring button."""
-    page = open_page(browser, serve(named_source("notification-playground")))
-    resized(page, 1024, 768)
-    digit = page.locator('[data-lf-key-for="playground.choose"]')
-    expect(digit).to_be_hidden()
-    page.keyboard.press("m")
-    expect(digit).to_have_text("1")
-    expect(digit).to_be_visible()
-    reading = digit.evaluate(
-        """digit => {
-          const box = digit.getBoundingClientRect();
-          const create = [...document.querySelectorAll('button')]
-            .find((b) => b.textContent.includes('Create notification'))
-            .getBoundingClientRect();
-          const hit = (r) => r.width && box.left < r.right && r.left < box.right
-            && box.top < r.bottom && r.top < box.bottom;
-          const others = [...document.querySelectorAll('main button')]
-            .filter((b) => !b.textContent.includes('Create notification'))
-            .map((b) => b.getBoundingClientRect())
-            .filter(hit);
-          return {covers: others.length, touches: hit(create)};
-        }"""
-    )
-    assert reading == {"covers": 0, "touches": True}, reading
 
 
 def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):

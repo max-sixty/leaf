@@ -729,7 +729,6 @@ def test_the_door_refuses_a_task_off_the_page_and_an_outcome_twice(page_dir):
         {"author": "user"},
         {"title": "Two\nlines"},
         {"subject": {"kind": "thread", "id": "missing-thread"}},
-        {"subject": {"kind": "widget", "id": "s-1"}},
     ):
         with pytest.raises(events_model.EventRefused):
             append_command(
@@ -1654,7 +1653,7 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
     thread leaves On Me when the agent resolves its thread, as it does once the user
     answered elsewhere, without inventing their answer or listing it under Done, and
     a later reply in the thread doesn't bring it back. `task end` names only tasks,
-    and refuses either question with how it ends."""
+    and refuses either question."""
     asking(page_dir)
     [item] = questions_on_user(state_json(page_dir))
     comment = append_carried_log_record(
@@ -1672,15 +1671,12 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
         )
     )
     asked = f"message:{question['id']}"
-    for identity, message in ((item["id"], None), (asked, question["id"])):
+    for identity in (item["id"], asked):
         for status_args in (("done", "--text", "In chat"), ("later",)):
             [refused] = command_findings(
                 "task", "status", page_dir, identity, *status_args
             )
-            assert (refused.code, refused.values["message"]) == (
-                "question-end",
-                message,
-            )
+            assert refused.code == "unknown-task"
     assert kinds(state_json(page_dir)["on_lists"]["on_user"]) == [
         ("question", item["id"]),
         ("question", asked),

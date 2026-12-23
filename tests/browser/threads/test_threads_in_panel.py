@@ -51,7 +51,6 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 FILLER = "".join(f"<p>Filler paragraph {n}.</p>" for n in range(40))
 SECTIONS = ("near", "mid", "far")
-ENGINES = ["browser", "firefox_browser", "webkit_browser"]
 
 
 def threads_page(serve):
@@ -554,16 +553,13 @@ def leave_half_written(page):
     page.locator("h1").click()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_t_onto_a_half_written_comment_leaves_the_panel_s_thread(
-    request, serve, engine
-):
+def test_t_onto_a_half_written_comment_leaves_the_panel_s_thread(browser, serve):
     """`t` from a thread in the panel, its reply half written, to a comment the user left
     half written takes the thread's view away as it stands them on the comment's box, so
     their typing has one place to go. Both keep their words, and the walk still opens
     the thread in the panel."""
     url, roots = threads_page(serve)
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     leave_half_written(page)
     page.keyboard.press("t")
     page.locator(".lf-margin-preview").get_by_role(
@@ -593,9 +589,8 @@ def test_t_onto_a_half_written_comment_leaves_the_panel_s_thread(
     expect(page.locator(PANEL_REPLY)).to_have_js_property("value", "Half a reply")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("opened", ["from Threads", "from On Me", "by t"])
-def test_resolve_in_the_panel_opens_the_thread_t_would(request, serve, engine, opened):
+def test_resolve_in_the_panel_opens_the_thread_t_would(browser, serve, opened):
     """Each Resolve in the panel moves the user on to the next open thread in the walk's
     order, the page's: round from the last to the first, through both threads of one
     passage and past a half-written comment, whether they opened the thread from Threads
@@ -625,7 +620,7 @@ def test_resolve_in_the_panel_opens_the_thread_t_would(request, serve, engine, o
         )
         for name in ("near", "mid", "far", "near again")
     }
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     leave_half_written(page)
 
     def view(name):

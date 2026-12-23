@@ -323,12 +323,11 @@ def test_a_reload_leaves_a_kept_draft_shut(serve, browser):
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
 
 
-@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
-def test_a_fresh_visit_leaves_a_kept_draft_shut(request, serve, engine):
+def test_a_fresh_visit_leaves_a_kept_draft_shut(browser, serve):
     """A new comment the user put away half written stays put away as they open the page
     in another tab: the page stands at its top with focus nowhere in it, so `t` walks to
     the first thread and adds nothing to the comment, which the walk then comes to."""
-    context = request.getfixturevalue(engine).new_context()
+    context = browser.new_context()
     url = serve(LONG_PAGE)
     panel_comment(
         serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}

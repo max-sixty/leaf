@@ -556,7 +556,7 @@ function resumeAt(ctx        ) {
       if (isOn(ctx)) putAway();
     },
     open: () => {
-      openDraft(draft, { focus: false });
+      openBox(draft.anchor, { revision: draft.revision, focus: false });
       const intent = takeFocus();
       return () => {
         if (landing.peek() === intent) endLanding();
@@ -567,11 +567,6 @@ function resumeAt(ctx        ) {
 }
 const isOn = (ctx        ) => box.peek().on?.draft === ctx;
 registerDraftHost(COMMENT_SESSION, { destination: resumeAt });
-/** Opens the box on a kept draft, under the anchor and revision it was written on. */
-const openDraft = (
-  { anchor, revision }                                                    ,
-  { focus = true } = {},
-) => openBox(anchor, { revision, focus });
 
 // ---------------------------------------------------------------------------
 // Other responses, and Send
@@ -650,7 +645,7 @@ export async function send(raw        , alternate         , threads         ) {
     // another passage's stands meanwhile.
     () => {
       const kept = isOpen() ? null : keptDraft(ctx);
-      if (kept) openDraft(kept);
+      if (kept) openBox(kept.anchor, { revision: kept.revision });
     },
   );
   if (!sent) return;

@@ -3776,7 +3776,7 @@ describe("a deploy's first two minutes", () => {
 
   it("opens a page the replaced release lacks, and its live sample, from the start", async () => {
     const { "/examples/triage-board": _, ...pages } = MANIFEST.pages;
-    const env = uploadEnvironment({ pages });
+    const env = uploadEnvironment({ pages: pages as typeof MANIFEST.pages });
     env.PAGES = {
       ...env.PAGES,
       idFromString: () => ({}),

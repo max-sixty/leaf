@@ -7,11 +7,9 @@ the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `
 
 ## What a builder meets there
 
-- **Browsers.** The network refuses Playwright's download host but allows its container
-  image, `mcr.microsoft.com/playwright:v<version>-noble`, at the Playwright version that
-  `uv.lock` pins. The image's last three layers hold Chromium, Firefox and WebKit under
-  `ms-playwright/`. Once they are unpacked where Playwright looks for its browsers,
-  `leaf-dev setup` succeeds.
+- **Browsers.** The network refuses Playwright's download host, so `leaf-dev setup` takes
+  Chromium, Firefox and WebKit from Playwright's container image on `mcr.microsoft.com`,
+  after printing Playwright's failed downloads.
 - **Proxy.** A test that requests `[::1]` goes through the machine's proxy unless
   `NO_PROXY` is set as the `cloud` alias in `.config/wt.toml` sets it.
 - **Commands.** `wt` isn't installed, so a builder runs the commands that

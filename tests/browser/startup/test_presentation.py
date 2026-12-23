@@ -434,7 +434,7 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
         )
 
 
-def test_settled_and_shadow_links_wear_leafs_external_mark(browser, serve):
+def test_settled_and_shadow_links_wear_the_external_mark(browser, serve):
     """The widget lifecycle has two presentation boundaries outside authored light DOM:
     async work finishes after the first dress, and declared shadow words live beyond it.
     A link a widget draws in its shadow tree, or marks as

@@ -832,6 +832,7 @@ export const Options = Html.component({
                   face: {
                     mark: offered ? "press" : "image",
                     checked: true,
+                    delivered,
                     word: SELECTED,
                     name: `${SELECTED}: ${inlineText(name)}`,
                     available: canChoose,

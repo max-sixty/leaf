@@ -275,8 +275,9 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
     expect(offline.locator("[data-lf-playground-submit]")).to_be_disabled()
-    said = offline.locator("lf-playground-output")
-    expect(said).to_have_attribute("data-lf-playground-lead", "✓ Sent to Claude")
+    expect(offline.locator("[data-lf-playground-submit]")).to_have_attribute(
+        "aria-pressed", "true"
+    )
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")
         pressure.press("Home")

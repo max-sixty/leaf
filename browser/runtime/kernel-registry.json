@@ -909,7 +909,7 @@
                   "items": { "type": "string" }
                 },
                 "words": {
-                  "description": "What the user had written in their own words beside that pick (`$verbs.words`).",
+                  "description": "What the user had written in their own words beside that pick (`$verbs.words`), or the paragraphs their edit of an element's words changed.",
                   "type": "array",
                   "items": { "type": "string" }
                 },

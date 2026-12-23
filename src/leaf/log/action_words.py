@@ -30,9 +30,16 @@ HTML defines ties to another element's words, so a pick from a library's select 
 its option's `value`, not the words the option shows.
 """
 
+import re
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 
-from leaf.log.projection import StateProjection, attribute_marks, markup_value
+from leaf.log.projection import (
+    StateProjection,
+    attribute_marks,
+    markup_value,
+    rewritten_bodies,
+)
 from leaf.source.passages import element_name, fitted
 from leaf.source.reading import SourceReading
 
@@ -126,9 +133,19 @@ def widget_facts(
         for i in named_only - {widget, *facts["names"]}:
             if words := reading.spoken[i].words:
                 facts["names"][i] = fitted(words, SECTION_EXCERPT_CHARS)
+        if (now := rewrite(event)) is not None:
+            stood = rewritten_bodies(projection.actions).get(widget)
+            facts["words"] = _changed(stood[1] if stood else by_id[widget]["body"], now)
     if acted.get("unsent"):
         facts["sent"] = False
     return facts
+
+
+def _changed(was: str, now: str) -> list[str]:
+    """The paragraphs of `now` that `was` doesn't hold where they stand."""
+    old, new = (re.split(r"\n\s*\n", text.strip()) for text in (was, now))
+    steps = SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+    return [p for step in steps if step[0] != "equal" for p in new[step[3] : step[4]]]
 
 
 def _said(ids: list[str], reading: SourceReading, named_only: set[str]) -> dict:
@@ -159,10 +176,11 @@ def names(event: dict) -> dict[str, str]:
 
 def own_words(event: dict) -> list[str]:
     """What the user answered with in their own words (`$verbs.words`) in an action, or
-    in the pick a Done confirms. A verb with no record may name a field of its own
-    `words`."""
-    recorded = (event["meaning"].get("state") or {}).get("record")
-    return event["detail" if recorded else "facts"].get("words", [])
+    in the pick a Done confirms, or the paragraphs their edit changed. A verb with no
+    record may name a field of its own `words`."""
+    record = (event["meaning"].get("state") or {}).get("record")
+    logged = record and record["kind"] != "body"
+    return event["detail" if logged else "facts"].get("words", [])
 
 
 def action(event: dict) -> dict:

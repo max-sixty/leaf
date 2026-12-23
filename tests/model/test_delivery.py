@@ -853,6 +853,43 @@ def test_the_waking_line_quotes_the_draft_a_question_was_answered_with(page_dir)
     )
 
 
+def test_a_saved_draft_names_only_the_paragraphs_the_user_changed(page_dir):
+    """While the user adds a line to a letter, a version changes its date, and their save
+    holds both. The agent is handed the letter whole, and the user's line alone as what
+    they wrote, in the line that wakes it too."""
+    letter = "Dear Mrs Okonjo,\n\nCould we start from {}?\n\nWith thanks"
+    for month in ("May", "June"):
+        (page_dir / "index.html").write_text(
+            PAGE.replace(
+                "</section>",
+                f'<lf-draft id="letter" required><pre>{letter.format(month)}</pre>'
+                "</lf-draft></section>",
+            )
+        )
+        stamp_version(page_dir)
+    value = f"{letter.format('June')}\n\nP.S. The family sends its love."
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": value},
+            "answered": True,
+        },
+    )
+    [batch] = freeze_events(page_dir, [saved])["batches"]
+    [handed] = batch["events"]
+    assert handed["detail"] == {"value": value}
+    assert handed["words"] == ["P.S. The family sends its love."]
+    assert (
+        delivery_model.quoted_input(events_model.read_events(page_dir), [saved])
+        == "The user wrote “P.S. The family sends its love.”"
+    )
+
+
 def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
     """A card moved between columns names the card, whose words would read to auto
     mode's classifier as a pick of them: moving "Merge the pull request" is no

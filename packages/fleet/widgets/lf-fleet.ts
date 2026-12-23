@@ -1356,7 +1356,7 @@ function renderUnpaged(
     popoverOpen,
     showInlineUnpark: false,
   }).children(
-    h.div.class("lf-fleet-row").children(
+    h.div.class("lf-fleet-row lf-fleet-unpaged").children(
       rowLines(h, {
         mark: null,
         title: name,

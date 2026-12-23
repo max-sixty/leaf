@@ -409,6 +409,12 @@ lf-fleet {
     padding-inline-start: 0;
   }
 
+  /* A session without a page has no standing to mark, and its lines start where other
+   * rows' titles do, after their mark. */
+  .lf-fleet-unpaged {
+    padding-inline-start: calc(var(--lf-sp-2) + 11px);
+  }
+
   .lf-fleet-sub-text {
     flex: 1 1 0;
     min-inline-size: 0;

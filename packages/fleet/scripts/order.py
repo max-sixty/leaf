@@ -229,9 +229,7 @@ def age(ts: str | None, now: datetime.datetime) -> str | None:
 def agent_doing(activity: dict, now: datetime.datetime) -> str:
     """What the agent is doing: its state as Leaf reads it, its own status line, and
     when it last acted."""
-    if activity["presence"] == "gone":
-        doing = "no session holds its page"
-    elif activity["intervention"] == "terminal":
+    if activity["intervention"] == "terminal":
         doing = "stopped at a question in its terminal"
     elif activity["state"] == "stalled":
         doing = "owes work but has gone quiet"

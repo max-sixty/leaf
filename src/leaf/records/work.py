@@ -59,7 +59,7 @@ def _gates_error(gates: list[str] | None, work) -> Finding | None:
 
 
 def task_error(event: dict, readings) -> Finding | None:
-    """Check the subject, gates and requested change against the work the page holds."""
+    """Check the thread, gates and requested change against the work the page holds."""
     if start := start_reading(event):
         event = start
     elif event["kind"] not in {"task", "task_status"} and not (
@@ -75,16 +75,6 @@ def task_error(event: dict, readings) -> Finding | None:
         subject = event["subject"]
         if subject["kind"] == "thread" and subject["id"] not in work.threads:
             return Finding("missing-thread", values={"thread": subject["id"]})
-        if subject["kind"] == "widget":
-            widget = subject["id"]
-            page = work.page
-            rec = page.document.by_id.get(widget) if page is not None else None
-            if rec is None or rec["tag"] not in page.registry:
-                return Finding("not-a-widget", values={"widget": widget})
-        if subject["kind"] == "element" and (
-            work.page is None or subject["id"] not in work.page.document.ids
-        ):
-            return Finding("not-an-element", values={"element": subject["id"]})
         return _gates_error(event.get("gates"), work)
     identity = event["item"]
     named = {"task": identity}
@@ -130,12 +120,4 @@ def task_error(event: dict, readings) -> Finding | None:
         ):
             return None
         return Finding("unowed-update", values={"item": identity})
-    item = next(
-        (item for item in work.questions["all"] if identity == item["id"]), None
-    )
-    if item is not None:
-        return Finding(
-            "question-end",
-            values={**named, "message": item["message"]},
-        )
     return Finding("unknown-task", values=named)

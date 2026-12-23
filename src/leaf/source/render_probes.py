@@ -417,11 +417,6 @@ class HandoverProgress:
         return True
 
 
-# The query marks `runtime/bootstrap.js` takes off a document's address before the user
-# sees it: a revision mark, startup recovery's mark (`asked_again`) and the host key.
-ADDRESS_MARKS = frozenset({"_leaf-revision", "_leaf-recovered", "t"})
-
-
 def asked_again(url: str) -> str:
     """`url` as the document startup recovery asks the server for once more
     (`_leaf-recovered`, bootstrap.js). A page opened there that cannot start waits for
@@ -723,8 +718,8 @@ def install_window_errors(page, heard) -> None:
     as `{"text": ..., "resizeLoop": ...}`, from navigation on.
 
     Chrome writes those to no console: a ResizeObserver loop notice is one, which the
-    gate and the suite each judge over a confirming reading rather than at once, so
-    `init.js` says which a report is where it reads the event. One channel per page,
+    render check leaves out and the suite judges over a second load, so `init.js` says
+    which a report is where it reads the event. One channel per page,
     shared by every reader installed on it, since a binding is registered once."""
     install_driver(page)
     page = getattr(page, "page", page)

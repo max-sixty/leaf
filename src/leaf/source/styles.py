@@ -23,14 +23,15 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 
+import tinycss2
+from tinycss2.serializer import serialize_string_value
+
 from leaf.base.findings import Finding
 
 
 def css_block(css):
     """What a block holds: the declarations it states, and the rules nested inside it. A
     style="" attribute is a block written without the braces around it."""
-    import tinycss2
-
     return tinycss2.parse_blocks_contents(css, skip_comments=True, skip_whitespace=True)
 
 
@@ -38,8 +39,6 @@ def css_block(css):
 def css_stylesheet(css: str):
     """One independent stylesheet's read-only syntax tree, without its comments, for a
     check that walks its rules."""
-    import tinycss2
-
     return tinycss2.parse_stylesheet(css, skip_comments=True)
 
 
@@ -231,8 +230,6 @@ def _css_references(tokens):
 
 def _parse_css(source: str, declarations: bool, *, skip_comments: bool = False):
     """A stylesheet, or with `declarations` the body of a `style` attribute."""
-    import tinycss2
-
     parse = (
         tinycss2.parse_declaration_list if declarations else tinycss2.parse_stylesheet
     )
@@ -281,8 +278,6 @@ def read_css(source: str, declarations: bool = False) -> CssReading:
 # attributes are sheets too.
 @lru_cache(maxsize=512)
 def _read_css(source: str, declarations: bool) -> CssReading:
-    import tinycss2
-
     nodes = _parse_css(source, declarations)
     broken = any(True for _ in _parse_errors(nodes))
     references = () if broken else _mark_urls(nodes)
@@ -303,8 +298,6 @@ def package_css(source: str) -> tuple[bool, tuple]:
     and its `@import` rules, interleaved in a sheet that is whole with the text between
     them, marked as `CssReading.marked` is and without its comments, which no page
     receives."""
-    import tinycss2
-
     nodes = tinycss2.parse_stylesheet(source, skip_comments=True)
     if any(True for _ in _parse_errors(nodes)):
         return True, tuple(filter(is_import, nodes))
@@ -334,9 +327,6 @@ def rewrite_css(reading: CssReading, address) -> str:
     unavailable: the containing declaration or import is then omitted. Other
     declarations, including the enclosing layout rules, remain.
     """
-    import tinycss2
-    from tinycss2.serializer import serialize_string_value
-
     # Every other piece is a URL's token as the sheet writes it.
     pieces = reading.marked.split(_MARK)
     tokens = [tinycss2.parse_one_component_value(piece) for piece in pieces[1::2]]
@@ -357,7 +347,6 @@ def rewrite_css(reading: CssReading, address) -> str:
 def _without(reading: CssReading, omitted: set[str]) -> CssReading:
     """The sheet without each declaration and import that loads a URL of `omitted`, which
     only a parse of it can find the ends of."""
-    import tinycss2
 
     def available(entries):
         kept = []

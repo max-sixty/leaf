@@ -6,6 +6,7 @@
    descriptions. */
 
 import {
+  builtIn,
   closestAcross,
   closingStyle,
   closings,
@@ -85,7 +86,8 @@ function searchableWords() {
       skipping.set(
         box,
         (value =
-          style(box).contentVisibility === "auto" && ![...box.children].some(drawn)),
+          style(box).contentVisibility === "auto" &&
+          ![...builtIn(box, "children")].some(drawn)),
       );
     return value;
   };

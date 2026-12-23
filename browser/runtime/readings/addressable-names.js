@@ -52,7 +52,7 @@ import {
 } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { addressableWord } from "../lib/element-word.js";
-import { upFrom } from "../lib/shadow-tree.js";
+import { builtIn, upFrom } from "../lib/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { readAtom,               } from "../base/state-atom.js";
@@ -137,7 +137,9 @@ const bareWords = (child      ) =>
 // chrome, which only a drawn element holds, is passed over.
 const childOf = (node          , wanted                     )                  =>
   (drawn(node)
-    ? [...node.children].find((at) => wanted.has(at.localName) && !uiInside(at, node))
+    ? [...builtIn(node, "children")].find(
+        (at) => wanted.has(at.localName) && !uiInside(at, node),
+      )
     : node.children.find(
         (at)                      => typeof at !== "string" && wanted.has(at.tag),
       )) ?? null;

@@ -8,6 +8,7 @@ import pytest
 from in_page import render_diff_controls, widget_preparation
 from interact_support import wait_for
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
     holding,
@@ -17,6 +18,7 @@ from render_harness import (
     resized,
     scroll_settled,
     sending,
+    told,
 )
 
 from leaf.log import event_log as events_model
@@ -245,19 +247,11 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
     expect(item).to_have_attribute("aria-selected", "true")
     expect(first_item).not_to_have_attribute("aria-selected", "true")
 
-    # An explicit URL fragment for another file still overrides the tab's kept active
-    # file on reload, opening a file that booted `hidden="until-found"`.
-    # Redirect the reload itself. replaceState starts a same-document trip to
-    # the other file, so the outgoing page can pick it before the reload.
+    # A link to another file, opened in this tab from elsewhere, overrides the active file
+    # the tab kept, opening a file that booted `hidden="until-found"`.
     document = page.url.split("#")[0]
-    page.route(
-        document,
-        lambda route: route.fulfill(
-            status=302, headers={"Location": document + '#patch:["app.py","file"]'}
-        ),
-        times=1,
-    )
-    page.reload()
+    page.goto("about:blank")
+    page.goto(document + '#patch:["app.py","file"]')
     wait_until_ready(page)
     expect(first).to_be_visible()
     expect(picked).to_be_hidden()
@@ -378,20 +372,19 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
     expect(headers).to_have_count(3)
     for head, name in zip(headers.all(), names, strict=True):
         reading = head.evaluate("""head => {
-          const parent = head.querySelector('.lf-diff-dir-parent');
+          const folders = head.querySelector('.lf-diff-dir');
+          const parent = [...folders.querySelectorAll('wbr')].at(-1).previousSibling;
           const base = head.querySelector('.lf-diff-base');
-          const prefix = new Range();
-          prefix.setStart(parent.firstChild, 0);
-          prefix.setEnd(parent.firstChild, Math.min(3, parent.textContent.length - 1));
-          const ink = prefix.getBoundingClientRect();
-          const box = parent.getBoundingClientRect();
-          return {text: parent.textContent, shown: getComputedStyle(parent).opacity,
-            prefix: ink.width, room: box.width,
+          const end = new Range();
+          end.setStart(parent, Math.max(0, parent.length - 6));
+          end.setEnd(parent, parent.length);
+          const ink = end.getBoundingClientRect();
+          const box = folders.getBoundingClientRect();
+          return {text: parent.data, left: ink.left, start: box.left,
             base: base.textContent, baseCut: base.scrollWidth > base.clientWidth};
         }""")
         assert reading["text"] == name + "/"
-        assert reading["shown"] == "1"
-        assert reading["room"] >= reading["prefix"], reading
+        assert reading["left"] >= reading["start"] - 0.5, reading
         assert reading["base"] == "CLAUDE.md" and not reading["baseCut"], reading
         head.tap()
         file = head.locator("..")
@@ -646,6 +639,80 @@ def test_a_phone_tells_files_apart_by_the_ends_of_their_names(browser, serve):
             }"""
         )
         assert shown == {"cut": True, "end": True}
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_phone_shows_the_part_of_a_path_that_differs(request, serve, engine):
+    """Files of one name in folders that differ above their parent read differently on a
+    phone, and so do a rename's two names, whichever end or folder tells them apart."""
+    pairs = [
+        ("lib/local_connection_adapter.py", "lib/remote_connection_adapter.py"),
+        ("lib/check_connection_adapter_1.py", "lib/check_connection_adapter_2.py"),
+        ("lib/load_connection_adapter.py", "lib/local_connection_adapter.py"),
+        ("lib/local/connection_session.py", "lib/remote/connection_session.py"),
+        (
+            "lib/local/connection_adapter_test.py",
+            "lib/remote/connection_adapter_test.py",
+        ),
+    ]
+    alike = [
+        f"web/components/admin/{folder}/panels/index.ts"
+        for folder in ("dashboard", "reporting")
+    ]
+    patch = "".join(
+        f"diff --git a/{before} b/{after}\n"
+        + (
+            f"similarity index 50%\nrename from {before}\nrename to {after}\n"
+            if before != after
+            else ""
+        )
+        + f"--- a/{before}\n+++ b/{after}\n@@ -1 +1 @@\n-old\n+new\n"
+        for before, after in [*pairs, *zip(alike, alike, strict=True)]
+    )
+    url = serve(
+        leaf_page(
+            "Alike names",
+            f'<lf-diff id="patch" collapsed><pre>{escape(patch)}</pre></lf-diff>',
+        )
+    )
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}
+    )
+    page = open_page(context.browser, url, context=context)
+    page.evaluate("document.fonts.ready")
+    paths = page.locator("#patch .lf-diff-path")
+    expect(paths).to_have_count(len(pairs) + len(alike))
+    # The letters each side of a path shows whole, less one at a cut for its ellipsis.
+    shown = """(path, side) => {
+      const parts = [...path.querySelectorAll('.lf-diff-dir, .lf-diff-base')].filter(
+        part => !side || part.closest(side));
+      return parts.map(part => {
+        const box = part.getBoundingClientRect();
+        const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+        const all = [];
+        while (texts.nextNode())
+          for (let at = 0; at < texts.currentNode.length; at += 1) {
+            const ink = new Range();
+            ink.setStart(texts.currentNode, at);
+            ink.setEnd(texts.currentNode, at + 1);
+            const {left, right} = ink.getBoundingClientRect();
+            all.push([ink.toString(), left >= box.left - 0.5 && right <= box.right + 0.5]);
+          }
+        return all.filter(([, whole], at) =>
+          whole && all[at - 1]?.[1] !== false && all[at + 1]?.[1] !== false)
+          .map(([letter]) => letter).join('');
+      }).join('|');
+    }"""
+    for at, pair in enumerate(pairs):
+        before, after = (
+            paths.nth(at).evaluate(shown, side)
+            for side in (".lf-diff-source-path", ".lf-diff-destination-path")
+        )
+        assert before != after, (pair, before)
+        assert before.replace("|", "") != pair[0], "a path that fits proves nothing"
+    one, other = (paths.nth(len(pairs) + at).evaluate(shown) for at in (0, 1))
+    assert one != other, one
+    assert one.endswith("|index.ts") and other.endswith("|index.ts"), (one, other)
 
 
 def test_printed_diff_rows_hold_their_whole_paths(browser, serve):
@@ -985,16 +1052,21 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
     assert outlet.bounding_box()["width"] <= code.bounding_box()["width"]
 
 
+# A tree too short for its files, which is where it offers its search.
+SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 120px; }</style>"
+
+
 def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     """The optional tree consumes a path list on its own and retains its mounted
     navigation when an unrelated data value changes."""
+    others = [{"path": f"vendor_{n:02}.py"} for n in range(20)]
     url = serve(
         leaf_page(
             "Explore project files",
             "<h1>Project files</h1>"
             '<a href="#project-files">Back to files</a>'
             '<lf-file-tree id="project-files" source="project"></lf-file-tree>',
-            head="<style>#project-files { --lf-file-tree-height:280px; }</style>",
+            head="<style>#project-files { --lf-file-tree-height:240px; }</style>",
         ),
         packages=("file-tree",),
     )
@@ -1004,14 +1076,17 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
         {
             "files": [
                 {"path": "README.md"},
-                {"path": "src/main.py", "status": "added"},
+                {"path": "src/main.py", "status": "added", "additions": 2},
+                *others,
             ],
         },
     )
     page = open_page(browser, url)
     tree = page.locator("#project-files")
+    added = tree.get_by_role("treeitem", name=re.compile(r"main\.py"))
+    expect(added).to_have_accessible_name("main.py, new +2")
     # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
-    assert tree.bounding_box()["height"] == pytest.approx(280, abs=0.01), (
+    assert tree.bounding_box()["height"] == pytest.approx(240, abs=0.01), (
         "flow keeps the authored height"
     )
     row = tree.get_by_role("treeitem", name=re.compile(r"README\.md"))
@@ -1024,10 +1099,12 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
         {
             "files": [
                 {"path": "README.md", "status": "modified"},
-                {"path": "src/main.py"},
+                {"path": "src/main.py", "status": "added", "additions": 5},
+                *others,
             ],
         },
     )
+    expect(added).to_have_accessible_name("main.py, new +5")
     expect(row).to_have_attribute("aria-selected", "true")
     search = tree.get_by_role("textbox")
     page.get_by_role("link", name="Back to files").click()
@@ -1064,6 +1141,7 @@ def test_file_tree_search_enter_opens_matched_file(browser, serve):
                 "<h1>Search files</h1>"
                 '<lf-file-tree id="files" for="patch"></lf-file-tree>'
                 f'<lf-diff id="patch" view="file"><pre>{escape(patch)}</pre></lf-diff>',
+                head=SCROLLING_TREE,
             )
         ),
     )
@@ -1119,6 +1197,7 @@ def test_tab_from_a_file_trees_search_goes_to_the_file_it_found(browser, serve):
                 "Find a file",
                 '<h1>Find a file</h1><lf-file-tree id="files" source="project">'
                 "</lf-file-tree>",
+                head=SCROLLING_TREE,
             ),
             packages=("file-tree",),
         ),
@@ -1162,6 +1241,7 @@ def test_a_tap_after_opening_a_found_file_lands_where_the_finger_aimed(
                 "<h1>Find a file</h1>"
                 '<lf-file-tree id="files" for="patch"></lf-file-tree>'
                 f'<lf-diff id="patch"><pre>{escape(patch)}</pre></lf-diff>',
+                head="<style>#files { --lf-file-tree-height: 150px; }</style>",
             )
         ),
         context=context,
@@ -1226,54 +1306,134 @@ def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
     )
 
 
-def test_file_tree_renders_nested_filenames_in_sans_without_truncation(browser, serve):
-    """`lf-file-tree` defaults to `--lf-sans` and compact gutters so ordinary nested
-    filenames fit inside a 240px sidebar pane without author overrides."""
+def test_a_file_tree_reads_whole_beside_a_small_patch(browser, serve):
+    """In a narrow column every changed file's name and the lines it adds and removes
+    are in view, a new, deleted or renamed file says so, and the tree ends at its last
+    file."""
+
+    def patch(path, head, lines):
+        return f"diff --git a/{path} b/{path}\n{head}{lines}"
+
+    def edit(path):
+        return f"--- a/{path}\n+++ b/{path}\n"
+
+    long = "docs/releases/artifact-uploader.md"
+    kept = "src/artifacts/uploader.py"
+    gone = "src/artifacts/legacy.py"
+    text = (
+        patch(
+            long,
+            f"new file mode 100644\n--- /dev/null\n+++ b/{long}\n",
+            "@@ -0,0 +1,2 @@\n+one\n+two\n",
+        )
+        + patch(
+            gone,
+            f"deleted file mode 100644\n--- a/{gone}\n+++ /dev/null\n",
+            "@@ -1 +0,0 @@\n-old\n",
+        )
+        + patch(kept, edit(kept), "@@ -1 +1,2 @@\n-old\n+new\n+newer\n")
+        + "diff --git a/tests/old.py b/tests/new.py\nsimilarity index 100%\n"
+        "rename from tests/old.py\nrename to tests/new.py\n"
+        "diff --git a/tests/run.sh b/tests/run.sh\nold mode 100644\nnew mode 100755\n"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Narrow tree",
+                '<div style="width:188px"><lf-file-tree id="files" for="patch">'
+                f'</lf-file-tree></div><lf-diff id="patch"><pre>{text}</pre></lf-diff>',
+            ),
+            packages=("diff", "file-tree"),
+        ),
+    )
+    tree = page.locator("#files")
+    row = tree.locator('[role="treeitem"][data-item-type="file"]')
+    expect(row.locator('[data-item-section="content"] > :first-child')).to_have_text(
+        ["artifact-uploader.md", "legacy.py", "uploader.py", "new.py", "run.sh"]
+    )
+    shown = row.evaluate_all(
+        """rows => rows.map(row => {
+          const said = [...row.querySelectorAll(
+            '[data-item-section="decoration"] > span > span')].map(el => el.innerText);
+          const box = row.getBoundingClientRect();
+          const words = new Range();
+          words.selectNodeContents(row.querySelector('[data-item-section="content"]'));
+          return [said.join(' '), [...words.getClientRects()].every(ink =>
+            ink.top >= box.top - 1 && ink.bottom <= box.bottom + 1
+            && ink.right <= box.right + 1)];
+        })"""
+    )
+    assert shown == [
+        ["new +2", True],
+        ["deleted −1", True],
+        ["+2 −1", True],
+        ["renamed", True],
+        ["changed", True],
+    ]
+    last = row.last.bounding_box()
+    box = tree.bounding_box()
+    assert box["y"] + box["height"] == pytest.approx(last["y"] + last["height"], abs=1)
+
+
+def test_a_file_tree_offers_search_only_where_its_list_scrolls(browser, serve):
+    """A list that fits its room, or nearly does, shows whole with no search field, and a
+    route to the tree lands on its first row. A longer list shows the field, which stays as a search narrows it. News
+    that makes a list long moves none of its rows. A tree with no files is one line."""
+
+    def listing(count):
+        return {"files": [{"path": f"src/file_{n:02}.py"} for n in range(count)]}
+
     url = serve(
         leaf_page(
-            "Sidebar tree",
-            '<div style="width:240px">'
-            '<lf-file-tree id="project-files" source="project"></lf-file-tree>'
-            "</div>",
+            "Search in a tree",
+            '<p><a id="go" href="#short">Files</a></p>'
+            '<lf-file-tree id="long" source="long" label="Long"></lf-file-tree>'
+            '<lf-file-tree id="empty" source="empty"></lf-file-tree>'
+            '<lf-file-tree id="near" source="near" label="Near"></lf-file-tree>'
+            '<lf-file-tree id="short" source="short" label="Short"></lf-file-tree>',
+            head="<style>#near { --lf-file-tree-height: 110px; }</style>",
         ),
         packages=("file-tree",),
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "project",
-        {
-            "files": [
-                {"path": "docs/operations/upload-retries.md", "status": "added"},
-                {"path": "docs/releases/artifact-uploader.md", "status": "added"},
-                {"path": "src/artifacts/uploader.py", "status": "modified"},
-            ]
-        },
-    )
-    page = open_page(browser, url)
-    tree = page.locator("#project-files")
-    expect(tree.get_by_role("treeitem", name="upload-retries.md")).to_be_visible()
-    reading = page.evaluate("""() => {
-      const host = document.getElementById('project-files');
-      const sans = getComputedStyle(document.documentElement).getPropertyValue('--lf-sans').trim();
-      const font = getComputedStyle(host).getPropertyValue('--trees-font-family-override').trim();
-      const walk = (root) => {
-        let found = [];
-        for (const el of root.querySelectorAll('[role="treeitem"]')) {
-          const span = el.querySelector('[data-item-section="content"] span') || el;
-          found.push({
-            name: span.textContent.trim(),
-            truncated: span.scrollWidth > span.clientWidth + 1,
-          });
-        }
-        for (const el of root.querySelectorAll('*')) if (el.shadowRoot) found.push(...walk(el.shadowRoot));
-        return found;
-      };
-      return {sans, font, items: walk(host)};
-    }""")
-    assert reading["font"] == reading["sans"], reading
-    by_name = {item["name"]: item["truncated"] for item in reading["items"]}
-    assert by_name["upload-retries.md"] is False, reading
-    assert by_name["artifact-uploader.md"] is False, reading
+    page_data_model.cmd_data_set(serve.page_dir, "empty", listing(0))
+    page_data_model.cmd_data_set(serve.page_dir, "near", listing(3))
+    page_data_model.cmd_data_set(serve.page_dir, "short", listing(3))
+    page_data_model.cmd_data_set(serve.page_dir, "long", listing(40))
+    page = open_page(browser, live_url(url))
+    short, long = page.locator("#short"), page.locator("#long")
+    expect(short.get_by_role("treeitem", name="file_02.py")).to_be_visible()
+    expect(short.get_by_role("textbox", name="Search Short")).to_be_hidden()
+    near = page.locator("#near")
+    expect(near.get_by_role("textbox", name="Search Near")).to_be_hidden()
+    assert near.bounding_box()["height"] == short.bounding_box()["height"]
+    empty = page.locator("#empty")
+    said = empty.get_by_text("No files.").bounding_box()
+    assert empty.bounding_box()["height"] == pytest.approx(said["height"], abs=1)
+    page.locator("#go").click()
+    expect(short.get_by_role("treeitem").first).to_be_focused()
+    # A letter typed on a row opens the search, and Escape puts it away.
+    page.keyboard.press("2")
+    field = short.get_by_role("textbox", name="Search Short")
+    expect(field).to_be_focused()
+    expect(short.get_by_role("treeitem", name="file_01.py")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(field).to_be_hidden()
+
+    search = long.get_by_role("textbox", name="Search Long")
+    expect(search).to_be_visible()
+    search.fill("file_07")
+    expect(long.get_by_role("treeitem", name="file_07.py")).to_be_visible()
+    expect(long.get_by_role("treeitem", name="file_08.py")).to_have_count(0)
+    expect(search).to_be_visible()
+
+    row = short.get_by_role("treeitem", name="file_02.py")
+    before = row.bounding_box()
+    page_data_model.cmd_data_set(serve.page_dir, "short", listing(40))
+    told(page)
+    expect(short.get_by_role("treeitem", name="file_09.py")).to_be_visible()
+    after = row.bounding_box()
+    assert (after["x"], after["y"]) == (before["x"], before["y"])
 
 
 def test_file_tree_keeps_the_folders_the_reader_closed_when_its_paths_change(

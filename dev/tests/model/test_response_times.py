@@ -1,15 +1,24 @@
 """Response-time queries keep exact inputs, edits, missing evidence and clock bounds."""
 
 import json
-import os
-from datetime import datetime
 
 from click.testing import CliRunner
+from interact_support import append_event
 
 from leaf.log import event_log
-from leaf.log.event_log import append_event
 from leaf.log.observation_log import append_observations, client_records
 from leaf_dev.cli import cli
+
+
+def activation(revision, ts):
+    """The event that put `revision` live."""
+    return {
+        "kind": "activation",
+        "author": "page",
+        "revision": revision,
+        "activation": f"r{revision}-{revision:016x}",
+        "ts": ts,
+    }
 
 
 def test_query_keeps_input_identity_and_missing_observations(tmp_path, monkeypatch):
@@ -552,10 +561,12 @@ def test_query_times_titles_and_activations_for_the_inputs_awaiting_them(tmp_pat
         }
 
     for row in [
+        activation(1, "2026-10-14T11:59:00Z"),
         user("comment", "asked", 0, text="Is it recorded?"),
         agent("thread_title", "named", 2, thread="asked", title="Release record"),
         user("reply", "again", 3, parent="asked", text="And the notes?"),
         user("comment", "change", 4, text="Record it on the board."),
+        activation(2, at(8)),
         agent(
             "reply",
             "changed",
@@ -569,13 +580,6 @@ def test_query_times_titles_and_activations_for_the_inputs_awaiting_them(tmp_pat
         agent("reply", "said", 11, parent="asked", responds="asked", revision=1),
     ]:
         append_event(tmp_path, row)
-    revisions = tmp_path / "revisions"
-    revisions.mkdir()
-    for revision, activated in ((1, "2026-10-14T11:59:00Z"), (2, at(8))):
-        marker = revisions / f"r{revision}-{revision:016x}.html"
-        marker.write_text("<main></main>")
-        stamp = datetime.fromisoformat(activated).timestamp()
-        os.utime(marker, (stamp, stamp))
     result = CliRunner().invoke(
         cli, ["logs", "response-times", str(tmp_path), "--until", at(30), "--json"]
     )
@@ -692,6 +696,7 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
             "ts": at(29),
             "revision": 1,
             "widget": "pick-1",
+            "facts": {},
             "verb": "select",
             "detail": {"value": ["opt-a"]},
             "answered": True,
@@ -713,12 +718,7 @@ def test_query_settles_thread_batches_reactions_and_undos(tmp_path, monkeypatch)
     ]:
         append_event(tmp_path, row)
 
-    revisions = tmp_path / "revisions"
-    revisions.mkdir()
-    marker = revisions / f"r2-{2:016x}.html"
-    marker.write_text("<main></main>")
-    stamp = datetime.fromisoformat(at(8)).timestamp()
-    os.utime(marker, (stamp, stamp))
+    append_event(tmp_path, activation(2, at(8)))
 
     monkeypatch.setattr("leaf.log.observation_log.now_iso", lambda: at(20))
     append_observations(

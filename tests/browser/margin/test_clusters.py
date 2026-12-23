@@ -535,6 +535,7 @@ def test_a_print_preview_leaves_the_clusters_as_it_found_them(browser, serve):
     )
 
     page.emulate_media(media="print")
+    render_probes_model.rendered(page)
     append_carried_log_record(serve.page_dir, COMMENT_ON_SECOND_SUGGESTION)
     told(page)
     assert page.evaluate(CLUSTER_SHAPE) == shape

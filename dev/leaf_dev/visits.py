@@ -29,7 +29,7 @@ from playwright.sync_api import Page
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.remote.webdriver import WebDriver
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.pages.render_check.scheme import collect_page_errors
 from leaf_dev import ios_safari
 from leaf_dev.arms import Arm, arm_source

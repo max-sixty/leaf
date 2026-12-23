@@ -15,18 +15,17 @@ from types import MappingProxyType
 from typing import Protocol
 
 from leaf.agents import presence as presence_model
+from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     missing_revision,
     revision_names,
     stamped_version,
-    stamped_versions,
 )
 from leaf.base.page_listings import compact_activity
-from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import read_drafts
 from leaf.serving.served_state import browser as served_browser
@@ -56,7 +55,7 @@ class PageSource(Protocol):
     # Whether the page takes writes: file saves, reader snapshots, events and media.
     @property
     def writable(self) -> bool: ...
-    # Each revision's immutable file name, in revision order.
+    # Each revision's document in its address, in revision order.
     @property
     def revision_names(self) -> Mapping[int, str]: ...
     # Served bytes beside the revisions, by path, that the page directory may no
@@ -74,7 +73,6 @@ class PageSource(Protocol):
         (`vocabulary.page_layer`)."""
 
     def events(self) -> list[dict]: ...
-    def stamped_versions(self, events: list[dict]) -> set[int]: ...
 
     def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
         """The active revision as the root serves it, or None before the first."""
@@ -134,12 +132,8 @@ class LivePage:
     def events(self) -> list[dict]:
         return read_events(self.page_dir)
 
-    def stamped_versions(self, events: list[dict]) -> set[int]:
-        return set(stamped_versions(self.page_dir, events))
-
     def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        with PageTransaction(self.page_dir) as page:
-            activate_source(self.page_dir, transaction=page)
+        with activated_page(self.page_dir) as (page, _activation):
             revision = latest_revision(self.page_dir)
             if revision is None:
                 return None
@@ -185,10 +179,9 @@ class LivePage:
 
     @contextmanager
     def state_read(self):
-        with PageTransaction(self.page_dir) as page:
-            # Activate, then take the token, then read the facts it names, in the
-            # order `PageEndpoint.page_state` explains.
-            activation = activate_source(self.page_dir, transaction=page)
+        # Activate, then take the token, then read the facts it names, in the
+        # order `PageEndpoint.page_state` explains.
+        with activated_page(self.page_dir) as (page, activation):
             reading = page_inputs.unleased_page_reading(self.page_dir)
             context = read_page(self.page_dir, page.events)
             # Valid saves activate live immediately; a failing save keeps the last
@@ -279,23 +272,25 @@ class PageStateService:
 
     def page_state(self, view_revision: int | None = None) -> dict:
         with self.source.state_read() as (context, reading, source_error):
+            # The active revision where the page never had the one the tab shows
+            # (`event_contracts.on_this_page`).
+            shown = (
+                None
+                if context.active is None
+                else view_revision
+                if view_revision in context.revisions
+                else context.active["revision"]
+            )
             served = served_page.read_served_page(
                 context,
                 preview=self.preview,
                 publication=self.publication,
                 source_error=source_error,
-                view_revision=view_revision,
+                view_revision=shown,
                 include_history=True,
             ).state
             # The layer the shown revision runs under, or the page's before a
             # revision exists, and the Leaf that composes it to serve the page.
-            shown = (
-                None
-                if context.active is None
-                else view_revision
-                if view_revision is not None
-                else context.active["revision"]
-            )
             state = {
                 "layer": {**self.source.layer(shown), "producer": running_leaf()},
                 **served,
@@ -336,6 +331,7 @@ class PageStateService:
             listing = {
                 "title": title or self.page_dir.name,
                 "claim_session": context.presence["claim_session"],
+                "session_name": context.presence["session_name"],
                 "session_cwd": context.presence["session_cwd"],
                 "agent": context.presence["agent"],
                 "activity": compact_activity(work.activity),

@@ -27,6 +27,7 @@ import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
 import { neighbourhood } from "/runtime/readings/segment-text.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 
@@ -78,12 +79,12 @@ const loadPage = (page = PAGE) => {
 const stage = (host) => shadowStage(host, [...host.childNodes]);
 /** A placement of the test's own over the page's walk, as the page's is built
  *  (`AnchorPlacement`), and how to let it go. */
-const placementOver = () => {
+const placementOver = (placed = () => {}) => {
   const close = provideDocumentLayer(
     document,
     AnchorPlacement.layer({
       pending: () => null,
-      placed: () => {},
+      placed,
     }),
   );
   return { placement: getService(AnchorPlacement), close };
@@ -616,6 +617,20 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     });
     document.body.replaceChildren();
   }
+});
+
+test("parts of the page that say in one task that their layout changed are placed once, as it ends", async () => {
+  loadPage();
+  let placings = 0;
+  const { close } = placementOver(() => placings++);
+  for (const section of document.querySelectorAll("section")) layoutChanged(section);
+  assert.equal(placings, 0);
+  await Promise.resolve();
+  assert.equal(placings, 1);
+  layoutChanged(/** @type {Element} */ (document.querySelector("section")));
+  await Promise.resolve();
+  assert.equal(placings, 2);
+  close();
 });
 
 // Placement reads one widget's data at most once however many threads stand on its rows

@@ -6,7 +6,7 @@ import re
 import pytest
 from click.testing import CliRunner
 from in_page import focus, threads_targets
-from interact_support import WIDGET_FIXTURES, response_reference
+from interact_support import WIDGET_FIXTURES, moved_threads, response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_navigation import mark_point
@@ -515,7 +515,7 @@ def test_a_whole_item_s_comment_stays_on_the_item_a_revision_rewords(browser, se
         "Reworded #54",
     )
     wait_for_revision(page, 2)
-    moved = next(e for e in events_model.read_events(d) if e["kind"] == "reanchor")
+    [moved] = moved_threads(events_model.read_events(d))
     assert moved["anchor"] == {"element": "item-54"}
 
 

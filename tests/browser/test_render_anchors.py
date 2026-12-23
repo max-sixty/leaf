@@ -23,6 +23,7 @@ from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
+    moved_threads,
     response_reference,
     wait_for,
 )
@@ -558,11 +559,7 @@ def test_a_revision_preserves_every_open_quoted_thread(browser, serve):
         expect(quote.locator(".lf-anchor-status")).to_have_text("Changed")
         expect(quote).not_to_have_attribute("data-lf-detached", "")
         expect(page.locator(f"{PANEL_THREAD} .lf-msg")).to_have_count(1)
-    moves = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reanchor"
-    ]
+    moves = moved_threads(events_model.read_events(serve.page_dir))
     assert {event["thread"] for event in moves} == {root["id"] for root in roots}
     assert all(event["anchor"] == {"element": "revised-quotes"} for event in moves)
 
@@ -6052,6 +6049,7 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     page.keyboard.press("t")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.evaluate("() => scrollTo(0, 0)")
+    rendered(page)
     anchored_box.bring_back(page.locator(".lf-anchored-comment-box"))
     # The landing, and every pass it queued, has drawn.
     rendered(page)

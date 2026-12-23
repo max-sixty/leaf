@@ -75,13 +75,12 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 from leaf.base.files import (
-    stamped_versions,
     version_name,
     version_revisions,
 )
 from leaf.base.refusals import Refused
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activate_source, check_ahead
 from leaf.records.transaction import PageTransaction
 from leaf.serving.revision_delivery import (
     Delivery,
@@ -111,6 +110,7 @@ from leaf.source.revision_artifact import (
     captured_imports,
     read_artifact,
     read_revision,
+    script_modules,
 )
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument, source_index, splice
@@ -331,7 +331,7 @@ def _module_urls(
                 aliases[path] = resolved
             pending.append(resolved)
 
-    for path in artifact.entries:
+    for path in script_modules(document, []):
         resolved = artifact.widget_aliases.get(path, path)
         if (
             resolved in artifact.resources
@@ -376,8 +376,8 @@ def _page_log(events: list[dict]) -> list[dict]:
     out with the thread. A stamp's version note is the agent's words to the user, so a
     blank replaces it, since the record's schema requires text. A reply that put a
     revision live keeps only that record, as the `activation` a page read would have
-    appended. An event's `session` names the agent's session, and the page has no use
-    for it.
+    appended. The threads a revision moved (`moved`) go with the conversation. An
+    event's `session` names the agent's session, and the page has no use for it.
     """
     widget_state = {
         event["id"]
@@ -388,7 +388,7 @@ def _page_log(events: list[dict]) -> list[dict]:
     for event in events:
         if event["kind"] == "version":
             event = {**event, "text": " "}
-        elif "replaced" in event:
+        elif "activation" in event:
             event = {
                 **{key: event[key] for key in PUT_LIVE if key in event},
                 "author": "page",
@@ -397,7 +397,11 @@ def _page_log(events: list[dict]) -> list[dict]:
         elif not (event["id"] in widget_state or event.get("undoes") in widget_state):
             continue
         page_log.append(
-            {key: value for key, value in event.items() if key != "session"}
+            {
+                key: value
+                for key, value in event.items()
+                if key not in {"session", "moved"}
+            }
         )
     return page_log
 
@@ -609,7 +613,7 @@ def export_document(
 
 def _addressed(document: SourceDocument) -> str:
     """`document`'s markup with an id on each heading and each `hgroup` that has none. A
-    contents list takes an entry to one or the other (`sourceDestinationFor`, lf-toc.ts),
+    contents list takes an entry to one or the other (`destinationOf`, lf-toc.ts),
     linking to it by its id and scrolling to one without an id by script, which the
     default file leaves out."""
     taken = set(document.all_ids)
@@ -725,12 +729,14 @@ def cmd_export(
     it draws, or with `runtime` as the bundle that draws it (the module header).
 
     Draft export activates source through the same check as a live page, preserving
-    decisions and reanchors without adding a version checkpoint. Selection and the
+    decisions and moving threads without adding a version checkpoint. Selection and the
     authoritative snapshot share one page transaction. The file has no host command
     or transport capability, and no conversation (the module header).
     """
     if draft and version is not None:
         raise Refused("--draft and --version cannot be used together")
+    if draft:
+        check_ahead(page_dir)
     with PageTransaction(page_dir) as page:
         if draft:
             activation = activate_source(page_dir, transaction=page)
@@ -740,19 +746,19 @@ def cmd_export(
             assert revision is not None
             url = "/"
         else:
-            stamped = stamped_versions(page_dir, page.events)
+            stamped = version_revisions(page.events)
             if not stamped:
                 raise Refused(
                     f"{page_dir} has no stamped version to export; "
                     "use --draft for the saved source or run `leaf page stamp` first"
                 )
-            version = stamped[-1] if version is None else version
+            version = max(stamped) if version is None else version
             if version not in stamped:
                 raise Refused(
                     f"v{version} is not stamped — stamped: "
                     + ", ".join(f"v{v}" for v in stamped)
                 )
-            revision = version_revisions(page.events)[version]
+            revision = stamped[version]
             url = f"/versions/{version_name(version)}"
         document = read_revision(page_dir, revision).document
         if document.samples:

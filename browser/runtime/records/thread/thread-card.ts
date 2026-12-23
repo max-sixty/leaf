@@ -392,7 +392,8 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   // stands: a question the user still owes words to, or a task the agent opened itself
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
-  // task's row in On <agent> (messages.js).
+  // task's row in On <agent> (messages.js), unless it is a goal that only waits on one of
+  // its steps, which has none (`goals.waits_on_step`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))
@@ -406,7 +407,9 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   const leaves = (message: ThreadRecord["msgs"][number]) => {
     if (asking.has(message.id)) return { word: leafSays("Waiting on me"), task: null };
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
-    return task ? { word: ownTaskWord(task), task: task.id } : null;
+    if (!task) return null;
+    const listed = task.state !== "waiting" || !task.leading;
+    return { word: ownTaskWord(task), task: listed ? task.id : null };
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn

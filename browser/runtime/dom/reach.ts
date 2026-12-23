@@ -20,6 +20,7 @@
    `tabindex` for overflow (Safari's gap is recorded in browser/browser-support.md). */
 
 import {
+  builtIn,
   isElement,
   renderedParent,
   skipped,
@@ -279,7 +280,7 @@ const contents = new MutationObserver((records) => {
 function follow(el: Element, surface: Surface) {
   if (surface.followed) return;
   surface.followed = true;
-  for (const node of [el, ...el.children]) sizes.observe(node);
+  for (const node of [el, ...builtIn(el, "children")]) sizes.observe(node);
   contents.observe(el, {
     childList: true,
     characterData: true,
@@ -291,7 +292,7 @@ function follow(el: Element, surface: Surface) {
 // A MutationObserver lets go of no single target, so a box no longer followed is only
 // left out of what its deliveries do.
 function unfollow(el: Element, surface: Surface) {
-  const nodes = surface.followed ? [el, ...el.children] : [el];
+  const nodes = surface.followed ? [el, ...builtIn(el, "children")] : [el];
   surface.followed = false;
   for (const node of nodes) release(node);
 }

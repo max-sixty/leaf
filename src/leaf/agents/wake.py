@@ -14,9 +14,8 @@ harness it wakes, Stop gives it, and a turn the user cancelled starts no other f
 it.
 
 Between turns a watch wakes the session (`session.watch_between_turns`). This module
-owns every nudge sent when no live wait lease covers the turn's ending: it nudges for
-page input and reminders (`wake_page`) and for the session's queued waking lines
-(`queue_waking`, `wake_queued`). Pages and watches (`note_woken`) share the session's
+owns every nudge sent when no live wait lease covers the turn's ending, for page input
+and reminders (`wake_page`). Pages and watches (`note_woken`) share the session's
 last wake (`sessions.last_wake`), so they never double-wake one turn incarnation. Each
 page's claim holds the state of its own nudges (`wake_due`, `mark_nudged`,
 `mark_failed`, `wake_retry_at`), so failed asynchronous wakes back off exponentially to
@@ -31,7 +30,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from leaf.agents.agent_queue import heard_locked, queue_locked, waking
 from leaf.agents.delivery import (
     deliverable,
     quoted_input,
@@ -45,12 +43,11 @@ from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.leases import wait_is_live
 from leaf.base.refusals import PageUnreadable
-from leaf.base.service import claim_is_active, claim_records, page_claim
+from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import (
     count_input_wake,
     input_wakes,
     last_wake,
-    session_live,
     session_lock_path,
     session_record,
     set_last_wake_locked,
@@ -220,11 +217,12 @@ def left_line(page: PageTransaction, left: Left) -> str:
         inputs = {item["input"] for item in left.updates}
         said.append(
             f"your turn left {unanswered(left.updates, page.page_dir)}, and Leaf sees no "
-            f"work of yours going on for {'it' if len(inputs) == 1 else 'them'}."
+            f"work of yours going on for {'it' if len(inputs) == 1 else 'them'}. What "
+            "you say in the terminal doesn't reach the page, so if you want the user's "
+            "word first, ask on the page."
         )
         said.append(
             quoted_input(
-                page.page_dir,
                 page.events,
                 [event for event in page.events if event["id"] in inputs],
             )
@@ -241,16 +239,27 @@ def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     """What a wake says of new input, whose delivery the prompt hook of the turn it
     opens carries: what the user said or chose in it (`delivery.quoted_input`). Where
     no hook carries it (`Harness.input_reaches`), or the last wake's didn't
-    (`sessions.unanswered_wake`), the command that does."""
+    (`sessions.unanswered_wake`), the command that does. Where the last turn ended with
+    no Stop, as Escape ends one, it says that the user waits for an answer: Claude Code
+    tells the turn after an Escape that the user hasn't written since."""
     claim = page.active_claim
     harness = claim_harness(claim)
+    reaches = harness is None or harness.input_reaches()
+    live = harness.live_turn() if claim and harness and reaches else None
     arrives = "which arrives with this message"
-    if harness is not None and not harness.input_reaches():
+    if not reaches:
         arrives = f"which `leaf wait {page.page_dir}` hands you"
-    elif claim and harness and unanswered_wake(claim, harness.live_turn()):
+    elif claim and unanswered_wake(claim, live):
         arrives += f"; if it didn't, `leaf wait {page.page_dir}` hands it to you"
-    quoted = quoted_input(page.page_dir, page.events, inputs)
-    return f"{page.page_dir} has new input, {arrives}. {quoted}".rstrip()
+    line = f"{page.page_dir} has new input, {arrives}."
+    if quoted := quoted_input(page.events, inputs):
+        if live and live["state"] == "idle" and not turn_closed(claim):
+            line += (
+                " The user is waiting on the page for your answer, whatever you were"
+                " stopped doing in the terminal."
+            )
+        line += f" {quoted}"
+    return line
 
 
 def _unwatched_input(page: PageTransaction) -> list[dict]:
@@ -380,7 +389,10 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
 
     When `only_interrupted` is True, a turn already closed by Stop is left alone
     for harnesses that run a between-turn watch (Claude Code, Pi), whose watch wakes
-    for what it left, unless the last wake went unanswered. An unwatched harness
+    for what it left, unless the last wake went unanswered. A session resumed since its
+    last turn has no watch yet, so it is woken as an interrupted one is: for input that
+    never reached it, and not for what its last turn took and left, which the user may
+    have stopped on purpose and their next prompt hands over. An unwatched harness
     (Antigravity) is nudged for the updates it owes an answer and due own tasks here too,
     as after its Stop (`hooks.py`), but not for the running check, which its Stop gives: a turn closed with none, as a cancel closes one,
     leaves the next prompt to list the item rather than starting a turn for it.
@@ -391,9 +403,16 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         if claim is None:
             return False
         harness = claim_harness(claim)
+        # Its record names no turn until one opens (`sessions.take_up_session`).
+        resumed = claim["turn"] is None
+        live = harness.live_turn() if harness else None
+        if resumed and live and live["state"] == "busy":
+            # The user's first prompt is on its way to the hook that hands the input over.
+            return _skip_wake(page, claim)
         if (
             only_interrupted
             and turn_closed(claim)
+            and not resumed
             and (harness is None or harness.watches_between_turns())
             and not _wake_unanswered(page)
         ):
@@ -401,72 +420,22 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         work = read_work(page_dir, page.events)
         if wake_inputs(deliverable(page, work), work):
             return wake_page(page)
-        left = left_owed(page, work)
+        left = None if resumed else left_owed(page, work)
         if left and (left.updates or left.own_tasks):
             return wake_page(page, Left(left.updates, left.own_tasks, []))
         return _skip_wake(page, claim)
 
 
-def _wake_queued_locked(session_id: str) -> bool:
-    record = session_record(session_id)
-    if not session_live(record) or not turn_closed(record):
-        return False
-    if wait_is_live(None, session_id):
-        return False
-    told = waking(session_id)
-    if not told:
-        return False
-    claims = [claim for claim in claim_records(session_id) if claim_is_active(claim)]
-    ending = turn_ending(record)
-    if _woken_for(session_id, ending):
-        return False
-    harness = next(
-        (h for claim in claims if (h := claim_harness(claim)) is not None),
-        None,
-    )
-    if harness is None or not harness.input_wakes():
-        return False
-    if not harness.nudge(
-        lambda: NUDGE_OPENING + "\n".join(told),
-        title="Leaf: notice",
-    ):
-        return False
-    heard_locked(session_id, told)
-    return True
-
-
-def wake_queued(session_id: str) -> bool:
-    """Nudge `session_id` with its queued waking lines (`agent_queue.waking`) when no
-    live watch holds its session lease and its turn has closed.
-
-    Reads only the session record and claim files (`claim_records`), never a page's
-    log or layer, so it still wakes a session whose every held page is unreadable.
-    Skips when the session was already woken for this turn ending (the incoming
-    turn's prompt hook carries the lines) or when `Harness.input_wakes` is false."""
-    with flocked(session_lock_path(session_id)):
-        return _wake_queued_locked(session_id)
-
-
-def queue_waking(session_id: str, lines: list[str]) -> bool:
-    """Queue `lines` as waking (`agent_queue.waking`) and nudge `session_id` now if it
-    is idle and unwatched (`wake_queued`)."""
-    with flocked(session_lock_path(session_id)):
-        queue_locked(session_id, lines, wake=True)
-        return _wake_queued_locked(session_id)
-
-
 def wake_session(session_id: str) -> None:
-    """Nudge `session_id` for each page it holds whose input could wake it, and for
-    any waking lines queued for the session (`wake_queued`), as admission would with
-    no watch holding the lease, skipping a page gone or one this Leaf can't read
-    (`refusals.PageUnreadable`)."""
+    """Nudge `session_id` for each page it holds whose input could wake it, as
+    admission would with no watch holding the lease, skipping a page gone or one this
+    Leaf can't read (`refusals.PageUnreadable`)."""
     for page_dir in held_pages(session_id):
         with (
             contextlib.suppress(FileNotFoundError, PageUnreadable),
             reading_page(page_dir),
         ):
             wake_pending_page(page_dir)
-    wake_queued(session_id)
 
 
 def wake_interrupted(page_dir: Path, live: dict) -> None:

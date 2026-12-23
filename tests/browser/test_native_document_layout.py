@@ -1,8 +1,6 @@
 """Document geometry the Layouts give natively, complete before runtime modules
 activate."""
 
-from urllib.parse import urlsplit
-
 import pytest
 from in_page import native_document_layout
 from playwright.sync_api import expect
@@ -11,6 +9,7 @@ from render_harness import (
     displayed,
     leaf_page,
     open_page,
+    page_path,
     rendered,
     resized,
     wait_until_ready,
@@ -280,7 +279,7 @@ def test_a_lazy_image_far_down_the_page_waits_for_the_reader(request, serve, eng
     )
     context = request.getfixturevalue(engine).new_context()
     asked = []
-    context.on("request", lambda sent: asked.append(urlsplit(sent.url).path))
+    context.on("request", lambda sent: asked.append(page_path(sent.url)))
     page = open_page(
         context.browser,
         serve(source, media={near: SHOTS["before"], far: SHOTS["after"]}),

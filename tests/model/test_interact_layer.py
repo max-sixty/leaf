@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import tomllib
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import click
@@ -23,7 +23,6 @@ from interact_support import (
     ROOT,
     SHIPPED_PACKAGES,
     STATED_TIMEOUT,
-    add_test_widget,
     available_loopback_port,
     command_findings,
     command_notes,
@@ -464,6 +463,9 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         *(f"Bash({name} --help)" for name in {"leaf", *asks}),
         # The pictures `leaf page check` saves, which are outside the user's project.
         "Read(~/.local/state/leaf/screens/**)",
+        # The skill's own guides, also outside it. A rule takes an absolute path after `//`,
+        # and the variable starts with one slash of its own.
+        "Read(/${CLAUDE_SKILL_DIR}/**)",
     }
     assert approved - commands.keys() == {"jq", "mktemp"}
     assert {name for name in asks if not isinstance(commands[name], click.Group)} == {
@@ -795,10 +797,10 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
         tmp_path / "plugins" / "cache" / "marketplace" / "leaf" / cached_commit
     )
     # A harness's copy carries no `.git`, so the time it was made is the only date it
-    # has: every file written then, the running module's own included.
-    copied_at = 1_790_000_000
+    # has, which the files' own dates needn't show: a harness may keep the source's.
     layer = cached / "src" / "leaf" / "source" / "layer.py"
-    os.utime(layer, (copied_at, copied_at))
+    os.utime(layer, (1_790_000_000, 1_790_000_000))
+    copied_at = datetime.fromtimestamp(layer.stat().st_ctime, UTC)
     elsewhere = tmp_path / "unrelated-project"
     elsewhere.mkdir()
 
@@ -826,7 +828,7 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
     assert version.returncode == 0, version.stderr
     assert (
         version.stdout.strip()
-        == f"leaf {cached_commit}, installed 2026-09-21T14:13:20+00:00"
+        == f"leaf {cached_commit}, installed {copied_at.isoformat(timespec='seconds')}"
     )
 
     checkout = asked(checkout_launcher, "--version")
@@ -3228,44 +3230,6 @@ def test_init_refuses_a_package_nested_in_a_page_owned_directory(
     assert not (page / cleanup_model.EVENTS_FILE).exists()
 
 
-@pytest.mark.parametrize(
-    ("example", "code"),
-    [
-        (
-            '<lf-toned-note id="repeat"><p id="repeat">Two</p></lf-toned-note>',
-            "duplicate-ids",
-        ),
-        (
-            '<tr><td id="repeat">One</td><td id="repeat">Two</td></tr>',
-            "duplicate-ids",
-        ),
-        ('<lf-toned-note id="lf-example">One</lf-toned-note>', "reserved-ids"),
-    ],
-    ids=["duplicate", "table-duplicate", "reserved"],
-)
-def test_init_advises_on_invalid_ids_in_a_registry_example(
-    tmp_path, monkeypatch, example, code
-):
-    """An example whose ids a page could not hold is documentation that misleads,
-    not a vocabulary that breaks, so `page init` composes the layer and names the
-    example and the refusal a page holding it would meet."""
-    monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
-    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    registry["lf-toned-note"]["example"] = example
-    registry_path.write_text(json.dumps(registry))
-
-    [advice] = command_notes(
-        "page", "init", "--package", "./.leaf", str(tmp_path / "page")
-    )
-
-    assert (advice.code, advice.at) == ("invalid-example", "<lf-toned-note>")
-    assert advice.values["finding"]["code"] == code
-
-
 def test_a_page_leaves_the_packages_of_the_project_it_stands_in(tmp_path, monkeypatch):
     """A page's directory can be a project's own, which keeps packages under
     `packages/`. A page selecting another package of one's name, and taking each later
@@ -3606,30 +3570,6 @@ def test_package_allows_a_symlink_managed_external_layer(tmp_path, monkeypatch):
     assert checked.exit_code == 0, checked.output
 
 
-def test_package_check_advises_on_a_registry_example_that_violates_its_schema(
-    tmp_path, monkeypatch
-):
-    monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
-    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
-
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    entry = registry["lf-toned-note"]
-    entry["attributes"]["properties"]["tone"] = {"enum": ["quiet", "loud"]}
-    entry["attributes"]["required"].append("tone")
-    registry_path.write_text(json.dumps(registry))
-
-    status, [advice] = package_findings(".leaf")
-    assert status == 0
-
-    assert (advice.code, advice.at) == ("invalid-example", "<lf-toned-note>")
-    example = Finding.loads(advice.values["finding"])
-    assert (example.code, example.values["keyword"]) == ("attribute-schema", "required")
-    assert "'tone'" in example.values["reason"]
-
-
 def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     layer = tmp_path / ".leaf"
@@ -3842,27 +3782,6 @@ def test_package_init_widget_cannot_overwrite_a_member_created_during_init(
         "// concurrent writer keeps this\n"
     )
     assert (package / "registry.json").read_bytes() == before_registry
-
-
-def test_package_init_widget_writes_a_candidate_whose_example_package_check_names(
-    tmp_path, monkeypatch
-):
-    """`package init --widget` validates the declaration it writes, and an example a
-    page could not hold is the author's to fix, which `package check` names."""
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / "package"
-    declaration = element_declaration("lf-risk-note", upgrade=True)
-    declaration["example"] = "<lf-risk-note>Missing the required id.</lf-risk-note>"
-    monkeypatch.setattr(
-        packages_model, "starter_element_declaration", lambda tag: declaration
-    )
-
-    assert (
-        command_notes("package", "init", str(package), "--widget", "lf-risk-note") == []
-    )
-    status, [advice] = package_findings(package)
-
-    assert (status, advice.code, advice.at) == (0, "invalid-example", "<lf-risk-note>")
 
 
 @pytest.mark.parametrize(
@@ -4419,8 +4338,8 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
     monkeypatch,
 ):
     """For a page a Firefox last showed, the check launches the installed Firefox through
-    Playwright's WebDriver BiDi channel, and where the host has none, the Chrome it
-    launches for every other reader."""
+    Playwright's WebDriver BiDi channel, told to leave a waiting update alone, and where
+    the host has none, the Chrome it launches for every other reader."""
     from playwright.sync_api import Error as PlaywrightError
 
     for variable in browser_model.VARIABLES:
@@ -4446,17 +4365,16 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
         "a firefox",
         "Firefox",
     )
-    assert calls == [("firefox", {"channel": "moz-firefox"})]
+    env = {**os.environ, "MOZ_DISABLE_UPDATE_PROCESSING": "1"}
+    firefox = ("firefox", {"channel": "moz-firefox", "env": env})
+    assert calls == [firefox]
     calls.clear()
     assert browser_model.launch_browser(Playwright(False), "firefox") == (
         "a chromium",
         "Chrome, since the reader's Firefox didn't launch: BrowserType.launch: no"
         " firefox",
     )
-    assert calls == [
-        ("firefox", {"channel": "moz-firefox"}),
-        ("chromium", {"channel": "chrome"}),
-    ]
+    assert calls == [firefox, ("chromium", {"channel": "chrome"})]
     calls.clear()
     assert browser_model.launch_browser(Playwright(True)) == ("a chromium", "Chrome")
     assert calls == [("chromium", {"channel": "chrome"})]

@@ -90,7 +90,7 @@ import {
 } from "../../records/walk-position.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { scrollToPassage } from "../../features/anchor-travel.js";
+import { AnchorTravel } from "../../features/anchor-travel.js";
 import { pageTargets } from "../design-mode.js";
 import { commentOnTarget } from "./box-acts.js";
 import { raiseSelection } from "./page-selection.js";
@@ -1055,7 +1055,7 @@ function refreshMatchWalk() {
 }
 
 // A match out of sight is brought into it where its words start (features/anchor-travel.js,
-// `scrollToPassage`), which opens the boxes closed over it. A popover a step opened,
+// `showMatch`), which opens the boxes closed over it. A popover a step opened,
 // such as a side list's drawer, closes again as a later step goes elsewhere or the
 // search ends without choosing a match: it stands over the page's words, where a
 // disclosure left open only lengthens the page. A chosen match keeps its popover open
@@ -1095,9 +1095,9 @@ function showMatch() {
     const opened = layersOver(start).findLast((layer) => !before.has(layer));
     if (opened) openedPopover = opened;
   };
-  const exposed = scrollToPassage(segments);
+  const exposed = getService(AnchorTravel).showMatch(segments);
   record();
-  void exposed?.then(record, () => {});
+  void exposed.then(record, () => {});
 }
 
 function moveMatch(direction      ) {

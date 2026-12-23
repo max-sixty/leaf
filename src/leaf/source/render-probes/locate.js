@@ -10,9 +10,11 @@
  * Written once, for the reason `open-roots.js` is: a probe that names elements its own
  * way reports the same box under two names. */
 import { ADDRESSABLE } from "/runtime/check-api.js";
+import { builtIn } from "/runtime/lib/shadow-tree.js";
 
 /** @param {Element} el */
-const tag = (el) => `<${el.localName}${el.matches(ADDRESSABLE) ? " id=" + el.id : ""}>`;
+const tag = (el) =>
+  `<${el.localName}${el.matches(ADDRESSABLE) ? " id=" + builtIn(el, "id") : ""}>`;
 
 /** @param {Node | null | undefined} el */
 export const at = (el) => {
@@ -40,15 +42,16 @@ export const place = (el) => {
   /** @type {Element | null} */
   let node = el;
   for (; node;) {
-    if (node.matches?.(ADDRESSABLE) && document.getElementById(node.id) === node)
-      return { id: node.id, steps };
+    const id = builtIn(node, "id");
+    if (node.matches?.(ADDRESSABLE) && document.getElementById(id) === node)
+      return { id, steps };
     /** @type {ParentNode | null} */
-    const parent = node.parentNode;
+    const parent = builtIn(node, "parentNode");
     if (parent instanceof ShadowRoot) {
       steps.unshift({ shadow: [...parent.children].indexOf(node) });
       node = parent.host;
     } else if (parent instanceof Element || parent instanceof Document) {
-      steps.unshift({ child: [...parent.children].indexOf(node) });
+      steps.unshift({ child: [...builtIn(parent, "children")].indexOf(node) });
       node = parent instanceof Element ? parent : null;
     } else node = null;
   }
@@ -65,7 +68,7 @@ export function resolvePlace(location) {
         ? node instanceof Element
           ? (node.shadowRoot?.children[step.shadow] ?? null)
           : null
-        : (node?.children[step.child] ?? null);
+        : ((node && builtIn(node, "children")[step.child]) ?? null);
   }
   return node instanceof Element ? node : null;
 }

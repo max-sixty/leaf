@@ -436,6 +436,16 @@ a {
     text-decoration-color: currentColor;
   }
 }
+
+a[data-lf-external]:after {
+  content: "";
+  height: .75em;
+  mask: var(--lf-external-icon) center / .75em no-repeat,
+    linear-gradient(transparent, transparent);
+  background: currentColor;
+  margin-inline-start: .24em;
+  padding-inline-start: .75em;
+}
 /* Flow and editorial prose face.
  *
  * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
@@ -597,7 +607,10 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
   }
   @media screen {
     @container lf-row-names style(--lf-names-focus: 0) {
-      &[data-lf-more-before] > * > tr > :where(th, td):first-child::after {
+      &[data-lf-more-before]
+        > *
+        > tr
+        > :where(th, td):first-child:not([colspan])::after {
         content: "";
         position: absolute;
         inset-block: 0;
@@ -918,6 +931,17 @@ a {
   a:hover {
     text-decoration-color: currentColor;
   }
+}
+
+a[data-lf-external]::after {
+  content: "";
+  margin-inline-start: 0.24em;
+  padding-inline-start: 0.75em;
+  height: 0.75em;
+  background: currentColor;
+  mask:
+    var(--lf-external-icon) center / 0.75em no-repeat,
+    linear-gradient(transparent, transparent);
 }
 
 table {

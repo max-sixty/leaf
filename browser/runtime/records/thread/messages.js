@@ -286,7 +286,7 @@ function proseReading(message                                   )               
     const pasted = readAttachedMedia(text);
     const codeBlocks           = [];
     const links           = [];
-    const html = renderMarkdown(pasted.text, collectingLinks(links), true, () => {
+    const html = renderMarkdown(pasted.text, collectingLinks(links), () => {
       const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
       codeBlocks.push(anchor);
       return codeAttributes(anchor);

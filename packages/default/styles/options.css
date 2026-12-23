@@ -73,6 +73,7 @@ lf-option {
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   color: var(--lf-ink);
+  overflow-wrap: break-word;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 /* The mark's column stands from the page's first paint, before the view draws. It
@@ -219,15 +220,14 @@ lf-option > dl.lf-facts {
 
 /* The mark: the keyboard's way to the option, and its state. A circle picks one and a
  * rounded square any, as a platform's radio and checkbox do. It floats in the lead, since
- * Chromium's hit test visits every positioned box on every call. Its word ("choose one",
- * "selected") is its accessible name and is not drawn. */
+ * Chromium's hit test visits every positioned box on every call. Its accessible
+ * name says it ("choose one", "selected"). */
 lf-option > [part~="mark"] {
   float: inline-start;
   margin-block-start: calc((var(--lf-option-line) - var(--lf-option-mark)) / 2);
   margin-inline-start: calc(-1 * var(--lf-option-lead));
   margin-inline-end: calc(var(--lf-option-lead) - var(--lf-option-mark));
   border-radius: 50%;
-  font-size: 0;
 }
 lf-options[multiple] > lf-option > [part~="mark"] {
   border-radius: var(--lf-r-s);
@@ -256,8 +256,8 @@ lf-options > [part~="done"] [part~="key"] {
     var(--lf-option-pad-inline) + (var(--lf-option-mark) - var(--lf-key-badge-size)) / 2
   );
 }
-lf-option > [part~="key"]:not(:empty) + [part~="mark"],
-lf-options > [part~="another"]:has(> [part~="key"]:not(:empty))::before {
+lf-option > [part~="key"][data-lf-key-face] + [part~="mark"],
+lf-options > [part~="another"]:has(> [part~="key"][data-lf-key-face])::before {
   opacity: 0;
 }
 lf-options > [part~="another"] > [part~="key"],
@@ -341,6 +341,14 @@ lf-option[selected] > [part~="mark"]::before {
     border-color: CanvasText;
     background: CanvasText;
   }
+}
+/* The agent has the answer: a messenger's second tick (`pickup`, icon-paths.js), larger
+ * and thinner than the first tick alone, so the two stay apart at 19px. */
+lf-option[selected] > [part~="delivered"]::before {
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E"),
+    linear-gradient(#000 0 0);
+  mask-size: 88%, auto;
 }
 /* The digit that stands in a picked mark's place shows the pick too. */
 lf-option[selected] > [part~="key"] {

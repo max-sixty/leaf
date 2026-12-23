@@ -26,6 +26,7 @@ import {
   type Said,
   type Words,
 } from "../../base/voice.js";
+import { inSample } from "../../base/sample-port.js";
 import type { ServedRecordState } from "../../../types/contract.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { Immutable } from "../../base/snapshot.js";
@@ -70,7 +71,7 @@ const REASON_WORDS: Record<NonNullable<Workflow["reason"]>, string> = Object.fre
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
-const UNHELD_RECEIPT = leafSays("No agent; saved");
+const UNHELD_RECEIPT = leafSays(inSample ? "No agent" : "No agent; saved");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
@@ -82,7 +83,7 @@ export const RESOLVED = leafSays("Resolved");
 // send the server hasn't taken says the tab keeps it while the server can't be reached.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafSays("Kept in this tab until the page is back");
+  if (workflow.unsent) return leafSays("Not sent yet");
   const { state, reason } = workflow;
   if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
   if (state === "stalled")

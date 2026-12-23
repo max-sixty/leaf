@@ -488,18 +488,28 @@ export function setScroll(box         , to                                 ) {
 // glide is about as long as the browser's own PageDown. Its clock starts at its first
 // frame and counts no frame as longer than FRAME_MS, so the reader still sees the way the
 // page went where the key's own work, such as drawing the card a walk opens, holds a
-// frame back. It holds the distance still to go, so whatever else moves the box meanwhile
-// moves its goal as far, as scroll anchoring does when content above draws at another
-// height. A new goal for a glide under way keeps the stop it takes focus to.
+// frame back. `aim` reads how far the box has still to go to its destination, on each
+// frame, so the glide lands there whatever moves the box or the page meanwhile: scroll
+// anchoring, when content above draws at another height, or Firefox putting the page
+// back where a stop found it some frames after the stop. Without one, the glide holds
+// the distance still to go. A new goal for a glide under way keeps its aim, as much
+// further on as the new goal is, and the stop it takes focus to.
 const GLIDE_MS = 150;
 const FRAME_MS = 1000 / 30;
 export function glideTo(
   box         ,
   top        ,
   focus = sequences.get(box)?.focus ?? null,
+  aim = sequences.get(box)?.glide?.aim,
 ) {
   const distance = top - box.scrollTop;
-  const glide = { ahead: distance };
+  const further = distance - (aim?.() ?? 0);
+  let held = distance;
+  const ahead = () => {
+    const still = aim?.() ?? null;
+    return still === null ? held : still + further;
+  };
+  const glide = { ahead, aim };
   const sequence = sequenceIn(box);
   placed.delete(box);
   delete sequence.reader;
@@ -512,11 +522,11 @@ export function glideTo(
     left = Math.max(0, left - Math.min(now - (last ?? now), FRAME_MS));
     last = now;
     const rest = Math.trunc(distance * (left / GLIDE_MS) ** 3);
-    const goal = box.scrollTop + glide.ahead;
+    const goal = box.scrollTop + ahead();
     const to = { top: goal - rest };
     if (scrollMoves(box, to)) {
       box.scrollTo({ ...to, behavior: "instant" });
-      glide.ahead = goal - box.scrollTop;
+      held = goal - box.scrollTop;
       announceScroll(box);
     }
     if (rest) nextFrame(ease);
@@ -527,7 +537,7 @@ export function glideTo(
 // The offset the glide under way in `box` is headed for, or null where none runs.
 export function glideGoal(box         ) {
   const glide = sequences.get(box)?.glide;
-  return glide ? box.scrollTop + glide.ahead : null;
+  return glide ? box.scrollTop + glide.ahead() : null;
 }
 // Put each glide under way at its goal. A key that asks the browser to scroll the box
 // too, as PageDown does, has its scroll go on from there.

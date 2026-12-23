@@ -109,7 +109,7 @@ def heading_scroll(saved, engine):
     end of a heading on the last line. An engine's difference, left as it is
     (browser/AGENTS.md, "The browser answers first"); anywhere else the field doesn't
     scroll."""
-    tokens = markdown_dialect(False).parse(saved)
+    tokens = markdown_dialect().parse(saved)
     last_heading = (
         tokens
         and tokens[-1].type == "heading_close"
@@ -227,11 +227,9 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         }""")
         if gesture in ("cut-paste", "copy-paste"):
             # Select a single-line span of non-empty text, cut/copy then paste back, and
-            # assert the source round-trips identically. `cut-paste` leaves at least one
-            # character on the line so cutting does not create a blank line that
-            # `gapAround` intentionally separates from adjacent blocks on paste.
+            # assert the source round-trips identically.
             span = editor.evaluate(
-                """(f, keepOne) => {
+                """(f) => {
               const v = f.value;
               const lines = v.split('\\n');
               let off = 0;
@@ -239,14 +237,12 @@ def play(page, serve, rng, draft_id, source, pasted, label):
                 const trim = line.trim();
                 if (trim.length >= 2 && !/^[>#\\-*+\\d.`~|]/.test(trim)) {
                   const a = off + line.indexOf(trim);
-                  const len = Math.min(keepOne ? trim.length - 1 : trim.length, 6);
-                  return [a, a + len];
+                  return [a, a + Math.min(trim.length, 6)];
                 }
                 off += line.length + 1;
               }
               return null;
-            }""",
-                gesture == "cut-paste",
+            }"""
             )
             if not span:
                 continue

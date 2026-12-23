@@ -598,11 +598,13 @@ diff --git a/README.md b/README.md
 
     old_key = line_key("app.py", "old", '    return f"legacy:{request.token.id}"')
     new_key = line_key("app.py", "new", '    return f"tok:{request.token.id}"')
+    # A selector reads the backslashes JSON writes before the line's quotes as its own.
+    old_row, new_row = (key.replace("\\", "\\\\") for key in (old_key, new_key))
     deleted = page.locator(
-        f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_key}']"
+        f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_row}']"
     )
     added = page.locator(
-        f"lf-diff [data-line-type=\"change-addition\"][data-lf-datum='{new_key}']"
+        f"lf-diff [data-line-type=\"change-addition\"][data-lf-datum='{new_row}']"
     )
     expect(deleted).to_have_count(1)
     expect(added).to_have_count(1)
@@ -662,7 +664,7 @@ diff --git a/README.md b/README.md
     expect(line_comment).to_be_visible()
     line_comment.click()
     anchored_comment_box_outlet = page.locator(
-        f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_key}']"
+        f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_row}']"
     )
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")

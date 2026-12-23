@@ -22,6 +22,8 @@
 
 
 
+
+
 export const diffFileKey = (path        ) => JSON.stringify([path, "file"]);
 
 // How much of a long line its name holds, as of a minified file's one line.
@@ -96,13 +98,11 @@ export function readDiffCoordinate(key        )                        {
       ...(first === "old" ? { oldLine: second } : { newLine: second }),
     };
   }
-  return (side === "old" || side === "new") && first !== undefined
-    ? { path, side, name: key }
+  return (side === "old" || side === "new") &&
+    (typeof first === "string" || typeof first === "number")
+    ? { path, side, name: key, by: first }
     : null;
 }
-
-/** What the key of a line names it by: its words, or its number where they don't. */
-export const namedBy = (key        )                  => JSON.parse(key)[2];
 
 export function findDiffFile
 

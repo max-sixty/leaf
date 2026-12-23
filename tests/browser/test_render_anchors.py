@@ -4713,6 +4713,15 @@ def test_a_comment_stays_on_its_line_while_the_diff_holds_the_line(browser, serv
     expect(thread_head(page, unique)).to_contain_text("rows.py · “return row.id”")
     assert under(repeated) == "rows.py · new line 8"
 
+    # A folded file draws none of its lines, and its comments follow the patch as well.
+    page.locator("#patch summary.lf-diff-head").click()
+    render_anchors.open_without_travel(page, unique)
+    show([*lines, "# The end."])
+    expect(status).to_have_count(0)
+    show([*lines[:3], "    return row.slug", *lines[4:]])
+    expect(status).to_have_text("Earlier data")
+    expect(page.locator("#patch [data-line]")).to_have_count(0)
+
 
 @pytest.mark.parametrize(
     ("activation", "superseded"),

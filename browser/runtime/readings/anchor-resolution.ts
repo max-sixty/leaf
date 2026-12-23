@@ -1228,25 +1228,29 @@ export function resolveAnchor(
         datumElement: datum,
       };
     // A passage across data is found in the words from the datum it starts in to this
-    // one, the last. While its widget hasn't drawn its first datum, as in a file the
-    // user closed, the passage stands on its last, as a datum not drawn stands on its
-    // widget; once that datum is gone, the passage is too.
+    // one, the last, and stands on this one where they can't be found: as not all drawn
+    // while its widget hasn't drawn its first datum, as in a file the user closed, and
+    // as outdated once its data no longer holds that datum, or other words stand between
+    // the two. Where the module says nothing of its data, the passage is gone.
     const start = anchor.from ? runStart(source, anchor.from, datum) : datum;
-    if (!start) {
-      if (!anchor.from || !standingIn(source, anchor.from)?.held) return null;
-      return {
-        ...resolvedElement({ element: datum }),
-        datumElement: null,
-        exact: false,
-        status: "fallback",
-      };
-    }
-    const segments =
-      start === datum
+    const segments = !start
+      ? []
+      : start === datum
         ? findQuote(pass.words(datum), anchor.quote, anchor, datum)
         : findQuote(runReading(start, datum), anchor.quote, anchor);
     const [first] = segments;
-    if (!first && (anchor.prefix || anchor.suffix)) return null;
+    if (!first && anchor.from) {
+      const began = standingIn(source, anchor.from);
+      if (began && (start || !began.held)) return outdatedOn(datum);
+      if (began)
+        return {
+          ...resolvedElement({ element: datum }),
+          datumElement: null,
+          exact: false,
+          status: "fallback",
+        };
+    }
+    if (!first && (!start || anchor.prefix || anchor.suffix)) return null;
     const block = first && wholePassage(segments, datum);
     return first
       ? {

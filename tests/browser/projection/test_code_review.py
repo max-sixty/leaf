@@ -1,6 +1,7 @@
 """The PR review package, diffs, call diffs and text-document sources: their identities,
 navigation, filtering, and the drafts kept when a source changes."""
 
+import difflib
 import json
 import re
 
@@ -594,7 +595,7 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     # An unchanged line is one line in both texts, drawn once, and named in the new.
     last = line_key("app.py", "new", "last()")
     assert resolved(["app.py", "new", "last()"]) == last
-    assert resolved(["app.py", "old", "last()"]) == last
+    assert resolved(["app.py", "old", "last()"]) == head
     assert resolved(["app.py", "file", "extra"]) is None
 
     links = page.locator("#calls .lf-call-location:visible")
@@ -686,22 +687,23 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
         ),
         packages=("diff",),
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "patch-data",
-        "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n"
-        "@@ -10,2 +10,3 @@\n Text in the tree says what holds now.\n"
-        "-Old wording.\n+Instructions must reach a reader who has only\n"
-        "+that text and the files it points to.\n",
+    wrapped = (
+        "Instructions must reach a reader who has only",
+        "that text and the files it points to.",
     )
-    page = open_page(browser, url)
-    first, last = (
-        line_key("AGENTS.md", "new", words)
-        for words in (
-            "Instructions must reach a reader who has only",
-            "that text and the files it points to.",
+
+    def show(*lines):
+        page_data_model.cmd_data_set(
+            serve.page_dir,
+            "patch-data",
+            "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n"
+            f"@@ -10,2 +10,{len(lines) + 1} @@\n Text in the tree says what holds now.\n"
+            "-Old wording.\n" + "".join(f"+{line}\n" for line in lines),
         )
-    )
+
+    show(*wrapped)
+    page = open_page(browser, url)
+    first, last = (line_key("AGENTS.md", "new", words) for words in wrapped)
     start, end = page.locator("#patch").evaluate(
         """(diff, [first, last]) => [[first, "reach", 0], [last, "it points to.", 1]].map(
           ([key, word, after]) => {
@@ -746,6 +748,65 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
     assert outlet.bounding_box()["y"] >= line["y"] + line["height"] - 1
     status = open_panel_thread(page, comment["id"]).locator(".lf-anchor-status")
     expect(status).to_have_count(0)
+    # Once a fix changes the passage, its comment is on earlier words, at its last line.
+    for changed in (
+        ("Guidance must reach a reader who has only", wrapped[1]),
+        (wrapped[0], "the words of", wrapped[1]),
+    ):
+        show(*changed)
+        expect(status).to_have_text("Earlier data")
+        at = anchors.resolved(page, comment["anchor"])
+        assert (at["status"], at["datum"]) == ("outdated", last)
+        show(*wrapped)
+        expect(status).to_have_count(0)
+
+
+def test_a_comment_on_a_removed_line_put_back_goes_to_the_files_name(browser, serve):
+    """A reviewer asks for a removed line back. Once the patch no longer removes it, their
+    comment stands on the file's name, as on earlier data, whether the line now stands
+    beside another change or among the lines the diff hides."""
+    url = serve(
+        leaf_page(
+            "restored line",
+            '<h1 id="title">Patch</h1><lf-diff id="patch" source="patch-data"></lf-diff>',
+        ),
+        packages=("diff",),
+    )
+    before = [f"line {number}" for number in range(1, 41)]
+
+    def show(after):
+        patch = "".join(
+            difflib.unified_diff(
+                [f"{line}\n" for line in before],
+                [f"{line}\n" for line in after],
+                "a/app.py",
+                "b/app.py",
+            )
+        )
+        manifest = {
+            "files": [
+                {
+                    "path": "app.py",
+                    "patch": f"diff --git a/app.py b/app.py\n{patch}",
+                    "before": "".join(f"{line}\n" for line in before),
+                }
+            ]
+        }
+        page_data_model.cmd_data_set(serve.page_dir, "patch-data", manifest)
+
+    show([*before[:4], *before[5:]])
+    page = open_page(browser, url)
+    anchor = {
+        "element": "patch",
+        "datum": line_key("app.py", "old", "line 5"),
+        "source": "patch-data",
+    }
+    assert anchors.resolved(page, anchor)["status"] == "exact"
+    for near in (6, 35):
+        show([*before[:near], f"changed {near}", *before[near + 1 :]])
+        expect(page.locator("#patch")).to_contain_text(f"changed {near}")
+        at = anchors.resolved(page, anchor)
+        assert (at["status"], at["datum"]) == ("outdated", '["app.py","file"]')
 
 
 def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser, serve):

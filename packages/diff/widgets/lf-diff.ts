@@ -176,7 +176,6 @@ import {
   findDiffFile,
   findDiffLine,
   lineNames,
-  namedBy,
   readDiffCoordinate,
 } from "./diff-coordinates.js";
 import type { DiffCoordinate } from "./diff-coordinates.js";
@@ -597,7 +596,7 @@ function sourceLines(file: FileDiffMetadata): SourceLine[] {
 
 // Each side's lines by the names a comment keeps them by (`lineNames`): those of the
 // patch's hunks, or every line where the file came whole, so expanding hidden lines
-// renames none.
+// renames none. Only a removed line goes by its name in the old text.
 type LineNames = Readonly<Record<"old" | "new", ReadonlyMap<number, string>>>;
 const namesByFile = new WeakMap<ParsedFile, LineNames>();
 function namesOf(file: ParsedFile): LineNames {
@@ -615,8 +614,13 @@ function namesOf(file: ParsedFile): LineNames {
         numbers.map((line, index) => [line, words[index]!.replace(/\r?\n$/, "")]),
       );
     };
+    const old = named("old", file.deletionLines);
     found = {
-      old: named("old", file.deletionLines),
+      old: new Map(
+        sourceLines(file).flatMap(({ side, oldLine }) =>
+          side === "old" ? [[oldLine!, old.get(oldLine!)!]] : [],
+        ),
+      ),
       new: named("new", file.additionLines),
     };
     namesByFile.set(file, found);
@@ -683,22 +687,17 @@ const datumLabel = (key: string) => {
   const coordinate = readDiffCoordinate(key);
   if (!coordinate || coordinate.source) return null;
   if (coordinate.file) return fileLabel(coordinate);
-  const by = namedBy(key);
+  const { side, by } = coordinate;
+  const words = String(by).trim();
   const line =
-    typeof by === "number"
-      ? `${coordinate.side} line ${by}`
-      : by.trim()
-        ? `“${by.trim()}”`
-        : "blank line";
+    typeof by === "number" ? `${side} line ${by}` : words ? `“${words}”` : "blank line";
   return `${coordinate.path || UNNAMED} · ${line}`;
 };
 
-// Where a key the diff hasn't drawn stands (`standIn`, an option of `defineWidget`). A
-// line of a file the data holds stands on the row drawn for it where the key names it
-// another way, as a removed line put back names a context row, and else on its file's
-// head, as a folded file shows its head alone; so does a line the file no longer holds,
-// as gone. A file the data can't parse keeps every line it held. Whether the row or the
-// head is drawn is the page's to say. The data is parsed as the view's is (`recordsOf`).
+// Where a key the diff hasn't drawn stands (`standIn`, an option of `defineWidget`): on
+// its file's head, as a folded file shows its head alone. A line the file no longer
+// holds, such as a removed line put back, is gone from there. A file the data can't
+// parse keeps every line it held. The data is parsed as the view's is (`recordsOf`).
 const standIn = (key: string, data: SourceProps) => {
   const records = recordsOf(data);
   if (!records || !("files" in records)) return [key];
@@ -713,12 +712,8 @@ const standIn = (key: string, data: SourceProps) => {
   );
   if (!coordinate || !entry) return [];
   const head = fileKey(entry.path);
-  if (coordinate.file || !entry.parsed) return [key, head];
-  const at = numbered(entry.parsed, coordinate);
-  if (!at) return [head];
-  const line = findDiffLine(sourceLines(entry.parsed), at);
-  const own = line && lineKey(entry.parsed, line);
-  return own ? [key, own, head] : [key, head];
+  const held = !entry.parsed || numbered(entry.parsed, coordinate);
+  return held ? [key, head] : [head];
 };
 
 export function patchHolds(patch: InputReading<DataUnifiedDiff>, key: string): boolean {
@@ -2011,6 +2006,7 @@ const ConnectFile = Schema.Struct({
   loaded: Schema.Boolean,
   open: Schema.Boolean,
   expanded: Schema.String,
+  parse: Schema.NullOr(Schema.String),
 });
 type ConnectFile = typeof ConnectFile.Type;
 
@@ -2208,17 +2204,20 @@ const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
 
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
-// The files as they take room: those the filter shows, each with whether its rows stand
-// open and which expansion they show.
+// The files as threads stand in them: those the filter shows, each with whether its rows
+// stand open, which expansion they show, and its parse, which says what lines a file
+// holds that draws none of them.
 const seating = (files: readonly ConnectFile[]) =>
   files
     .filter((file) => !file.filtered)
-    .map((file) => `${file.path}\t${file.open && file.loaded}\t${file.expanded}`)
+    .map(({ path, open, loaded, expanded, parse }) =>
+      [path, open && loaded, expanded, parse].join("\t"),
+    )
     .join("\n");
 // What Leaf hears off the element, `<lf-diff>`, once each draw has committed: that the
-// files first stood drawn (`drawn`), `lf-layout` as the shown files or their folds
-// change, and each new failure of a file as the element's `error`. A diff that can't be
-// read at all says so in its view (`ShowFailure`).
+// files first stood drawn (`drawn`), `lf-layout` as the shown files, their folds or
+// their patches change, and each new failure of a file as the element's `error`. A diff
+// that can't be read at all says so in its view (`ShowFailure`).
 const Tell = Mount.makeStream(
   "TellDiff",
   {
@@ -3219,6 +3218,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     // The expansion the drawn rows show, which can trail the Model's while the file
     // draws again.
     expanded: entry.rendering?.expandedKey ?? "",
+    parse: "file" in entry.source ? entry.source.fileKey : null,
   }));
   const body = h.div
     .key("body")

@@ -1184,7 +1184,13 @@ def context_read(records: list[dict]) -> Generator[tuple[str, str]]:
         )
         for part in parts:
             if part["type"] == "tool_use":
-                calls[part["id"]] = part["input"].get("command") or part["name"]
+                # Leaf's own tool takes a `leaf` command as a list, `args`.
+                args = part["input"].get("args")
+                calls[part["id"]] = (
+                    " ".join(args)
+                    if isinstance(args, list)
+                    else part["input"].get("command") or part["name"]
+                )
             elif part["type"] == "tool_result":
                 call = " ".join(calls.get(part["tool_use_id"], "a tool").split())
                 yield f"`{call}`", json.dumps(part["content"])

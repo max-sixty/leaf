@@ -285,11 +285,6 @@ export function giveBackWords(
   // what they typed and its own payload, such as the passage of a comment begun since.
   const own =
     current && (current.text || draftDrawing(current.payload)) ? current : null;
-  // An edit begun from these very words (`over`) holds them already, so it stays as it
-  // is and counts from the words standing now.
-  const edit = own?.payload                                 ;
-  if (own && payload && "over" in payload && edit?.over === text)
-    return saveDraft(ctx, own.text, { ...edit, over: payload.over });
   const reply = under === null ? null : activeDraftRecord(under);
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the
   // draft and Resume writing as they stand.

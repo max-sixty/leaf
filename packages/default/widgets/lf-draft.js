@@ -458,7 +458,7 @@ const HostDraft = Mount.makeStream(
             const text = editor.value;
             const kept = edit.read();
             if (kept?.text !== text)
-              edit.save(text, { over: besideEdit(args.id)?.over ?? over });
+              edit.save(text, { over: besideEdit(args.id)?.over ?? over, typed: true });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
@@ -591,10 +591,10 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
 );
 
 // What the draft store keeps beside the unsent edit: the words it began from (`over`),
-// and `undone` where an undo gave it back (records/undo.js, `settleActionWords`) and the
-// user hasn't typed in it since.
+// which an undo that gives an edit back names too, and `typed` once the user has typed in
+// the editor.
 const besideEdit = (id        ) =>
-  draft(id, "edit").read()?.payload                                                ;
+  draft(id, "edit").read()?.payload                                               ;
 
 // The unsent edit the draft store holds, which the editor opens on. An edit whose words
 // are the saved ones holds nothing unsent, so it goes, as a save of unchanged words
@@ -958,13 +958,13 @@ export const Draft = Html.component({
   // An unsent edit the draft store holds opens the editor on it as the draft first
   // draws, so the first `text` the draft holds is already its words: the user typed
   // them and never got them sent, so they survive as the anchored comment box's drafts do.
-  // One an undo gave back (`undone`) waits for Edit.
+  // One an undo gave back, not `typed` in since, waits for Edit.
   init: ($) => {
     const id = $.props.id ?? "";
     const pending =
-      $.props.exhibit || besideEdit(id)?.undone
-        ? null
-        : (draft(id, "edit").read()?.text ?? null);
+      !$.props.exhibit && besideEdit(id)?.typed
+        ? (draft(id, "edit").read()?.text ?? null)
+        : null;
     return {
       editing: pending !== null,
       text: pending,

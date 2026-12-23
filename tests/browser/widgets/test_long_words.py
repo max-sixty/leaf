@@ -63,3 +63,26 @@ def test_a_word_with_no_place_to_break_stays_in_its_widget(browser, serve, subte
             page.keyboard.press("Escape")
             assert past <= 0
     assert root_overflow(page) == 0
+
+
+def test_words_a_person_can_type_stay_in_their_box_on_an_author_s_own_layout(
+    browser, serve
+):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Typed words",
+                f"""<h1>Typed words</h1><lf-draft id="note"><pre>See {ADDRESS}</pre></lf-draft>
+<lf-group id="ask"><h2>Which build?</h2><lf-options id="pick">
+<lf-option id="one">{ADDRESS}</lf-option><lf-option id="two">Neither</lf-option>
+</lf-options></lf-group>""",
+                layout=None,
+            )
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    for box in ("#note > .lf-markdown-body", "#one"):
+        held = page.locator(box)
+        expect(held).to_contain_text(ADDRESS)
+        assert held.evaluate("box => box.scrollWidth - box.clientWidth") <= 0, box

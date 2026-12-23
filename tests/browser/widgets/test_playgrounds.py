@@ -1084,17 +1084,18 @@ def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve
 
 
 def test_a_number_beside_a_slider_follows_it_after_a_save_changes_it(browser, serve):
-    """A save that changes the number written in an `<output>` leaves it following its
-    slider, in the page and in the words sent. A script's own words stay its own, though
-    the page's markup holds the same ones."""
+    """A save that changes the number written in an `<output>`, or writes one in an empty
+    one, leaves it following its slider, in the page and in the words sent. A script's own
+    words stay its own, though the page's markup holds the same ones."""
 
-    def source(rows):
+    def source(rows, drawn=None):
+        drawn = rows if drawn is None else drawn
         return leaf_page(
             "Rows",
             f"""<h1>Rows</h1><lf-playground id="rows" label="How many rows?"><form>
 <label>Rows <input type="range" name="row" min="1" max="9" value="{rows}"></label>
 <output for="row" id="number">{rows}</output> <output for="row" id="words">{rows} rows tall</output>
-<button>Use it</button></form><lf-playground-output>Draw <output for="row">{rows}</output>
+<button>Use it</button></form><lf-playground-output>Draw <output for="row">{drawn}</output>
 rows.</lf-playground-output></lf-playground>""",
         ).replace(
             "</body>",
@@ -1108,7 +1109,7 @@ rows.</lf-playground-output></lf-playground>""",
 </script></body>""",
         )
 
-    page = open_page(browser, live_url(serve(source(3))))
+    page = open_page(browser, live_url(serve(source(3, ""))))
     slider = page.get_by_role("slider", name="Rows")
 
     def says(rows):
@@ -1122,7 +1123,7 @@ rows.</lf-playground-output></lf-playground>""",
     words = page.locator("#words")
     expect(words).to_have_text("3 rows tall")
     stamp_page(
-        serve.page_dir, source(3).replace("<h1>Rows", "<h1>Rows again"), "a title"
+        serve.page_dir, source(3, "").replace("<h1>Rows", "<h1>Rows again"), "a title"
     )
     wait_for_revision(page, 2)
     says(3)

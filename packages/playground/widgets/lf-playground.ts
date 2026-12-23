@@ -1230,14 +1230,6 @@ const slotsOf = (host: HTMLElement) =>
       return { node, name: target?.getAttribute("name") ?? named };
     });
 
-/** The author's own words in each `<output>` whose `for` is `named`. */
-const authoredIn = (nodes: readonly SourceNode[], named: string | null): string[] =>
-  nodes.flatMap((node) => {
-    if (typeof node === "string") return [];
-    if (node.tag === "output" && node.attrs.for === named) return [sourceText(node)];
-    return authoredIn(node.children, named);
-  });
-
 const outputElementOf = (host: HTMLElement): HTMLElement | null =>
   [...host.querySelectorAll<HTMLElement>("lf-playground-output")].find((el) =>
     belongsTo(host, el),
@@ -1568,26 +1560,19 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         Queue.offerUnsafe(queue, message);
       };
       let latest = args;
-      // What Leaf last said in each output, or null in one a page script writes itself.
-      const saidIn = new WeakMap<Element, string | null>();
+      // What Leaf last said in each output, or null in one a page script writes itself,
+      // and the author's words there then: words a save writes over Leaf's are no script's.
+      const saidIn = new WeakMap<Element, { said: string | null; over: string }>();
       const sayIn = (slot: Element, text: string) => {
         const last = saidIn.get(slot);
-        if (last === null) return;
-        const theirs = last !== undefined && slot.textContent !== last;
-        saidIn.set(slot, theirs ? null : text);
+        if (last?.said === null) return;
+        const source = drawnFrom(slot);
+        const over = source ? sourceText(source) : "";
+        const theirs = last?.over === over && slot.textContent !== last.said;
+        saidIn.set(slot, { said: theirs ? null : text, over });
         keeps(slot, "data-lf-gen", theirs ? null : "1");
         slot.toggleAttribute("data-lf-said", !theirs);
         if (!theirs) keepsText(slot, text);
-      };
-      // Words a new version writes in an output are the author's rather than a script's, so
-      // Leaf says its own there again. A script may write the words Source already had.
-      const forgetSaved = (next: readonly SourceNode[]) => {
-        for (const { node } of slotsOf(host)) {
-          const said = (under: readonly SourceNode[]) =>
-            authoredIn(under, node.getAttribute("for")).includes(node.textContent);
-          if (saidIn.get(node) !== null && said(next) && !said(latest.children))
-            saidIn.delete(node);
-        }
       };
       const say = (values: Configuration) => {
         for (const { node: slot, name } of slotsOf(host)) {
@@ -1883,7 +1868,6 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         Effect.sync(() => {
           if (next.children !== latest.children || next.loaded !== latest.loaded)
             reported = next.fields;
-          if (next.children !== latest.children) forgetSaved(next.children);
           // The page's scripts listen by now, so they hear all that the user has set.
           if (next.loaded !== latest.loaded) told.clear();
           latest = next;
@@ -2283,17 +2267,12 @@ export const Playground = Html.component({
     const ready = Boolean(choose?.available);
     const [first] = submits;
     const answer = standing?.button?.attrs.name ? standing.button : null;
-    const refused = first && choose?.unavailable;
-    // A copy with nobody to send to says so here, where a finger reads it too.
     const note =
-      refused && !chosen
-        ? `Can’t send: ${refused}`
-        : chosen && standing?.says
-          ? `✓ Sent “${standing.says}” to ${agent}`
-          : standing
-            ? stands
-            : null;
-    const saidAbove = model.showsOutput && !(refused && !chosen);
+      chosen && standing?.says
+        ? `✓ Sent “${standing.says}” to ${agent}`
+        : standing
+          ? stands
+          : null;
     const undoable = chosen && ready && Boolean(choose?.undoable);
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
@@ -2408,13 +2387,7 @@ export const Playground = Html.component({
             .attrs({
               "data-lf-gen": "1",
               "data-lf-playground-note":
-                note === null
-                  ? "none"
-                  : saidAbove
-                    ? "said"
-                    : refused && !chosen
-                      ? "refused"
-                      : "",
+                note === null ? "none" : model.showsOutput ? "said" : "",
               [PLACED]: placed ? "" : undefined,
             })
             .children(
@@ -2525,8 +2498,7 @@ export const Playground = Html.component({
                       }
                       return drawSource(h, node, {
                         attrs: {
-                          [STANDING]:
-                            refused && !chosen ? "refused" : (standsOn(node) ?? ""),
+                          [STANDING]: standsOn(node) ?? "",
                           "aria-pressed": node.attrs.name
                             ? String(node === answer)
                             : undefined,

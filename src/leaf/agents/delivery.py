@@ -892,6 +892,8 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
+    from leaf.log.action_words import rewrite
+
     by_id = {event["id"]: event for event in events}
 
     def answer(event: dict) -> dict | None:
@@ -908,9 +910,10 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     # user made them; consecutive inputs of one verb share a clause.
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
-        if text := event.get("text"):
+        acted = answer(event)
+        if text := event.get("text") or rewrite(event):
             verb, words = "wrote", [text]
-        elif (acted := answer(event)) and (says := acted["facts"]["says"]):
+        elif acted and rewrite(acted) is None and (says := acted["facts"]["says"]):
             verb = "took back" if event["kind"] == "undo" else "chose"
             words = list(says.values())
         else:

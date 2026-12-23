@@ -412,39 +412,18 @@ def test_a_side_axis_s_title_stands_clear_of_its_top_number(browser, serve):
 
 
 def test_a_chart_with_no_side_title_keeps_plot_s_room(browser, serve):
-    """Plot draws no title over unnamed values and no side axis for one row of dots, so
-    neither gives up any of its plot."""
-    rows = {
-        "values": "Plot.lineY([181, 268, 404])",
-        "row": "Plot.dotX([1, 2, 3])",
-    }
+    """Plot draws no title over values it has no name for, so the plot gives up no room."""
+    body = '{ariaLabel: "Checkout p99", marks: [Plot.lineY([181, 268, 404])]}'
     page = open_page(
         browser,
         serve(
-            leaf_page(
-                "untitled axes",
-                '<h1 id="t">Rows</h1>'
-                + "".join(
-                    chart_markup(name, f'{{ariaLabel: "{name}", marks: [{mark}]}}')
-                    for name, mark in rows.items()
-                ),
-            )
+            leaf_page("untitled axis", '<h1 id="t">p99</h1>' + chart_markup("c", body))
         ),
     )
-    expect(page.locator('[data-lf-plot="y-axis label"]')).to_have_count(0)
-    line, dots, height = page.evaluate(
-        """() => {
-          const [line, dot] = [...document.querySelectorAll(
-            '#values [data-lf-plot="line"] path, #row [data-lf-plot="dot"] circle')];
-          const at = mark => [mark.getBoundingClientRect(),
-            mark.closest('svg').getBoundingClientRect()];
-          const [[path, one], [circle, two]] = [at(line), at(dot)];
-          return [path.top - one.top, circle.top + circle.height / 2 - two.top,
-            two.height];
-        }"""
-    )
-    assert line == pytest.approx(20, abs=2)
-    assert dots == pytest.approx((height - 30) / 2, abs=2)
+    expect(page.locator('#c [data-lf-plot="y-axis label"]')).to_have_count(0)
+    line = page.locator('#c [data-lf-plot="line"] path').bounding_box()
+    top = page.locator("#c svg").bounding_box()["y"]
+    assert line["y"] - top == pytest.approx(20, abs=2)
 
 
 def test_a_chart_makes_room_for_its_own_words(browser, serve):

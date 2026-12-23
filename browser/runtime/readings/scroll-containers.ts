@@ -14,6 +14,7 @@ import {
   aimedTop,
   aimScroll,
   carriedToward,
+  fingerWheel,
   moveScrollerBy,
   pageScroller,
   SCROLL_SLACK,
@@ -130,17 +131,29 @@ export const inputScroller = (element: Element | null | undefined, event: Event)
   }
   return innermost ?? pageScroller;
 };
+// Whether `touch-action` keeps a finger on `at` from scrolling `box`, as a drag handle's or
+// Draw mode's does. The browser asks each box out to the one that would scroll.
+const keepsFinger = (at: Element | null, box: Element): boolean =>
+  at !== null &&
+  (/^(none|pinch-zoom)$/.test(getComputedStyle(at).touchAction) ||
+    (at !== box && keepsFinger(renderedParent(at), box)));
 /** An input the browser scrolls for starts the scroll of the box it moves
  *  (dom/scrolling.js, `scrollsFor`, `aimScroll`), a frame or more before that box's first
  *  scroll event, which says whether a key set it going (`trackScrollKey`). The input
- *  lands on an element: the one under the pointer, or the one holding focus, the body
- *  where nothing does. Heard for as long as the root stands. */
-export const scrollAimLayer = userInputLayer((event) => {
-  trackScrollKey(event);
-  if (!scrollsFor(event)) return;
-  const [at] = event.composedPath();
-  if (at instanceof Element) aimScroll(inputScroller(at, event), event);
-});
+ *  lands on an element: the one under the pointer, the one the finger landed on, or the
+ *  one holding focus, the body where nothing does. Heard for as long as the root stands. */
+export const scrollAimLayer = userInputLayer(
+  (event) => {
+    trackScrollKey(event);
+    const input = "touches" in event ? fingerWheel(event as TouchEvent) : event;
+    if (!input || !scrollsFor(input)) return;
+    const [at] = event.composedPath();
+    if (!(at instanceof Element)) return;
+    const box = inputScroller(at, input);
+    if (input === event || !keepsFinger(at, box)) aimScroll(box, input);
+  },
+  ["pointerdown", "keydown", "wheel", "touchstart", "touchmove"],
+);
 
 // Where `node`'s `edge` stands on screen, read as though each box scrolling it stood
 // where Leaf last aimed it (dom/scrolling.js, `aimedTop`): a hold read after a hold then

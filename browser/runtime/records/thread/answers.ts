@@ -211,8 +211,8 @@ export function threadAnswers({
       followed = answer;
       return;
     }
-    // A reader whose wheel or key has the box scrolling stands where it takes them
-    // (header), though the box hasn't moved yet: the browser applies that scroll a frame
+    // A reader whose wheel, finger or key has the box scrolling stands where it takes
+    // them (header), though the box hasn't moved yet: the browser applies that scroll a frame
     // or more after the input, and a write of the box meanwhile cancels it. The delayed
     // write below asks again, for an input made since, and stands back where the box no
     // longer stands where this read it: the browser can apply a wheel's scroll before the

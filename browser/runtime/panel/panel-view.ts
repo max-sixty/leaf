@@ -2191,7 +2191,7 @@ export const FloatingPanelView = (
       // Tab order matches top-to-bottom reading; thread views keep the reply under messages.
       // Keep the row first when no view stands open so closing a view on field focus does
       // not reorder the row in DOM and blur `leaf-text`.
-      const invert = props.flipped && stage?.route !== "thread";
+      const invert = h.reads.seat !== null && props.flipped && stage?.route !== "thread";
       const orderInner = <O, R>(opened: O, row: R) =>
         invert ? [row, opened] : [opened, row];
       return h

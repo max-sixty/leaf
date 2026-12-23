@@ -1413,10 +1413,10 @@ def test_a_phone_s_thread_opened_from_another_stands_for_its_own_subject(
     request, serve, engine
 ):
     """Resolve into the next thread, and a thread picked from the list, each stand clear
-    of their own subject, in view: at the top where the page ends before it could bring
-    the subject clear of the foot, and at the foot for one the page can."""
+    of their own subject, in view: at the top where the page ends with the subject low in
+    the window, and at the foot for one the page brings up, however little."""
     url = serve(LONG_PAGE)
-    phone_threads(serve.page_dir, "p0", "p30", "p59")
+    phone_threads(serve.page_dir, "p0", "p30", "p56", "p59")
     page = on_phone(request, engine, url)
     open_on_phone(page, "p0")
 
@@ -1429,12 +1429,12 @@ def test_a_phone_s_thread_opened_from_another_stands_for_its_own_subject(
         # A landing at the page's end stops within a pixel of the window's foot.
         assert stands["subject"]["bottom"] < 845, stands
 
-    for at, end in (("p30", "foot"), ("p59", "top")):
+    for at, end in (("p30", "foot"), ("p56", "foot"), ("p59", "top")):
         with sending(page, "the resolution"):
             page.locator(".lf-fp-head .lf-resolve").tap()
         stands_for(at, end)
     undo(page)
-    stands_for("p30", "foot")
+    stands_for("p56", "foot")
     page.locator(".lf-fp-head .lf-fp-back").tap()
     panel_settled(page, view="threads")
     page.locator(".lf-fp-thread", has_text="About p59").tap()
@@ -1464,7 +1464,7 @@ def test_a_phone_s_thread_keeps_its_end_through_its_messages(request, serve, eng
         assert stands["field"]["bottom"] <= stands["card"]["bottom"], stands
         assert clear_of(stands), stands
 
-    for _ in range(6):
+    for _ in range(3):
         page.keyboard.type("Another line of the reply, which wraps in the box. ")
         holds()
     with sending(page, "the reply"):

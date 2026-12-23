@@ -257,7 +257,6 @@ document.addEventListener('keydown', (event) => {
     return source.replace("</head>", f"{script}</head>", 1)
 
 
-# A long page, so the document scrolls, and nothing else — the panel is the subject.
 # An on-screen keyboard as Safari draws it before iOS 27.3: over the page's foot, which
 # shrinks the visible viewport and leaves the window its height.
 OVERLAID_KEYBOARD = """(() => {
@@ -272,6 +271,7 @@ OVERLAID_KEYBOARD = """(() => {
   };
 })()"""
 
+# A long page, so the document scrolls, and nothing else — the panel is the subject.
 LONG_PAGE = leaf_page(
     "long",
     """

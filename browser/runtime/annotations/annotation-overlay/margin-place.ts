@@ -223,10 +223,8 @@ export function advanceCardIntent(
 /** Single decision owner for what an open margin card shows and where focus lands after a
  *  reading: stay (in place or moved to another row), advance to the next thread at the
  *  same passage/target, unfold a folded owner, yield (leave the thread open where the
- *  card can't stand it, at phone width, in a widget's seat, or when it leaves the margin
- *  while the user is in the card or editing a reply, which the reading of where the open
- *  thread is drawn then puts in a seat or the floating panel;
- *  records/thread/destination.js, `drawnAtom`), or close. */
+ *  card can't stand it, as at phone width, for a seat or the floating panel to draw;
+ *  records/thread/destination.js, `leaveMargin`, `drawnAtom`), or close. */
 export function decideCardTransition({
   prev,
   posture,

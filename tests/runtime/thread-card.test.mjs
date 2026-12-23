@@ -453,7 +453,7 @@ test("the card's selection tracks open, switch without transient null, canonical
   inventoryAtom.set([entryA, entryBCanonical]);
   // Resolve moves the card on in the batch that commits the inventory without the
   // thread it showed (margin-projection.js, `followCard`): the opening steps on to the
-  // next thread at the place (destination.js, `entriesChanged`), and the card's place
+  // next thread at the place (destination.js, `leaveMargin`), and the card's place
   // follows it.
   const shown = preview.intent();
   Atom.batch(() => {

@@ -381,21 +381,22 @@ The landings, in order:
 - **3d. Margin overlay: done (#10675).** As its entries change, the margin decides where
   the card stands next (`margin-place.ts`, `decideCardTransition`), and once its thread
   has left them, the opening says whether that thread stays open elsewhere, steps on or
-  closes (`records/thread/destination.ts`, `leaveMargin`).
-  One batch commits the entries, that choice and the card's place. The trace is a
-  reading of the pointer's row, focus, the card and the thread the user is in, painted
-  from the margin's chrome Layer (`margin-projection.ts`, `trace`). Each landing of the
-  card's placement reports one fact (`margin-card.ts`, `landed`), naming the route the
-  card's place stood for: its thread takes it in the task it lands in, and a route waits
-  for the landing that names its own. Its row or its room moving is an
-  invalidation the card's Mount follows (`rowMoved`, `roomMoved`). Gone: the opening's `advance`, `refreshHighlight` and
-  its closure state, and the card's route resolver (`pending`), its ask slot (`asked`)
-  and its placement slot and stream (`stood`, `placements`). State nothing follows stays
-  in its owner's closure: the card's `held`, `landing` and `preparing`, and the
-  projection's `rows`, `rowsByElement`, `controls`, `railNav`, `awaitingRow`, `lastOpener` and
-  `currentLocationUnfolded`. The Send growth keeps its `SendFrame` route and frame
-  reservation: the maintainer chose today's motion over a view transition and over a
-  card that opens out of the box, whose costs are in `comment-placement.ts`.
+  closes (`records/thread/destination.ts`, `leaveMargin`). One batch commits the
+  entries, that choice and the card's place. The trace is a reading of the pointer's
+  row, focus, the card and the thread the user is in, painted from the margin's chrome
+  Layer (`margin-projection.ts`, `trace`). Each landing of the card's placement reports
+  one fact (`margin-card.ts`, `landed`), naming the route the card's place stood for:
+  its thread takes it in the task it lands in, and a route waits for the landing that
+  names its own. Its row or its room moving is an invalidation the card's Mount follows
+  (`rowMoved`, `roomMoved`). Gone: the opening's `advance`, `refreshHighlight` and its
+  closure state, and the card's route resolver (`pending`), its ask slot (`asked`) and
+  its placement slot and stream (`stood`, `placements`). State nothing follows stays in
+  its owner's closure: the card's `held`, `landing` and `preparing`, and the
+  projection's `rows`, `rowsByElement`, `controls`, `railNav`, `awaitingRow`,
+  `lastOpener` and `currentLocationUnfolded`. The Send growth keeps its `SendFrame`
+  route and frame reservation: the maintainer chose today's motion over a view
+  transition and over a card that opens out of the box, whose costs are in
+  `comment-placement.ts`.
 - **3d′. Margin layout** (`annotation-overlay/margin-layout.ts`,
   `margin-carriers.ts`). The packing algorithm stays; its state carried between passes,
   its row registry and its observers move into one owner scoped to the rail.

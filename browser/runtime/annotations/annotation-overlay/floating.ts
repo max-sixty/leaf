@@ -233,7 +233,6 @@ function readFloatingEditor() {
     editing ? "" : null,
   );
 }
-/** Follows where the user is for as long as the floating boxes' owner stands. */
 export const floatingEditorFollows = Layer.effectDiscard(
   registered(() => onCurrentLocation(readFloatingEditor)),
 );

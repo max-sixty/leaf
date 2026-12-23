@@ -1296,9 +1296,8 @@ export function createMarginCard({
                     cardAway.set(
                       box.bottom <= boundary.top || box.top >= boundary.bottom,
                     );
-                    // The card stands: its thread fits its answer to where it now stands,
-                    // every placement, in this task, since the card's content may have
-                    // changed with the draw before it (card.ts, `FloatingThread`).
+                    // Its thread fits its answer to where the card stands in this task,
+                    // which may follow a draw that changed the card's content.
                     landed.set({ route, key: active.threadKey, side });
                   })
                   .catch((error) => {

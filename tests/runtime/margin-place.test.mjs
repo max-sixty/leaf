@@ -14,44 +14,55 @@ import { servedMessage, servedState, servedThread } from "../served.mjs";
 
 const { replyContext } = await import("/runtime/records/drafts.js");
 const { engagedAtom } = await import("/runtime/records/editor-sessions.js");
-const { leaveMargin } = await import("/runtime/records/thread/destination.js");
+const { leaveMargin, openingMoves, record } =
+  await import("/runtime/records/thread/destination.js");
 const { threadStateAtom } = await import("/runtime/records/thread/state.js");
 const { seatedThreadsAtom } = await import("/runtime/records/thread/outlets.js");
 
-// The margin's decision with the opening's own reading of the card's thread
-// (`leaveMargin`), which `standing` states as the log does, and `editing` as a reply the
-// user writes in it.
-const decide = ({ standing, editing = false, ...args }) => {
-  applicationState.identify(1);
+// The log's threads, the thread `standing` states among them where it isn't withdrawn.
+const serve = (standing) =>
   applicationState.adopt(
     servedState({
       browser: {
         views: {
           1: {
             thread: {
-              threads: [
-                servedThread(
-                  [servedMessage(standing.id, { kind: "comment", author: "user" })],
-                  { resolved: standing.resolved },
-                ),
-              ],
+              threads: standing
+                ? [
+                    servedThread(
+                      [servedMessage(standing.id, { kind: "comment", author: "user" })],
+                      { resolved: standing.resolved },
+                    ),
+                  ]
+                : [],
             },
           },
         },
       },
     }),
   );
+const openThread = () => readAtom(openingMoves).asked;
+
+// The margin's decision with the opening's own (`leaveMargin`) on the card's open
+// thread, which `standing` states as the log does, null once withdrawn, and `editing` as
+// a reply the user writes in it.
+const decide = ({ standing, editing = false, ...args }) => {
+  const { threadKey } = args.prev;
+  applicationState.identify(1);
+  serve({ id: threadKey, resolved: false });
+  record(threadKey, "card");
+  serve(standing);
   const registry = AtomRegistry.make({
     initialValues: [
       [threadStateAtom, readAtom(threadStateAtom)],
       [seatedThreadsAtom, new Map([...args.seated].map((id) => [id, {}]))],
-      [engagedAtom, new Set(editing ? [replyContext(standing.id)] : [])],
+      [engagedAtom, new Set(editing ? [replyContext(threadKey)] : [])],
     ],
   });
   return decideCardTransition({
     ...args,
     leave: (inCard, next) =>
-      leaveMargin((atom) => registry.get(atom), args.prev.threadKey, inCard, next),
+      leaveMargin((atom) => registry.get(atom), threadKey, inCard, next),
   });
 };
 
@@ -325,8 +336,8 @@ test("decideCardTransition yields a detached thread while the user is in the car
   );
 });
 
-test("decideCardTransition unfolds the next thread's row before stepping on, and closes where it has nowhere to stand", () => {
-  const resolvedInPlace = (overrides) =>
+test("the opening steps on with the card, stays while the next thread's row is folded, and closes with it", () => {
+  const leaving = (overrides) =>
     decide({
       prev: intentFor("e1", "t1", 0),
       posture: "elsewhere",
@@ -339,29 +350,55 @@ test("decideCardTransition unfolds the next thread's row before stepping on, and
       controlFor: readyControl(false),
       ...overrides,
     });
-  assert.equal(
-    resolvedInPlace({
-      controlFor: () => ({ state: "needs-unfold", changed: false }),
-    }).kind,
-    "unfold",
-  );
+  const controlled = (state) => ({ controlFor: () => ({ state, changed: false }) });
+
+  assert.equal(leaving({}).kind, "advance");
+  assert.deepEqual(openThread(), { key: "t2", reader: "card" });
+
+  // Its first thread withdrawn, as by an undo, rather than resolved.
+  assert.equal(leaving({ standing: null }).kind, "advance");
+  assert.equal(openThread().key, "t2");
+
+  assert.equal(leaving(controlled("needs-unfold")).kind, "unfold");
+  assert.equal(openThread().key, "t1");
+
+  assert.deepEqual(leaving(controlled("unavailable")), {
+    kind: "close",
+    landing: "none",
+  });
+  assert.equal(openThread(), null);
+
   assert.deepEqual(
-    resolvedInPlace({ controlFor: () => ({ state: "unavailable", changed: false }) }),
-    { kind: "close", landing: "none" },
-  );
-  assert.deepEqual(
-    resolvedInPlace({
+    leaving({
       inventory: [entryWithThreads("e2", "p1", [threadItem("t2")])],
       room: false,
     }),
     { kind: "close", landing: "none" },
   );
-  // The card's own row, which the page no longer draws.
+  assert.equal(openThread(), null);
+
+  // An open thread leaves the margin with nobody in it, though another waits there.
+  assert.equal(leaving({ standing: { id: "t1", resolved: false } }).kind, "close");
+  assert.equal(openThread(), null);
+
+  assert.equal(
+    leaving({ posture: "in-card", standing: { id: "t1", resolved: false } }).kind,
+    "yield",
+  );
+  assert.equal(openThread().key, "t1");
+});
+
+test("decideCardTransition closes the card of a thread whose own row has no control to hang from", () => {
   assert.deepEqual(
-    resolvedInPlace({
+    decide({
+      prev: intentFor("e1", "t1", 0),
       posture: "in-card",
       inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
+      targetThreadIds: ["t1"],
+      seated: new Set(),
       standing: { id: "t1", resolved: false },
+      room: true,
+      accompaniesOnMove: () => false,
       controlFor: () => ({ state: "unavailable", changed: false }),
     }),
     { kind: "close", landing: "target" },

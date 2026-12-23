@@ -1,7 +1,7 @@
 /* Compiled from lf-trace-compare.ts by build/typescript.mjs; edit that file. */ /* A comparison shows one of its recordings at a time. Each direct child is a recording
  * view, an `lf-trace` or a wrapper holding one, whose recording must have an id. The
  * recordings share the image's view, and a moment chosen in one is found in the others
- * by its bookmark key alone. A hidden recording keeps its playhead. */
+ * by its bookmark key alone. A hidden recording's playhead moves for nothing else. */
 import {
   Command,
   Component,
@@ -49,31 +49,24 @@ const under = (node               )                           => [
 
 
 
-const read = new WeakMap                                        ();
-function recordingViews(children                        = []) {
-  let views = read.get(children);
-  if (!views) {
-    views = children
-      .filter((child) => typeof child !== "string")
-      .filter(({ view }) => view)
-      .map((source) => {
-        const nodes = under(source);
-        const attrs = nodes.find(({ tag }) => tag === "lf-trace")?.attrs;
-        if (!attrs)
-          throw new Error(
-            "Each lf-trace-compare child must be an lf-trace or contain one; put shared introductory text outside the comparison.",
-          );
-        return {
-          source,
-          ids: nodes.map((node) => node.attrs.id),
-          id: attrs.id ?? "",
-          label: attrs.label ?? attrs.source ?? null,
-        };
-      });
-    read.set(children, views);
-  }
-  return views;
-}
+const recordingViews = (children                        = []) =>
+  children
+    .filter((child) => typeof child !== "string")
+    .filter(({ view }) => view)
+    .map((source)       => {
+      const nodes = under(source);
+      const attrs = nodes.find(({ tag }) => tag === "lf-trace")?.attrs;
+      if (!attrs?.id)
+        throw new Error(
+          "Each lf-trace-compare child must be an lf-trace with an id or contain one; put shared introductory text outside the comparison.",
+        );
+      return {
+        source,
+        ids: nodes.map((node) => node.attrs.id),
+        id: attrs.id,
+        label: attrs.label ?? attrs.source ?? null,
+      };
+    });
 
 const Message = UiSchema.TaggedEnum({
   ChoseSource: { id: Schema.String },

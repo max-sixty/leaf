@@ -15,13 +15,15 @@ import {
 } from "/vendor/effect-ui.js";
 import { asReadingRegion } from "/runtime/effect-widget.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { clamp } from "/runtime/lib/rect.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import {
   assignRows,
   axisMarks,
-  AXIS_EDGE as EDGE,
   AXIS_TICK_SPACING as SPACING,
 } from "/runtime/lib/time-axis.js";
+
+const EDGE = 24;
 
 
 
@@ -67,8 +69,6 @@ const Event = UiSchema.TaggedEnum(TIMELINE_EVENTS);
 
 
 
-const clamp = (value        , low        , high        ) =>
-  Math.max(low, Math.min(high, value));
 const spanOf = ({ width, zoom }                ) =>
   Math.max(1, width * zoom - 2 * EDGE);
 const pxOf = (view                , time        ) =>
@@ -98,6 +98,8 @@ export function revealed(view                , time        , place        ) {
 }
 
 const on = (duration        , time        ) => `--lf-axis-at: ${time / duration}`;
+const barStyle = (duration        , { start, end }     ) =>
+  `${on(duration, start)}; --d: ${(end - start) / duration}`;
 const picks = (lane      , { id }      , current         ) => ({
   "data-lf-pick": lane,
   "data-lf-id": id,
@@ -109,26 +111,16 @@ const labels =      (
   marks                 ,
   duration        ,
   current                         ,
-  flips         ,
-) => {
-  const last = marks.at(-1)?.start ?? 0;
-  const before = last - (marks.at(-2)?.start ?? 0);
-  const back = flips && before / 2 > duration - last;
-  return marks.map((mark, at) => {
-    const flip = back && at === marks.length - 1;
-    const room = flip ? before / 2 : (marks[at + 1]?.start ?? duration) - mark.start;
-    const shared = back && at === marks.length - 2 ? room / 2 : room;
+) =>
+  marks.map((mark, at) => {
+    const end = marks[at + 1]?.start ?? duration;
     return h.span
       .key(`label-${mark.id}`)
       .class("lf-trace-label lf-on-axis")
       .attrs(picks(lane, mark, current(mark.id)))
-      .attrs({
-        "data-lf-flip": flip ? "" : undefined,
-        style: `${on(duration, mark.start)}; --d: ${shared / duration}`,
-      })
+      .attr("style", barStyle(duration, { ...mark, end }))
       .children(h.span.children(mark.label));
   });
-};
 
 function MomentsLane     (
   h             ,
@@ -144,12 +136,10 @@ function MomentsLane     (
         .attrs(picks("moments", mark, standing.has(mark.id)))
         .attr("style", on(duration, mark.start)),
     ),
-    labels(h, "moments", moments, duration, (id) => standing.has(id), false),
+    labels(h, "moments", moments, duration, (id) => standing.has(id)),
   );
 }
 
-const barStyle = (duration        , { start, end }     ) =>
-  `${on(duration, start)}; --d: ${(end - start) / duration}`;
 function InputLane     (
   h             ,
   { input, duration }               ,
@@ -173,7 +163,7 @@ function InputLane     (
               .attr("style", on(duration, mark.sent)),
       ];
     }),
-    labels(h, "input", input, duration, (id) => id === current, true),
+    labels(h, "input", input, duration, (id) => id === current),
   );
 }
 
@@ -225,29 +215,14 @@ function CapturesLane     (
 }
 
 function LaneNames     (h             , marks               ) {
-  const lanes = (
-    [
-      ["moments", "Moments", "Authored results, at their capture times"],
-      [
-        "input",
-        "Input",
-        "Each bar is the recorded input call; its notch is the Action checkpoint, taken just before the input is sent. Key-down and hold times are not recorded.",
-      ],
-      ["calls", "Calls", "Other recorded calls, start to end"],
-      [
-        "captures",
-        "Captures",
-        "Dark ticks have an image; light ticks are checkpoints without one",
-      ],
-    ]
-  ).filter(([lane]) => marks[lane].length);
+  const lanes = (["moments", "input", "calls", "captures"]         ).filter(
+    (lane) => marks[lane].length,
+  );
   return h.div
     .class("lf-trace-lane-names")
     .attrs({ "aria-hidden": "true", style: rowCount(rowsOf(marks)) })
     .children(
-      lanes.map(([lane, name, about]) =>
-        h.span.class(`lf-trace-lane-${lane}`).attr("title", about).children(name),
-      ),
+      lanes.map((lane) => h.span.class(`lf-trace-lane-${lane}`).children(lane)),
     );
 }
 
@@ -352,6 +327,7 @@ const FollowTimeline = Mount.makeStream(
         let args = initial;
         let width = -1;
         let endScrub = () => {};
+        let over                     = null;
         const view = () => ({ ...args, width });
         const settled = () => width > 0 && node.clientWidth === width;
         const follow = () => {
@@ -391,10 +367,21 @@ const FollowTimeline = Mount.makeStream(
           return near;
         };
 
+        const point = (mark                    ) => {
+          if (mark === over) return;
+          over = mark;
+          const { lfPick: lane, lfId: id } = mark?.dataset ?? {};
+          if (!mark || !isLane(lane) || !id)
+            return send(Event.PointedMark({ mark: null }));
+          const { x, width } = mark.getBoundingClientRect();
+          const { y, height } = mark.closest(".lf-trace-lane") .getBoundingClientRect();
+          send(Event.PointedMark({ mark: { lane, id, at: { x, y, width, height } } }));
+        };
+
         node.addEventListener(
           "scroll",
           () => {
-            send(Event.PointedMark({ mark: null }));
+            point(null);
             if (settled() && Math.abs(node.scrollLeft - leftOf(view())) >= 1.5)
               send(Event.PannedTimeline({ start: timeAt(view(), node.scrollLeft) }));
           },
@@ -417,7 +404,7 @@ const FollowTimeline = Mount.makeStream(
         node.addEventListener(
           "pointerdown",
           (event) => {
-            send(Event.PointedMark({ mark: null }));
+            point(null);
             const { target, pointerId } = event;
             if (args.quoted || event.button !== 0 || !(target instanceof Element))
               return;
@@ -467,28 +454,14 @@ const FollowTimeline = Mount.makeStream(
           { signal },
         );
         node.addEventListener(
-          "pointerover",
-          (event) => {
-            if (event.pointerType === "touch") return;
-            const mark = event.buttons ? null : markAt(event.target, event.clientX);
-            const { lfPick: lane, lfId: id } = mark?.dataset ?? {};
-            if (!mark || !isLane(lane) || !id)
-              return send(Event.PointedMark({ mark: null }));
-            const { x, width } = mark.getBoundingClientRect();
-            const { y, height } = mark
-              .closest(".lf-trace-lane")
-              .getBoundingClientRect();
-            send(
-              Event.PointedMark({ mark: { lane, id, at: { x, y, width, height } } }),
-            );
+          "pointermove",
+          ({ pointerType, buttons, target, clientX }) => {
+            if (pointerType !== "touch")
+              point(buttons ? null : markAt(target, clientX));
           },
           { signal },
         );
-        node.addEventListener(
-          "pointerleave",
-          () => send(Event.PointedMark({ mark: null })),
-          { signal },
-        );
+        node.addEventListener("pointerleave", () => point(null), { signal });
         const sizes = sizeObserver(measure);
         sizes.observe(node);
         yield* Effect.addFinalizer(() =>

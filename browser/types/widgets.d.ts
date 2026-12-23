@@ -4,5 +4,5 @@ interface HTMLElementTagNameMap {
   "lf-option": HTMLElement;
   "lf-column": HTMLElement;
   "lf-card": HTMLElement;
-  "lf-trace": import("../../packages/playwright/widgets/lf-trace.js").TraceElement;
+  "lf-trace": HTMLElement;
 }

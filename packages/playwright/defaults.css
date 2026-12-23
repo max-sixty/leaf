@@ -54,10 +54,6 @@ lf-trace-bookmark {
   inline-size: var(--lf-trace-control-size);
   block-size: var(--lf-trace-control-size);
 }
-.lf-trace-play:not([data-lf-playing]) > svg:nth-child(2),
-.lf-trace-play[data-lf-playing] > svg:first-child {
-  display: none;
-}
 .lf-trace-position-row {
   display: flex;
   align-items: baseline;
@@ -102,11 +98,11 @@ lf-trace-bookmark {
 
 .lf-trace-timeline {
   direction: ltr;
-  --lf-trace-ruler: 26px;
-  --lf-trace-row: 18px;
+  --lf-trace-ruler: 1.625rem;
+  --lf-trace-row: 1.125rem;
   --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-ground));
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: 4.75rem minmax(0, 1fr);
   margin-block-end: var(--lf-focus-region-room);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -123,6 +119,9 @@ lf-trace-bookmark {
   display: flex;
   align-items: center;
   padding-inline: var(--lf-sp-2);
+  text-transform: capitalize;
+  white-space: nowrap;
+  overflow: clip;
 }
 .lf-trace-lane,
 .lf-trace-lane-names > span {
@@ -132,7 +131,7 @@ lf-trace-bookmark {
   border-block-start: 1px solid var(--lf-border);
 }
 .lf-trace-timeline .lf-trace-lane-input {
-  block-size: 36px;
+  block-size: 2.25rem;
 }
 .lf-trace-timeline .lf-trace-lane-calls {
   block-size: calc(var(--lf-trace-rows) * var(--lf-trace-row) + 6px);
@@ -241,12 +240,8 @@ lf-trace-bookmark {
   background: var(--lf-ground);
   pointer-events: auto;
 }
-.lf-trace-label:last-child:not([data-lf-flip]) {
+.lf-trace-label:last-child {
   inline-size: calc(100% - var(--lf-axis-x));
-}
-.lf-trace-label[data-lf-flip] {
-  translate: -100% 0;
-  justify-content: end;
 }
 .lf-trace-lane-moments .lf-trace-label > span {
   border: 1px solid var(--lf-border);
@@ -573,6 +568,12 @@ lf-trace-bookmark {
   }
 }
 
+@media print {
+  .lf-trace-heading {
+    position: static;
+  }
+}
+
 lf-trace-compare {
   --lf-trace-compare-top: var(--lf-top);
   overflow-anchor: none;
@@ -580,16 +581,12 @@ lf-trace-compare {
   flex-direction: column;
   container-type: inline-size;
   min-inline-size: 0;
-  --lf-trace-chooser-padding: var(--lf-sp-2);
-  --lf-trace-compare-head-default: calc(
-    var(--lf-chooser) + 2 * var(--lf-trace-chooser-padding) + 1px
-  );
   font: var(--lf-font-ui);
 }
 lf-trace-compare > [data-lf-view] {
   --lf-top: calc(
     var(--lf-trace-compare-top) +
-      var(--lf-trace-compare-head-h, var(--lf-trace-compare-head-default))
+      var(--lf-trace-compare-head-h, var(--lf-chooser) + 2 * var(--lf-sp-1) + 1px)
   );
 }
 .lf-trace-compare-controls {
@@ -598,7 +595,7 @@ lf-trace-compare > [data-lf-view] {
   --lf-head-inset: var(--lf-sp-2);
   z-index: 4;
   background: var(--lf-ground);
-  padding-block: var(--lf-trace-chooser-padding);
+  padding-block: var(--lf-sp-1);
   border-block-end: 1px solid var(--lf-border);
 }
 lf-trace-compare lf-trace::before {
@@ -622,24 +619,7 @@ lf-trace-compare .lf-trace-heading {
   position: static;
   --lf-head-inset: initial;
 }
-@container (width <= 37.5rem) {
-  lf-trace-compare .lf-trace-compare-controls {
-    --lf-trace-chooser-padding: var(--lf-sp-1);
-  }
-  lf-trace-compare > [data-lf-view],
-  html[data-lf-interactive] lf-trace-compare[inert]::before {
-    --lf-trace-chooser-padding: var(--lf-sp-1);
-    --lf-trace-compare-head-default: calc(
-      var(--lf-chooser) + 2 * var(--lf-trace-chooser-padding) + 1px
-    );
-  }
-}
 lf-trace-compare > :not([data-lf-gen]),
 lf-trace-compare lf-trace {
   margin-block: 0;
-}
-html[data-lf-interactive] lf-trace-compare[inert]::before {
-  content: "";
-  display: block;
-  block-size: var(--lf-trace-compare-head-h, var(--lf-trace-compare-head-default));
 }

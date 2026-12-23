@@ -125,16 +125,6 @@ const phasesOf = (action: RecordedAction): Phase[] => {
   return saved.length ? saved : action.endTime === null ? ["start"] : ["start", "end"];
 };
 const byTime = (a: { time: number }, b: { time: number }) => a.time - b.time;
-const grouped = <T>(items: readonly T[], keysOf: (item: T) => readonly string[]) => {
-  const groups = new Map<string, T[]>();
-  for (const item of items)
-    for (const key of keysOf(item)) {
-      const group = groups.get(key);
-      if (group) group.push(item);
-      else groups.set(key, [item]);
-    }
-  return groups;
-};
 
 function index(trace: Recording, children: readonly SourceNode[]) {
   const prefix = `trace-${trace.archive.sha256}-`;
@@ -186,9 +176,10 @@ function index(trace: Recording, children: readonly SourceNode[]) {
       return [image.id, { ...image, datum: idOf("image", image.id), time, label }];
     }),
   );
-  const picturesOf = grouped([...pictures.values()].toSorted(byTime), (picture) => [
-    picture.pageId,
-    picture.stream,
+  const inOrder = [...pictures.values()].toSorted(byTime);
+  const picturesOf = new Map([
+    ...Map.groupBy(inOrder, ({ pageId }) => pageId),
+    ...Map.groupBy(inOrder, ({ stream }) => stream),
   ]);
 
   const targets = new Map<string, Target>();
@@ -262,29 +253,21 @@ function index(trace: Recording, children: readonly SourceNode[]) {
       picture: point.picture!.id,
     });
   const points = [...checkpoints, ...frames].toSorted(byTime);
-  const treesOf = grouped(
-    points.filter(({ tree }) => tree),
-    ({ pageId }) => (pageId ? [pageId] : []),
+  const treesOf = Map.groupBy(
+    points.filter(({ tree, pageId }) => tree && pageId),
+    ({ pageId }) => pageId,
   );
 
-  const moments = bookmarksOf(children)
+  const bookmarks = bookmarksOf(children)
     .map((bookmark) => {
       const target = bookmark.target ?? groupTarget(bookmark);
       const point = (target && targets.get(target)?.point) || null;
       return { ...bookmark, target, point };
     })
-    .toSorted(
-      (a, b) => rank(a.point) - rank(b.point) || timed(a.point) - timed(b.point),
-    )
+    .toSorted((a, b) => (a.point?.time ?? 0) - (b.point?.time ?? 0));
+  const moments = [...trace.streams, null]
+    .flatMap((stream) => bookmarks.filter(({ point }) => point?.stream === stream?.id))
     .map((moment, at): Moment => ({ ...moment, number: at + 1 }));
-  function rank(point: Point | null) {
-    return point
-      ? trace.streams.findIndex(({ id }) => id === point.stream)
-      : trace.streams.length;
-  }
-  function timed(point: Point | null) {
-    return point?.time ?? 0;
-  }
   function groupTarget({ group, phase }: Bookmark) {
     const members = calls.filter(({ groups }) => group && groups?.includes(group));
     const real = members.filter(({ method }) => method !== "tracingGroup");
@@ -395,7 +378,7 @@ function index(trace: Recording, children: readonly SourceNode[]) {
     evidence(point: Point | null) {
       if (!point) return { picture: null, saved: null };
       const near = picturesOf.get(point.pageId ?? point.stream) ?? [];
-      const trees = treesOf.get(point.pageId ?? "") ?? [];
+      const trees = treesOf.get(point.pageId) ?? [];
       return {
         picture:
           point.picture ?? near[countTo(near, point.time) - 1] ?? near[0] ?? null,

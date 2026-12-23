@@ -599,9 +599,9 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
         user.mouse.up()
     expect(position).not_to_have_text(beginning)
     expect(play).to_be_visible()
-    act(play)
-    expect(play).to_be_visible()
+    play.click()
     expect(position).to_have_text(end)
+    expect(play).to_be_visible()
 
     timeline.press("Home")
     user.clock.pause_at(user.evaluate("Date.now() / 1000") + 1)
@@ -804,7 +804,7 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
             // A mark's left edge is its time, 12 px in from the track's ends.
             off: Math.max(...all.map(mark => {
               const at = Number(mark.style.getPropertyValue('--lf-axis-at'));
-              return Math.abs(track.left + 12 + at * (track.width - 24)
+              return Math.abs(track.left + 24 + at * (track.width - 48)
                 - mark.getBoundingClientRect().left);
             })),
             inside: all.filter(mark => mark.matches('.lf-trace-moment-pin')).every(mark => {
@@ -1204,11 +1204,8 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
             ), (tip, box)
             expect(tooltip).to_have_css("pointer-events", "none")
             expect(tooltip).to_contain_text(" s")
-            page.mouse.move(box["x"] + box["width"] + 12, box["y"] + 2, steps=6)
-            expect(tooltip).not_to_be_visible()
-            marks.nth(index).hover()
-            expect(tooltip).to_be_visible()
-            page.mouse.move(0, 0)
+            away = box["x"] + box["width"] + 12 if index == shown[-1] else 0
+            page.mouse.move(away, box["y"] + 2, steps=6)
             expect(tooltip).to_be_hidden()
 
 

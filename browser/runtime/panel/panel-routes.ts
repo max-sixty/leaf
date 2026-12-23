@@ -35,13 +35,6 @@ export const ON_VIEW: ReadonlySet<PanelRoute["view"]> = new Set([
   "threads",
 ]);
 
-// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
-export const LEAF_PRESSES = Object.freeze({
-  menu: "Menu",
-  user: "On Me",
-  threads: "Threads",
-} as const);
-
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
 // The Leaf icon's press by key (leaf-press.js, `press`); the icon itself is the finger's route to it.
@@ -61,7 +54,7 @@ export const tabLabel = (tab: OnListTab, agent: string) =>
   onList(tab === "agent" ? agent : "me");
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
-export type PanelDoor = "menu" | "threads" | OnListTab | "versions";
+export type PanelDoor = "threads" | OnListTab | "versions";
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }
@@ -115,7 +108,7 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  launcher?: boolean;
+  interrupts?: boolean;
 }
 
 export type PanelViews = { [K in PanelRoute["view"]]: PanelView<RouteFor<K>> };

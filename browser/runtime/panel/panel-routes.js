@@ -35,13 +35,6 @@ export const ON_VIEW                                  = new Set([
   "threads",
 ]);
 
-// What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
-export const LEAF_PRESSES = Object.freeze({
-  menu: "Menu",
-  user: "On Me",
-  threads: "Threads",
-}         );
-
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
 // The Leaf icon's press by key (leaf-press.js, `press`); the icon itself is the finger's route to it.

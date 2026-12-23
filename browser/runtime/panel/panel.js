@@ -28,9 +28,9 @@
  *   and the Leaf icon's count badge holds the row's top-right. It folds itself where focus
  *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
  *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
- *   custom-layout pages start folded to the Leaf icon; a press on the folded Leaf icon unfolds it,
- *   or opens On Me over the fold when `opens` (leaf-press.js) points there, and either
- *   stays as it was left across pages (`rest`). Words a finger selects unfold it while they stand,
+ *   custom-layout pages start folded to the Leaf icon; `.` folds and
+ *   unfolds, and either stays as it was left across pages (`rest`). A press on the folded
+ *   Leaf icon opens Threads over the fold, which putting it away returns to. Words a finger selects unfold it while they stand,
  *   unless the user folds it over them (panel-state.js, `unfoldsToOffer`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
@@ -40,11 +40,13 @@
  * - **The row**: the comment field, and at its end the Leaf icon, coloured by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
- *   opens the On view on the tab those marks point at (leaf-press.js, `opens`), so the Leaf icon is
- *   both the way to the menu and to what waits on the user. The user chose this over
+ *   always opens Threads, whatever its marks say, with the field, the page's comment box,
+ *   under it (leaf-press.js, `press`): a press the user makes without looking has to land
+ *   in the same place each time, and Threads holds both the page's threads and the box
+ *   that starts one. The user chose this over a press that follows the marks to the menu,
+ *   On Me or Threads, accepting that On Me is one tab further, or `g M`, and over
  *   the Leaf icon at the row's start and an On Me mark at its end, two marks opening one
- *   view's tabs, and over a Leaf icon that always opens the menu, which put On Me two
- *   presses away; the Leaf icon at the end stands on the side it folds to. While a search or a mode stands, the ✕ that ends it stands
+ *   view's tabs; the Leaf icon at the end stands on the side it folds to. While a search or a mode stands, the ✕ that ends it stands
  *   between the field and the Leaf icon, so the mode always has a way out on screen, and
  *   the Leaf icon keeps its place, since it says the agent's state and leads to the rest. A
  *   mode owns the
@@ -53,8 +55,8 @@
  *   names its scope beside its own ✕ (`modeName`). A mode that still takes the user's
  *   presses is named on screen whatever else stands. A panel folded to the Leaf icon
  *   shows the row while a page mode stands, and folds again as it ends; Go-to leaves
- *   the fold, since its hints show it (`panelRow`). The menu opens over a mode and
- *   gives it back on Escape; while it stands its search holds the field, and the
+ *   the fold, since its hints show it (`panelRow`). The menu and Threads open over a mode
+ *   and give it back on Escape; while the menu stands its search holds the field, and the
  *   mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
  *   menu the field takes no words
  *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
@@ -84,7 +86,7 @@
  *   reads its words whole, as its `title`, where the field cuts them short, as it cuts a
  *   long status, which the user asked for (`cuts`, records/comment-field.js). Words the field shows whole
  *   have no title, since the user rejected a tooltip repeating them over the page. The Leaf menu holds the full status, and the Errors list, where an error
- *   the field has passed or no box stands for waits, with a dot on the Leaf icon and on Errors until the user opens the list
+ *   the field has passed or no box stands for waits, with a dot on the Leaf icon, on the Menu tab and on Errors until the user opens the list
  *   (`errorsListView`, errors-list.js), each copying with its context. The user asked for Errors to show
  *   in red that it is what the Leaf icon's dot marks, which a count in the accent's ink
  *   leaves unclear.
@@ -163,8 +165,7 @@
  *   While it stands it covers the page under it, which reads as unseen (dom/geometry.js,
  *   `declareCover`).
  *
- * The Leaf menu is the On view's first tab, beside On Me, On <agent> and Threads,
- * and the Leaf icon opens the view on it where its marks point at no list (leaf-press.js, `opens`): the
+ * The Leaf menu is the On view's first tab, beside On Me, On <agent> and Threads: the
  * full status over the rest of the page's
  * controls, each one line, with its key where it has one, and a chevron on a row that
  * opens a list of its own (Versions, and the groups Navigate and Annotations). Such a
@@ -650,7 +651,7 @@ function panelCore({
   // Threads are views of their own, so turning to or from either stands the other view
   // in its place (`turnPanelTab`). The user chose the menu as the first tab,
   // over a menu of its own standing over the Leaf icon, which reaches neither list nor
-  // Threads; the Leaf icon opens the view on it, or on the list its marks point at.
+  // Threads.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
   function onTabsProps(current            , get          ) {
     const lists = get(onLists.lists);
@@ -672,6 +673,8 @@ function panelCore({
               ? lists[tab].length
               : null,
       command: current === tab || tab === "menu" ? null : ON_DOORS[tab],
+      // The Leaf icon's error dot, which leads on to the menu's Errors.
+      unseen: tab === "menu" && get(leaf.marks).unseen,
     }));
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside

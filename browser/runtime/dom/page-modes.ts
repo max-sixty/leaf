@@ -10,12 +10,14 @@
  *    (`nestIn`), so they keep Design mode's target set and design intent. Page search
  *    keeps an open view (`keepsView`), so searching from an open panel thread or margin
  *    card keeps that view and its reply editor intact.
- * 3. Reading and writing surfaces (panel views, the Comment field, Resume writing, First
+ * 3. Reading and writing surfaces (a thread, the On lists, the Comment field, Resume writing, First
  *    unread) leave page modes as they open (`leavePageModes`), which exits every mode
  *    standing, and floating comment boxes and their reaction strip give way to them,
  *    keeping drafts and ink, whether or not a mode stood.
  * 4. Interrupts (Command reference, Page Map, Preview, Reactions, Response options, and
- *    the Leaf menu) stack above whatever is open and restore it on Escape.
+ *    the panel's menu and Threads) stack above whatever is open and restore it on
+ *    Escape. Threads is one so the Leaf icon's press, which always opens it, never costs
+ *    the user a mode.
  *
  * Every transition is this module's: entering, nesting, replacing (`enterPageMode`),
  * a mode ending on its own (`leavePageMode`), and leaving for a reading or writing
@@ -122,8 +124,8 @@ export function leavePageMode(id: PageModeId): void {
     standing.set(modes.filter((mode) => mode.id !== id));
 }
 
-/** Exit every mode standing, innermost first, for a reading or writing surface (a panel
- *  view, the Comment field, Resume writing, or First unread), and stand floating
+/** Exit every mode standing, innermost first, for a reading or writing surface (a
+ *  thread, an On list, the Comment field, Resume writing, or First unread), and stand floating
  *  comment boxes down, keeping every draft and stroke. */
 export function leavePageModes(): void {
   for (let mode = standing.peek().at(-1); mode; mode = standing.peek().at(-1)) {

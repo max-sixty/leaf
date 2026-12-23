@@ -125,20 +125,21 @@ export const listPlace = ()                   => {
 // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
 //   `quiet` where something in view already says it, so the heading names it to
 //   assistive tech alone, as On's tabs do.
-// - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
-//   and asking for it again where it shows hands the user back to the Leaf icon, as
-//   the menu's own close does.
+// - `interrupts`: it opens over a page mode and any floating comment box, and gives
+//   them back as it goes (dom/page-modes.js, "Interrupts"). A row of it that takes the
+//   user on to a thread or a draft leaves the mode itself.
 // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
 // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
 const VIEWS             = Object.freeze({
   menu: {
     title: () => "Menu",
     quiet: () => true,
-    launcher: true,
+    interrupts: true,
   },
   threads: {
     title: () => "Threads",
     quiet: () => true,
+    interrupts: true,
   },
   thread: {
     title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
@@ -149,15 +150,15 @@ const VIEWS             = Object.freeze({
   },
   versions: {
     title: () => "Versions",
-    launcher: true,
+    interrupts: true,
   },
   errors: {
     title: () => "Errors",
-    launcher: true,
+    interrupts: true,
   },
   group: {
     title: (route) => route.group.label,
-    launcher: true,
+    interrupts: true,
   },
 });
 const viewOf =                               (
@@ -198,13 +199,10 @@ export function openPanel(
   const before = panelTop();
   if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
     if (reopen) return viewArrival();
-    // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
-    // the menu's door, as the menu's own close does.
-    if (viewOf(route).launcher) putAwayThen(() => {});
-    else putPanelAway();
+    putPanelAway();
     return Promise.resolve(false);
   }
-  if (!viewOf(route).launcher) leavePageModes();
+  if (!viewOf(route).interrupts) leavePageModes();
   const place = before && listPlace();
   const { next } = pushRoute(route, { replace, ...(entry ? { entry } : {}) });
   if (place && next.trail.at(-2) === before) keepPlace(before, place);
@@ -352,7 +350,7 @@ export function turnPanelTab(tab            , { enters = false } = {}) {
       );
   });
 }
-// A door to one of the panel's views, as the Leaf icon opens the one its marks point at
+// A door to one of the panel's views, as the Leaf icon opens Threads
 // and Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
 // search words standing, turns On to the list it names, or puts the view away where it
 // already stands, so the press that opened it closes it.

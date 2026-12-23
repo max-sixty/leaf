@@ -1,10 +1,9 @@
 /* Compiled from leaf-press.ts by build/typescript.mjs; edit that file. */ /* The Leaf icon as the floating panel reads and presses it (panel.js): the marks it
-   carries, the view they point at, which a press opens, and what it says of itself. */
+   carries, what a press does, and what it says of itself. */
 import { openDoor, putPanelAway, setPanelRest } from "./panel-nav.js";
-import { hasFieldDraft, panelRow, restPanel } from "./panel-state.js";
+import { hasFieldDraft, panelRow } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
-import {                readAtom } from "../base/state-atom.js";
-import { modeSays } from "../dom/keyboard/shown-keys.js";
+
 import { counted } from "../lib/words.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -15,7 +14,6 @@ import { isNews } from "../state/thread/model.js";
 import { passing,                  } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
-import { LEAF_PRESSES } from "./panel-routes.js";
 
 export function createLeaf(field                                ) {
   // What the marks count: what waits on the user, the threads with news, and the drafts
@@ -41,54 +39,18 @@ export function createLeaf(field                                ) {
       unseen: errorsWaiting(get, get(field.said)),
     };
   });
-  // The tab a press opens the On view on: the menu while a page mode stands (so the Leaf
-  // icon acts as its launcher interrupt without leaving the mode) or while an error waits
-  // unseen in its Errors list, so the dotted Leaf icon opens to the dotted row; else On Me
-  // while anything waits on the user; else Threads while a thread holds a reply they have
-  // not read or a draft they put away, or the fold hides the page's, which the field under
-  // Threads shows; else the menu.
-  function opens(get           = readAtom)                            {
-    const { onUser, news, kept, unseen } = get(marks);
-    if (modeSays(get) !== null || unseen) return "menu";
-    return onUser ? "user" : news || kept ? "threads" : "menu";
-  }
-  // While folded onto `<lf-leaf-icon>`, a page selection unfolds the bare row instead of
-  // opening Menu, unless unseen errors wait. Menu focuses its search input and clears a
-  // desktop selection; on touch it hides the selection field — the finger's only route to
-  // comment on selected words (`field-readings.ts`). On Me and Threads already keep both
-  // the selection and the field.
-  const unfolds = (get          ) =>
-    opens(get) === "menu" &&
-    get(field.reading).says === "selection" &&
-    !get(marks).unseen;
-
-  // The Leaf icon unfolds a folded panel, or, where its marks point at On Me, opens On Me
-  // over the fold, as Go-to's doors open their views, so putting it away leaves the panel
-  // folded as it was. Otherwise it opens the On view on the tab its marks point at, or
-  // puts the view away where it stands, a view it leads to included.
-  // Menu opens into its combobox search on desktop (where empty ← and → turn the other
-  // tabs, and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
-  // first, as it reads a thread before the keyboard rises (panel-view.js, `entered`).
+  // A press opens Threads whatever the page's state, over a fold and a page mode alike,
+  // and puts away the On view that stands. The maintainer chose one fixed place over one
+  // the marks pick, since a press the user makes without looking has to land in the same
+  // place each time, and Threads holds both the page's threads and the box that starts
+  // one.
   function press() {
-    const { anchored, folded, leafCloses } = panelRow();
-    const door = opens();
-    if (anchored) {
-      if (leafCloses) setPanelRest("mark");
-      else if (folded && unfolds(readAtom)) setPanelRest("row");
-      else openDoor(door);
-    } else if (folded && door !== "user") restPanel("row");
-    else if (leafCloses) putPanelAway();
-    else openDoor(door);
+    const { anchored, leafCloses } = panelRow();
+    if (!leafCloses) openDoor("threads");
+    else if (anchored) setPanelRest("mark");
+    else putPanelAway();
   }
-
-  function pressName(get          ) {
-    const { anchored, folded, leafCloses } = panelRow(get);
-    const door = opens(get);
-    if (leafCloses) return "Close";
-    if (folded && (anchored ? unfolds(get) : door !== "user"))
-      return "Unfold the panel";
-    return LEAF_PRESSES[door];
-  }
+  const pressName = (get          ) => (panelRow(get).leafCloses ? "Close" : "Threads");
 
   // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
   // its tooltip says the status in full, folded, where neither the row nor the menu shows
@@ -98,7 +60,7 @@ export function createLeaf(field                                ) {
     const { onUser, news, kept } = get(marks);
     const status = panelStatus(get);
     // Over an open view the icon keeps the view's name, since `expanded` says it is open.
-    const name = anchored || !leafCloses ? pressName(get) : LEAF_PRESSES[opens(get)];
+    const name = anchored ? pressName(get) : "Threads";
     // What the icon's dot stands for; its badge already shows what waits on the user.
     const dot = news
       ? counted(news, "unread thread")
@@ -111,11 +73,7 @@ export function createLeaf(field                                ) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      expanded: anchored
-        ? !folded
-        : folded && opens(get) !== "user"
-          ? null
-          : leafCloses,
+      expanded: anchored ? !folded : leafCloses,
       says:
         folded && passing(get)
           ? null

@@ -1501,8 +1501,10 @@ flowchart TD
                 <p id="leaf-copy-protocol">
                   The page protocol is the version of the event log, which one Leaf
                   writes and another must read. Each JSON record beside the log numbers
-                  its own format. Runtime, widget, and theme changes leave the protocol
-                  unchanged; the build refuses any schema change to a logged event or
+                  its own format, except the listing that other pages read, which any
+                  Leaf reads as far as it can. Runtime, widget, and theme changes leave
+                  the protocol unchanged; the build refuses any schema change to a
+                  logged event or
                   <code>layer.json</code> until the number moves (<a
                     href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md#page-protocol"
                     >layer registry reference</a

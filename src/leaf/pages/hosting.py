@@ -952,8 +952,6 @@ def cmd_serve(
                     ) from error
                 lease.write(httpd.server_id.encode())
                 lease.flush()
-                publisher = PageListingPublisher(page_dir, httpd.server_id)
-                httpd.on_admitted = publisher.nudge
                 service = _service_record(
                     access,
                     httpd,
@@ -963,6 +961,8 @@ def cmd_serve(
                 )
                 load_copy()
                 url = page_url(page_dir, service["host"], service["port"], token)
+                publisher = PageListingPublisher(page_dir, httpd.server_id, url)
+                httpd.on_admitted = publisher.nudge
 
             def commit() -> dict:
                 try:

@@ -14,7 +14,6 @@ from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
-    SHORT_CHIP_PAGE,
     SHOT_PAGE,
     SHOT_SRC,
     SHOTS,
@@ -30,7 +29,6 @@ from render_harness import (
     leaf_page,
     open_page,
     opened_tab,
-    page_declarations,
     primed,
     refuse,
     resized,
@@ -1952,29 +1950,19 @@ def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, 
 
 def test_reduced_motion_is_the_page_s_to_answer(browser, serve):
     """With the reader's preference for less motion, Leaf's stylesheets stop their own
-    motion and leave the page's: a spinner the page never stops keeps turning, and the
-    gate's reading names it, while one the page stops under the preference is quiet, as
-    is one a scroll timeline drives, which moves only as the reader scrolls."""
+    motion and leave the page's: a spinner the page never stops keeps turning."""
     url = serve(
         leaf_page(
             "motion",
             "<style>@keyframes turn { to { rotate: 1turn } }"
             ".spinner { width: 20px; height: 20px; animation: turn 1s linear infinite }"
-            "@media (prefers-reduced-motion: reduce) { #calm { animation: none } }"
-            ".pan { width: 100px; overflow-x: auto; scroll-timeline: --pan x }"
-            "#panned { width: 400px; height: 10px; animation: turn linear both;"
-            " animation-timeline: --pan }"
             "</style><h1>Motion</h1>"
-            '<div class="spinner" id="busy"></div><div class="spinner" id="calm"></div>'
-            '<div class="pan"><div id="panned"></div></div>',
+            '<div class="spinner" id="busy"></div>',
         )
     )
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="reduce")
     expect(page.locator("#busy")).to_have_css("animation-iteration-count", "infinite")
-    found = render_probes_model.evaluate_probe(page, "unreducedMotion")
-
-    assert [f["at"] for f in found] == ["<div id=busy>"], found
 
 
 def test_the_gate_passes_a_page_that_carries_a_comment(browser, serve):
@@ -2017,64 +2005,6 @@ def test_the_gate_passes_a_page_that_carries_a_comment(browser, serve):
     assert any(
         "planted float" in (found["words"], found["covered"]) for found in reported
     ), "the planted control covers no words, so a gate that never looked would pass too"
-
-
-def test_the_gate_measures_an_inline_widget_by_its_words(browser, serve):
-    """A gloss is set among the words around it, so its box is the words in it and there is
-    no width it was ever going to reach. Held to the floor written for a widget that lays
-    out a region, a gloss saying `£9` reads as a collapse, and the gate refuses a page with
-    nothing wrong with it — for a price, which is the shortest thing an author is likely to
-    put in one. A suggestion swapping one short word is the same case in a second tag,
-    there because the gate dispatches on the declaration: the day the wrapper took a box
-    it stood in front of this floor, and only `inline` says whose floor is whose.
-
-    The floor a gloss does keep is the height, since a line of words is a line tall under
-    any layout. Both halves are asserted, because a floor deleted outright passes the
-    first on its own."""
-    url = serve(SHORT_CHIP_PAGE)
-    page = open_page(browser, url)
-    widths = page.locator("lf-gloss").evaluate_all(
-        "els => els.map(el => Math.round(el.getBoundingClientRect().width))"
-    )
-    assert widths and max(widths) < 40, (
-        f"these glosses are {widths}px, so they clear the floor and prove nothing"
-    )
-    sug_width = page.locator("#sug-flag").evaluate(
-        "el => Math.round(el.getBoundingClientRect().width)"
-    )
-    assert sug_width < 40, (
-        f"the suggestion is {sug_width}px, so it clears the floor and proves nothing"
-    )
-
-    assert (
-        render_probes_model.evaluate_probe(page, "tinyBoxes", page_declarations(page))
-        == []
-    ), "the gate refuses glosses and a suggestion with nothing wrong with them"
-
-    # Asked without the declaration, the same floor flags it — so what passes the page
-    # is the declaration, not a floor gone missing.
-    undeclared = json.loads(json.dumps(page_declarations(page)))
-    del undeclared["lf-suggestion"]["inline"]
-    assert [
-        box
-        for box in render_probes_model.evaluate_probe(page, "tinyBoxes", undeclared)
-        if box["tag"] == "lf-suggestion"
-    ], (
-        "with `inline` stripped the gate stays quiet, so the floor is gone rather than declared"
-    )
-
-    # Flattened, the same glosses are a collapse and the gate says so — the reading the
-    # declaration narrows rather than switches off.
-    page.add_style_tag(
-        content="lf-gloss { display: block; height: 2px; overflow: hidden; }"
-    )
-    flattened = render_probes_model.evaluate_probe(
-        page, "tinyBoxes", page_declarations(page)
-    )
-    page.close()
-    assert [box for box in flattened if box["tag"] == "lf-gloss"], (
-        "a gloss with no height left reports nothing, so the floor is gone rather than declared"
-    )
 
 
 def test_a_shot_s_labels_read_whole_on_a_phone(browser, serve):

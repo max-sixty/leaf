@@ -171,15 +171,11 @@ export const ScopeKeys = Html.component({
       }),
       badge: p.part(["span", "kbd"], (element, command        ) => {
         const [binding] = p.reads.advertises ? keys(command) : [];
-        return (
-          element
-            .class("lf-key-badge", "lf-binding-seat")
-            .attr("aria-hidden", "true")
-            // Which command's key it shows, for the render check that every answer a
-            // question takes from elsewhere is shown (`unshownContextKeys`).
-            .attr("data-lf-key-for", command)
-            .children(binding === undefined ? null : spell(binding))
-        );
+        return element
+          .class("lf-key-badge", "lf-binding-seat")
+          .attr("aria-hidden", "true")
+          .attr("data-lf-key-for", command)
+          .children(binding === undefined ? null : spell(binding));
       }),
     };
   },

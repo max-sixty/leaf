@@ -817,13 +817,20 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             for meta in (sorted(kept.glob("*.meta.json")) if kept.exists() else [])
         }
 
-    def answered_by(agent: dict, reference: str) -> bool:
-        """Whether the subagent `agent` (`subagents`) ran a `leaf thread reply` to
-        `reference`."""
+    def posted(records: list[dict], answer: str) -> bool:
+        """Whether a `leaf thread reply` in a transcript's `records` printed `answer`,
+        the id of the event it posted."""
+        calls = {
+            call["id"]
+            for call in tool_uses(records, "Bash")
+            if "thread reply" in call["input"].get("command", "")
+        }
         return any(
-            "thread reply" in command and reference in command
-            for call in tool_uses(agent["records"], "Bash")
-            if isinstance(command := call["input"].get("command"), str)
+            part.get("tool_use_id") in calls and answer in json.dumps(part["content"])
+            for record in records
+            if record.get("type") == "user"
+            for part in record["message"]["content"]
+            if isinstance(part, dict)
         )
 
     def references(update: str) -> list[str]:
@@ -866,10 +873,12 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             f"{name}: the line fork posted no progress message: {fork_summary(line_fork)}",
         )
         refs = require(references(update), f"{name}: no delivery handed it over")
+        replies = answers(page, update)
+        require(len(replies) == 1, f"{name}: the message has {len(replies)} answers")
         workers = {
             agent: kept
             for agent, kept in subagents().items()
-            if any(answered_by(kept, ref) for ref in refs)
+            if posted(kept["records"], replies[0]["id"])
         }
         [(agent, worker)] = require(
             list(workers.items()),
@@ -883,14 +892,6 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             f"{name}: a {worker['meta'].get('agentType')} subagent answered it, not a "
             "fork of the session",
         )
-        require(
-            not any(
-                "thread reply" in call["input"].get("command", "")
-                and any(ref in call["input"].get("command", "") for ref in refs)
-                for call in tool_uses(native_records(cc.home, session), "Bash")
-            ),
-            f"{name}: the session answered the message itself as well",
-        )
         # The hooks module hands a subagent nothing of the session's input, so its
         # transcript holds no delivery.
         require(
@@ -901,8 +902,6 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             ),
             f"{name}: a Leaf hook handed the subagent a delivery",
         )
-        replies = answers(page, update)
-        require(len(replies) == 1, f"{name}: the message has {len(replies)} answers")
         # The session started the message as it handed it on, so no turn's end left
         # it owed, and no prompt reminded the session of it (`wake.left_owed`).
         require(

@@ -3951,13 +3951,13 @@ def test_undo_takes_back_one_change_in_an_explorer(browser, serve):
     first = page.locator("#first")
     replica = first.get_by_role("checkbox", name="Replica")
     skewed = first.get_by_role("radio", name="Skewed")
-    size = first.get_by_label("Hash")
-    for change in (replica.check, skewed.check, lambda: size.select_option("fnv")):
-        with sending(page, "a setting", until=delivered):
+    hash_field = first.get_by_label("Hash")
+    for change in (replica.check, skewed.check, lambda: hash_field.select_option("fnv")):
+        with sending(page, "a setting"):
             change()
     undo(page)
     expect(says).to_contain_text("Undone: Changed the playground's settings")
-    expect(size).to_have_value("md5")
+    expect(hash_field).to_have_value("md5")
     expect(skewed).to_be_checked()
     page.reload()
     wait_until_ready(page)

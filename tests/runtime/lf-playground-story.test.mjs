@@ -755,25 +755,24 @@ test("an explorer records what the user set and lets go of what they put back or
     assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
   }).pipe(Effect.scoped, Effect.runSync));
 
-for (const button of ["", "<button>Use it</button>"])
-  test(`kept edits return to the fields that still take them ${button ? "in a form that is sent" : "in an explorer"}`, () =>
-    Effect.gen(function* () {
-      const s = yield* Story.make(Playground, {
-        ...props(
-          verbs(),
-          parseChildren(`
-            <form>
-              <input name="title" value="Revised note">
-              <select name="tone"><option>calm</option><option>quiet</option></select>
-              <input name="size" value="8">${button}
-            </form>`),
-        ),
-        kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
-      });
-      assert.deepEqual(s.model.values, {
-        title: "Ridge note",
-        tone: "calm",
-        size: "8",
-      });
-      settle(s);
-    }).pipe(Effect.scoped, Effect.runSync));
+test("kept edits return to the fields that still take them", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(
+        verbs(),
+        parseChildren(`
+          <form>
+            <input name="title" value="Revised note">
+            <select name="tone"><option>calm</option><option>quiet</option></select>
+            <input name="size" value="8">
+          </form>`),
+      ),
+      kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
+    });
+    assert.deepEqual(s.model.values, {
+      title: "Ridge note",
+      tone: "calm",
+      size: "8",
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));

@@ -464,7 +464,7 @@ type ParsedForms = Readonly<{
   resets: ReadonlyMap<SourceElement, readonly string[]>;
   presets: ReadonlyMap<SourceElement, ParsedPreset>;
   output: SourceElement | undefined;
-  /** The tag of each field the form that is sent leaves out, for want of a name. */
+  /** The tag of each field left unrecorded, for want of a name. */
   nameless: readonly string[];
 }>;
 

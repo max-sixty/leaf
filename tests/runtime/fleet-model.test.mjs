@@ -56,7 +56,6 @@ function livePage(overrides = {}) {
     url: "http://127.0.0.1:41001/?t=secret",
     title: "Page one",
     claim_session: rest.page_key ?? "p1",
-    session_name: null,
     session_cwd: "/Users/max/workspace/leaf.feature",
     agent: "Claude",
     on_user_items: [],
@@ -159,7 +158,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
       ["stranded", "stranded"],
     ],
   );
-  const sections = buildRailSections(railEntries(pages), {
+  const sections = buildRailSections(railEntries(pages, []), {
     group: "attention",
     search: "",
     parked: {},
@@ -198,7 +197,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
       prose("builds", {
         activity: { state: "running", detail: "Building", ts: "2026-12-16T20:09:00Z" },
       }),
-      prose("asks", { on_user_items: [QUESTION], session_name: "Campaign: prose" }),
+      prose("asks", { on_user_items: [QUESTION] }),
       livePage({
         page_key: "solo",
         title: "Solo page",
@@ -210,12 +209,19 @@ test("a session's pages make one entry, standing where its most urgent page woul
     ],
     BASE,
   );
-  const [session, solo, left] = railEntries(pages);
+  // A session goes by its name in the machine's running sessions.
+  const running = [
+    { harness: "codex", session: "s1", name: "Campaign: prose", cwd: null },
+  ];
+  const [session, solo, left] = railEntries(pages, running);
   assert.deepEqual(
     [session.key, session.pages.map((page) => page.page_key), solo.key, left.key],
     ["s1", ["asks", "builds", "idle"], "s2", "left"],
   );
-  assert.deepEqual([solo.title, left.session], ["Solo page", null]);
+  assert.deepEqual(
+    [session.title, solo.title, left.session],
+    ["Campaign: prose", "Solo page", null],
+  );
   // It stands in its most urgent page's band and is not idle while its agent works;
   // its row shows the newest status line, and its pages' items by page.
   assert.deepEqual([session.band, session.idle], ["needs_attention", false]);
@@ -230,18 +236,20 @@ test("a session's pages make one entry, standing where its most urgent page woul
       ],
       BASE,
     ),
+    running,
   );
   assert.deepEqual([blocked.lead.page_key, blocked.idle], ["terminal", true]);
-  // Without a name, the session goes by where it works.
-  const [unnamed] = railEntries(normalizePages([prose("a"), prose("b")], BASE));
+  // Without a name, as the session running Fleet has none there, it goes by where it
+  // works.
+  const [unnamed] = railEntries(normalizePages([prose("a"), prose("b")], BASE), []);
   assert.equal(unnamed.title, "leaf · feature");
 
   // Its own row comes before its pages', and the agent's reason for it stands until
   // what waits on the user in any of its pages changes.
-  const drawn = buildRailSections(railEntries(pages), {
+  const drawn = buildRailSections(railEntries(pages, running), {
     ...OPTIONS,
     sessions: [
-      { harness: "codex", session: "s1", name: "Prose", cwd: null },
+      ...running,
       { harness: "codex", session: "other", name: "Other", cwd: null },
     ],
   });
@@ -269,6 +277,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
       ),
       BASE,
     ),
+    running,
   );
   assert.equal(agentReason("s1", order, asked.waiting), null);
 });
@@ -289,7 +298,7 @@ const OPTIONS = {
 };
 
 function sections(pages, railOrder, order = {}, search = "") {
-  return buildRailSections(railEntries(pages), {
+  return buildRailSections(railEntries(pages, []), {
     ...OPTIONS,
     search,
     railOrder,
@@ -336,7 +345,7 @@ test("Needs attention puts sessions idle until the user answers above working on
     ],
     BASE,
   );
-  const { order } = syncRailOrder(railEntries(pages), {}, {}, 0);
+  const { order } = syncRailOrder(railEntries(pages, []), {}, {}, 0);
   assert.deepEqual(
     sections(pages, order).map((s) => [s.id, keys(s)]),
     [
@@ -372,7 +381,7 @@ test("the agent's rank orders rows within each group, with rows it left out last
   });
   // A repeated row keeps its first place.
   assert.equal(order.c.rank, 1);
-  const { order: railOrder } = syncRailOrder(railEntries(pages), {}, {}, 0);
+  const { order: railOrder } = syncRailOrder(railEntries(pages, []), {}, {}, 0);
   // `d` ranks first, but its agent is working, so it follows the idle sessions.
   assert.deepEqual(keys(sections(pages, railOrder, order)[0]), ["c", "a", "b", "d"]);
 });
@@ -384,7 +393,7 @@ test("a new row places at once; another move waits while the move is held", () =
     [asks("a"), livePage({ page_key: "b", title: "B" })],
     BASE,
   );
-  const s1 = syncRailOrder(railEntries(first), {}, {}, 0);
+  const s1 = syncRailOrder(railEntries(first, []), {}, {}, 0);
   assert.equal(s1.order.a.band, "needs_attention");
   assert.equal(s1.order.b.band, "quiet");
 
@@ -393,7 +402,7 @@ test("a new row places at once; another move waits while the move is held", () =
     [livePage({ page_key: "a", title: "Page one" }), asks("b"), asks("c")],
     BASE,
   );
-  const entries = railEntries(next);
+  const entries = railEntries(next, []);
   const held = syncRailOrder(entries, {}, s1.order, s1.seq, true);
   assert.deepEqual(held.order.a, s1.order.a);
   assert.deepEqual(held.order.b, s1.order.b);
@@ -545,7 +554,7 @@ test("a row draws its title heavier where something on the page waits on the use
   );
 });
 
-const entriesOf = (pages) => railEntries(normalizePages(pages, BASE));
+const entriesOf = (pages) => railEntries(normalizePages(pages, BASE), []);
 
 test("park parks a whole session until any of its pages changes", () => {
   const two = (ts) => [
@@ -680,7 +689,7 @@ test("the collapsed bar counts live questions and terminal waits, else unheld on
     BASE,
   );
   assert.deepEqual(onMeTotal(pages, new Set()), { count: 3, stranded: false });
-  const entries = railEntries(pages);
+  const entries = railEntries(pages, []);
   const entry = (key) => entries.find((each) => each.key === key);
   let parked = toggleParked(entries, {}, entry("live")).parked;
   parked = toggleParked(entries, parked, entry("term")).parked;
@@ -718,7 +727,7 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
     ],
     BASE,
   );
-  const entries = railEntries(pages);
+  const entries = railEntries(pages, []);
   const entry = (key) => entries.find((each) => each.key === key);
   const parked = toggleParked(entries, {}, entry("p")).parked;
   const stops = sweepStops(pages, parkedPages(entries, parked));
@@ -744,6 +753,12 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   assert.deepEqual(
     stops.map((stop) => sweepStopAnswered(stop, later)),
     [true, true, true, false],
+  );
+
+  // A page off the list, as while its server restarts, answers nothing.
+  assert.deepEqual(
+    stops.map((stop) => sweepStopAnswered(stop, [])),
+    [false, false, false, false],
   );
 
   // Stepping passes over the stops of a page parked since the Sweep began, and finds
@@ -777,7 +792,7 @@ test("parking the shown page shows the next one that needs attention", () => {
     ],
     BASE,
   );
-  const entries = railEntries(pages);
+  const entries = railEntries(pages, []);
   const entry = (key) => entries.find((each) => each.key === key);
   const parked = toggleParked(entries, {}, entry("b")).parked;
   // After B comes R (running) and Q (quiet), then A, wrapping: A needs attention.
@@ -836,7 +851,7 @@ test("a request stands from its press until the thread answering it is resolved"
     BASE,
   );
   const drawn = (options) =>
-    buildRailSections(railEntries(pages), { ...OPTIONS, requests, ...options });
+    buildRailSections(railEntries(pages, []), { ...OPTIONS, requests, ...options });
   const sections = (options) =>
     drawn(options).map((section) => [
       section.label,

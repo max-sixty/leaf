@@ -90,11 +90,12 @@ def held(row: dict) -> bool:
     return row["activity"]["presence"] != "gone" and bool(row["claim_session"])
 
 
-def sessions_of(rows: list[dict]) -> list[dict]:
+def sessions_of(rows: list[dict], names: dict[str, str]) -> list[dict]:
     """The sessions holding `rows`' pages, in the order their first pages come, each
-    `{"session", "title", "pages"}`: its id in its harness, its name (a one-page
-    session's page title, as in Fleet's sidebar, and its directory where its harness
-    names it nothing), and its pages. A page no session holds has no session."""
+    `{"session", "title", "pages"}`: its id in its harness, its title, and its pages. A
+    one-page session takes its page's title, as Fleet's sidebar shows it, and another
+    its name in `names` (`session_names`), or else its directory. A page no session
+    holds has no session."""
     sessions: dict[str, dict] = {}
     for row in rows:
         if held(row):
@@ -107,9 +108,21 @@ def sessions_of(rows: list[dict]) -> list[dict]:
         session["title"] = (
             first["title"]
             if len(pages) == 1
-            else first["session_name"] or first["session_cwd"] or "Untitled session"
+            else names.get(session["session"])
+            or first["session_cwd"]
+            or "Untitled session"
         )
     return list(sessions.values())
+
+
+def session_names(url: str) -> dict[str, str]:
+    """Each running session's name by its id, from the Fleet page's `fleet-sessions`
+    data (`sessions.py watch`), which leaves out the session holding Fleet."""
+    source = fetch(url, "/api/state")["data"]["sources"].get("fleet-sessions", {})
+    listed = source.get("value", {}).get("sessions", [])
+    return {
+        session["session"]: session["name"] for session in listed if session["name"]
+    }
 
 
 def session_waiting(pages: list[dict]) -> dict:
@@ -331,7 +344,7 @@ def cmd_rows(page: Path) -> None:
     previous = source.get("value", {}).get("order")
     rank = {entry["session"]: index for index, entry in enumerate(previous or [])}
     sessions = sorted(
-        sessions_of(next(pages_listings(url))["pages"]),
+        sessions_of(next(pages_listings(url))["pages"], session_names(url)),
         key=lambda session: rank.get(session["session"], len(rank)),
     )
     print(order_request(sessions, previous, datetime.datetime.now(datetime.UTC)))
@@ -445,7 +458,7 @@ def cmd_watch(page: Path) -> None:
             }
             write_state(page, state)
             print("What waits on the user changed since your last order:")
-            for session in sessions_of(rows):
+            for session in sessions_of(rows, session_names(entry["url"])):
                 pages = session["pages"]
                 said = [
                     # A session's one page goes by the session's title.

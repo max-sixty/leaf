@@ -178,7 +178,7 @@ export function placeComment(boxElement: HTMLElement) {
     if (boxRegion !== pageScroller) sizes.observe(boxRegion);
     watchedRegion.region = boxRegion;
   }
-  // Carried by its grip, which the box's view draws (anchored-comment-box.js), the box
+  // Carried by its grip, which the box's view draws (annotations/composing/box-view.js), the box
   // stands where the user drops it, relative to its passage, and its card opens there
   // on Send.
   const carry = surfaceGrip({

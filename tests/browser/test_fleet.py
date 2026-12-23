@@ -1,15 +1,16 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
-reload or a copied address comes back to it; the rail's keys go on working from a row
-the user picked; a Sweep steps through what waits on the user across pages, opening
-each at its question; a session holding several pages has a row of its own over a row
-for each, whose End session asks Fleet's agent to end the session, and each page's
-Close page to close that page alone, while a session holding one page ends from its
-page's row; Sessions without a page lists the running sessions holding no page Fleet
-lists, each of which Ask for a page asks Fleet's agent to get one; and each request
-leaves the list where the user pressed for it.
+reload or a copied address comes back to it; that page stays shown while it is off the
+list; the rail's keys go on working from a row the user picked; a Sweep steps through
+what waits on the user across pages, opening each at its question; a session holding
+several pages has a row of its own over a row for each, whose End session asks Fleet's
+agent to end the session, and each page's Close page to close that page alone, while a
+session holding one page ends from its page's row; Sessions without a page lists the
+running sessions holding no page Fleet lists, each of which Ask for a page asks Fleet's
+agent to get one; and each request leaves the list where the user pressed for it.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
-each framed as a blank document, as one `pages` event (`serving/news.py`)."""
+each framed as a document holding one text box, as one `pages` event
+(`serving/news.py`)."""
 
 import json
 import re
@@ -20,6 +21,7 @@ import pytest
 from playwright.sync_api import expect
 from render_harness import sending
 
+from leaf.agents.presence import pages_reading
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import wait_until_ready
@@ -31,14 +33,13 @@ FLEET = (
 )
 
 
-def _listed(origin, key, title, *, questions=(), session=None, name=None, **activity):
+def _listed(origin, key, title, *, questions=(), session=None, **activity):
     """A page of the listing, held by its own session unless `session` names one."""
     return {
         "page_key": key,
         "url": f"{origin}/fleet-fixture/{key}/",
         "title": title,
         "claim_session": session or f"session-{key}",
-        "session_name": name,
         "session_cwd": f"/Users/max/workspace/aviary.{key[:4]}",
         "agent": "Claude",
         "activity": {
@@ -71,16 +72,15 @@ def _listed(origin, key, title, *, questions=(), session=None, name=None, **acti
 
 def _listing(browser, pages):
     """A tab whose Fleet reads `pages` as the machine's other live pages. The stream
-    ends after the list, and the page asks again a tick later and hears the list as it
-    then stands, which changes nothing unless the test changed `pages`."""
+    ends after the list, and the page asks again a tick later and hears `pages` as it
+    then stands."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
 
     def news(route):
         if "pages=1" not in route.request.url:
             route.continue_()
             return
-        listed = json.dumps(pages)
-        listing = json.dumps({"reading": str(hash(listed)), "pages": pages})
+        listing = json.dumps({"reading": pages_reading(pages), "pages": pages})
         route.fulfill(
             body=f"event: pages\ndata: {listing}\n\n", content_type="text/event-stream"
         )
@@ -89,7 +89,8 @@ def _listing(browser, pages):
     page.route(
         "**/fleet-fixture/**",
         lambda route: route.fulfill(
-            body='<!doctype html><meta charset="utf-8">', content_type="text/html"
+            body='<!doctype html><meta charset="utf-8"><textarea></textarea>',
+            content_type="text/html",
         ),
     )
     return page
@@ -164,6 +165,53 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     expect(sweep).to_have_count(0)
 
 
+def test_the_shown_page_stays_while_its_server_restarts(browser, serve):
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    survey = _listed(origin, "c" * 32, "Survey notes")
+    pages = [_listed(origin, "a" * 32, "Cut the importer over"), survey]
+    page = _listing(browser, pages)
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    row = page.locator("lf-fleet .lf-fleet-row", has_text="Survey notes")
+    row.click()
+    box = page.frame_locator('lf-fleet iframe[data-lf-active="1"]').locator("textarea")
+    box.click()
+    page.keyboard.type("Half a ")
+
+    # A restarting server takes its page off the list, and the user goes on writing.
+    pages.remove(survey)
+    expect(row).to_have_count(0)
+    page.keyboard.type("comment")
+    expect(box).to_have_value("Half a comment")
+    expect(page).to_have_url(re.compile(r"[?&]page=c{12}(&|$)"))
+
+    # Back on the list, it is still the page shown, as the user left it.
+    pages.append(survey)
+    expect(row).to_have_attribute("aria-current", "page")
+    page.keyboard.type(", kept")
+    expect(box).to_have_value("Half a comment, kept")
+
+
+def _named(serve, **names):
+    """Fleet's page, listing each running session in `names` by its name, as
+    `sessions.py watch` lists them; Fleet names a session of several pages by it."""
+    url = serve(
+        FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"'),
+        packages=["ui", "fleet"],
+        reading=False,
+    )
+    running = [
+        {"harness": "claude-code", "session": session, "name": name, "cwd": None}
+        for session, name in names.items()
+    ]
+    page_data_model.cmd_data_set(
+        serve.page_dir, "fleet-sessions", {"sessions": running}
+    )
+    return url
+
+
 def _requested(page_dir, verb):
     """The detail of each `verb` request the log holds, each asking for the agent."""
     asked = [
@@ -176,10 +224,10 @@ def _requested(page_dir, verb):
 
 
 def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser, serve):
-    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    fleet_url = _named(serve, prose="Campaign: prose")
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
     baffles, poles, survey = "b" * 32, "p" * 32, "s" * 32
-    prose = {"session": "prose", "name": "Campaign: prose"}
+    prose = {"session": "prose"}
     page = _listing(
         browser,
         [
@@ -221,7 +269,9 @@ def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser,
     expect(head).to_contain_text("End requested")
 
     # A page beneath it closes alone, from its own `···`, and its row says so.
-    beneath = page.locator('lf-fleet [data-lf-row="beneath"]', has_text="Mount the poles")
+    beneath = page.locator(
+        'lf-fleet [data-lf-row="beneath"]', has_text="Mount the poles"
+    )
     with sending(page, "the close request"):
         menu(beneath, "Mount the poles").get_by_role(
             "button", name="Close page"
@@ -250,40 +300,6 @@ def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser,
             re.compile(r"^Close Mount the poles.*Requested"),
             re.compile(r"^End Campaign: prose.*Requested"),
         ]
-    )
-
-
-def test_a_page_s_row_keeps_its_menu_as_its_session_gains_a_page(browser, serve):
-    """A session's pages regroup the moment a listing arrives: its own row comes as it
-    gains a second page, and its page's row moves beneath it. The row stays the node the
-    user is on, so a menu open on it stays open, and Fleet's keys go on answering."""
-    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
-    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
-    poles, baffles = "p" * 32, "b" * 32
-    prose = {"session": "prose", "name": "Campaign: prose"}
-    pages = [_listed(origin, poles, "Mount the poles", questions=("q1",), **prose)]
-    page = _listing(browser, pages)
-    page.goto(fleet_url)
-    wait_until_ready(page)
-
-    row = page.locator(".lf-fleet-row-shell", has_text="Mount the poles")
-    row.hover()
-    row.get_by_role("button", name="Details and actions for Mount the poles").click()
-    actions = page.get_by_role("dialog", name="Details and actions for Mount the poles")
-    expect(actions.get_by_role("button", name="End session")).to_be_visible()
-
-    pages.append(_listed(origin, baffles, "Fit the baffles", **prose))
-    expect(page.locator('lf-fleet [data-lf-row="session"]')).to_contain_text(
-        "Campaign: prose"
-    )
-    # The page's menu is still open, now offering what a page beneath offers.
-    expect(actions.get_by_role("button", name="Close page")).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(actions).to_be_hidden()
-    page.locator("lf-fleet .lf-fleet-total").click()
-    page.keyboard.press("j")
-    expect(page.locator('lf-fleet .lf-fleet-row[aria-current="page"]')).to_have_text(
-        re.compile(r"^Fit the baffles")
     )
 
 

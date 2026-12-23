@@ -2,9 +2,9 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""The agent sessions running on this machine, as each harness lists them, for the
-group of Fleet's sidebar that shows the sessions holding no page Fleet lists, and the
-message Fleet's agent sends one of them.
+"""The agent sessions running on this machine, as each harness lists them, by which
+Fleet's sidebar names the sessions holding its pages and shows those holding none, and
+the message Fleet's agent sends one of them.
 
 Run through `leaf package run fleet sessions.py COMMAND`:
 

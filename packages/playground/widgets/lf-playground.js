@@ -2283,17 +2283,12 @@ export const Playground = Html.component({
     const ready = Boolean(choose?.available);
     const [first] = submits;
     const answer = standing?.button?.attrs.name ? standing.button : null;
-    const refused = first && choose?.unavailable;
-    // A copy with nobody to send to says so here, where a finger reads it too.
     const note =
-      refused && !chosen
-        ? `Can’t send: ${refused}`
-        : chosen && standing?.says
-          ? `✓ Sent “${standing.says}” to ${agent}`
-          : standing
-            ? stands
-            : null;
-    const saidAbove = model.showsOutput && !(refused && !chosen);
+      chosen && standing?.says
+        ? `✓ Sent “${standing.says}” to ${agent}`
+        : standing
+          ? stands
+          : null;
     const undoable = chosen && ready && Boolean(choose?.undoable);
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
@@ -2408,13 +2403,7 @@ export const Playground = Html.component({
             .attrs({
               "data-lf-gen": "1",
               "data-lf-playground-note":
-                note === null
-                  ? "none"
-                  : saidAbove
-                    ? "said"
-                    : refused && !chosen
-                      ? "refused"
-                      : "",
+                note === null ? "none" : model.showsOutput ? "said" : "",
               [PLACED]: placed ? "" : undefined,
             })
             .children(
@@ -2525,8 +2514,7 @@ export const Playground = Html.component({
                       }
                       return drawSource(h, node, {
                         attrs: {
-                          [STANDING]:
-                            refused && !chosen ? "refused" : (standsOn(node) ?? ""),
+                          [STANDING]: standsOn(node) ?? "",
                           "aria-pressed": node.attrs.name
                             ? String(node === answer)
                             : undefined,

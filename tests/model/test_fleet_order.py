@@ -66,7 +66,9 @@ def test_the_listing_follows_the_last_order_and_marks_what_changed_since(order):
         {"session": "gone", "title": "Gone", "why": "One click", "waiting": waiting},
     ]
     now = datetime.datetime.now(datetime.UTC)
-    listing = order.order_request(order.sessions_of(rows), previous, now)
+    listing = order.order_request(
+        order.sessions_of(rows, {"p": "Prose"}), previous, now
+    )
     assert (
         'Gone since your last order (answered, quiet or ended): "Gone" '
         "(your last reason: One click)." in listing
@@ -78,23 +80,21 @@ def test_the_listing_follows_the_last_order_and_marks_what_changed_since(order):
     assert "    your last reason: Unblocks the push" in listing
     assert "[2] (new) Arrived" in listing
     assert "Order them from scratch" in order.order_request(
-        order.sessions_of(rows), None, now
+        order.sessions_of(rows, {"p": "Prose"}), None, now
     )
 
 
 def test_a_session_s_pages_are_one_row_to_rank(order):
-    """Fleet's sidebar ranks sessions, so the listing numbers each once, by its name, over
-    its pages; what waits in it is read across them, each item by its page, as the
+    """Fleet's sidebar ranks sessions, so the listing numbers each once, by its name in
+    the page's running sessions, over its pages; what waits in it is read across them, each item by its page, as the
     widget reads it (`entryWaiting`); and a page no session holds is left out."""
     rows = [
-        fleet_row(
-            ORIGIN, "a", "Launch posts", "Claude", 1, 0, session="p", name="Prose"
-        ),
+        fleet_row(ORIGIN, "a", "Launch posts", "Claude", 1, 0, session="p"),
         fleet_row(ORIGIN, "solo", "Solo", "Codex", 0, 0),
-        fleet_row(ORIGIN, "b", "Principles", "Claude", 1, 1, session="p", name="Prose"),
+        fleet_row(ORIGIN, "b", "Principles", "Claude", 1, 1, session="p"),
         fleet_row(ORIGIN, "copy", "Copy", "Agent", 1, 0, presence="gone"),
     ]
-    sessions = order.sessions_of(rows)
+    sessions = order.sessions_of(rows, {"p": "Prose"})
     assert [(s["session"], s["title"], len(s["pages"])) for s in sessions] == [
         ("p", "Prose", 2),
         ("session-solo", "Solo", 1),
@@ -229,6 +229,7 @@ def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
         for key, port in (("fleet", 4000), ("mine", 4001), ("stopped", 4002))
     ]
     monkeypatch.setattr(order, "fleet_listing", lambda _page: (pages[0], pages))
+    monkeypatch.setattr(order, "session_names", lambda _url: {})
     monkeypatch.setattr(
         order, "pages_listings", lambda _url: iter([{"reading": "r1", "pages": rows}])
     )
@@ -257,6 +258,7 @@ def test_a_row_out_of_the_listing_wakes_no_one(order, tmp_path, monkeypatch, cap
     )
     fleet = {"page_key": "fleet", "url": ORIGIN, "claim_session": "holder"}
     monkeypatch.setattr(order, "fleet_listing", lambda _page: (fleet, [fleet]))
+    monkeypatch.setattr(order, "session_names", lambda _url: {})
 
     def watch(*listings):
         monkeypatch.setattr(
@@ -297,6 +299,7 @@ def test_a_page_no_session_holds_wakes_no_one(order, tmp_path, monkeypatch, caps
     )
     fleet = {"page_key": "fleet", "url": ORIGIN, "claim_session": "holder"}
     monkeypatch.setattr(order, "fleet_listing", lambda _page: (fleet, [fleet]))
+    monkeypatch.setattr(order, "session_names", lambda _url: {})
 
     def watch(*listings):
         monkeypatch.setattr(

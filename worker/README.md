@@ -114,7 +114,7 @@ records and keeps them, with the plugin install's output, under
 `leaf-website-dev`, at <https://leaf-website-dev.maxsixty.workers.dev>, runs the same
 Worker, container image, credential proxy, and agent journey as production. It has its
 own Worker, container application, Durable Objects, and Analytics Engine dataset
-(`leaf_website_events_dev`), and shares only the rate-limit namespace with production.
+(`leaf_website_events_dev`), and shares only its rate-limit namespaces with production.
 
 Deploy the current checkout, uncommitted changes included:
 

@@ -545,7 +545,7 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
-    raised_errors.raise_passed(page, "Unsent words are kept, but can't be edited here")
+    raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
@@ -2755,7 +2755,7 @@ def error_about(page: Page, box: str) -> None:
     the draft its field writes."""
     raised_errors.raise_about(
         page.locator(f"{box} leaf-text"),
-        "Unsent words are kept, but can't be edited here",
+        "Draft kept; can't be edited here",
     )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 
@@ -3984,19 +3984,18 @@ def fleet_row(
     unread,
     *,
     session=None,
-    name=None,
     **activity,
 ) -> dict:
     """One row of a fixture listing of Fleet's other live pages, as a `pages` event of
     the news stream sends it, framed as a blank document (`serve_fleet_listing`). The
-    page is its own session's unless `session` names one, which `name` names."""
+    page is its own session's unless `session` names one, which `fleet.data.json`'s
+    running sessions may name."""
     an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
     return {
         "page_key": key,
         "url": f"{origin}/fleet-listing/{key}",
         "title": title,
         "claim_session": session or f"session-{key}",
-        "session_name": name,
         "session_cwd": f"/Users/max/workspace/aviary.{session or key}",
         "agent": agent,
         "activity": {
@@ -4186,7 +4185,7 @@ def fleet_agent_order(page: Page) -> None:
     waiting."""
     origin = page.evaluate("location.origin")
     working = {"state": "running"}
-    importer = {"session": "importer", "name": "Importer release"}
+    importer = {"session": "importer"}
     pages = [
         fleet_row(
             origin, "release", "Ship the importer release", "Claude", 1, 0, **importer

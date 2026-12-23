@@ -111,8 +111,8 @@ export type FleetPage = ServedLivePage &
 /** One entry of the rail: a session with the pages Fleet lists of it, most urgent
  *  first, or a page no session holds. `key` is the session's id in its harness
  *  (`claim_session`), or the page's key where no session holds it; `session` is null
- *  there. `title` is the session's name, or a one-page entry's page title, since that
- *  page's row stands for its session. `lead` is the page whose standing the entry's row
+ *  there. `title` is the session's name (`railEntries`), or a one-page entry's page
+ *  title, since that page's row stands for its session. `lead` is the page whose standing the entry's row
  *  shows (`leadPage`). */
 export type RailEntry = Readonly<{
   key: string;
@@ -524,8 +524,14 @@ const holder = (page: FleetPage) =>
 
 /** The rail's entries, in order of their most urgent page: each session holding pages
  *  in `pages`, with those pages, and each page no session holds alone. `pages` comes
- *  in Fleet's order of urgency (`normalizePages`), which each entry keeps. */
-export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
+ *  in Fleet's order of urgency (`normalizePages`), which each entry keeps. A session of
+ *  several pages goes by its name in `sessions` (`fleet-sessions`), or else where it
+ *  works, as the session running Fleet does, which that list leaves out. */
+export function railEntries(
+  pages: readonly FleetPage[],
+  sessions: readonly FleetSession[],
+): readonly RailEntry[] {
+  const names = new Map(sessions.map(({ session, name }) => [session, name]));
   const groups: [FleetPage, ...FleetPage[]][] = [];
   const bySession = new Map<string, [FleetPage, ...FleetPage[]]>();
   for (const page of pages) {
@@ -554,7 +560,9 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
       title:
         group.length === 1
           ? first.title
-          : first.session_name || repoLocation(first.session_cwd) || "Untitled session",
+          : (session !== null && names.get(session)) ||
+            repoLocation(first.session_cwd) ||
+            "Untitled session",
       pages: group,
       lead,
       band,
@@ -1106,13 +1114,13 @@ export function sweepStops(
 }
 
 /** Whether the user has answered a Sweep's stop since the Sweep began: its question
- *  left the page's On Me, its terminal stopped waiting, or its page left the list. */
+ *  left the page's On Me, or its terminal stopped waiting. */
 export function sweepStopAnswered(
   stop: SweepStop,
   pages: readonly FleetPage[],
 ): boolean {
   const page = pages.find((entry) => entry.page_key === stop.pageKey);
-  if (!page) return true;
+  if (!page) return false;
   if (stop.item === null) return !isTerminalBlocked(page);
   return !page.on_user_items.some((item) => item.id === stop.item);
 }

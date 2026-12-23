@@ -456,7 +456,8 @@ const HostDraft = Mount.makeStream(
             if (!editor || event.target !== editor) return;
             const text = editor.value;
             const kept = edit.read();
-            if (kept?.text !== text) edit.save(text, kept?.payload ?? { over });
+            if (kept?.text !== text)
+              edit.save(text, { over: besideEdit(args.id)?.over ?? over });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
@@ -575,6 +576,12 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
   Effect.sleep(SAVED_MS).pipe(Effect.as(DraftMessage.ClearedSaved())),
 );
 
+// What the draft store keeps beside the unsent edit: the words it began from (`over`),
+// and `undone` where an undo gave it back (records/undo.js, `writtenIn`) and the user
+// hasn't typed in it since.
+const besideEdit = (id: string) =>
+  draft(id, "edit").read()?.payload as { over?: string; undone?: true } | undefined;
+
 // The unsent edit the draft store holds, which the editor opens on. An edit whose words
 // are the saved ones holds nothing unsent, so it goes, as a save of unchanged words
 // clears it. Such an edit stands here after another tab saves it, until this tab's
@@ -625,8 +632,7 @@ export function mergeParagraphs(was: string, own: string, now: string) {
 const wordsToSave = (id: string, saved: string) => {
   const kept = draft(id, "edit").read();
   if (!kept) return saved;
-  const { over = saved } = (kept.payload ?? {}) as { over?: string };
-  return mergeParagraphs(over, kept.text, saved);
+  return mergeParagraphs(besideEdit(id)?.over ?? saved, kept.text, saved);
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
@@ -935,14 +941,16 @@ export const Draft = Html.component({
     },
   },
 }).make({
-  // An unsent edit typed in the editor opens it as the draft first draws, so the first
-  // `text` the draft holds is already its words: the user typed them and never got them
-  // sent, so they survive as the anchored comment box's drafts do. The draft store holds
-  // such an edit with the words it began from (`over`). Words an undo gave back come
-  // without them, and wait for Edit.
+  // An unsent edit the draft store holds opens the editor on it as the draft first
+  // draws, so the first `text` the draft holds is already its words: the user typed
+  // them and never got them sent, so they survive as the anchored comment box's drafts do.
+  // One an undo gave back (`undone`) waits for Edit.
   init: ($) => {
-    const kept = $.props.exhibit ? null : draft($.props.id ?? "", "edit").read();
-    const pending = kept?.payload ? kept.text : null;
+    const id = $.props.id ?? "";
+    const pending =
+      $.props.exhibit || besideEdit(id)?.undone
+        ? null
+        : (draft(id, "edit").read()?.text ?? null);
     return {
       editing: pending !== null,
       text: pending,

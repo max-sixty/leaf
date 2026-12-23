@@ -271,9 +271,10 @@ export function sendMessage(
 // of a thread that went with them, then any words the draft holds now, which the user
 // wrote after them. A draft holding something of its own keeps its own `payload`, such
 // as the passage and mode of a comment begun since, taking only a drawing it lacks; one
-// holding nothing takes the words'. A new generation, so the log's record of the send
-// settles nothing here (`drafts.py`). They are the user's newest unsent words, so
-// Resume writing goes to their end, wherever the box stands.
+// holding nothing takes the words'. An edit's payload names the words standing now that
+// it is undone (`over`), so it takes the place of the draft's own. A new generation, so
+// the log's record of the send settles nothing here (`drafts.py`). They are the user's
+// newest unsent words, so Resume writing goes to their end, wherever the box stands.
 export function giveBackWords(
   ctx        ,
   text        ,
@@ -290,7 +291,8 @@ export function giveBackWords(
   // draft and Resume writing as they stand.
   if (!text && !reply?.text && !draftDrawing(payload)) return;
   const words = [text, reply?.text, own?.text].filter(Boolean).join("\n\n");
-  const kept = joinedDraftPayload(own?.payload, payload);
+  const kept =
+    payload && "over" in payload ? payload : joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;
   saveDraft(ctx, words, kept, { ahead });

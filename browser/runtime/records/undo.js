@@ -140,6 +140,7 @@
    route to one result with a row of its own under a phone's Navigate; and a timed Undo
    chip after a discard, a target the user cannot learn (transport/notifications.js). */
 import { getService } from "../base/document-context.js";
+import { widgetStateWith } from "../state/widget-reading.js";
 import { Notifications } from "../transport/notifications.js";
 import {
   applicationState,
@@ -434,9 +435,11 @@ function placeOf(event           )                   {
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
 // A widget's action gives back the words its verb declares to the widget's draft for
-// that verb, the box they were written in. Null for a deletion, whose words come back
-// on the message, and every other gesture that wrote none.
+// that verb, the box they were written in, a body's over the words standing now that the
+// page has drawn the undo. Null for a deletion, whose words come back on the message,
+// and every other gesture that wrote none.
 function writtenIn(
+  get          ,
   event           ,
 )                                                                                {
   const text = event.text ?? "";
@@ -444,20 +447,24 @@ function writtenIn(
     case "action": {
       const { widget, verb, detail, meaning } = event;
       const words = detail ? declaredWords({ detail, meaning }) : null;
-      return widget && verb && words
-        ? { ctx: widgetDraft(widget, verb), text: words }
-        : null;
+      if (!widget || !verb || !words) return null;
+      const over = widgetStateWith(get, widget)[verb]?.value;
+      return {
+        ctx: widgetDraft(widget, verb),
+        text: words,
+        ...(typeof over === "string" && { payload: { over, undone: true } }),
+      };
     }
     case "comment": {
       const { anchor } = event;
-      const thread = threadNamed(event.id, readAtom(threadStateAtom));
+      const thread = threadNamed(event.id, get(threadStateAtom));
       const under = thread ? replyContext(threadKey(thread)) : null;
       if (anchor) return { ...commentDraft({ ...event, anchor }), text, under };
       return text ? { ctx: PAGE_DRAFT, text, under } : null;
     }
     case "reply": {
       const thread = event.parent
-        ? threadNamed(event.parent, readAtom(threadStateAtom))
+        ? threadNamed(event.parent, get(threadStateAtom))
         : null;
       return thread && text ? { ctx: replyContext(threadKey(thread)), text } : null;
     }
@@ -768,8 +775,9 @@ export function createUndo({
       return null;
     }
     const taken = takes(readAtom, event);
-    const written = writtenIn(event);
-    return post({ kind: "undo", undoes: event.id }).then((accepted) => {
+    const answer = post({ kind: "undo", undoes: event.id });
+    const written = writtenIn(readAtom, event);
+    return answer.then((accepted) => {
       if (accepted) {
         getService(Notifications).notice(
           inlineWords(joinInline(["Undone: ", taken], "")),

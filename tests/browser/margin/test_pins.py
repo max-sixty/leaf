@@ -11,6 +11,8 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     element_declaration,
+    leaf,
+    newest_move,
     record_claim,
 )
 from playwright.sync_api import expect
@@ -27,6 +29,7 @@ from render_harness import (
     press_visible,
     regions_side_by_side,
     resized,
+    sending,
     told,
     write,
 )
@@ -887,7 +890,7 @@ def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, se
 
 
 def test_status_only_markers_draw_in_the_rail_and_stay_omitted_off_rail(browser, serve):
-    """Status-only rows (`On Me`, `Queued`, `Delivered`, `Stale`, `Working`) draw in the
+    """Status-only rows, such as `On Me`, `Queued` and `Working`, draw in the
     open desktop right rail and are withheld whenever a row would fall back to pinning
     off-rail (phone, narrow viewports, workspaces), while comment pins keep drawing with
     a 26px face inside a 44px touch reach clear of copy."""
@@ -926,16 +929,12 @@ def test_status_only_markers_draw_in_the_rail_and_stay_omitted_off_rail(browser,
     assert entry["bottom"] - entry["top"] <= 28, entry
     assert reading["carrier"]["bottom"] - reading["carrier"]["top"] >= 44, reading
     assert not [word for word in reading["words"] if _meets(word, entry)], reading
-    # Answering on a phone keeps the Queued status omitted off-rail too.
-    page.locator("#opt-rollback .lf-pick").click()
-    margins_laid_out(page)
-    expect(ask_row).to_be_hidden()
     # Widening to desktop with an open right rail reveals the status marker in the rail.
     resized(page, 1440, 900)
     margins_laid_out(page)
     expect(ask_row).to_have_attribute("data-lf-place", "rail")
     expect(ask_row).to_be_visible()
-    expect(ask_row.locator('.lf-margin-marker[data-lf-kinds="sent"]')).to_be_visible()
+    expect(ask_row.locator('.lf-margin-marker[data-lf-kinds="on-me"]')).to_be_visible()
 
 
 FOOTER_QUESTION_PAGE = leaf_page(
@@ -1220,13 +1219,26 @@ def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
         assert not _meets(reading["pin"], option["box"]), (reading["pin"], option)
 
 
-def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_omits_it_off_rail(
+def test_a_group_question_keeps_its_status_on_the_group_in_the_rail_and_omits_it_off_rail(
     browser, serve
 ):
-    """When a single question lives in an `lf-group`, answering it replaces the group's
-    On Me marker with the Queued receipt on that same `lf-group` (never jumping down onto
-    `lf-options`) in the open desktop right rail, and omits the status-only pin off-rail
-    in a workspace pane."""
+    """When a single question lives in an `lf-group`, the agent's work on its answer is
+    marked where On Me was, on that same `lf-group` (never jumping down onto
+    `lf-options`), in the open desktop right rail, and the status-only pin is omitted
+    off-rail in a workspace pane."""
+
+    def answer(page):
+        """The user ships, and the agent starts on it."""
+        record_claim(serve.page_dir)
+        with sending(page, "the answer"):
+            page.locator("#opt-ship").click()
+        move = newest_move(serve.page_dir, "ship-choice")
+        started = leaf(
+            "task", "status", serve.page_dir, move, "running", "--text", "Shipping"
+        )
+        assert started.exit_code == 0, started.output
+        told(page)
+
     group = (
         '<lf-group id="ship-ask" label="Ship with both changes?">'
         '<h3 id="ship-ask-h">recommended: Ship with both changes.</h3>'
@@ -1235,20 +1247,20 @@ def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_
         '<lf-option id="opt-hold">Hold</lf-option>'
         "</lf-options></lf-group>"
     )
-    # 1. Column page with an open desktop rail: receipt stays anchored on `#ship-ask`.
+    # 1. Column page with an open desktop rail: the mark stays on `#ship-ask`.
     column_page = open_page(browser, serve(leaf_page("Column group receipt", group)))
     resized(column_page, 1440, 900)
     row = column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-ask"]')
     expect(row).to_have_attribute("data-lf-place", "rail")
     expect(row.locator('.lf-margin-marker[data-lf-kinds="on-me"]')).to_be_visible()
-    column_page.locator("#opt-ship").click()
+    answer(column_page)
     expect(row).to_have_attribute("data-lf-place", "rail")
-    expect(row.locator('.lf-margin-marker[data-lf-kinds="sent"]')).to_be_visible()
+    expect(row.locator('.lf-margin-marker[data-lf-kinds="activity"]')).to_be_visible()
     expect(
         column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-choice"]')
     ).to_have_count(0)
 
-    # 2. Workspace pane (off-rail): status-only On Me and Queued stay omitted.
+    # 2. Workspace pane (off-rail): status-only On Me and On it stay omitted.
     workspace = leaf_page(
         "Workspace group receipt",
         '<div id="split">'
@@ -1262,7 +1274,7 @@ def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_
     margins_laid_out(ws_page)
     ws_row = ws_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-ask"]')
     expect(ws_row).to_be_hidden()
-    ws_page.locator("#opt-ship").click()
+    answer(ws_page)
     margins_laid_out(ws_page)
     expect(ws_row).to_be_hidden()
     expect(

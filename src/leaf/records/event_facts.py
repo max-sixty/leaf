@@ -16,8 +16,9 @@ delivery's own.
   the user wrote it. `words` is what the user answered with in their own words, on a
   Done and an undo, which have none in their own `detail`. An undo carries its
   action's. An action that sets its widget's words (`action_words.rewrite`) carries
-  only `words`, the paragraphs the user changed: `says` would be the words it replaced.
-  A section-anchored thread's heading and bounded excerpt live on the thread itself
+  at most that widget's name, since the new words are in its `detail`, and in `words`
+  the paragraphs the user changed. A section-anchored thread's heading and bounded
+  excerpt live on the thread itself
   (`action_words.anchor_context`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, those of the event its `base` names. A message read
@@ -60,15 +61,14 @@ def event_facts(work, inputs: list[dict]) -> dict[str, dict[str, Any]]:
         }
         acted = by_id[event["undoes"]] if event["kind"] == "undo" else event
         if acted["kind"] in verb_writers():
-            if rewrite(acted) is None:
-                facts |= {
-                    "says": acted["facts"]["says"],
-                    "names": names(acted),
-                    "words": None
-                    if "words" in event.get("detail", {})
-                    else own_words(acted),
-                }
-            elif acted is event:
+            facts |= {
+                "says": acted["facts"]["says"],
+                "names": names(acted),
+                "words": None
+                if "words" in event.get("detail", {})
+                else own_words(acted),
+            }
+            if rewrite(event) is not None:
                 facts["words"] = event["facts"].get("words")
         else:
             facts["names"] = event.get("facts", {}).get("names")

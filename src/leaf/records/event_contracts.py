@@ -37,6 +37,7 @@ from leaf.log.events import (
 from leaf.log.projection import (
     AuthoredOrders,
     container_owner,
+    page_reading,
     projected_action_holders,
     record_members,
     recorded_owner,
@@ -832,8 +833,11 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
         facts["names"] = element_names(reading, viewing)
     anchor = event.get("anchor") or {}
     if anchor.get("element") and "datum" not in anchor:
-        reading = readings.view.reading(event["revision"], readings.registry)
-        facts["element"] = described(reading, anchor["element"])
+        page = readings.page(event["revision"])
+        # A reply that activates its revision takes back the decisions it restates.
+        if "restated" in event:
+            page = page_reading(page.reading, [*readings.events, event], page.revision)
+        facts["element"] = described(page.reading, page.projection, anchor["element"])
     if event["author"] == "user" and kind in ("comment", "reply", "edit"):
         facts["unsent"] = unsent_work(event, readings)
     return {key: fact for key, fact in facts.items() if fact}

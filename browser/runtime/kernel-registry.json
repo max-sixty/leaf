@@ -891,11 +891,11 @@
             "question": { "const": true },
             "parent_task": { "type": "string", "minLength": 1 },
             "facts": {
-              "description": "What the document the event was made in said that a later reader needs (`src/leaf/log/action_words.py`), which admission writes so that no reader opens that document again. An action or report always has `says` and `names`. The state a tab is sent leaves it out.",
+              "description": "What the page said as the event was made, with the user's changes then in force, that a later reader needs (`src/leaf/log/action_words.py`), which admission writes so that no reader opens that document again. An action or report always has `says` and `names`. The state a tab is sent leaves it out.",
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Four are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, and one whose unsent work changes. A Done has the words of the pick it confirms.",
+                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one whose unsent work changes, and one whose own words the action sets. A Done has the words of the pick it confirms.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },

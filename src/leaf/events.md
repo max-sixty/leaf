@@ -263,10 +263,11 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed.
 
-Admission also records in `facts` what the document an event was made in said: the
-event's revision, or the message holding the widget as it then read. Every description
-of an event takes its words from there, so rewording or removing an element later, or
-taking the version's files away, changes nothing the event says. `$events.kinds.comment`
+Admission also records in `facts` what the page said as an event was made: the event's
+revision, or the message holding the widget, with the drafts the user rewrote and the
+suggestions they decided as they then stood. Every description of an event takes its
+words from there, so rewording or removing an element later, or taking the version's
+files away, changes nothing the event says. `$events.kinds.comment`
 declares the fields, and `log/action_words.py` says what the words of an action are.
 Nothing a tab is sent carries `facts`; only the raw log (`GET /api/events`) does.
 

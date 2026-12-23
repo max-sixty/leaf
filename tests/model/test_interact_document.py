@@ -705,7 +705,8 @@ def test_file_readings_follow_browser_tree_recovery():
 )
 def test_example_fragments_retain_context_sensitive_elements(fragment, tags, ids):
     parsed = structure_model.SourceDocument(fragment, fragment=True)
-    assert [node["tag"] for node in parsed.authoring.nodes] == tags
+    written = [el.tag for el in parsed.tree.find_all(True) if el.source_location]
+    assert written == tags
     assert parsed.ids == ids
     assert parsed.authoring.errors == [] and parsed.authoring.unclosed == []
 

@@ -303,8 +303,8 @@ def _overlap(one, other):
 @pytest.mark.parametrize(
     ("source", "window", "under"),
     [
-        # A card in the margin, beside the row and clear of the tab.
-        pytest.param(LONG_PAGE, (1728, 999), set(), id="clear"),
+        # A card in the margin, over the tab but beside the row.
+        pytest.param(LONG_PAGE, (1728, 999), {"mark"}, id="tab"),
         # A card under its paragraph, over the row.
         pytest.param(INSET_PAGE, (900, 800), {"row"}, id="row"),
     ],
@@ -313,10 +313,9 @@ def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
     browser, serve, source, window, under
 ):
     """The panel folds its row, under the page's column, into a tab at the window's edge.
-    A card the row stands under takes the row's room as the fold starts and gives it back
-    as the row stands again; a card clear of both doesn't move. Neither the panel's
-    motion landing nor `c` to the card's reply afterwards moves the card or its
-    transcript."""
+    A card makes room for whichever of the two stands under it, from the start of the
+    fold and as the row stands again. Neither the panel's motion landing nor `c` to the
+    card's reply afterwards moves the card or its transcript."""
     page = open_page(browser, _long_thread_on_p2(serve, source), init_script=ROW_STANDS)
     page.emulate_media(reduced_motion="no-preference")
     resized(page, *window)
@@ -357,7 +356,7 @@ def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
         assert _overlap(card, cover) == (rest in under), landed
         if rest in under:
             assert card["bottom"] <= cover["top"], landed
-        if rest == "row" or not under:
+        if rest == "row":
             assert (card, landed["scroll"]) == (
                 unfolded["card"],
                 unfolded["scroll"],

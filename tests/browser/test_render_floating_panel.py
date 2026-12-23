@@ -3144,7 +3144,11 @@ def test_a_tab_under_a_view_opened_from_the_folded_icon_says_the_panel_folded(
 ):
     """A Tab onto a stop the view covers puts the view away, and the row that stood for
     it alone, which a user who can't see the page is told."""
-    foot = '<p><button id="foot" style="width:100%">At the foot</button></p></main>'
+    foot = (
+        '<p><button id="before">Before the foot</button></p>'
+        '<div style="height:450px"></div>'
+        '<p><button id="foot" style="width:100%">At the foot</button></p></main>'
+    )
     page = open_page(browser, serve(LONG_PAGE.replace("</main>", foot, 1), comments=12))
     page.evaluate(
         "() => scrollTo({top: document.scrollingElement.scrollHeight,"
@@ -3153,9 +3157,7 @@ def test_a_tab_under_a_view_opened_from_the_folded_icon_says_the_panel_folded(
     scroll_settled(page)
     dev_browser.open_threads(page)
     panel_settled(page)
-    page.evaluate("() => document.activeElement.blur()")
-    page.locator("#foot").evaluate("node => node.focus()")
-    page.keyboard.press("Shift+Tab")
+    page.locator("#before").focus()
     page.keyboard.press("Tab")
     expect(page.locator("#foot")).to_be_focused()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")

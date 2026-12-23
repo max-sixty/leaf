@@ -4318,7 +4318,8 @@ def test_a_phone_selection_in_a_tall_paragraph_stays_clear(iphone, serve, edge):
     """A phone selection near either viewport edge stays readable.
 
     WebKit emulation supplies a Selection without the native iOS long-press menu;
-    this proves Leaf's own field does not obscure the selected line.
+    this proves Leaf's own field does not obscure the selected line. The folded panel
+    doesn't unfold over the words at the window's foot, so a tap on the Leaf icon does.
     """
     page = open_page(
         None,
@@ -4347,6 +4348,8 @@ def test_a_phone_selection_in_a_tall_paragraph_stays_clear(iphone, serve, edge):
     field = page.locator(".lf-response-control")
     expect(field).to_be_hidden()
     page.evaluate("window.phoneQuote = getSelection().getRangeAt(0).cloneRange()")
+    if edge == "bottom":
+        page.locator(".lf-fp-leaf").tap()
     selection_field(page).tap()
     expect(field).to_be_focused()
     rendered(page)

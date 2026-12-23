@@ -55,7 +55,8 @@ export function createLeaf(field                                ) {
   // While folded onto `<lf-leaf-icon>`, a page selection unfolds the bare row instead of
   // opening Menu, unless unseen errors wait, since Menu focuses its search input and
   // clears the selection. On Me and Threads already keep both the selection and the
-  // field. Words a finger selects unfold the row themselves (`panelRow`).
+  // field. Words a finger selects unfold the row themselves, unless it would stand over
+  // them (`panelRow`).
   const unfolds = (get          ) =>
     opens(get) === "menu" &&
     get(field.reading).says === "selection" &&

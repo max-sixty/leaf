@@ -247,7 +247,8 @@ export class VisitorSession extends DurableObject<Env> {
     const { container, storage } = this.ctx;
     await this.ctx.blockConcurrencyWhile(async () => {
       if (container?.running) await container.destroy();
-      const visit = storage.kv.get<number>(LAST_VISIT) ?? 0;
+      const visit = storage.kv.get<number>(LAST_VISIT);
+      if (visit === undefined) return;
       const due = visit + COPY_KEPT * 1000 + 2 * VISIT_NOTED_MS;
       if (Date.now() < due) return storage.setAlarm(due);
       await storage.deleteAll();

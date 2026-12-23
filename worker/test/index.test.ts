@@ -2862,6 +2862,21 @@ describe("website page agent", () => {
     }
   });
 
+  it("keeps a copy whose last visit was never noted", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      storage.kv.put("container-release", RELEASE);
+      const session = new VisitorSession(
+        sessionContext(storage) as never,
+        environment(),
+      );
+      await session.alarm();
+      expect(storage.kv.get("container-release")).toBe(RELEASE);
+    } finally {
+      close();
+    }
+  });
+
   it("sends a tab whose copy has gone back to the published page, and starts nothing", async () => {
     const answer = await worker.fetch(
       new Request("https://leaf.page/examples/triage-board/api/news", {

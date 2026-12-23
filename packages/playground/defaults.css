@@ -70,6 +70,15 @@ lf-playground {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
+@container style(--lf-radio-group: 1) {
+  fieldset
+    > label:has(
+      > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
+    ) {
+    z-index: 1;
+    outline: 2px dotted var(--lf-accent);
+  }
+}
 /* The button whose answer stands wears Done's pressed face, over the page's own, which would
  * leave nothing to say that the form was sent. */
 [data-lf-playground-submit][aria-pressed="true"] {

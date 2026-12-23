@@ -431,7 +431,8 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
 <button>Send my answer</button></form>
 <lf-playground-output>Book it.</lf-playground-output>
 </lf-playground></lf-group>
-<form id="food"><label>Diet <input name="method"></label>
+<form id="food"><input type="hidden" name="year" value="2027">
+<label>Diet <input name="method"></label>
 <label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>
 <form id="find"><label>Find <input name="find"></label></form>
 <form id="elsewhere" action="https://example.com/search"><label>Search <input name="q"></label> <button>Search</button></form>
@@ -556,8 +557,10 @@ def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
     for _ in range(16):
         page.keyboard.press("Tab")
         focus = page.locator(":focus").last
-        # The reason moves with a transition of the control's.
-        page.evaluate("Promise.all(document.getAnimations().map((a) => a.finished))")
+        # The reason moves with a transition of the control's. Its `finished` never
+        # resolves here in Firefox, which runs no promise callback with scripts off.
+        while page.evaluate("document.getAnimations().length"):
+            pass
         said += says_why(page, focus)
         if focus.get_attribute("id") not in ("more", "edit", "top", "q", "search"):
             page.keyboard.press("Space")
@@ -896,7 +899,7 @@ const sought = new Promise((resolve) => {
   }, true);
 });
 const start = () => {
-  const time = document.querySelector("#study input[name=time]");
+  const time = document.querySelector("#study input[type=range]");
   if (!time || document.querySelector("#study video").readyState < 2)
     return requestAnimationFrame(start);
   time.value = 5000;

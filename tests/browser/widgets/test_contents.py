@@ -20,6 +20,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.docs import product_sources
 
 pytestmark = pytest.mark.shifts_unsurveyed
 ENGINES = pytest.mark.parametrize(
@@ -94,7 +95,7 @@ def revise(serve, page, source):
 
 def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     """A press goes to a section, opening the disclosure around it, by its address or
-    without one, the headings gain no id, and the list's words are no part of what the
+    without one, Back returns from either, the headings gain no id, and the list's words are no part of what the
     page says. Its rows stand under the toggle's words, with no line down their side. A
     finger's row is 44px tall."""
     source = contents(
@@ -121,6 +122,7 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
         getComputedStyle(nav.querySelector('.lf-toc-rows'), '::before').content];
     }""")
     assert abs(row - words) < 1 and rule == "none"
+    address = page.url
     nav.get_by_role("link", name="Move the readers").click()
     expect(page.locator("main > details")).to_have_attribute("open", "")
     scroll_settled(page)
@@ -129,6 +131,9 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     expect(heading).to_be_focused()
     assert heading.get_attribute("id") is None
     assert widgets_contents.spoken(page.locator("main")).count("Prepare") == 1
+    page.go_back()
+    expect(page).to_have_url(address)
+    expect(page.get_by_role("heading", name="Plan")).to_be_in_viewport()
 
     touch = browser.new_context(viewport={"width": 1400, "height": 900}, has_touch=True)
     page = open_page(browser, url, context=touch)
@@ -137,6 +142,24 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     assert all(row["bottom"] - row["top"] >= 43.9 for row in rows(page))
     page.locator("#contents").get_by_role("link", name="Prepare").tap()
     expect(page).to_have_url(re.compile(r"#prepare$"))
+
+
+@pytest.mark.parametrize(
+    "document",
+    [path for path in product_sources() if "<lf-toc" in path.read_text()],
+    ids=lambda path: path.stem,
+)
+def test_every_row_on_a_docs_page_links_to_a_part_of_it(browser, serve, document):
+    page = open_page(browser, serve(document))
+    rendered(page)
+    contents = page.locator("lf-toc").evaluate_all("""tocs => tocs.map(toc =>
+      [...toc.querySelectorAll('li > a')].map(link => {
+        const href = link.getAttribute('href');
+        const part = href.startsWith('#') && document.getElementById(href.slice(1));
+        return {label: link.textContent.trim(), linked: Boolean(part)};
+      }))""")
+    assert contents and all(contents)
+    assert [row["label"] for toc in contents for row in toc if not row["linked"]] == []
 
 
 def test_the_list_keeps_the_reader_s_fold_and_focus(browser, serve):
@@ -526,6 +549,33 @@ def test_the_map_draws_the_page_to_scale(request, serve, engine):
     page.mouse.move(34, map_box["y"] + 300)
     page.mouse.wheel(0, 300)
     page.wait_for_function("() => scrollY >= 290")
+
+
+def test_a_widget_reaching_round_a_wide_block_leaves_the_map_its_presses(
+    browser, serve
+):
+    """A widget's box grows across the gutter round a block in it that takes the whole
+    width. Beside the rest of what it holds that room is empty, so the map standing
+    there still answers the pointer."""
+    source = contents(
+        "reach",
+        f'<h1>Plan</h1><lf-group id="plan">{sections("One", "Two")}'
+        '<div data-width="available"><button id="wide" type="button">Wide</button></div>'
+        f"{sections('Three')}</lf-group>",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 1400, 900)
+    group = page.locator("#plan")
+    expect(group).to_have_attribute("data-lf-reach", "available")
+    scrolled(page, 420)
+    map_box = page.locator("#contents .lf-toc-rows").bounding_box()
+    assert group.bounding_box()["x"] < map_box["x"]
+    reveal(page)
+    page.locator("#contents").get_by_role("link", name="Three").click()
+    expect(page).to_have_url(re.compile(r"#three$"))
+    scrolled(page, page.evaluate("scrollY") - 200)
+    page.locator("#wide").click()
+    expect(page.locator("#wide")).to_be_focused()
 
 
 def test_a_label_goes_to_its_section_and_back_returns(browser, serve):

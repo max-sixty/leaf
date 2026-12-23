@@ -291,6 +291,10 @@ export function fitsWhole(where: Destination) {
   return box.height <= room.height && box.width <= room.width;
 }
 
+/** Whether `where` is taller than a landing can show at once. */
+export const runsPast = (where: Destination) =>
+  destinationBox(where).height > landingRoom(where).height;
+
 // Whether landing at `start`'s top keeps the vertical run down to `end`'s foot inside
 // `landingRoom(start, end)` — clear of headers over `start`, the floating panel, and
 // `end`'s bottom margin. Both must draw a box (an unshown box measures (0,0) at the
@@ -541,7 +545,12 @@ function scrollIntoReadingBand(
   for (const { box, local, moved } of moves) {
     if (Math.abs(moved) < 1) continue;
     if (glides) {
-      glideTo(box, box.scrollTop + local, deepFocus());
+      const aim = () =>
+        holderOf(landingNode(target))?.isConnected
+          ? (readingBandMoves(target, block, through).moves.find((m) => m.box === box)
+              ?.local ?? null)
+          : null;
+      glideTo(box, box.scrollTop + local, deepFocus(), aim);
       startScroll(box);
     } else land(box, { top: local }, { kept, held });
   }

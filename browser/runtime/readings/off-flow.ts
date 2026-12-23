@@ -9,7 +9,9 @@
    - a landing in it (`bringBackSurfaceOf`), which `scrollThreadIntoView` makes for every
      thread and the comment box makes when `c` enters it;
    - an edit in it, as a browser brings a field back into view for the caret: the words
-     typed, deleted, or pasted into a box it holds;
+     typed, deleted, or pasted into a box it holds. Where the user sees the caret nothing
+     moves, whatever covers the rest of the box, and where they see part of the box the
+     page scrolls only as far as the box is cut;
    - Tab reaching one of its controls, or focus moving from one of its controls to
      another, as sequential navigation reveals the control it reaches. Left unrevealed,
      the next key would let go of a control the user can't see (panel/page-keys/controller.js)
@@ -54,8 +56,11 @@ import { typesText } from "../dom/focus-targets.js";
 import { seenRect } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { isElement, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/shadow-tree.js";
+import { moveScrollerBy } from "../dom/scrolling.js";
 import { alreadyShown, landTarget } from "./landing-scroll.js";
+import { carriersOf } from "./scroll-containers.js";
+import type { Box } from "../base/box.js";
 
 type OffFlowSurface = {
   surface: Element;
@@ -67,29 +72,37 @@ type OffFlowSurface = {
 };
 const surfaces = new Map<Element, OffFlowSurface>();
 
-// A pixel's slack, so a card the boundary holds flush at the room's edge reads as shown.
-const unseen = (node: Element, surface: Element) => {
-  const box = node.getBoundingClientRect();
+// How far down a scroll would have to go to show all of `box`, a part of `surface`: 0
+// where the user sees it all, and null where they see none of it. A pixel's slack, so a
+// card the boundary holds flush at the room's edge reads as shown.
+const cutFrom = (box: Box, surface: Element) => {
   const bounds = surface.getBoundingClientRect();
-  const seen = seenRect(surface, new Map());
-  return (
-    !seen ||
-    Math.max(box.top, bounds.top) < seen.top - 1 ||
-    Math.min(box.bottom, bounds.bottom) > seen.bottom + 1
-  );
+  const top = Math.max(box.top, bounds.top);
+  const bottom = Math.min(box.bottom, bounds.bottom);
+  const { left, right } = box;
+  const seen =
+    bottom > top && seenRect(surface, new Map(), { left, right, top, bottom });
+  if (!seen) return null;
+  if (bottom > seen.bottom + 1) return bottom - seen.bottom;
+  return top < seen.top - 1 ? top - seen.top : 0;
 };
 
 function follow(
   { surface, floats, standing, subject, bringBack }: OffFlowSurface,
   node: Element,
-  withSubject = false,
+  { withSubject = false, caret }: { withSubject?: boolean; caret?: () => Box } = {},
 ) {
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
     if (about && !alreadyShown(about))
-      landTarget(about, { block: "nearest", sideways: false });
-    else if (unseen(node, surface)) bringBack();
+      return landTarget(about, { block: "nearest", sideways: false });
+    if (caret && cutFrom(caret(), surface) === 0) return;
+    const cut = cutFrom(node.getBoundingClientRect(), surface);
+    if (cut === 0) return;
+    const [carrier] = carriersOf(surface);
+    if (caret && carrier && cut !== null) moveScrollerBy(carrier, cut);
+    else bringBack();
   };
   const landing = floats() ? standing() : null;
   if (landing) void landing.then((stood) => stood && judge());
@@ -117,7 +130,8 @@ export function declareOffFlowSurface(
   surface.addEventListener(
     "lf-before-edit" satisfies keyof DocumentEventMap,
     (event) => {
-      if (isElement(event.target)) follow(reading, event.target);
+      const field = event.target as HTMLElementTagNameMap["leaf-text"];
+      follow(reading, field, { caret: () => field.caretBox });
     },
     { capture: true, signal: listening.signal },
   );
@@ -152,7 +166,7 @@ export const offFlow = (node: Element) => floatingBox(node) !== null;
 // node in flow needs nothing.
 export function bringBackSurfaceOf(node: Element, withSubject = false) {
   for (const reading of surfaces.values())
-    if (under(node, reading.surface)) follow(reading, node, withSubject);
+    if (under(node, reading.surface)) follow(reading, node, { withSubject });
 }
 
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an

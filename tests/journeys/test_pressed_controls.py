@@ -44,8 +44,6 @@ PAGES = {
     "deck": ({"Accept", "Done"}, {"action", "undo"}),
     # A required draft's Edit.
     "command-hub": ({"Edit"}, {"undo"}),
-    # A playground's Send.
-    "alert-thresholds": ({"Apply these settings"}, set()),
 }
 
 

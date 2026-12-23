@@ -5412,7 +5412,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     # Clicking the latest version returns to the live root URL rather than pinning it.
     other = view.locator(".lf-fp-version:not([data-lf-current]) .lf-fp-label")
     other.click()
-    expect(page).to_have_url(re.compile(r"^https?://[^/]+/$"))
+    expect(page).to_have_url(re.compile(r"^https?://[^/]+/[0-9a-f]{16}/$"))
 
 
 def test_a_finger_reads_a_version_s_note_whole(browser, serve):
@@ -5762,10 +5762,11 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
 
 
 @pytest.mark.parametrize("over", ["on me", "words Safari drops"])
-def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over):
+def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, over):
     """The menu can stand over a panel that rests folded, reached from On Me or from the
-    row that offered selected words. Its row says it folds the panel, so it does, also
-    when the words are gone by then, as Safari on an iPhone drops them for a press."""
+    row that offered words Safari on an iPhone then drops for a press. The Leaf icon opens
+    On Me while something waits there, so the menu's row is a finger's only way to unfold
+    the panel. Pressed again, the row folds it."""
     question = (
         '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>'
         '<lf-options id="sailing-pick"><lf-option id="noon">Noon</lf-option>'
@@ -5796,6 +5797,13 @@ def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over)
         page.evaluate("getSelection().removeAllRanges()")
         rendered(page)
     fold = menu.locator('[data-lf-row="command:panel.floating.fold"]')
+    expect(fold).to_contain_text("Unfold the panel")
+    fold.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+
+    panel_menu(page, touch=True)
     expect(fold).to_contain_text("Fold to the Leaf icon")
     fold.tap()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -6062,8 +6070,6 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     highlighted row, and Escape clears the words, then puts the menu away. A thread
     found opens over the menu, its way back returning to the words."""
     url = serve(LONG_PAGE)
-    # The agent's, since the menu's Undo row names the user's newest comment by its
-    # words, so a search for a thread of the user's finds that row first.
     panel_comment(serve.page_dir, "Is the window long enough?", author="agent")
     page = floating(browser, url)
     search = page.get_by_role("combobox", name="Search menu")
@@ -6142,6 +6148,28 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(page.get_by_role("combobox", name="Search commands")).to_have_value("undo")
+
+
+def test_a_comment_s_words_find_its_thread_and_not_its_undo(browser, serve):
+    """The menu's Undo row quotes the comment it would take back. A search for those
+    words opens the thread, and "undo" finds the row."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    menu = panel_menu(page)
+    undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]')
+    expect(undo).to_contain_text("Is the window long enough?")
+    page.get_by_role("combobox", name="Search menu").click()
+    page.keyboard.type("undo")
+    expect(undo).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Escape")
+    page.keyboard.type("window long")
+    expect(undo).to_have_count(0)
+    page.keyboard.press("Enter")
+    panel_settled(page, view="thread")
+    expect(page.locator(".lf-fp-card .lf-page-thread")).to_contain_text(
+        "Is the window long enough?"
+    )
 
 
 def test_the_menu_s_search_hands_the_agent_words_that_match_nothing(browser, serve):
@@ -8068,12 +8096,28 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
             "widgets/lf-local.js": PAGE_WIDGET,
         },
     )
-    root = panel_comment(serve.page_dir, "Which job comes first?")
+    root = panel_comment(serve.page_dir, "Plan the jobs.")
+    # A thread holding an HTML block keeps a scrollbar's room (surfaces.css). This one
+    # holds one before the answer does, so the room stands before the answer arrives.
+    for author, text in (
+        ("agent", "<p>Three jobs are queued.</p>"),
+        ("user", "Which job comes first?"),
+    ):
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": author,
+                "revision": 1,
+                "parent": root,
+                "text": text,
+            },
+        )
     page = floating(browser, url)
     page.locator("body").focus()
     page.keyboard.press("t")
     view = page.locator(panel_view("thread"))
-    expect(view.locator(".lf-msg")).to_have_count(1)
+    expect(view.locator(".lf-msg")).to_have_count(3)
     settled(page)
     widget_preparation.prepare_on_mount(page, "thread-local", "the answer's widget")
     append_carried_log_record(

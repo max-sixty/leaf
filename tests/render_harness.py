@@ -37,6 +37,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import weakref
 from collections.abc import Iterable
@@ -47,7 +48,7 @@ from pathlib import Path
 from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -709,7 +710,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         # navigation of each browser context earns the cookie the rest of the
         # page's own fetches go out under.
         version = len(fixture.versions) if fixture else 1
-        return f"{server.origin}/versions/v{version}.html?t={token}"
+        return urljoin(server.url, f"versions/v{version}.html?t={token}")
 
     serving = cast(Serving, go)
     servers = []
@@ -964,6 +965,7 @@ def hold_routes(target, pattern=None, *, when=None):
     block, yielding an empty list.
     """
     held: list = []
+    holds = True
     registered: list[tuple[object, object]] = []
     patterns = (
         ()
@@ -974,7 +976,7 @@ def hold_routes(target, pattern=None, *, when=None):
     )
 
     def callback(route):
-        if when is None or when(route):
+        if holds and (when is None or when(route)):
             held.append(route)
         else:
             route.continue_()
@@ -997,6 +999,9 @@ def hold_routes(target, pattern=None, *, when=None):
                 target.unroute(pat, cb)
         raise
     else:
+        # A request that arrives during the release goes on by itself: held, it would
+        # keep `unroute_all` waiting for good.
+        holds = False
         for route in list(held):
             route.continue_()
         held.clear()
@@ -1290,6 +1295,13 @@ def refuse(route):
     which the test lifts; the page retries a refused state read as long as the route
     stands."""
     route.abort("aborted")
+
+
+def next_control(engine):
+    """The key that moves focus to the next control. Safari on a Mac passes over links
+    and buttons on Tab, and reaches them with Option-Tab."""
+    mac_safari = engine == "webkit_browser" and sys.platform == "darwin"
+    return "Alt+Tab" if mac_safari else "Tab"
 
 
 # The page going hidden or shown, as when the user switches tabs, which no page of a
@@ -2238,6 +2250,19 @@ def confirming_resize_notices(page, attempt, again=None):
         errors.append(confirming_notices[0].but(values={"confirmation": "recurred"}))
 
 
+def expect_key_faces(badges, *keys):
+    """Each of `badges`, a widget's own (`keys.badge`), shows its key in `keys`, and none
+    where that is empty. CSS draws the key, so it is no text of the page's."""
+    expect(badges).to_have_count(len(keys))
+    for at, key in enumerate(keys):
+        if key:
+            expect(badges.nth(at)).to_have_attribute("data-lf-key-face", key)
+        else:
+            expect(badges.nth(at)).not_to_have_attribute(
+                "data-lf-key-face", re.compile("")
+            )
+
+
 def active_digit_bindings(page):
     """The digits that run a command where the user is, as `1–3` for a run of them: a
     question's answers, which work wherever the user is in it."""
@@ -2738,6 +2763,11 @@ def over_plain_http(browser, local_url):
 
     context.route(f"http://{host}:**/*", fetch_from_loopback)
     return context, local_url.replace("127.0.0.1", host)
+
+
+def page_path(url):
+    """The path of `url` below the root its page is served under (`server.page_root`)."""
+    return re.sub(r"^/[0-9a-f]{16}(?=/)", "", urlsplit(url).path)
 
 
 def opened_tab(page, destination, press):

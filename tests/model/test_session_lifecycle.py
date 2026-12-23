@@ -13,17 +13,21 @@ import pytest
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
+    acknowledged_through,
     activity_reading,
     append_carried_log_record,
     append_event,
     claim_page,
+    last_deliverable_seq,
     read_record,
+    receive_through,
     record_claim,
     serving,
     vendored_at_another_protocol,
     wait_for,
 )
 
+from leaf.agents import delivery as delivery_model
 from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import detached as detached_model
@@ -34,6 +38,7 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
@@ -208,6 +213,34 @@ def test_a_hosted_thread_codex_unloads_keeps_its_page(page_dir):
     assert after["acquisition"] == before["acquisition"]
 
 
+def test_a_hosted_turn_is_held_to_its_answer_as_its_thread_reloads(claimed, capsys):
+    """App Server unloads the thread as the host resumes it for the visitor's next
+    comment, and Leaf can record that end once the comment's turn has opened. The turn
+    is still asked for its answer before it ends."""
+    from click.testing import CliRunner
+
+    from leaf.commands.cli import cli
+
+    record_claim(claimed, harness="embedded", app_server=os.getpid())
+    turn = sessions_model.prompt_turn("s1", "next")
+    assert turn is not None
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "why?"}
+    )
+    receive_through(claimed, last_deliverable_seq(claimed))
+    opened = int(datetime.fromisoformat(turn["turn_opened"]).timestamp())
+    ended = CliRunner().invoke(
+        cli,
+        ["session-end", "--ended-at", str(opened)],
+        input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"}),
+    )
+    assert ended.exit_code == 0, ended.output
+    hooks_model.cmd_hook(
+        "codex", {"hook_event_name": "Stop", "session_id": "s1", "turn_id": "next"}
+    )
+    assert "1 acknowledged user update with no answer" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("listens", "keeps"),
     [(["--listen", "unix://"], False), (["--analytics-default-enabled"], True)],
@@ -347,6 +380,97 @@ def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):
     assert held is not None and service_model.claim_is_active(held)
     idle = {"state": "idle", "since": cleanup_model.now_iso()}
     assert sessions_model.unanswered_wake(held, idle) is None
+
+
+@pytest.mark.parametrize("left", ["unseen", "seen", "nothing"])
+@pytest.mark.parametrize("prompted", [False, True])
+def test_a_resumed_session_is_woken_for_what_never_reached_it(
+    claimed, monkeypatch, left, prompted
+):
+    """A resumed session has had no turn end to start its watch, so the page's server
+    wakes it, once, for a comment that never reached it. One that its last turn had read
+    waits for the user, who may have stopped that turn on purpose, and their own prompt
+    takes either, from the moment they send it."""
+    nudges: list[str] = []
+
+    def nudge(self, line, *, title, on_failure=None):
+        nudges.append(line())
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    if left != "nothing":
+        comment = append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "Which port?"}
+        )
+        if left == "seen":
+            with transaction_model.PageTransaction(claimed) as page:
+                batch = delivery_model.batch_data(claimed, page, [comment])
+            delivery_model.receive(delivery_model.record_delivery([batch]), "s1")
+    sessions_model.end_harness_instance("s1")
+    start()
+    idle = said = {"state": "idle", "since": cleanup_model.now_iso()}
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda self: said
+    )
+    if prompted:
+        wait_for(
+            cleanup_model.now_iso, lambda now: now > idle["since"], failure="later"
+        )
+        said = {"state": "busy", "since": cleanup_model.now_iso()}
+        # The server's last look can be older than the prompt, and a comment can land
+        # before the prompt's hook.
+        wake_model.wake_interrupted(claimed, {"live_turn": idle, "listening": False})
+        wake_model.wake_pending_page(claimed)
+        assert not nudges
+        prompt(prompt_id="first")
+
+    for _ in range(2):
+        wake_model.wake_interrupted(claimed, {"live_turn": idle, "listening": False})
+
+    assert len(nudges) == (left == "unseen" and not prompted)
+    assert all("Which port?" in line for line in nudges)
+
+
+@pytest.mark.parametrize("stopped_by", ["escape", "quit"])
+@pytest.mark.parametrize("read", [True, False])
+def test_a_comment_the_stopped_turn_had_read_starts_no_other(
+    claimed, context_record, monkeypatch, stopped_by, read
+):
+    """Escape and a quit run no hook, so a comment the turn had just been handed still
+    awaits its ack. Where the transcript shows it, the user stopped the agent on it, and
+    it waits for their next prompt, which hands it over as owed. Where Escape dropped the
+    handover, it reached no model, and the session is woken for it."""
+    nudges: list[str] = []
+
+    def nudge(self, line, *, title, on_failure=None):
+        nudges.append(line())
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    comment = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Which port?"}
+    )
+    prompt(prompt_id="stopped")
+    if not read:
+        context_record.dropped.add("stopped")
+    opened = sessions_model.session_record("s1")
+    assert opened is not None
+    if stopped_by == "quit":
+        sessions_model.end_harness_instance("s1")
+        start()
+    since = wait_for(
+        cleanup_model.now_iso, lambda now: now > opened["turn_opened"], failure="later"
+    )
+    idle = {"state": "idle", "since": since}
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda self: idle
+    )
+
+    wake_model.wake_interrupted(claimed, {"live_turn": idle, "listening": False})
+    assert len(nudges) == (not read)
+
+    prompt(prompt_id="next")
+    assert (acknowledged_through(claimed) >= comment["seq"]) == read
 
 
 @pytest.mark.parametrize("live", ["its own prompt", "another process"])

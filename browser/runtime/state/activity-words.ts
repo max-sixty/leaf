@@ -8,6 +8,7 @@ import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./clock.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { itemNoun } from "./on-lists.js";
+import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
 import type {
   ServedActivity,
@@ -179,6 +180,10 @@ function statusWords({
   work: Said;
 }): [Words, Words, Words, boolean?] {
   if (presence === "gone") {
+    if (inSample) {
+      const kept = "A reload starts this sample over.";
+      return ["No agent", `No agent is on this page. ${kept}`, kept];
+    }
     const advice = "Ask any session to take over this page.";
     const explanation = `No agent is on this page. ${saved} ${advice}`;
     return sending

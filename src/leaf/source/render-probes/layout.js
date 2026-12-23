@@ -16,6 +16,7 @@ import {
 import { clippingAxes } from "/runtime/lib/rect.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import {
+  builtIn,
   closings,
   isSVG,
   openRoot,
@@ -203,7 +204,7 @@ function takesItsWords(el) {
   const prose = rtl
     ? box.right - parseFloat(style.paddingRight)
     : box.left + parseFloat(style.paddingLeft);
-  return [...el.children].some((child) => {
+  return [...builtIn(el, "children")].some((child) => {
     if (
       child.matches("figcaption") ||
       (child.localName.includes("-") && child.hasAttribute("data-lf-space")) ||
@@ -291,7 +292,7 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     ) {
       const parent = at.parentElement;
       if (!parent) return basePath;
-      const idx = [...parent.children].indexOf(at);
+      const idx = [...builtIn(parent, "children")].indexOf(at);
       if (idx < 0) return basePath;
       steps.push(` > :nth-child(${idx + 1})`);
     }
@@ -306,7 +307,7 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     const authored = widget ? authoredIn(el) : null;
     const container = authored ?? el;
     const basePath = authored ? pathBetween(el, authored, path) : path;
-    [...container.children].forEach((child, i) => {
+    [...builtIn(container, "children")].forEach((child, i) => {
       if (!closings(container, child).length)
         walk(child, `${basePath} > :nth-child(${i + 1})`);
     });

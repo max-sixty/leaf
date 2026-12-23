@@ -6049,6 +6049,7 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     page.keyboard.press("t")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.evaluate("() => scrollTo(0, 0)")
+    rendered(page)
     anchored_box.bring_back(page.locator(".lf-anchored-comment-box"))
     # The landing, and every pass it queued, has drawn.
     rendered(page)

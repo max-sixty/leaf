@@ -96,8 +96,10 @@ Escape before then drops a prompt with its context, though not a tool boundary's
 So a Claude Code hook leaves the ack to the transcript's record of the model's
 context, which every later hook reads first (`delivery.confirm_entered`), and so does
 a Codex hook, whose adapter, or the website's host, reads it too once the turn has
-ended. Until then the handed input is not offered again. Once its turn reads ended, it may not
-have reached the model, so it is input again (`delivery.deliverable`): Claude Code
+ended. Until then the handed input is not offered again. Once its turn reads ended,
+input that the transcript doesn't show reached no model and is input again, and input
+that it shows waits for the user's next prompt, since they may have stopped its turn on
+purpose (`delivery.awaiting_ack`). Claude Code
 submits a wake Escape interrupted again at once as a new prompt, and the watch
 its turn's prompt started wakes for it (`hooks.cmd_watch`), or where none runs, as
 after the turn that first claimed the page, the page's server nudges the session

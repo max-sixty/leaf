@@ -35,7 +35,7 @@ lf-playground {
   border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
   border-radius: var(--lf-r);
 
-  :where(lf-playground[data-lf-playground-chosen]:not([data-lf-playground-edited])) & {
+  :where(lf-playground[data-lf-playground-chosen]) & {
     border-color: color-mix(in srgb, var(--lf-ok) 45%, transparent);
     background: color-mix(in srgb, var(--lf-ok) 14%, transparent);
   }
@@ -69,6 +69,15 @@ lf-playground {
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
+}
+@container style(--lf-radio-group: 1) {
+  fieldset
+    > label:has(
+      > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
+    ) {
+    z-index: 1;
+    outline: 2px dotted var(--lf-accent);
+  }
 }
 /* The button whose answer stands wears Done's pressed face, over the page's own, which would
  * leave nothing to say that the form was sent. */

@@ -8,7 +8,7 @@
  * message's disabled checkbox, a rule as the rule, a table as its grid, an entity as
  * the character it names, an inline or display formula as Temml MathML
  * (readings/formulas.js), a picture as the picture, drawn after its source while the
- * caret is in it, and a link that leaves the page with the mark the page draws after
+ * caret is in it, and a link that leaves the page with the mark a message draws after
  * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
  * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
  * backslash, an entity's name, a formula's LaTeX, a picture's source) is
@@ -334,7 +334,7 @@ sheet.replaceSync(`
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
   /* A picture fits the field as media fits its container on the page, centred on its
-     line (base.css), and the mark after a link that leaves the page is the page's
+     line (base.css), and the mark after a link that leaves the page is Leaf's
      own (surfaces.css). A display formula matches the body's typeset \`<pre>\`
      (readings/formulas.js, code-face.css) so opening a draft holding a math fence
      moves nothing. */
@@ -1308,6 +1308,15 @@ class LeafText extends HTMLElement {
     if (composing) content.editContext = composing;
     this.#paintEmpty();
     this.#measureOverflow();
+  }
+
+  /** Where the caret stands, in client pixels. */
+  get caretBox(): Box {
+    const at = this.#view?.coordsAtPos(this.#range.head);
+    const { left, right, top, bottom } = at ?? this.#rest.getBoundingClientRect();
+    return !at && getComputedStyle(this).direction === "rtl"
+      ? { left: right - 1, right, top, bottom }
+      : { left, right: left + 1, top, bottom };
   }
 
   get selectionStart() {

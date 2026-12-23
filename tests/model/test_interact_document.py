@@ -1563,7 +1563,7 @@ def test_check_rejects_widget_violations(page_dir):
             "<lf-bogus></lf-bogus>"
             '<lf-column id="bad-tone" label="S" tone="medium"></lf-column>'
             '<lf-option id="stray" label="S"><strong>S</strong></lf-option>'
-            '<lf-diagram id="Bad_ID"><pre>graph LR</pre><em>x</em></lf-diagram>'
+            '<lf-diagram id="bad:id"><pre>graph LR</pre><em>x</em></lf-diagram>'
             '<lf-diagram id="bare-body">graph LR</lf-diagram></main>',
         ).replace('<lf-option id="flag-first"', "<lf-option")
     )
@@ -2690,7 +2690,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
     stamp_version(page_dir)
     state = state_json(page_dir)
     assert state["versions"] == [
-        {"version": 1, "revision": 1, "url": "/versions/v1.html"}
+        {"version": 1, "revision": 1, "url": "versions/v1.html"}
     ]
     assert state["active"]["revision"] == 1 and state["active"]["version"] == 1
     assert (

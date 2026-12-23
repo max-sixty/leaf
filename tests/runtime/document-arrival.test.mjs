@@ -14,6 +14,7 @@ const baseInput = (overrides = {}) => ({
   hasEntryRecord: false,
   hasSavedView: false,
   savedViewRevision: undefined,
+  newestShown: 0,
   threadId: null,
   hasFragmentTarget: false,
   ...overrides,
@@ -103,6 +104,7 @@ test("savedView uses live currentRevision for restore and updated notice", () =>
     baseInput({
       hasSavedView: true,
       savedViewRevision: 5,
+      newestShown: 5,
     }),
   );
   // Same revision at boot: neither restores nor notifies.
@@ -116,17 +118,22 @@ test("savedView uses live currentRevision for restore and updated notice", () =>
   assert.equal(arrival.restoresSavedView(false, 3), true);
   assert.equal(arrival.showsUpdatedNotice(3), false);
 
-  // Null/undefined savedViewRevision never coerces to 0 < currentRevision.
-  const missingRev = resolveDocumentArrival(
-    baseInput({ hasSavedView: true, savedViewRevision: null }),
+  // A tab that has shown no revision has none to have been updated from.
+  assert.equal(resolveDocumentArrival(baseInput()).showsUpdatedNotice(5), false);
+
+  // Back from an older pinned version: only a revision the tab hasn't shown is news.
+  const fromOlder = resolveDocumentArrival(
+    baseInput({ hasSavedView: true, savedViewRevision: 3, newestShown: 5 }),
   );
-  assert.equal(missingRev.showsUpdatedNotice(5), false);
+  assert.equal(fromOlder.showsUpdatedNotice(5), false);
+  assert.equal(fromOlder.showsUpdatedNotice(6), true);
 
   const onReload = resolveDocumentArrival(
     baseInput({
       navigation: "reload",
       hasSavedView: true,
       savedViewRevision: 3,
+      newestShown: 3,
     }),
   );
   assert.equal(onReload.restoresSavedView(false, 5), false);
@@ -141,6 +148,7 @@ test("offline export keeps fragment aiming and thread URL arrival, disables onli
       hasEntryRecord: true,
       hasSavedView: true,
       savedViewRevision: 1,
+      newestShown: 1,
       threadId: "m2",
       hasFragmentTarget: true,
     }),

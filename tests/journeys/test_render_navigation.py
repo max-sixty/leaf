@@ -711,7 +711,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     media_thread.locator(".lf-message-media").click()
     viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer.locator("img")).to_have_attribute(
-        "src", "/media/051bee487bfb5d13.png"
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
@@ -1770,7 +1770,7 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     expect(external).to_have_accessible_name("other leaf documentation")
     expect(external).to_have_accessible_description("curated source")
     # The mark stands inside the link, so the paragraph ends where it was written: an
-    # empty inline box whose padding the icon fills (surfaces.css).
+    # empty inline box whose padding the icon fills (code-face.css).
     expect(page.locator("#external ~ *")).to_have_count(0)
     expect(external).to_have_attribute("data-lf-external", "")
     mark = external.evaluate("""link => {

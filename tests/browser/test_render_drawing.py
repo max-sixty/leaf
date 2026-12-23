@@ -13,6 +13,7 @@ from render_cases_interaction import (
     THREAD_DIFF_PAGE,
     live_url,
 )
+from render_cases_layout import solid_png
 from render_cases_navigation import (
     TARGETS_PAGE,
 )
@@ -40,7 +41,7 @@ from render_harness import (
 )
 
 from browser.drafts import choose_comment_target
-from browser.threads import open_panel_thread, paste_image
+from browser.threads import dispatch_paste, open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -1569,6 +1570,37 @@ def test_a_sent_drawing_keeps_its_pasted_photo_outside_the_text_viewport(
     expect(page.get_by_role("dialog", name="Image viewer", exact=True)).to_be_visible()
 
 
+def test_a_stroke_from_another_tab_leaves_a_picture_uploading(browser, serve, one_user):
+    """Another tab adds a stroke to the comment while a picture pasted here uploads. The
+    picture still joins the comment, and undo here takes back the picture alone."""
+    url = serve(TARGETS_PAGE)
+    page = open_page(browser, url, context=one_user)
+    draw_over(page, page.locator("#prose"))
+    ink = page.locator(".lf-drawing-pending path")
+    expect(ink).to_have_count(1)
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    box = page.locator(".lf-response-control")
+    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted picture")
+    drawn = ink.get_attribute("d")
+
+    other = open_page(browser, url, context=one_user)
+    draw_over(
+        other, other.locator("#prose"), points=((0.3, 0.3), (0.5, 0.7), (0.7, 0.3))
+    )
+    expect(ink).not_to_have_attribute("d", drawn)
+    both = ink.get_attribute("d")
+    held.pop().continue_()
+    expect(box).not_to_have_attribute("aria-busy", "true")
+    shelf = page.locator(".lf-compose-media img")
+    expect(shelf).to_have_count(1)
+    for _ in range(2):
+        page.keyboard.press("ControlOrMeta+z")
+        expect(shelf).to_have_count(0)
+        expect(ink).to_have_attribute("d", both)
+
+
 def test_drawing_strokes_keep_their_pixels_across_resize_addition_send_and_replay(
     browser, serve
 ):
@@ -1745,3 +1777,37 @@ def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
     assert event["anchor"] == {"element": target}
     assert page.locator("#map-street").get_attribute("selected") is None
     assert page.locator("#map-trail").get_attribute("selected") is None
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_hiding_the_annotations_hides_sent_ink_and_no_other(request, serve, engine):
+    """A sent drawing is an annotation, so it goes and comes back with the rest, a reload
+    between included. The ink of a drawing being made still shows."""
+    page = open_page(request.getfixturevalue(engine), serve(TARGETS_PAGE))
+    draw_over(page, page.locator("#prose"))
+    with sending(page, "the drawing"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    posted = page.locator(".lf-drawing-posted")
+    expect(posted).to_have_count(1)
+    page.keyboard.press("Escape")
+
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(posted).to_have_count(0)
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator(".lf-chrome")).to_have_attribute(
+        "data-lf-annotations-hidden", ""
+    )
+    expect(posted).to_have_count(0)
+
+    draw_over(page, page.locator("#prose"))
+    expect(page.locator(".lf-drawing-pending")).to_be_visible()
+    expect(posted).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(posted).to_have_count(1)

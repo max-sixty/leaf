@@ -273,24 +273,22 @@ export function worksInside(node         , container         ) {
 }
 
 // What a click on such a container was for, asked once so that no caller holds two
-// checks and their order. A click that landed on something working inside or around
-// the container is that thing's (`worksInside`); where that is a control, the click
-// guard below has already asked whether the click ended a selection. A click elsewhere
-// in the container that ended a selection of its words (`reachedForWords`) or a drag
-// (`endedDrag`) is not the container's, and the answer is null; a click made with Enter
-// or Space never ends one. Any other click is the container's. Asking about the
-// selection first would deaden an option's own pick mark whenever words in the option
-// were selected.
+// checks and their order. A click that ended a drag (`endedDrag`) is nothing's, and the
+// answer is null. A click that landed on something working inside or around the
+// container is that thing's (`worksInside`); where that is a control, the click guard
+// below has already asked whether the click ended a selection. A click elsewhere
+// in the container that ended a selection of its words is the selection's, and the
+// answer is null (`reachedForWords`); a click made with Enter or Space never ends one.
+// Any other click is the container's. Asking about the selection first would deaden an
+// option's own pick mark whenever words in the option were selected.
 export function aimedAt(event            , container         )                 {
   const { target } = event;
   if (!isElement(target)) return null;
+  const pointed = !pressIsKeyboardActivation(event);
+  if (pointed && endedDrag(event)) return null;
   const inner = worksInside(target, container);
   if (inner) return inner;
-  if (
-    !pressIsKeyboardActivation(event) &&
-    (endedDrag(event) || reachedForWords(container))
-  )
-    return null;
+  if (pointed && reachedForWords(container)) return null;
   return container;
 }
 

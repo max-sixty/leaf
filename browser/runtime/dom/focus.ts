@@ -335,9 +335,9 @@ function lend(destination: Element) {
 //
 // It lands at the label's click, whose default focuses the control, which a tap delivers
 // after its release, or at a release off the label, which no click on it follows, or at
-// a native menu, which swallows the release. A cancel, the window losing focus, a key
-// (which puts the user back on the held element) and a runtime placement each end it
-// too. A second contact meanwhile is no part of it. Focus that reaches the label's
+// a native menu, which swallows the release. A cancel, the window losing focus, the
+// pointer moving on with no button down, a key (which puts the user back on the held
+// element) and a runtime placement each end it too. A second contact meanwhile is no part of it. Focus that reaches the label's
 // control lands it there, as the platform does at once for a press on a range a
 // label holds and at the click for one on a checkbox (where it focuses one at all).
 let labelPress: LabelPress | null = null;

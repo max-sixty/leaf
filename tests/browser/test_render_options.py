@@ -2372,10 +2372,14 @@ def test_a_drag_that_selects_no_words_keeps_the_answer(engine, request, serve):
     option = page.locator("#card-memory")
     box = option.bounding_box()
     x, y = box["x"] + box["width"] * 0.7, box["y"] + 16
-    select(page, (x, y), (x + 2, y + 1))
+    select(page, (x, y), (x + 5, y + 1))
     expect(option).to_have_attribute("selected", "")
+    select(page, (x, y), (x + 12, y))
     select(page, (x, y), (x + 60, y))
     assert page.evaluate("() => getSelection().toString()") == ""
+    mark = option.locator(".lf-pick").bounding_box()
+    middle = mark["y"] + mark["height"] / 2
+    select(page, (mark["x"] + 2, middle), (mark["x"] + mark["width"] - 2, middle))
     round_trip(page)
     assert [
         event["detail"]["value"]

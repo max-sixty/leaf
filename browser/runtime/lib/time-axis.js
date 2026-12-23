@@ -60,7 +60,8 @@
  * (`extending-leaf.md`, "Connection and Effect lifetimes").
  *
  * Ruler ticks fall on the smallest step in STEPS that keeps major ticks
- * AXIS_TICK_SPACING apart, with two to five minor ticks between them. Below a second
+ * AXIS_TICK_SPACING apart, or past the last of them on 10 days doubled until they are,
+ * with two to five minor ticks between them. Below a second
  * the steps are 1, 2 and 5 × 10^k milliseconds; from a second up they are the clock's
  * round spans, such as 15 s, 30 min and 6 h, as a chart's time axis takes them. A
  * step below a second labels its ticks in seconds with the decimals the step needs,
@@ -132,12 +133,14 @@ const STEPS                                         = [
   [2 * DAY, 12 * HOUR],
   [5 * DAY, DAY],
 ];
-/** The step of an axis too long for any of STEPS. */
-const LONGEST_STEP                            = [10 * DAY, 2 * DAY];
 
 /** The major and minor tick steps, in milliseconds, for a scale of `pxPerMs`. */
 function tickStep(pxPerMs        ) {
-  return STEPS.find(([step]) => step * pxPerMs >= AXIS_TICK_SPACING) ?? LONGEST_STEP;
+  const listed = STEPS.find(([step]) => step * pxPerMs >= AXIS_TICK_SPACING);
+  if (listed) return listed;
+  let step = 10 * DAY;
+  while (step * pxPerMs < AXIS_TICK_SPACING) step *= 2;
+  return [step, step / 5]         ;
 }
 
 /** The decimals that show every multiple of a step below a second in seconds. */

@@ -32,13 +32,16 @@ def message_page(markup: str) -> SourceDocument:
     A message's widgets stand in its thread rather than the page, where a chart in a
     shut panel has no room to draw, so the run gives them the column the page's own
     widgets have. The page's document stays out of it, so an error here is the
-    message's. A thread inserts markup through `template.innerHTML`, which never runs
-    a script in it, so the page leaves out every script a browser would run: the run is
-    for the widgets the markup places (`browser_judged.places_judged_widget`), and a
-    script there would refuse a message for code the user never runs, or change what
-    the run reads."""
+    message's. A thread draws none of the markup's scripts or handlers
+    (`browser/runtime/records/thread/messages.ts`, `authoredFragment`), so the page
+    leaves out every script a browser would run and its policy admits only the runtime's
+    own and a widget's body: the run is for the widgets the markup places
+    (`browser_judged.places_judged_widget`), and other code there would refuse a message
+    for what the user never runs, or change what the run reads."""
     source = (
-        '<!doctype html><html lang="en"><head><title>Message</title></head>'
+        '<!doctype html><html lang="en"><head><title>Message</title>'
+        '<meta http-equiv="Content-Security-Policy"'
+        " content=\"script-src 'self' 'unsafe-eval'; frame-src 'self'\"></head>"
         f'<body><main class="layout-column">{markup}</main></body></html>'
     )
     tree = turbohtml.parse(source, scripting=True, source_locations=True)

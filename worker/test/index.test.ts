@@ -346,7 +346,7 @@ describe("product-site delivery", () => {
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
   });
 
-  it("answers no request for a service worker's script", async () => {
+  it("answers a request for a service worker's script with one that removes itself", async () => {
     const pages = { idFromString: vi.fn(), get: vi.fn() };
     const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
     for (const path of [
@@ -360,7 +360,11 @@ describe("product-site delivery", () => {
         env,
         executionContext(),
       );
-      expect(response.status).toBe(404);
+      // A worker keeps its scope only if its new script may have it.
+      expect(response.headers.get("Service-Worker-Allowed")).toBe("/");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Content-Type")).toBe("text/javascript");
+      expect(await response.text()).toContain("registration.unregister()");
     }
     expect(pages.get).not.toHaveBeenCalled();
     expect(getByName).not.toHaveBeenCalled();
@@ -1289,6 +1293,32 @@ describe("product-site delivery", () => {
       /^__Host-leaf-page=[0-9a-f]{32}; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
     );
     expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("takes no post from another site, and starts no session for one", async () => {
+    getByName.mockImplementation(() => ({
+      fetch: async () => Response.json({}, { headers: { "Leaf-Session": "active" } }),
+    }));
+    const post = (site: string, path: string) =>
+      worker.fetch(
+        new Request(`https://leaf.page/examples/triage-board/${path}`, {
+          method: "POST",
+          headers: { "Sec-Fetch-Site": site },
+          body: "words",
+        }),
+        environment(),
+        executionContext(),
+      );
+
+    for (const path of ["api/event", ""]) {
+      const refused = await post("cross-site", path);
+      expect(refused.status).toBe(403);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+    }
+    expect(getByName).not.toHaveBeenCalled();
+
+    expect((await post("same-origin", "api/event")).status).toBe(200);
+    expect(getByName).toHaveBeenCalled();
   });
 
   it("maps a release-addressed module graph to immutable edge assets", async () => {

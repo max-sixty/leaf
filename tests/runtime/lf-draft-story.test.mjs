@@ -129,12 +129,27 @@ test("the Model follows the editor's words, and the editor keeps the words it op
 test("typing puts the toolbar away until the pointer rests on it", () =>
   story((s) => {
     type(open(s), "Old word");
-    assert.deepEqual(s.model, { ...opened, wrote: true, text: "Old word", typing: true });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: true,
+      text: "Old word",
+      typing: true,
+    });
     // Resting on the tools reveals and arms them, and gives the output the words typed.
     s.send({ _tag: "KeptTools" });
-    assert.deepEqual(s.model, { ...opened, wrote: true, text: "Old word", held: "Old word" });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: true,
+      text: "Old word",
+      held: "Old word",
+    });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, { ...opened, wrote: true, text: "Old word", held: "Old word" });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: true,
+      text: "Old word",
+      held: "Old word",
+    });
   }));
 
 test("leaving the editor gives the toolbar back once the window still has focus", () =>
@@ -152,9 +167,19 @@ test("leaving the editor gives the toolbar back once the window still has focus"
       (/** @type {any} */ { command }) => command.name === "LeaveDraftEditor",
     );
     s.resolve(leaveAgain.command, { _tag: "KeptTools" });
-    assert.deepEqual(s.model, { ...opened, wrote: true, text: "Old word", held: "Old word" });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: true,
+      text: "Old word",
+      held: "Old word",
+    });
     s.resolve(RestTyping, { _tag: "RestedTyping" });
-    assert.deepEqual(s.model, { ...opened, wrote: true, text: "Old word", held: "Old word" });
+    assert.deepEqual(s.model, {
+      ...opened,
+      wrote: true,
+      text: "Old word",
+      held: "Old word",
+    });
   }));
 
 // The words the `text` output holds while the editor stands.
@@ -354,7 +379,13 @@ test("a save puts the user's words where the agent moved their paragraph", () =>
     "Prices go up in May.",
   ];
   for (const [name, was, own, now, merged] of [
-    ["moved and cut", [open, "B", "C"], [mine, "B", "C"], ["B", "C", cut], ["B", "C", mine]],
+    [
+      "moved and cut",
+      [open, "B", "C"],
+      [mine, "B", "C"],
+      ["B", "C", cut],
+      ["B", "C", mine],
+    ],
     [
       "all moved",
       [open, "B", "C", "D"],

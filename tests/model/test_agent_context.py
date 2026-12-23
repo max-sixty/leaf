@@ -143,20 +143,17 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
     }
 
     typical_events = {
-        "comment_untitled": {
+        "comment": {
             "kind": "comment",
-            "thread": {"title": None},
             "answer": {"kind": "reply"},
         },
-        "reply_titled": {
+        "reply": {
             "kind": "reply",
-            "thread": {"title": "Rollout"},
             "answer": {"kind": "reply"},
         },
         "reaction_on_reply": {
             "kind": "reply",
             "emoji": "👍",
-            "thread": {"title": "Rollout"},
             "answer": {"kind": "reply"},
         },
         "action_page_question": {
@@ -173,7 +170,6 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
         "edit_rewrite": {
             "kind": "edit",
             "text": "Updated wording",
-            "thread": {"title": "Rollout"},
             "answer": {"kind": "reply"},
         },
     }
@@ -600,7 +596,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         ),
         "turn_end_check_told_new_thread": turn_end_check_model._told(
             str(page),
-            "Rollout window",
             "Should we roll out Tuesday or Wednesday?",
             "Ship dark.",
             {
@@ -614,7 +609,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         ),
         "turn_end_check_told_again_widget": turn_end_check_model._told(
             str(page),
-            "Rollout window",
             "Pick a window below.",
             "",
             {"kind": "reply", "id": "m2"},
@@ -623,13 +617,11 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         ),
         "turn_end_check_unasked": turn_end_check_model._unasked(
             str(page),
-            "Rollout window",
             "<script>bad()</script>",
             ValueError("script tags are not allowed"),
         ),
         "turn_end_check_owed": turn_end_check_model._owed(
             str(page),
-            "Rollout window",
             "message:m1",
             ValueError("thread t1 has an unanswered user message"),
         ),

@@ -778,7 +778,7 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
 
 def test_a_page_listing_names_the_rows_on_me_holds():
     """The listing a page publishes names a widget's On Me row by its group's prompt and
-    target, and a thread's by the thread's title (its opening words here) and thread id,
+    target, and a thread's by the thread's name and thread id,
     never by the Markdown it was asked in; names go whole for callers to cut at their
     own width. Unread open threads travel beside them without message bodies."""
     asked = [

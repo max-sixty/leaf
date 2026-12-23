@@ -1094,7 +1094,7 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
     ]:
         result = leaf("thread", "edit", page_dir, message["id"], "--text", text)
         assert result.exit_code == 0, result.output
-        [revision] = json.loads(result.output)["records"]
+        revision = json.loads(result.output)
         revisions.append(revision)
 
     history_result = leaf("page", "events", page_dir)
@@ -1144,7 +1144,7 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
     monkeypatch.setenv("LEAF_AGENT", "Crawler")
     foreign = leaf("thread", "edit", page_dir, root["id"], "--text", "Taken over.")
     assert foreign.exit_code == 0, foreign.output
-    [replacement] = json.loads(foreign.output)["records"]
+    replacement = json.loads(foreign.output)
     assert replacement["session"] == "worker-2"
     assert replacement["message"] == root["id"]
     before = events_model.read_events(page_dir)
@@ -1167,7 +1167,7 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
     )
     assert unidentified.exit_code == 0, unidentified.output
     assert before_unidentified_edit[-1]["id"] == sessionless["id"]
-    [unidentified_edit] = json.loads(unidentified.output)["records"]
+    unidentified_edit = json.loads(unidentified.output)
     assert unidentified_edit["message"] == sessionless["id"]
 
 
@@ -1387,7 +1387,7 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
     relabelled = edit(asked["id"], "Ship it?\n\n" + relabel)
     assert relabelled.exit_code == 0, relabelled.output
     told = json.loads(relabelled.stdout)
-    assert told["records"][0]["revision"] == 2
+    assert told["revision"] == 2
     assert [(f["code"], f["values"]["kept"]) for f in told["findings"]] == [
         ("edit-answered-widget", True)
     ]

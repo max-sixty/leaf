@@ -656,7 +656,7 @@ def open_thread(page: Page, key: str) -> None:
 
 def floating_thread(page: Page) -> None:
     """The floating panel with a thread opened from Threads by a user who chose the panel
-    for threads: the thread's title over its view, and in its head the way back, Show on
+    for threads: the thread's name over its view, and in its head the way back, Show on
     page, Expand, Resolve and Close."""
     threads_in_panel.choose(page)
     go_to_threads(page)
@@ -1606,7 +1606,7 @@ def card_reply_resolved_elsewhere(page: Page) -> None:
 def as_agent(command: str, verb: str, *args: str, voiced: bool = False) -> None:
     """Run `leaf COMMAND VERB PAGE ARGS` as the agent on the page being served, with
     its arm's launcher. `voiced` runs it in an agent session, for a command whose
-    event must carry the agent's name, as a summary or a thread's title does."""
+    event must carry the agent's name, as a summary does."""
     served = served_page.get()
     served.leaf(
         command,

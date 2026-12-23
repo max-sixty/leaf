@@ -328,7 +328,7 @@ type ShownCardProps = {
   readonly route: string | null;
   readonly ariaLabel: string;
   readonly grows: boolean;
-  // The card's head line: the thread's title and its place in the row it opened from.
+  // The card's head line: the thread's name and its place in the row it opened from.
   readonly line: HeadLine;
 };
 

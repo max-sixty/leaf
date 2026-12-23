@@ -444,8 +444,6 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     def owes(kind):
         return {"answer": {"kind": kind}}
 
-    untitled = {"thread": {"title": None}}
-    titled = {"thread": {"title": "Tuesday backfill"}}
     unsent = [
         {
             "id": "u1",
@@ -457,17 +455,15 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         }
     ]
     cases = {
-        "comment": {"kind": "comment", **untitled, **owes("reply")},
+        "comment": {"kind": "comment", **owes("reply")},
         "comment on a decision": {
             "kind": "comment",
             "discussed": [{"id": "widget:w1", "text": "Which store should own it?"}],
-            **untitled,
             **owes("reply"),
         },
         "comment on the page, written while slides showed": {
             "kind": "comment",
             "viewing": ["results"],
-            **untitled,
             **owes("reply"),
         },
         "comment with a drawing": {
@@ -487,7 +483,6 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         },
         "comment on a page with a held task": {
             "kind": "comment",
-            **untitled,
             "on_hold": [{"id": "t1", "text": "Redo the top line", "waiting_on": "Q1"}],
             **owes("reply"),
         },
@@ -497,21 +492,14 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "comment with unsent widget work": {
             "kind": "comment",
             "unsent": unsent,
-            **untitled,
             **owes("reply"),
         },
         "reaction on the page": {
             "kind": "comment",
             "emoji": "👍",
-            **untitled,
             **owes("reply"),
         },
-        "reply": {"kind": "reply", **titled, **owes("reply")},
-        "reply in an untitled thread": {
-            "kind": "reply",
-            **untitled,
-            **owes("reply"),
-        },
+        "reply": {"kind": "reply", **owes("reply")},
         "reply with a pasted image": {
             "kind": "reply",
             "text": "like this ![sketch](/media/3d4e5f.png)",
@@ -527,35 +515,30 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         },
         "reply in words to a choice the agent sent": {
             "kind": "reply",
-            **titled,
             "waiting": [{"id": "widget:w1", "text": "Which store should own it?"}],
             **owes("reply"),
         },
         "reply in words that answered the agent's question": {
             "kind": "reply",
-            **titled,
             "settled": [{"id": "message:m1", "text": "Can you try the build?"}],
             **owes("reply"),
         },
         "reply with unsent widget work": {
             "kind": "reply",
             "unsent": unsent,
-            **titled,
             **owes("reply"),
         },
         "reaction on a message": {
             "kind": "reply",
             "emoji": "👍",
-            **titled,
             **owes("reply"),
         },
         "rewritten message": {
             "kind": "edit",
             "text": "Tuesdays, after the report run",
-            **titled,
             **owes("reply"),
         },
-        "deleted message": {"kind": "edit", "text": "", **titled, **owes("reply")},
+        "deleted message": {"kind": "edit", "text": "", **owes("reply")},
         "rewritten message in a summarized thread": {
             "kind": "edit",
             "text": "Tuesdays, after the report run",
@@ -566,21 +549,18 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "kind": "edit",
             "text": "Still too sharp.",
             "unsent": unsent,
-            **titled,
             **owes("reply"),
         },
         "rewritten suggestion": {
             "kind": "edit",
             "text": "moves to Wednesdays",
             "suggestion": True,
-            **titled,
             **owes("reply"),
         },
         "deleted suggestion": {
             "kind": "edit",
             "text": "",
             "suggestion": True,
-            **titled,
             **owes("reply"),
         },
         "pick on the page": {"kind": "action", "meaning": on_page, **owes("status")},

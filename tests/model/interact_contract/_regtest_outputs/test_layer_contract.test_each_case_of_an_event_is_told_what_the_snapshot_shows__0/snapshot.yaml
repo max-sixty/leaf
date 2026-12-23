@@ -201,7 +201,7 @@
 #            "threads": [
 #              {
 #                "id": "1946b466",
-#                "title": null,
+#                "title": "why here? \u00b7 \u201cmoves to Tuesdays\u201d",
 #                "anchor": {
 #                  "element": "plan",
 #                  "quote": "moves to Tuesdays"
@@ -289,8 +289,6 @@
 #      comment:
 #        event:
 #          kind: comment
-#          thread:
-#            title: null
 #          answer:
 #            kind: reply
 #        told:
@@ -349,8 +347,6 @@
 comment:
   event:
     kind: comment
-    thread:
-      title: null
     answer:
       kind: reply
   told:
@@ -408,8 +404,6 @@ comment on a decision:
     discussed:
       - id: widget:w1
         text: Which store should own it?
-    thread:
-      title: null
     answer:
       kind: reply
   told:
@@ -474,8 +468,6 @@ comment on the page, written while slides showed:
   event:
     kind: comment
     viewing: [results]
-    thread:
-      title: null
     answer:
       kind: reply
   told:
@@ -668,8 +660,6 @@ comment with a pasted image:
 comment on a page with a held task:
   event:
     kind: comment
-    thread:
-      title: null
     on_hold:
       - id: t1
         text: Redo the top line
@@ -877,8 +867,6 @@ comment with unsent widget work:
         verb: tune
         detail:
           radius: 16
-    thread:
-      title: null
     answer:
       kind: reply
   told:
@@ -940,8 +928,6 @@ reaction on the page:
   event:
     kind: comment
     emoji: 👍
-    thread:
-      title: null
     answer:
       kind: reply
   told:
@@ -1007,67 +993,6 @@ reaction on the page:
 reply:
   event:
     kind: reply
-    thread:
-      title: Tuesday backfill
-    answer:
-      kind: reply
-  told:
-    - text: >-
-        The batch's `threads` holds the thread's context; `leaf page state <page>
-        <message>` reads its full history.
-    - text: >-
-        If the event asks for work, first post one line in its thread before any
-        other command, even a read: `leaf thread reply <answer.ref> --ephemeral
-        --text "<what you will do>"`. First do any work outside the page, such as
-        code and its tests, and read the result. A change to a plan or a proposal
-        is the page's alone: say what you would try first rather than building it,
-        since the user reads it before anything is built. Read every waiting event,
-        then answer each in words as soon as you have settled it, with a command
-        that only replies: the user sees nothing until the whole command is written.
-        To a question, give the answer. To a change, say what will change, what
-        you settled where they left it open, and what follows from it elsewhere.
-        Where the page has to change, as when it had something wrong, declare the
-        edit with `--task "<the edit>" --running "<line>"`, even when the reply
-        also asks them to choose. Once no event waits for its answer, make one edit
-        for them all, and end that command with `leaf page check <page> && leaf
-        task status <page> <reply-id> done`, once for each reply it settles. Where
-        a later event overtakes an answer you gave, put it right in that answer's
-        thread. With nothing else waiting, make an edit of a few words and answer
-        in one command instead, `<save> && leaf thread reply <answer.ref> <declaration>
-        <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough):
-        what changed and where it shows, in a sentence or two. The reply checks
-        your saved source and activates it before posting, so that edit needs no
-        task. If an edit rewrote the passage the thread is on, move the thread with
-        `--quote "<its new words>"`. Anything else a change needs comes after the
-        reply too, such as trying a control it added, or a new copy for someone
-        who reads the page as a file (`leaf page export`). The declaration says
-        whose turn your answer leaves, which completing what was asked doesn't settle.
-        `--question` when it is the user's (a decision, something to try or review
-        before deciding, or an answer or permission) — puts the reply on On Me even
-        where the decision itself is already there. When choices are listable, put
-        them in an asking widget such as `<lf-options id="…">` holding an `<lf-option
-        id="…">` per choice so the user answers with a press (`references/threads.md`,
-        "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
-        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
-        if blocked externally. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
-    - text: >-
-        Replies render as Markdown in a narrow card; keep points in short paragraphs
-        or list items and fence code or markup. The thread already reaches its own
-        passage or element, so describe changes there in words and link only sections
-        elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
-        the whole passage it turns on, conditions included (collapse long passages
-        in `<details>`). Say in the reply anything else you noticed that they would
-        want to know, such as a wrong figure elsewhere on the page. They may never
-        look at the terminal.
-
-reply in an untitled thread:
-  event:
-    kind: reply
-    thread:
-      title: null
     answer:
       kind: reply
   told:
@@ -1256,8 +1181,6 @@ reply in a long thread:
 reply in words to a choice the agent sent:
   event:
     kind: reply
-    thread:
-      title: Tuesday backfill
     waiting:
       - id: widget:w1
         text: Which store should own it?
@@ -1325,8 +1248,6 @@ reply in words to a choice the agent sent:
 reply in words that answered the agent's question:
   event:
     kind: reply
-    thread:
-      title: Tuesday backfill
     settled:
       - id: message:m1
         text: Can you try the build?
@@ -1407,8 +1328,6 @@ reply with unsent widget work:
         verb: tune
         detail:
           radius: 16
-    thread:
-      title: Tuesday backfill
     answer:
       kind: reply
   told:
@@ -1473,8 +1392,6 @@ reaction on a message:
   event:
     kind: reply
     emoji: 👍
-    thread:
-      title: Tuesday backfill
     answer:
       kind: reply
   told:
@@ -1544,8 +1461,6 @@ rewritten message:
   event:
     kind: edit
     text: Tuesdays, after the report run
-    thread:
-      title: Tuesday backfill
     answer:
       kind: reply
   told:
@@ -1554,9 +1469,7 @@ rewritten message:
         The user rewrote their message `message`: `text` is the new wording and
         `was` the old, and the thread shows only the new. Answer it as it now reads.
         If your earlier answer or work depended on what changed, say what that changes
-        and redo the work; if it didn't, say so. If `message` opens the thread and
-        the title no longer fits, retitle it with `leaf thread edit <page> <message>
-        --title "<a few words>"`.
+        and redo the work; if it didn't, say so.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
@@ -1609,8 +1522,6 @@ deleted message:
   event:
     kind: edit
     text: ''
-    thread:
-      title: Tuesday backfill
     answer:
       kind: reply
   told:
@@ -1685,9 +1596,7 @@ rewritten message in a summarized thread:
         The user rewrote their message `message`: `text` is the new wording and
         `was` the old, and the thread shows only the new. Answer it as it now reads.
         If your earlier answer or work depended on what changed, say what that changes
-        and redo the work; if it didn't, say so. If `message` opens the thread and
-        the title no longer fits, retitle it with `leaf thread edit <page> <message>
-        --title "<a few words>"`.
+        and redo the work; if it didn't, say so.
     - when: {"required": ["thread"], "properties": {"thread": {"required": ["summaries"], "properties": {"summaries": {"minItems": 1}}}}}
       text: >-
         Where a summary in this thread's `summaries` lists `message` in its `covers`,
@@ -1755,8 +1664,6 @@ rewritten message with unsent widget work:
         verb: tune
         detail:
           radius: 16
-    thread:
-      title: Tuesday backfill
     answer:
       kind: reply
   told:
@@ -1765,9 +1672,7 @@ rewritten message with unsent widget work:
         The user rewrote their message `message`: `text` is the new wording and
         `was` the old, and the thread shows only the new. Answer it as it now reads.
         If your earlier answer or work depended on what changed, say what that changes
-        and redo the work; if it didn't, say so. If `message` opens the thread and
-        the title no longer fits, retitle it with `leaf thread edit <page> <message>
-        --title "<a few words>"`.
+        and redo the work; if it didn't, say so.
     - when: {"required": ["unsent"]}
       text: >-
         The user wrote this while unsubmitted widget work stood on the page: `unsent`
@@ -1827,8 +1732,6 @@ rewritten suggestion:
     kind: edit
     text: moves to Wednesdays
     suggestion: true
-    thread:
-      title: Tuesday backfill
     answer:
       kind: reply
   told:
@@ -1837,9 +1740,7 @@ rewritten suggestion:
         The user rewrote their message `message`: `text` is the new wording and
         `was` the old, and the thread shows only the new. Answer it as it now reads.
         If your earlier answer or work depended on what changed, say what that changes
-        and redo the work; if it didn't, say so. If `message` opens the thread and
-        the title no longer fits, retitle it with `leaf thread edit <page> <message>
-        --title "<a few words>"`.
+        and redo the work; if it didn't, say so.
     - when: {"required": ["suggestion"], "properties": {"suggestion": {"const": true}, "text": {"minLength": 1}}}
       text: >-
         The message is a suggestion, so `text` is now its exact replacement text.
@@ -1897,8 +1798,6 @@ deleted suggestion:
     kind: edit
     text: ''
     suggestion: true
-    thread:
-      title: Tuesday backfill
     answer:
       kind: reply
   told:

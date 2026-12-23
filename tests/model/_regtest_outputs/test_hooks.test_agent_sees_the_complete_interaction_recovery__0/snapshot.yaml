@@ -29,7 +29,8 @@ delivered at prompt:
         through_seq: 2
         threads:
           - id: event-2
-            title: null
+            title: >-
+              Add the camera first.
             anchor: null
             resolved: null
             elided:
@@ -151,8 +152,6 @@ answer:
   responds: event-2
   turn: <turn>
   attempt: <attempt>
-  title: >-
-    Add the camera first.
   revision: 1
   id: event-7
   attention: false

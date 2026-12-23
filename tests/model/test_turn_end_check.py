@@ -104,6 +104,10 @@ def caches(group: str = "cache") -> str:
     )
 
 
+# What `caches` reads as after the words it is asked in, in the name of its thread.
+CACHES = "Use the LRU cache 81% hits Use the TTL cache"
+
+
 def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, capsys):
     """Each ask the fork names opens a thread of its own on the page, the agent's
     message asking the whole question with nothing marking the fork, and lands On Me
@@ -226,7 +230,8 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     assert (record["message"], record["next_actor"]) == (again[0]["id"], "user")
     # The next fork reads it On Me in the words it is asked in now.
     assert (
-        '- a reply to the agent\'s message in "Reloading the plugin: which would you like?": Reloading the '
+        "- a reply to the agent's message in \"Reloading the plugin: which would you like? · "
+        'Reloading the plugin in the other session: which would you like?": Reloading the '
         "plugin in the other session: which would you like?" in asked()["prompt"]
     )
     context = hook(capsys, "PostToolBatch")
@@ -338,13 +343,14 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
 
     context = hook(capsys, "PostToolBatch")
     assert (
-        f'Leaf\'s turn-end check asked the user "LRU or TTL" On Me, in a new thread '
+        f"Leaf's turn-end check asked the user On Me, in a new thread "
         f"on {page} as a whole, opened by your message {record['id']}:\n> LRU or TTL: "
         'which would you like?\n> \n> <lf-options id="cache">\n'
     ) in context
     assert "the user's answer in its widget reaches you as any answer does" in context
     assert (
-        '\n- decision in the agent\'s message in "LRU or TTL": LRU or TTL: which '
+        "\n- decision in the agent's message in \"LRU or TTL: which would you like? "
+        f'{CACHES}": LRU or TTL: which '
         'would you like? <lf-options id="cache">' in asked()["prompt"]
     )
 
@@ -372,10 +378,7 @@ def test_a_choice_leaf_refuses_is_handed_to_the_agent(claimed, capsys):
     answer = reply(page, "The cache's size", choice=caches())
     assert take_answer("s1", answer, basis)["wrote"] == []
     context = hook(capsys, "PostToolBatch")
-    assert (
-        "Leaf's turn-end check would have asked the user \"The cache's size\""
-        in context
-    )
+    assert "Leaf's turn-end check would have asked the user On Me" in context
     assert '<lf-options id="cache">' in context
     assert "cache" in context.split("It refused the message, so nothing was asked")[1]
 
@@ -492,7 +495,7 @@ def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys)
     prompt = asked()["prompt"]
     assert (
         "On Me, what the page lists as waiting on the user:\n- decision in the "
-        'agent\'s message in "LRU or TTL"' in prompt
+        "agent's message in \"LRU or TTL: which would you like?" in prompt
     )
     assert "ask none of these again" not in prompt
     assert asked_back["id"] not in prompt
@@ -517,7 +520,8 @@ def test_a_choice_the_user_closed_is_asked_again_in_its_thread(claimed, capsys, 
     basis = asked()
     question = f"message:{first['id']}"
     assert (
-        f'- {question}, in "LRU or TTL", closed by the user: LRU or TTL: which would '
+        f'- {question}, in "LRU or TTL: which would you like? {CACHES}", closed by the '
+        "user: LRU or TTL: which would "
         "you like?" in basis["prompt"]
     )
     choice = "" if words else caches("cache-again")
@@ -620,7 +624,7 @@ def test_a_widget_in_a_message_reads_as_its_own_question(claimed, capsys):
         },
     )
     assert (
-        '\n- decision in the agent\'s message in "The benchmark is complete. Please answer below. Which cache should we use? LRU TTL": Which cache should we '
+        '\n- decision in the agent\'s message in "The benchmark is complete. Please answer below. Which cache should we use? LRUTTL": Which cache should we '
         "use?\n" in asked()["prompt"]
     )
 
@@ -812,10 +816,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         done = turn_end_check_model.written("s1", {"basis": step["basis"], **report})
         assert done["wrote"] == []
         unasked, found = done["told"]
-        assert (
-            'Leaf\'s turn-end check would have asked the user "LRU or TTL" On Me in'
-            in unasked
-        )
+        assert "Leaf's turn-end check would have asked the user On Me in" in unasked
         assert "from these notes" in unasked and why in unasked
         assert "> LRU or TTL: which would you like?" in unasked
         assert "The benchmark job runs, and no page shows it." in found
@@ -1255,10 +1256,9 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
         '"quote": "", "edit": null}]}',
         '{"asks": [], "findings": [{"kind": "stale", "page": "p", "summary": "s", '
         '"quote": "", "edit": {"words": " ", "replacement": "x"}}]}',
-        '{"asks": [{"page": "p", "title": "x"}]}',
-        '{"asks": [{"page": "p", "title": "x", "text": "", "passage": "", '
-        '"quote": ""}]}',
-        '{"asks": [{"page": "p", "kind": "step", "title": "x", "text": "Run it.", '
+        '{"asks": [{"page": "p", "text": "x"}]}',
+        '{"asks": [{"page": "p", "text": "", "passage": "", "quote": ""}]}',
+        '{"asks": [{"page": "p", "kind": "step", "text": "Run it.", '
         '"passage": "", "quote": ""}]}',
     ],
 )

@@ -16,7 +16,8 @@ delivery:
       through_seq: 9
       threads:
         - id: event-2
-          title: null
+          title: >-
+            Which rollout? · Rollout consideration 1.
           anchor: null
           resolved: null
           elided:

@@ -224,7 +224,6 @@ def test_question_unifies_widget_and_prose_asks_on_thread_reply(
             "kind": "comment",
             "author": "agent",
             "revision": 1,
-            "title": "Budget",
             "text": "What is the budget cap?",
             "question": True,
         },
@@ -1051,7 +1050,6 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
             "kind": "comment",
             "author": "agent",
             "revision": 1,
-            "title": "Status",
             "text": "Watching.",
         },
     )

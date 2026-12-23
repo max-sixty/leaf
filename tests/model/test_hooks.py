@@ -175,7 +175,6 @@ def test_a_page_listings_on_me_leaves_out_a_developer_previews_asks(claimed, pre
             "kind": "comment",
             "author": "agent",
             "revision": 1,
-            "title": "Runner image",
             "text": "Should the runner image pin its Node version?",
             "question": True,
         },
@@ -195,7 +194,7 @@ def test_a_page_listings_on_me_leaves_out_a_developer_previews_asks(claimed, pre
     publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
     [(_, listing)] = presence_model.live_pages({claimed.resolve()})
     assert [item["title"] for item in listing["on_user_items"]] == (
-        [] if preview else ["Runner image"]
+        [] if preview else ["Should the runner image pin its Node version?"]
     )
     assert len(page_state(claimed)["browser"]["views"]["1"]["on_lists"]["on_user"]) == 1
 

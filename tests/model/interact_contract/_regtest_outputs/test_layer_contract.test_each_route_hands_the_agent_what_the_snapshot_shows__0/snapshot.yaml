@@ -93,7 +93,7 @@ leaf wait:
         through_seq: 2
         threads:
           - id: 1946b466
-            title: null
+            title: why here? · “moves to Tuesdays”
             anchor:
               element: plan
               quote: moves to Tuesdays
@@ -195,7 +195,7 @@ Claude Code hook:
           through_seq: 2
           threads:
             - id: 1946b466
-              title: null
+              title: why here? · “moves to Tuesdays”
               anchor:
                 element: plan
                 quote: moves to Tuesdays
@@ -298,7 +298,7 @@ Codex queue:
         through_seq: 2
         threads:
           - id: 1946b466
-            title: null
+            title: why here? · “moves to Tuesdays”
             anchor:
               element: plan
               quote: moves to Tuesdays
@@ -404,7 +404,7 @@ Codex App Server:
               through_seq: 2
               threads:
                 - id: 1946b466
-                  title: null
+                  title: why here? · “moves to Tuesdays”
                   anchor:
                     element: plan
                     quote: moves to Tuesdays

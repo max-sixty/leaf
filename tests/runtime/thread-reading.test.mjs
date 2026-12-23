@@ -343,7 +343,7 @@ test("a message moves when it is edited", () => {
   assert.deepEqual(moved(edited), { seq: 7, ts: "2026-03-02T09:00:00Z" });
 });
 
-test("an untitled thread goes by the words its opening renders, everywhere it is named", async () => {
+test("a thread the server hasn't named goes by the words its opening renders, everywhere it is named", async () => {
   // Reached whenever a thread has no title yet, as after a failed title request. The
   // floating panel's row, the margin, Page Map, Questions and the activity feed all name it by
   // this one reading, so none shows the opening's Markdown source and another its words.

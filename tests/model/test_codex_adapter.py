@@ -71,6 +71,7 @@ from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
+from leaf.log.events import NAME_CHARS
 from leaf.log.observation_log import read_observations
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
@@ -2603,7 +2604,8 @@ def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
             "author": "user",
             "attention": True,
             "revision": 1,
-            "text": "",
+            # Long enough to fill the thread's name, which the digest carries too.
+            "text": "x" * NAME_CHARS,
         }
         snapshot = SimpleNamespace(
             events=[*tx.events, probe],
@@ -2616,7 +2618,7 @@ def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
         1_700_000_000.123456,
         [batch],
     )
-    return "x" * (limit - inline_bytes(delivery) - headroom)
+    return "x" * (limit - inline_bytes(delivery) - headroom + NAME_CHARS)
 
 
 def inline_bytes(delivery: dict) -> int:

@@ -106,12 +106,6 @@ def on_it(page_dir) -> list[str]:
     )
 
 
-class _Untitled:
-    """A harness that names no thread, so admission starts no title request."""
-
-    inference = None
-
-
 def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_beside_it(
     claimed, interactive, monkeypatch
 ):
@@ -128,7 +122,6 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
         "nudge",
         lambda harness, line, **_kw: nudged.append(line()) or True,
     )
-    monkeypatch.setattr(endpoint_model, "claim_harness", lambda _claim: _Untitled())
     sessions_model.close_session_turn("s1")
     status, admitted = endpoint_model.accept_event(
         claimed, {"kind": "comment", "revision": 1, "text": "Why a 2-second poll?"}

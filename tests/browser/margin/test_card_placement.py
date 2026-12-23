@@ -299,7 +299,7 @@ NOTICE_WHOLE = """notice => {
 def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve):
     """A card at its least width, with Previous and Next for its target's two threads,
     holding news while the user writes: the notice reads whole on the head line, and
-    the thread's title gives way before it, cut with an ellipsis."""
+    the thread's name gives way before it, cut with an ellipsis."""
     url = serve(PANEL_PAGE)
     root = append_carried_log_record(
         serve.page_dir,

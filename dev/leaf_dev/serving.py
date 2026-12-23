@@ -105,7 +105,7 @@ class ServedPage(NamedTuple):
     ) -> subprocess.CompletedProcess:
         """Run the arm's launcher under the state home, refusing a failed command.
         With `session`, the command runs as that agent session, for an event that
-        must carry the agent's voice, as a summary or a thread's title does."""
+        must carry the agent's voice, as a summary does."""
         voice = {"LEAF_SESSION_ID": session} if session is not None else {}
         return run_leaf(
             self.arm,

@@ -8,7 +8,7 @@
    with `voicedNodes`, whose `data-lf-voice` the theme gives each speaker's face
    (controls.css); a seat with one face for all its words, such as the field's native
    placeholder, wears the run's one voice (`voiceOf`, floating-panel.css). A
-   string is said by no one: a name, such as a thread's title or a mode's, or where the
+   string is said by no one: a name, such as a thread's name or a mode's, or where the
    user stands in a walk, which the interface states in its own face, but for a seat
    that also carries the agent's words, where Leaf says them (glossary.md,
    "Reader-facing words"; panel/field-readings.js). An empty box's

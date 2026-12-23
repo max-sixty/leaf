@@ -1172,7 +1172,7 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
         "reply": "Recorded.",
     }
     assert set(reading) == {"version", "comment", "change"}
-    assert {"titled", "activated", "answered"} <= set(reading["comment"]["milestones"])
+    assert {"activated", "answered"} <= set(reading["comment"]["milestones"])
     assert "sinceSendMs" not in reading["comment"]
     [asked] = [
         e for e in read_events(page) if e.get("attempt") == "journey-step-release"

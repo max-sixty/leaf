@@ -195,8 +195,8 @@ ANSWER = {
 }
 
 # The line that begins each thread in the writer's reply (`writer`): the number of its
-# ask in the writer's prompt. The message is what follows, as written: in a
-# JSON string, a quote the writer leaves unescaped in its HTML would lose the thread.
+# ask in the writer's prompt. The message is what follows, as written: in a JSON
+# string, a quote the writer leaves unescaped in its HTML would lose the thread.
 THREAD = re.compile(r"^=== (\d+)$", re.MULTILINE)
 
 
@@ -417,8 +417,8 @@ def writer(answer: dict, asked: dict | None, run: dict) -> dict:
     )
     prompt = (
         f"{notes}\n\nReply with only the threads, one for each ask above. Begin each "
-        "with a line of its ask's number: `=== <number>`. Its message follows from the next line, Markdown and "
-        "HTML as `leaf thread` takes it."
+        "with a line of its ask's number: `=== <number>`. Its message follows from the "
+        "next line, Markdown and HTML as `leaf thread` takes it."
     )
     return instructions.complete(
         f"ask:{uuid.uuid4().hex}",

@@ -158,7 +158,7 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
         order.cmd_watch(fleet)
         assert capsys.readouterr().out == (
             "What waits on the user changed since your last order:\n"
-            '- Neighbor: new messages in "an untitled thread"\n'
+            '- Neighbor: new messages in "Green, nothing to do · The numbers are below"\n'
         )
 
         # Once kept, another reply while the thread is still unread counts too.

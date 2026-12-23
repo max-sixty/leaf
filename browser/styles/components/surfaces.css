@@ -896,11 +896,6 @@ summary {
 .lf-thread-transcript > .lf-msg[data-lf-summarized] + .lf-thread-checkpoint {
   margin-block-start: var(--lf-msg-gap);
 }
-/* A closed fold hides its messages until found, which keeps each one's box, empty and
-   so without the gap between messages. */
-.lf-thread-transcript > .lf-msg[hidden="until-found"] {
-  margin-block: 0;
-}
 /* A summary's region starts at the frame's padding, reaching back over the words'
    inset as a rewrite's frame does, and ends at the messages' edge, which stands at
    the frame's padding too. So it stands as far inside the frame on both sides, clear

@@ -461,21 +461,23 @@ lf-option[selected] > [part~="key"] {
   display: flow-root;
   overflow-wrap: anywhere;
 }
-lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"] {
+lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"],
+lf-options > [part~="write"] > [part~="circle"] {
   cursor: pointer;
-  &::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
-  }
+}
+lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"]::after,
+lf-options > [part~="write"] > [part~="circle"] {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
 }
 /* The field for an answer the options don't hold: framed as the options are, its words
  * in their names' column, beside a mark that nothing fills until they are sent. They are
  * set as the answer they become will be, in a row as tall, so they stay where they were
- * written. The field fills the row, so a press anywhere on it, its mark and digit
- * included, puts the user in the field. */
+ * written. The field fills the row, so a press anywhere on it puts the user in the field,
+ * and one on its mark or digit answers with the words it holds, as on an option's. */
 lf-options > [part~="write"] {
   min-block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad) + 2px);
   --lf-ring-at: var(--lf-focus-ring-inset);

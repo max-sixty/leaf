@@ -229,6 +229,41 @@ def test_a_number_pressed_on_an_answer_in_words_keeps_the_user_in_the_question(
     expect(page.locator("#br-steel")).to_have_attribute("selected", "")
 
 
+@pytest.mark.parametrize("engine", ["browser", "iphone"])
+def test_the_circle_beside_the_field_answers_with_the_words_in_it(
+    engine, request, serve
+):
+    """A press on the circle beside the field picks the words written there, as one on an
+    option's circle picks the option, whether or not the user is still in the field. With
+    nothing written, it puts the user in the field."""
+    lent = request.getfixturevalue(engine)
+    phone = engine == "iphone"
+    page = open_page(
+        None if phone else lent,
+        serve(QUESTION_PAGE),
+        context=lent if phone else None,
+    )
+    for group, left in (("bracket", False), ("jobs", True)):
+        group = page.locator(f"#{group}")
+        field = text_field(group, name="Something else", exact=True)
+        circle = group.locator("[part~=circle]")
+        press = circle.tap if phone else circle.click
+        press()
+        expect(field).to_be_focused()
+        expect(group.locator("lf-option[data-lf-gen]")).to_have_count(0)
+        write(field, "Ask the neighbours")
+        if left:
+            page.keyboard.press("Escape")
+        press()
+        round_trip(page)
+        expect(group.locator("lf-option[data-lf-gen]")).to_have_text(
+            ["Ask the neighbours"]
+        )
+        expect(field).to_have_js_property("value", "")
+        expect(field).to_be_focused()
+    expect_questions_answered(page, "1/3")
+
+
 def test_done_takes_along_the_words_left_in_the_field(browser, serve):
     """Done answers with everything the question shows, the words still in the field
     included, so none waits there unsent under a finished question."""

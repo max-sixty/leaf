@@ -268,6 +268,7 @@ const OptionsMessage = UiSchema.TaggedEnum({
   ReachedField: {},
   Wrote: { text: Schema.String },
   Sent: UnsentWords,
+  PressedCircle: UnsentWords,
   PressedOwn: { index: Schema.Number },
   Numbered: { ids: Schema.Array(Schema.String) },
   PressedDone: {},
@@ -666,6 +667,13 @@ export const Options = Html.component({
       available($.props.state, "choose")
         ? $.run(answerInWords($.props, $.reads.facts, sent))
         : $.model,
+    PressedCircle: ($, beside) => {
+      if (!available($.props.state, "choose")) return $.model;
+      const reached = $.run(ReachField.make().pipe(Command.asNoop));
+      return beside.text
+        ? reached.run(answerInWords($.props, $.reads.facts, beside))
+        : reached;
+    },
     PressedOwn: ($, { index }) => {
       const { props } = $;
       const config = groupConfig(props);
@@ -893,6 +901,13 @@ export const Options = Html.component({
                           RequestedSend: () => OptionsMessage.Sent(unsent(groupId)),
                         },
                       }),
+                      h.span
+                        .key("circle")
+                        .attr("part", "circle")
+                        .attr("aria-hidden", "true")
+                        .on("click", () =>
+                          OptionsMessage.PressedCircle(unsent(groupId)),
+                        ),
                     )
                 : null,
               choosable && multiple

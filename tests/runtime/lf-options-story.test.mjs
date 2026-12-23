@@ -137,6 +137,22 @@ test("words sent on a question taking one answer replace the pick, and a pick pu
   );
 });
 
+test("a press on the circle beside the field answers with the words in it, or reaches the empty field", () => {
+  tell({}, (s) =>
+    s
+      .send({ _tag: "PressedCircle", text: "Ship half" })
+      .expectExact(ReachField.make(), chose([], "Answered “Ship half”", ["Ship half"]))
+      .resolve(ReachField, Component.noop)
+      .resolve(RecordAction, Component.noop),
+  );
+  tell({}, (s) =>
+    s
+      .send({ _tag: "PressedCircle", text: "" })
+      .expectExact(ReachField.make())
+      .resolve(ReachField, Component.noop),
+  );
+});
+
 test("words sent on a question taking several stand beside its picks and earlier words", () => {
   const state = reading(["ship"], {}, ["Ask Ana", "Ask Ben"]);
   tell({ multiple: true, state }, (s) =>

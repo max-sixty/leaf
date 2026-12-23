@@ -7,8 +7,9 @@
 
 import { placeBox, shownWindow } from "../dom/geometry.js";
 import { layoutPx } from "../lib/keeps.js";
+import { shifted } from "../lib/rect.js";
+import { scrollRange } from "../lib/scroll-range.js";
 import { windowHoldsCard } from "../readings/content-layout.js";
-import { landedBox } from "../readings/landing-scroll.js";
 import { threadDestination } from "../records/thread/placement.js";
 import { panelThread } from "./panel-state.js";
 
@@ -18,18 +19,21 @@ const endFor = (subject     , shown     )                 =>
 export function placeThread(host             , read          ) {
   const thread = windowHoldsCard() ? null : panelThread(read);
   const where = thread && threadDestination(thread.id);
-  let subject             = where && placeBox(where);
+  const stands = where && placeBox(where);
   const shown = shownWindow({ viewport: "layout", item: host });
-  // The page travels to a subject out of the window, clear of a panel at the foot, but no
-  // further than the page scrolls.
-  if (where && subject && (subject.bottom <= shown.top || subject.top >= shown.bottom))
-    subject = landedBox(where);
-  const top = subject !== null && endFor(subject, shown) === "top";
-  host.toggleAttribute("data-lf-at-top", top);
-  if (subject)
+  const inView = stands && stands.bottom > shown.top && stands.top < shown.bottom;
+  // The page travels to a subject out of the window, clear of a panel at the foot, so it
+  // counts where the page stands scrolled to its end: only one still low there needs the
+  // top.
+  const page = document.scrollingElement ;
+  const left = scrollRange(page).top[1] - page.scrollTop;
+  const subject = stands && (inView ? stands : shifted(stands, 0, -left));
+  const end = subject ? endFor(subject, shown) : "foot";
+  host.toggleAttribute("data-lf-at-top", end === "top");
+  if (subject && (inView || end === "top"))
     host.style.setProperty(
       "--lf-thread-subject",
-      layoutPx(top ? subject.top : subject.bottom),
+      layoutPx(end === "top" ? subject.top : subject.bottom),
     );
   else host.style.removeProperty("--lf-thread-subject");
 }

@@ -476,8 +476,7 @@ export function standBox({ host, card, restBox, field }            , read       
   // Whether the open panel grows down: a phone's thread at the window's top
   // (thread-place.js), or an anchored panel that CSS flipped below its seat.
   const flips = () =>
-    !panelRow().folded &&
-    getComputedStyle(host).alignSelf === "start";
+    !panelRow().folded && getComputedStyle(host).alignSelf === "start";
   const unflip = whenChanges(flips, flipped.set, [host]);
 
   // Leaf's reader draws into the open thread's view on its own schedule; keep the

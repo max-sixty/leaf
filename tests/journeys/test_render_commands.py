@@ -1292,12 +1292,22 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     reading = render_check_model.render_revision(routed, url, page_code=folded)
     assert folded == failed
     assert routed.opened == 1
-    # What the browser says of each request that failed stands beside it.
-    assert {f.code for f in reading.findings} == {"console-error"}, reading.findings
-    assert {f.values["url"].rpartition("/")[2] for f in reading.findings} == {
-        "helper.js",
-        "missing-image.png",
-    }, reading.findings
+    # What the browser says of each request that failed stands beside it, in the
+    # browser's own words. Firefox warns of the failed import under the importing
+    # script and logs nothing for the missing image.
+    if browser.browser_type.name == "firefox":
+        assert {f.code for f in reading.findings} == {"console-warning"}, (
+            reading.findings
+        )
+        assert all("helper.js" in f.values["text"] for f in reading.findings), (
+            reading.findings
+        )
+    else:
+        assert {f.code for f in reading.findings} == {"console-error"}, reading.findings
+        assert {f.values["url"].rpartition("/")[2] for f in reading.findings} == {
+            "helper.js",
+            "missing-image.png",
+        }, reading.findings
 
 
 def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, serve):

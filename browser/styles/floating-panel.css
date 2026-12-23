@@ -157,6 +157,31 @@
       )
     );
   }
+  /* A phone's thread keeps to the end of the window and the room that show what it is
+     about (panel/thread-place.ts). */
+  .lf-floating-panel[data-lf-open][data-lf-thread-place]:not([data-lf-expanded])
+    .lf-fp-card {
+    --lf-fp-card-max-height: var(--lf-thread-room);
+  }
+  .lf-floating-panel[data-lf-thread-place="top"] {
+    top: calc(var(--lf-thread-pan) + var(--lf-floating-gap) + var(--lf-head-room));
+    bottom: auto;
+  }
+  .lf-floating-panel[data-lf-thread-drags] .lf-fp-head {
+    position: relative;
+    touch-action: none;
+    cursor: grab;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 4px 0 auto;
+      width: 36px;
+      height: 4px;
+      margin-inline: auto;
+      border-radius: 2px;
+      background: var(--lf-fp-ring);
+    }
+  }
   /* Keep the inner column at its natural resting height (`flex: none`) capped by the
      card's headroom so animating `.lf-fp-card`'s height clips smoothly without squeezing
      open scroll containers or shifting their scroll positions mid-transition. */

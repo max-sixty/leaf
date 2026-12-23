@@ -32,6 +32,7 @@
    `bind`): every listener, observer and declaration it makes goes with it (`release`).
    What the rest of the panel asks of the box is state the box reads, set through the
    acts below. */
+import { standThread } from "./thread-place.js";
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
@@ -191,7 +192,9 @@ function motionBetween(was: Shape, next: Shape): HeightKind | null {
  *  draw of the document's root (`before`, `after`), reading the panel's state through
  *  `read`, as the box's Mount reads its registry (panel.js, `PanelHost`), and what takes
  *  it away. */
-export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomRead) {
+export function standBox(nodes: PanelNodes, read: AtomRead) {
+  const { host, card, restBox, field } = nodes;
+  const place = standThread(nodes, read);
   const listening = new AbortController();
   const { signal } = listening;
   // A view that arrives fades in as the box moves to it.
@@ -472,9 +475,10 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   length.observe(field);
   // Whether CSS Anchor Positioning flipped the open anchored panel below its seat.
   const flips = () =>
-    isPanelAnchored() &&
-    !panelRow().folded &&
-    getComputedStyle(host).alignSelf === "start";
+    place.atTop() ||
+    (isPanelAnchored() &&
+      !panelRow().folded &&
+      getComputedStyle(host).alignSelf === "start");
   const unflip = whenChanges(flips, flipped.set, [host]);
 
   // Leaf's reader draws into the open thread's view on its own schedule; keep the
@@ -717,6 +721,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   // The box goes: what it held and what it heard go with it.
   function release() {
     listening.abort();
+    place.release();
     unhear();
     uncover();
     unclip();
@@ -750,7 +755,8 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       if (shape.opening === was.opening)
         refits ||= shape.list !== was.list || shape.query !== was.query;
       const kind = motionBetween(was, shape);
-      if (kind) capture(kind, was.opening);
+      if (place.before()) cancelMotion();
+      else if (kind) capture(kind, was.opening);
     },
     // Once a draw has committed: the list takes its room, the box plays the motion it
     // owes, and the press in the view is judged. `fresh` says whether the draw drew a new

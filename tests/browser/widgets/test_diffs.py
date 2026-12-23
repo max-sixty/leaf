@@ -283,7 +283,7 @@ def test_diff_scrolls_long_lines_unless_told_to_wrap(browser, serve):
     """On screen, a code file's long lines stay intact and scroll sideways by default at
     every width, and print wraps them with hanging indent. `overflow="wrap"` wraps long
     lines inside the diff at every width, with continuation rows hanging two characters
-    past the line's own indent. At 34rem and narrower, diffs drop the hover-opener
+    past the line's own indent, and end at the last of them. At 34rem and narrower, diffs drop the hover-opener
     reserve and omit the hover `+` badge so it stays clear of the line numbers."""
     # Longer than Pierre's tokenize limit of 1000 characters, where it cuts a line.
     line = "    " + "A changed line should stay within the reader's width. " * 20
@@ -324,6 +324,16 @@ def test_diff_scrolls_long_lines_unless_told_to_wrap(browser, serve):
       })
     )""")
     assert modes == {"code": True, "wrap": False}, modes
+    # Only rows that scroll keep room under the last one for a scrollbar.
+    room = page.evaluate("""() => Object.fromEntries(
+      [...document.querySelectorAll('lf-diff')].map(diff => {
+        const code = diff.querySelector('code[data-code]');
+        const rows = code.querySelector('.lf-diff-rows');
+        return [diff.id, Math.round(
+          code.getBoundingClientRect().bottom - rows.getBoundingClientRect().bottom)];
+      })
+    )""")
+    assert room["code"] >= 8 and room["wrap"] == 0, room
     hanging_rows = """(line) => {
       const range = document.createRange();
       range.selectNodeContents(line);

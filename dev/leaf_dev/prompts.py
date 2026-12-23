@@ -152,8 +152,8 @@ def batch(earlier: list[dict], newest: dict) -> dict:
 def delivery(identity: str, captured: dict, created: float = 1795050000.0) -> dict:
     """The delivery `identity`, made at `created`, that Leaf freezes from the batch
     `captured` (`delivery.freeze_delivery`), with the handling the kernel registry
-    gives its events."""
-    batch = handled(captured, kernel_registry())
+    gives its events, which are messages rather than commands."""
+    batch = handled(captured, kernel_registry(), commands=set())
     return DELIVERY.stored(envelope(identity, created, [batch]))
 
 

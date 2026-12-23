@@ -343,9 +343,11 @@ def test_delivery_distinguishes_composing_an_question_from_changing_input_in_han
         leaf("task", "create", page_dir, "draft", "--title", "Edit the draft").exit_code
         == 0
     )
-    assert action("draft", "edit", {"value": "Orange room."}, answered=True)[
-        "attention"
-    ]
+    edited = action("draft", "edit", {"value": "Orange room."}, answered=True)
+    assert edited["attention"]
+    # Being heard for the work it changes doesn't make an edit a pressed button.
+    [batch] = freeze_events(page_dir, [changed, edited])["batches"]
+    assert not any("pressed a button" in told for told in batch["handling"].values())
     selected = transaction_model.unacknowledged(
         events_model.read_events(page_dir), completed["seq"]
     )
@@ -398,9 +400,14 @@ def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, 
     assert work().questions["all"] == []
     assert owed_answers(page_dir) == []
     assert session_model.cmd_wait(page_dir) == 0
-    payload, _, events = printed(capsys.readouterr().out)
+    payload, batch, events = printed(capsys.readouterr().out)
     assert [event["id"] for event in events] == [quiet["id"], first["id"]]
     assert not any("answer" in event for event in events)
+    # Only the verb that declares `attention` is a button the user looks under.
+    assert [
+        any("pressed a button" in batch["handling"][ref] for ref in event["handling"])
+        for event in events
+    ] == [False, True]
     delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
     assert page_state(page_dir)["user_unacknowledged"] == 0
 

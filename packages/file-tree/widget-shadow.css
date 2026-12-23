@@ -19,13 +19,61 @@
 :host(.lf-file-tree-rows) [role="treeitem"][data-item-focused="true"]:not(:focus) {
   background-color: var(--lf-ok-wash);
 }
-/* Trees' search field stands at the top of the same clipping viewport, under the line
- * its pane draws over the tree, which Trees' 1px margin left it all but touching. The
- * row gap Trees keeps under the field, kept above it too, stands it clear of that
- * line. Its ring stands one band inside its edge, over the border it replaces. */
-:host(.lf-file-tree-rows) [data-file-tree-search-container] {
-  padding-block-start: var(--trees-item-row-gap);
+/* A list all in view shows its search only once a letter typed on a row opens it. */
+:host([data-lf-all-in-view]) [data-file-tree-search-container][data-open="false"] {
+  display: none;
 }
 :host(.lf-file-tree-rows) [data-file-tree-search-input] {
   --lf-ring-at: var(--lf-focus-ring-inset);
+}
+/* The foot of a list is shaded while rows go on below it. The ground stands at the end of
+ * the rows, where it covers the shade as they reach it. */
+:host(.lf-file-tree-rows) [data-file-tree-virtualized-scroll] {
+  background:
+    linear-gradient(transparent, var(--lf-ground) 60%) 0 calc(100% + 1px) / 100% 32px
+      no-repeat local,
+    radial-gradient(
+        farthest-side at 50% 100%,
+        color-mix(in srgb, var(--lf-ink) 22%, transparent),
+        transparent
+      )
+      0 100% / 100% 14px no-repeat;
+}
+/* A name has the row's whole width over the two lines a row holds, and the file's counts
+ * end its last line, or stand on the next where that line is full. */
+:host(.lf-file-tree-rows) [data-item-section="content"] {
+  display: block;
+  max-block-size: 2lh;
+  overflow: hidden;
+  font: var(--lf-font-file);
+}
+:host(.lf-file-tree-rows) [data-item-section="content"] > :first-child,
+:host(.lf-file-tree-rows) [data-item-section="content"] > :first-child * {
+  direction: ltr;
+  display: inline;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A name's extension moves to the next line whole. */
+:host(.lf-file-tree-rows) [data-truncate-priority] > :last-child {
+  white-space: nowrap;
+}
+:host(.lf-file-tree-rows) [data-item-section="decoration"] {
+  float: inline-end;
+  margin-inline-start: 6px;
+  font-variant-numeric: tabular-nums;
+}
+:host(.lf-file-tree-rows) [data-item-section="decoration"] > span {
+  gap: 0.4ch;
+}
+:host(.lf-file-tree-rows)
+  [role="treeitem"][aria-selected="true"]
+  > [data-item-section="content"] {
+  font-weight: 600;
+}
+/* A file's name starts a little inside its folder's, in place of an icon. */
+:host(.lf-file-tree-rows) [data-item-type="file"] > [data-item-section="icon"] {
+  inline-size: 6px;
+  visibility: hidden;
 }

@@ -4818,9 +4818,9 @@ def test_a_typescript_source_reaches_no_page(tmp_path):
 
 def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
     """`instructions` in `config.toml` is returned stripped as `user_instructions` on
-    `cmd_init` and, once the page is written, `handoff_page` (shared by `page claim` and
-    non-persistent `server start`), stays absent when unset or blank, ignores unknown
-    keys (including non-string ones), and refuses malformed TOML or a non-string value
+    `cmd_init` and `handoff_page` (shared by `page claim` and non-persistent
+    `server start`), stays absent when unset or blank, ignores unknown keys
+    (including non-string ones), and refuses malformed TOML or a non-string value
     before creating a page directory."""
     config = machine_model.settings_path()
     page = tmp_path / "page"
@@ -4840,8 +4840,6 @@ def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
     )
     expected = "Load the leaf-preferences skill.\nPrefer ui."
     assert vendoring_model.cmd_init(page)["user_instructions"] == expected
-    assert "user_instructions" not in hosting_model.handoff_page(page)
-    (page / "index.html").write_text(leaf_page("Kept", '<p id="kept">Kept.</p>'))
     assert hosting_model.handoff_page(page)["user_instructions"] == expected
 
     uncreated = tmp_path / "never-made"

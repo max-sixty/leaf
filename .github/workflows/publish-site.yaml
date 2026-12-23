@@ -43,8 +43,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A new main push replaces an earlier publish even when it is stuck before a runner starts.
-  cancel-in-progress: true
+  # The maintainer chose this: an upload that has started finishes, and of the pushes that
+  # come meanwhile only the newest waits behind it.
+  cancel-in-progress: false
 
 jobs:
   deploy-site:
@@ -101,7 +102,7 @@ jobs:
         run: uv run leaf-dev site verify website-worker
 
       # Saved before the deploy, so a release that goes live has its files here even where
-      # a later push cancels this run.
+      # this run stops after it.
       - name: Pack this release's files
         continue-on-error: true
         run: tar --zstd -cf .tmp/site-assets.tar.zst -C .tmp/site-assets .

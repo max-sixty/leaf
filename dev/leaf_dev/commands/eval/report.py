@@ -14,7 +14,7 @@ and links, or a retained file. The report replaces each citation with elements L
 already ships, so the page holds no citation and no widget of its own, and a citation
 that names nothing the report can find stops it. Scores never infer a decision; only
 the review's question makes one. Comparisons default to complete pairs; only an
-`aligned` citation uses a before/after wipe.
+`aligned` citation shows both in one `lf-shot`.
 
 Saved Leaf phases export through the standard exporter on disposable copies, retaining
 the page's layer and state. Plain HTML keeps its authored files. PAGE/evidence is

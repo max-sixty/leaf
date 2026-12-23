@@ -948,12 +948,6 @@ const bundles = {
     },
   }),
 
-  // DBSCAN groups screenshot fragments by their original neighborhoods.
-  "density-clustering": () => ({
-    out: `${packageVendor("default")}/density-clustering.esm.js`,
-    entryPoints: [input("entries/density-clustering/entry.mjs")],
-  }),
-
   // Observable Plot, which lf-chart hands a page's author. Nothing published is
   // loadable as it stands: `dist/plot.js` imports d3 by bare specifier,
   // `dist/plot.umd.min.js` reads a `d3` global the page would have to load first, and

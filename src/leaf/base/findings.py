@@ -665,18 +665,13 @@ _TEXT = {
     ),
     "console-warning": lambda at, v: f"warning: {v['text']}",
     "page-exception": _fails(_WORKS, lambda at, v: v["text"]),
-    "window-error": _fails(_WORKS, lambda at, v: f"window error: {v['text']}"),
-    # A ResizeObserver loop the window reported, which fails the check where a
-    # complete second attempt repeats it (`render_check.version.render_revision`).
+    # A ResizeObserver loop the window reported, which the suite judges over a second
+    # load, since Chrome can report one once under load (`tests/render_harness.py`).
     "resize-loop": _fails(
         _WORKS,
         lambda at, v: (
             f"window error: {v['text']}"
-            + (
-                " (recurred on the confirming render attempt)"
-                if v.get("confirmation")
-                else ""
-            )
+            + (" (recurred on the confirming load)" if v.get("confirmation") else "")
         ),
     ),
     # The suite's health sensors (`tests/*_watch.js`), each placing a node by its
@@ -729,27 +724,13 @@ _TEXT = {
         f" {', '.join(map(placed, v['arrived']))}"
         + (f" after a {v['input']}" if v["input"] else " without input")
     ),
-    # The gate's own run, where it could not read the page.
-    "gate-failed": _Unread(
-        lambda at, v: (
-            f"the browser gate failed while running its probe module, before it"
-            f" finished reading the page: {v['error']}"
-        )
-    ),
     # A thread holding a message's HTML that the page couldn't open, read after the rest
-    # of the page: the page's defect, where `gate-failed` is the gate's own.
+    # of the page.
     "thread-not-drawn": _fails(
         _REACHES,
         lambda at, v: (
             f"thread {v['thread']} did not open to show its messages: {v['error']}"
         ),
-    ),
-    "probe-failed": _Unread(
-        lambda at, v: (
-            f"the browser probe module failed before it finished reading the page:"
-            f" {v['error']}"
-            + (" — " + _explained(v["console"]) if v.get("console") else "")
-        )
     ),
     "reading-overran": _fails(
         _SERVES,
@@ -759,44 +740,17 @@ _TEXT = {
             " a loop that starts after load, keeps a reading running"
         ),
     ),
-    "no-runtime": _fails(
-        _SERVES,
-        lambda at, v: (
-            "the runtime never started — "
-            + (_explained(v["console"]) or "and no console message explains why")
-        ),
-    ),
-    "never-upgraded": _fails(
-        _SERVES,
-        lambda at, v: (
-            "the widget layer never finished upgrading — "
-            + (_explained(v["console"]) or "and no console message explains why")
-        ),
-    ),
     "no-browser": _Unread(
         lambda at, v: (
             f"{v['error']} The browser checks did not run, so a failure only they"
             " would find shows when a browser first draws the page"
         )
     ),
-    "server-stopped": _Unread(
+    "not-ready": _fails(
+        _SERVES,
         lambda at, v: (
-            f"the preview server stopped answering before the browser finished"
-            f" reading the page: {v['error']}"
-        )
-    ),
-    "not-ready": _fails(_SERVES, lambda at, v: v["error"]),
-    "never-settled": lambda at, v: (
-        "the page never came to rest ("
-        + "; ".join(
-            part
-            for part in (
-                v["moving"] and f"moving: {', '.join(v['moving'])}",
-                v.get("busy") and f"still drawing: {', '.join(v['busy'])}",
-            )
-            if part
-        )
-        + "), so the check read it unfinished"
+            v["error"] + (" — " + _explained(v["console"]) if v.get("console") else "")
+        ),
     ),
     "still-drawing": lambda at, v: (
         f"the page changed between two looks a frame apart ({', '.join(v['changed'])}),"
@@ -818,9 +772,6 @@ _TEXT = {
             + f", but that value does not resolve to valid {v['property']}"
         ),
     ),
-    "tiny-boxes": lambda at, v: (
-        f"widgets rendered with no usable size: {json_value(v['boxes'])}"
-    ),
     "unmarkable": _fails(
         _MARKS,
         lambda at, v: (
@@ -835,23 +786,6 @@ _TEXT = {
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
         " declare it as a verb's record form (`verbs`) if a revision is meant to carry"
         " it, or write the state on the chrome the module built"
-    ),
-    "settlement-mark": _fails(
-        _STATE,
-        lambda at, v: (
-            f"{at} has data-lf-state={json_value(v['mark'])} where the log records "
-            + (f"`{v['outcome']}`" if v["outcome"] else "no decision")
-            + "; leave data-lf-state to Leaf, which sets it from the decision in the"
-            " log"
-        ),
-    ),
-    "retired-slot": _fails(
-        _STATE,
-        lambda at, v: (
-            f"{at} is settled `{v['outcome']}`, but its <{v['slot']}> still shows"
-            f" {json_value(v['words'])}. Leaf hides a retired slot by default, so this"
-            " widget's own styles or module must be showing it"
-        ),
     ),
     "relative-render": _fails(
         _STATE,
@@ -876,12 +810,6 @@ _TEXT = {
         f"{at} stands {v['past']}px outside the {v['host']} it is part of"
     ),
     "past-column": _past_column,
-    "outside-frame": lambda at, v: (
-        f"{at} stands {v['past']}px outside the {v['frame']} that frames it — to widen"
-        " the frame with it, put data-width on the frame; to hold it inside, draw the"
-        " frame on a div, since a section, article, details or figure hands the page's room on"
-        " to what it holds"
-    ),
     "past-room": lambda at, v: (
         f"{at} stands {v['past']}px past the room the page has for a wide widget"
     ),
@@ -928,10 +856,6 @@ _TEXT = {
         " content), which this check doesn't read"
     ),
     # What the author decides.
-    "unreduced-motion": lambda at, v: (
-        f"{at} keeps moving for a reader who asked for less motion; stop or shorten it"
-        " under @media (prefers-reduced-motion: reduce)"
-    ),
     "contained-space": lambda at, v: (
         f"{at} declares {v['space']} space but stays inside "
         + ", ".join(v["holders"])
@@ -962,14 +886,6 @@ _TEXT = {
         lambda at, v: (
             f"the browser failed before it finished reading the page: {v['error']}"
         )
-    ),
-    "request-failed": lambda at, v: (
-        f"Browser request failed ({v['kind']}, {v['error']}) in {v['frame']}:"
-        f" {v['url']}"
-    ),
-    "request-status": lambda at, v: (
-        f"Browser request returned HTTP {v['status']} ({v['kind']}) in {v['frame']}:"
-        f" {v['url']}"
     ),
     # The markup checks, of a page's source, its samples' documents and message
     # markup. The source as a whole:
@@ -1975,18 +1891,6 @@ _TEXT = {
     "press-threw": _fails(
         _WORKS,
         lambda at, v: f"{at}: pressing {json_value(v['control'])} threw: {v['text']}",
-    ),
-    "shows-context-keys": lambda at, v: (
-        f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
-        " context keys and the widget draws no key for it, so its key works with"
-        " nothing on the page showing it; draw it with the badge part withKeys gives"
-        " the view (keys.badge)"
-    ),
-    "grows-with-content": lambda at, v: (
-        f"{at} grows-with-content: in a {v['layout']} page, {v['box']} holds"
-        f" {v['height']}px and scrolls"
-        " inside it; let it grow with its content, or declare --lf-holds-height: 1"
-        " where the task needs its own scroll"
     ),
     # The append door's refusals of one event (`event_contracts.admitted_event`). The
     # door adds the refused event's `kind` to every one; the other values name what it

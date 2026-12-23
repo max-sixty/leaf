@@ -61,8 +61,7 @@ they are in and the secondary controls named below.
   stand the card clear of its target.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
-  move. In both it declares `--lf-holds-height: 1`, which tells the widget quality check
-  that the fixed height is meant.
+  move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
 
 ### Typed words survive
 

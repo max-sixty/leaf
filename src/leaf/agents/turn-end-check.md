@@ -60,19 +60,20 @@ are in the conversation; leave out a finding one of them already passed on. Name
 
 - `stale`: anything on a page, not a reply, that no longer fits the work as it now
   stands. That covers words the work or the conversation has since changed, such as a
-  result, a capture or a question the page still asks, and finished or dropped work
-  the page still presents as current, such as a title or opening telling finished
-  work as news, or a section the user dropped in chat. Leave out a title, opening,
-  question or advice overtaken only by an answer on the page, until the user finishes or
-  moves on: they are usually still reading and may answer again. Name only what the
-  conversation shows the page holding now, quoting its words. A page that doesn't yet
-  mention something isn't stale. Where a few of the page's words say it and a few new
-  words fix it, give the fix as `edit`: `words`, the page's words exactly as its text
-  below shows them and found nowhere else on it, and `replacement`, the words that
-  should stand there now, written as the page
+  result, a capture or a question the page still asks, and finished or dropped work the
+  page still presents as current, such as a title or opening telling finished work as
+  news, or a section the user dropped in chat. An answer on the page overtakes nothing
+  by itself, since the user is usually still reading and may answer again: until they
+  finish or move on, leave out a title, opening, question or advice that only the answer
+  has changed. One that still asks for work the agent has since finished outside the
+  page, such as a fix, is stale. Name only what the conversation shows the page holding
+  now, quoting its words. A page that doesn't yet mention something isn't stale. Where a
+  few of the page's words say it and a few new words fix it, give the fix as `edit`:
+  `words`, the page's words exactly as its text below shows them and found nowhere else
+  on it, and `replacement`, the words that should stand there now, written as the page
   writes. Leaf makes the change and tells the agent, which can undo it. Where the fix
-  needs more, leave `edit` null: Leaf starts a fork of this conversation to make it,
-  and tells the agent what it changed.
+  needs more, leave `edit` null: Leaf starts a fork of this conversation to make it, and
+  tells the agent what it changed.
 - `settled`: an On Me item the user has answered elsewhere, such as in chat, or that
   the work has made moot.
 - `unshown`: work the agent promised the user, or set running, such as a

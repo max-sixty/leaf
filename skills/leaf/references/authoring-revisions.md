@@ -52,9 +52,11 @@ instructions describe. If work follows, save that revision by itself before you 
 and say beside the answer that the work is still to come.
 
 Once you have acted on an answer, say beside it what you did. Once the user is done or
-moves on, settle a widget they pressed or fold a decided suggestion into prose. Keep the
-ids of the content you retain, and the meaning of what the user decided. To ask again
-about a decision, follow the registry's `$restated`.
+moves on, or the answer has led to finished work outside the page, such as a fix, settle
+a widget they pressed or fold a decided suggestion into prose, and bring the rest of the
+page up to date with it, a patch it shows included. Keep the ids of the content you
+retain, and the meaning of what the user decided. To ask again about a decision, follow
+the registry's `$restated`.
 
 ## Make changes easy to find
 

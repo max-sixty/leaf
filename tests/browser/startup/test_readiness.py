@@ -2750,10 +2750,14 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
         page.keyboard.press("Escape")
     page.evaluate('() => removeEventListener("beforeunload", window.ownPrompt)')
     # A reload of the user's own, which no Leaf code asks for. The words are stranded
-    # once their save has failed; until then it carries them, and leaving asks nothing.
+    # once the page hears that their save has failed, which in Firefox can be after the
+    # test does; until then the save carries them, and leaving asks nothing.
     page.route("**/api/draft", refuse)
     with page.expect_event("requestfailed"):
         write(field, "Hello world!")
+    page.wait_for_function(
+        "() => !dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+    )
     with page.expect_event("dialog"):
         page.evaluate("() => location.reload()")
     assert prompts == ["beforeunload", "beforeunload"]

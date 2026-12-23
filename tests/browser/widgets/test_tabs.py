@@ -1808,10 +1808,10 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
 
 
 @pytest.mark.watch_shifts
-def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, serve):
-    """Live page search badges matching tabs (row strip and side list)
-    via PageSearch, moves the active badge across hidden panels as Tab steps,
-    keeps tab accessible names intact, and clears on Escape."""
+def test_page_search_marks_matching_tabs_without_moving_them(browser, serve):
+    """Page search marks each tab whose panel holds a match, in a strip and in a side
+    list, moves the active mark across hidden panels as Tab steps, leaves every tab
+    where it was with its name intact, and clears on Escape."""
     source = leaf_page(
         "Search nested tabs",
         '<lf-tabs id="page-parts" list="side">'
@@ -1846,78 +1846,60 @@ def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, s
     expect(parts_tabs).to_have_count(2)
     expect(inner_tabs).to_have_count(3)
 
+    def boxes():
+        return page.get_by_role("tab").evaluate_all(
+            """tabs => tabs.map(tab => {
+                const {x, y, width, height} = tab.getBoundingClientRect();
+                return [tab.id, x, y + scrollY, width, height];
+            })"""
+        )
+
+    at_rest = boxes()
     page.keyboard.press("/")
     field = page.get_by_role("searchbox", name="Search page text")
     expect(field).to_be_visible()
     field.fill("copper")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 4")
 
-    # Overview part has 3 matches (active), Details part has 1 (match); names stay clean.
+    def marks(tabs):
+        return tabs.evaluate_all(
+            "tabs => tabs.map(tab => tab.dataset.lfTabMark ?? null)"
+        )
+
     expect(parts_tabs.nth(0)).to_have_accessible_name("Overview")
-    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_be_visible()
-    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "3"
-    )
-    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
     expect(parts_tabs.nth(0)).to_have_accessible_description("3 matches")
-    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_be_visible()
-    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "1"
-    )
-    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
-    )
     expect(parts_tabs.nth(1)).to_have_accessible_description("1 match")
-
-    # Inner strip: First has 2 (active), Second hidden, Third 1 (match).
-    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "2"
+    assert marks(parts_tabs) == ["active", "match"]
+    assert marks(inner_tabs) == ["active", None, "match"]
+    assert boxes() == at_rest
+    warn = token_colour(page, "--lf-warn")
+    expect(parts_tabs.nth(1).locator(".lf-tab-name")).to_have_css(
+        "border-left", f"2px solid {warn}"
     )
-    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
-    expect(inner_tabs.nth(1).locator(".lf-tab-matches")).to_be_hidden()
-    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "1"
-    )
-    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
+    expect(inner_tabs.nth(2).locator(".lf-tab-name")).to_have_css(
+        "border-top", f"2px solid {warn}"
     )
 
-    # Match 2 stays in First; match 3 reveals inactive Third and moves active badge there.
+    # Match 2 stays in First; match 3 opens Third and moves the active mark there.
     page.keyboard.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("2 of 4")
-    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
+    assert marks(inner_tabs) == ["active", None, "match"]
 
     page.keyboard.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("3 of 4")
     expect(inner_tabs.nth(2)).to_have_attribute("aria-selected", "true")
-    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
-    )
-    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
+    assert marks(inner_tabs) == ["match", None, "active"]
+    assert boxes() == at_rest
 
-    # Match 4 reveals inactive Details part and moves active badge onto Details.
+    # Match 4 opens the Details part and moves the active mark onto it.
     page.keyboard.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("4 of 4")
     expect(parts_tabs.nth(1)).to_have_attribute("aria-selected", "true")
-    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
-    )
-    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
+    assert marks(parts_tabs) == ["match", "active"]
 
-    # Closing search hides every match chip.
     page.keyboard.press("Escape")
     expect(field).not_to_be_visible()
-    expect(page.locator(".lf-tab-matches[data-lf-tab-matches]")).to_have_count(0)
+    expect(page.locator("[data-lf-tab-mark]")).to_have_count(0)
 
 
 def test_horizontal_tabs_mark_waiting_on_me_without_growing_the_strip(browser, serve):

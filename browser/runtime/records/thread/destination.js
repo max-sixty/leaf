@@ -45,9 +45,10 @@
    phone-width window, where no margin card stands (margin-projection.js, the user's
    choice). A thread about the whole page always opens in the panel. A thread Leaf
    placed goes back to the page once the page can draw it, as when a wider window holds
-   cards, shows the passage a narrow one hid, or the thread reopens, and a card that can
-   no longer stand its thread, as on a window narrowing past cards, leaves it to the
-   primary; neither moves the user (features/thread-routes.js, passive moves). The
+   cards, shows the passage a narrow one hid, or the thread reopens. Where the user is in
+   the primary then, it stays there until they ask for it on the page. A card that can no
+   longer stand its thread, as on a window narrowing past cards, leaves it to the
+   primary, and a user in it goes along (features/thread-routes.js, passive moves). The
    primary's `open(key, request)` draws the thread the reading puts in it.
 
    One thread stands open at a time, since one opening names it: a card shows only the
@@ -83,7 +84,7 @@
    placement, independently of whichever view draws a Thread. */
 import { Atom, Layer, Option, Schema } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { focused, onCurrentLocation } from "../../dom/focus.js";
+import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { threadsInPanel } from "./threads-in-panel.js";
@@ -246,7 +247,8 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 // route records as it commits to a reader (`record`), the views that draw it change as
 // the user closes it (`release`), and the margin lets go of its card's thread
 // (`leaveMargin`). One per document.
-const opening = createStateAtom              (null, { equals: sameFields });
+// Each request is a new value, even one like the last (`placingAtom`).
+const opening = createStateAtom              (null);
 // The readers that report what they can draw, each registered by its supplier for as
 // long as it stands: the page's primary reader (presentation.js, `attach`) and the
 // margin's card (margin-projection.js). Each change of either is a change of the
@@ -300,30 +302,47 @@ export const primaryTakes = (get          , key        ) => {
   const presentation = get(primary.atom);
   return Boolean(presentation && (presentation.takes?.(get, key) ?? true));
 };
-// Where the open thread is drawn (the header), from the opening and what the page
-// reports it can draw: the primary, where the user asked for it there or it takes the
-// thread by its own choice; else the seat a widget draws it in; else the margin's
-// card, where one can stand for it; else the primary, as Leaf's placement (`placed`),
-// which ends once the page can draw the thread. Every view of a thread draws the
-// thread this names for it.
-const drawnAtom = Atom.make((get)                     => {
-  const asked = get(opening.atom);
+
+const placedIn = (
+  get          ,
+  asked              ,
+  last                ,
+)                     => {
   const thread = asked && threadNamed(asked.key, get(threadStateAtom));
   if (!asked || !thread) return null;
   const { key, id } = thread;
-  const hasPrimary = get(primary.atom) !== null;
+  const owner = primaryOwner(get);
   if (
-    hasPrimary &&
+    owner &&
     (asked.reader === "primary" || (asked.reader === null && primaryTakes(get, key)))
   )
     return { key, id, at: "primary", placed: false };
-  if (get(seatedThreadsAtom).has(id)) return { key, id, at: "seat", placed: false };
-  if (get(marginCard.atom)?.stands(get, key))
-    return { key, id, at: "card", placed: false };
-  const before = Option.getOrNull(get.self                    ());
-  if (before?.key === key && get(travel.atom)?.()) return { ...before, id };
-  return hasPrimary ? { key, id, at: "primary", placed: true } : null;
-}).pipe(Atom.withEquality(sameFields));
+  const at = get(seatedThreadsAtom).has(id)
+    ? "seat"
+    : get(marginCard.atom)?.stands(get, key)
+      ? "card"
+      : null;
+  if (at) {
+    // A user in the primary as the page comes to draw the thread keeps it there.
+    const stays =
+      owner &&
+      last?.asked === asked &&
+      last.drawn?.at === "primary" &&
+      (!last.drawn.placed || currentLocationIn(get, owner));
+    return { key, id, at: stays ? "primary" : at, placed: false };
+  }
+  if (last?.drawn?.key === key && get(travel.atom)?.()) return { ...last.drawn, id };
+  return owner ? { key, id, at: "primary", placed: true } : null;
+};
+// Where the open thread is drawn (the header), kept with the request it answers, since a
+// new request for the page takes the thread out of the primary the user is in.
+const placingAtom = Atom.make((get)          => {
+  const asked = get(opening.atom);
+  return { asked, drawn: placedIn(get, asked, Option.getOrNull(get.self         ())) };
+});
+const drawnAtom = Atom.make((get) => get(placingAtom).drawn).pipe(
+  Atom.withEquality(sameFields),
+);
 /** Where the open thread is drawn, read through `get`. */
 export const drawn = (get          ) => get(drawnAtom);
 /** The same as it stands, which a route reads at each of its steps. */

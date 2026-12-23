@@ -501,7 +501,7 @@ export const ThreadCardView = Html.component({
                       },
                       (press) =>
                         press
-                          .attr("data-lf-carry", "expand")
+                          .attr("data-lf-carry", "move")
                           .on("click", ThreadCardMessage.ClickedOpenInPanel()),
                     ),
                     resolutionControl,
@@ -513,7 +513,7 @@ export const ThreadCardView = Html.component({
                       { action: "close", key: "dismiss" },
                       (press) =>
                         press
-                          .attr("data-lf-carry", "dismiss")
+                          .attr("data-lf-carry", "close")
                           .on("click", ThreadCardMessage.ClickedDismiss()),
                     ),
                   ),

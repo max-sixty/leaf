@@ -34,8 +34,9 @@ WIDGET_NAME_RULE = (
 # The grammars of the names Leaf looks up from a widget's attributes: an element id, a
 # data source and a data contract. Composition writes each into the attributes that
 # hold one (`registry.contract.stamp_grammars`), so no package declaration restates
-# one. The browser checks none of them.
-ELEMENT_ID = r"[a-z0-9][a-z0-9-]*"
+# one. The browser checks none of them. An id takes no `:`, which parts it from a key in
+# a link (`#<id>:<key>`).
+ELEMENT_ID = r"[A-Za-z0-9][A-Za-z0-9_-]*"
 DATA_SOURCE_NAME = HTML_NAME
 DATA_CONTRACT_NAME = r"[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*"
 # A prop name Seat passes to a widget component for a bound input. It is never `state`,

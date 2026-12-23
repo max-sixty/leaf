@@ -2984,7 +2984,7 @@ flowchart TD
      "record": null,
      "creates": {"child": "lf-option", "words": "text"},
      "detail": {"type": "object",
-       "properties": {"option": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "minLength": 1},
+       "properties": {"option": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$", "minLength": 1},
          "text": {"type": "string", "minLength": 1}},
        "required": ["option", "text"],
        "additionalProperties": false}},

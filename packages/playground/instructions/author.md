@@ -23,9 +23,9 @@ name, each with its own `value`, are a list. A field for a password, a card numb
 security code or a one-time code (`autocomplete="cc-number"`, `cc-csc` or
 `one-time-code`) sends nothing. `changed` lists the fields that differ from what your
 markup and scripts started them on. It doesn't say what the reader decided: go ahead
-with the others and name them in your reply. So give starting values that are what you
-propose only to settings of one thing, such as a gap and a type size. Where you need a
-decision on each row, write radio buttons with none picked.
+with the others and name them in your reply. The reader may never have looked at one of
+those, so give starting values only to the settings of one thing, such as a gap and a
+type size. Where you need a decision on each row, write radio buttons with none picked.
 
 A button with no `name` gives its place to Undo, and Leaf says that you have it, until
 something changes. Where one press decides, make each answer a button with the same

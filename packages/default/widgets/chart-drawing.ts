@@ -171,10 +171,17 @@ function drawPlot(
     settled.margins = dimensions;
     return null;
   };
+  const { axis = options.axis, label = options.label } = options.y ?? {};
+  const titled = axis !== null && label !== null && !options.projection;
   let built: HTMLElement | SVGSVGElement = Plot.plot({
     ...options,
     ...margins,
-    marks: [options.marks, points.marks, readMargins],
+    marks: [
+      titled ? Plot.text([], { x: null, y: null, marginTop: 26 }) : null,
+      options.marks,
+      points.marks,
+      readMargins,
+    ],
   });
   // With a legend, Plot returns a <figure> holding it and the drawing. The page gives
   // its own figures margins and reads them as blocks a comment can stand on, and this

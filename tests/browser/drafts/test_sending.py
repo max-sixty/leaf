@@ -1585,8 +1585,9 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
 ):
     """A comment on a passage goes back to its passage's draft, whose box is down, and
     a rewrite to its message's rewrite, whose editor is shut. Resume writing opens that
-    box holding the words. Undoing two rewrites in a row gives both back, joined in the
-    order they were written, so no rewrite the user wrote leaves the draft."""
+    box holding the words. Undoing two rewrites in a row gives back the newest, which
+    holds the whole message, over the words first sent, so the box doesn't say that the
+    message has changed."""
     url = serve(LONG_PAGE)
     words = "Words the user wrote, then took back."
     sent = words if gesture == "comment" else "The words first sent."
@@ -1618,9 +1619,8 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
         ".lf-response-control" if gesture == "comment" else ".lf-msg-editor leaf-text"
     )
     expect(box).to_be_focused()
-    expect(box).to_have_js_property(
-        "value", "\n\n".join(rewrites) if gesture == "rewrite" else words
-    )
+    expect(box).to_have_js_property("value", words)
+    expect(page.get_by_text("changed since this edit began")).to_have_count(0)
 
 
 WIDGET_WORDS_PAGE = leaf_page(

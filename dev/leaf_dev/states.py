@@ -2246,7 +2246,7 @@ def call_tree(page: Page) -> None:
     page.get_by_role("tab", name="CallDiff", exact=True).click()
     widget = page.locator("#pr-call-diagram")
     widget.scroll_into_view_if_needed()
-    widget.locator(".lf-call-root-location a").first.focus()
+    widget.get_by_role("link").first.focus()
 
 
 def diagram_flow(page: Page) -> None:

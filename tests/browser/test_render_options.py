@@ -3531,6 +3531,41 @@ def test_a_double_click_on_an_option_s_word_leaves_the_pick_as_it_was(
         assert picked_options(page, "nothing-picked") == "b"
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtests):
+    """A double press on an option's mark or its empty ground, off its words, leaves the
+    option picked, in a list that takes one answer or several. A press after that takes
+    the pick back, by mouse or from the keyboard."""
+    source = leaf_page(
+        "Double presses",
+        "".join(
+            f'<lf-group id="{group}-q"><h2 id="{group}-h">Shall we go?</h2>'
+            f'<lf-options id="{group}" {several}><lf-option id="{group}-a">Yes</lf-option>'
+            f'<lf-option id="{group}-b">No</lf-option></lf-options></lf-group>'
+            for group, several in (("one", ""), ("some", "multiple"))
+        ),
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    for group in ("one", "some"):
+        option = page.locator(f"#{group}-a")
+        mark = option.locator("> [part~=mark]")
+        for name, spot, at in (
+            ("mark", mark, None),
+            ("edge", option, {"x": 5, "y": 5}),
+        ):
+            with subtests.test(f"{group}, {name}"):
+                for clicks in (2, 3):
+                    spot.click(click_count=clicks, position=at)
+                    assert picked_options(page, group) == "a"
+                    spot.click(position=at)
+                    assert picked_options(page, group) == ""
+                spot.click(click_count=2, position=at)
+                mark.focus()
+                page.keyboard.press("Space")
+                assert picked_options(page, group) == ""
+    round_trip(page)
+
+
 @pytest.mark.parametrize("group", ["other-picked", "several-other-picked"])
 def test_a_pick_a_double_click_took_back_stays_back_when_the_user_adds_an_option(
     browser, serve, group

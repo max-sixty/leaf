@@ -30,7 +30,7 @@ export function fitShotGeometry({
   focus = undefined,
   full = false,
   actual = false,
-  view = "slider",
+  view,
   gap,
 }                   ) {
   const crop = focus && !full ? focus : null;

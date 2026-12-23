@@ -1222,18 +1222,21 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
 def test_a_shot_opens_outlined_where_its_author_asks_until_the_reader_turns_it_off(
     browser, serve
 ):
-    """`outlines` opens a pair with its changes outlined, and only that pair is read. Its
-    pictures are on screen in a frame before the reading begins, nothing moves as the
-    outlines arrive, and the reader's own choice stands over a reload."""
+    """`outlines` opens a pair with its changes outlined, and only that pair is read. Both
+    pairs' pictures are on screen in a frame before the reading begins, however late one
+    loads, nothing moves as the outlines arrive, and the reader's own choice stands over
+    a reload."""
     before = solid_png(600, 300, (210, 220, 235))
     after = solid_png(
         600, 300, (210, 220, 235), patch=(420, 200, 60, 40, (30, 30, 30))
     )
     media = {
         f"/media/{hashlib.sha256(data).hexdigest()[:16]}.png": data
-        for data in (before, after)
+        for data in (before, after, solid_png(600, 300, (235, 215, 205)))
     }
-    one, other = media
+    one, other, late = media
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    context.route(f"**{late}", lambda route: None)
     page = open_page(
         browser,
         serve(
@@ -1241,7 +1244,7 @@ def test_a_shot_opens_outlined_where_its_author_asks_until_the_reader_turns_it_o
                 "Opens outlined",
                 "<h1>Opens outlined</h1>"
                 f'<lf-shot id="asked" alt="a" before="{one}" after="{other}" outlines></lf-shot>'
-                f'<lf-shot id="plain" alt="b" before="{one}" after="{other}"></lf-shot>',
+                f'<lf-shot id="plain" alt="b" before="{one}" after="{late}"></lf-shot>',
             ),
             media=media,
         ),
@@ -1264,8 +1267,21 @@ def test_a_shot_opens_outlined_where_its_author_asks_until_the_reader_turns_it_o
             return read.apply(this, args);
           };
         })()""",
+        context=context,
+        wait_until="commit",
+        upgraded=False,
     )
     asked, plain = page.locator("#asked"), page.locator("#plain")
+    expect(asked.locator(".lf-shotframe img[src]")).to_have_count(2)
+    page.evaluate(
+        """async () => {
+          for (let frame = 0; frame < 5; frame++)
+            await new Promise(requestAnimationFrame);
+        }"""
+    )
+    assert page.evaluate("window.lfReadings.reads") == []
+    # Taking the hold away lets the request it held go on.
+    context.unroute(f"**{late}")
     expect(asked.locator(".lf-shotdiff > span").first).to_be_visible()
     expect(plain.locator(".lf-shotdiff")).to_have_count(0)
     seen = page.evaluate("window.lfReadings")
@@ -1452,8 +1468,9 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
     """Captures at two widths, such as a laptop beside a phone, share no coordinates to
     slide, flip or subtract. The pair shows both whole, side by side at their own
     proportions, inside the window and never past the size they were captured at, with
-    neither the views that need shared coordinates nor their options. A `view` and a
-    `focus` kept from a pair at one width change nothing. A press opens the original."""
+    neither the views that need shared coordinates nor their options. A `view`,
+    `focus` and `outlines` kept from a pair at one width change nothing. A press opens
+    the original."""
     data = {
         side: solid_png(*size, colour)
         for side, size, colour in zip(
@@ -1469,7 +1486,7 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
         f"""<h1>Two widths</h1><lf-shot id="widths" alt="two widths" density="{density}"
         before="{sources["before"]}" after="{sources["after"]}"
         before-label="Laptop" after-label="Phone"
-        view="slider" focus="10 10 260 190"></lf-shot>""",
+        view="slider" focus="10 10 260 190" outlines></lf-shot>""",
     )
     page = open_page(
         browser,

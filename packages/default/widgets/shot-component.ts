@@ -16,7 +16,7 @@
  * Captures at two widths, such as a laptop beside a phone or 1x beside 2x, share no
  * coordinates to slide, flip, subtract or crop, so they show whole in Pair alone, each
  * fitted to its own half. The views and options that need shared coordinates go, and an
- * author's `view` and `focus` don't apply.
+ * author's `view`, `focus` and `outlines` don't apply.
  * Captures at one width share one source scale. The retained header belongs to the
  * allocated viewport, outside the image canvas. Controls stay in place when views
  * or scale change. Source labels are passive, and images never change modes.
@@ -44,9 +44,9 @@
  * Images and their source-coordinate marks share one clipped plane. Cropping moves
  * that plane, including pixel masks, rather than having each renderer reinterpret
  * the focus rectangle. Pixel comparison runs on demand, one comparison at a time, each
- * once the frames drawn before it have painted, so no picture waits for one. Masks are
- * computed only while Pixels shows, and change outlines only while Outline changes is on
- * outside Pixels.
+ * once every pair that is loading has loaded and painted, so no picture waits for one.
+ * Masks are computed only while Pixels shows, and change outlines only while Outline
+ * changes is on outside Pixels.
  *
  * A pair opens in the view its `view` attribute names, Pair by default, with its changes
  * outlined where it has `outlines`, unless the reader chose otherwise in this tab, and the
@@ -236,11 +236,13 @@ export function readAttributes(
   };
 }
 
+const loads = new Set<Promise<unknown>>();
 const turns: (() => Promise<void>)[] = [];
 let comparing = false;
 async function takeTurns() {
   comparing = true;
   while (turns.length) {
+    await Promise.allSettled(loads);
     await new Promise<void>((resolve) => nextFrame(() => nextFrame(() => resolve())));
     await turns.shift()?.();
   }
@@ -257,13 +259,17 @@ type Images = [HTMLImageElement, HTMLImageElement];
 function loadImage(source: string) {
   const image = document.createElement("img");
   image.crossOrigin = "anonymous";
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+  const load = new Promise<HTMLImageElement>((resolve, reject) => {
     image.onload = () => resolve(image);
     image.onerror = reject;
     if (source)
       image.src = source.startsWith("/media/") ? scopedMediaUrl(source) : source;
     else reject(new Error("Missing capture"));
   });
+  loads.add(load);
+  const loaded = () => loads.delete(load);
+  load.then(loaded, loaded);
+  return load;
 }
 function inspectCapture(sources: Sources, metadata: Metadata, images: Images): Capture {
   const [before, after] = images;
@@ -365,7 +371,7 @@ export const shotQueries = Layer.suspend(() => {
         try: (signal) =>
           inTurn(async () => {
             superseded(signal);
-            const reading = await compareImages(...(await loadPair(sources)));
+            const reading = compareImages(...(await loadPair(sources)));
             return { ...reading, description: describeDifference(reading) };
           }),
         catch: reasonOf,

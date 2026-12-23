@@ -12,7 +12,7 @@ type ShotGeometryInput = {
   focus?: Rectangle | undefined;
   full?: boolean;
   actual?: boolean;
-  view?: string;
+  view: string;
   gap: number;
 };
 
@@ -30,7 +30,7 @@ export function fitShotGeometry({
   focus = undefined,
   full = false,
   actual = false,
-  view = "slider",
+  view,
   gap,
 }: ShotGeometryInput) {
   const crop = focus && !full ? focus : null;

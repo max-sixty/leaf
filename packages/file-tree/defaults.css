@@ -39,12 +39,12 @@ lf-file-tree {
   .lf-file-tree {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    flex: 1 1 var(--lf-file-tree-height, 24rem);
+    flex: 1 1 var(--lf-file-tree-height, 60svh);
     min-block-size: 0;
   }
   .lf-file-tree:has(> [data-lf-all-in-view]) {
     flex-basis: min(
-      var(--lf-file-tree-height, 24rem),
+      var(--lf-file-tree-height, 60svh),
       var(--lf-file-tree-rows) * var(--lf-file-tree-row)
     );
   }

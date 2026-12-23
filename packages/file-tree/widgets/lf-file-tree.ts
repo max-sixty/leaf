@@ -139,14 +139,24 @@ const selectOnly = (tree: Trees, path: string) => {
     if (selected !== path) tree.getItem(selected)?.deselect();
   tree.getItem(path)?.select();
 };
+// What happened to a file, said where its counts leave it open.
+const SAID = {
+  added: "new",
+  modified: "changed",
+  deleted: "deleted",
+  renamed: "renamed",
+};
 const changeOf = ({ status, additions, deletions }: File) => {
+  const counted = additions !== undefined || deletions !== undefined;
   const parts = [
+    {
+      text: status && !(counted && status === "modified") ? SAID[status] : "",
+      color: "var(--lf-muted)",
+    },
     { text: additions ? `+${additions}` : "", color: "var(--lf-ok-ink)" },
     { text: deletions ? `−${deletions}` : "", color: "var(--lf-danger-ink)" },
   ].filter(({ text }) => text);
-  return parts.length
-    ? { text: parts.map(({ text }) => text).join(" "), parts }
-    : { text: status?.[0]?.toUpperCase() ?? "", title: status };
+  return { text: parts.map(({ text }) => text).join(" "), parts };
 };
 const isRow = (target: EventTarget | null | undefined): target is Element =>
   target instanceof Element && target.getAttribute("role") === "treeitem";
@@ -492,7 +502,7 @@ export const FileTree = Html.component({
           h.div
             .class("lf-file-tree lf-ui")
             .style({
-              "--lf-file-tree-rows": model.rows < 0 ? files.length : model.rows,
+              "--lf-file-tree-rows": `${model.rows < 0 ? files.length : model.rows}`,
             })
             .children(
               h.div

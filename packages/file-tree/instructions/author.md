@@ -21,8 +21,9 @@ With `file-editor`, name an editor that holds several bound files, and the
 navigator lists them and opens the one the reader picks; that package's author
 instructions show the pair.
 
-The producer supplies the paths, optional datum keys, and either each file's
-`additions` and `deletions`, shown beside its name, or its Git `status`.
+The producer supplies the paths, optional datum keys, and what happened to each file:
+its `additions` and `deletions`, and its Git `status`. The tree shows the counts beside
+the name, with "new", "deleted" or "renamed" where the status says so.
 Its optional `current` path keeps selection aligned with the file its viewer shows.
 Selecting a keyed file reveals that datum through the declared reference. A tree
 bound directly to a source keeps selection local. Files are data, not actions:
@@ -30,5 +31,5 @@ expansion, search, and selection do not enter Leaf's event log.
 
 The navigator fills a definite-height grid or flex container, such as a
 workspace pane's body. In ordinary flow it is as tall as its files, up to
-`--lf-file-tree-height` (24rem unless you set it). A longer list scrolls and
-offers a search field.
+`--lf-file-tree-height` (60% of the window unless you set it). A
+longer list scrolls and offers a search field.

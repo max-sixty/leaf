@@ -19,8 +19,8 @@
 :host(.lf-file-tree-rows) [role="treeitem"][data-item-focused="true"]:not(:focus) {
   background-color: var(--lf-ok-wash);
 }
-/* A list all in view needs no search. */
-:host([data-lf-all-in-view]) [data-file-tree-search-container] {
+/* A list all in view shows its search only once a letter typed on a row opens it. */
+:host([data-lf-all-in-view]) [data-file-tree-search-container][data-open="false"] {
   display: none;
 }
 :host(.lf-file-tree-rows) [data-file-tree-search-input] {
@@ -31,34 +31,41 @@
   [data-file-tree-virtualized-scroll] {
   border-block-end: 1px solid var(--lf-rule);
 }
-/* A name wraps where it outruns the room its counts leave, over the two lines a row
- * holds. */
-:host(.lf-file-tree-rows) [data-item-section="content"] > :first-child {
-  direction: ltr;
+/* A name has the row's whole width over the two lines a row holds, and the file's counts
+ * end its last line, or stand on the next where that line is full. */
+:host(.lf-file-tree-rows) [data-item-section="content"] {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  line-height: 15px;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  padding-block: 2px;
+  line-height: 1;
 }
+:host(.lf-file-tree-rows) [data-item-section="content"] > :first-child,
 :host(.lf-file-tree-rows) [data-item-section="content"] > :first-child * {
   direction: ltr;
   display: inline;
   overflow: visible;
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A name's extension moves to the next line whole. */
+:host(.lf-file-tree-rows) [data-truncate-priority] > :last-child {
+  white-space: nowrap;
 }
 :host(.lf-file-tree-rows) [data-item-section="decoration"] {
-  flex: none;
-  margin-inline-start: auto;
+  float: inline-end;
+  margin-inline-start: 6px;
   font-variant-numeric: tabular-nums;
 }
 :host(.lf-file-tree-rows) [data-item-section="decoration"] > span {
   gap: 0.4ch;
 }
-/* A file's name starts under its folder's, in the room an icon would take. */
+:host(.lf-file-tree-rows) [role="treeitem"][aria-selected="true"] {
+  font-weight: 600;
+}
+/* A file's name starts a little inside its folder's, in place of an icon. */
 :host(.lf-file-tree-rows) [data-item-type="file"] > [data-item-section="icon"] {
-  inline-size: 0;
+  inline-size: 6px;
   visibility: hidden;
 }

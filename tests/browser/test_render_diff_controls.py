@@ -960,7 +960,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
             "<h1>Project files</h1>"
             '<a href="#project-files">Back to files</a>'
             '<lf-file-tree id="project-files" source="project"></lf-file-tree>',
-            head="<style>#project-files { --lf-file-tree-height:80px; }</style>",
+            head="<style>#project-files { --lf-file-tree-height:120px; }</style>",
         ),
         packages=("file-tree",),
     )
@@ -977,7 +977,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     page = open_page(browser, url)
     tree = page.locator("#project-files")
     # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
-    assert tree.bounding_box()["height"] == pytest.approx(80, abs=0.01), (
+    assert tree.bounding_box()["height"] == pytest.approx(120, abs=0.01), (
         "flow keeps the authored height"
     )
     row = tree.get_by_role("treeitem", name=re.compile(r"README\.md"))
@@ -1196,18 +1196,33 @@ def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
 
 
 def test_a_file_tree_reads_whole_beside_a_small_patch(browser, serve):
-    """In a narrow column every changed file's name is read whole, with the lines it
-    adds and removes beside it, and the tree ends at its last file."""
-    files = {
-        "docs/operations/upload-retries.md": ("", "+one\n+two\n"),
-        "docs/releases/artifact-uploader.md": ("", "+one\n"),
-        "src/artifacts/uploader.py": ("-old\n", "+new\n+newer\n"),
-    }
-    patch = "".join(
-        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
-        f"@@ -1,{before.count(chr(10)) + 1} +1,{after.count(chr(10)) + 1} @@\n"
-        f" kept\n{before}{after}"
-        for path, (before, after) in files.items()
+    """In a narrow column every changed file's name and the lines it adds and removes
+    are in view, a new, deleted or renamed file says so, and the tree ends at its last
+    file."""
+
+    def patch(path, head, lines):
+        return f"diff --git a/{path} b/{path}\n{head}{lines}"
+
+    def edit(path):
+        return f"--- a/{path}\n+++ b/{path}\n"
+
+    long = "docs/releases/artifact-uploader.md"
+    kept = "src/artifacts/uploader.py"
+    gone = "src/artifacts/legacy.py"
+    text = (
+        patch(
+            long,
+            f"new file mode 100644\n--- /dev/null\n+++ b/{long}\n",
+            "@@ -0,0 +1,2 @@\n+one\n+two\n",
+        )
+        + patch(
+            gone,
+            f"deleted file mode 100644\n--- a/{gone}\n+++ /dev/null\n",
+            "@@ -1 +0,0 @@\n-old\n",
+        )
+        + patch(kept, edit(kept), "@@ -1 +1,2 @@\n-old\n+new\n+newer\n")
+        + "diff --git a/tests/old.py b/tests/new.py\nsimilarity index 100%\n"
+        "rename from tests/old.py\nrename to tests/new.py\n"
     )
     page = open_page(
         browser,
@@ -1215,20 +1230,34 @@ def test_a_file_tree_reads_whole_beside_a_small_patch(browser, serve):
             leaf_page(
                 "Narrow tree",
                 '<div style="width:188px"><lf-file-tree id="files" for="patch">'
-                f'</lf-file-tree></div><lf-diff id="patch"><pre>{patch}</pre></lf-diff>',
+                f'</lf-file-tree></div><lf-diff id="patch"><pre>{text}</pre></lf-diff>',
             ),
             packages=("diff", "file-tree"),
         ),
     )
     tree = page.locator("#files")
     row = tree.locator('[role="treeitem"][data-item-type="file"]')
-    expect(row.locator('[data-item-section="decoration"]')).to_have_text(
-        ["+2", "+1", "+2−1"]
+    expect(row.locator('[data-item-section="content"] > :first-child')).to_have_text(
+        ["artifact-uploader.md", "legacy.py", "uploader.py", "new.py"]
     )
-    names = row.locator('[data-item-section="content"] > :first-child')
-    expect(names).to_have_text([path.rsplit("/")[-1] for path in files])
-    cut = names.evaluate_all("els => els.map(el => el.scrollHeight - el.clientHeight)")
-    assert cut == [0, 0, 0]
+    shown = row.evaluate_all(
+        """rows => rows.map(row => {
+          const said = [...row.querySelectorAll(
+            '[data-item-section="decoration"] > span > span')].map(el => el.innerText);
+          const box = row.getBoundingClientRect();
+          const words = new Range();
+          words.selectNodeContents(row.querySelector('[data-item-section="content"]'));
+          return [said.join(' '), [...words.getClientRects()].every(ink =>
+            ink.top >= box.top - 1 && ink.bottom <= box.bottom + 1
+            && ink.right <= box.right + 1)];
+        })"""
+    )
+    assert shown == [
+        ["new +2", True],
+        ["deleted −1", True],
+        ["+2 −1", True],
+        ["renamed", True],
+    ]
     last = row.last.bounding_box()
     box = tree.bounding_box()
     assert box["y"] + box["height"] == pytest.approx(last["y"] + last["height"], abs=1)
@@ -1264,6 +1293,13 @@ def test_a_file_tree_offers_search_only_where_its_list_scrolls(browser, serve):
     assert empty.bounding_box()["height"] == pytest.approx(said["height"], abs=1)
     page.locator("#go").click()
     expect(short.get_by_role("treeitem").first).to_be_focused()
+    # A letter typed on a row opens the search, and Escape puts it away.
+    page.keyboard.press("2")
+    field = short.get_by_role("textbox", name="Search Short")
+    expect(field).to_be_focused()
+    expect(short.get_by_role("treeitem", name="file_01.py")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(field).to_be_hidden()
 
     search = long.get_by_role("textbox", name="Search Long")
     expect(search).to_be_visible()

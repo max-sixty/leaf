@@ -19,7 +19,6 @@ import {
   codeAt,
   item,
   lineParts,
-  reading,
 } from "./field-editor-reading.js";
 import type { ChangeSpec, Text } from "@codemirror/state";
 

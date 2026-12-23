@@ -206,10 +206,7 @@ function joined(
   words        ,
 )                     {
   if (prior.block)
-    return (
-      whole(prior.block) ||
-      prior.marks || [[{ from: prior.end, to: words }]]
-    );
+    return whole(prior.block) || prior.marks || [[{ from: prior.end, to: words }]];
   if (!prior.bare) return true;
   return lineGone(prior.line, {
     from: prior.line.from,

@@ -218,6 +218,7 @@ lf-orders-ask {
 .reading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto var(--lane);
+  grid-template-rows: minmax(var(--lane), auto);
   align-items: baseline;
   column-gap: 4px;
   min-height: 30px;
@@ -382,14 +383,22 @@ lf-orders-shards {
 .sgrid {
   --cols: 2.2rem minmax(4rem, 7rem) 3.7rem 3.4rem minmax(6rem, 1fr) 3.9rem var(--lane);
   --lag-col: 5;
+  --row: 40px;
   margin: 0 -8px;
+}
+/* While the rows' code loads, the note keeps their room: the heads and s0 to s5 above it,
+   s6 and s7 below. */
+@media screen {
+  lf-orders-shards[inert][aria-busy]:has(> [data-after="s5"]) {
+    padding-block: calc(30px + 6 * var(--row)) calc(2 * var(--row));
+  }
 }
 .srow {
   display: grid;
   grid-template-columns: var(--cols);
   column-gap: 14px;
   align-items: center;
-  min-height: 40px;
+  min-height: var(--row);
   padding: 0 8px;
   border-radius: 6px;
 }

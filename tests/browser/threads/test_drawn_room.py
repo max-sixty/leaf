@@ -1,6 +1,8 @@
 """A drawing in a thread that is shorter beside a scrollbar comes to rest, in a margin
 card and in the panel."""
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
@@ -57,6 +59,10 @@ def test_a_drawing_a_scrollbar_would_shorten_comes_to_rest(
     expect(
         thread.locator("lf-diagram svg, lf-sample iframe, img#drawn")
     ).to_be_visible()
+    if iframe.count():
+        # The first height a sample's document reports waits for a reader who has
+        # looked away from it by then.
+        expect(iframe).to_have_attribute("style", re.compile("height"))
     width = "auto"
 
     def height_in(style):
@@ -67,6 +73,8 @@ def test_a_drawing_a_scrollbar_would_shorten_comes_to_rest(
         )
         rendered(page)
         if iframe.count():
+            # In Chromium a frame scrolled out of view hears of no change to its width.
+            iframe.scroll_into_view_if_needed()
             frame = iframe.element_handle().content_frame()
             # The sample's document may run in a process of its own, and hear of its
             # width later.

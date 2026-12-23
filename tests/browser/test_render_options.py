@@ -3746,6 +3746,41 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
     round_trip(page)
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_dragged_double_press_picks_nothing_while_an_earlier_pick_is_on_its_way(
+    engine, request, serve
+):
+    """A double press that drags on over an option's words picks nothing, though a pick
+    the user made in another question is still on its way to the log as it lands."""
+    source = leaf_page(
+        "Double presses",
+        "".join(
+            f'<lf-group id="{group}-q"><h2 id="{group}-h">Shall we go?</h2>'
+            f'<lf-options id="{group}"><lf-option id="{group}-a"><p>Yes</p></lf-option>'
+            f'<lf-option id="{group}-b"><p>No</p></lf-option></lf-options></lf-group>'
+            for group in ("first", "later")
+        ),
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    with hold_routes(page, "**/api/event") as held:
+        page.locator("#first-b > [part~=mark]").click()
+        holding(page, held, 1, "the other question's pick")
+        option = page.locator("#later-a")
+        words = option.locator("p").bounding_box()
+        box = option.bounding_box()
+        y = words["y"] + words["height"] / 2
+        page.mouse.move(words["x"] + 4, y)
+        page.mouse.down()
+        page.mouse.up()
+        page.mouse.down(click_count=2)
+        page.mouse.move(box["x"] + box["width"] - 4, y, steps=4)
+        page.mouse.up(click_count=2)
+        assert "Yes" in page.evaluate("getSelection().toString()")
+    round_trip(page)
+    assert picked_options(page, "first") == "b"
+    assert picked_options(page, "later") == ""
+
+
 @pytest.mark.parametrize("group", ["other-picked", "several-other-picked"])
 def test_a_pick_a_double_click_took_back_stays_back_when_the_user_adds_an_option(
     browser, serve, group

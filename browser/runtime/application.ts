@@ -28,7 +28,7 @@
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
-import { shutUnsent } from "./lib/copied-forms.js";
+import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { offlineInteractive, runtimeAtoms } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
@@ -591,6 +591,8 @@ function createApplication({
   if (offlineInteractive) {
     applicationState.setHostAvailable(false);
     window.addEventListener("submit", shutUnsent);
+    for (const aim of ["pointerover", "focusin"])
+      window.addEventListener(aim, shutUnanswered);
   }
 
   // The chrome's controllers, made before the document's root draws. Each acts on what

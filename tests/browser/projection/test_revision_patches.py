@@ -272,9 +272,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     page.keyboard.press("Tab")
     expect(page.locator("#name")).to_be_focused()
     page.locator("#name").fill("Maximilian")
-    page.evaluate(
-        "window.heldChrome = document.querySelector('body > div.lf-chrome')"
-    )
+    page.evaluate("window.heldChrome = document.querySelector('body > div.lf-chrome')")
     origin = page.evaluate("performance.timeOrigin")
     second = (
         first.replace("Sibling first", "Sibling second")

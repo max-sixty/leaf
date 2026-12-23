@@ -775,9 +775,10 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
 
     expect(thread.locator("#off-slip-chase [role=checkbox]")).to_be_checked()
 
-    # Tall enough for the whole thread, its reply's options drawn in the card; 1196px
-    # leaves ~267px past the controls (< 320px minimum) and ~350px past the words.
-    resized_shell(page, 1196, 1000)
+    # Tall enough over the panel's tab for the whole thread, its reply's options drawn in
+    # the card; 1196px leaves ~267px past the controls (< 320px minimum) and ~350px past
+    # the words.
+    resized_shell(page, 1196, 1040)
     beside = page.evaluate(
         """() => {
           const main = document.querySelector('main').getBoundingClientRect();

@@ -1025,6 +1025,14 @@ def test_an_example_with_long_names_fits_a_phone(
         assert held.evaluate("box => box.scrollWidth <= box.clientWidth"), box
 
 
+def test_the_queue_page_works_from_the_number_in_its_box(browser, serve):
+    page = open_page(browser, serve(named_source("queue")))
+    work = page.get_by_role("spinbutton", name="Average work per request")
+    for typed, shown in (("20000", "20.0 s"), ("0", "0.0 ms"), ("200", "200 ms")):
+        work.fill(typed)
+        expect(page.locator("#work-part")).to_have_text(shown)
+
+
 def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, serve):
     """The selected thread may strengthen its contour, but it stays hollow.
 

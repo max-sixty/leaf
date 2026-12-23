@@ -3374,6 +3374,11 @@ def _short_aims(page, *, every_tab):
         assert measured["floor"] == 44, f"a finger asked for {measured['floor']}px"
         seen += measured["seen"]
         for found in measured["short"]:
+            # The panel's tab takes a finger across the page's side margin and no
+            # further, since past it a press is on the page's words. It is tall instead.
+            if tab := re.match(r"(\d+)x(\d+) .*\blf-fp-leaf\b", found):
+                if int(tab[1]) >= 20 and int(tab[2]) >= 44:
+                    continue
             short.setdefault(found, []).append(where)
 
     with under_a_finger(page):

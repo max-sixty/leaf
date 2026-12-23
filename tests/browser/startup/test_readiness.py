@@ -1815,6 +1815,34 @@ def test_words_in_a_field_a_script_drew_or_a_nameless_box_join_the_page_draft(
     )
 
 
+def test_words_a_page_s_script_puts_back_itself_join_no_draft(browser, serve):
+    """A time typed into a field nothing names, which the page's own script keeps and
+    puts back after the user's reload, stays in its field and out of the comment box."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Night jobs",
+                    '<h1>Night jobs</h1><p><label>Start <input autocomplete="off">'
+                    "</label></p><script>0</script><script>"
+                    "const start = document.querySelector('label input');"
+                    "start.value = sessionStorage.getItem('start') ?? '';"
+                    "start.onchange = () => sessionStorage.setItem('start', start.value);"
+                    "</script>",
+                )
+            )
+        ),
+    )
+    start = page.get_by_label("Start")
+    start.fill("01:10")
+    start.press("Enter")
+    page.reload()
+    wait_until_ready(page)
+    expect(start).to_have_value("01:10")
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+
 # A field whose script writes each key the user types in capitals, as an input mask
 # does, and a count a button steps.
 SCRIPTED = (

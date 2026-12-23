@@ -415,21 +415,6 @@ lf-fleet {
     padding-inline-start: calc(var(--lf-sp-2) + 11px);
   }
 
-  /* Leaf's line under the sessions without a page, as quiet as a session's place and
-   * set where its lines start. */
-  .lf-fleet-band-note {
-    margin: var(--lf-sp-1) var(--lf-sp-2) 0;
-    padding-inline: calc(var(--lf-sp-2) + 11px) var(--lf-sp-2);
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-  }
-
-  /* The command to type, verbatim and whole: a slash is a line break to Firefox. */
-  .lf-fleet-band-command {
-    font: var(--lf-font-code);
-    white-space: nowrap;
-  }
-
   .lf-fleet-sub-text {
     flex: 1 1 0;
     min-inline-size: 0;

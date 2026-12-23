@@ -78,7 +78,12 @@ import { createStateAtom } from "../../base/state-atom.js";
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
-import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "../../lib/frame-pass.js";
 import {
   clippedContents,
   clippedRect,
@@ -565,7 +570,7 @@ export const marginLayoutNow = () => supplied.peek();
 
 /** Stands the margin's layout in the rail's toolbar (`root`) and nav (`projection`) until
  *  the scope closes. `rowsChanged` runs at most once a frame, whenever the rail's rows
- *  change, move or come near the window. */
+ *  change, move or come near the window, and in the frame after the last of those. */
 export const supplyMarginLayout = (
   root             ,
   projection             ,
@@ -644,10 +649,18 @@ function standLayout(
   );
   let wayIn = 0;
   function rowsChanged() {
+    const read = () => {
+      if (!signal.aborted) onRowsChanged(self);
+    };
     cancelRender(wayIn);
     wayIn = nextRender(() => {
-      wayIn = 0;
-      if (!signal.aborted) onRowsChanged(self);
+      // A scroll moves a carrier as its frame is drawn, so in that frame a row it holds
+      // can still measure where it stood before.
+      wayIn = nextFrame(() => {
+        wayIn = 0;
+        read();
+      });
+      read();
     });
   }
   // An element's registration while its row stands.

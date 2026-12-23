@@ -94,7 +94,7 @@ all three browsers where they agree within 2 px; otherwise each is named. The br
 | input cut at top | C +18 / +18; F +18 / +18; W 0 / 0 | 0 / 0 | 0 / 0 |
 | textarea cut at top | C +14 / +14; F +16 / +16; W +539 / 0 | C 0 / 0; F 0 / 0; W +539 / 0 | C 0 / 0; F 0 / 0; W 0 / -539 |
 | input at foot | +539 / 0 | +539 / 0 | +539 / 0 |
-| input in a scrolling box | +174 / -365 | +174 / -347 | 0 / -539 |
+| input in a scrolling box | +174 / -365 | +174 / -347 | 0 / -521 |
 
 ## A version that changes nothing
 
@@ -221,7 +221,7 @@ all three browsers where they agree within 2 px; otherwise each is named. The br
 | input cut at top | C +770 / +770; F +770 / +770; W +1 / +1 | 0 / 0 | 0 / 0 |
 | textarea cut at top | C +35 / +35; F +36 / +36; W +1 / +1 | 0 / 0 | 0 / 0 |
 | input at foot | +680 / +27 | +680 / +27 | +680 / +27 |
-| input in a scrolling box | +173 / -99 | +173 / -99 | -235 / -435 |
+| input in a scrolling box | +173 / -99 | +173 / -99 | 0 / -272 |
 
 Rows to read with care:
 
@@ -233,3 +233,53 @@ Rows to read with care:
   the option, so its text holds and its top moves.
 - **below** with a control cut at its top: the first whole line in view is under the added
   words, so it moves by their height everywhere.
+
+## A finger, on a 390 px phone (Chromium, real touch input)
+
+A paragraph added in view above the option; option moved / words read moved.
+
+| in use | `main` | branch | this change |
+|---|---|---|---|
+| option tapped | -478 / -573 | +95 / 0 | 0 / -95 |
+| option tapped, then a finger scrolls 60 px, option still in view | +95 / 0 | +95 / 0 | +95 / 0 |
+
+With `:hover` in place of the pointer's own position, the second row was 0 / -95.
+
+## Why the field in a scrolling box moved -235
+
+The box's words rewrapped and carried the field out of the box's sight. The page was put
+back first, and bringing the field back into the box's sight then moved it. The box now
+moves first, and the page after: 0. A version could do the same, and that is the test.
+
+## A widget above that draws late
+
+| | `main` | branch | this change |
+|---|---|---|---|
+| test page: a diff draws 20 more lines above a picked option | +400 | +400 | 0, and no painted frame off it |
+| recorded page `s2-i18n-b`, option moved; of its 95 px, in view | +542; 0 | +557; 0 | 0; 95 |
+
+The pages of `gf-s-e`, `gl2-e`, `gl1-e`, `ph1-slug-d` and `o2-bounce-e` aren't on the branch
+that holds `replays.jsonl`, so those five moves were not replayed.
+
+## Done under a table
+
+`xto-j` is the only one of the five recorded tables whose page is on that branch.
+
+| | `main` | branch | this change |
+|---|---|---|---|
+| `xto-j`: Done moved; page's scroll before and after | 0; 1,828 and 1,828 | 0; 1,828 and 1,828 | 0; 1,828 and 1,828 |
+| own page in the shape of `xt2-j`: Done at 766, rows in view grow 126 px | +8 | +126 | 0 |
+| the same page, Done at 450 | +126 | +126 | 0 |
+
+- `xto-j`: Done stands at 772 px and the table's foot, with the result under it, at 820 px,
+  of 900, after the save on each.
+- Own page: the result's foot is at 950 px on `main`, 1,068 on the branch and 942 on this
+  change when Done stood at 766, so it is under the window's foot on all three, as it was
+  before the save (942). With Done at 450 it is in view on all three.
+- `xt1-j`, `qto-g`, `xt2-j` and `xl1-j` were not replayed.
+
+**The jump on `xto-j` didn't come back here**: 0 of 3 plays on each tree, and 0 of 2 more with
+the stylesheet's answer held back 0.5 s and 1.5 s. The page's height went from 2,728 to 3,708
+to 3,746 px in the traced plays, never to about 2,089. So whether the held place would put
+the person back after such a dip is not measured. From the code, a dip while the layout
+settles reads as a scroll that carried the control, which ends the hold.

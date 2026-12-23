@@ -65,17 +65,31 @@ def user(request):
 @contextmanager
 def server_gone(serve, *pages):
     """Stop the page's server for the span, close `pages` at its end, and serve the page
-    again at its address after them. The writes a closing page leaves behind it fail, as
-    they would were the server gone for longer than the test waits."""
+    again at its address after them. No request of theirs is left on its way then, nor
+    starts as they close, as if the server were gone for longer than the test waits."""
     port = serve.httpd.server_address[1]
-    next(each for each in serve.servers if each.httpd is serve.httpd).close()
-    yield
     for page in pages:
         page.evaluate(
             """() => {
-              window.fetch = () => Promise.reject(new TypeError("gone"));
+              const { fetch } = window;
+              const asked = new Set();
+              window.fetch = (...request) => {
+                const answer = fetch(...request);
+                asked.add(answer);
+                const gone = () => asked.delete(answer);
+                answer.then(gone, gone);
+                return answer;
+              };
+              window.fallsSilent = () => {
+                window.fetch = () => Promise.reject(new TypeError("gone"));
+                return Promise.allSettled(asked);
+              };
             }"""
         )
+    next(each for each in serve.servers if each.httpd is serve.httpd).close()
+    yield
+    for page in pages:
+        page.evaluate("async () => { await fallsSilent(); }")
         page.close()
         # Each engine words a request no server answers in its own way.
         take_browser_errors(page)

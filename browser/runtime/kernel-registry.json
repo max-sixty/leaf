@@ -906,6 +906,11 @@
                   "type": "array",
                   "items": { "type": "string" }
                 },
+                "words": {
+                  "description": "What the user had written in their own words beside that pick. Nothing records it yet.",
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
                 "sent": {
                   "description": "False on an action whose verb records work the user hasn't sent (`$verbs.unsent`).",
                   "const": false
@@ -1816,14 +1821,7 @@
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "creates",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },
@@ -1964,14 +1962,7 @@
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "creates",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },

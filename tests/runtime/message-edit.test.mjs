@@ -29,6 +29,7 @@ import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { handKey } from "/runtime/base/field-keys.js";
+import "./first-answer.mjs";
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
 const control = {
@@ -39,8 +40,6 @@ const control = {
   expanded: null,
   rtl: false,
 };
-
-applicationState.setPhase("ready");
 
 // A reading whose undo list holds `attempts`, newest first, each the user's to take
 // back, as another tab's gestures reach this one. Each gesture keeps the place in the

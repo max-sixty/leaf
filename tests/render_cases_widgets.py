@@ -31,7 +31,6 @@ PAGE_DECLARATION = {
         "attributes": {
             "properties": {
                 "choice": {"type": "string"},
-                "startup-task": {"type": "boolean"},
             },
             "required": ["id"],
         },

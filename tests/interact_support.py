@@ -1756,6 +1756,15 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 TOKEN = "test-page-key"
 
 
+def break_state(monkeypatch):
+    """Have the server fail to read any page's state, as where a fold of its log raises."""
+
+    def unreadable(*_args, **_kwargs):
+        raise RuntimeError("the page's state can't be read")
+
+    monkeypatch.setattr(served_page, "read_served_page", unreadable)
+
+
 @pytest.fixture
 def server(page_dir):
     """A real HTTP server over the page directory, on an ephemeral port."""

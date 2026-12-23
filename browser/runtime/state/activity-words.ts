@@ -263,7 +263,7 @@ function statusWords({
 export function pageStatus(
   get: AtomRead,
   state: ActivityReading | null,
-  options: Exclude<Reach, { reach: "waiting" }> | { reach?: never } = {},
+  options: Reach | { reach?: never } = {},
   sending = false,
 ) {
   const { reach = "reached" } = options;

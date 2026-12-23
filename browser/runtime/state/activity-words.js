@@ -263,7 +263,7 @@ function statusWords({
 export function pageStatus(
   get          ,
   state                        ,
-  options                                                           = {},
+  options                            = {},
   sending = false,
 ) {
   const { reach = "reached" } = options;

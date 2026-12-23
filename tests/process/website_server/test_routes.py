@@ -379,7 +379,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
         assert b"data-lf-release=" not in document
         assert headers["Content-Security-Policy"].startswith("sandbox ")
         assert "allow-same-origin" not in headers["Content-Security-Policy"]
-        assert headers["Cache-Control"] == "no-cache"
+        assert headers["Cache-Control"] == "private, no-cache"
         assert headers["Access-Control-Allow-Origin"] == "*"
         assert headers["Referrer-Policy"] == "no-referrer"
         assert headers["Leaf-Layer"] == state["layer"]["identity"]
@@ -452,7 +452,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         assert headers["Leaf-Session"] == "active"
         # The browser may store a visitor's page, as it does a local one, so Back
         # restores it from the back/forward cache once the visitor has acted on it.
-        assert headers["Cache-Control"] == "no-cache"
+        assert headers["Cache-Control"] == "private, no-cache"
 
         raw_state, headers = get(f"{root}/examples/decision/api/state")
         state = json.loads(raw_state)
@@ -460,7 +460,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         assert state["agent"] == "Agent"
         assert headers["Leaf-Layer"] == state["layer"]["identity"]
         assert headers["Leaf-Session"] == "active"
-        assert headers["Cache-Control"] == "no-cache"
+        assert headers["Cache-Control"] == "private, no-cache"
 
         # An image the visitor attaches is named by its bytes, so the browser keeps it.
         upload = urllib.request.Request(

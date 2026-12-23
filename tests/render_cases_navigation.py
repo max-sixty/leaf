@@ -907,37 +907,6 @@ KEYS_PAGE = leaf_page(
 SMOOTH_LONG_PAGE = LONG_PAGE.replace(
     "</head>", "<style>html { scroll-behavior: smooth; }</style>\n</head>"
 )
-FIRST_PRESENTATION = """
-  window.__lfPresentation = { frames: [], releases: 0 };
-  new MutationObserver((changes) => {
-    window.__lfPresentation.releases += changes.length;
-  }).observe(document, {
-    subtree: true,
-    attributeFilter: ["data-lf-presented"],
-  });
-  const sample = () => {
-    const old = document.querySelector("#sug lf-old");
-    if (old) {
-      const box = old.getBoundingClientRect();
-      window.__lfPresentation.frames.push({
-        upgraded: document.body.hasAttribute("data-lf-upgraded"),
-        authoredPainted: old.checkVisibility({
-          opacityProperty: true,
-          visibilityProperty: true,
-        }),
-        authoredHit: old.contains(document.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2,
-        )),
-        height: old.getBoundingClientRect().height,
-        startupSheet: getComputedStyle(document.body, "::after").content,
-      });
-    }
-    if (document.body?.dataset.lfPresented === undefined)
-      requestAnimationFrame(sample);
-  };
-  requestAnimationFrame(sample);
-"""
 _CARD = '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>'
 
 

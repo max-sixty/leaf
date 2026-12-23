@@ -628,7 +628,7 @@ export const onListView =      (
   commands                     ,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
-  const { loading, empty, groups, latest } = props;
+  const { empty, groups, latest } = props;
   const parts               = commands && { commands, drawn: new Map() };
   const rows = BandedGroups(
     h,
@@ -645,7 +645,6 @@ export const onListView =      (
   return h.div
     .key("on-list")
     .class("lf-fp-on")
-    .attr("aria-busy", loading ? "true" : undefined)
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.

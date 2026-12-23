@@ -5,7 +5,7 @@
    this test closes and mounts the root again. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Layer, Scope } from "/vendor/effect-ui.js";
+import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
 import { settled } from "./keyboard-host.mjs";
 
 // Each listener standing on the document and the window, as the browser keeps them: one
@@ -123,6 +123,7 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
         Layer.provideMerge(Layer.succeedContext(core)),
       ),
       unframed,
+      Effect.void,
       Layer.empty,
       scope,
       memoMap,

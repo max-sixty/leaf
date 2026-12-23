@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import "./boot.mjs";
-import { applicationState } from "/runtime/state/semantic-state.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import {
   closeSelectMode,
@@ -23,8 +22,8 @@ import { viewChannel } from "/runtime/panel/panel-events.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { Notifications } from "/runtime/transport/notifications.js";
+import "./first-answer.mjs";
 
-applicationState.setPhase("ready");
 // The widgets a page declares, which its targets are read by.
 adoptRegistry(
   JSON.parse(

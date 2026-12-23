@@ -40,14 +40,12 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
-    refuse,
     resized,
     round_trip,
     scroll_settled,
     select_words,
     sending,
     told,
-    watched,
     write,
 )
 
@@ -1562,34 +1560,6 @@ def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):
     ):
         page.keyboard.press(key)
         expect_panel_says(page, words)
-
-
-def test_an_offline_walk_says_its_list_cannot_be_had(browser, serve):
-    """With the server's reading refused, an empty walk doesn't claim its list is
-    empty: the page's log holds an open thread `t` can't see, so `t`, and `m` with it,
-    say their lists can't be had, as the Threads view does."""
-    url = serve(
-        leaf_page("Offline", '<h1>Offline</h1><p id="said">Words to comment on.</p>'),
-        events=[
-            {
-                "id": "held-thread",
-                "kind": "comment",
-                "author": "user",
-                "revision": 1,
-                "text": "Walk to me.",
-                "anchor": {"element": "said"},
-            }
-        ],
-    )
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.route("**/api/state*", refuse)
-    page.goto(url, wait_until="load")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    page.keyboard.press("t")
-    expect_panel_says(page, "Threads couldn't be loaded")
-    page.keyboard.press("m")
-    expect_panel_says(page, "On Me couldn't be loaded")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

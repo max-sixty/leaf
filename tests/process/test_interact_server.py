@@ -2048,6 +2048,7 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
         "kind": "edit",
         "message": "note",
         "text": "The words a user typed before the message arrived.",
+        "base": "note",
         "attempt": "attempt-draft-0001",
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(draft).encode())
@@ -4076,7 +4077,13 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
             ),
             # The one refusal that was always in this shape, here so the loop below is
             # read against a case that could never have failed it.
-            ("an unlive version", 400, {**comment, "revision": 9}, TOKEN, server),
+            (
+                "a message the log lacks",
+                400,
+                {"kind": "resolve", "thread": "gone", "attempt": "resolve-gone"},
+                TOKEN,
+                server,
+            ),
         ]
         for name, wanted, event, token, url in refusals:
             status, body = fetch(

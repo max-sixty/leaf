@@ -945,6 +945,9 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
   return null;
 }
 
+/** The page's published state for the revision a tab shows, or its active one's where the
+ * page never had that revision, as a tab left open across a release that starts
+ * visitors' copies again names one of the copy before. */
 async function staticState(
   request: Request,
   env: Env,
@@ -955,10 +958,7 @@ async function staticState(
   const viewRevision =
     new URL(request.url).searchParams.get("revision") ||
     request.headers.get("Leaf-View-Revision");
-  const statePath = viewRevision === null ? route.state : route.states[viewRevision];
-  if (statePath === undefined) {
-    return new Response("unknown page revision", { status: 400 });
-  }
+  const statePath = route.states[viewRevision ?? ""] ?? route.state;
   const url = new URL(manifest.root + statePath, request.url);
   const response = await env.ASSETS.fetch(new Request(url));
   if (!response.ok) return new Response("state unavailable", { status: 503 });

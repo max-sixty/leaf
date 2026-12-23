@@ -272,16 +272,8 @@ class PageStateService:
 
     def page_state(self, view_revision: int | None = None) -> dict:
         with self.source.state_read() as (context, reading, source_error):
-            served = served_page.read_served_page(
-                context,
-                preview=self.preview,
-                publication=self.publication,
-                source_error=source_error,
-                view_revision=view_revision,
-                include_history=True,
-            ).state
-            # The layer the shown revision runs under, or the page's before a
-            # revision exists, and the Leaf that composes it to serve the page.
+            # The active revision where the page never had the one the tab shows
+            # (`event_contracts.on_this_page`).
             shown = (
                 None
                 if context.active is None
@@ -289,6 +281,16 @@ class PageStateService:
                 if view_revision in context.revisions
                 else context.active["revision"]
             )
+            served = served_page.read_served_page(
+                context,
+                preview=self.preview,
+                publication=self.publication,
+                source_error=source_error,
+                view_revision=shown,
+                include_history=True,
+            ).state
+            # The layer the shown revision runs under, or the page's before a
+            # revision exists, and the Leaf that composes it to serve the page.
             state = {
                 "layer": {**self.source.layer(shown), "producer": running_leaf()},
                 **served,

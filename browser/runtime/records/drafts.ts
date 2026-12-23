@@ -63,9 +63,9 @@
    means the user intentionally cleared the box. A settled record means Send or Cancel
    settled that generation.
 
-   Each write names the generations it may replace: the one this document last knew the
-   server held, if any, and its own writes whose answers it hasn't read, which a reload
-   counts as its own too. The server takes it only over
+   Each write names the generation it replaces: the one this document last knew the
+   server held, or none, and a page going away also names its own writes
+   still unanswered, which its reload counts as its own. The server takes it only over
    one it names or over none, and answers with what it holds (`drafts.py`), so words
    another tab or device wrote in the meantime come back in its place. Nothing says
    the user no longer wants this document's words since then (SOUL.md, "Leaf drops
@@ -236,7 +236,7 @@ class PublishingMap<V> extends Map<string, V> {
 // generation it will replace (`pending`, null once the server holds this copy),
 // the server's store and its version when this document last heard of the draft
 // (`store`, `version`), a version saying nothing of another store's, the attempts of this
-// document's writes whose answers it hasn't read, whose arrival in a reading is this
+// document's writes the server hasn't answered, whose arrival in a reading is this
 // document's own words (`ours`); and the words the change that made `record` put ahead
 // of what the draft held, which its reading names (`ahead`).
 const draftCache: PublishingMap<DraftCopy> = new PublishingMap();
@@ -584,15 +584,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
       const readDraftsFresh = () => runRead(readDraftsOnce);
 
-      /** @param expect the generations the write may replace, null for none
-       *  @returns the server's answer, or "unread" from a server of another delivery,
-       *  whose answers this document can't read */
+      /** @param expect the generations the write may replace, null for none */
       const postDraft = (
         context: string,
         expect: (string | null)[],
         record: DraftRecord,
         keepalive: boolean = false,
-      ): Effect.Effect<DraftWriteResponse | "unread", unknown, HttpClient.HttpClient> =>
+      ): Effect.Effect<DraftWriteResponse, unknown, HttpClient.HttpClient> =>
         executeHttp(
           config.pageUrl("api/draft"),
           {
@@ -609,22 +607,30 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           },
           (response) =>
             Effect.gen(function* () {
-              if (!serverClient.admitResponse(response)) return "unread" as const;
+              const readable = serverClient.admitResponse(response);
               if (!response.ok) {
                 return yield* new DraftTransferError({
                   message: `draft write returned HTTP ${response.status}`,
                 });
               }
-              return (yield* Effect.tryPromise(() =>
+              const answer = (yield* Effect.tryPromise(() =>
                 response.json(),
               )) as DraftWriteResponse;
+              // Another delivery's answer still says that this document's words landed,
+              // these or an earlier write's. Unread, it would leave every later write
+              // naming a generation the server no longer holds, and refused.
+              const landed =
+                answer.written ||
+                draftCache.get(context)?.ours.has(answer.record?.attempt ?? "");
+              if (!readable && !landed) {
+                return yield* new DraftTransferError({
+                  message: "draft answer belongs to another delivery",
+                });
+              }
+              return answer;
             }),
         ).pipe(serverClient.whileAnswering);
 
-      // The records whose write a server of another delivery answered, as a tab left open
-      // over an update meets until it reloads. That server took the write or turned it
-      // away, so it doesn't go again.
-      const answeredUnread = new WeakSet<DraftRecord>();
       // The writes of each draft go to the server one at a time: words typed while one is
       // out wait behind it, the latest in place of any that waited before them, so a
       // keystroke costs this document a map write and the server a request for each answer
@@ -639,29 +645,17 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               const copy = draftCache.get(ctx);
               if (!copy?.pending || config.offlineInteractive) return;
               const sent = copy.record;
-              if (answeredUnread.has(sent)) return;
               draftCache.set(ctx, {
                 ...copy,
                 ours: new Set([...copy.ours, sent.attempt]),
               });
               const answer = yield* postDraft(
                 ctx,
-                [copy.pending.attempt, ...copy.ours],
+                [copy.pending.attempt],
                 sent,
                 false,
               ).pipe(Effect.orElseSucceed(() => null));
               if (!answer) return;
-              if (answer === "unread") {
-                answeredUnread.add(sent);
-                // The server holds none of the writes this one named, taken or not.
-                const now = draftCache.get(ctx);
-                if (now)
-                  draftCache.set(ctx, {
-                    ...now,
-                    ours: now.ours.difference(copy.ours).add(sent.attempt),
-                  });
-                continue;
-              }
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
               Atom.batch(() =>

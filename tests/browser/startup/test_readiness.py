@@ -584,7 +584,7 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
         )
     expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
     panel_comment(serve.page_dir, "The agent's note", author="agent")
-    told(page)
+    expect(page.locator(".lf-live")).to_contain_text("The agent's note")
     expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     consume_browser_errors(page, "Visual part 1 has no single-token id")

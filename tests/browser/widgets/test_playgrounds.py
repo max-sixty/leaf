@@ -23,6 +23,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    past_a_double_press,
     post_event,
     refuse,
     rendered,
@@ -1903,7 +1904,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
 
 def test_a_press_in_flight_reads_as_sent(browser, serve):
     """The press draws its result at once, before the server answers, on the button that
-    was pressed, which keeps the focus. Pressed again before then, it sends nothing more."""
+    was pressed, which keeps the focus. Pressed again before then, it takes the answer back."""
     page = open_page(browser, serve(PLAYGROUND_PAGE))
     choose = page.locator("#card-playground [data-lf-playground-submit]")
     held = []
@@ -1916,12 +1917,14 @@ def test_a_press_in_flight_reads_as_sent(browser, serve):
     expect(choose).to_be_focused()
     past_a_double_press(page)
     choose.press("Enter")
+    expect(choose).to_have_attribute("aria-pressed", "false")
 
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
-    assert len(actions(serve.page_dir)) == 1
+    said = [e.get("verb", e["kind"]) for e in events_model.read_events(serve.page_dir)]
+    assert said[-2:] == ["choose", "undo"]
 
 
 def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
@@ -3576,13 +3579,6 @@ def test_a_button_stays_pressed_until_something_changes(
     with sending(page, "the last answer taken back"):
         save.dblclick()
     reads(False, "choose", "undo", *["choose"] * 4, "undo")
-
-
-def past_a_double_press(page):
-    """Until two presses are apart enough to count as two."""
-    page.wait_for_function(
-        "at => performance.now() - at > 700", arg=page.evaluate("performance.now()")
-    )
 
 
 def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):

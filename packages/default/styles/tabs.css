@@ -449,11 +449,11 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       grid-column: 1;
       grid-row: 1;
       flex-direction: column;
-      scrollbar-width: none;
       --lf-tabstrip-bg: var(--lf-field);
       position: static;
       gap: 0;
       padding: 8px;
+      scrollbar-width: none;
       border-bottom: 0;
       border-radius: 0;
       align-self: stretch;

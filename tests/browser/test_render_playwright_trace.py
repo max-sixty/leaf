@@ -625,7 +625,7 @@ def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, s
         has_text="Click"
     ).first.click()
     expect(
-        widget.locator(".lf-trace-lane-input .lf-trace-label[data-lf-current]")
+        widget.locator(".lf-trace-lane-input .lf-trace-label > span[data-lf-current]")
     ).to_have_count(1)
     timeline_of(widget).focus()
     user.keyboard.press("Tab")

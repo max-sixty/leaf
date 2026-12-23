@@ -1080,7 +1080,7 @@ def test_trace_overview_shows_every_row_and_preserves_page_scrolling(browser, se
         timeline.evaluate("node => node.scrollIntoView({block: 'start'})")
         rendered(user)
         hidden, marks = widget.evaluate("""widget => {
-          const marks = [...widget.querySelectorAll('.lf-trace-track [data-lf-pick]:not(.lf-trace-label)')];
+          const marks = [...widget.querySelectorAll('.lf-trace-track [data-lf-pick]:not(.lf-trace-label > span)')];
           const rail = widget.querySelector('.lf-trace-scroller');
           const c = rail.getBoundingClientRect();
           return [marks.filter(mark => {
@@ -1204,7 +1204,11 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
             ), (tip, box)
             expect(tooltip).to_have_css("pointer-events", "none")
             expect(tooltip).to_contain_text(" s")
-            away = box["x"] + box["width"] + 12 if index == shown[-1] else 0
+            away = (
+                box["x"] + box["width"] + 12
+                if width == 1400 and index == shown[-1]
+                else 0
+            )
             page.mouse.move(away, box["y"] + 2, steps=6)
             expect(tooltip).to_be_hidden()
 

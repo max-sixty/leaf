@@ -117,9 +117,8 @@ const labels = <Msg>(
     return h.span
       .key(`label-${mark.id}`)
       .class("lf-trace-label lf-on-axis")
-      .attrs(picks(lane, mark, current(mark.id)))
       .attr("style", barStyle(duration, { ...mark, end }))
-      .children(h.span.children(mark.label));
+      .children(h.span.attrs(picks(lane, mark, current(mark.id))).children(mark.label));
   });
 
 function MomentsLane<Msg>(

@@ -2,7 +2,6 @@
 and placement, and startup that proceeds while the registry waits."""
 
 import re
-from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
@@ -22,6 +21,7 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
+    page_path,
     panel_view,
     refuse,
     round_trip,
@@ -60,7 +60,7 @@ def test_startup_continues_while_the_registry_fetch_is_held(browser, serve):
           return window.lfRegistryGate.then(() => nativeFetch(...args));
         }
         const response = await nativeFetch(...args);
-        if (path === '/api/state') window.lfInitialStateReceived = true;
+        if (path.endsWith('/api/state')) window.lfInitialStateReceived = true;
         return response;
       };
     """
@@ -136,7 +136,7 @@ def _asked(context):
     paths = []
 
     def record(request):
-        path = urlparse(request.url).path
+        path = page_path(request.url)
         paths.append(re.sub(r"^/revisions/[0-9a-f]+|^/[0-9a-f]+", "", path))
 
     context.on("request", record)

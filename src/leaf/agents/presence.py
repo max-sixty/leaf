@@ -190,7 +190,8 @@ def unlisted_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]
         listing = read_page_listing(page_dir, server)
         return listing, listing is None, server["url"]
     if service := _restarting_service(page_dir):
-        return None, True, page_url(service["host"], service["port"], host_key())
+        url = page_url(page_dir, service["host"], service["port"], host_key())
+        return None, True, url
     return None, False, None
 
 

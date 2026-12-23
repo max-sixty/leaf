@@ -30,7 +30,7 @@ from email.utils import formatdate
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 import anyio
 import anyio.from_thread
@@ -38,11 +38,11 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
-from leaf.base.server import is_loopback, preview_metadata
+from leaf.base.server import is_loopback, page_root, preview_metadata
 from leaf.log.observation_log import append_observations
 from leaf.serving.event_endpoint import event_fault, event_rejection
 from leaf.serving.http_assets import (
@@ -142,9 +142,15 @@ class PageEndpoint:
         # A website release spans its document, static layer and container image.
         # Ordinary page servers have no release boundary beyond their layer identity.
         self.release = release
-        # Empty on the ordinary one-page server. A published site and a sample's child
-        # serve beneath a prefix, and only Leaf-owned routes are rewritten under it.
+        # The path the page is served under, which `path` leaves out: a local page's
+        # own (`server.page_root`), a published page's or a sample's child's. Only
+        # Leaf-owned routes are rewritten under it.
         self.page_root = page_root
+        # Whether the request names the page by that path. A script that spells an
+        # address from the server's root (`/page/data.json`) doesn't.
+        self.addressed = self.path.startswith(f"{page_root}/")
+        if self.addressed:
+            self.path = self.path[len(page_root) :]
         # The layer identity this answer speaks: none until `_get` or `_answer` names
         # the layer of the revision the tab reads, narrowed by a route to the revision
         # it actually served.
@@ -369,9 +375,9 @@ class PageEndpoint:
     def authorized(self) -> bool:
         """The key, from the handover URL or from the cookie an earlier request
         set out of it. One arrival is enough: the runtime's own fetches are
-        relative and carry no query, and the bootstrap leaves only the bare
+        relative and carry no query, and the bootstrap leaves only the page's own
         address in the tab, which the cookie authorizes on reload or from a
-        bookmark. A bare `GET /` renews the cookie so an actively used browser
+        bookmark. Loading the page renews the cookie so an actively used browser
         stays authorized without re-opening a keyed link. Delivery also declares
         the key for the explicit Share control; ordinary page requests continue
         to use the cookie."""
@@ -385,6 +391,13 @@ class PageEndpoint:
             self.set_cookie = True
         self.keyed = True
         return True
+
+    @property
+    def navigates(self) -> bool:
+        """Whether a browser asks for something to show in a tab, window or frame."""
+        return self.method in {"GET", "HEAD"} and "text/html" in self.headers.get(
+            "Accept", ""
+        )
 
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
@@ -415,6 +428,20 @@ class PageEndpoint:
             status,
             "application/json",
             json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode(),
+        )
+
+    def _own_address(self) -> Response:
+        """Send a tab, window or frame on to what it asked for at the page's own
+        address. A root before the path that isn't this page's is one the page had
+        before its directory moved, or is of the page this port served before. The
+        browser keeps no copy of the answer, since another page's server may take the
+        port."""
+        path = re.sub(r"^/[0-9a-f]{16}(?=/)", "", self.path)
+        query = self.request.url.query
+        address = quote(self.page_root + path)
+        return RedirectResponse(
+            f"{address}?{query}" if query else address,
+            headers={"Cache-Control": "no-store"},
         )
 
     def _select_page(self) -> Response | None:
@@ -515,19 +542,17 @@ class PageEndpoint:
             if not self.authorized():
                 if prepare:
                     self.body_unread = True
-                if (
-                    self.method in {"GET", "HEAD"}
-                    and not self.path.startswith("/api/")
-                    and "text/html" in self.headers.get("Accept", "")
-                ):
+                if self.navigates and not self.path.startswith("/api/"):
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
+            if self.navigates and not self.addressed:
+                return self._own_address()
             named = self.headers.get("Leaf-Page")
             if (
                 named is not None
                 and self.release is None
                 and self.parent is None
-                and named != page_scope(self.page_dir, self.page_root)
+                and named != page_scope(self.page_dir)
             ):
                 if prepare:
                     self.body_unread = True
@@ -765,6 +790,7 @@ def page_endpoint(
     return partial(
         endpoint,
         page_dir=page_dir,
+        page_root=page_root(page_dir, token),
         token=token,
         preview=preview_metadata(page_dir),
         page_snapshot=page_snapshot,
@@ -794,7 +820,7 @@ def page_app(endpoint, server):
         scope, forwarded_prefix = apply_loopback_proxy_headers(scope)
         answering = endpoint(Request(scope, receive), server)
         if forwarded_prefix:
-            answering.page_root = forwarded_prefix
+            answering.page_root = forwarded_prefix + answering.page_root
         await answering(scope, receive, send)
 
     return app

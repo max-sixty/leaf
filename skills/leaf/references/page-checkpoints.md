@@ -58,7 +58,8 @@ replies and settled presses don't need one:
 leaf page stamp <page> --text "<what changed>"
 ```
 
-A tab at the page's root follows new revisions; `/versions/vN.html` stays on that version.
+A tab at the page's address follows new revisions; `versions/vN.html` below that address
+stays on that version.
 
 ## Ending
 

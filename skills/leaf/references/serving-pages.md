@@ -26,8 +26,11 @@ be shared.
 
 ## Address and authentication
 
-The URL's key, kept in a browser cookie, covers every page on the machine. Leaf opens no
-public tunnel. A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
+The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
+the URL is the page's own address, which the tab keeps and which opens the page again in
+that browser. Leaf opens no public tunnel.
+
+A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
 on the address an SSH session arrived at, else on loopback. A name set there or with
 `--host` opens the port on every interface, except that `localhost` or a loopback
 address opens it to no network. An SSH address opens it only on the network the session

@@ -324,7 +324,9 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     fixture_service(claimed, port, lifetime="session")
     claim_page(claimed)
     claimed_key = str(claimed.resolve())
-    expected_url = server_model.page_url("127.0.0.1", port, server_model.host_key())
+    expected_url = server_model.page_url(
+        claimed, "127.0.0.1", port, server_model.host_key()
+    )
 
     observed = {}
 
@@ -389,7 +391,9 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     neighbour_page(persistent, title="Persistent Page", dead=True, port=p_port)
     p_service = fixture_service(persistent, p_port, lifetime="persistent")
     PageListingPublisher(persistent, p_service["server_id"]).refresh()
-    p_url = server_model.page_url("127.0.0.1", p_port, server_model.host_key())
+    p_url = server_model.page_url(
+        persistent, "127.0.0.1", p_port, server_model.host_key()
+    )
     p_key = str(persistent.resolve())
 
     def failing_start(_page, **_kwargs):
@@ -845,7 +849,8 @@ sys.addaudithook(refuse)
     )
     started = json.loads(process.stdout.readline())
     assert started["runtime"]["path"] == str(install.resolve())
-    base, _, token = started["url"].partition("/?t=")
+    own, _, token = started["url"].partition("/?t=")
+    base = own.rpartition("/")[0]
     for path in ("/", "/api/state"):
         assert fetch(f"{base}{path}", token=token)[0] == 200
     shutil.rmtree(install)

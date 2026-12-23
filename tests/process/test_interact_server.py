@@ -1750,7 +1750,8 @@ def test_a_page_serves_one_document_at_each_of_its_three_addresses(server, page_
     revision = files_model.latest_revision(page_dir)
     marker = f'<meta name="lf-revision" content="{revision}" data-lf-runtime>'
     assert revision is not None
-    artifact_root = revision_root(page_dir, revision)
+    own = server_model.page_root(page_dir, TOKEN)
+    artifact_root = own + revision_root(page_dir, revision)
     for address in (
         "/",
         "/versions/v1.html",
@@ -1758,7 +1759,8 @@ def test_a_page_serves_one_document_at_each_of_its_three_addresses(server, page_
     ):
         status, body = fetch(server + address)
         assert status == 200, address
-        assert b'<link rel="canonical" href="/" data-lf-runtime>' in body, address
+        canonical = f'<link rel="canonical" href="{own}/" data-lf-runtime>'
+        assert canonical.encode() in body, address
         assert marker.encode() in body, address
         assert f'data-lf-entry="{artifact_root}/leaf.js"'.encode() in body, address
         assert fetch(server + artifact_root + "/leaf.js")[0] == 200, address
@@ -4610,7 +4612,9 @@ def test_a_preview_uses_the_validated_module_graph_after_a_later_edit(page_dir):
         page_dir, token=TOKEN, page_options={"page_snapshot": snapshot}
     ) as preview:
         assert checked.artifact is not None
-        root = http_assets_model.assets_path(execution_identity(checked.artifact))
+        root = server_model.page_root(page_dir, TOKEN) + http_assets_model.assets_path(
+            execution_identity(checked.artifact)
+        )
         status, document = fetch(preview.origin + "/")
         assert status == 200
         assert f'src="{root}/page/app.js"'.encode() in document
@@ -4668,7 +4672,7 @@ def test_a_media_drawing_opens_as_a_picture_and_a_recording_plays(
 def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
     """What makes the key invisible: it is in the link once, and the cookie carries
     it from there. The runtime's own fetches are relative and hold no query, and a
-    user who reloads the bare address is the same user — so nothing has to
+    user who reloads the page is the same user — so nothing has to
     thread it through the page, and `leaf.js` never learns there is one."""
     stamp_version(page_dir)
     jar = http.cookiejar.CookieJar()
@@ -4685,8 +4689,8 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         assert identity["httponly"] and identity["samesite"] == "Lax"
         assert identity["path"] == "/"
         assert int(identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
-    # Persistent rather than a session cookie: the tab holds only the bare address,
-    # which has to open again after the browser restarts.
+    # Persistent rather than a session cookie: the tab holds the page's address without
+    # the key, which has to open again after the browser restarts.
     assert [(c.value, c.discard) for c in jar] == [(TOKEN, False)]
 
     # An old global cookie is not another way through the current admission door.
@@ -4698,7 +4702,7 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
     )
 
     # No query this time: API polls carry the cookie without re-emitting Set-Cookie,
-    # while a bare document load renews it so active browsers stay authorized.
+    # while loading the page renews it so active browsers stay authorized.
     with opener.open(f"{server}/api/state") as polled:
         assert polled.status == 200
         assert "Set-Cookie" not in polled.headers
@@ -4707,6 +4711,35 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         refreshed = http.cookies.SimpleCookie(reloaded.headers["Set-Cookie"])
         [refreshed_identity] = refreshed.values()
         assert int(refreshed_identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
+
+
+def test_a_tab_goes_to_the_page_s_own_address(server, page_dir):
+    """A page has one address. A tab, window or frame that asks for the page at another
+    goes to it, whether the key came in the link or in the cookie, and brings what it
+    asked for. What a page asks for itself is answered where it asked."""
+    stamp_version(page_dir)
+    own = server_model.page_root(page_dir, TOKEN)
+    another = server_model.page_root(page_dir.parent, TOKEN)
+    held = {"Cookie": f"{http_security_model.key_cookie_name(TOKEN)}={TOKEN}"}
+    tab = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+
+    def answer(path, headers):
+        peer = http.client.HTTPConnection(
+            urllib.parse.urlsplit(server).netloc, timeout=STATED_TIMEOUT
+        )
+        peer.request("GET", path, headers=headers)
+        arrived = peer.getresponse()
+        arrived.read()
+        peer.close()
+        return arrived.status, arrived.getheader("Location")
+
+    for page in ("/", "/versions/v1.html?pin", "/?view=reading&thread=a1"):
+        assert answer(own + page, held | tab) == (200, None)
+        for elsewhere in ("", another):
+            assert answer(elsewhere + page, held | tab) == (307, own + page)
+        assert answer(page, tab) == (401, None)
+    assert answer(f"/?t={TOKEN}", tab) == (307, f"{own}/?t={TOKEN}")
+    assert answer("/api/state", held) == (200, None)
 
 
 def test_non_ascii_handover_key_refuses_with_401(server):
@@ -5060,8 +5093,12 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         status, headers, body = request("GET", f"/?t={TOKEN}", headers=proxied)
         assert status == 200
         text = body.decode("utf-8")
-        assert '<link rel="canonical" href="/triage/" data-lf-runtime>' in text
-        assert f'data-lf-share-url="https://leaf.maxroos.com/triage/?t={TOKEN}"' in text
+        own = server_model.page_root(page_dir, TOKEN)
+        assert f'<link rel="canonical" href="/triage{own}/" data-lf-runtime>' in text
+        assert (
+            f'data-lf-share-url="https://leaf.maxroos.com/triage{own}/?t={TOKEN}"'
+            in text
+        )
         https_cookie = headers.get("set-cookie", "")
         base_name = http_security_model.key_cookie_name(TOKEN)
         secure_name = f"__Secure-{base_name}"
@@ -5082,9 +5119,8 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.
         status, direct_headers, direct_body = request("GET", f"/?t={TOKEN}")
         assert status == 200
-        assert '<link rel="canonical" href="/" data-lf-runtime>' in direct_body.decode(
-            "utf-8"
-        )
+        direct = f'<link rel="canonical" href="{own}/" data-lf-runtime>'
+        assert direct in direct_body.decode("utf-8")
         http_cookie = direct_headers.get("set-cookie", "")
         assert http_cookie.startswith(f"{base_name}={TOKEN};")
         assert "Secure" not in http_cookie
@@ -5100,9 +5136,7 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
             headers={"X-Forwarded-Prefix": "//evil.com"},
         )
         assert status == 200
-        assert '<link rel="canonical" href="/" data-lf-runtime>' in (
-            proto_rel_body.decode("utf-8")
-        )
+        assert direct in proto_rel_body.decode("utf-8")
 
     # Non-loopback TCP peers cannot spoof forwarded scheme, host, or prefix.
     app = http_model.page_app(
@@ -5143,8 +5177,9 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
     remote_html = b"".join(
         msg.get("body", b"") for msg in sent if msg["type"] == "http.response.body"
     ).decode("utf-8")
-    assert '<link rel="canonical" href="/" data-lf-runtime>' in remote_html
-    assert f'data-lf-share-url="http://127.0.0.1:8000/?t={TOKEN}"' in remote_html
+    assert direct in remote_html
+    share = f"http://127.0.0.1:8000{own}/?t={TOKEN}"
+    assert f'data-lf-share-url="{share}"' in remote_html
     assert "Secure" not in response_headers.get("set-cookie", "")
 
 
@@ -5501,7 +5536,7 @@ def test_one_key_reads_every_page_this_machine_serves(page_dir, tmp_path):
 
 
 def test_a_different_key_does_not_replace_a_page_cookie(page_dir):
-    """A preview with its own key leaves a machine page's bare URL authorized."""
+    """A preview with its own key leaves a machine page's requests authorized."""
     servers = [
         hosting_model.LeafHTTPServer(
             ("127.0.0.1", 0), http_model.page_endpoint(page_dir, key)
@@ -5586,13 +5621,17 @@ def test_the_live_document_keeps_its_revision_and_version_in_one_transaction(
     assert "<title>New title</title>" in document
 
 
-def test_a_bare_ipv6_address_is_bracketed_in_the_url():
+def test_a_bare_ipv6_address_is_bracketed_in_the_url(page_dir):
     """A v6 address is colons all the way down, and the authority separates its port
     with one too."""
-    assert server_model.page_url("fd00::1", 41999, "k") == "http://[fd00::1]:41999/?t=k"
+    own = server_model.page_root(page_dir, "k")
     assert (
-        server_model.page_url("10.20.30.40", 41999, "k")
-        == "http://10.20.30.40:41999/?t=k"
+        server_model.page_url(page_dir, "fd00::1", 41999, "k")
+        == f"http://[fd00::1]:41999{own}/?t=k"
+    )
+    assert (
+        server_model.page_url(page_dir, "10.20.30.40", 41999, "k")
+        == f"http://10.20.30.40:41999{own}/?t=k"
     )
 
 

@@ -3690,10 +3690,11 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     """The URL `server run` prints is the page root carrying the key, so every handover
     reads the latest version there while keeping the live address, and the key leaves
     the address bar on arrival. The user's arrival runs the page once and leaves one
-    history entry at the bare address. The cookie admits both the page's relative
-    polling requests and a reload of that bare address. Follow the link from another
+    history entry at the page's own address. The cookie admits both the page's relative
+    polling requests and a reload of that address. Follow the link from another
     site, as from a chat or an issue, since a browser counts a reload of a page another
-    site opened as another site's request."""
+    site opened as another site's request. A link to the server's bare address goes
+    to the page's own too."""
     url = serve(
         leaf_page(
             "Handover",
@@ -3704,20 +3705,21 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
             ),
         )
     )
-    bare = url.rsplit("/versions/", 1)[0] + "/"
-    handover = f"{bare}?t={TOKEN}"
+    own = url.rsplit("/versions/", 1)[0] + "/"
+    handover = f"{own}?t={TOKEN}"
 
     page = browser.new_page()
     page.route(
         "https://elsewhere.test/",
         lambda route: route.fulfill(
             content_type="text/html",
-            body=f'<!doctype html><a href="{handover}">the page</a>',
+            body=f'<!doctype html><a id="handover" href="{handover}">the page</a> '
+            f'<a id="bare" href="{serve.servers[-1].origin}/">bare</a>',
         ),
     )
     page.goto("https://elsewhere.test/")
-    page.click("a")
-    page.wait_for_url(bare)
+    page.click("#handover")
+    page.wait_for_url(own)
     wait_until_ready(page)
     assert page.evaluate("sessionStorage.runs") == "1"
     expect(page.locator(".lf-floating-panel")).to_be_visible()
@@ -3728,10 +3730,14 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     reloaded = page.reload()
     assert reloaded and reloaded.status == 200
     wait_until_ready(page)
-    expect(page).to_have_url(bare)
+    expect(page).to_have_url(own)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     page.go_back()
     expect(page).to_have_url("https://elsewhere.test/")
+
+    page.click("#bare")
+    page.wait_for_url(own)
+    wait_until_ready(page)
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):

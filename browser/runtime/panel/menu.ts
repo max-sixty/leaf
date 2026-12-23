@@ -10,7 +10,6 @@ import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { type pageControls, readPageControls } from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
-import { keyReading } from "../dom/keyboard/shown-keys.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { inlineText } from "../lib/inline.js";
 import { standsAtItsBox } from "../records/comment-field.js";
@@ -20,7 +19,8 @@ import { agentAtom } from "../state/semantic-state.js";
 import { canCopy } from "../transport/copy-control.js";
 import { errorsAtom, type RaisedError } from "../transport/errors.js";
 import type { MenuItem } from "./menu-view.js";
-import { pressesOf } from "./page-keys/touch-controls.js";
+import { referenceFinds } from "./page-keys/command-reference.js";
+import { onThePage, pressesOf } from "./page-keys/touch-controls.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
 import { CONNECTING, panelStatus } from "./page-status.js";
@@ -147,9 +147,6 @@ export function createMenu() {
         (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
         (entry.group === "page" || GROUPS.some(({ name }) => name === entry.group)),
     );
-    const commands = keyReading(get)?.input.scopes.flatMap(({ rows }) =>
-      rows.flatMap((row) => [row.title, row.description ?? "", ...row.keys]),
-    );
     const rows: MenuItem[] = [
       ...[
         ...errorRows(get),
@@ -178,7 +175,7 @@ export function createMenu() {
       rows: [
         ...rows,
         { key: "rule" },
-        rows.length || commands?.some(holds)
+        rows.length || referenceFinds(get(onThePage), words)
           ? {
               key: "find-commands",
               label: `Search commands for “${words}”`,

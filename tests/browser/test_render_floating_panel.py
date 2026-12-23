@@ -6102,8 +6102,13 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(search).to_have_value("draws")
     expect(menu.locator(".lf-fp-item").last).to_have_text("Ask Claude “draws”")
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
-    search.fill("F7")
-    expect(menu.locator(".lf-fp-item")).to_have_text(["Search commands for “F7”"])
+    for words, last in (
+        ("F7", "Search commands for “F7”"),
+        ("g t", "Search commands for “g t”"),
+        ("esc", "Ask Claude “esc”"),
+    ):
+        search.fill(words)
+        expect(menu.locator(".lf-fp-item")).to_have_text([last])
     page.keyboard.press("Escape")
     expect(search).to_be_focused()
     expect(search).to_have_value("")

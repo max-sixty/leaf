@@ -392,6 +392,25 @@ WORDY = {
 }
 
 
+def test_a_side_axis_s_title_stands_clear_of_its_top_number(browser, serve):
+    """Plot leaves room over the plot for 10px words. At Leaf's size the title of an
+    axis whose top number stands at the plot's edge would touch that number."""
+    body = """{
+  ariaLabel: "Checkout p99 by hour",
+  y: {label: "checkout p99 (ms)", domain: [0, 600]},
+  marks: [Plot.lineY([[13, 181], [14, 268], [15, 404]])],
+}"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("titled axis", '<h1 id="t">p99</h1>' + chart_markup("c", body))
+        ),
+    )
+    title = page.locator('#c [data-lf-plot="y-axis label"] text').bounding_box()
+    top = page.locator('#c [data-lf-plot="y-axis tick label"] text', has_text="600")
+    assert top.bounding_box()["y"] - (title["y"] + title["height"]) >= 3
+
+
 def test_a_chart_makes_room_for_its_own_words(browser, serve):
     """A chart whose words don't fit Plot's margins gives them the room they take, at a
     desktop's width and a phone's. Words too long for a phone leave the bars a third of

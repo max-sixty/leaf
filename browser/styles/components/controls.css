@@ -2533,6 +2533,19 @@ input[data-lf-voice="leaf"]::placeholder {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* A thread's status can be a sentence, as what a task on hold waits on is, so a thread's
+   row in Threads and Page Map gives its end at most half the list, and cuts it there. */
+.lf-fp-list > .lf-rows,
+.lf-page-map-actions {
+  grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] fit-content(50%);
+}
+.lf-fp-thread > .lf-row-end,
+.lf-page-map-action > .lf-row-end {
+  justify-self: stretch;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+}
 /* A list's group heading (`.lf-rows-head`) names the rows under it, and can say at its
    end how many they are (`.lf-row-end`). It is the sans at weight 600 in the muted
    ink, a step smaller than the rows so it never reads as one of them, in its author's

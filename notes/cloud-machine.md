@@ -10,17 +10,13 @@ the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `
 - **Browsers.** The network refuses Playwright's download host, so `leaf-dev setup` takes
   Chromium, Firefox and WebKit from Playwright's container image on `mcr.microsoft.com`,
   after printing Playwright's failed downloads.
-- **Proxy.** A test that requests `[::1]` goes through the machine's proxy unless
-  `NO_PROXY` is set as the `cloud` alias in `.config/wt.toml` sets it.
 - **Commands.** `wt` isn't installed, so a builder runs the commands that
   `.config/wt.toml` gives its aliases. `gh pr` is refused, so the builder pushes a branch
   and someone opens its pull request from another machine.
 - **Approval prompts.** Claude Code asks before some commands, such as `rm` with a
-  wildcard, `rm` of a file directly under `/`, or `sed` on a tool result saved under
-  `~/.claude`. Nobody is there to answer and `timeout` doesn't end the wait, so the
-  builder stops without telling whoever started it. A builder avoids these prompts by
-  deleting a whole, literal path inside the checkout, and by reading a saved tool result
-  with the Read tool.
+  wildcard or `sed` on a tool result saved under `~/.claude`, and nobody is there to
+  answer. The hook in `.claude/settings.json` refuses such a command on a cloud machine
+  and says what to do instead, so the builder carries on.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

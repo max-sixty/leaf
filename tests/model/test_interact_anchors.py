@@ -1010,11 +1010,14 @@ def test_a_finished_task_names_the_threads_its_edit_moved(page_dir, read_first):
 
     ended = leaf("task", "status", page_dir, task["id"], "done")
     assert ended.exit_code == 0, ended.output
-    [moved] = json.loads(ended.stdout)["findings"]
-    assert (moved["code"], moved["values"]) == (
-        "relocated-anchor",
-        {"thread": root["id"], "element": "wording"},
-    )
+    found = {
+        finding["code"]: finding["values"]
+        for finding in json.loads(ended.stdout)["findings"]
+    }
+    assert found == {
+        "relocated-anchor": {"thread": root["id"], "element": "wording"},
+        "new-words": {"lines": ["Beta and Gamma"]},
+    }
 
     other = json.loads(
         leaf("task", "create", page_dir, "page", "--title", "Tidy up").stdout

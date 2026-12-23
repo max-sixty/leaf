@@ -334,15 +334,14 @@ class ActionWords:
         (`_voice`). A child a user wrote says the words its creating action gave
         it, and its sender encloses it. An element that only encloses another named
         one is left out: its words repeat theirs, and a list would otherwise travel
-        whole with every row pressed in it. A widget that sends a form says its name,
-        since the form can hold the page. Any other long element says an excerpt."""
+        whole with every row pressed in it. A widget that sends a form is named
+        (`name`), since the form can hold the page. A long element says an excerpt."""
         event, depends = self._voice(event)
         document = self._document(event)
         if document is None:
             return {}
         if self.sends_form(event):
-            widget = event["widget"]
-            return {widget: document.element(widget).name or widget}
+            return {event["widget"]: self.name(event, event["widget"])}
         named = {
             identity: said
             for identity in depends

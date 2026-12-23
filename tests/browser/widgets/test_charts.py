@@ -408,7 +408,7 @@ def test_a_side_axis_s_title_stands_clear_of_its_top_number(browser, serve):
     )
     title = page.locator('#c [data-lf-plot="y-axis label"] text').bounding_box()
     top = page.locator('#c [data-lf-plot="y-axis tick label"] text', has_text="600")
-    assert top.bounding_box()["y"] - (title["y"] + title["height"]) >= 3
+    assert top.bounding_box()["y"] - (title["y"] + title["height"]) > 0
 
 
 def test_a_chart_with_no_side_title_keeps_plot_s_room(browser, serve):

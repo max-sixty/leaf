@@ -765,7 +765,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     shut: Schema.Array(Schema.Boolean),
     startsEmpty: Schema.Boolean,
   },
-  MeasuredControls: { height: Schema.Number },
+  MeasuredControls: { height: Schema.Number, foot: Schema.Number },
   RestoreSampleFocus: {},
 });
 const Message = PlaygroundMessage;
@@ -812,6 +812,7 @@ const Model = Schema.Struct({
   // Whether every field of the form that is sent starts empty and may stay so.
   startsEmpty: Schema.Boolean,
   controlsHeight: Schema.NullOr(Schema.Number),
+  footHeight: Schema.Number,
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
   // What the page's scripts left in fields as the page loaded, or null until they have run.
@@ -1878,6 +1879,10 @@ const measuring = (host: HTMLElement, changes: Stream.Stream<ShowArgs>) =>
   Stream.callback<Msg>((queue) =>
     Effect.gen(function* () {
       const controls = () => host.querySelector<HTMLElement>(":scope > form");
+      const feet = () =>
+        host.querySelectorAll<HTMLElement>(
+          ":scope > form:first-of-type :is(footer, .lf-playground-sends)",
+        );
       const measure = () => {
         const deck = controls();
         const height =
@@ -1886,7 +1891,8 @@ const measuring = (host: HTMLElement, changes: Stream.Stream<ShowArgs>) =>
           getComputedStyle(deck).order === "0"
             ? Math.round(deck.getBoundingClientRect().height * 64) / 64
             : 0;
-        Queue.offerUnsafe(queue, Message.MeasuredControls({ height }));
+        const foot = [...feet()].find((node) => node.offsetHeight)?.offsetHeight ?? 0;
+        Queue.offerUnsafe(queue, Message.MeasuredControls({ height, foot }));
       };
       const observer = yield* Effect.acquireRelease(
         Effect.sync(() => sizeObserver(measure)),
@@ -1898,7 +1904,7 @@ const measuring = (host: HTMLElement, changes: Stream.Stream<ShowArgs>) =>
         if (deck === watched) return;
         observer.disconnect();
         watched = deck;
-        if (deck) observer.observe(deck);
+        if (deck) for (const node of [deck, ...feet()]) observer.observe(node);
       };
       watch();
       yield* Stream.runForEach(changes, () => Effect.sync(watch));
@@ -2058,6 +2064,7 @@ export const Playground = Html.component({
       filled: null,
       arrived: keptUnsent(props.kept),
       controlsHeight: null,
+      footHeight: 0,
       focusedSample: false,
       restoreSampleFocus: 0,
       aimed: null,
@@ -2208,8 +2215,10 @@ export const Playground = Html.component({
         ? $
         : $.evolve({ showsOutput, noteWidth, labels, shut, startsEmpty });
     },
-    MeasuredControls: ($, { height }) =>
-      $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
+    MeasuredControls: ($, { height, foot }) =>
+      $.model.controlsHeight === height && $.model.footHeight === foot
+        ? $
+        : $.evolve({ controlsHeight: height, footHeight: foot }),
   },
   subscriptions: ({ props, model }) => [
     Subscription.make(
@@ -2439,6 +2448,7 @@ export const Playground = Html.component({
           ...properties,
           ...(model.controlsHeight !== null && {
             "--lf-playground-controls-height": `${model.controlsHeight}px`,
+            "--lf-playground-foot-height": `${model.footHeight}px`,
           }),
           ...(standing && {
             "--lf-playground-note-width": `${model.noteWidth}px`,

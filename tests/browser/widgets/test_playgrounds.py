@@ -3707,7 +3707,7 @@ def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
         box.fill("Only if Dana hasn't confirmed the fix by noon. " * 12)
         after, taller, hidden = box.evaluate(size)
         assert after == width
-        if style == "wide":
+        if controls:
             assert box.evaluate(
                 "box => box.getBoundingClientRect().right"
                 " <= box.form.getBoundingClientRect().right + 1"
@@ -4082,6 +4082,37 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     # The preview stands above the settings there, which take half the window at most.
     preview = page.locator("#tall > div").bounding_box()
     assert preview["y"] < box["y"] and box["height"] <= height / 2 + 1
+
+
+@pytest.mark.parametrize(
+    ("controls", "width", "height"), [("rail", 1280, 800), ("top", 390, 844)]
+)
+def test_tab_brings_each_setting_out_from_under_the_buttons(
+    browser, serve, controls, width, height
+):
+    fields = "".join(
+        f'<label>Setting {n} <input name="s{n}" value="{n}"></label>' for n in range(12)
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Column",
+                f"""<h1>Column</h1><lf-playground id="column" label="Which?" controls="{controls}"
+data-width="available"><form>{fields}<footer><lf-playground-output>Set
+<output for="s0"></output> first.</lf-playground-output><button>Use these</button>
+<button type="reset">Reset</button></footer></form><p>Preview</p></lf-playground>""",
+            )
+        ),
+    )
+    resized(page, width, height)
+    page.get_by_label("Setting 0", exact=True).focus()
+    for n in range(12):
+        expect(page.get_by_label(f"Setting {n}", exact=True)).to_be_focused()
+        assert page.locator(":focus").evaluate(UNCOVERED), n
+        page.keyboard.press("Tab")
+        scroll_settled(page)
+    expect(page.get_by_role("button", name="Use these")).to_be_focused()
 
 
 @pytest.mark.parametrize(

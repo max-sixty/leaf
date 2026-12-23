@@ -91,7 +91,8 @@ SESSION = Record(
                     "When the session ended, or null while it lives.", _TIME_OR_NONE
                 ),
                 "turn": described(
-                    "The id of the session's latest turn, or null before its first.",
+                    "The id of the session's latest turn, or null before its first "
+                    "and after a resume (`take_up_session`).",
                     {"type": ["string", "null"]},
                 ),
                 "turn_opened": described(
@@ -101,9 +102,10 @@ SESSION = Record(
                     "When the turn closed, or null while it is open.", _TIME_OR_NONE
                 ),
                 "began": described(
-                    "When this generation began. A start the session wrote holds "
-                    "only from then on (`activity.start_holds`), so a generation that "
-                    "takes up an ended session's id revives none of its starts.",
+                    "When this generation began or was last taken up again "
+                    "(`take_up_session`). A start the session wrote holds only from "
+                    "then on (`activity.start_holds`), so what it had started before "
+                    "it ended stays put down.",
                     TIME,
                 ),
                 "revision": described(
@@ -543,6 +545,28 @@ def ensure_session(session_id: str, owner: dict) -> dict:
         return write_session(next_record)
 
 
+def take_up_session(over: dict, owner: dict) -> None:
+    """Take up again, under `owner`, the generation of `over`, a lifecycle whose
+    session has ended, unless the record has moved since it was read, as where the
+    resumed session's prompt came first.
+
+    The generation's claims count again, so the session holds its pages before it
+    has a turn. The record names no turn and `began` moves, so what the session had
+    started before it ended stays put down (`activity.start_holds`)."""
+    with flocked(session_lock_path(over["id"])):
+        if session_record(over["id"]) == over:
+            write_session(
+                {
+                    **over,
+                    "owner": owner,
+                    "ended": None,
+                    "turn": None,
+                    "turn_closed": now_iso(),
+                    "began": now_iso(),
+                }
+            )
+
+
 def renew_turn(record: dict) -> dict:
     """Renew the open turn of `record`, a trusted prompt or tool observation, under
     the caller's session lock: `turn_opened` dates its last renewal."""
@@ -678,18 +702,18 @@ def close_session_turn(
             or (expected is not ... and record != expected)
             or (
                 ended_at is not None
-                and (
-                    turn_closed(record)
-                    or (
-                        record["turn_opened"] is not None
-                        and datetime.fromisoformat(record["turn_opened"]).timestamp()
-                        > ended_at
-                    )
-                )
+                and (turn_closed(record) or _opened_since(record, ended_at))
             )
         ):
             return False
         return advance_turn(session_id, turn_id, running=False) is not None
+
+
+def _opened_since(record: dict, at: float) -> bool:
+    """Whether the record's latest turn opened or was last renewed after `at`, in POSIX
+    seconds."""
+    opened = record["turn_opened"]
+    return opened is not None and datetime.fromisoformat(opened).timestamp() > at
 
 
 def acting_turn(session: str | None) -> str | None:
@@ -704,8 +728,9 @@ def acting_turn(session: str | None) -> str | None:
 def end_session(session_id: str) -> None:
     """End one generation with no page discovery or page-lock acquisition.
 
-    Claims referencing it become inactive by this one atomic write. A later
-    synchronous prompt or claim creates a new generation and cannot revive them,
+    Claims referencing it become inactive by this one atomic write, until a resume
+    takes the generation up again (`take_up_session`). A later synchronous prompt or
+    claim creates a new generation and cannot revive them,
     though while that generation runs the session may still record on such a page
     what its task took or answered there (`service.claim_names_session`).
     Capability files are observations, not lifecycle authority, and retire here.
@@ -800,7 +825,7 @@ def _unlink_unheld(path: Path) -> None:
         os.close(held)
 
 
-def end_harness_instance(session_id: str) -> None:
+def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> None:
     """End a process-backed session, or suspend an instance its owner outlives.
 
     Desktop unloads an idle Codex instance while its chat remains available to
@@ -812,11 +837,17 @@ def end_harness_instance(session_id: str) -> None:
     opens the session. Each owner but a pid outlives such an instance, so its
     claims keep their generation while that owner lives (`harness.owner_lives`);
     the instance's end closes only turn and hook observations.
+
+    `ended_at` is when the harness ended the instance, in POSIX seconds, for an end that
+    reaches here later: where the session has had a turn since, the user has resumed it,
+    and the end changes nothing.
     """
     if not session_id or not _session_paths(session_id):
         return
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
+        if record and ended_at is not None and _opened_since(record, ended_at):
+            return
         if record and record["owner"] and "pid" not in record["owner"]:
             if not turn_closed(record):
                 advance_turn(session_id, record["turn"], running=False)

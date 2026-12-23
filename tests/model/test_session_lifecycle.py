@@ -6,18 +6,23 @@ import contextlib
 import json
 import os
 import subprocess
+from datetime import datetime
 
 import pytest
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
+    activity_reading,
+    append_carried_log_record,
     claim_page,
     read_record,
     record_claim,
     serving,
     vendored_at_another_protocol,
+    wait_for,
 )
 
+from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -250,6 +255,112 @@ def prompt(session: str = "s1", **fields) -> None:
         "claude-code",
         {"hook_event_name": "UserPromptSubmit", "session_id": session, **fields},
     )
+
+
+def start(session: str = "s1", source: str = "resume") -> None:
+    """Run Claude Code's start hook for `session`."""
+    hooks_model.cmd_hook(
+        "claude-code",
+        {"hook_event_name": "SessionStart", "session_id": session, "source": source},
+    )
+
+
+@pytest.mark.parametrize("ending", ["session end", "crash"])
+def test_a_resumed_session_holds_its_page_with_no_turn(claimed, dead_pid, ending):
+    """A session's start, before any prompt, takes up the generation it left: its
+    page is held again, by the same claim, and reads as having nobody at work, even
+    where the session died in a turn with an item in hand."""
+    if ending == "crash":
+        record_claim(claimed, pid=dead_pid)
+    question = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
+    )
+    before = sessions_model.session_record("s1")
+    assert before is not None and sessions_model.turn_open(before)
+    started = append_carried_log_record(
+        claimed,
+        {
+            "kind": "start",
+            "author": "agent",
+            "session": "s1",
+            "turn": before["turn"],
+            "item": question["id"],
+            "text": "Looking",
+        },
+    )
+    # Stamps are in milliseconds, and a real resume is never within one of the start.
+    wait_for(cleanup_model.now_iso, lambda now: now > started["ts"], failure="no later")
+    if ending == "session end":
+        sessions_model.end_harness_instance("s1")
+    claim_file = claims_model.CLAIM.file(claims_model.claim_path(claimed))
+    claim = claim_file.read_bytes()
+    assert not service_model.claim_is_active(service_model.page_claim(claimed))
+
+    start()
+
+    held = service_model.page_claim(claimed)
+    assert service_model.claim_is_active(held)
+    assert claim_file.read_bytes() == claim
+    assert held is not None and held["pid"] == os.getpid()
+    assert not sessions_model.turn_open(held)
+    activity = activity_reading(claimed)
+    assert activity["presence"] == "away"
+    assert activity["state"] != "running"
+
+    prompt(prompt_id="next")
+    after = service_model.page_claim(claimed)
+    assert sessions_model.turn_open(after, "next")
+    assert claim_file.read_bytes() == claim
+
+
+def test_a_resumed_sessions_input_still_reaches_it(claimed, monkeypatch):
+    """The session's end drops the record that its hooks ran, and the start hook runs
+    before Leaf's module says that it delivers. The page still doesn't tell the user
+    that comments aren't reaching the agent, since hooks named the turns the session
+    left."""
+    prompt(prompt_id="last")
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
+    )
+    sessions_model.end_harness_instance("s1")
+    monkeypatch.delenv("LEAF_DELIVERS")
+    start()
+    assert activity_reading(claimed)["intervention"] is None
+
+
+def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):
+    """A crash leaves the record of the session's last wake, which its last turn
+    answered. A resume keeps when that turn opened, so the server doesn't wake the
+    session again."""
+    record_claim(claimed, pid=dead_pid)
+    wake_model.note_woken("s1")
+    woken = sessions_model.last_wake("s1")
+    assert woken is not None
+    wait_for(cleanup_model.now_iso, lambda now: now > woken["at"], failure="no later")
+    prompt(prompt_id="answering")
+
+    start()
+
+    held = service_model.page_claim(claimed)
+    assert held is not None and service_model.claim_is_active(held)
+    idle = {"state": "idle", "since": cleanup_model.now_iso()}
+    assert sessions_model.unanswered_wake(held, idle) is None
+
+
+@pytest.mark.parametrize("live", ["its own prompt", "another process"])
+def test_a_start_leaves_a_live_session_as_it_is(claimed, live):
+    """The start hook runs beside whatever the session does next, so it can come after
+    the prompt hook has opened a turn. It can also find the session running in another
+    terminal. Either way it changes nothing."""
+    if live == "its own prompt":
+        sessions_model.end_harness_instance("s1")
+        prompt(prompt_id="first")
+    else:
+        record_claim(claimed, pid=os.getppid())
+    before = sessions_model.session_record("s1")
+    assert sessions_model.turn_open(before)
+    start()
+    assert sessions_model.session_record("s1") == before
 
 
 def test_a_prompt_takes_back_a_page_whose_server_outlived_its_session(
@@ -498,6 +609,28 @@ def test_session_end_does_not_wait_for_a_page_transaction(claimed):
         )
         assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
         assert not service_model.claim_is_active(service_model.page_claim(claimed))
+
+
+@pytest.mark.parametrize("resumed", [True, False])
+def test_a_late_end_spares_a_session_the_user_has_resumed(claimed, resumed):
+    """Codex's end hook returns before Leaf records the end, so the first prompt after
+    a quick `codex resume` can come before the end does. The hook dates the end to the
+    second, and one dated to the second a turn opened in came after that turn."""
+    from click.testing import CliRunner
+
+    from leaf.commands.cli import cli
+
+    turn = sessions_model.prompt_turn("s1")
+    assert turn is not None
+    opened = int(datetime.fromisoformat(turn["turn_opened"]).timestamp())
+    ended = CliRunner().invoke(
+        cli,
+        ["session-end", "--ended-at", str(opened - 2 if resumed else opened)],
+        input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"}),
+    )
+    assert ended.exit_code == 0, ended.output
+    claim = service_model.page_claim(claimed)
+    assert service_model.claim_is_active(claim) is resumed
 
 
 def test_a_stale_stop_cannot_plan_or_continue_a_newer_turn(claimed, capsys):

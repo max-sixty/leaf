@@ -1,34 +1,29 @@
-"""How Leaf changes a page's words for the agent, the one place where something other
-than the agent writes a page's source. The turn-end check (`turn_end_check.py`) names
-each stale passage, one that no longer fits the work, and Leaf changes it in one of two
-ways while no turn has opened since the check read the conversation:
+"""How Leaf changes a page's words for the agent, where the turn-end check
+(`turn_end_check.py`) finds a passage that no longer fits the work. Leaf starts a change
+only while no turn has opened since the check read the conversation, and activates the
+result as it activates an agent's save. There are two kinds:
 
 - A fix (`fix`), where the check gave the words to change and their replacement and Leaf
-  can place them. Leaf swaps those words in `index.html` and activates the page as it
-  activates an agent's save, restoring the source if the page's check refuses it.
-- A repair fork, for the stale passages left on a page (`prompt`,
-  `turn_end_check.repair`). It is a spawn fork (`instructions.py`), which works with the
-  session's tools and permissions and judges, as the agent would, whether each fix is
-  its to make. One is started per page, so two never edit the same source. When it ends,
-  Leaf activates the page (`turn_end_check.repaired`).
+  can place them.
+- A repair fork (`prompt`), for the stale passages left on a page. It is a spawn fork
+  (`instructions.py`), which works with the session's tools and permissions and judges,
+  as the agent would, whether each change is its to make. One starts per page, so two
+  never edit the same source.
 
-Either way one line tells the agent which words changed (`activated`), so that it can
-revert them or carry them into a file it builds the page from. For a repair, those words
-come from comparing the page's revisions (`changes`) rather than from the fork's
-account. A passage neither one changed reaches the agent as the check found it, with
-why. Where Leaf can't read the repair's report, the agent hears which revision to
-compare the page with, since the source may hold edits Leaf hasn't activated.
+Where words changed, one line tells the agent which (`activated`), so that it can revert
+them or carry them into a file it builds the page from. For a repair, those words come
+from comparing the page's revisions (`changes`), not from the fork's account. Where a
+repair changed none, the agent hears why (`turn_end_check.repaired`).
 
 If the user or the agent opens a turn while a repair runs, both may edit the page, and
 the line then gives the agent's own edits as the repair's. Leaf accepts this rare
 overlap.
 
 The maintainer chose a fork over waking the session, since each wake spends a turn of
-the agent the user is working with. They also chose a plain spawn fork over an agent
-type of Leaf's own, which would have had a brief and a guard on its tools. The agent
-type cost fewer tokens for each repair. In a trial, though, it fixed fewer passages than
-an agent that held the conversation, and the maintainer judged it more machinery than it
-was worth.
+the agent the user is working with. The maintainer also chose a plain spawn fork over an
+agent type of Leaf's own, with a brief and a guard on its tools. That agent type cost
+fewer tokens for each repair, but in a trial it fixed fewer passages than an agent that
+held the conversation, and the maintainer judged it more machinery than it was worth.
 """
 
 import re
@@ -39,8 +34,7 @@ from pathlib import Path
 
 from leaf.agents import instructions
 
-# The repair fork's answer (`turn_end_check.repaired`), which the last paragraph of
-# its prompt asks for (`prompt`).
+# The repair fork's answer, which the last paragraph of its prompt asks for (`prompt`).
 REPAIRED = {
     "type": "object",
     "properties": {"undone": {"anyOf": [{"type": "null"}, instructions.WORDS]}},
@@ -50,9 +44,6 @@ REPAIRED = {
 
 
 def prompt(page_dir: Path, items: list[dict]) -> str:
-    """What Leaf asks the repair fork: the rules it follows, and each stale passage in
-    `items` as the check found it, with the fix Leaf couldn't make where the check
-    gave one."""
     source = page_dir / "index.html"
     found = []
     for item in items:
@@ -97,8 +88,7 @@ def prompt(page_dir: Path, items: list[dict]) -> str:
 
 
 def reading(page_dir: Path, events: list, revision: int):
-    """The page at `revision` with the log applied. Its `passages` are the words the
-    user reads, with each popover's words where it stands."""
+    """The page at `revision` with the log applied."""
     from leaf.log.projection import page_reading
     from leaf.source.revision_artifact import read_revision
     from leaf.source.vocabulary import require_registry
@@ -108,7 +98,7 @@ def reading(page_dir: Path, events: list, revision: int):
 
 
 def lines(passages) -> str:
-    """`passages`' words with each block's on a line of its own."""
+    """`passages`' words, a block to a line."""
     chars = list(passages.text)
     for index in passages.breaks:
         chars[index] = "\n"
@@ -116,10 +106,9 @@ def lines(passages) -> str:
 
 
 def changes(before: str, after: str) -> list[dict]:
-    """The words that differ between two texts of a page, each with a block to a line
-    (`lines`), as `{"old", "new"}`. Blocks are matched first, then the words within
-    each run of blocks that differ. Changes fewer than three words apart count as one.
-    An addition or a removal carries a neighbouring word, so neither side is empty."""
+    """The words that differ between two texts of a page, each a block to a line
+    (`lines`), as `{"old", "new"}`. Changes fewer than three words apart count as one. An
+    addition or a removal carries a neighbouring word, so neither side is empty."""
     from difflib import SequenceMatcher
 
     a, b = before.split("\n"), after.split("\n")
@@ -151,8 +140,6 @@ def changes(before: str, after: str) -> list[dict]:
 
 
 def activated(path: str, changes: list[dict], items: list[dict]) -> str:
-    """The line telling the agent which words Leaf changed on the page at `path`, each
-    `{"old", "new"}`, for the findings `items`."""
     said = [f'"{change["old"]}" to "{change["new"]}"' for change in changes]
     listed = said[0] if len(said) == 1 else f"{', '.join(said[:-1])} and {said[-1]}"
     summaries = "; ".join(item["summary"].rstrip(".") for item in items)
@@ -165,9 +152,8 @@ def activated(path: str, changes: list[dict], items: list[dict]) -> str:
 
 def fix(page_dir: Path, page, edit: dict) -> dict | None:
     """Make a stale passage's fix in `page`, an open transaction (`fixed_source`), and
-    activate the page as an agent's save is activated. Returns the words changed as
-    `{"old", "new"}`, or None where Leaf can't make the fix, leaving the source as it
-    was."""
+    activate it. Returns the words changed as `{"old", "new"}`, or None where Leaf can't
+    make the fix or the page's check refuses it, leaving the source as it was."""
     from leaf.base.files import require_revision
     from leaf.base.refusals import Refused
     from leaf.records.revisioning import activate_source
@@ -347,11 +333,11 @@ def _place(document, words: str, target: int, passages, read):
     return None
 
 
-# What opens a tag in HTML's tokenizer: `<` before a letter, `/`, `!` or `?`. Code shown
-# as text can hold one too, so a fix whose new words include such code is also refused.
+# What opens a tag in HTML's tokenizer. Code shown as text can hold one too, so a fix
+# whose new words include such code is also refused.
 _TAG = re.compile("<[A-Za-z/!?]")
 
-# The supplementary private use areas, which `_place` draws its marks from.
+# The planes `_place` draws its marks from.
 _PRIVATE = re.compile("[\U000f0000-\U0010fffd]")
 
 

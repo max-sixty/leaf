@@ -9,9 +9,10 @@
    thread there by request; else the page's drawings, the seat with its Resolved
    disclosure opening for a resolved thread, then the card; else the primary as the
    last resort. A message part lands on its message there, or on the thread where the
-   message has no row of its own (focus.js, `threadFocusDestination`). A route the
-   user's gesture starts is one navigation (anchor-travel.js, `navigations`), an Effect
-   whose waits a newer navigation interrupts, ending an open under way in the primary.
+   message has no row of its own (records/thread/focus.js, `threadFocusDestination`). A
+   route the user's gesture starts is one navigation (anchor-travel.js, `navigations`),
+   an Effect whose waits a newer navigation interrupts, ending an open under way in the
+   primary.
 
    A route to the page alone (`reader: "page"`), Show on page's, skips the primary
    first and records the page's drawing it opens as a card asked for, so a window
@@ -48,9 +49,9 @@
 
    A command retains its original intent through placement
    and returns its actual focus destination. A route that names no part lands where
-   opening a thread does (focus.js, `openingPart`), on a seat, a card or the primary
-   alike: a Page Map row and Show on page, by a press in the reply and by a key on the
-   thread.
+   opening a thread does (records/thread/focus.js, `openingPart`), on a seat, a card or
+   the primary alike: a Page Map row and Show on page, by a press in the reply and by a
+   key on the thread.
    `travel: false` keeps the page under the gesture while revealing its destination;
    `history: false` arrives at an address the browser already navigated to, revealing
    its passage without adding another return stop.
@@ -317,10 +318,9 @@ export function createThreadRoutes(
             // A route that travels brings the passage into view after the reader's view
             // (below); the widget starts drawing its part in the gesture's own task, as on
             // the page (`onPage`), so a search that hid it gives way to this gesture rather
-            // than to a wait after it. A thread Leaf placed in the primary goes back to the
-            // page once the page draws it (`drawnAtom`), so its part is drawn only after the
-            // user lands in the reader's view, which hands that return the reply they are
-            // writing.
+            // than to a wait after it. A thread Leaf placed in the primary has its part drawn
+            // only after the user lands in the reader's view, since the page drawing it
+            // sooner would take the thread from the primary (`drawnAtom`).
             if (navigationStep && !drawnNow()?.placed && partUndrawn())
               void revealThread(id, intent);
             // The reader takes the thread: its layout, then its drawing of it.
@@ -584,7 +584,7 @@ export function createThreadRoutes(
       // Where the page shows the thread's place but draws no view of it, as a phone-width
       // window does (margin-projection.js), a route that travels brings that
       // place into view and lands on the margin control standing for the thread, whose
-      // focus traces the place (`refreshHighlight`) after a pointer's press as after a
+      // focus traces the place (`trace`) after a pointer's press as after a
       // key's, and from which a tap or Enter opens the thread again; with no margin, on
       // the place itself, its current target. The thread then closes, keeping a reply's
       // words as a close does (`release`), so a window widening later opens no card for
@@ -691,16 +691,16 @@ export function createThreadRoutes(
       Atom.toStream(Atom.make((get) => seatUndrawn(get, id, part))),
       (undrawn) => Effect.succeed(undrawn),
     );
-  // Where in a drawing of the thread `landed` stands in a user who stood on a message
-  // of it, or on a control inside one, goes back to: the same place, by the key history
-  // names it by (records/carry.js).
-  const inMessage = (on: Standing, landed: Element | null) =>
-    on.part === "thread" && on.key?.on === "message" && landed
+  // Where in the drawing of the thread `landed` stands in a user who stood on a message
+  // or a control of it goes back to: the same place, by the key history names it by
+  // (records/carry.js), else the thread.
+  const samePlace = (on: Standing, landed: Element | null) =>
+    on.part === "thread" && on.key?.thread && landed
       ? focusedBy(on.key, () => closestAcross(landed, THREAD))
       : null;
   // After a route that landed them on the thread, the user goes back to that place.
-  const backInMessage = (on: Standing, landed: Element | null, intent: UserIntent) => {
-    const at = inMessage(on, landed);
+  const backInPlace = (on: Standing, landed: Element | null, intent: UserIntent) => {
+    const at = samePlace(on, landed);
     if (at && at !== focused(readAtom))
       intent.handoff(() =>
         focusDestination(at, "return", {
@@ -709,8 +709,8 @@ export function createThreadRoutes(
       );
   };
   // The user lands in the page's drawing of the thread on the part they stood on: on the
-  // counterpart of the reply control (replies.js, `replyControlDestination`), else the
-  // box or the thread, brought into view where `shows`.
+  // counterpart of the control (replies.js, `replyControlDestination`; `samePlace`), else
+  // the box or the thread, brought into view where `shows`.
   const landIn = (
     id: string,
     on: Standing,
@@ -727,7 +727,7 @@ export function createThreadRoutes(
               : null;
           const at =
             (thread && on.part === "reply" && on.control?.(thread)) ||
-            inMessage(on, part) ||
+            samePlace(on, part) ||
             part;
           return (
             at && {
@@ -779,7 +779,7 @@ export function createThreadRoutes(
             intent,
             reader: "primary",
           });
-          if (on) backInMessage(on, landed, intent);
+          if (on) backInPlace(on, landed, intent);
         }
         return;
       }
@@ -850,9 +850,7 @@ export function createThreadRoutes(
               intent,
             });
           }).pipe(
-            Effect.tap((landed) =>
-              Effect.sync(() => backInMessage(on, landed, intent)),
-            ),
+            Effect.tap((landed) => Effect.sync(() => backInPlace(on, landed, intent))),
           ),
         );
     });
@@ -1128,10 +1126,10 @@ export function createThreadRoutes(
   // diff's file filter does, gives them up to this press rather than after the route's
   // awaits (dom/widget-elements.js, `reveal`). Each offers the other back in the
   // choice's notice, and lands the user by the route every opening takes, in the reply
-  // where they were writing it (focus.js, `openingPart`). Where the page draws no view
-  // of the thread, as a phone-width window does, Show on page lands on the thread's
-  // place (`reader: "page"`) and the thread closes, keeping its reply's words as a
-  // close does; a route that lands nowhere leaves the user where they were.
+  // where they were writing it (records/thread/focus.js, `openingPart`). Where the page
+  // draws no view of the thread, as a phone-width window does, Show on page lands on
+  // the thread's place (`reader: "page"`) and the thread closes, keeping its reply's
+  // words as a close does; a route that lands nowhere leaves the user where they were.
   function moveThread(id: string, to: "panel" | "page") {
     const thread = threadNamed(id, readAtom(threadStateAtom));
     if (!thread) return;

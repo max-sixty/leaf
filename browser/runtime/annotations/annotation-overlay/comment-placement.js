@@ -180,6 +180,10 @@
      moves the typed words at Send by that row.
    - Painting the frame as the card while writing, which removes the unexplained empty
      space, but adds visual weight before Send and leaves Send nothing to expand.
+   - Opening the card out of the box with the words riding down with it, which needs no
+     frame, but moves the typed words 32 px at every Send.
+   - Growing it as a view transition between the box and the card, whose first picture
+     is taken once Send has emptied the field, so the words vanish and fade back in.
 
    Send hands the editor's frame to the card (`adopt`). Its next choice keeps the
    frame's side, the inline edge it held and where that edge stood, where the boundary

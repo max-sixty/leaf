@@ -2,34 +2,26 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""End the agent session holding a page Fleet lists, for an end request from a row's
-End session.
+"""End the agent session holding a page Fleet lists, for a row's End session request.
 
 Run as `leaf package run fleet end.py PAGE_KEY`, with the `page_key` the request's
-detail names. It finds the session holding that page in `leaf page list` and ends it
-the way its harness ends one, which keeps the session's conversation. It prints one
-JSON result on stdout, `{"ok", "harness", "session_id"}` and either `ended`, saying
-what it did and how the conversation comes back, or `error`, exiting 1. It refuses to
-end the session running it, which would leave Fleet with no agent.
+detail names. It prints `{"ok", "harness", "session_id"}` with `ended`, saying what it
+did and how the conversation comes back, or with `error`, exiting 1.
 
-Each harness's end is the one Leaf reads as that session ending (`harness.owner_lives`
-in Leaf), so the page's row leaves Fleet, or stays as not on the page where the page
-is persistent:
+Each harness's end keeps the conversation. Leaf must also read it as the session's end
+(`owner_lives` in `src/leaf/base/harness.py`), or Fleet goes on showing the session as
+live:
 
-- **Claude Code**: a background job, as `claude agents` lists it, is removed with
-  `claude rm`, which stops it, takes it off the list and deletes a worktree Claude Code
-  made for it, refusing where that holds unpushed work. A session in a terminal, which
-  `claude stop` doesn't reach, gets SIGTERM: it runs its SessionEnd hooks, prints how to
-  resume it and exits, leaving its terminal open (measured at Claude Code 2.1.353).
-  `claude --resume` reopens either.
-- **Codex**: the chat is archived through the App Server of the Codex app's own build
-  (`thread/archive`), which moves its history to `archived_sessions`, and
-  `codex unarchive` brings it back. Codex lets one process write a chat, so it refuses
-  while another holds it, as the Codex app holds a chat it has loaded, such as one
-  Fleet launched, and says so in its error (measured at the Codex app 26.1215).
-- **Antigravity**: the conversation is archived in the Antigravity app
-  (`UpdateConversation`), which also stops a command it runs (measured at Antigravity
-  2.42.0). The app answers that it has no conversation of an `agy` CLI session.
+- **Claude Code**: `claude rm` for a background job. `claude stop` would leave the job's
+  record, which Leaf reads as a live session. `claude rm` also deletes a worktree Claude
+  Code made for the job, and refuses where that holds unpushed work. `claude stop`
+  doesn't reach a session in a terminal, so that one gets SIGTERM, on which it runs its
+  SessionEnd hooks and exits.
+- **Codex**: the chat is archived through the Codex app's own App Server build. Codex
+  lets one process write a chat, so archiving fails while the app has the chat loaded,
+  which it may for a chat Fleet launched.
+- **Antigravity**: the conversation is archived in the Antigravity app, which also stops
+  a command it is running. The app doesn't know the conversations of `agy` CLI sessions.
 """
 
 from __future__ import annotations
@@ -55,8 +47,8 @@ from launch import (
     run,
 )
 
-# How long to wait for a terminal session to run its SessionEnd hooks and exit before
-# reporting that it is still exiting.
+# How many seconds a terminal session has to run its SessionEnd hooks and exit before
+# the result says it is still exiting.
 EXIT_DEADLINE = 60
 
 

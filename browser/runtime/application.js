@@ -28,7 +28,7 @@
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
-import { shutUnsent } from "./lib/copied-forms.js";
+import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { offlineInteractive, runtimeAtoms } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
@@ -56,7 +56,6 @@ import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { endGoneReplies } from "./records/thread/replies.js";
 import {
-  advance,
   attachPrimary,
   createThreadDestinations,
   drawn,
@@ -130,7 +129,7 @@ import {
   reactionsLayer,
 } from "./annotations/reactions.js";
 import { visualActionsLayer } from "./annotations/visual-actions.js";
-import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
+import { commentMarksLayer } from "./annotations/comment-marks.js";
 import { revealOnShrink } from "./readings/off-flow.js";
 import {
   pageGeometryLayer,
@@ -275,7 +274,7 @@ function createApplication({
     afterEnqueue,
     // A widget's gesture is announced by the name the widget gave it, the name its undo
     // is announced by too. The live region alone says it: the pick is drawn where the
-    // user made it, and the margin's receipt says it was saved.
+    // user made it.
     named: (entry, says) => {
       undo.retainGesture(entry.event.attempt, { says });
       void entry.answer.then((admitted) => {
@@ -385,10 +384,9 @@ function createApplication({
     openPageThread,
     openPageMap,
     pageMapDialogContains,
-    marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
     openInPanel: (id) => moveThread(id, "panel"),
     drawn,
-    opening: { record, advance, release, supplyCard },
+    opening: { record, release, supplyCard },
     supplyFocus,
   });
 
@@ -593,6 +591,8 @@ function createApplication({
   if (offlineInteractive) {
     applicationState.setHostAvailable(false);
     window.addEventListener("submit", shutUnsent);
+    for (const aim of ["pointerover", "focusin"])
+      window.addEventListener(aim, shutUnanswered);
   }
 
   // The chrome's controllers, made before the document's root draws. Each acts on what
@@ -633,7 +633,7 @@ function createApplication({
     moveThread,
     supplyClearance,
     // Resume writing is built once the thread destinations it reveals in stand.
-    resumeDraft: (context) => writingResume.resumeDraft(context),
+    resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
     messageCommands: inlineView,
   });
   // The panel and Leaf's icon, as the document's root draws them (panel/panel.js).

@@ -68,7 +68,6 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
 
 const RATES = [1, 0.5, 0.25];
 // The input that pauses playback is the user's own, inside the previews. Scrolling
@@ -684,25 +683,19 @@ export const Motion = Html.component({
               .attr("aria-label", label)
               .attr("dir", "ltr")
               .children(
+                // The play button wears the symbol role's face and names its action, which
+                // its state turns.
                 actionPress(
                   h,
-                  "commit",
+                  "symbol",
                   "lf-motion-play",
-                  undefined,
-                  { key: "play" },
+                  word,
+                  { key: "play", action: model.playing ? "pause" : "play" },
                   (press) =>
                     press
                       .attr("part", "play")
                       .attr("aria-disabled", canPlay ? undefined : "true")
-                      .on("click", MotionMessage.ClickedPlay())
-                      .children(
-                        iconSvg(
-                          h,
-                          actionIcon(model.playing ? "pause" : "play"),
-                          "lf-action-icon",
-                        ),
-                        word,
-                      ),
+                      .on("click", MotionMessage.ClickedPlay()),
                 ),
                 h.input
                   .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))

@@ -15,7 +15,7 @@ sample's `owed` reflects `events.updates_to_answer` at the cutoff.
 it had none. `activated` is when the page activated the revision the input's answer
 stands on, where that came after the input. Nothing records which input a revision
 serves, so one activated while several inputs were open counts for each answer that
-stands on it. It reads the revision files, so a directory holding only a log has none.
+stands on it.
 
 Diagnostics carry host receipt `ts` and browser `observed_at`; the cutoff uses
 host time while visible elapsed time uses only the document's monotonic clock.
@@ -83,7 +83,7 @@ from datetime import datetime
 from functools import cache
 from pathlib import Path
 
-from leaf.base.files import list_revisions
+from leaf.base.event_reader import revision_events
 from leaf.log.events import (
     build_threads,
     is_answer,
@@ -102,7 +102,6 @@ from leaf.records.reply_phases import (
 )
 from leaf.records.tasks import start_reading
 from leaf.source.registry.kernel import kinds_declaring
-from leaf.source.revision_artifact import read_revision
 
 
 def visible_feedback(
@@ -398,10 +397,9 @@ def page_timings(
                 row["first_reply_agent"] = event.get("agent")
             for name in marked:
                 row["milestones"].setdefault(name, milestone)
-    # When the page activated each revision this directory holds.
+    # When the page activated each revision.
     activated = {
-        revision: read_revision(page, revision).activated_at
-        for revision in list_revisions(page)
+        revision: event["ts"] for revision, event in revision_events(page).items()
     }
     for input_id, answer in answers.items():
         if input_id not in rows or answer.get("revision") not in activated:

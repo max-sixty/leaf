@@ -12,6 +12,7 @@ from interact_support import (
     add_test_widget,
     append_carried_log_record,
     append_command,
+    moved_threads,
     record_claim,
     running_http_server,
     trial_family,
@@ -596,10 +597,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the quote matched inside a slot the logged decision retired: nothing wrote "
         "the settlement mark for a module that doesn't"
     )
-    assert not any(
-        event["kind"] == "reanchor"
-        for event in events_model.read_events(serve.page_dir)
-    ), (
+    assert not moved_threads(events_model.read_events(serve.page_dir)), (
         "reading an unchanged revision must not persist a temporary decision's detachment"
     )
     page.close()

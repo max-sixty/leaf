@@ -15,7 +15,8 @@ Domain code refuses by raising `refusals.Refused` or a subclass; only a process 
 transport boundary exits, prints or answers HTTP. Some owners are the one way to do
 something anywhere in the package:
 
-- every event is appended through `event_contracts.append_admitted`;
+- every event is admitted by `event_contracts.admitted_events` and appended through
+  `event_contracts` or, where it puts a revision live, `revision_activation`;
 - every finding a check reports or note a command prints is a `findings` record;
 - every JSON record Leaf keeps outside a page's log and document is a `state.Record`;
 - whether a session's lifecycle record has ended, and whether its turn is open or

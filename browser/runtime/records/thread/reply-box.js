@@ -25,7 +25,7 @@ import { readSendFoot, SendFootSchema } from "./reply-landing.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { createHeightTransition,                       } from "../../dom/motion.js";
 import { editable } from "../../state/thread/model.js";
-import { EditorSessions } from "../editor-sessions.js";
+import { EditorSessions, sessionAtom } from "../editor-sessions.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { ThreadActions } from "./actions.js";
 import {
@@ -54,6 +54,10 @@ const lastEditable = Atom.family((key        ) =>
 );
 const LastEditable = UiAtom.family(lastEditable, { name: "ReplyBox.lastEditable" });
 const ReplyDrafts = UiAtom.family(draftAtom, { name: "ReplyBox.draft" });
+const uploadingIn = Atom.family((draft        ) =>
+  Atom.make((get) => get(sessionAtom(draft)).uploading),
+);
+const ReplyUploads = UiAtom.family(uploadingIn, { name: "ReplyBox.uploading" });
 
 // The row's height, which a send shrinks as its words leave the box: the send captures
 // it as it draws, and the thread plays the shrink once its surface stands the turn it
@@ -172,8 +176,8 @@ const ReplyBoxMessage = UiSchema.TaggedEnum({
   PressedStop: { destination: Schema.String },
   Drafted: {},
 });
-/** What the reply box tells the surface drawing it: its words changed, which moves a
- *  floating card's frame; ↑ asks to rewrite the user's last message, by its id; a send
+/** What the reply box tells the surface drawing it: its words or pictures changed,
+ *  which moves a floating card's frame; ↑ asks to rewrite the user's last message, by its id; a send
  *  went, from where the box stood, which the surface lands once it draws the sent turn
  *  (reply-landing.js, `readSendFoot`); and a press of the press at its field's end. */
 const ReplyBoxEvents = UiSchema.TaggedEnum({
@@ -194,6 +198,11 @@ const ReplyBoxNoDeps = Html.component({
     last: { provider: LastEditable, select: (_model, props) => props.thread },
     draft: {
       provider: ReplyDrafts,
+      select: (_model, props) => replyContext(props.thread),
+      onChange: () => ReplyBoxMessage.Drafted(),
+    },
+    uploading: {
+      provider: ReplyUploads,
       select: (_model, props) => replyContext(props.thread),
       onChange: () => ReplyBoxMessage.Drafted(),
     },

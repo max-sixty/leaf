@@ -3,7 +3,6 @@
 import http.client
 import json
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -35,6 +34,7 @@ from interact_support import (
     revision_root,
     spawn_probe,
     stamp_version,
+    starting_sockets,
     wait_for,
     write_record,
 )
@@ -528,7 +528,6 @@ def test_server_round_trip(server, page_dir):
             "text": "hi",
             "anchor": {"element": "plan"},
         },
-        {"kind": "reply", "parent": "nope", "revision": 2, "text": "hi"},
         {"kind": "resolve", "thread": "nope"},
         # A report is agent-authored: its one door is `leaf page report`,
         # so the browser door refuses the kind outright rather than minting user
@@ -1143,7 +1142,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
     assert not listings_model.PAGE_LISTING.file(
         listings_model.page_listing_path(neighbor)
     ).exists()
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -1155,7 +1154,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
             "--revive",
             "--harness",
             harness_model.harness_argument(holder),
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -1210,7 +1209,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
 
 def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spawn):
     """Another start cannot adopt a listener its caller has not accepted."""
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -1221,7 +1220,7 @@ def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spaw
             "persistent",
             "--harness",
             "null",
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -1593,7 +1592,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert (root + "/theme.css").encode() in document
         # A live server in the same process serves the same revision under the
         # replaced copy, at another address, and the preview keeps its own.
-        name = files_model.revision_path(page, 1).name
+        name = files_model.revision_name(page, 1) + ".html"
         with hosting_model.TemporaryPageServer(page, token=TOKEN) as live:
             status, served = fetch(f"{live.origin}/revisions/{name}")
         assert status == 200

@@ -917,7 +917,7 @@ def test_the_keyboard_moves_resizes_and_attaches_the_area(browser, serve):
         page.keyboard.press("Enter")
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
-    expect(attachment).to_be_visible()
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
     source = page_path(attachment.get_attribute("src")).lstrip("/")
     image = Image.open(serve.page_dir / source)
     assert image.size == (round(moved["width"] * 2), round(moved["height"] * 2))
@@ -987,7 +987,7 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
         drag()
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
-    expect(attachment).to_be_visible()
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
     source = page_path(attachment.get_attribute("src")).lstrip("/")
     image = Image.open(serve.page_dir / source)
     assert image.size == (400, 240)
@@ -1306,7 +1306,7 @@ def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
     expect(page.locator("#opt-img")).to_have_css("cursor", "zoom-in")
     # Standalone zoomable images keep their screen-reader comment proxy button.
     expect(
-        page.locator(".lf-visual-action", has_text="Respond to img · After render")
+        page.locator(".lf-visual-action", has_text="Respond to image · After render")
     ).to_have_count(1)
 
     # Non-standalone / decorative / widget-internal images do not receive zoom-in or tabindex.

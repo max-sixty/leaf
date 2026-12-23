@@ -35,7 +35,7 @@ page's status.
 a task of its own.
 
 Any open own task can start, change state or end. A new one waits for the agent
-(`waiting`) unless deferred (`later`, as for a new plan step) or parked on an
+(`waiting`) unless deferred (`later`, as for a step ahead) or parked on an
 external dependency (`on_hold`). Only waiting work without a live start wakes
 the agent on idle. Each delivery lists the work on hold (`delivery.batch_data`).
 
@@ -74,19 +74,23 @@ with `state="done"` on a press on a page widget. `TaskReading` reads each own ta
 the admitted log. `work_state` serves each standing as `activity` reads it. `commands.tasks`
 writes the records for `leaf task`.
 
-A plan (`plans`) arranges tasks and questions into an outline without owning them, so no
-rule here reads it.
+A task or question can open under an own task, its goal (`goals`), which changes no rule
+here: each keeps its own state and end.
 
 Experimental: tasks and the two lists are new, and their shape is expected to
 change a lot. Change them freely; nothing outside this repository depends on them.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from pathlib import Path
+from urllib.parse import quote
 
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, event_reference, is_open, on
+from leaf.base.state import session_key
 from leaf.log.thread_context import thread_names
 from leaf.source.passages import collapse
 
@@ -247,6 +251,17 @@ def answer_address(record: dict) -> dict:
         else record["thread"],
         "responds": source["id"],
     }
+
+
+# An `answer.ref`: the id of an input, the start of the owner's `session_key`, and the page
+# directory, percent-encoded so that the ref is one shell word. The directory comes last,
+# since an agent puts it in a variable, and zsh reads letters after `$PAGE:` as modifiers.
+ANSWER_REF = re.compile(r"([^:]+):([0-9a-f]{8}):(.+)")
+
+
+def answer_ref(page_dir: Path, input_id: str, owner: str | None) -> str:
+    """The reference at which the page's `owner`, a session or None, answers an input."""
+    return f"{input_id}:{session_key(owner or '')[:8]}:{quote(str(page_dir))}"
 
 
 def _end(event: dict, detail: str | None) -> dict:

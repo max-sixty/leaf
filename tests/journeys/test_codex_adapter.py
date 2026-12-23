@@ -5,7 +5,6 @@ import json
 import os
 import shlex
 import shutil
-import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -35,6 +34,7 @@ from interact_support import (
     release_held,
     spawn_probe,
     stamp,
+    starting_sockets,
     vendored_at_another_protocol,
     wait_for,
     working,
@@ -249,10 +249,8 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             for prompt in prompts
         ]
         for payload in payloads:
-            assert payload["format"] == delivery_model.DELIVERY.format
             assert all(
-                set(batch)
-                == {"page", "claim", "through_seq", "threads", "handling", "events"}
+                set(batch) == {"page", "threads", "handling", "events"}
                 for batch in payload["batches"]
             )
         carried = [
@@ -394,14 +392,14 @@ import contextlib, json, os, sys
 from pathlib import Path
 from leaf.agents import codex_adapter
 from leaf.pages.hosting import cmd_claim
-native_flocked = codex_adapter.flocked
+native_flocked = codex_adapter.flocked_for_start
 @contextlib.contextmanager
 def observed_flocked(path, **options):
     if Path(path).resolve() == Path(sys.argv[3]).resolve():
         Path(sys.argv[4]).write_text("requested")
     with native_flocked(path, **options) as held:
         yield held
-codex_adapter.flocked = observed_flocked
+codex_adapter.flocked_for_start = observed_flocked
 os.environ["PATH"] = str(Path(sys.argv[2]).parent) + os.pathsep + os.environ["PATH"]
 print(json.dumps(cmd_claim(Path(sys.argv[1]))), flush=True)
 """
@@ -874,7 +872,7 @@ def test_a_codex_adapter_whose_start_was_never_committed_exits(
     and a caller that leaves instead ends it with its leases released."""
     program, log = fake_codex_cli(tmp_path)
     # A live owner, so the only thing that can end this adapter is the handshake.
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     adapter = spawn(
         [
             *LEAF_COMMAND,
@@ -884,7 +882,7 @@ def test_a_codex_adapter_whose_start_was_never_committed_exits(
             str(program),
             "--harness",
             harness_model.harness_argument(CODEX_TASK),
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         env=codex_env | {"FAKE_CODEX_LOG": str(log)},
@@ -1154,12 +1152,13 @@ from leaf.base.sessions import end_session
 from leaf.base.state import write_json
 from leaf.base.harness import session_harness
 from leaf.pages.hosting import cmd_stop, preparing_delivery
+from leaf_dev import ROOT
 from leaf_dev.commands.preview import PreviewService
 
 page, ready, done = map(Path, sys.argv[1:4])
 handoff = sys.argv[4]
 stated_timeout = float(sys.argv[5])
-preview = PreviewService(page, True)
+preview = PreviewService(page, True, ROOT / "bin/leaf", ROOT)
 foreground = None
 try:
     if handoff == "preview":

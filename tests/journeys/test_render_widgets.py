@@ -1128,6 +1128,10 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     revise('color="how" dots="2" labels="size=0.8..1.25&amp;light=0.25..1.6"')
     expect(names).to_have_count(11)
     expect(showing).to_have_text("570")
+    # What the revision changed is tinted for a moment, the legend's dots with it.
+    explorer.evaluate(
+        "el => Promise.all(el.getAnimations({subtree: true}).map(cue => cue.finished))"
+    )
     legend = explorer.locator(".facet-how .value").evaluate_all(
         """values => values.map(value => [
           getComputedStyle(value.querySelector('.dot')).backgroundColor,

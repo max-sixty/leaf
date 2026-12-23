@@ -9,12 +9,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from interact_support import ROOT, STATED_TIMEOUT, running_http_server
+from interact_support import ROOT, STATED_TIMEOUT, answer_refs, running_http_server
 from journeys.website_server.test_container_loss import Containers
 from process.website_server import get
 from process.website_server.test_saved_records import durable_page_store
 
-from leaf.agents.delivery import answer_addresses, inline_delivery
+from leaf.agents.delivery import inline_delivery
 from leaf_website import server as website_server
 
 ANSWER = "Here is your answer."
@@ -63,8 +63,8 @@ class Model:
         assert self.free.wait(STATED_TIMEOUT)
         handed = inline_delivery(delivered[0])
         assert handed is not None
-        [address] = answer_addresses(handed[0])
-        command = f"leaf thread reply {address['ref']} --done --text '{ANSWER}'"
+        [ref] = answer_refs(handed[0])
+        command = f"leaf thread reply {ref} --done --text '{ANSWER}'"
         announced = []
         if self.go is not None:
             announced.append(self.message(ANNOUNCED, "commentary"))

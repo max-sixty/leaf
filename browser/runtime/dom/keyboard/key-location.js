@@ -91,7 +91,7 @@ const controlOf = (control                )                         => ({
 });
 
 // Where the user would be on `on`, moving only as one of its facts does.
-function locationAt(get              , on                )              {
+function locationAt(get                  , on                )              {
   const watching = new MutationObserver(() => get.refreshSelf());
   get.addFinalizer(() => watching.disconnect());
   const scopesOn = (element         ) =>

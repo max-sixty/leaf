@@ -91,7 +91,7 @@ const controlOf = (control: Element | null): KeyLocation["control"] => ({
 });
 
 // Where the user would be on `on`, moving only as one of its facts does.
-function locationAt(get: Atom.Context, on: Element | null): KeyLocation {
+function locationAt(get: Atom.AtomContext, on: Element | null): KeyLocation {
   const watching = new MutationObserver(() => get.refreshSelf());
   get.addFinalizer(() => watching.disconnect());
   const scopesOn = (element: Element) =>

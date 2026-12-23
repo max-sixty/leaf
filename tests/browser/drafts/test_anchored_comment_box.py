@@ -662,9 +662,8 @@ def test_typing_beside_the_panel_keeps_a_phones_page_still(
     request, serve, engine, folded
 ):
     """On a phone, a comment on words at the window's foot opens level with Leaf's panel.
-    With the panel folded to its button the first letter moves nothing, since the user
-    sees the caret. Where the panel's row covers the caret, the page comes up by what is
-    covered, and no further."""
+    The first letter moves nothing, with the panel folded to its button or as its row:
+    the box stands over the row, so the user sees what they type."""
     words = "Leaf keeps the page still while a person reads and writes on it. " * 4
     source = leaf_page("Foot", "".join(f'<p id="p-{n}">{words}</p>' for n in range(30)))
     context = request.getfixturevalue(engine).new_context(
@@ -707,16 +706,15 @@ def test_typing_beside_the_panel_keeps_a_phones_page_still(
     page.keyboard.type("W")
     rendered(page)
     scroll_settled(page)
-    moved = page.evaluate("scrollY") - opened
-    assert moved == 0 if folded else 0 < moved <= 40
+    assert page.evaluate("scrollY") == opened
     page.keyboard.type("hy does this line hold so many words here")
     rendered(page)
     scroll_settled(page)
     assert 0 <= page.evaluate("scrollY") - opened <= 70
-    if not folded:
-        box = field.bounding_box()
-        assert box["y"] + box["height"] <= panel.bounding_box()["y"] + 1
     expect(field).to_be_focused()
+    # A click is refused where anything stands over its point.
+    foot = field.bounding_box()["height"] - 2
+    field.click(trial=True, position={"x": 40, "y": foot})
 
 
 @pytest.mark.parametrize("hidden_tab", [False, True])

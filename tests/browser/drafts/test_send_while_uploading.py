@@ -91,7 +91,7 @@ def messages(serve):
 def result_of_the_send(problem):
     """The words leaving their box, and the room their message takes, as the upload lands
     long after the press that asked for both."""
-    return problem.code in ("words-left-screen", "moved-without-input")
+    return problem.code in ("words-left-screen", "moved-without-input", "typing-moved")
 
 
 @pytest.mark.parametrize(
@@ -225,7 +225,7 @@ def test_a_reply_whose_thread_a_press_away_closes_is_not_sent(browser, serve, bo
     before = messages(serve)
     held, _send = uploading(page, field)
     page.keyboard.press("Enter")
-    page.locator("h1").click()
+    page.locator("#mounts-p").click()
     expect(thread).to_be_hidden()
     land(page, held)
     rendered(page)

@@ -362,11 +362,12 @@ def markdown_markup(source: str) -> str:
 
 
 @lru_cache(maxsize=4096)
-def message_words(text: str) -> str:
-    """The words a user's message shows, collapsed. Cached, since every fold of the log
-    names its threads by theirs (`log.events.thread_name`)."""
+def message_words(text: str, html: bool) -> str:
+    """The words a message shows, collapsed, with the `html` an agent's may hold read as
+    markup. Cached, since every fold of the log names its threads by their messages'
+    (`log.events.thread_name`)."""
     return collapse(
-        _rendered_words(markdown_dialect(True).render(text), image_alt=True)
+        _rendered_words(markdown_dialect(True, html=html).render(text), image_alt=True)
     )
 
 

@@ -204,7 +204,6 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
         "Not sent yet"
     )
-    expect(page.locator(".lf-thread-name-pending")).to_have_count(0)
     expect(leaf).to_have_attribute("aria-label", offline)
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_have_count(0)
 

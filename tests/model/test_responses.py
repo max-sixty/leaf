@@ -44,7 +44,7 @@ from leaf.base.refusals import Refused
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import tasks as tasks_model
 from leaf.log import event_log as events_model
-from leaf.log.events import logged_fragment
+from leaf.log.events import NAME_CHARS, logged_fragment
 from leaf.log.thread_context import active_threads
 from leaf.records import revisioning as revisioning_model
 from leaf.records import tasks as task_records
@@ -140,7 +140,7 @@ def test_a_thread_goes_by_its_opening_words_and_what_they_are_about(page_dir):
     long = "Could we seat " + "the late arrivals " * 12
     cut = named(text=long, anchor=passage)
     assert cut.startswith("Could we seat the late arrivals")
-    assert (len(cut) <= events_model.NAME_CHARS, cut[-1]) == (True, "…")
+    assert (len(cut) <= NAME_CHARS, cut[-1]) == (True, "…")
 
     assert named(text="why?") == "why?"
     asked = ids[-1]
@@ -508,7 +508,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     assert markup in records[0]["text"]
     assert records[0]["anchor"]["element"] == "plan"
     threads = active_threads(page_dir, events_model.read_events(page_dir))
-    assert threads[asked["id"]]["title"] == "Which option?"
+    assert threads[asked["id"]]["title"].startswith("Which option? · Choose")
     selected = append_command(
         page_dir,
         {

@@ -550,7 +550,7 @@ def test_edit_reopens_only_its_new_content_version(browser, serve):
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
 
-    [edit] = thread_model.cmd_edit(serve.page_dir, root, "Revised answer.")
+    edit = thread_model.cmd_edit(serve.page_dir, root, "Revised answer.")
     told(page)
     _expect_news(page)
     with sending(page, "edited answer read"):

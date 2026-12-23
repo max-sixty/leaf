@@ -6849,7 +6849,7 @@ def test_a_thread_s_words_start_on_its_head_s_edge(browser, serve):
     as that rule, so its words keep the message's and its frame stays clear of the
     panel's edge."""
     url = serve(PAGE_ANNOTATED)
-    root = panel_comment(
+    panel_comment(
         serve.page_dir,
         "Is the window long enough?",
         anchor={"element": "p3", "quote": "Paragraph 3."},

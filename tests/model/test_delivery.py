@@ -612,7 +612,7 @@ def test_a_delivered_reply_carries_the_thread_it_lands_in(page_dir, capsys):
     assert session_model.cmd_wait(page_dir) == 0
     _, fresh, _ = delivered(capsys)
     [new_thread] = fresh["threads"]
-    assert new_thread["title"] is None
+    assert new_thread["title"] == "separately — the rollout"
     assert new_thread["messages"] == []
 
     # The user resolving a thread from the panel posts a resolve naming the thread,
@@ -1370,7 +1370,7 @@ def test_successful_replies_folds_edits_and_keeps_quiet_settlements(page_dir):
     )
     assert reply is not None
     thread_model.cmd_edit(page_dir, reply["id"], "first revision")
-    [second_edit] = thread_model.cmd_edit(
+    second_edit = thread_model.cmd_edit(
         page_dir, reply["id"], "`finance-ops pages` text"
     )
 
@@ -1932,7 +1932,7 @@ def test_resolve_only_batch_omits_settled_history_but_keeps_owed_updates(page_di
     [resolve_batch] = freeze_events(page_dir, [resolved])["batches"]
     [digest] = resolve_batch["threads"]
     assert digest["id"] == root["id"]
-    assert digest["title"] == "Dark ship"
+    assert digest["title"] == "Should we ship dark? · Plan"
     assert digest["resolved"] == "user"
     assert digest["messages"] == []
     assert digest["summaries"] == []

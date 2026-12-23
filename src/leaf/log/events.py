@@ -291,8 +291,6 @@ def message_wording(structure: ThreadStructure, message: str, seq: int) -> dict:
 
 # The most characters of a thread's name, more than any list shows on one line.
 NAME_CHARS = 120
-# How much of each message a name reads, well past what it can hold.
-NAME_READS = 500
 
 
 def thread_name(thread: dict) -> str | None:
@@ -308,7 +306,9 @@ def thread_name(thread: dict) -> str | None:
         words
         for message in conversation_turns(thread)
         if (
-            words := message_words(message.get("text", "")[:NAME_READS])
+            words := message_words(
+                message.get("text", ""), message["author"] == "agent"
+            )
             or message.get("emoji")
             or ("Drawing" if "drawing" in message else "")
         )

@@ -1976,7 +1976,7 @@ const ConnectFile = Schema.Struct({
 });
 type ConnectFile = typeof ConnectFile.Type;
 
-// While a file's row cuts its path short, its `title` is the whole path, computed
+// While a file's row cuts its path short, its `title` is its whole text, computed
 // lazily on pointer entry; a path the row shows whole has none. A part is cut where
 // its words run past its box, measured by a Range to the layout unit (`scrollWidth`
 // rounds to whole pixels, while the ellipsis is drawn for a fraction of one).
@@ -1999,17 +1999,24 @@ const meetRow = (event: Event) => {
   if (past > 0) scrollerFor(fold).scrollBy({ top: -past, behavior: "instant" });
 };
 
-const answering = ({ type, target }: Event) => {
-  if (!(target instanceof Element)) return;
+const answering = ({ type, target, currentTarget }: Event) => {
+  if (!(target instanceof Element && currentTarget instanceof Element)) return;
   const outlet = target.closest(".lf-diff-file-thread-outlet");
-  if (target.closest("[data-lf-anchored-comment-box-row]"))
-    outlet?.classList.toggle("lf-diff-answering", true);
-  else if (type === "pointerdown" && !outlet?.matches(":focus-within"))
-    outlet?.classList.toggle("lf-diff-answering", false);
+  const stuck = currentTarget.querySelector(".lf-diff-answering");
+  if (stuck !== outlet || (type === "pointerdown" && !stuck?.matches(":focus-within")))
+    stuck?.classList.remove("lf-diff-answering");
+  if (
+    type === "focusin" &&
+    target.closest("[data-lf-anchored-comment-box-row]") &&
+    outlet &&
+    outlet.getBoundingClientRect().top > innerHeight
+  )
+    outlet.classList.add("lf-diff-answering");
 };
 
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
-// file's row, taps on a Comment that slid from under the finger and lazy path tooltips.
+// file's row or in its conversation, taps on a Comment that slid from under the finger and
+// lazy path tooltips.
 // What a datum is called and what stands for one not drawn are the module's
 // (`datumLabel`, `standIn`).
 //
@@ -2219,20 +2226,29 @@ const Tell = Mount.makeStream(
 // anywhere else: with no break in it but the one the stylesheet forces, a narrow row
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
 // opportunity.
-function pathParts(h: H, path: string, cut: "rtl" | "ltr" = "rtl") {
+function pathParts(h: H, path: string, cut?: "ltr") {
   const folders = path.split("/");
   const base = folders.pop() ?? "";
-  const cuttable = (name: string, dir: string) => h.span.class(name).attr("dir", dir);
   const whole = () => h.bdi.attr("dir", "ltr");
   return [
     folders.length
-      ? cuttable("lf-diff-dir", "rtl").children(
-          whole().children(
-            folders.flatMap((folder) => [`${folder}/`, h.wbr.class("lf-diff-break")]),
-          ),
-        )
+      ? h.span
+          .class("lf-diff-dir")
+          .children(
+            whole().children(
+              folders.flatMap((folder) => [
+                `${folder}/`,
+                h.wbr.class("lf-diff-break"),
+              ]),
+            ),
+          )
       : null,
-    base ? cuttable("lf-diff-base", cut).children(whole().children(base)) : null,
+    base
+      ? h.span
+          .class("lf-diff-base")
+          .attr("dir", cut)
+          .children(whole().children(base))
+      : null,
   ];
 }
 
@@ -2240,9 +2256,9 @@ const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 function filePath(h: H, { path, previousPath }: FileSummary) {
   const [before, after] = [basename(previousPath ?? ""), basename(path)];
-  const from =
-    previousPath && before === after ? previousPath.slice(0, -before.length) : "";
-  const cut = before[0] === after[0] ? "rtl" : "ltr";
+  const moved = before === after && path.includes("/");
+  const apart = [...before].findIndex((letter, at) => letter !== after[at]);
+  const cut = apart >= 0 && apart < before.length / 2 ? "ltr" : undefined;
   return h.span
     .key(JSON.stringify([path, previousPath ?? null]))
     .class("lf-diff-path")
@@ -2251,7 +2267,13 @@ function filePath(h: H, { path, previousPath }: FileSummary) {
         ? [
             h.span
               .class("lf-diff-source-path")
-              .children(pathParts(h, from || previousPath, cut)),
+              .children(
+                pathParts(
+                  h,
+                  (moved && previousPath.slice(0, -before.length)) || previousPath,
+                  cut,
+                ),
+              ),
             h.span.class("lf-diff-arrow").children(" → "),
             h.span.class("lf-diff-destination-path").children(pathParts(h, path, cut)),
           ]

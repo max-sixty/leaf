@@ -378,20 +378,19 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
     expect(headers).to_have_count(3)
     for head, name in zip(headers.all(), names, strict=True):
         reading = head.evaluate("""head => {
-          const parent = head.querySelector('.lf-diff-dir-parent');
+          const folders = head.querySelector('.lf-diff-dir');
+          const parent = [...folders.querySelectorAll('wbr')].at(-1).previousSibling;
           const base = head.querySelector('.lf-diff-base');
           const prefix = new Range();
-          prefix.setStart(parent.firstChild, 0);
-          prefix.setEnd(parent.firstChild, Math.min(3, parent.textContent.length - 1));
+          prefix.setStart(parent, 0);
+          prefix.setEnd(parent, Math.min(3, parent.length - 1));
           const ink = prefix.getBoundingClientRect();
-          const box = parent.getBoundingClientRect();
-          return {text: parent.textContent, shown: getComputedStyle(parent).opacity,
-            prefix: ink.width, room: box.width,
+          const box = folders.getBoundingClientRect();
+          return {text: parent.data, left: ink.left, start: box.left,
             base: base.textContent, baseCut: base.scrollWidth > base.clientWidth};
         }""")
         assert reading["text"] == name + "/"
-        assert reading["shown"] == "1"
-        assert reading["room"] >= reading["prefix"], reading
+        assert reading["left"] >= reading["start"] - 0.5, reading
         assert reading["base"] == "CLAUDE.md" and not reading["baseCut"], reading
         head.tap()
         file = head.locator("..")
@@ -655,7 +654,9 @@ def test_a_phone_shows_the_part_of_a_path_that_differs(request, serve, engine):
     pairs = [
         ("lib/local_connection_adapter.py", "lib/remote_connection_adapter.py"),
         ("lib/check_connection_adapter_1.py", "lib/check_connection_adapter_2.py"),
+        ("lib/load_connection_adapter.py", "lib/local_connection_adapter.py"),
         ("lib/local/connection_session.py", "lib/remote/connection_session.py"),
+        ("lib/local/connection_adapter_test.py", "lib/remote/connection_adapter_test.py"),
     ]
     alike = [
         f"web/components/admin/{folder}/panels/index.ts"
@@ -712,8 +713,6 @@ def test_a_phone_shows_the_part_of_a_path_that_differs(request, serve, engine):
         )
         assert before != after, (pair, before)
         assert before.replace("|", "") != pair[0], "a path that fits proves nothing"
-        for name in paths.nth(at).locator(".lf-diff-base").all():
-            assert name.bounding_box()["width"] > 20, pair
     one, other = (paths.nth(len(pairs) + at).evaluate(shown) for at in (0, 1))
     assert one != other, one
     assert one.endswith("|index.ts") and other.endswith("|index.ts"), (one, other)

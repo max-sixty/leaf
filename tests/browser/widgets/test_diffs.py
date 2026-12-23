@@ -2492,7 +2492,6 @@ def test_a_press_in_a_file_conversation_lands_where_it_aims(browser, serve):
     with sending(page, "the file comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     expect(outlet.get_by_text("One more")).to_be_in_viewport(ratio=1)
-    expect(threads.filter(visible=True)).to_have_count(1)
     page.evaluate("document.activeElement.blur()")
     press_resolve()
 

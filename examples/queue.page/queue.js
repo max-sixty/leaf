@@ -18,7 +18,8 @@ let queue,
   sinceSample = 0,
   setup = "",
   paused = still.matches,
-  lastFrame = 0;
+  lastFrame = 0,
+  next;
 const dots = new Map();
 let busy = [],
   traceTop = 10;
@@ -237,10 +238,9 @@ function drawAnswer() {
 
 // --- running -----------------------------------------------------------------
 function frame(stamp) {
-  requestAnimationFrame(frame);
+  next = requestAnimationFrame(frame);
   const seconds = Math.min((stamp - lastFrame) / 1000, 0.1);
   lastFrame = stamp;
-  if (paused || !queue) return;
   let left = seconds * RATE[picked("speed")],
     sampled = false;
   while (left > 0) {
@@ -258,6 +258,15 @@ function frame(stamp) {
   drawStage(1 - Math.exp(-seconds * 14));
   if (sampled) drawTrace(settings());
 }
+// Asks for frames only while playing, so a paused page rests.
+function play() {
+  cancelAnimationFrame(next);
+  if (paused) return;
+  next = requestAnimationFrame((t) => {
+    lastFrame = t;
+    frame(t);
+  });
+}
 function showPaused() {
   keepsText($("pause"), paused ? "Play" : "Pause");
 }
@@ -269,6 +278,7 @@ document.body.addEventListener("click", (e) => {
   if (e.target.closest("#pause")) {
     paused = !paused;
     showPaused();
+    play();
   }
   if (e.target.closest("#burst")) {
     queue.burst(20);
@@ -317,7 +327,4 @@ document.addEventListener("lf-page-interface", () => {
 drawAnswer();
 drawStage(1);
 showPaused();
-requestAnimationFrame((t) => {
-  lastFrame = t;
-  frame(t);
-});
+play();

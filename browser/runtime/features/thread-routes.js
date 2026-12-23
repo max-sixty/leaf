@@ -43,9 +43,10 @@
    that doesn't travel, as a press on the passage's words, moves the page only where the
    view now stands over the passage, as far as brings it clear, as a freshly opened card
    may scroll to open clear of its target (browser/AGENTS.md, "A box floating over the
-   page grows inside the window"). A thread about an element an agent sent
-   in a message has no drawing beside its subject: `showElement` opens that
-   message and lands on the element there.
+   page grows inside the window"). Where what the thread is about is taller than the
+   room there, its pin in sight is enough, and the page stays. A thread about an
+   element an agent sent in a message has no drawing beside its subject: `showElement`
+   opens that message and lands on the element there.
 
    A command retains its original intent through placement
    and returns its actual focus destination. A route that names no part lands where
@@ -105,6 +106,7 @@ import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
+import { threadRunsPast } from "../records/thread/placement.js";
 import { awaitsDrawing } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
@@ -371,9 +373,12 @@ export function createThreadRoutes(
               ),
             );
             if (!reached) return null;
+            const pin = navigationStep ? null : marginCardNow()?.control(thread.id);
+            const pinHolds = pin && alreadyShown(pin) && threadRunsPast(thread.id);
             if (
               thread.anchor &&
-              (navigationStep || (scroll && opening.placeDrawn(readAtom, thread.id)))
+              (navigationStep ||
+                (scroll && opening.placeDrawn(readAtom, thread.id) && !pinHolds))
             )
               yield* whileAttached(
                 scrollToThread(thread.id, {

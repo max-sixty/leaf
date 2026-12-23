@@ -30,6 +30,6 @@ bound directly to a source keeps selection local. Files are data, not actions:
 expansion, search, and selection do not enter Leaf's event log.
 
 The navigator fills a definite-height grid or flex container, such as a
-workspace pane's body. In ordinary flow it is as tall as its files, up to
-`--lf-file-tree-height` (60% of the window unless you set it). A
+workspace pane's body. In ordinary flow it is as tall as its files where they fit
+`--lf-file-tree-height` (60% of the window unless you set it) or nearly do. A
 longer list scrolls and offers a search field.

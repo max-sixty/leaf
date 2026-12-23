@@ -162,6 +162,9 @@ const changeOf = ({ status, additions, deletions }      ) => {
 };
 // A row's height, which holds a long name's two lines, or a finger.
 const ROW = matchMedia("(pointer: coarse)").matches ? 44 : 32;
+// How far past its room a list may run and still show whole: cutting one there would hide
+// a file or two to make room for the search.
+const OVER = 1.25;
 const isRow = (target                                )                    =>
   target instanceof Element && target.getAttribute("role") === "treeitem";
 
@@ -276,12 +279,12 @@ const DrawTrees = Mount.makeStream(
             unfolded = tree.getVisibleCount();
             for (const folder of closing) directory(tree, folder)?.collapse();
           }
-          // Whether the list is all in view, and so needs no search, is settled as it is
+          // Whether the list shows whole, and so needs no search, is settled as it is
           // first drawn, so no later news moves the rows by bringing the field.
           if (first)
             node.toggleAttribute(
               "data-lf-all-in-view",
-              unfolded * ROW <= node.clientHeight,
+              unfolded * ROW <= OVER * node.clientHeight,
             );
           // Trees draws its rows again, whose counts and words this list changes.
           tree.setIcons({ set: "none" });
@@ -506,6 +509,7 @@ export const FileTree = Html.component({
           h.div
             .class("lf-file-tree lf-ui")
             .style({
+              "--lf-file-tree-over": `${OVER}`,
               "--lf-file-tree-list": `${(model.rows < 0 ? files.length : model.rows) * ROW}px`,
             })
             .children(

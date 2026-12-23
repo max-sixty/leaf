@@ -481,6 +481,21 @@ export const ReturnWords = Command.make(
 );
 
 // From a mark, the arrows walk the group's marks in its options' order.
+// The user on the mark of an answer that a pick is about to replace goes to the pick's.
+export const StandOnPick = Command.make(
+  "StandOnPickedOption",
+  { args: { id: Schema.String } },
+  ({ id }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const group = Option.getOrNull(yield* refs.lookup(OptionsRoot));
+      if (!group || !ownAnswers(group).some((row) => row.matches(":focus-within")))
+        return;
+      const option = group.querySelector(`:scope > #${CSS.escape(id)}`);
+      const mark = option && markOf(option);
+      if (mark) focusDestination(mark, "move");
+    }),
+);
 const WalkMarks = Command.make(
   "WalkOptionMarks",
   { args: { binding: Schema.String } },
@@ -696,9 +711,9 @@ export const Options = Html.component({
           : `Chose “${option.name}”`;
       const own = ownWords($.props.state);
       if (config.multiple || !own.length) return $.run(choose(next, own, says));
-      return $.run(choose(next, [], says)).run(
-        ReturnWords.make({ group: config.id, text: own.join("\n\n") }),
-      );
+      return $.run(StandOnPick.make({ id }).pipe(Command.asNoop))
+        .run(choose(next, [], says))
+        .run(ReturnWords.make({ group: config.id, text: own.join("\n\n") }));
     },
     // The second click of a double-click selected a word, so the first was on its way to
     // the word too, and the pick it made goes back.
@@ -713,7 +728,12 @@ export const Options = Html.component({
       const ids = allOptions(config, $.reads.facts)
         .filter((option) => option.value === value)
         .map((option) => option.id);
-      return ids.length === (value ? 1 : 0) ? $.run(choose(ids, [], words)) : $.model;
+      if (ids.length !== (value ? 1 : 0)) return $.model;
+      const own = ownWords($.props.state);
+      const asked = $.run(choose(ids, [], words));
+      return own.length
+        ? asked.run(ReturnWords.make({ group: config.id, text: own.join("\n\n") }))
+        : asked;
     },
     PressedDone: ($) => {
       const state = $.props.state;
@@ -939,7 +959,7 @@ const ShowChoice = Mount.makeStream(
           const aimed = aimedAt(event, option);
           const own = ownAnswers(host).indexOf(option);
           if (own >= 0) {
-            if (aimed !== mark) return;
+            if (aimed !== mark || event.detail > 1) return;
             event.preventDefault();
             say(OptionsMessage.PressedOwn({ index: own }));
             return;

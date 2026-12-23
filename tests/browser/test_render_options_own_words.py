@@ -179,6 +179,56 @@ def test_several_answers_hold_the_users_words_beside_their_picks(browser, serve)
     assert answers(serve, "jobs")[-1] == {"value": ["job-heater"]}
 
 
+def test_answers_taken_back_together_return_without_a_copy_in_the_field(browser, serve):
+    """Answers taken back one after another stand in the field ahead of what the user is
+    writing there, and as each undo returns one to the answer it leaves the field. A
+    double press on a mark is one press, though the next answer moves up under it."""
+    page = open_page(browser, serve(QUESTION_PAGE))
+    group = page.locator("#jobs")
+    field = text_field(group, name="Something else", exact=True)
+    own = group.locator("lf-option[data-lf-gen]")
+    for words in ("Oil the gate", "Insulate the battery"):
+        write(field, words)
+        with sending(page, words):
+            page.keyboard.press("Enter")
+    write(field, "Half a thought")
+    page.keyboard.press("Escape")
+    own.first.locator(".lf-pick").dblclick()
+    round_trip(page)
+    expect(own).to_have_text(["Insulate the battery"])
+    own.locator(".lf-pick").click()
+    round_trip(page)
+    expect(own).to_have_count(0)
+    expect(field).to_have_js_property(
+        "value", "Insulate the battery\n\nOil the gate\n\nHalf a thought"
+    )
+    page.keyboard.press("Escape")
+    undo(page)
+    expect(field).to_have_js_property("value", "Oil the gate\n\nHalf a thought")
+    undo(page)
+    expect(own).to_have_text(["Oil the gate", "Insulate the battery"])
+    expect(field).to_have_js_property("value", "Half a thought")
+
+
+def test_a_number_pressed_on_an_answer_in_words_keeps_the_user_in_the_question(
+    browser, serve
+):
+    """A pick by number from the answer's own mark takes the answer's row away and leaves
+    the user on the option they picked, where the next number still answers."""
+    page = open_page(browser, serve(QUESTION_PAGE))
+    group = page.locator("#bracket")
+    write(text_field(group, name="Something else", exact=True), "Ask the neighbours")
+    with sending(page, "the answer"):
+        page.keyboard.press("Enter")
+    group.locator("lf-option[data-lf-gen] > .lf-pick").focus()
+    page.keyboard.press("2")
+    round_trip(page)
+    expect(page.locator("#br-cedar > .lf-pick")).to_be_focused()
+    page.keyboard.press("1")
+    round_trip(page)
+    expect(page.locator("#br-steel")).to_have_attribute("selected", "")
+
+
 def test_done_takes_along_the_words_left_in_the_field(browser, serve):
     """Done answers with everything the question shows, the words still in the field
     included, so none waits there unsent under a finished question."""

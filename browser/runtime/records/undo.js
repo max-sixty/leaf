@@ -206,6 +206,7 @@ import {
   draftAtom,
   PAGE_DRAFT,
   replyContext,
+  saveDraft,
   rewriteContext,
   threadDraft,
   widgetDraft,
@@ -479,11 +480,16 @@ function settleActionWords({ widget, verb, detail, meaning }           ) {
   const ctx = widgetDraft(widget, verb);
   const standing = widgetStateWith(readAtom, widget)[verb]?.detail;
   const held = standing ? declaredWords({ detail: standing, meaning }) : [];
-  const lost = declaredWords({ detail, meaning }).filter(
-    (said) => !held.includes(said),
-  );
-  if (lost.length) giveBackWords(ctx, lost.join("\n\n"));
-  else if (held.includes(activeDraftRecord(ctx)?.text ?? "")) clearDraft(ctx);
+  const wrote = declaredWords({ detail, meaning });
+  const lost = wrote.filter((said) => !held.includes(said));
+  if (lost.length) return giveBackWords(ctx, lost.join("\n\n"));
+  // Words that stand again leave the box, where they went ahead of what is written there.
+  const back = held.filter((said) => !wrote.includes(said)).join("\n\n");
+  const kept = activeDraftRecord(ctx);
+  if (!back || !kept || !`${kept.text}\n\n`.startsWith(`${back}\n\n`)) return;
+  const rest = kept.text.slice(back.length + 2);
+  if (rest) saveDraft(ctx, rest, kept.payload);
+  else clearDraft(ctx);
 }
 
 // Is any of the destination visible past the chrome at rest?

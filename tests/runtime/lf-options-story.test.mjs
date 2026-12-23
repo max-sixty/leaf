@@ -12,6 +12,7 @@ import {
   ReachField,
   ReadUnsent,
   ReturnWords,
+  StandOnPick,
 } from "../../packages/default/widgets/lf-options.js";
 
 /** @param {string} id @param {string} label @param {string} [value] */
@@ -126,9 +127,11 @@ test("words sent on a question taking one answer replace the pick, and a pick pu
     s
       .send({ _tag: "Picked", id: "hold" })
       .expectExact(
+        StandOnPick.make({ id: "hold" }),
         chose(["hold"], "Chose “Hold it”"),
         ReturnWords.make({ group: GROUP, text: "Ship half" }),
       )
+      .resolve(StandOnPick, Component.noop)
       .resolve(RecordAction, Component.noop)
       .resolve(ReturnWords, Component.noop),
   );
@@ -194,6 +197,16 @@ test("an asked pick takes the options answering with its value, in the asker's w
       .send({ _tag: "Asked", value: "", words: "Clear" })
       .expectExact(chose([], "Clear"))
       .resolve(RecordAction, Component.noop),
+  );
+  tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
+    s
+      .send({ _tag: "Asked", value: "wait", words: "Wait a week" })
+      .expectExact(
+        chose(["hold"], "Wait a week"),
+        ReturnWords.make({ group: GROUP, text: "Ship half" }),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(ReturnWords, Component.noop),
   );
 });
 

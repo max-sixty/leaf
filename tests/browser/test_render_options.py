@@ -800,7 +800,7 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
         # its words off its edge at the column the group reserves, so one that opens on
         # the edge hangs out of the column its own neighbours share.
         #
-        # Here rather than in the render check, on the line tests/AGENTS.md draws: a
+        # Here rather than in the render check, on the line src/leaf/validation.md draws: a
         # property caused by a particular page belongs to the gate, which must report it
         # to that page's author, and one identical for every valid page belongs to the
         # suite. A live group is leaf's own theme — no authored page can make it

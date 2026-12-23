@@ -39,7 +39,7 @@ failure report.
 
 Prints each test's count per outcome, then every failure's message, grouped where
 copies agree. Each copy's output stays under `.tmp/flake/`, with the pictures of the
-pages its failing browser tests held (`tests/AGENTS.md`, "Failing tests"). Exits 0
+pages its failing browser tests held. Exits 0
 only when every copy of every test passed; a skip is not a pass.
 """
 

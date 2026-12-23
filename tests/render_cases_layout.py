@@ -1285,7 +1285,7 @@ SHOT_SRC = {
 SHOT_PAGE = LONG_PAGE.replace(
     "</main>",
     f"""<p id="lede">What moved, in words, because the picture cannot say it.</p>
-<lf-shot id="shot-nav" alt="the navigation rail"
+<lf-shot id="shot-nav" view="slider" alt="the navigation rail"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 </main>""",
 )

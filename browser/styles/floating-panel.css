@@ -155,22 +155,24 @@
         ),
         80dvh
       ),
-      max(var(--lf-thread-room, 100dvh), 13rem)
+      var(--lf-thread-room, 100dvh)
     );
   }
   /* A phone's thread stands at the end of the window its subject isn't in, and reaches no
      further than the subject (panel/thread-place.ts), but always holds its head line, its
      reply box and a few lines. */
   @media screen and (width <= 40rem) {
-    .lf-floating-panel {
-      --lf-thread-room: calc(
+    .lf-floating-panel:not([data-lf-anchored]) {
+      --lf-thread-room: max(
         100dvh - var(--lf-thread-subject) - 2 * var(--lf-floating-gap) -
-          var(--lf-safe-bottom)
+          var(--lf-safe-bottom),
+        13rem
       );
     }
-    .lf-floating-panel[data-lf-at-top] {
-      --lf-thread-room: calc(
-        var(--lf-thread-subject) - 2 * var(--lf-floating-gap) - var(--lf-safe-top)
+    .lf-floating-panel[data-lf-at-top]:not([data-lf-anchored]) {
+      --lf-thread-room: max(
+        var(--lf-thread-subject) - 2 * var(--lf-floating-gap) - var(--lf-safe-top),
+        13rem
       );
       align-self: start;
       top: calc(var(--lf-floating-gap) + var(--lf-safe-top));
@@ -710,8 +712,9 @@
     padding: calc((var(--lf-line) - 1lh) / 2) 6px;
     padding-inline-start: var(--lf-thread-text-inset);
     min-height: var(--lf-line);
-    /* Half the window: a long comment reads whole before the field scrolls. */
-    max-height: 50dvh;
+    /* Half the window: a long comment reads whole before the field scrolls. A phone's
+       thread keeps its head line over the field. */
+    max-height: min(50dvh, var(--lf-thread-room, 100dvh) - 4rem);
     box-sizing: border-box;
     /* At rest no press stands in the field, so the status takes its whole width. */
     --lf-field-end-room: 0px;

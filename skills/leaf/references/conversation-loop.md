@@ -21,7 +21,7 @@ you have already done, so check before you repeat an edit or an outside action.
   changed before they wrote to you, such as a draft they saved, whose `detail` holds its
   words as they now stand.
 - `says` holds the words of each element the event names, as they stood on the revision
-  the user saw.
+  the user saw. It leaves out one whose words the event sets, such as a saved draft.
 - `elided` counts the messages left out of a long thread.
   `leaf page state <page> <message>`, with the id of any message in it, reads the thread
   whole.

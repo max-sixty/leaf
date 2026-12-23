@@ -1045,6 +1045,11 @@ _TEXT = {
             " `{selector}` so Chromium does not restyle the whole `:has()` subtree on"
             " attribute writes"
         ),
+        "any-argument": (
+            "{sheet}:{line}: name what `:has()` looks for instead of `*` in `{selector}`, or"
+            " Firefox searches the whole box for the subject each time any element joins"
+            " or leaves it"
+        ),
         "scope-bare-has": (
             "{sheet}:{line}: name an element in `@scope ({selector})` instead of a"
             " bare `:has()`"

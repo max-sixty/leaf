@@ -108,6 +108,11 @@ def test_css_has_and_selector_cost_rules():
     assert [f.code for f in _css(".a:has(> b) > * { color: inherit; }")] == [
         "css-has-typed-subject"
     ]
+    assert [f.code for f in _css(".a:has(> .b > *) .c { color: inherit; }")] == [
+        "css-has-typed-subject"
+    ]
+    assert _css(".a:has(> .b > .d) .c { color: inherit; }") == []
+    assert _css(".a:has(> .b > *) { color: inherit; }") == []
     assert [f.code for f in _css(".a:has(> b)::placeholder { color: inherit; }")] == [
         "css-has-typed-subject"
     ]

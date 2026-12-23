@@ -157,13 +157,15 @@
   }
   /* The row leaves the bar of presses its column, the bar's width and 14px between it
      and the path. */
-  .lf-diff-file:has(> .lf-diff-file-actions > *) > .lf-diff-fold > .lf-diff-head {
+  .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment)
+    > .lf-diff-fold
+    > .lf-diff-head {
     padding-right: calc(10px + var(--lf-diff-actions) + 14px);
   }
   /* A metadata row is not pinned, so it wraps. The press is out of its flow, so the row
      reaches at least as far down as the bar's foot: under a finger the bar is the taller
      and the row follows it rather than letting it hang over the patch. */
-  .lf-diff-file:has(> .lf-diff-file-actions > *) .lf-diff-metadata {
+  .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment) .lf-diff-metadata {
     box-sizing: border-box;
     min-height: calc(var(--lf-diff-action-top) + var(--lf-diff-action-h));
   }
@@ -174,7 +176,8 @@
      the row's content edge (the border and 7px padding) to the bar's foot, less the 4px
      of leading above a line's ink, so the line whose ink starts under the bar takes the
      full width. */
-  .lf-diff-file:has(> .lf-diff-file-actions > *) .lf-diff-metadata::before {
+  .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment)
+    .lf-diff-metadata::before {
     content: "";
     float: right;
     width: calc(var(--lf-diff-actions) + 14px);
@@ -239,12 +242,12 @@
   .lf-diff-file:first-child {
     margin-top: 0;
   }
-  .lf-diff-file:has(> .lf-diff-file-actions > *) {
+  .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment) {
     --lf-diff-head-h: var(--lf-diff-head-pressed);
   }
   /* On screen the file's head rises beside its bar of presses; paper drops the bar. */
   @media screen {
-    .lf-diff-file:has(> .lf-diff-file-actions > *)
+    .lf-diff-file:has(> .lf-diff-file-actions > .lf-diff-file-comment)
       > :is(.lf-diff-fold, .lf-diff-metadata) {
       margin-top: calc(-1 * (var(--lf-diff-action-h) + var(--lf-diff-action-top)));
     }

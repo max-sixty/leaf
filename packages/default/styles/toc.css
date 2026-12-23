@@ -1,9 +1,9 @@
 /* lf-toc: a list of the page's sections, and what waits in each marked before its
- * words. In flow it is a native disclosure, with no line down its side by the
- * maintainer's choice. In a reading column with room in its start gutter, under a
- * mouse, it is a fixed map: each row stands on a rule at `--lf-toc-at` (lf-toc.ts), the
- * lens on the rule shows the part in view, and the words show over the page once the
- * map is pointed at, focused or addressed by Go-to.
+ * words. In flow it is a native disclosure, with no line down its side, since the
+ * maintainer doesn't want one on a block. In a reading column with room in its start
+ * gutter, under a mouse, it is a fixed map: each row stands on a rule at `--lf-toc-at`
+ * (lf-toc.ts), the lens on the rule shows the part in view, and the words show over the
+ * page once the map is pointed at, focused or addressed by Go-to.
  *
  * The maintainer chose these: at rest the map stands under a later breakout that
  * reaches the gutter, and over it once revealed; an On Me item's marker has a halo
@@ -51,9 +51,11 @@ lf-toc ol {
   padding: 0;
 }
 lf-toc li {
-  /* The words start where the toggle's do, past its chevron (controls.css). */
-  --lf-toc-indent: calc(0.9 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
+  /* The words start where the toggle's do, past its chevron (controls.css), and the
+     marks hang 4px into the margin, clear of them. */
+  --lf-toc-indent: calc(4px + 0.9 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
   position: relative;
+  inset-inline-start: -4px;
   margin: 0;
   padding-inline-start: var(--lf-toc-indent);
 }

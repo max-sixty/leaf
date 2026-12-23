@@ -607,21 +607,26 @@ const local = (get          ) => newestDiscard(get) ?? travelling(get);
 // The gesture the next press takes.
 const next = (get          ) => local(get) ?? head(get);
 
-// Whether taking back this exact gesture now takes back what the user sees. The
-// ordered ledger sends the undo behind everything already queued, the target's own
-// unanswered send included, and the server remains final admission. Two things it
-// cannot order: another action no reading has logged yet may change which gestures
-// the page can honestly offer, whether or not its own POST has answered, and only
-// an action's withdrawal can name its target before the log does, so a message
-// the log has not taken waits for its answer.
-function withdrawable(get          , event           ) {
-  if (event.kind !== "action" && String(event.id).startsWith(PENDING)) return false;
-  return !get(runtimeAtoms.unresolved).some(
-    (entry) =>
-      applicationState.drawnLocally(entry) &&
-      entry.event.kind === "action" &&
-      entry.localId !== event.id &&
-      entry.admitted?.id !== event.id,
+// Whether this exact gesture can be taken back now. The ordered ledger sends the undo
+// behind everything already queued, the target's own unanswered send and any older
+// action no reading has logged included, and the server remains final admission. Only
+// an action's withdrawal can name its target before the log does, so a message the log
+// has not taken waits for its answer.
+const nameable = (event           ) =>
+  event.kind === "action" || !String(event.id).startsWith(PENDING);
+// Whether ⌘Z may take `event`: another action no reading has logged yet may change
+// which gesture is the user's newest, whether or not its own POST has answered, so the
+// walk waits for it. An exact take-back names its gesture and has nothing to work out.
+function walkCanTake(get          , event           ) {
+  return (
+    nameable(event) &&
+    !get(runtimeAtoms.unresolved).some(
+      (entry) =>
+        applicationState.drawnLocally(entry) &&
+        entry.event.kind === "action" &&
+        entry.localId !== event.id &&
+        entry.admitted?.id !== event.id,
+    )
   );
 }
 
@@ -658,7 +663,7 @@ const reopenedBoxes = (get          )                             => {
 const available = (get          ) => {
   const held = local(get);
   return held
-    ? held.kind === "discard" || withdrawable(get, held)
+    ? held.kind === "discard" || walkCanTake(get, held)
     : !unaccountedGesture(get) && Boolean(undoable(get));
 };
 const UNDO = { scope: "page", command: "history.undo" }         ;
@@ -763,7 +768,7 @@ export function createUndo({
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,
   // otherwise the delivery, which yields the admitted undo or null.
   function withdraw(event           , about                = "undo") {
-    if (!withdrawable(readAtom, event)) {
+    if (!nameable(event)) {
       getService(Errors).raiseError(WAIT);
       return null;
     }

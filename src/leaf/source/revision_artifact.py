@@ -40,6 +40,8 @@ import hashlib
 import json
 import mimetypes
 import os
+import posixpath
+import re
 import tempfile
 import threading
 from collections.abc import Callable, Mapping
@@ -48,7 +50,7 @@ from datetime import UTC, datetime
 from functools import cached_property, lru_cache, partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from leaf.base.files import (
     file_stamp,
@@ -218,6 +220,47 @@ class RevisionArtifact:
             self.page_dir,
         )
 
+    def changed_files(self, held: "RevisionArtifact") -> list[str]:
+        """The files under `page/` that draw differently than in `held`: those whose bytes
+        differ, and each that names one of them, as a preview does its stylesheet and that
+        its pictures. Scripts are left out, since the page reloads for a new one, and one
+        that only names a changed file must not run again."""
+        before, after = (json.loads(a.manifest)["resources"] for a in (held, self))
+        changed = {
+            path
+            for path, at in after.items()
+            if path.startswith("/page/") and at != before.get(path)
+        }
+        while more := {
+            path
+            for path, names in (self.names_in_files if changed else {}).items()
+            if path not in changed and names & changed
+        }:
+            changed |= more
+        return sorted(
+            path for path in changed if after[path]["mime"] != "application/javascript"
+        )
+
+    @cached_property
+    def names_in_files(self) -> dict[str, set[str]]:
+        """The `page/` files whose names stand in the text of each one that can name any,
+        by a relative address too. A name that a script puts together isn't found."""
+        files = {path for path in self.resources if path.startswith("/page/")}
+        return {
+            path: {
+                posixpath.normpath(
+                    posixpath.join(
+                        posixpath.dirname(path), unquote(re.split("[?#]", name)[0])
+                    )
+                )
+                for name in _names(self.resources[path].data.decode("utf-8", "replace"))
+            }
+            & files
+            for path in files
+            if self.resources[path].mime
+            in {"text/html", "text/css", "image/svg+xml", "application/javascript"}
+        }
+
     @cached_property
     def entries(self) -> list[str]:
         """The captured resources the authored document names directly."""
@@ -240,6 +283,12 @@ class RevisionArtifact:
     def executable(self) -> str:
         """The captured module graph's executable identity."""
         return json.loads(self.manifest)["executable"]
+
+
+def _names(text: str) -> set[str]:
+    """What may be a file's name in `text`: each quoted string, and each run of what an
+    unquoted attribute, a `srcset` or a `url()` holds."""
+    return {*re.split("[\"'`]", text), *re.split("[\\s\"'`()<>,=]+", text)}
 
 
 def document_drops(document: SourceDocument) -> list[Finding]:

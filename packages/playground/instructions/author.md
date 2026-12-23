@@ -35,8 +35,8 @@ A form with no submit button sends nothing: use one for a page that only explore
 second in the playground for how a preview is seen, such as its theme.
 
 The button's words say what a press does. `<output for="radius">` shows the field with
-that `name` or `id` anywhere in the playground, so a summary of the answer, or a record of
-the decision, is your own HTML. Put it below the button, which stays next to the choice.
+that `name` or `id` anywhere in the playground, so a summary of the answer is your own
+HTML. Put it below the button, which stays next to the choice.
 
 ## Previews
 

@@ -149,13 +149,14 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    script again. So the script draws what follows from the fields, the condition included,
    as it starts, on each `input`, and on the document's `lf-page-interface` event, looking
    each element up anew. The page needs no `submit` handler, saved copy or “sent” of its own.
+   Show a record of the decision only while the element has `data-lf-playground-chosen`, which
+   holds what was sent as JSON: before that it is an empty box beside the choice.
 
    A question the user can answer by itself has a form of its own. Settings that start on what
    you propose share one form, with one button to accept them all. Say in words which answer you
    suggest, and mark only the one the user has picked. `label` is the question as the user's
    list, On Me, shows it, so it names its subject. Where one press decides, each choice is a
-   button: `<button name="action" value="refund">Refund</button>`. The element's
-   `data-lf-playground-chosen` then holds what was sent, as JSON, for the page to draw.
+   button: `<button name="action" value="refund">Refund</button>`.
 
 3. **Look at it once,** since the user is waiting. Run `leaf page check <page>`, fix every
    failure, and open all the pictures it saves (`browser.screens`) in one step. Fix in one save

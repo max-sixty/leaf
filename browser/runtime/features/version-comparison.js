@@ -140,10 +140,10 @@ const diffOpaqueSel = () =>
     DRAWING,
   ].join(",");
 
-// What the author wrote for an opaque element, however its lines are broken and whichever
+// What the author wrote for an opaque element, however it is spaced and whichever
 // revision's address its files are served at.
 const sourceKey = (element         ) =>
-  element.outerHTML.replace(/\s+/g, " ").replace(/\/revisions\/\w+(?=\/)/g, "");
+  element.outerHTML.replace(/\s+/g, "").replace(/\/revisions\/\w+(?=\/)/g, "");
 
 // A containing prose block owns its words, not an opaque child's rendered data.
 // Use the same boundary for comparison keys, stored words and inline ranges.

@@ -26,8 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULE = "browser/runtime/features/version-comparison.js"
 PICTURED = 40
 
-COMPARE = """
-async ([before, after, registry]) => {
+COMPARE = r"""
+async ([before, after, registry, files]) => {
   const load = (path) => import(`/runtime/${path}`);
   const [now, old, { buildPageSource }, { adoptRegistry }] = await Promise.all([
     load("features/version-comparison.js"),
@@ -68,6 +68,42 @@ async ([before, after, registry]) => {
   };
   // A source node's place in its document, whose keys one walk counts up.
   const place = (source) => Number(source?.key.slice(1));
+  // An element's markup with some edits undone, each of which nobody sees, so two
+  // sources that agree here differ only by those.
+  const HUSHED = /^(loading|decoding|fetchpriority|class|role|alt|title|tabindex|aria-.*)$/;
+  const hushed = (el, digests, undo) => {
+    const held = [el, ...el.querySelectorAll("*")]
+      .filter((each) => !(undo.has("ids") && each.closest("metadata")));
+    const ids = new Map(held.flatMap(({ id }, i) => (id ? [[id, `~${i}`]] : [])));
+    const read = (text) => {
+      let out = text.replace(/\s+/g, "").replace(/\/revisions\/\w+(?=\/)/g, "");
+      if (undo.has("ids"))
+        out = out.replace(/#([\w:.-]+)/g, (all, id) => (ids.has(id) ? ids.get(id) : all));
+      if (undo.has("files"))
+        out = out.replace(/\/(?:page|media)\/[^\s"'(),]+/g, (path) => digests[path] ?? path);
+      return out;
+    };
+    return held.map((each) => {
+      const own = [...each.childNodes].map((node) => (node.nodeType === 3 ? node.data : "|"));
+      const attrs = [...each.attributes]
+        .filter(({ name }) => !(undo.has("attributes") && HUSHED.test(name)))
+        .map(({ name, value }) =>
+          `${name}=${name === "id" && undo.has("ids") ? ids.get(value) : read(value)}`);
+      if (undo.has("order")) attrs.sort();
+      return `${each.localName} ${attrs.join(" ")}>${read(own.join(""))}`;
+    }).join("<");
+  };
+  const EDITS = {
+    "attributes in another order": ["order"],
+    "an id renamed, as a drawing tool does anew": ["ids"],
+    "a class, a label or a loading hint": ["attributes"],
+    "a file renamed with the same bytes": ["files"],
+    "several of these": ["order", "ids", "attributes", "files"],
+  };
+  const unseen = (was, el) => was && Object.keys(EDITS).find((edit) => {
+    const undo = new Set(EDITS[edit]);
+    return hushed(was, files[0], undo) === hushed(el, files[1], undo);
+  });
   const seat = (side, el) => el && {
     tag: el.localName,
     place: place(side.sourceOf.get(el)) - place(side.sourceOf.get(side.root.firstElementChild)),
@@ -76,11 +112,16 @@ async ([before, after, registry]) => {
     old: wasMarks.size,
     lost: [...wasMarks].filter((el) => !isMarks.has(el)).length,
     ms: [between - started, ended - between],
-    gained: [...isMarks].filter((el) => !wasMarks.has(el)).map((el) => ({
-      gap: !is.changed.has(el),
-      after: seat(current, el),
-      before: seat(base, is.changed.has(el) ? from(el) : null),
-    })),
+    gained: [...isMarks].filter((el) => !wasMarks.has(el)).map((el) => {
+      const gap = !is.changed.has(el);
+      const replaced = gap ? null : from(el);
+      return {
+        gap,
+        unseen: unseen(replaced, el) ?? null,
+        after: seat(current, el),
+        before: seat(base, replaced),
+      };
+    }),
   };
 }
 """
@@ -119,9 +160,9 @@ def arguments():
     return parser.parse_args()
 
 
-def delivered(page: Path, number: int) -> tuple[str, dict | None]:
-    """The document a tab is sent for one revision, and the registry it is read by,
-    or None where its packages don't resolve here."""
+def delivered(page: Path, number: int) -> tuple[str, dict | None, dict[str, str]]:
+    """The document a tab is sent for one revision, the registry it is read by, or None
+    where its packages don't resolve here, and the digest of each file it holds."""
     from leaf.base.refusals import Refused
     from leaf.serving.revision_delivery import DeliveryAddress, rebase_document
     from leaf.source.revision_artifact import read_revision
@@ -133,7 +174,8 @@ def delivered(page: Path, number: int) -> tuple[str, dict | None]:
         registry = None
     address = DeliveryAddress("", f"/revisions/{number:016x}")
     source = reading.document.data.decode()
-    return rebase_document(source, address, registry=registry), registry
+    files = {path: held["digest"] for path, held in reading.manifest["resources"].items()}
+    return rebase_document(source, address, registry=registry), registry, files
 
 
 def picture(tab, seat, to: Path) -> bool:
@@ -232,7 +274,7 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
     )
     leaf_in_process("page", "stamp", str(host), "--text", "host")
 
-    totals, kinds, spent = Counter(), Counter(), [0.0, 0.0]
+    totals, kinds, unseen, spent = Counter(), Counter(), Counter(), [0.0, 0.0]
     shown: list[tuple[str, bool, bool]] = []
     local = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost, EXCLUDE [::1]"
     with (
@@ -260,8 +302,9 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
             for before, after in zip(numbers, numbers[1:], strict=False):
                 totals["pairs"] += 1
                 try:
-                    (one, _), (two, registry) = delivered(page, before), delivered(page, after)
-                    found = tab.evaluate(COMPARE, [one, two, registry])
+                    one, _, was = delivered(page, before)
+                    two, registry, now = delivered(page, after)
+                    found = tab.evaluate(COMPARE, [one, two, registry, [was, now]])
                 except Exception:  # noqa: BLE001 - counted, and named nowhere
                     totals["pairs not compared"] += 1
                     continue
@@ -271,6 +314,8 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
                 totals["marks gained"] += len(found["gained"])
                 totals["pairs that gain marks"] += bool(found["gained"])
                 for mark in found["gained"]:
+                    if mark["unseen"]:
+                        unseen[mark["unseen"]] += 1
                     tag = mark["after"]["tag"]
                     named = tag if "-" not in tag or tag in known else "other widget"
                     kinds[f"{named}, one taken out beside it" if mark["gap"] else named] += 1
@@ -297,6 +342,9 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
                  "marks lost", "marks gained", "pairs that gain marks"):  # fmt: skip
         print(f"{totals[name]:6}  {name}")
     for name, count in kinds.most_common():
+        print(f"{count:6}    {name}")
+    print(f"{unseen.total():6}  false marks: gained for an edit nobody sees")
+    for name, count in unseen.most_common():
         print(f"{count:6}    {name}")
     print(f"{spent[0]:6.0f}  ms comparing, old rule\n{spent[1]:6.0f}  ms comparing, new rule")
 

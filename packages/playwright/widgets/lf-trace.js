@@ -872,7 +872,8 @@ function drawToolbar({ h, props, model, stand, quoted }         ) {
 }
 
 function drawImage({ h, model, reading, stand, quoted, origin }         ) {
-  const { scope, point, displayed, pending } = stand;
+  const { scope, point, displayed, pending, wanted } = stand;
+  const full = displayed ?? wanted;
   const { size } = scope;
   const { image } = model;
   const sent = inputAt(stand);
@@ -1016,13 +1017,13 @@ function drawImage({ h, model, reading, stand, quoted, origin }         ) {
                     "First capture after this point",
                 ]),
             ),
-          displayed &&
+          full &&
             h.a
               .attrs(offerAttributes("a", "lf-trace-full-image"))
               .attrs({
                 target: "_blank",
                 rel: "noopener noreferrer",
-                href: scopedMediaUrl(displayed.url),
+                href: scopedMediaUrl(full.url),
               })
               .children("Open full-size image"),
         ),

@@ -2412,8 +2412,7 @@ function collect(root         )            {
 // its module may rewrite them (`opaque`). The chain crosses the shadow boundary (upFrom),
 // which keeps a `shadow` widget fenced, whose lines would else read as page prose.
 const cellOf = ({ cells }         , own                             ) => {
-  for (let at = cells; at; at = at.up)
-    if (at.fences || own.has(at.el)) return at.el;
+  for (let at = cells; at; at = at.up) if (at.fences || own.has(at.el)) return at.el;
   return null;
 };
 // Words in reading order as one string with a way back to the nodes they came from: a

@@ -973,10 +973,7 @@ test("a message's body reads as its own document: the markup and the text alike"
     quoteFrom(textNodesUnder(document.getElementById("text"), "wrote")),
     "Rendered words.",
   );
-  assert.equal(
-    says(document.getElementById("text")),
-    "Rendered words.",
-  );
+  assert.equal(says(document.getElementById("text")), "Rendered words.");
 });
 
 test("one element's two readings are kept apart", () => {

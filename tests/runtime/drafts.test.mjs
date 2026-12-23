@@ -601,7 +601,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     const said = () => readAtom(errorsAtom).map(({ message }) => message);
     keepWritingPlace({ context: "prefix:lost", selection: null, generation: "lost" });
     await resume.resumeDraft("prefix:lost");
-    assert.equal(said().at(-1), "No unsent words are kept here");
+    assert.equal(said().at(-1), "No draft here");
     assert.notEqual(currentWritingPlace()?.context, "prefix:lost");
 
     // Input events on both static and dynamic editors update writing place.

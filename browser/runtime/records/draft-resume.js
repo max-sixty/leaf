@@ -160,12 +160,12 @@ export function createWritingResume({
   const refuse = (ctx        ) => {
     if (draftHoldsWork(ctx)) {
       getService(Errors).raiseError(
-        `Unsent words are kept, but can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
+        `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
       );
       return;
     }
     dropWritingPlace(ctx);
-    getService(Errors).raiseError("No unsent words are kept here");
+    getService(Errors).raiseError("No draft here");
   };
   const resume = () => {
     const place = currentWritingPlace();
@@ -225,9 +225,7 @@ export function createWritingResume({
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
-      getService(Notifications).notice(
-        "This draft's box is gone, so its words moved to the page's comment box",
-      );
+      getService(Notifications).notice("Draft moved to the page's comment box");
       return resume();
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating

@@ -287,7 +287,7 @@ def test_the_band_opens_a_page_from_the_keyboard(
     assert read_result_2 is not None
     title = read_result_2["listing"]["title"]
     [button] = elements(band, "Button")
-    assert button["props"]["label"] == ("[copy link]" if ssh else "[open page]")
+    assert button["props"]["label"] == ("[copy link]" if ssh else "[open]")
     assert button["props"]["autoFocus"] is True
     driven.send({"press": button["props"]["key"]})
     if ssh:

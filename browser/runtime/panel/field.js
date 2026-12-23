@@ -730,7 +730,7 @@ export function createField({
     }
     const saved = latestSavedPageDraft();
     if (!saved) {
-      getService(Notifications).notice("No saved draft of a page comment");
+      getService(Notifications).notice("No saved page comment");
       return;
     }
     void resumeDraft(saved, { travel: false });

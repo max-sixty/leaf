@@ -1416,16 +1416,29 @@ def test_a_phone_s_thread_opened_from_another_stands_for_its_own_subject(
     of their own subject, in view: at the top where the page ends before it could bring
     the subject clear of the foot, and at the foot for one the page can."""
     url = serve(LONG_PAGE)
-    phone_threads(serve.page_dir, "p0", "p59")
+    phone_threads(serve.page_dir, "p0", "p30", "p59")
     page = on_phone(request, engine, url)
     open_on_phone(page, "p0")
-    with sending(page, "the resolution"):
-        page.locator(".lf-fp-head .lf-resolve").tap()
-    expect(opening(page)).to_have_text("About p59")
-    panel_settled(page, view="thread")
-    stands = page.evaluate(PHONE_THREAD, "p59")
-    assert stands["end"] == "top" and clear_of(stands), stands
-    assert 0 <= stands["subject"]["top"] and stands["subject"]["bottom"] <= 844, stands
+
+    def stands_for(at, end):
+        expect(opening(page)).to_have_text(f"About {at}")
+        panel_settled(page, view="thread")
+        stands = page.evaluate(PHONE_THREAD, at)
+        assert stands["end"] == end and clear_of(stands), stands
+        assert stands["subject"]["top"] >= 0, stands
+        # A landing at the page's end stops within a pixel of the window's foot.
+        assert stands["subject"]["bottom"] < 845, stands
+
+    for at, end in (("p30", "foot"), ("p59", "top")):
+        with sending(page, "the resolution"):
+            page.locator(".lf-fp-head .lf-resolve").tap()
+        stands_for(at, end)
+    undo(page)
+    stands_for("p30", "foot")
+    page.locator(".lf-fp-head .lf-fp-back").tap()
+    panel_settled(page, view="threads")
+    page.locator(".lf-fp-thread", has_text="About p59").tap()
+    stands_for("p59", "top")
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
@@ -1467,12 +1480,14 @@ def test_a_phone_s_thread_keeps_its_end_through_its_messages(request, serve, eng
     told(page)
     panel_settled(page, view="thread")
     holds()
+    field(page).tap()
     page.keyboard.type("Turned")
-    page.set_viewport_size({"width": 844, "height": 390})
+    # Wider than 40rem, the thread moves to a card beside its words instead.
+    page.set_viewport_size({"width": 568, "height": 320})
     rendered(page)
     turned = page.evaluate(PHONE_THREAD, "p59")
     assert turned["end"] == "top", turned
-    assert turned["field"]["bottom"] <= 390, turned
+    assert turned["field"]["bottom"] <= 320, turned
 
 
 def test_on_a_phone_held_news_gives_way_before_close(browser, serve):

@@ -431,7 +431,8 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
 <button>Send my answer</button></form>
 <lf-playground-output>Book it.</lf-playground-output>
 </lf-playground></lf-group>
-<form id="food"><label>Diet <input name="method"></label>
+<form id="food"><input type="hidden" name="year" value="2027">
+<label>Diet <input name="method"></label>
 <label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>
 <form id="find"><label>Find <input name="find"></label></form>
 <form id="elsewhere" action="https://example.com/search"><label>Search <input name="q"></label> <button>Search</button></form>

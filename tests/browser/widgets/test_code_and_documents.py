@@ -2346,6 +2346,7 @@ def test_code_reads_left_to_right_on_a_right_to_left_page(browser, serve):
             '<section dir="rtl" lang="ar">'
             '<p id="inline">نص <code>/etc/run()</code></p>'
             '<pre id="plain"><code>run(ledger):</code></pre>'
+            '<pre id="bare">run(ledger):</pre>'
             f'<lf-code id="listing"><pre>run(ledger):</pre><lf-note at="1">{note}</lf-note>'
             "</lf-code>"
             f'<lf-diff id="patch"><pre>{patch}</pre>'
@@ -2378,6 +2379,7 @@ def test_code_reads_left_to_right_on_a_right_to_left_page(browser, serve):
     for selector in (
         "#inline code",
         "#plain",
+        "#bare",
         "#listing .lf-code-line",
         "#patch .lf-diff-path",
         "#patch .lf-diff-head .lf-diff-stat",
@@ -2389,6 +2391,16 @@ def test_code_reads_left_to_right_on_a_right_to_left_page(browser, serve):
         ROWS,
     ):
         assert page.locator(selector).first.evaluate(RUNS_LEFT_TO_RIGHT), selector
+    # Each line starts at its block's left, where its number stands.
+    for selector in ("#plain", ROWS):
+        indent = page.locator(selector).first.evaluate(
+            """line => {
+              const words = new Range();
+              words.selectNodeContents(line);
+              return words.getBoundingClientRect().left - line.getBoundingClientRect().left;
+            }"""
+        )
+        assert 0 <= indent < 80, (selector, indent)
     for selector in ("#listing lf-note", "#patch lf-diff-note"):
         expect(page.locator(selector)).to_have_css("direction", "rtl")
 

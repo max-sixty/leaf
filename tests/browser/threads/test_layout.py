@@ -735,10 +735,12 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     """A page's CSS is ordinary CSS over its document: its `button` and `a` rules dress
     its own controls and prose. They stop at the chrome and at the controls a widget
     builds in the document, which roll a page rule for a bare element back to Leaf's
-    own faces, and leave a drawing the author wrote to the page's `svg` rule (styles/chrome-guard.css): without that, a page's `button` rule turned the
-    panel's buttons and a draft's cursive and red. A rule scoped to a widget still
-    restyles that widget's controls, and a class still styles the control of a widget the
-    page brings itself. In Chromium, a single-line select in the chrome
+    own faces, and leave a drawing the author wrote to the page's `svg` rule
+    (styles/chrome-guard.css): without that, a page's `button` rule turned the panel's
+    buttons and a draft's cursive and red. A rule scoped to a widget still restyles that
+    widget's controls, and a class still styles the control of a widget the page brings
+    itself. A rule for the drawings in a container leaves the icons Leaf draws there as
+    they are. In Chromium, a single-line select in the chrome
     keeps `overflow: hidden` and `overflow-clip-margin: content-box` under
     `appearance: base-select`, where Chromium 152 crashes resolving the guard's
     `revert-layer` (browser-support.md, "Select crash under Antigravity"). A face set
@@ -749,8 +751,8 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>'
         '<lf-toc id="contents" open></lf-toc>'
         '<lf-filter id="find" by="state"><p data-state="Open">Either works.</p></lf-filter>'
-        '<lf-group id="ask"><h2>Which way?</h2><p>Either works.</p></lf-group>'
-        '<svg class="lf-drawing" id="own-drawing" viewBox="0 0 9 9"></svg>'
+        '<lf-group id="ask"><h2>Which way?</h2><p>Either works.</p>'
+        '<svg class="lf-drawing" id="own-drawing" viewBox="0 0 9 9"></svg></lf-group>'
         '<p>See <a href="#d">the draft</a>.</p>'
     )
     page = open_page(
@@ -765,6 +767,8 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
                     " color: rgb(255, 0, 0); }"
                     ".mine { color: rgb(0, 128, 0); }"
                     "#ask button { text-transform: uppercase; }"
+                    "#ask svg { width: 120px; }"
+                    "#ask path { fill: rgb(255, 0, 0); }"
                     "body { font-style: italic; letter-spacing: 3px; }"
                     ":root { --page-token: teal; }"
                     "html[data-lf-interactive] p > a { background-color: rgb(1, 2, 3); }"
@@ -799,8 +803,15 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         return {
             controls: drawn.map(face),
             own: getComputedStyle(own).color,
-            drawing: getComputedStyle(document.querySelector('#own-drawing')).color,
+            drawing: (({ color, width }) => [color, width])(
+                getComputedStyle(document.querySelector('#own-drawing'))
+            ),
             scoped: getComputedStyle(document.querySelector('#ask button')).textTransform,
+            icons: [...document.querySelectorAll('#ask svg[data-lf-icon]')]
+                .map(icon => [
+                    getComputedStyle(icon).width,
+                    getComputedStyle(icon.querySelector('path')).fill,
+                ]),
             chrome: [...document.querySelectorAll('.lf-chrome button')].map(face),
             chromeSelect: [
                 selectStyle.appearance,
@@ -823,8 +834,9 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         "prose"
     ]
     assert faces["scoped"] == "uppercase", faces
+    assert faces["icons"] == [["16px", "none"]], faces
     assert faces["own"] == "rgb(0, 128, 0)", faces
-    assert faces["drawing"] == "rgb(255, 0, 0)", faces
+    assert faces["drawing"] == ["rgb(255, 0, 0)", "120px"], faces
     assert faces["controls"], "the widgets built no control to read"
     assert faces["chrome"], "the chrome built no button to read"
     # A widget's link or row takes the body's letter spacing by inheritance, as the words

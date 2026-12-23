@@ -122,8 +122,9 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 
    What would make this page exceptionally useful to the person opening it? Give that the best
    space on the page. Give people the thing they came to judge. Let them try a proposed
-   interaction, see a change on a real example, or read the exact words in question. Let them
-   see the effect where they act. A control for exploring the page can stay local.
+   interaction, see a change on a real example, or read the exact words in question. A draft of
+   a screen that exists holds everything that screen holds, at its real size. Let them see the
+   effect where they act. A control for exploring the page can stay local.
 
    On the first screen, show the answer or state of things, what it rests on, and what you ask
    of the user; background comes after. Check every sum, and mark a figure or an example you

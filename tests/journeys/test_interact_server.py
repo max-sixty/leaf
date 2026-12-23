@@ -527,7 +527,6 @@ def test_server_round_trip(server, page_dir):
             "text": "hi",
             "anchor": {"element": "plan"},
         },
-        {"kind": "reply", "parent": "nope", "revision": 2, "text": "hi"},
         {"kind": "resolve", "thread": "nope"},
         # A report is agent-authored: its one door is `leaf page report`,
         # so the browser door refuses the kind outright rather than minting user

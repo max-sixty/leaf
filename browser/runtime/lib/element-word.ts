@@ -30,7 +30,6 @@ const HTML_WORDS: Record<string, string> = {
   h5: "heading",
   h6: "heading",
   svg: "figure",
-  img: "image",
 };
 
 // A drawing the page holds inline, and each part of it an author gave an id, is a

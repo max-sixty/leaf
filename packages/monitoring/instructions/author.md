@@ -2,8 +2,8 @@ Readings that change while the page is open (`lf-metric`), for a release or a ru
 the user watches.
 
 For readings that change while the page is open, such as latencies and rates, start a
-poller that keeps a `metrics` source current and draw the readings with `lf-metric`.
-The `lf-metric` entry of `leaf page reference` says how to write both.
+poller that keeps a `metrics` source current and draw the readings with `lf-metric`; its
+entry and the `metrics` contract it reads say how to write both.
 
 Lead with the release's current state: what is live, what stopped it or what comes next,
 and any hold or escalation policy and deadline. Keep the supporting measurements, checks

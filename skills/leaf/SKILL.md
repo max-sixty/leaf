@@ -116,7 +116,8 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    user installed or asks for. `leaf package list` names what else you can add, such as patches
    and diagrams whose parts take comments, and `leaf page reference <page>` says how to write
    each element. Read the selected packages' instructions, scan the names, and read the entry
-   of each element you use, with those of the other Leaf elements its `example` uses:
+   of each element you use, with any other Leaf element its `example` uses and any contract its
+   `inputs` name, from `.["$data"].contracts`:
 
    ```bash
    leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
@@ -141,11 +142,12 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    of the user; background comes after. Check every sum, and mark a figure or an example you
    made up as made up. Let size, weight and space say what matters most, not a coloured edge on
    a box. Without a theme, choose the type, colours and spacing that suit this subject, in the
-   page's own CSS. Setting `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to yours
-   carries them to Leaf's controls. Write `<page>/index.html` with its style and script inside
-   it, so that one save changes the whole page. A file it loads goes in `<page>/page/`. Give
-   each section, table and figure an `id`: a link or a comment lands there. Where a tab or a
-   script hides one, use `hidden="until-found"` and show it on `beforematch`.
+   page's own CSS. Setting `color-scheme`, `--lf-paper`, `--lf-ink` and `--lf-accent` on
+   `:root` to yours carries them to Leaf's controls. Write `<page>/index.html` with its style
+   and script inside it, so that one save changes the whole page. A file it loads goes in
+   `<page>/page/`. Give each section, table and figure an `id`: a link or a comment lands
+   there. Where a tab or a script hides one, use `hidden="until-found"` and show it on
+   `beforematch`.
 
    Take each choice with a plain `<form>` in the page's own design, with room for a condition
    on it, written in the HTML rather than by a script. That includes a choice the page already
@@ -163,13 +165,13 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    </lf-playground>
    ```
 
-   Once it is sent, Leaf says so in the button's place, with Undo. Where each choice is a
-   button, or the user has changed something since, it adds a line below the form. A reload
-   fills the fields in again before the page's script runs, so the script draws what follows
-   from them, the condition included, as it starts, on each `input`, and after a save on the
-   document's `lf-page-interface` event, looking each element up anew. Show a record of the
-   decision only while the element has `data-lf-playground-chosen`, which holds what was sent
-   as JSON.
+   Once it is sent, the button stays pressed until something changes, and pressed again it
+   takes the answer back. A reload fills the fields in again before the page's script runs, so
+   the script draws what follows from them, the condition included, as it starts, on each
+   `input`, and after a save on the document's `lf-page-interface` event, looking each element
+   up anew. Show a record of the decision with a CSS rule on
+   `lf-playground[data-lf-playground-chosen]`, which holds only while the fields are as they
+   were sent.
 
    A question the user can answer by itself, with one pick or several ticks, has a form of its
    own and starts empty: say in words which answer you suggest. Only the settings of one thing,
@@ -184,13 +186,13 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    yourself, and leave the other words and the layout as they are. Then run `leaf server start
    <page>` and give the user the `url` it prints, before you do anything else to the page.
    Where Claude Desktop offers `preview_start` or `browser_repl`, open it beside the chat too.
-   Try its controls after that, in the file opened from disk, since Leaf records a press on the
-   served page as the user's.
+   Then try its controls on a copy made with `leaf page init` and served with `--lifetime
+   persistent`, since Leaf records a press on the user's page as theirs.
 
 4. **End your turn** with the page's address and anything you need from the user. Their input
-   wakes you, as does anything that breaks when Leaf loads the page at other widths. First
-   review and stamp, once, a page that outlives this conversation, such as a dashboard or a
-   shared report (`references/page-checkpoints.md`, "Review a record").
+   wakes you, as does an error when Leaf loads the page at other widths. First review and
+   stamp, once, a page that outlives this conversation, such as a dashboard or a shared report
+   (`references/page-checkpoints.md`, "Review a record").
 
    In a Claude Code background session, where `$CLAUDE_JOB_DIR` is set, end every turn with a
    line of its own, at most 200 characters, which files the session in the user's list: `needs
@@ -221,8 +223,8 @@ finished work shrinks to its outcome, out of the way.
 
 **Once they answer in chat or a comment,** an approval included, first say what they decided,
 in your reply and on the page, its opening included, so that it no longer reads as waiting for
-them. Write `settled` on the widget that asked, such as its `lf-playground`: the question
-leaves their list.
+them. Write `settled` on the `lf-playground` or `lf-options` that asked: the question leaves
+their list.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before you
 hand page work to a subagent; `references/serving-pages.md` when the user wants the page on

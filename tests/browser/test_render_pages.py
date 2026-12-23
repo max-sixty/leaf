@@ -5,6 +5,7 @@ import json
 import math
 import re
 import shutil
+from urllib.parse import urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -3757,7 +3758,7 @@ def test_a_reload_at_the_server_s_root_keeps_the_user_s_words(request, serve, en
         )
     )
     own = url.rsplit("/versions/", 1)[0] + "/"
-    page = open_page(request.getfixturevalue(engine), own)
+    page = open_page(request.getfixturevalue(engine), f"{own}?{urlsplit(url).query}")
     page.evaluate("history.replaceState(history.state, '', '/')")
     page.locator("#notes").fill("Ask about the lease")
     page.locator("#far").scroll_into_view_if_needed()

@@ -1509,7 +1509,7 @@ def test_a_card_at_its_end_follows_its_last_turn_as_it_grows(browser, serve):
     holding(page, held, 1, "the answer's picture")
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
-    picture = transcript.locator('img[src="/media/051bee487bfb5d13.png"]')
+    picture = transcript.locator('img[src$="/media/051bee487bfb5d13.png"]')
     before = picture.evaluate("image => image.getBoundingClientRect().height")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     held[0].fulfill(body=pixels, content_type="image/png")
@@ -3331,7 +3331,7 @@ def test_an_edit_landing_as_a_card_s_last_turn_grows_shows_at_its_end(browser, s
     # loads.
     page.evaluate(
         """picture => {
-          const image = document.querySelector(`.lf-margin-preview img[src="${picture}"]`);
+          const image = document.querySelector(`.lf-margin-preview img[src$="${picture}"]`);
           const loaded = new Promise(resolve =>
             image.addEventListener('load', resolve, {once: true}));
           const own = Response.prototype.text;

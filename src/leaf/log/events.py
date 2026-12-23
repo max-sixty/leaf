@@ -1003,6 +1003,38 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     return reading
 
 
+def unsent(action: dict) -> bool:
+    """Whether the action records work the user hadn't sent (`$verbs.unsent`), as the
+    document they acted in declared its verb."""
+    return action["facts"].get("sent") is False
+
+
+def unsent_reading(action: dict, sent: dict | None) -> dict:
+    """`action`, work the user hasn't sent, as a revision that restates its widget reads
+    it, where `sent` is what they last sent there. The revision answers what they sent,
+    so of an action that records its widget's values by name, as an `lf-playground`
+    tune does, the values they have changed since are left."""
+    recorded = next(
+        (
+            name
+            for name, schema in action["meaning"]["state"]["detail"][
+                "properties"
+            ].items()
+            if "propertyNames" in schema
+        ),
+        None,
+    )
+    told = (sent or {}).get("detail", {}).get(recorded)
+    if told is None:
+        return action
+    values = {
+        name: value
+        for name, value in action["detail"][recorded].items()
+        if name not in told or told[name] != value
+    }
+    return {**action, "detail": {**action["detail"], recorded: values}}
+
+
 class Change(NamedTuple):
     """One coordinate's winner before and after a step of an `InForce` walk."""
 
@@ -1043,7 +1075,7 @@ class InForce:
     stands moves to its reading where the revision rewrote one of its members.
 
     A revision restating a widget leaves what the user has changed on it since they
-    last sent it (`$verbs.unsent`), as it leaves a pick: its author was never told.
+    last sent it (`unsent_reading`), as it leaves a pick: its author was never told.
 
     Each step costs what it touches: a revision reaches the actions resting on what it
     restates through an index of them, never every action in force, a coordinate's
@@ -1058,8 +1090,9 @@ class InForce:
         self._coordinate: dict[str, tuple] = {}
         # identity → the actions in force resting on it, in log order.
         self._resting: dict[str, OrderedDict[str, None]] = {}
-        # Widget → the actions on it the user hasn't sent, which don't rest on it yet.
-        self._unsent: dict[str, list[str]] = {}
+        # Widget → the actions on it since the user last sent it, and what they sent.
+        self._unsent: dict[str, set[str]] = {}
+        self._sent: dict[str, dict] = {}
 
     def __contains__(self, identity: str) -> bool:
         return identity in self._coordinate
@@ -1083,37 +1116,42 @@ class InForce:
             for identity, coordinate in self._coordinate.items()
         }
 
-    def step(self, event: dict, *, unsent: bool = False) -> list[Change]:
+    def step(self, event: dict) -> list[Change]:
         if event["kind"] == "action":
-            return self._admit(event, unsent)
+            return self._admit(event)
         if event["kind"] == "undo":
             return self._withdraw(event["undoes"])
         if "restated" in event:
             return self._restate(event)
         return []
 
-    def _admit(self, action: dict, unsent: bool) -> list[Change]:
+    def _admit(self, action: dict) -> list[Change]:
         """Stand `action` at its coordinate, as the revisions since the one it was made
         on read it."""
+        widget = action["widget"]
+        if unsent(action):
+            self._unsent.setdefault(widget, set()).add(action["id"])
+        else:
+            self._unsent.pop(widget, None)
+            self._sent[widget] = action
         restated = set(restated_under(action, self.floors, self.within))
-        reading = restated_reading(action, restated) if restated else action
+        reading = self._reading(action, restated) if restated else action
         if reading is None:
             return []
         coordinate = event_coordinate(action)
         before = self.winner(coordinate)
         self._at.setdefault(coordinate, OrderedDict())[action["id"]] = reading
         self._coordinate[action["id"]] = coordinate
-        widget = action["widget"]
         for identity in action_rests_on(reading, self.within):
-            if not (unsent and identity == widget):
-                self._resting.setdefault(identity, OrderedDict())[action["id"]] = None
-        if unsent:
-            self._unsent.setdefault(widget, []).append(action["id"])
-        else:
-            for sent in self._unsent.pop(widget, ()):
-                if sent in self:
-                    self._resting[widget][sent] = None
+            self._resting.setdefault(identity, OrderedDict())[action["id"]] = None
         return [Change(coordinate, before, reading)]
+
+    def _reading(self, action: dict, restated: set) -> dict | None:
+        """`action` as a revision that restated `restated`, ids it rests on, reads it."""
+        widget = action["widget"]
+        if restated == {widget} and action["id"] in self._unsent.get(widget, ()):
+            return unsent_reading(action, self._sent.get(widget))
+        return restated_reading(action, restated)
 
     def _withdraw(self, identity: str) -> list[Change]:
         """Take the action `identity` names out, where it stands."""
@@ -1146,12 +1184,14 @@ class InForce:
             before = self.winner(coordinate)
             for action_id, ids in reached.items():
                 action = self._at[coordinate][action_id]
-                reading = restated_reading(action, ids)
+                reading = self._reading(action, ids)
                 if reading is None:
                     self._remove(action_id)
                 elif reading is not action:
                     self._at[coordinate][action_id] = reading
-                    for identity in ids:
+                    for identity in ids.difference(
+                        action_rests_on(reading, self.within)
+                    ):
                         self._resting[identity].pop(action_id, None)
             if (after := self.winner(coordinate)) is not before:
                 changes.append(Change(coordinate, before, after))

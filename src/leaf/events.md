@@ -309,10 +309,11 @@ the user's decisions:
    and keeps the rest. Restating the whole widget leaves the pick whole, along with each
    child the user added to it (`creates`) and whatever they have changed on it since they
    last sent it (`unsent`), which the revision's author was never told of. Any other
-   decision resting on it stops applying. No decision the user had already replaced comes back. An action from a tab
-   still showing the old revision is read the same way when it arrives, and one that
-   would stop applying at once is refused (`event_contracts.stale_decision_error`), so
-   the tab gives the user back what they did.
+   decision resting on it stops applying. No decision the user had already replaced
+   comes back. An action from a tab still showing the old revision is read the same way
+   when it arrives, and one that would stop applying at once is refused
+   (`event_contracts.stale_decision_error`), so the tab gives the user back what they
+   did.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
@@ -320,8 +321,8 @@ the user's decisions:
    where an older decision stands again. Editing the markup without `restated` asks
    nothing again.
 
-The server serves each decision as it now stands (`value`), and the browser folds that
-rather than the event's own detail.
+The server serves each decision as it now stands (`detail`, and the `value` recorded in
+it), and the browser folds that rather than the detail the event was logged with.
 
 ## Following the log
 

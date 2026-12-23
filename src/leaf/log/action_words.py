@@ -166,12 +166,6 @@ def _said(
     }
 
 
-def unsent(action: dict) -> bool:
-    """Whether the action records work the user hasn't sent (`$verbs.unsent`), as the
-    document they acted in declared its verb."""
-    return action["facts"].get("sent") is False
-
-
 def names(event: dict) -> dict[str, str]:
     """id → what the document of an action or report calls each element it names: its
     name, else its words."""

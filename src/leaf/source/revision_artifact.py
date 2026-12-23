@@ -617,8 +617,8 @@ def executable_identity(document: SourceDocument, manifest: dict) -> str:
     What an open document runs under comes from the serving Leaf instead: a change to
     its runtime or a bundled package reaches the tab as a server that refuses it
     (`runtime_selection`), and a package installed or copied anew as a server that
-    answers in another layer identity (`layer.layer_identity`), which a tab speaks to
-    the server (`runtime/transport/server-client.js`)."""
+    answers in another layer identity (`layer.layer_identity`), which a tab compares
+    with its own (`runtime/transport/server-client.js`)."""
     return _digest(
         _canonical_json(
             {

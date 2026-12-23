@@ -932,7 +932,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         prepared.payload["id"]: "33333333",
         hooked["id"]: "44444444",
         session: "claude-session",
-        answer_refs(hooked)[0].rpartition(":")[2]: "<owner>",
+        answer_refs(hooked)[0].split(":")[1]: "<owner>",
         str(page_dir): "/path/to/page",
     }
 

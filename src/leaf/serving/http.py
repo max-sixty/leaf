@@ -151,9 +151,9 @@ class PageEndpoint:
         # the layer of the revision the tab reads, narrowed by a route to the revision
         # it actually served.
         self.response_layer = ""
-        # The revision a POST's layer gate held it to (`http_routes.layer_gate`): the
-        # one the tab named, or the active one when it named none. None until that gate runs.
-        self.layer_revision: int | None = None
+        # The revision the tab reads, on a route that refuses one the page lacks
+        # (`http_routes.revision_gate`). None until that gate runs.
+        self.view_revision: int | None = None
         # Set by `authorized` when the key arrived in the query.
         self.set_cookie = False
         # Set by `authorized` when the request carried the page's key, as only the
@@ -334,7 +334,11 @@ class PageEndpoint:
 
         What a tab is sent of it is `sent`'s to say.
         """
-        return self.state_service().page_state(view_revision)
+        state = self.state_service().page_state(view_revision)
+        # The answer names the layer its state was read in. The activation above may have
+        # left a newer revision active than the one `_named_layer` read.
+        self.response_layer = state["layer"]["identity"]
+        return state
 
     def sent(self, state: dict) -> dict:
         """What a tab is sent of `state`: only what changed since the reading it names

@@ -76,13 +76,13 @@ from typing import NamedTuple
 
 from leaf.base import standing
 from leaf.base.standing import collection
-from leaf.log.action_words import unsent
 from leaf.log.events import (
     event_coordinate,
     exchange,
     is_answer,
     settle,
     turn_message,
+    unsent,
 )
 from leaf.log.projection import PageReading
 from leaf.records.tasks import TaskReading, update_task

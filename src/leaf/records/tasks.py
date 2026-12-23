@@ -253,14 +253,15 @@ def answer_address(record: dict) -> dict:
     }
 
 
-# An `answer.ref`: a page directory, percent-encoded so that the ref is one shell word,
-# the id of an input there and the start of the owner's `session_key`.
-ANSWER_REF = re.compile(r"(.+):([^:]+):([0-9a-f]{8})")
+# An `answer.ref`: the id of an input, the start of the owner's `session_key`, and the page
+# directory, percent-encoded so that the ref is one shell word. The directory comes last,
+# since an agent puts it in a variable, and zsh reads letters after `$PAGE:` as modifiers.
+ANSWER_REF = re.compile(r"([^:]+):([0-9a-f]{8}):(.+)")
 
 
 def answer_ref(page_dir: Path, input_id: str, owner: str | None) -> str:
     """The reference at which the page's `owner`, a session or None, answers an input."""
-    return f"{quote(str(page_dir))}:{input_id}:{session_key(owner or '')[:8]}"
+    return f"{input_id}:{session_key(owner or '')[:8]}:{quote(str(page_dir))}"
 
 
 def _end(event: dict, detail: str | None) -> dict:

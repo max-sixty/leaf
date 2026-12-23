@@ -84,7 +84,6 @@ import {
   SECTION,
   type Face,
   type OptionSource,
-  type Receipt,
 } from "./option-face.js";
 import { SettledRow } from "./lf-options-settled.js";
 
@@ -178,7 +177,7 @@ const optionValue = (option: SourceElement): string =>
 type GroupRef = Readonly<{ target: string; text: Inline }>;
 type GroupFacts = Readonly<{
   asking: boolean;
-  receipt: Receipt;
+  delivered: boolean;
   changes: number;
   refs: Readonly<Record<string, GroupRef>>;
   labels: Readonly<Record<string, Inline>>;
@@ -193,31 +192,37 @@ const askingAtom = Atom.family((id: string) =>
   }),
 );
 
-// The updates no turn of the agent's has taken in, by the event of each. An answer on the
-// page opens a task under its event. In a thread one task can stand for several updates,
-// so each is read from its own delivery. An update the harness handed back waits again.
-const waitingAtom = Atom.make((get): ReadonlySet<string> => {
-  const waits = (item: Readonly<{ taken_in?: boolean; reason: string | null }>) =>
-    item.taken_in === false || item.reason === "handed_back";
+// The answers the agent doesn't have: no turn has taken them in, or the one that did
+// stopped or gave them back. A page widget's are by its id, since its updates share one
+// task. A thread's task stands for messages too, so an answer there is by its own event.
+const undeliveredAtom = Atom.make((get): ReadonlySet<string> => {
+  const waits = (item: Readonly<{ taken_in?: boolean; state: string; reason: string | null }>) =>
+    !item.taken_in || item.state === "stalled" || item.reason === "handed_back";
   return new Set([
-    ...readWork(get)
-      .all.filter(waits)
-      .map(({ id }) => id),
+    ...readWork(get).all.flatMap((item) =>
+      item.source.kind === "update" &&
+      item.source.subject.kind === "widget" &&
+      item.thread === null &&
+      waits(item)
+        ? [item.source.subject.id]
+        : [],
+    ),
     ...readThreads(get).threads.flatMap(({ workflows }) =>
       workflows.filter(waits).map(({ input }) => input),
     ),
   ]);
 });
 
-// How far the user's answer has got. Leaf drops an answer's task once the agent has
-// finished with it, so an answer in the log that isn't waiting has been taken in. One this
-// tab is still sending names no event yet.
-const receiptAtom = Atom.family((id: string) =>
-  Atom.make((get): Receipt => {
+// Whether the agent has the user's answer. Leaf drops an answer's task once the agent has
+// finished with it, so a logged answer that isn't waiting has arrived. One this tab is
+// still sending names no event yet.
+const deliveredAtom = Atom.family((id: string) =>
+  Atom.make((get): boolean => {
     const record = readWork(get).byId.get(`widget:${id}`);
-    if (!record?.answered) return null;
-    const event = record.answer?.event;
-    return event && !get(waitingAtom).has(event.id) ? "delivered" : "sent";
+    const event = record?.answered ? record.answer?.event : null;
+    return Boolean(
+      event && !get(undeliveredAtom).has(record!.thread === null ? id : event.id),
+    );
   }),
 );
 
@@ -235,7 +240,7 @@ type FactsKey = Readonly<{
 const pageFactsOf = Atom.family((key: FactsKey) =>
   Atom.make((get): GroupFacts => {
     const asking = key.checkAsking && key.id ? get(askingAtom(key.id)) : false;
-    const receipt = key.id ? get(receiptAtom(key.id)) : null;
+    const delivered = key.id ? get(deliveredAtom(key.id)) : false;
     const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
     const refs: Record<string, GroupRef> = {};
     for (const target of key.targets) {
@@ -256,7 +261,7 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
         if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
       }
     }
-    return { asking, receipt, changes, refs, labels };
+    return { asking, delivered, changes, refs, labels };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 
@@ -715,7 +720,7 @@ export const Options = Html.component({
     const config = groupConfig(props);
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
-    const { changes, receipt } = h.reads.facts;
+    const { changes, delivered } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -736,7 +741,7 @@ export const Options = Html.component({
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
-          receipt: choosable && checked ? receipt : null,
+          delivered: choosable && checked && delivered,
           word,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`

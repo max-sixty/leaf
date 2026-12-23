@@ -34,17 +34,12 @@ export const SECTION = "In the options";
 export const KeyBadge = <Msg>(h: Html.H<Msg>) =>
   h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
-/** How far an answer has got to the agent: sent, then delivered, once a turn of the
- *  agent's has taken it in. Null while the question is open. */
-const Receipt = Schema.NullOr(Schema.Literals(["sent", "delivered"]));
-export type Receipt = typeof Receipt.Type;
-
 /** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's words, a pick's receipt, and its § reference. */
+ *  pick, or nothing, with the mark's words, whether the agent has the pick, and its § reference. */
 export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
-  receipt: Receipt,
+  delivered: Schema.Boolean,
   word: Schema.String,
   name: Schema.String,
   available: Schema.Boolean,
@@ -199,7 +194,6 @@ const OptionMark = Html.component({
   view: (h) => {
     const { offered, face, picks } = h.props;
     const replies = !offered && h.reads.thread !== null;
-    const delivered = face.receipt === "delivered";
     const drawn = markKeys(face, replies);
     return withKeys(h, drawn, (keys) => {
       // One control, pressed by its own keys and by its option's answer, says both, as
@@ -212,13 +206,13 @@ const OptionMark = Html.component({
         .onMount(PopMark({ checked: face.checked }))
         .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
-        .attr("part", delivered ? "mark press delivered" : "mark press")
+        .attr("part", face.delivered ? "mark press delivered" : "mark press")
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
         .attr("data-lf-focus-face", "control")
         .attr("role", "checkbox")
-        .attr("aria-label", delivered ? `${face.name}, delivered` : face.name)
-        .attr("title", delivered ? "Delivered" : undefined)
+        .attr("aria-label", face.delivered ? `${face.name}, delivered` : face.name)
+        .attr("title", face.delivered ? "Delivered" : undefined)
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
         .attr("tabindex", face.available ? "0" : "-1")
@@ -298,7 +292,7 @@ export const OptionItem = <Msg>(
   const children = [
     // The digit takes the mark's place while the user is in the question, until the mark
     // has their answer's arrival to show them there.
-    pressable && face.receipt !== "delivered"
+    pressable && !face.delivered
       ? keys.badge(KeyBadge(h).key("key"), answer)
       : null,
     pressable

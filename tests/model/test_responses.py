@@ -1012,6 +1012,57 @@ def test_markup_question_cannot_be_discharged_by_reply_or_reply_failure(page_dir
     )
 
 
+def test_a_pick_brought_back_after_its_answer_failed_waits_on_the_undos_delivery(
+    page_dir,
+):
+    """What had reached the agent before its harness gave up says nothing of a pick the
+    user brings back since: the pick waits until the agent takes in the undo."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">', 1)
+    )
+    revisioning_model.activate_source(page_dir)
+    record_claim(page_dir)
+
+    def pick(option):
+        return append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "plan-choice",
+                "verb": "choose",
+                "detail": {"value": [option]},
+                "answered": True,
+            },
+        )
+
+    def pickup(event, **phase):
+        with transaction_model.PageTransaction(page_dir) as page:
+            delivery_model.record_pickup(page, [event], **phase)
+
+    def stands():
+        [workflow] = page_state(page_dir)["workflows"]
+        return workflow["id"], workflow["reason"], workflow["taken_in"]
+
+    first = pick("backfill-first")
+    pickup(first)
+    pickup(first, phase="failed", failure="turn_failed")
+    assert stands() == (first["id"], "handed_back", True)
+    undo = append_command(
+        page_dir,
+        {
+            "kind": "undo",
+            "author": "user",
+            "undoes": pick("flag-first")["id"],
+            "answered": True,
+        },
+    )
+    assert stands() == (first["id"], None, False)
+    pickup(undo)
+    assert stands() == (first["id"], None, True)
+
+
 def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     """`leaf thread reply --resolve` appends `reply` + `resolve` atomically with
     `--done`, `--no-reply`, or `PAGE MESSAGE`, suppresses `stays-closed`, stays

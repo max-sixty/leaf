@@ -800,6 +800,8 @@ export function createAnnotationInventory({
       // A widget that declares it draws its answer's receipt (`$awaits`) says these two.
       const drawn =
         (face.kind === "sent" || face.kind === "pickup") &&
+        !receipt.unheld &&
+        reading.work.byId.get(`widget:${entry.e.widget}`)?.answered &&
         declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,

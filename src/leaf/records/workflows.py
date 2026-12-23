@@ -297,6 +297,15 @@ def handed_over(
                 widget_starts[widget] = start
 
     by_id = {event["id"]: event for event in events}
+    # The newest failure of each input, and the newest undo of each action's coordinate.
+    failed: dict[str, dict] = {}
+    undone: dict[tuple[str, str, str], dict] = {}
+    for event in events:
+        if event.get("failure"):
+            for identity in event.get("events", [event.get("responds")]):
+                failed[identity] = event
+        elif event["kind"] == "undo" and by_id[event["undoes"]]["kind"] == "action":
+            undone[event_coordinate(by_id[event["undoes"]])] = event
     holding_message = (
         thread_reading.structure.message_by_widget if thread_reading is not None else {}
     )
@@ -327,15 +336,24 @@ def handed_over(
 
     def workflow(source: dict, thread=None, task=None, failure=None) -> dict:
         target = subject_of(source, thread)
-        delivery = deliveries.get(source["id"], {})
+        # What carries an action to the agent is the undo that brought it back since its
+        # answer failed: what had reached the agent before is no longer in hand.
+        carrier = source
+        if target["kind"] == "widget" and source["id"] in failed:
+            undo = undone.get(event_coordinate(source))
+            if undo and undo["seq"] > failed[source["id"]]["seq"]:
+                carrier = undo
+        delivery = deliveries.get(carrier["id"], {})
         opened = delivery.get("opened")
         queued = delivery.get("queued")
         pickup = opened or queued
         start = task_reading.starts.get(source["id"])
-        handed = first.get(source["id"])
+        if start and start["seq"] < carrier["seq"]:
+            start = None
+        handed = first.get(carrier["id"])
         if start is None and target["kind"] == "widget":
             held = widget_starts.get(target["id"])
-            delivered = handed["seq"] if handed else source["seq"]
+            delivered = handed["seq"] if handed else carrier["seq"]
             if held and held["seq"] >= delivered:
                 start = held
         if failure:
@@ -353,7 +371,7 @@ def handed_over(
             else ["thread", thread],
             "task": task,
             "pickup": "opened" if opened else "queued" if queued else None,
-            "ts": (failure or pickup or source).get("ts"),
+            "ts": (failure or pickup or carrier).get("ts"),
             "delivery_seq": pickup["seq"] if pickup else None,
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
@@ -506,8 +524,9 @@ def handed_over(
 
         # The walk already orders the inputs by when they came into force,
         # including actions restored by undo. The original update carries
-        # the delivery evidence. A closing that answers for the thread ends
-        # all its turns and actions except actions made or restored since.
+        # the delivery evidence, unless its answer failed (`workflow`). A
+        # closing that answers for the thread ends all its turns and actions
+        # except actions made or restored since.
         answering = thread["answered_by"]
         waiting = [
             inputs[t["id"]]

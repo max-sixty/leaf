@@ -70,6 +70,7 @@ from render_harness import (
     stamp_page,
     suggestion_control,
     told,
+    undo,
     wait_for_revision,
     write,
 )
@@ -2287,6 +2288,31 @@ RECEIPTS_PAGE = leaf_page(
 )
 
 
+def take_in(page, d, kind="action", **failure):
+    """A turn of the agent's takes in what the user has sent of `kind`, or its harness
+    gives up on it with `failure`."""
+    sent = [
+        event
+        for event in events_model.read_events(d)
+        if event["kind"] == kind and event["author"] == "user"
+    ]
+    with transaction_model.PageTransaction(d) as transaction:
+        delivery_model.record_pickup(
+            transaction, sent, phase="failed" if failure else "opened", **failure
+        )
+    told(page)
+
+
+def ticks(page, option):
+    """The shape a mark's fill is cut to, and whether the mark says the answer has
+    arrived: by its name, and in sight, where the user's digit would stand."""
+    return page.locator(f"{option} > .lf-pick").evaluate(
+        """el => [getComputedStyle(el, '::before').maskImage,
+                  el.ariaLabel.endsWith(', delivered') &&
+                    getComputedStyle(el).opacity === '1']"""
+    )
+
+
 def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
     """A pick's mark holds one tick once the user answers and two once a turn of the
     agent's has taken the answer in, for as long as the pick stands. A new pick is one the
@@ -2319,55 +2345,35 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
     page = open_page(browser, url)
     resized(page, 1440, 900)
 
-    def take_in(kind="action"):
-        """A turn of the agent's takes in what the user has sent of `kind`."""
-        sent = [
-            event
-            for event in events_model.read_events(d)
-            if event["kind"] == kind and event["author"] == "user"
-        ]
-        with transaction_model.PageTransaction(d) as transaction:
-            delivery_model.record_pickup(transaction, sent)
-        told(page)
-
-    def ticks(option):
-        """The shape a mark's fill is cut to, and whether the mark says the answer has
-        arrived: by its name, and in sight, where the user's digit would stand."""
-        return page.locator(f"{option} > .lf-pick").evaluate(
-            """el => [getComputedStyle(el, '::before').maskImage,
-                      el.ariaLabel.endsWith(', delivered') &&
-                        getComputedStyle(el).opacity === '1']"""
-        )
-
     with sending(page, "the pick"):
         page.locator("#lease > .lf-pick").click()
-    one, said = ticks("#lease")
+    one, said = ticks(page, "#lease")
     assert not said
-    take_in()
-    two, said = ticks("#lease")
+    take_in(page, d)
+    two, said = ticks(page, "#lease")
     assert said and two != one
     expect(page.locator('[data-lf-margin-for="fix"] .lf-margin-marker')).to_be_hidden()
 
     with sending(page, "a new pick"):
         page.locator("#queue > .lf-pick").click()
-    assert ticks("#queue") == [one, False]
-    take_in()
-    assert ticks("#queue") == [two, True]
+    assert ticks(page, "#queue") == [one, False]
+    take_in(page, d)
+    assert ticks(page, "#queue") == [two, True]
     # The agent settles the answer, and Leaf keeps no task for it from then on.
     done = leaf("task", "status", d, newest_move(d, "fixes"), "done")
     assert done.exit_code == 0, done.output
     told(page)
-    assert ticks("#queue") == [two, True]
+    assert ticks(page, "#queue") == [two, True]
 
     with sending(page, "one of several"):
         page.locator("#ops > .lf-pick").click()
-    take_in()
-    assert ticks("#ops") == [one, False]
+    take_in(page, d)
+    assert ticks(page, "#ops") == [one, False]
     with sending(page, "Done"):
         page.locator("#mail .lf-done").click()
-    assert ticks("#ops") == [one, False]
-    take_in()
-    assert ticks("#ops") == [two, True]
+    assert ticks(page, "#ops") == [one, False]
+    take_in(page, d)
+    assert ticks(page, "#ops") == [two, True]
 
     append_command(
         d,
@@ -2379,13 +2385,46 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
             "text": "How long would each take?",
         },
     )
-    take_in("reply")
+    take_in(page, d, "reply")
     open_panel_thread(page, "c-schema")
     with sending(page, "a pick in a thread"):
         page.locator("#rp-stage > .lf-pick").click()
-    assert ticks("#rp-stage") == [one, False]
-    take_in()
-    assert ticks("#rp-stage") == [two, True]
+    assert ticks(page, "#rp-stage") == [one, False]
+    take_in(page, d)
+    assert ticks(page, "#rp-stage") == [two, True]
+
+
+def test_a_pick_the_agent_doesnt_have_shows_one_tick(browser, serve):
+    """A pick shows one tick while no agent holds the page, once the agent's harness has
+    given up on it, and once an undo brings that pick back, until the agent takes in the
+    undo. The margin says at once that there's no agent, and that the pick wasn't
+    answered."""
+    url = serve(RECEIPTS_PAGE)
+    d = serve.page_dir
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    marker = page.locator('[data-lf-margin-for="fix"] .lf-margin-marker')
+
+    with sending(page, "a pick no agent is there to take"):
+        page.locator("#lease > .lf-pick").click()
+    one, said = ticks(page, "#lease")
+    assert not said
+    expect(marker).to_have_attribute("aria-label", re.compile("^No agent; saved"))
+
+    record_claim(d)
+    take_in(page, d)
+    two, said = ticks(page, "#lease")
+    assert said and two != one
+    take_in(page, d, failure="turn_failed")
+    assert ticks(page, "#lease") == [one, False]
+    expect(marker).to_have_attribute("aria-label", re.compile("^Not answered"))
+
+    with sending(page, "a new pick"):
+        page.locator("#queue > .lf-pick").click()
+    undo(page)
+    assert ticks(page, "#lease") == [one, False]
+    take_in(page, d, "undo")
+    assert ticks(page, "#lease") == [two, True]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

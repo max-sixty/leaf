@@ -94,7 +94,7 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focusDestination, focused, focusLost } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
@@ -598,7 +598,9 @@ const backFrom = <R>(
     // After the owner's send, which may hand the user on.
     yield* Effect.yieldNow;
     const editor = yield* editorOf;
-    if (editor && from !== editor && focused(get) === from)
+    // The box the send emptied can draw Dictate in Send's place, which takes the control
+    // the user was on.
+    if (editor && from !== editor && (focused(get) === from || focusLost(get)))
       focusDestination(editor, "return");
   });
 const BackToWords = Command.make("CommentField.backToWords", {}, () =>

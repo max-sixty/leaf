@@ -439,13 +439,16 @@ const KeepWords = Command.make("KeepOwnWords", { args: WordsArgs }, ({ group, te
   }),
 );
 // An answer the user takes back goes to the field, ahead of what they are writing there.
+// One an undo put back stands there still from the last time.
 export const ReturnWords = Command.make(
   "ReturnOwnWords",
   { args: WordsArgs },
   ({ group, text }) =>
     Effect.sync(() => {
       const kept = draft(group, "choose");
-      kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));
+      const written = kept.read()?.text ?? "";
+      if (!written.startsWith(text))
+        kept.save([text, written].filter(Boolean).join("\n\n"));
       return Component.noop;
     }),
 );

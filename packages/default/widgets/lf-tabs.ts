@@ -20,6 +20,9 @@
  *   committed DOM. `FollowStrip` on `.lf-tabstrip` follows `viewsOf(host).reveals`, reads
  *   inherited `:dir(rtl)`, and tells whether a horizontal strip's names wrap; a side
  *   list's bar is watched while its thin-width drawer is open.
+ *   It measures the wrap because no selector or container query can tell that a flex line
+ *   wrapped, and whether the strip sticks, and so its panel's `--lf-top`, follow it: six
+ *   names that fit one row of a laptop's window take two of a phone's.
  * - `TabViews` owns the strip, keys, and view synchronization; `Tabs` wraps it for
  *   authored `<lf-tabs>` widgets and `inlineTabs` wraps it for embedded tab views inside
  *   other widgets (such as `lf-text-document`).

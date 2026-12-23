@@ -10,9 +10,10 @@ result as it activates an agent's save. There are two kinds:
   as the agent would, whether each change is its to make. One starts per page, so two
   never edit the same source.
 
-Either way one line tells the agent which words changed (`activated`), so that it can
-revert them or carry them into a file it builds the page from. For a repair, those words
-come from comparing the page's revisions (`changes`), not from the fork's account.
+Where words changed, one line tells the agent which (`activated`), so that it can revert
+them or carry them into a file it builds the page from. For a repair, those words come
+from comparing the page's revisions (`changes`), not from the fork's account. Where a
+repair changed none, the agent hears why (`turn_end_check.repaired`).
 
 If the user or the agent opens a turn while a repair runs, both may edit the page, and
 the line then gives the agent's own edits as the repair's. Leaf accepts this rare

@@ -20,7 +20,7 @@ fork writing both would hold back the progress message while it wrote the summar
 Leaf asks one writer at a time. A delivery to the session leaves the suggestion out
 where this fork has it (`thread_context.batch_threads`), and Leaf hands it to the session
 if the fork fails or gives a range Leaf can't accept (`_handed`). Sometimes neither is
-asked, as where the line fork's first report fails, and the thread's next round then
+asked, as where the report that would run `forks.ask` fails. The thread's next round then
 carries the suggestion again.
 """
 

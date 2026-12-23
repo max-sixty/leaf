@@ -9,13 +9,13 @@ a separate server, which can't start a turn in a chat the app holds. Rejected: r
 the app on a server that Leaf can also reach, which works only for an app launched with
 `CODEX_APP_SERVER_WS_URL` set (`notes/codex-integration.md`).
 
-Leaf asks the router which client owns the chat, then asks that owner for the
-`turn/start` that every Leaf delivery takes (`codex.app_server_turn_start_params`). If a
+Leaf asks the router which client owns the chat, then asks that owner to run the
+`turn/start` that every delivery turn takes (`codex.app_server_turn_start_params`). If a
 turn is running, the start steers into it and answers with that turn's id. A chat has an
 owner from when a window opens it until the app quits. A chat the app only resumed for a
-queued message has none. The router takes ten seconds to report that a chat has no
-owner, while an owner answers within milliseconds, so `OWNER_TIMEOUT` reads silence as
-no owner.
+queued message has none. An owner answers within milliseconds, while the router can take
+ten seconds to report that there is none, since it waits on any client that doesn't
+reply. So `OWNER_TIMEOUT` reads silence as no owner.
 
 The same input must never run twice. A failure to reach the router or find the owner
 raises `DesktopUnavailable`, and the adapter queues the delivery instead. So does an

@@ -1,5 +1,5 @@
 """The news a tab follows: `GET /api/news`, a stream of Server-Sent Events that the page's
-server holds open and writes to only when what the tab follows moves. The maintainer
+server holds open and sends events on only when what the tab follows moves. The maintainer
 chose this over tabs that poll. The events are:
 
 - `news`: the page's own reading (`PageSource.news`), which an `/api/state` answer also
@@ -15,13 +15,13 @@ event id to catch up. Between changes it waits on the serving loop, so a held an
 takes no thread.
 
 No file records the processes and leases that presence rests on, so the stream also
-looks again every `PRESENCE_CACHE_S`. A look that finds nothing new sends a comment line.
-The tab counts a stream that says nothing for `SILENCE_MS` (`host/state-feed.ts`) as
-lost, and a proxy may close an idle one.
+looks again every `PRESENCE_CACHE_S`. A look that finds nothing new sends a comment
+line, which keeps a proxy from closing the stream as idle and the tab from counting it
+lost (`SILENCE_MS`, `host/state-feed.ts`).
 
-A look that fails breaks the stream off rather than ending it. The tab counts that as a
-lost stream and asks for state, which names the fault, where it only reopens a stream
-that ended. A capture never changes, so its stream ends after one reading.
+A look that fails breaks the stream off rather than ending it. The tab only reopens a
+stream that ended. When one breaks off, the tab also asks for state, whose answer names
+the fault. A capture never changes, so its stream ends after one reading.
 
 A held answer takes one of the six connections a browser opens to an origin over
 HTTP/1.1, so a hidden tab and a sample hold none (`host/state-feed.ts`).
@@ -79,7 +79,7 @@ def news_route(endpoint: NewsEndpoint) -> StreamingResponse:
     return StreamingResponse(
         _held(endpoint, pages, _readings(endpoint, pages)),
         media_type="text/event-stream",
-        # nginx would otherwise hold back the comment lines the tab listens for.
+        # nginx would otherwise buffer the stream, and the tab would hear nothing.
         headers={"X-Accel-Buffering": "no"},
     )
 

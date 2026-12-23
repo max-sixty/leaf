@@ -758,8 +758,10 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       placed = shape.opening;
       const top = flips();
       placeThread(host, read);
-      // No motion of the box's height carries it to the window's other end.
-      if (flips() !== top) cancelMotion();
+      // No motion of the box's height carries it to the window's other end, so it fades in.
+      if (flips() === top) return;
+      cancelMotion();
+      fadeIn(card);
     },
     // Once a draw has committed: the list takes its room, the box plays the motion it
     // owes, and the press in the view is judged. `fresh` says whether the draw drew a new

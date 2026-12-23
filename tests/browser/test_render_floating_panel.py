@@ -40,6 +40,7 @@ from render_harness import (
     EDITOR_ROOTS,
     FAKE_RECOGNITION,
     LONG_PAGE,
+    OVERLAID_KEYBOARD,
     PASTE_PNG,
     PREVIEW,
     accessible_tree,
@@ -1298,6 +1299,180 @@ HELD_READING = """() => {
     title: box(title),
   };
 }"""
+
+
+# Where a phone's thread stands: the box, the end it stands at, its reply, the subject's
+# lines, and how far the page is scrolled.
+PHONE_THREAD = """(id) => {
+  const box = (node) => {
+    const { top, bottom } = node.getBoundingClientRect();
+    return { top, bottom };
+  };
+  const words = document.createRange();
+  words.setStart(document.getElementById(id).firstChild, 0);
+  words.setEnd(document.getElementById(id).firstChild, id.length + 9);
+  const { top } = box(document.querySelector('.lf-fp-card'));
+  return {
+    end: top < 20 ? 'top' : 'foot',
+    card: box(document.querySelector('.lf-fp-card')),
+    field: box(document.querySelector('.lf-fp-field leaf-text')),
+    subject: box(words),
+    scrolled: Math.round(scrollY),
+  };
+}"""
+
+
+def phone_threads(page_dir, *ids):
+    """A thread on each paragraph's first words, its answer longer than a phone shows."""
+    for at in ids:
+        root = panel_comment(
+            page_dir,
+            f"About {at}",
+            {"element": at, "quote": f"Paragraph {at[1:]}. "[:-1]},
+        )
+        agent_said(page_dir, root, "The reports read it. " * 80)
+
+
+def on_phone(request, engine, url):
+    engine = request.getfixturevalue(engine)
+    context = engine.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    return open_page(engine, url, context=context, init_script=OVERLAID_KEYBOARD)
+
+
+def open_on_phone(page, at):
+    """Tap the words of `at`'s thread, and wait for the thread to stand."""
+    subject = page.evaluate(PHONE_THREAD, at)["subject"]
+    page.touchscreen.tap(60, (subject["top"] + subject["bottom"]) / 2)
+    expect(opening(page)).to_have_text(f"About {at}")
+    panel_settled(page, view="thread")
+
+
+def clear_of(stands):
+    """The thread covers none of its subject."""
+    card, subject = stands["card"], stands["subject"]
+    return subject["bottom"] <= card["top"] or subject["top"] >= card["bottom"]
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_phone_s_thread_opens_at_the_end_its_subject_isn_t_in(
+    request, serve, engine, subtests
+):
+    """On a phone a thread stands at the window's top where its subject is in the lower
+    half and at the foot otherwise, reaching no further than the subject. The page never
+    moves for it, and the thread keeps its end, with the reply in view, through the
+    keyboard and the page's scrolling."""
+    url = serve(LONG_PAGE)
+    spots = {
+        "the page's start": ("p0", 0, "foot"),
+        "above the middle": ("p10", 340, "foot"),
+        "below the middle": ("p20", 480, "top"),
+        "the page's end": ("p59", None, "top"),
+    }
+    phone_threads(serve.page_dir, *(at for at, _, _ in spots.values()))
+    page = on_phone(request, engine, url)
+    for spot, (at, y, end) in spots.items():
+        with subtests.test(spot):
+            top = page.evaluate(PHONE_THREAD, at)["subject"]["top"]
+            if y != 0:
+                page.evaluate(
+                    "(by) => scrollBy(0, by)", 99999 if y is None else top - y
+                )
+            rendered(page)
+            before = page.evaluate("Math.round(scrollY)")
+            open_on_phone(page, at)
+            stands = page.evaluate(PHONE_THREAD, at)
+            assert (stands["end"], stands["scrolled"]) == (end, before), stands
+            assert clear_of(stands), stands
+
+            field(page).tap()
+            expect(field(page)).to_be_focused()
+            page.evaluate("window.__cover(340)")
+            rendered(page)
+            typing = page.evaluate(PHONE_THREAD, at)
+            assert (typing["end"], typing["scrolled"]) == (end, before), typing
+            assert typing["card"]["top"] >= 0, typing
+            assert typing["field"]["bottom"] <= 844 - 340, typing
+            page.evaluate("window.__cover(0)")
+            page.evaluate(
+                "(by) => scrollBy(0, by)", 300 if spot != "the page's end" else -300
+            )
+            rendered(page)
+            assert page.evaluate(PHONE_THREAD, at)["end"] == end
+
+            page.locator(".lf-fp-head .lf-fp-close").tap()
+            panel_settled(page, open=False)
+            row = page.evaluate(PHONE_THREAD, at)
+            assert row["card"]["bottom"] == 844 - 14, row
+            page.evaluate("scrollTo(0, 0)")
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_phone_s_thread_opened_from_another_stands_for_its_own_subject(
+    request, serve, engine
+):
+    """Resolve into the next thread, and a thread picked from the list, each stand clear
+    of their own subject, in view: at the top where the page ends before it could bring
+    the subject clear of the foot, and at the foot for one the page can."""
+    url = serve(LONG_PAGE)
+    phone_threads(serve.page_dir, "p0", "p59")
+    page = on_phone(request, engine, url)
+    open_on_phone(page, "p0")
+    with sending(page, "the resolution"):
+        page.locator(".lf-fp-head .lf-resolve").tap()
+    expect(opening(page)).to_have_text("About p59")
+    panel_settled(page, view="thread")
+    stands = page.evaluate(PHONE_THREAD, "p59")
+    assert stands["end"] == "top" and clear_of(stands), stands
+    assert 0 <= stands["subject"]["top"] and stands["subject"]["bottom"] <= 844, stands
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_phone_s_thread_keeps_its_end_through_its_messages(request, serve, engine):
+    """A thread at the window's top stays there as its reply grows line by line, is sent
+    and is answered, and as the phone turns, with the words being typed in view and the
+    page where it was."""
+    url = serve(LONG_PAGE)
+    phone_threads(serve.page_dir, "p59")
+    page = on_phone(request, engine, url)
+    page.evaluate("scrollTo(0, 99999)")
+    rendered(page)
+    open_on_phone(page, "p59")
+    before = page.evaluate(PHONE_THREAD, "p59")
+    field(page).tap()
+
+    def holds():
+        rendered(page)
+        stands = page.evaluate(PHONE_THREAD, "p59")
+        assert (stands["end"], stands["scrolled"]) == ("top", before["scrolled"]), (
+            stands
+        )
+        assert stands["field"]["bottom"] <= stands["card"]["bottom"], stands
+        assert clear_of(stands), stands
+
+    for _ in range(6):
+        page.keyboard.type("Another line of the reply, which wraps in the box. ")
+        holds()
+    with sending(page, "the reply"):
+        page.locator(".lf-fp-field .lf-compose-submit").tap()
+    panel_settled(page, view="thread")
+    holds()
+    root = next(
+        event["id"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    )
+    agent_said(serve.page_dir, root, "And the answer. " * 20)
+    told(page)
+    panel_settled(page, view="thread")
+    holds()
+    page.keyboard.type("Turned")
+    page.set_viewport_size({"width": 844, "height": 390})
+    rendered(page)
+    turned = page.evaluate(PHONE_THREAD, "p59")
+    assert turned["end"] == "top", turned
+    assert turned["field"]["bottom"] <= 390, turned
 
 
 def test_on_a_phone_held_news_gives_way_before_close(browser, serve):

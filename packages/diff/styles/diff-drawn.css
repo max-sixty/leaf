@@ -42,10 +42,11 @@
   /* The file's row pins over the rows it names (below), so it is one line of a stated
      height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it add
      to `--lf-top` and to the room a landing leaves above them. A path too long for the
-     line gives way from its folders first, which end in an ellipsis, and the file's own
+     line gives way from its folders first, cut from their start, and the file's own
      name is cut only where it alone is too long, from its start, since names that begin
-     alike differ at their ends; the path's title then holds it whole for a pointer, and
-     the row itself for the keyboard (below).
+     alike differ at their ends, or from its end in a rename whose names begin apart;
+     the path's title then holds it whole for a pointer, and the row itself for the
+     keyboard (below).
      Both rows wear Leaf's disclosure marker (controls.css), at one size though the file
      and conversation labels have different type sizes. */
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary,
@@ -106,13 +107,11 @@
   .lf-diff-head .lf-diff-dir {
     color: var(--lf-code-muted);
     flex: 0 1 auto;
+    direction: rtl;
     min-width: 0;
     max-width: max-content;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .lf-diff-head .lf-diff-dir-ancestor {
-    flex: 1 1 0;
   }
   .lf-diff-head :is(.lf-diff-source-path, .lf-diff-destination-path) .lf-diff-dir {
     flex: 1 1 0;
@@ -125,6 +124,12 @@
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .lf-diff-head .lf-diff-base[dir="ltr"] {
+    direction: ltr;
+  }
+  .lf-diff-path:has(> .lf-diff-source-path > .lf-diff-dir:last-child) .lf-diff-dir {
+    flex: 1 0 6ch;
   }
   /* One basename takes its full width before folders. A rename shares its two
      basenames instead, so neither can take the whole path allocation. */
@@ -372,6 +377,9 @@
   :scope > .lf-diff-body .lf-diff-line > [data-line] {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
+  :scope > .lf-diff-body .lf-diff-line > [data-line]:focus:not(:focus-visible) {
+    background: var(--lf-hi-tint);
+  }
   /* The file header pins at the top of what scrolls it while its own rows go past: the name
      of the part you are reading has to be on screen for the whole of it, not only at its
      start. In a long diff, opening one file and reading down it would otherwise leave
@@ -615,6 +623,16 @@
   }
   .lf-diff-file-thread-outlet {
     margin-top: var(--lf-diff-gap);
+  }
+  @media screen {
+    :scope > .lf-diff-body[data-lf-pinned] .lf-diff-answering:focus-within {
+      position: sticky;
+      bottom: var(--lf-foot-room);
+      z-index: 2;
+      > [data-lf-thread-surface] > .lf-ui:not(:focus-within) {
+        display: none;
+      }
+    }
   }
   /* The file's Resolved disclosure is a full-width row like the file's own, its marker
      where the file's stands inside the file's one-pixel border, and its focus ring inset

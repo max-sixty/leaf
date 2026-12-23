@@ -380,20 +380,19 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
     expect(headers).to_have_count(3)
     for head, name in zip(headers.all(), names, strict=True):
         reading = head.evaluate("""head => {
-          const parent = head.querySelector('.lf-diff-dir-parent');
+          const folders = head.querySelector('.lf-diff-dir');
+          const parent = [...folders.querySelectorAll('wbr')].at(-1).previousSibling;
           const base = head.querySelector('.lf-diff-base');
-          const prefix = new Range();
-          prefix.setStart(parent.firstChild, 0);
-          prefix.setEnd(parent.firstChild, Math.min(3, parent.textContent.length - 1));
-          const ink = prefix.getBoundingClientRect();
-          const box = parent.getBoundingClientRect();
-          return {text: parent.textContent, shown: getComputedStyle(parent).opacity,
-            prefix: ink.width, room: box.width,
+          const end = new Range();
+          end.setStart(parent, Math.max(0, parent.length - 6));
+          end.setEnd(parent, parent.length);
+          const ink = end.getBoundingClientRect();
+          const box = folders.getBoundingClientRect();
+          return {text: parent.data, left: ink.left, start: box.left,
             base: base.textContent, baseCut: base.scrollWidth > base.clientWidth};
         }""")
         assert reading["text"] == name + "/"
-        assert reading["shown"] == "1"
-        assert reading["room"] >= reading["prefix"], reading
+        assert reading["left"] >= reading["start"] - 0.5, reading
         assert reading["base"] == "CLAUDE.md" and not reading["baseCut"], reading
         head.tap()
         file = head.locator("..")
@@ -648,6 +647,80 @@ def test_a_phone_tells_files_apart_by_the_ends_of_their_names(browser, serve):
             }"""
         )
         assert shown == {"cut": True, "end": True}
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_phone_shows_the_part_of_a_path_that_differs(request, serve, engine):
+    """Files of one name in folders that differ above their parent read differently on a
+    phone, and so do a rename's two names, whichever end or folder tells them apart."""
+    pairs = [
+        ("lib/local_connection_adapter.py", "lib/remote_connection_adapter.py"),
+        ("lib/check_connection_adapter_1.py", "lib/check_connection_adapter_2.py"),
+        ("lib/load_connection_adapter.py", "lib/local_connection_adapter.py"),
+        ("lib/local/connection_session.py", "lib/remote/connection_session.py"),
+        (
+            "lib/local/connection_adapter_test.py",
+            "lib/remote/connection_adapter_test.py",
+        ),
+    ]
+    alike = [
+        f"web/components/admin/{folder}/panels/index.ts"
+        for folder in ("dashboard", "reporting")
+    ]
+    patch = "".join(
+        f"diff --git a/{before} b/{after}\n"
+        + (
+            f"similarity index 50%\nrename from {before}\nrename to {after}\n"
+            if before != after
+            else ""
+        )
+        + f"--- a/{before}\n+++ b/{after}\n@@ -1 +1 @@\n-old\n+new\n"
+        for before, after in [*pairs, *zip(alike, alike, strict=True)]
+    )
+    url = serve(
+        leaf_page(
+            "Alike names",
+            f'<lf-diff id="patch" collapsed><pre>{escape(patch)}</pre></lf-diff>',
+        )
+    )
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}
+    )
+    page = open_page(context.browser, url, context=context)
+    page.evaluate("document.fonts.ready")
+    paths = page.locator("#patch .lf-diff-path")
+    expect(paths).to_have_count(len(pairs) + len(alike))
+    # The letters each side of a path shows whole, less one at a cut for its ellipsis.
+    shown = """(path, side) => {
+      const parts = [...path.querySelectorAll('.lf-diff-dir, .lf-diff-base')].filter(
+        part => !side || part.closest(side));
+      return parts.map(part => {
+        const box = part.getBoundingClientRect();
+        const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+        const all = [];
+        while (texts.nextNode())
+          for (let at = 0; at < texts.currentNode.length; at += 1) {
+            const ink = new Range();
+            ink.setStart(texts.currentNode, at);
+            ink.setEnd(texts.currentNode, at + 1);
+            const {left, right} = ink.getBoundingClientRect();
+            all.push([ink.toString(), left >= box.left - 0.5 && right <= box.right + 0.5]);
+          }
+        return all.filter(([, whole], at) =>
+          whole && all[at - 1]?.[1] !== false && all[at + 1]?.[1] !== false)
+          .map(([letter]) => letter).join('');
+      }).join('|');
+    }"""
+    for at, pair in enumerate(pairs):
+        before, after = (
+            paths.nth(at).evaluate(shown, side)
+            for side in (".lf-diff-source-path", ".lf-diff-destination-path")
+        )
+        assert before != after, (pair, before)
+        assert before.replace("|", "") != pair[0], "a path that fits proves nothing"
+    one, other = (paths.nth(len(pairs) + at).evaluate(shown) for at in (0, 1))
+    assert one != other, one
+    assert one.endswith("|index.ts") and other.endswith("|index.ts"), (one, other)
 
 
 def test_printed_diff_rows_hold_their_whole_paths(browser, serve):

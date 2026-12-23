@@ -21,8 +21,10 @@ from render_harness import (
     expect_error_waits_in_menu,
     expect_key_faces,
     expect_questions_answered,
+    hold_routes,
     holding,
     http_error_console,
+    leaf_page,
     open_page,
     open_threads,
     rendered,
@@ -36,7 +38,9 @@ from render_harness import (
     write,
 )
 
+from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
+from leaf.source.render_probes import wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -50,6 +54,84 @@ def answers(serve, widget):
         if event["kind"] == "action"
         and (event["widget"], event["verb"]) == (widget, "choose")
     ]
+
+
+CARDS = (
+    '<lf-option id="{0}-a" label="Steel"><strong>Steel</strong><p>Lasts longest.</p></lf-option>'
+    '<lf-option id="{0}-b" label="Cedar"><strong>Cedar</strong><p>Needs sealing.</p></lf-option>'
+)
+NAMES = '<lf-option id="{0}-a">Steel</lf-option><lf-option id="{0}-b">Cedar</lf-option>'
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "iphone"])
+def test_a_question_stands_as_tall_while_its_code_loads(engine, request, serve):
+    """A question holds the room of its field and Done until its widget's code draws
+    them, so nothing under it moves as the page opens. One in a message gets no field, and
+    holds no room for it."""
+    groups = [
+        (f"{kind}-{number}", attributes, options)
+        for kind, options in (("cards", CARDS), ("names", NAMES))
+        for number, attributes in enumerate(
+            (
+                "",
+                "multiple",
+                "closed",
+                "closed multiple",
+                "across",
+                "across multiple",
+                'style="font-size: 13px"',
+            )
+        )
+    ]
+    url = serve(
+        leaf_page(
+            "Questions",
+            "<h1>Questions</h1>"
+            + "".join(
+                f'<lf-group id="{name}-q"><h2 id="{name}-h">Which bracket?</h2>'
+                f'<lf-options id="{name}" {attributes}>{options.format(name)}</lf-options>'
+                "</lf-group>"
+                for name, attributes, options in groups
+            ),
+        )
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "c1",
+            "author": "user",
+            "revision": 1,
+            "text": "Why?",
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "parent": "c1",
+            "revision": 1,
+            "text": f'<lf-options id="asked">{NAMES.format("asked")}</lf-options>'
+            f'<lf-options id="any" multiple>{NAMES.format("any")}</lf-options>',
+        },
+    )
+    lent = request.getfixturevalue(engine)
+    page = lent.new_page()
+    heights = """els => Object.fromEntries(els.map(
+      (el) => [el.id, el.getBoundingClientRect().height]))"""
+    every = page.locator("lf-options")
+    loading = page.locator("lf-options[inert][aria-busy]")
+    with hold_routes(page, "**/widgets/lf-options.js") as module:
+        page.goto(url, wait_until="commit")
+        holding(page, module, 1, "the options' code")
+        expect(loading).to_have_count(len(groups))
+        open_panel_thread(page, "c1")
+        expect(loading).to_have_count(len(groups) + 2)
+        before = every.evaluate_all(heights)
+    wait_until_ready(page)
+    expect(loading).to_have_count(0)
+    assert every.evaluate_all(heights) == pytest.approx(before, abs=0.5)
 
 
 def test_words_answer_a_question_and_undo_puts_them_back_in_the_field(browser, serve):

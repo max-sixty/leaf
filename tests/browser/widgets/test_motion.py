@@ -231,6 +231,33 @@ window.firstPlay = {};
 """
 
 
+def test_a_long_study_s_time_stays_on_one_line_on_a_phone(browser, serve):
+    """The transport runs left to right on a right-to-left page, as the time does."""
+    body = """<h1>Soak</h1><div dir="rtl">
+<lf-motion id="soak" duration="98765432" label="A day of traffic"><p>Traffic</p></lf-motion>
+</div>"""
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(
+        browser, serve(leaf_page("Soak", body), packages=("motion",)), context=context
+    )
+    time = page.get_by_role("slider", name="Time", exact=True)
+    time.press("End")
+    clock = page.locator(".lf-motion-clock")
+    expect(clock).to_have_text("98765432 ms")
+    at_end = clock.bounding_box()
+    assert at_end["x"] + at_end["width"] <= 390, at_end
+    slider = time.bounding_box()
+    assert slider["x"] + slider["width"] <= at_end["x"], (slider, at_end)
+    lines = clock.evaluate(
+        """clock => {
+          const range = document.createRange();
+          range.selectNodeContents(clock);
+          return range.getClientRects().length;
+        }"""
+    )
+    assert lines == 1
+
+
 def test_play_arrives_available_only_where_there_is_something_to_play(browser, serve):
     context = browser.new_context()
     context.add_init_script(FIRST_PAINT_PLAY)

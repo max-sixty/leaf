@@ -465,7 +465,7 @@ def test_a_widget_orders_its_own_members():
     served = model.served_reading(
         reading.document.html, [move], registry=reading.registry
     )
-    events = served["events"]
+    events = [{**event, "facts": {}} for event in served["events"]]
 
     assert [row["action"] for row in served["browser"]["history"]] == [
         {"form": "move", "unit": "A"}
@@ -675,9 +675,10 @@ def test_member_records_compose_without_claiming_each_others_state(tmp_path):
     ]
 
     def card_attributes(commands):
-        events = model.served_reading(
+        served = model.served_reading(
             reading.document.html, commands, registry=reading.registry
-        )["events"]
+        )
+        events = [{**event, "facts": {}} for event in served["events"]]
         projection = page_reading(reading, events, 1).projection
         pending = constructed_content(
             reading.document,

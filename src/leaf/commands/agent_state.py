@@ -31,7 +31,6 @@ turn-end check, which selects from it what its fork is shown
 from pathlib import Path
 
 from leaf.agents.turn_end_check import page_facts
-from leaf.base.files import revision_path
 from leaf.base.findings import Finding, note
 from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import DATA_DIR
@@ -49,10 +48,10 @@ from leaf.log.projection import (
 )
 from leaf.records.authored_checks.admission import logged_id
 from leaf.records.document_reading import DocumentReading
-from leaf.records.event_facts import EventFacts
+from leaf.records.event_facts import event_facts
 from leaf.records.page_data import page_data_binding_inventory
 from leaf.records.render_reading import drawn_visuals
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.stamping import authored_digest, authored_files, authored_roots
 from leaf.records.transaction import (
     PageTransaction,
@@ -61,6 +60,7 @@ from leaf.records.transaction import (
     unacknowledged,
 )
 from leaf.records.work import page_subject
+from leaf.records.work_reading import WorkReading
 from leaf.serving.reader import viewed_at
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
@@ -69,7 +69,7 @@ from leaf.source.file_bindings import bound_paths, granted_files
 from leaf.source.passages import page_passages
 from leaf.source.registry.contract import state_specs
 from leaf.source.registry.storage import IncompatibleLayer, require_layer
-from leaf.source.revision_artifact import active_enclosing, read_revision
+from leaf.source.revision_artifact import active_enclosing, read_revision, revision_path
 
 # How many of a thread's messages one `page state PAGE MESSAGE` prints by default.
 HISTORY_LIMIT = 50
@@ -120,8 +120,7 @@ def cmd_page_state(
             "--all applies only to whole-page state; omit it when naming a thread or widget"
         )
     undrawn_revision: int | None = None
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
         state = page_state(
             page_dir,
             page.events,
@@ -229,11 +228,10 @@ def _base_state(
         # The local files bound to the page, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
         # What is on the user (On Me) and what is on the agent (On <agent>), each item
-        # naming its kind and subject (`served_state.on_lists`); the agent's plan, which
-        # arranges them (`plans`); and the complete canonical questions and tasks
-        # those lists select from, whose records a row names by `id`.
+        # naming its kind and subject (`served_state.on_lists`); and the complete
+        # canonical questions and tasks those lists select from, whose records a row
+        # names by `id`, as a goal's `steps` do (`goals`).
         "on_lists": {"on_user": [], "on_agent": []},
-        "plan": None,
         "questions": [],
         "tasks": [],
         # Current semantic facts only. A thread's history belongs to
@@ -296,7 +294,7 @@ def _apply_document_state(
     state: dict,
     document: DocumentReading,
     registry: dict,
-    facts: EventFacts,
+    work: WorkReading,
     drawn: dict[str, dict],
 ) -> None:
     """The revision's elements, each visual among them with the `parts` it drew where
@@ -318,7 +316,7 @@ def _apply_document_state(
         for record in parser.lf_elements
     ]
     in_force = projection.actions.items()
-    read = facts([event for _, (event, _) in in_force])
+    read = event_facts(work, [event for _, (event, _) in in_force])
     state["state"] = [
         state_entry(coordinate, event, read[event["id"]])
         for coordinate, (event, _) in in_force
@@ -326,7 +324,7 @@ def _apply_document_state(
 
 
 def _apply_thread_state(
-    state: dict, thread: ThreadMarkupReading, registry: dict, facts: EventFacts
+    state: dict, thread: ThreadMarkupReading, registry: dict, work: WorkReading
 ) -> None:
     # The panel's own document, listed and projected the way the revision's is, and
     # for the same reason: a widget an agent sent is a widget, and the user
@@ -357,7 +355,7 @@ def _apply_thread_state(
         key=lambda element: (element["thread"] or "", element["line"])
     )
     in_force = thread_actions.actions.items()
-    read = facts([event for _, (event, _) in in_force])
+    read = event_facts(work, [event for _, (event, _) in in_force])
     state["state"] += [
         state_entry(coordinate, event, read[event["id"]], thread_of[coordinate[0]])
         for coordinate, (event, _) in in_force
@@ -559,13 +557,13 @@ def page_state(
         assert active is not None and registry is not None
         browser = served["browser"]
         view = browser["views"][str(active["revision"])]
-        facts = EventFacts(page_dir, context.work.durable)
+        durable = context.work.durable
         document = reading.documents[active["revision"]]
         _apply_document_state(
             state,
             document,
             registry,
-            facts,
+            durable,
             drawn_visuals(
                 page_dir,
                 read_revision(page_dir, active["revision"]).digest,
@@ -573,7 +571,7 @@ def page_state(
             ),
         )
         state["reports"] = canonical_reports(document.projection)
-        _apply_thread_state(state, reading.thread, registry, facts)
+        _apply_thread_state(state, reading.thread, registry, durable)
         served_threads = {thread["id"]: thread for thread in view["thread"]["threads"]}
         # The user's side between their updates: which of your messages they have not
         # taken in yet, at their current content version.
@@ -582,7 +580,6 @@ def page_state(
             thread["leading"] = served_threads[thread["id"]]["leading"]
         state["questions"] = view["questions"]
         state["tasks"] = view["tasks"]
-        state["plan"] = browser["plan"]
         served_lists = view["on_lists"]
         state["on_lists"] = {
             side: served_lists[side] for side in ("on_user", "on_agent")
@@ -646,7 +643,7 @@ def page_state(
         # Read once for every message shown, whose passages and construction use it.
         outcomes = retirement_outcomes(thread_reading.projection.actions)
         # Each message as it now reads, with the facts its delivery carried.
-        message_facts = facts(shown)
+        message_facts = event_facts(durable, shown)
         granted = bound_paths(page_dir)
         for event in shown:
             fragment = thread_reading.structure.fragments.get(event["id"])

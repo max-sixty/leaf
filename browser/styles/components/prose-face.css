@@ -176,7 +176,10 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
   }
   @media screen {
     @container lf-row-names style(--lf-names-focus: 0) {
-      &[data-lf-more-before] > * > tr > :where(th, td):first-child::after {
+      &[data-lf-more-before]
+        > *
+        > tr
+        > :where(th, td):first-child:not([colspan])::after {
         content: "";
         position: absolute;
         inset-block: 0;

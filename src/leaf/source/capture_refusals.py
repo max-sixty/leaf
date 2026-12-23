@@ -3,7 +3,7 @@ the refusal carrying every one at once (`ArtifactError`).
 
 A capture finds problems wherever it reads, in a module's imports
 (`resource_urls.authored_imports`), a stylesheet's URLs (`styles.read_css`),
-the files it captures and the bundle it stores (`revision_artifact`), and the readers
+and the files it captures (`revision_artifact`), and the readers
 that delivery and export share with it refuse in the same terms."""
 
 from leaf.base.findings import Finding, Rejected

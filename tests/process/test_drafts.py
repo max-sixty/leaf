@@ -6,11 +6,11 @@ the page and reaches no part of what the agent reads."""
 import json
 
 from click.testing import CliRunner
-from interact_support import fetch, news, server, stamp_version  # noqa: F401 (fixture)
+from interact_support import append_event, fetch, news, server, stamp_version  # noqa: F401 (fixture)
 
 from leaf.base import page_memory as page_memory_model
 from leaf.commands import cli as cli_model
-from leaf.log.event_log import append_event, start_log
+from leaf.log.event_log import start_log
 from leaf.serving import drafts as drafts_model
 
 

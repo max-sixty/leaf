@@ -5,7 +5,7 @@ import re
 
 import pytest
 from in_page import drafts_comment_targets
-from interact_support import WIDGET_FIXTURES
+from interact_support import WIDGET_FIXTURES, append_event
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
@@ -670,7 +670,7 @@ def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve)
     expect(dot).to_have_attribute("data-lf-drafts", "")
     expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
 
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {
             "kind": "reply",

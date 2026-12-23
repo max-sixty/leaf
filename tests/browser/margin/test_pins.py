@@ -1312,3 +1312,60 @@ SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row
     width: Math.round(box.width),
   };
 })"""
+
+
+# A line of controls as wide as the row that holds it.
+CHIPS = """<div style="display: flex; height: 40px; padding-top: 2px">
+  <button style="flex: 1; margin: 0">Size</button>
+  <button style="flex: 1; margin: 0">Clear</button></div>"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+@pytest.mark.parametrize("second", ["", CHIPS], ids=["one line", "two lines"])
+def test_a_pin_on_a_stuck_row_stays_off_its_button_as_controls_scroll_beneath(
+    request, serve, engine, second
+):
+    """A control scrolled out of sight beneath a row stuck at the window's top is not in
+    the way of the row's pin, which keeps its place there, off the row's own button. A
+    second line of controls in the row leaves the pin the first line's height."""
+    source = leaf_page(
+        "Planets",
+        f"""<h1>Planets</h1>{"<p>Words.</p>" * 20}<section>
+<div id="row" style="position: sticky; top: 0; z-index: 1; background: var(--lf-paper)">
+  <div style="display: flex; height: 46px; align-items: center;
+    justify-content: space-between"><span>Twelve</span><button id="ask">Ask</button>
+  </div>{second}</div>
+<button style="width: 100%; height: 160px">Filter</button>
+{"<p>More words.</p>" * 60}</section>""",
+        layout=None,
+    )
+    engine_browser = request.getfixturevalue(engine)
+    page = open_page(
+        engine_browser,
+        serve(source, events=[_comment_on("row")]),
+        context=engine_browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    margins_laid_out(page)
+    row = page.locator("#row")
+    marker = page.locator('[data-lf-margin-for="row"]')
+    expect(marker).to_have_attribute("data-lf-place", "pin")
+    start = row.bounding_box()["y"]
+
+    def seat():
+        pin, held = marker.bounding_box(), row.bounding_box()
+        return [pin["x"] - held["x"], pin["y"] - held["y"]]
+
+    beside = seat()
+    for past in (0, 10, 60, 100, 170, 400):
+        page.evaluate("top => scrollTo({top, behavior: 'instant'})", start + past)
+        margins_laid_out(page)
+        assert row.bounding_box()["y"] == pytest.approx(0, abs=1)
+        assert seat() == pytest.approx(beside, abs=1), past
+        assert not _meets(
+            *(
+                box.evaluate("node => node.getBoundingClientRect().toJSON()")
+                for box in (marker, page.locator("#ask"))
+            )
+        ), past

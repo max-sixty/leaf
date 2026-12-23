@@ -42,6 +42,7 @@ def test_activity_holds_arrivals_until_the_reader_reveals_them(browser, serve):
     expect(page.locator("#feed .lf-activity-row")).to_have_count(1)
     assert line.bounding_box()["y"] == pytest.approx(before["y"], abs=0.5)
     control.press("Tab")
+    expect(control).not_to_be_focused()
     page.keyboard.press("Shift+Tab")
     expect(control).to_be_focused()
     control.press("Enter")

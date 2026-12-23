@@ -1937,6 +1937,7 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
     draft_control(page, "edit", "rn-api").click()
     holding(page, held, 1, "the first draft's save on a press away")
     expect(second.locator("leaf-text")).to_be_focused()
+    expect(first.locator("leaf-text")).to_have_count(0)
     held[0].fulfill(status=400, json={"ok": False, "final": True, "error": "refused"})
     expect(draft_control(page, "retry", "rn-cli")).to_have_accessible_name(
         re.compile(r"\bRetry\b")

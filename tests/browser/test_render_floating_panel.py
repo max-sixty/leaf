@@ -3794,7 +3794,7 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     expect(peek).to_be_hidden()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator(panel_view("menu"))).to_contain_text(
-        "This tab lost access — open the link again"
+        "This tab lost access — open its link in a new tab"
     )
     page.keyboard.press("Escape")
     field(page).click()

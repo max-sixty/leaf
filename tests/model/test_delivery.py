@@ -343,9 +343,11 @@ def test_delivery_distinguishes_composing_an_question_from_changing_input_in_han
         leaf("task", "create", page_dir, "draft", "--title", "Edit the draft").exit_code
         == 0
     )
-    assert action("draft", "edit", {"value": "Orange room."}, answered=True)[
-        "attention"
-    ]
+    edited = action("draft", "edit", {"value": "Orange room."}, answered=True)
+    assert edited["attention"]
+    # Being heard for the work it changes doesn't make an edit a pressed button.
+    [batch] = freeze_events(page_dir, [changed, edited])["batches"]
+    assert not any("pressed a button" in told for told in batch["handling"].values())
     selected = transaction_model.unacknowledged(
         events_model.read_events(page_dir), completed["seq"]
     )
@@ -398,9 +400,14 @@ def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, 
     assert work().questions["all"] == []
     assert owed_answers(page_dir) == []
     assert session_model.cmd_wait(page_dir) == 0
-    payload, _, events = printed(capsys.readouterr().out)
+    payload, batch, events = printed(capsys.readouterr().out)
     assert [event["id"] for event in events] == [quiet["id"], first["id"]]
     assert not any("answer" in event for event in events)
+    # Only the verb that declares `attention` is a button the user looks under.
+    assert [
+        any("pressed a button" in batch["handling"][ref] for ref in event["handling"])
+        for event in events
+    ] == [False, True]
     delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
     assert page_state(page_dir)["user_unacknowledged"] == 0
 
@@ -815,6 +822,37 @@ def test_the_waking_line_quotes_a_long_message_whole(page_dir):
     ) == (
         f"The user wrote “{request}Actually, don't merge it: I want to read the diff"
         " first.”"
+    )
+
+
+def test_the_waking_line_quotes_the_draft_a_question_was_answered_with(page_dir):
+    """Saving a draft the page asks for is the user's answer in their own words, so the
+    line holds those and not the author's words they replaced."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter" required><pre>Pay by 8 January.</pre></lf-draft>'
+            "</section>",
+        )
+    )
+    stamp_version(page_dir)
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": "Pay by 15 January."},
+            "answered": True,
+        },
+    )
+    assert (
+        delivery_model.quoted_input(
+            page_dir, events_model.read_events(page_dir), [saved]
+        )
+        == "The user wrote “Pay by 15 January.”"
     )
 
 
@@ -2230,6 +2268,10 @@ def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_
     [handed] = p.frozen(batch)["batches"]
     edit = handed["events"][-2]
     assert edit["detail"] == {"value": "Pay by 15 January."}
+    # The words the save replaced go nowhere: beside the new ones, an agent took the
+    # letter the page's author wrote for the one to send.
+    assert "says" not in edit and "names" not in edit
+    assert "8 January" not in json.dumps(edit)
     assert "answer" not in edit
     assert "This action owes no answer of its own." in [
         handed["handling"][clause] for clause in edit["handling"]
@@ -2250,6 +2292,8 @@ def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     back = p.undo(second, answered=True)
     p.undo(p.move("card-0", "doing"))
     asked = p.comment()
+    [handed] = p.frozen(p.deliverable())["batches"]
+    assert "8 January" not in json.dumps(handed["events"])
     assert p.heard() == ids(first, back, asked)
 
 

@@ -359,13 +359,48 @@ def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
     assert "arrives with this message" in woken_with()
 
 
+def _start_hook(source):
+    """Claude Code's one registration for a session's start from `source`."""
+    [hook] = [
+        hook
+        for registration in _registrations("claude-code")["SessionStart"]
+        if registration["matcher"] == source
+        for hook in registration["hooks"]
+    ]
+    return hook
+
+
+def test_a_resume_takes_the_session_up_without_holding_its_first_reply(claimed):
+    """Claude Code holds a session's first reply until its start hooks return, except
+    those it runs in the background, and what one of those prints reaches the turn. So
+    the registration for a resume is in the background, and says nothing."""
+    sessions_model.end_harness_instance("s1")
+    hook = _start_hook("resume")
+    assert hook["async"] is True
+    payload = {
+        "hook_event_name": "SessionStart",
+        "source": "resume",
+        "session_id": "s1",
+    }
+    ran = subprocess.run(
+        ["sh", "-c", hook["command"]],
+        input=json.dumps(payload),
+        env=os.environ
+        | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), "CLAUDE_PID": str(os.getpid())},
+        capture_output=True,
+        text=True,
+        timeout=COMPOSITE_TIMEOUT,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout) == (0, ""), ran.stderr
+    assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+
 def test_a_compaction_tells_the_agent_what_to_reread(claimed):
     """Claude Code's guard keeps a compaction from a user's hooks module, so a command
     hook tells the agent holding a page which of Leaf's instructions it lost."""
-    [registration] = _registrations("claude-code")["SessionStart"]
-    assert registration["matcher"] == "compact"
     ran = subprocess.run(
-        ["sh", "-c", _registered_hook_command("claude-code", "SessionStart")],
+        ["sh", "-c", _start_hook("compact")["command"]],
         input=json.dumps(
             {
                 "hook_event_name": "SessionStart",
@@ -658,14 +693,12 @@ def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, 
         ("codex", "UserPromptSubmit"),
         ("codex", "PostToolUse"),
         ("codex", "Interrupt"),
-        ("codex", "SessionEnd"),
         ("antigravity", "PreInvocation"),
         ("antigravity", "Stop"),
     ],
 )
 def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_path):
-    """Every registered hook, SessionEnd included, needs no system Python; the shell
-    launcher owns uv.
+    """Every registered hook needs no system Python; the shell launcher owns uv.
 
     This plugin copy has no library, and system python3 refuses to run. A recording
     uv witnesses the selected project, application command and unchanged payload.
@@ -723,6 +756,40 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     ]
     assert received.read_text() == payload
     assert not python_called.exists()
+
+
+def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path, spawn):
+    """Codex stops a session's end hook after 3 seconds, and a busy machine can take
+    longer to start Leaf. So the hook hands Leaf the end and returns. Here uv holds Leaf
+    back until the hook has returned and closed its output, which Codex waits for too."""
+    returned = tmp_path / "returned"
+    uv = tmp_path / "uv"
+    uv.write_text(
+        f'#!/bin/sh\nwhile [ ! -e "{returned}" ]; do sleep 0.05; done\n'
+        f'exec "{shutil.which("uv")}" "$@"\n'
+    )
+    uv.chmod(0o755)
+    hook = spawn(
+        ["/bin/sh", "-c", _registered_hook_command("codex", "SessionEnd")],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=os.environ
+        | {
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "PLUGIN_ROOT": str(PLUGIN_ROOT),
+        },
+    )
+    payload = json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"})
+    printed = hook.communicate(payload, timeout=STATED_TIMEOUT)
+    returned.touch()
+    assert (hook.returncode, *printed) == (0, "", "")
+    wait_for(
+        lambda: service_model.claim_is_active(service_model.page_claim(claimed)),
+        lambda active: not active,
+        failure="the session never ended",
+    )
 
 
 def test_codex_tool_hook_leaves_unclaimed_sessions_untouched(page_dir):

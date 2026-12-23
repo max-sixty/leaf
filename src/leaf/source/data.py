@@ -31,7 +31,7 @@ that file was last written. Readers judge its value as they judge a publication'
 Nothing else writes it: `leaf data set` and `leaf data clear` refuse its id
 (`page_data`), and a publication under that id stands behind it. A file the page
 can't read is a source holding the reason as its error. A widget input of another
-contract can't draw it, which `page check` refuses (`bound_file_conflicts`).
+contract can't draw it, which the runtime reports.
 """
 
 import hashlib
@@ -41,7 +41,6 @@ from datetime import datetime
 from pathlib import Path
 
 from leaf.base.files import file_stamp, replace_files
-from leaf.base.findings import Finding
 from leaf.base.page_memory import memo
 from leaf.base.schema import DATA_DIR
 from leaf.base.state import (
@@ -331,33 +330,6 @@ def drawn_readings(
         if reading is not None and "error" not in reading:
             found.setdefault(element, {})[source] = reading
     return found
-
-
-def bound_file_conflicts(
-    page_dir: Path, lf_elements: list, registry: dict
-) -> list[Finding]:
-    """Each input in a document that binds a bound file's id under another contract
-    than the file's, which its widget can't draw."""
-    files = bound_paths(page_dir)
-    return [
-        Finding(
-            "file-contract",
-            values={
-                "source": source,
-                "seat": {
-                    "contract": spec["contract"],
-                    "tag": rec["tag"],
-                    **({"widget": rec["attrs"]["id"]} if "id" in rec["attrs"] else {}),
-                    "input": input_name,
-                    "line": rec["line"],
-                },
-            },
-        )
-        for _ordinal, rec, input_name, spec, source in data_bindings(
-            lf_elements, registry
-        )
-        if source in files and spec["contract"] != FILE_CONTRACT
-    ]
 
 
 def read_data(page_dir: Path, registry: dict | None) -> dict:

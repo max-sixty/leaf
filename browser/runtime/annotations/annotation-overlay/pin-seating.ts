@@ -339,6 +339,18 @@ function stillBox(target: Element) {
   return null;
 }
 
+// Where the shown top would stand against `target` once a sticky box around it sticks,
+// which is the same at every scroll.
+function stickyTop(target: Element) {
+  for (let at: Element | null = target; at; at = renderedParent(at)) {
+    const style = getComputedStyle(at);
+    const inset = Number.parseFloat(style.top);
+    if (style.position === "sticky" && !Number.isNaN(inset))
+      return at.getBoundingClientRect().top - inset;
+  }
+  return null;
+}
+
 // `standing` is where the block controls stand (`blockControlBoxes`); `children` is the
 // pass's index of what each parent holds.
 function coverIn(
@@ -804,11 +816,15 @@ export function pinSeating(
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
     const clipped = clippedRect(EVERYWHERE, target, bands, stop);
+    const shownTop = still ? shown.top : stickyTop(target);
     const edgeGap = Math.max(0, pinInset - inset);
     const bounds = {
       left: Math.max(within.left ?? 0, clipped?.left ?? 0) + edgeGap,
       right: Math.min(within.right ?? shell, clipped?.right ?? shell) - edgeGap,
-      top: Math.max(within.top + headCut, clipped?.top ?? -Infinity),
+      top: Math.max(
+        shownTop === null ? within.top + headCut : shownTop + ringRoom,
+        clipped?.top ?? -Infinity,
+      ),
       bottom: Math.min(
         (within.bottom ?? Infinity) - footCut,
         clipped?.bottom ?? Infinity,

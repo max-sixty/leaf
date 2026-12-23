@@ -30,7 +30,8 @@ on it:
 Put a question you'd ask next, such as whether to commit, on the page.
 
 Give the exact page URL (exports give their file URL; harnesses with an embedded panel
-use their handoff link). Progress messages omit it.
+use their handoff link). Progress messages omit it. Where the page shows what changed, one
+line beside the URL is enough.
 
 A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
 needn't be told, and one on another address opens only where the network reaches it.

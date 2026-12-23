@@ -45,6 +45,7 @@ import { onUserInput, scrollerFor } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import {
+  codePieces,
   hangColumns,
   sourceCodeLanguage,
   syntax,
@@ -355,11 +356,14 @@ function drawRow(
       .attr("style", inset)
       .children(
         quiet,
-        row.tokens.map(({ text, style }) =>
-          style
-            ? h.span.attr("data-lf-syn", "").attr("style", style).children(text)
-            : text,
-        ),
+        codePieces(row.tokens, row.hang).flatMap((piece, n) => [
+          n > 0 && h.wbr,
+          ...piece.map(({ text, style }) =>
+            style
+              ? h.span.attr("data-lf-syn", "").attr("style", style).children(text)
+              : text,
+          ),
+        ]),
         "\n",
       ),
     ...noteIndices.map((idx) => drawNote(h, idx, "note", notes[idx]?.node, inset)),

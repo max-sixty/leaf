@@ -274,7 +274,6 @@ _SERVES = "every page Leaf activates can be served and loads its runtime"
 _ONE_ID = "each id names one element for comments and commands to reach"
 _RUNTIME_NAMES = "the runtime's own ids and markers name only what it wrote"
 _DECIDES = "each decision the user makes is recorded and reads back as made"
-_SUGGESTS = "a suggestion the user decides changes exactly the words it shows"
 _REFERS = "each reference a widget makes reaches the element it names"
 _DATA = "each widget reads the data its markup names, in its declared contract"
 _UNSTYLED = "the page looks as its source says, whatever its threads hold"
@@ -884,31 +883,19 @@ _TEXT = {
         _SERVES, lambda at, v: f"{v['path']} is not UTF-8: {v['error']}"
     ),
     # A sample's initial history, read from the JSON script its template names.
-    "sample-source-both": _refuses(
-        _SAMPLED,
-        lambda at, v: "use either data-sample-events or data-sample-threads, not both",
+    "sample-history": _fixture(
+        lambda v: (
+            " must name one inline script here holding a JSON array of events:"
+            f" {v['error']}"
+        )
     ),
-    "sample-script": _fixture(
-        lambda v: " must name one script in the markup declaring its template"
-    ),
-    "sample-script-type": _fixture(
-        lambda v: " needs an inline application/json script"
-    ),
-    "sample-json": _fixture(lambda v: f": invalid JSON: {v['error']}"),
-    "sample-array": _fixture(lambda v: " must contain an array of event objects"),
     "fixture-ts": _fixture(lambda v: "ts must be an ISO timestamp with a time zone"),
     "fixture-id-repeated": _fixture(lambda v: f"event id {v['id']!r} already exists"),
-    "fixture-id-taken": _fixture(
-        lambda v: f"event id {v['id']!r} is already a document or message widget id"
-    ),
     "fixture-media": _fixture(
         lambda v: "; ".join(Finding.loads(found).said for found in v["findings"])
     ),
     "fixture-markup": _fixture(
         lambda v: f"{v['kind']} markup doesn't validate:\n{_listed(v['findings'])}"
-    ),
-    "fixture-ids-taken": _fixture(
-        lambda v: f"message widget ids already taken by events: {json_value(v['ids'])}"
     ),
     "fixture-event": _fixture(
         lambda v: "; ".join(Finding.loads(found).said for found in v["findings"])
@@ -1223,10 +1210,6 @@ _TEXT = {
     "duplicate-ids": _refuses(
         _ONE_ID, lambda at, v: f"duplicate ids: {json_value(v['ids'])}"
     ),
-    "spaced-ids": lambda at, v: (
-        f"ids containing whitespace, which HTML forbids in an id: {json_value(v['ids'])};"
-        " a comment anchors on the whole id, so rename it before a thread holds it"
-    ),
     "reserved-ids": _refuses(
         _RUNTIME_NAMES,
         lambda at, v: f"ids in the runtime's own lf- namespace: {json_value(v['ids'])}",
@@ -1348,12 +1331,6 @@ _TEXT = {
             f'{_line(at, v)}: {v["attr"]}="{v["target"]}" names no element on this page'
         ),
     ),
-    "ambiguous-data-binding": _refuses(
-        _DATA,
-        lambda at, v: (
-            f"{_line(at, v)}: input {v['input']!r} binds both an external source and widget output"
-        ),
-    ),
     "output-contract": _refuses(
         _DATA,
         lambda at, v: (
@@ -1370,20 +1347,11 @@ _TEXT = {
             " would do nothing"
         ),
     ),
-    "nested-suggestion": _refuses(
-        _SUGGESTS, lambda at, v: f"{_line(at, v)}: suggestions don't nest"
-    ),
     "empty-suggestion": _refuses(
         _ANSWERABLE,
         lambda at, v: (
             f"{_line(at, v)}: needs a <lf-old> (what it replaces), a <lf-new> (what it"
             " proposes), or both"
-        ),
-    ),
-    "repeated-slot": _refuses(
-        _SUGGESTS,
-        lambda at, v: (
-            f"{_line(at, v)}: carries {v['count']} <{v['slot']}> children, one at most"
         ),
     ),
     "unknown-thread": lambda at, v: (
@@ -1398,21 +1366,7 @@ _TEXT = {
             f" {_seat(v['then'])}; use a new source id for the new meaning"
         ),
     ),
-    "file-contract": _refuses(
-        _DATA,
-        lambda at, v: (
-            f"source {v['source']!r} is a file the page binds, a 'text-document', but"
-            f" {_seat(v['seat'])} reads it as {v['seat']['contract']!r}; bind that"
-            " input to another source, or show the file in an input that reads"
-            " 'text-document'"
-        ),
-    ),
     # Message markup, which no revision settles.
-    "message-settlement": lambda at, v: (
-        f"{at} proposes a change inside a message, where deciding it changes only the"
-        " message's own words and no revision writes it into the page; to propose a"
-        " change to the page, put it in the page's next revision"
-    ),
     "message-style": _refuses(
         _UNSTYLED,
         lambda at, v: (
@@ -1546,10 +1500,6 @@ _TEXT = {
     "attributes-schema": _declared(
         lambda v: f"attributes are not a valid JSON Schema: {v['reason']}"
     ),
-    "invalid-example": _declared(
-        lambda v: f"`example` is invalid: {Finding.loads(v['finding']).said}",
-        keeps=None,
-    ),
     "data-input": _declared(
         lambda v: {
             "inputs": "its body is the text of its `value` input when the markup"
@@ -1581,14 +1531,6 @@ _TEXT = {
     ),
     "reading-role-attr": _declared(
         lambda v: f"`reading-role` {v['role']} instances require a string {v['attr']}"
-    ),
-    "data-source": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) source attribute `{v['attr']}` is"
-            " not declared a string, so only `leaf data`'s own grammar checks the"
-            " names it holds"
-        ),
-        keeps=None,
     ),
     # Its conditions, read against its own attributes.
     "predicate-schema": _declared(

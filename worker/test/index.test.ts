@@ -3714,7 +3714,7 @@ function uploadEnvironment(replaced: Partial<typeof MANIFEST> = {}): Env {
   };
 }
 
-describe("a deploy's first two minutes", () => {
+describe("a deploy's first five minutes", () => {
   const board = "https://leaf.page/examples/triage-board";
   const session = `__Host-leaf-page=${"1a".repeat(16)}`;
   const ask = (env: Env, path: string, headers: Record<string, string> = {}) =>
@@ -3734,8 +3734,8 @@ describe("a deploy's first two minutes", () => {
     const env = uploadEnvironment();
     for (const [seconds, release] of [
       [0, REPLACED],
-      [119, REPLACED],
-      [120, RELEASE],
+      [299, REPLACED],
+      [300, RELEASE],
     ] as const) {
       afterUpload(seconds);
       for (const cookie of ["", session]) {
@@ -3763,7 +3763,7 @@ describe("a deploy's first two minutes", () => {
 
   it("holds both releases' files at their addresses", async () => {
     const env = uploadEnvironment();
-    for (const seconds of [0, 120]) {
+    for (const seconds of [0, 300]) {
       afterUpload(seconds);
       for (const release of [REPLACED, RELEASE]) {
         const file = await worker.fetch(
@@ -3867,7 +3867,7 @@ describe("a deploy's first two minutes", () => {
       `${board}api/samples/${"04".repeat(16)}~${"06".repeat(32)}/worker.js`,
       ...[REPLACED, RELEASE, "c".repeat(64)].map(released),
     ];
-    for (const seconds of [0, 119, 120, 3600]) {
+    for (const seconds of [0, 299, 300, 3600]) {
       afterUpload(seconds);
       for (const path of paths)
         for (const named of ["", REPLACED, RELEASE]) {
@@ -3895,7 +3895,7 @@ describe("a deploy's first two minutes", () => {
     const env = uploadEnvironment();
     const Cookie = `${session}; ${activeMarker("/examples/triage-board")}`;
     const board = "/examples/triage-board";
-    for (const seconds of [0, 119, 3600]) {
+    for (const seconds of [0, 299, 3600]) {
       afterUpload(seconds);
       for (const named of ["", REPLACED, RELEASE])
         for (const path of [
@@ -3943,7 +3943,7 @@ describe("a deploy's first two minutes", () => {
       get: () => ({ fetch }),
     } as never;
     const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
-    for (const seconds of [0, 119, 3600]) {
+    for (const seconds of [0, 299, 3600]) {
       afterUpload(seconds);
       for (const named of ["", REPLACED, RELEASE]) {
         const answer = await ask(env, sample, { "Leaf-Release": named });

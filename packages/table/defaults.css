@@ -201,15 +201,14 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   /* Done stands level with the first line, so a press that changes how many lines the
    * counts take doesn't move it. */
   align-items: first baseline;
-  justify-content: flex-end;
   --lf-table-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
   gap: max(var(--lf-sp-1), var(--lf-table-reach)) var(--lf-sp-3);
   padding-block: var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
-/* It keeps the table's start edge, so a count that changes moves no link before it. */
+/* Beside Done, or under it in a narrow table. */
 .lf-table-sum {
-  flex: 1 1 16rem;
+  flex: 1 1 20rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   & > span + span::before {
@@ -293,14 +292,6 @@ tr[data-lf-row="changed"] > .lf-table-answer {
     content: " proposed";
     color: var(--lf-accent);
     font: var(--lf-font-small);
-  }
-  .lf-table-end {
-    justify-content: flex-start;
-  }
-  /* Under Done, for the same reason. */
-  .lf-table-sum {
-    flex-basis: 100%;
-    order: 1;
   }
 }
 

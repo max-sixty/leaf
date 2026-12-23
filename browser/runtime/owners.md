@@ -27,7 +27,8 @@ is an export of its module.
 | the margin the annotations act through                                                                         | the overlay's own Layer (`annotations/overlay.js`, `supplyMargin`); null where no overlay is built                                                                                                                                                                              |
 | whether a margin row sits in the rail or as a pin, and where                                                   | `annotations/annotation-overlay/margin-layout.js`                                                                                                                                                                                                                               |
 | which margin entry's options stand open                                                                        | `annotations/annotation-overlay/margin-projection.js` (`optionsOpen`, standing while its row holds options: `openOptions`)                                                                                                                                                      |
-| which thread a margin card shows and where focus lands after a reading                                         | `annotations/annotation-overlay/margin-place.js`                                                                                                                                                                                                                                |
+| where the margin's card stands and where focus lands after a reading                                           | `annotations/annotation-overlay/margin-place.js`                                                                                                                                                                                                                                |
+| whether the open thread stays open, closes or steps on once the margin lets it go                              | `records/thread/destination.js` (`leaveMargin`)                                                                                                                                                                                                                                 |
 | what a scroller shows, what a surface covers, what sticky headers cover, how much of the window the page shows | `dom/geometry.js` (`visibleBand`, `declareCover`, `declareRestClip`, `shownWindow`, `seenRect`, `growthIsSeen`)                                                                                                                                                                 |
 | live page search state                                                                                         | `annotations/composing/select-mode.js` (`PageSearch`, its reading of its own search state, in the shape `state/page-search.js` gives)                                                                                                                                           |
 
@@ -36,7 +37,7 @@ is an export of its module.
 The table serves the runtime's own callers. A row is no reason to export its owner to
 packages: a widget answers with the browser's own call or its own code, and asks Leaf
 only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of Leaf").
-Rows marked _lint_ are enforced by a rule in `../../eslint.config.mjs` or
+Rows marked _lint_ are enforced by a rule in `../../.config/eslint.config.mjs` or
 `../../src/leaf/source/js_lint.py`; the first's packages' block turns off the rules
 where a package answers with the browser's own call instead.
 

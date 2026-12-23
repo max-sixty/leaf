@@ -309,7 +309,9 @@ _DELIVERED_EVENT = {
         {
             "says": described(
                 "The words of each element the event names, by id, as the page "
-                "it was made on wrote them, cut short with `…` where they are long.",
+                "it was made on wrote them, cut short with `…` where they are long. "
+                "An element whose words the event sets, such as a draft the user "
+                "saved, is left out.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "names": described(
@@ -443,8 +445,9 @@ DELIVERY = Record(
     described(
         "The immutable envelope `leaf delivery read` prints, in the state home's "
         "`deliveries/<id>.json`: what is new for the agent, one batch per page. Registry "
-        "`when` clauses read its events, with an event's thread digest as `thread` "
-        "and its batch's `on_hold` as `on_hold` (`registry.contract.event_clauses`).",
+        "`when` clauses read its events, with an event's thread digest as `thread`, "
+        "its batch's `on_hold` as `on_hold` and `command` where its verb declares "
+        "`attention` (`registry.contract.event_clauses`).",
         object_schema(
             {
                 "id": described(
@@ -612,12 +615,14 @@ def batch_data(
     )
     from leaf.log.thread_context import batch_threads
     from leaf.records.event_facts import EventFacts
+    from leaf.source.registry.contract import event_spec
     from leaf.source.vocabulary import active_registry
 
     events = transaction.events
     if work is None:
         work = read_work(page_dir, events)
     durable = work.durable
+    registry = durable.registry or active_registry(page_dir)
     facts = EventFacts(page_dir, durable)(batch)
     answers = work.answer_by_input
     questions = durable.questions["all"]
@@ -648,6 +653,7 @@ def batch_data(
     )
 
     captured = []
+    commands = set()
     for event in batch:
         known = facts[event["id"]]
         entry = {**event, **known}
@@ -661,6 +667,9 @@ def batch_data(
         # `record`, `creates`, `decides`, `detail`) for log projection; delivery
         # handling clauses and agents never read it.
         if (meaning := event.get("meaning")) is not None and "state" in meaning:
+            declaration = (registry or {}).get(meaning["state"]["origin"], {})
+            if (event_spec(declaration, event) or {}).get("attention"):
+                commands.add(event["id"])
             entry["meaning"] = {
                 key: value for key, value in meaning.items() if key != "state"
             }
@@ -724,7 +733,8 @@ def batch_data(
             "threads": digests,
             "events": captured,
         },
-        durable.registry or active_registry(page_dir),
+        registry,
+        commands,
     )
 
 
@@ -774,13 +784,14 @@ def answer_address(reference: str) -> dict:
     raise Refused(f"unknown answer reference {reference!r}")
 
 
-def handled(batch: dict, registry: dict | None) -> dict:
+def handled(batch: dict, registry: dict | None, commands: set[str]) -> dict:
     """One captured batch with its handling, the clauses its page's `registry`
     declares.
 
-    A clause's `when` reads the event, the answer it owes, its thread's digest
-    and the batch's `on_hold`, so each event is told only its own case and the answer
-    it owes."""
+    A clause's `when` reads the event, the answer it owes, its thread's digest,
+    the batch's `on_hold` and, as `command`, whether `commands` holds the event's id:
+    those whose verb declares `attention`. So each event is told only its own case and
+    the answer it owes."""
     from leaf.source.registry.contract import event_clauses
 
     # A clause asking the agent to act on a thread (name it, summarize it) rides the
@@ -795,6 +806,7 @@ def handled(batch: dict, registry: dict | None) -> dict:
         read = {
             **event,
             **({"on_hold": batch["on_hold"]} if "on_hold" in batch else {}),
+            **({"command": True} if event["id"] in commands else {}),
         }
         if digest is not None:
             read["thread"] = digest
@@ -1366,7 +1378,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
-    from leaf.log.action_words import ActionWords
+    from leaf.log.action_words import ActionWords, rewrite
 
     by_id = {event["id"]: event for event in events}
 
@@ -1392,7 +1404,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     # user made them; consecutive inputs of one verb share a clause.
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
-        if text := event.get("text"):
+        if text := event.get("text") or rewrite(event):
             verb, words = "wrote", [_one_line(text)]
         elif actions is not None and (says := actions.says(event)):
             verb = "took back" if event["kind"] == "undo" else "chose"

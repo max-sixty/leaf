@@ -147,6 +147,22 @@ function overflowCulprits(drawn, named) {
   return widest;
 }
 
+// What a reader at this width has to scroll the page sideways for, or can't reach at all.
+// It names a wide box `misplacements` would report too, since the caller takes no other
+// reading.
+export function outOfReach() {
+  const past = rootOverflow();
+  const scrolls = past > 0 && {
+    code: "page-scrolls",
+    past,
+    widest: overflowCulprits(drawnPage(), []),
+  };
+  const cut = misplacements()
+    .found.filter(({ code }) => code === "clipped-out" || code === "clipped-content")
+    .map(({ place: _place, ...found }) => found);
+  return scrolls ? [scrolls, ...cut] : cut;
+}
+
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
 // (render_check/version.py), each field read by its own consumer in readings.py. These
@@ -431,8 +447,9 @@ export function overflowingRegions() {
 // or floated clear of the column — for `misplacedBoxes`, deciding whether a wide widget
 // was drawn over one. Margin content is whatever answered for itself out there, so a
 // project hanging its own furniture in the margin is covered without declaring anything.
-// A fixed box answers for itself through `pinned` below: it overlaps every breakout
-// that scrolls under it, so one reading at the top cannot tell which is at fault.
+// A fixed box, with what stands in it, answers for itself through `pinned` below: it
+// overlaps every breakout that scrolls under it, so one reading at the top cannot tell
+// which is at fault.
 
 /**
  * @param {Element} main
@@ -476,14 +493,14 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
     return floatSide(s) === "left" ? b.right <= colLeft + 1 : b.left >= colRight - 1;
   };
   const marginElements = [...descendants].filter((el) => {
-    // A map's labels have boxes while its spine is at rest, but opacity and
-    // pointer events keep them from occupying the margin until it opens.
     if (
       !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
       breaksOut(styleOf(el)) ||
       !isMarginContent(el)
     )
       return false;
+    for (let a = el.parentElement; a && a !== main; a = a.parentElement)
+      if (styleOf(a).position === "fixed") return false;
     // Clipped to nothing is not standing in the margin: the words a page paints for
     // whoever is listening are a pixel wide and under a user's notice, so a widget
     // drawn across one has taken nothing from anybody.
@@ -514,7 +531,7 @@ function misplacements() {
   if (!main) return { found: [], named: [] };
   const styleOf = memo((el) => getComputedStyle(el));
   const rectOf = memo((el) => el.getBoundingClientRect());
-  const visible = memo((el) => el.checkVisibility());
+  const visible = memo((el) => el.checkVisibility({ visibilityProperty: true }));
   const bandOf = memo((el) => shownBand(el));
   // The column belongs to the page. Visible Leaf chrome still has to fit it, but chrome
   // hidden with opacity or visibility has no box a user can lose. checkVisibility()

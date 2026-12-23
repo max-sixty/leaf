@@ -545,7 +545,7 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
-    raised_errors.raise_passed(page, "Unsent words are kept, but can't be edited here")
+    raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
@@ -2755,7 +2755,7 @@ def error_about(page: Page, box: str) -> None:
     the draft its field writes."""
     raised_errors.raise_about(
         page.locator(f"{box} leaf-text"),
-        "Unsent words are kept, but can't be edited here",
+        "Draft kept; can't be edited here",
     )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 
@@ -3683,7 +3683,7 @@ def card_go_to(page: Page) -> None:
 def contents_by_keyboard(page: Page) -> None:
     """The contents map revealed by focus on its first section link."""
     page.keyboard.press("Tab")
-    page.locator("lf-toc li a").first.focus()
+    page.locator("lf-toc li:not(.lf-toc-start) a").first.focus()
 
 
 def contents_marks(page: Page) -> None:

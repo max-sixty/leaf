@@ -26,7 +26,7 @@
 
    Leaf's margin stays in core. These names are public because packages draw their own
    markers beside threads and questions as the margin does, as `lf-toc`'s marks do
-   (`packages/default/widgets/toc-marks.ts`): here, `readThreads(get, document.body)`
+   (`packages/default/widgets/lf-toc.ts`): here, `readThreads(get, document.body)`
    (each thread's `id`, `title`, `resolved`, `unread` and `leading.next_actor`, and
    `places`) and `OpenThread`; in widget-api.js, `readWork(get, document.body)` (`user`
    and `places`) and `frameFor`; in effect-widget.js, `Navigate` to a question. Leaf
@@ -66,13 +66,13 @@ import {
 } from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
 import {
-  openMarkOutletAtom,
   OutletReport,
   RegisterMark,
   THREAD_CARD,
   ThreadOutlets,
 } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { openMarkOutlet } from "./records/thread/destination.js";
 import { AnchoredCommentBox } from "./annotations/composing/box-view.js";
 import { CommentSeat } from "./annotations/composing/box.js";
 import { annotationInventory } from "./features/annotation-inventory.js";
@@ -245,7 +245,9 @@ const WidgetCommentable = UiAtom.family(
   { name: "ThreadMark.commentable" },
 );
 const MarkedOutlets = UiAtom.share(markedOutletsAtom, { name: "ThreadMark.marks" });
-const OpenMarkOutlet = UiAtom.share(openMarkOutletAtom, { name: "ThreadMark.open" });
+const OpenMarkOutlet = UiAtom.share(Atom.make(openMarkOutlet), {
+  name: "ThreadMark.open",
+});
 const MarkMessage = UiSchema.TaggedEnum({ Pressed: {} });
 
 const ThreadMarkControl = Html.component({

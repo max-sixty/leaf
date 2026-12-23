@@ -1437,10 +1437,12 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     leases_model.release_lease(lease)
     server.live_until = 0
     server.refresh()
+    # Claude Code tells the turn this opens that the user hasn't written since the
+    # Escape.
     assert nudged == [
         f"leaf wake: {claimed} has new input, which arrives with this message. "
         "The user wrote “which ships first?” They are waiting on the page for your "
-        "answer."
+        "answer, whatever you were stopped doing in the terminal."
     ]
 
 

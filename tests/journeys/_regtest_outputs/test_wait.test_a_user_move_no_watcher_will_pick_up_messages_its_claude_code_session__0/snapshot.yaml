@@ -9,4 +9,4 @@ socket user frame:
     content: >-
       leaf wake: <page> has new input, which arrives with this message. The user
       wrote “while the turn runs”, “while a wait holds the lease”, “to a Codex task”
-      and “after the watcher died” They are waiting on the page for your answer.
+      and “after the watcher died”

@@ -31,6 +31,7 @@ from render_harness import (
     PANEL,
     SHOW_AS,
     consume_browser_errors,
+    drafts_on_server,
     expect_panel_offers,
     expect_questions_answered,
     hide_and_show,
@@ -54,6 +55,7 @@ from render_harness import (
     said,
     selection_field,
     sending,
+    stored_draft_text,
     stored_drafts,
     take_browser_errors,
     told,
@@ -2626,12 +2628,49 @@ def test_words_typed_as_the_server_restarts_go_with_the_reload_unasked(browser, 
     expect(field).to_have_js_property("value", "Hello world")
 
 
+@pytest.mark.parametrize("last_answer", ["heard", "lost"])
+def test_words_typed_after_the_server_restarts_are_still_saved(
+    browser, serve, last_answer
+):
+    """A server restarted under another Leaf goes on taking the user's words while the
+    reload waits for them to leave the box, so a browser that dies there loses none, also
+    where the old server took a save and stopped before it answered."""
+    page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
+    field = page.locator(".lf-fp-field leaf-text")
+    write(field, "Hello")
+    assert stored_draft_text(page, "general") == "Hello"
+    typed = "Hello"
+    if last_answer == "lost":
+        held = []
+        page.route("**/api/draft", held.append)
+        typed += ","
+        page.keyboard.insert_text(",")
+        holding(page, held, 1, "the save the old server took")
+        page.unroute("**/api/draft")
+        answer_as_another_runtime(page)
+        assert held[0].fetch().json()["written"]
+        refuse(held[0])
+    else:
+        answer_as_another_runtime(page)
+    for letter in " rehearsal":
+        typed += letter
+        page.keyboard.insert_text(letter)
+        wait_for(
+            lambda: drafts_on_server(page)["general"]["text"],
+            lambda text, typed=typed: text == typed,
+            failure=f"the server never held {typed!r}",
+        )
+    expect(field).to_be_focused()
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+
+
 def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_leave(
     browser, serve
 ):
     """Leaf's reload asks nothing, but a page's own leave prompt can keep the document,
     as when the user stays there. The next departure is the user's, so Leaf asks before
-    it drops the words the restarted server refused (records/drafts.js, `beforeunload`)."""
+    it drops words no save has landed (records/drafts.js, `beforeunload`)."""
     page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
     prompts = []
     page.on("dialog", lambda dialog: (prompts.append(dialog.type), dialog.dismiss()))
@@ -2644,21 +2683,18 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
     field = page.locator(".lf-fp-field leaf-text")
     write(field, "Hello")
     answer_as_another_runtime(page)
-    # The words are stranded once the server has refused their write; until then the
-    # write carries them, and leaving asks nothing.
     with page.expect_response(lambda response: response.url.endswith("/api/draft")):
         page.keyboard.insert_text(" world")
     with page.expect_event("dialog"):
         page.keyboard.press("Escape")
     page.evaluate('() => removeEventListener("beforeunload", window.ownPrompt)')
-    # A reload of the user's own, which no Leaf code asks for, while a write of the
-    # words is out. The page refuses every answer once its own reload is under way, so
-    # that write carries nothing either.
-    with hold_routes(page, "**/api/draft") as held:
+    # A reload of the user's own, which no Leaf code asks for. The words are stranded
+    # once their save has failed; until then it carries them, and leaving asks nothing.
+    page.route("**/api/draft", refuse)
+    with page.expect_event("requestfailed"):
         write(field, "Hello world!")
-        holding(page, held, 1, "the draft's write")
-        with page.expect_event("dialog"):
-            page.evaluate("() => location.reload()")
+    with page.expect_event("dialog"):
+        page.evaluate("() => location.reload()")
     assert prompts == ["beforeunload", "beforeunload"]
     expect(field).to_have_js_property("value", "Hello world!")
 

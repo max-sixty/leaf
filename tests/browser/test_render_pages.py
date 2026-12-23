@@ -67,6 +67,7 @@ from render_harness import (
     margins_laid_out,
     nudge,
     open_page,
+    open_threads,
     panel_field,
     panel_menu,
     panel_settled,
@@ -317,6 +318,57 @@ def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     expect(arrival.locator("[data-lf-at]")).to_have_attribute("data-lf-line", "1555")
     expect(arrival.locator("[data-lf-at]")).to_be_in_viewport(ratio=1)
     assert pane.evaluate("element => element.scrollTop") > 0
+
+
+def test_sort_source_stays_under_a_thread_the_reader_goes_to(browser, serve):
+    """Going to a thread that stands on the source pane holds the pane while the film
+    runs, so the thread and the reply being typed stay in view, until the reader acts
+    on the film again."""
+    context = browser.new_context(
+        reduced_motion="reduce", viewport={"width": 1440, "height": 900}
+    )
+    note = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "anchor": {"element": "sort-source-note"},
+        "text": "Why six?",
+    }
+    page = open_page(
+        browser, serve(named_source("rust-sort"), events=[note]), context=context
+    )
+    scrub = page.locator("#sort-film .sort-scrub")
+    pane = page.locator("#sort-source")
+    marked = pane.locator("[data-lf-at]")
+
+    # A seek, as the playback clock sets it: no input the reader made.
+    def seek(portion):
+        line = marked.get_attribute("data-lf-line")
+        scrub.evaluate(
+            "(element, portion) => { element.value = element.max * portion; element.dispatchEvent(new Event('input', {bubbles: true})); }",
+            portion,
+        )
+        expect(marked).not_to_have_attribute("data-lf-line", line)
+        rendered(page)
+
+    open_threads(page)
+    page.locator(".lf-fp-thread").click()
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_in_viewport(ratio=1)
+    scroll_settled(page, "#sort-source")
+    held = pane.evaluate("element => element.scrollTop")
+    seek(0.5)
+    expect(marked).not_to_be_in_viewport()
+    assert pane.evaluate("element => element.scrollTop") == held
+    page.keyboard.type("Because")
+    seek(0.7)
+    expect(marked).not_to_be_in_viewport()
+    expect(card).to_be_in_viewport(ratio=1)
+    assert pane.evaluate("element => element.scrollTop") == held
+
+    scrub.press("ArrowRight")
+    seek(0.5)
+    expect(marked).to_be_in_viewport(ratio=1)
 
 
 def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, serve):
@@ -1024,6 +1076,29 @@ def test_an_example_with_long_names_fits_a_phone(
         held = page.locator(box).first
         expect(held).to_be_visible()
         assert held.evaluate("box => box.scrollWidth <= box.clientWidth"), box
+
+
+def test_the_queue_page_works_from_the_number_in_its_box(browser, serve):
+    page = open_page(browser, serve(named_source("queue")))
+    work = page.get_by_role("spinbutton", name="Average work per request")
+    for typed, shown in (("20000", "20.0 s"), ("0", "0.0 ms"), ("200", "200 ms")):
+        work.fill(typed)
+        expect(page.locator("#work-part")).to_have_text(shown)
+
+
+def test_next_on_me_opens_the_folded_note_its_question_stands_in(browser, serve):
+    page = open_page(browser, serve(named_source("orders-store")))
+    note = page.locator("#note-s5")
+    question = page.locator("#reports-route-q")
+    button = page.get_by_role("button", name="The agent’s note on s5’s replica lag")
+    button.click()
+    expect(note).to_be_hidden()
+    page.keyboard.press("m")
+    expect(question).to_be_focused()
+    expect(question).to_be_visible()
+    expect(button).to_have_attribute("aria-expanded", "true")
+    button.click()
+    expect(note).to_be_hidden()
 
 
 def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, serve):

@@ -964,6 +964,7 @@ def hold_routes(target, pattern=None, *, when=None):
     block, yielding an empty list.
     """
     held: list = []
+    holds = True
     registered: list[tuple[object, object]] = []
     patterns = (
         ()
@@ -974,7 +975,7 @@ def hold_routes(target, pattern=None, *, when=None):
     )
 
     def callback(route):
-        if when is None or when(route):
+        if holds and (when is None or when(route)):
             held.append(route)
         else:
             route.continue_()
@@ -997,6 +998,9 @@ def hold_routes(target, pattern=None, *, when=None):
                 target.unroute(pat, cb)
         raise
     else:
+        # A request that arrives during the release goes on by itself: held, it would
+        # keep `unroute_all` waiting for good.
+        holds = False
         for route in list(held):
             route.continue_()
         held.clear()
@@ -2236,6 +2240,19 @@ def confirming_resize_notices(page, attempt, again=None):
                 errors.append(problem)
     if confirming_notices:
         errors.append(confirming_notices[0].but(values={"confirmation": "recurred"}))
+
+
+def expect_key_faces(badges, *keys):
+    """Each of `badges`, a widget's own (`keys.badge`), shows its key in `keys`, and none
+    where that is empty. CSS draws the key, so it is no text of the page's."""
+    expect(badges).to_have_count(len(keys))
+    for at, key in enumerate(keys):
+        if key:
+            expect(badges.nth(at)).to_have_attribute("data-lf-key-face", key)
+        else:
+            expect(badges.nth(at)).not_to_have_attribute(
+                "data-lf-key-face", re.compile("")
+            )
 
 
 def active_digit_bindings(page):

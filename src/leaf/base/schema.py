@@ -229,6 +229,7 @@ AWAITS_SCHEMA = {
         "submits": {"const": True},
         "value": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         "all": {"type": "string", "pattern": f"^{HTML_NAME}$"},
+        "receipt": {"const": True},
     },
     "required": ["value"],
     "additionalProperties": False,

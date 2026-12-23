@@ -29,7 +29,7 @@
         }
       },
       "file-list": {
-        "description": "File paths with optional Git status, opaque datum keys, and the path currently displayed by a file viewer.",
+        "description": "File paths with optional Git status, counts of changed lines, opaque datum keys, and the path currently displayed by a file viewer.",
         "schema": {
           "type": "object",
           "properties": {
@@ -48,6 +48,14 @@
                   },
                   "status": {
                     "enum": ["added", "modified", "deleted", "renamed"]
+                  },
+                  "additions": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "deletions": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": ["path"],
@@ -220,7 +228,8 @@
       "value": "choose",
       "when": {
         "settled": [false]
-      }
+      },
+      "receipt": true
     },
     "verbs": {
       "choose": {

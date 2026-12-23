@@ -18,7 +18,9 @@ from interact_support import (
     append_carried_log_record,
     append_event,
     claim_page,
+    last_deliverable_seq,
     read_record,
+    receive_through,
     record_claim,
     serving,
     vendored_at_another_protocol,
@@ -209,6 +211,34 @@ def test_a_hosted_thread_codex_unloads_keeps_its_page(page_dir):
     assert service_model.claim_is_active(after)
     assert before is not None and after is not None
     assert after["acquisition"] == before["acquisition"]
+
+
+def test_a_hosted_turn_is_held_to_its_answer_as_its_thread_reloads(claimed, capsys):
+    """App Server unloads the thread as the host resumes it for the visitor's next
+    comment, and Leaf can record that end once the comment's turn has opened. The turn
+    is still asked for its answer before it ends."""
+    from click.testing import CliRunner
+
+    from leaf.commands.cli import cli
+
+    record_claim(claimed, harness="embedded", app_server=os.getpid())
+    turn = sessions_model.prompt_turn("s1", "next")
+    assert turn is not None
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "why?"}
+    )
+    receive_through(claimed, last_deliverable_seq(claimed))
+    opened = int(datetime.fromisoformat(turn["turn_opened"]).timestamp())
+    ended = CliRunner().invoke(
+        cli,
+        ["session-end", "--ended-at", str(opened)],
+        input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"}),
+    )
+    assert ended.exit_code == 0, ended.output
+    hooks_model.cmd_hook(
+        "codex", {"hook_event_name": "Stop", "session_id": "s1", "turn_id": "next"}
+    )
+    assert "1 acknowledged user update with no answer" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

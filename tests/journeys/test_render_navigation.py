@@ -1656,8 +1656,8 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     page.wait_for_function(shown)
     # A click from the card's thread into its Reply, cut off at the window's top, leaves
     # the page and the box under the pointer still: the pointer found the box where it
-    # is. The first word typed there brings the card back, as a browser brings a field
-    # back for its caret. The box goes past the pixel of slack, as above.
+    # is. Words typed there leave it still too while the user sees the caret, as a
+    # browser leaves a field. The box goes past the pixel of slack, as above.
     page.keyboard.press("Escape")
     expect(card.locator(".lf-page-thread")).to_be_focused()
     reply.evaluate(
@@ -1681,10 +1681,9 @@ def test_a_thread_walk_card_leaves_and_returns_with_its_anchor(browser, serve):
     assert page.evaluate("() => document.scrollingElement.scrollTop") == held
     assert reply.bounding_box()["y"] == pytest.approx(pressed["y"], abs=0.5)
     page.keyboard.type("S")
-    page.wait_for_function(
-        "() => document.querySelector('.lf-margin-preview leaf-text')"
-        ".getBoundingClientRect().top >= 0"
-    )
+    expect(reply).to_have_js_property("value", "S")
+    rendered(page)
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == held
 
 
 def test_an_addressed_link_leaves_the_user_at_its_destination(

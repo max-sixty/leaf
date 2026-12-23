@@ -49,6 +49,9 @@ KEPT = """() => Object.keys(localStorage).filter((key) => key.includes("lf-unsen
 # A page that never hears it is going, as one the system or a phone ends.
 UNHEARD = """addEventListener(
   "pagehide", (event) => event.stopImmediatePropagation(), true)"""
+# A page that never hears it is going or hidden, as one whose browser ends at once.
+ENDED = """for (const [target, kind] of [[window, "pagehide"], [document, "visibilitychange"]])
+  target.addEventListener(kind, (event) => event.stopImmediatePropagation(), true);"""
 
 
 @pytest.fixture(params=["browser", "firefox_browser", "webkit_browser"])
@@ -144,10 +147,11 @@ def test_words_written_while_the_server_was_gone_come_back_unsent(serve, user, s
 
 def test_a_tab_at_an_unsent_comments_address_reports_no_missing_thread(serve, user):
     """The tab comes back at the address of a thread that only the page that sent the
-    comment knew. It says once that the comment wasn't sent, and never, however often it
-    reloads, that the page has no such thread."""
+    comment knew, though that page ended without hearing it was going. It says once that
+    the comment wasn't sent, and never, however often it reloads, that the page has no
+    such thread."""
     url = serve(NOTED_PAGE)
-    page = open_page(None, url, context=user)
+    page = open_page(None, url, context=user, init_script=ENDED)
     with server_gone(serve, page):
         compose(page, "#p1", FIRST)
         page.keyboard.press(SEND)

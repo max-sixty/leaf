@@ -484,6 +484,7 @@ class DraftTransferError extends Schema.TaggedError
 
 
 
+
 // The store this document last heard and its version then, from a reading or from a
 // write that was the only change since one. A document served without its drafts has
 // heard none until its news first arrives.
@@ -742,11 +743,16 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         return true;
       };
 
+      // Brings what the browser keeps for `ctx` up to date, where it keeps anything.
+      const keepUnsentInLayer = (ctx        ) => {
+        if ([...kept.values()].some((entry) => entry.ctx === ctx))
+          runBeside(keepUnsent(ctx));
+      };
+
       // The copy of `ctx` still to write, once what the browser kept of it is taken in.
       const nextWaiting = (ctx        ) => {
         while (!draftCache.get(ctx)?.pending && takeLeft(ctx));
-        if ([...kept.values()].some((entry) => entry.ctx === ctx))
-          runBeside(keepUnsent(ctx));
+        keepUnsentInLayer(ctx);
         const copy = draftCache.get(ctx);
         return copy?.pending ? { ...copy, pending: copy.pending } : null;
       };
@@ -890,6 +896,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         hearDrafts: hearDraftsInLayer,
         catchUp,
         writeDraft: writeDraftInLayer,
+        keepUnsent: keepUnsentInLayer,
       };
     }),
   ).pipe(Layer.provide(unsentStore));
@@ -1089,6 +1096,7 @@ export const startSending = (sent         ) => {
   pressed.add(sent.words.attempt);
   sending.set(sent.words.attempt, sent);
   publish(sent.ctx);
+  getService(Drafts).keepUnsent(sent.ctx);
 };
 // What this document is still sending under `attempt`, if anything.
 export const sendingOf = (attempt        )                           =>

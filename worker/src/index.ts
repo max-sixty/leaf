@@ -11,10 +11,11 @@
  * A visitor's records outlive a deploy at the same page protocol and store format
  * (`storage.ts`), as a local page outlives a Leaf update: the next release's container
  * restores them and serves them on its own runtime, and a new protocol or format selects
- * new records. A deploy reaches the edge and a session object at different moments, so
- * the edge names the scope it chose (`Leaf-Record-Scope`), and an object whose release
- * has another reads and writes nothing and says the site is being updated. The maintainer chose this over a record per release, which reset every
+ * new records. The maintainer chose this over a record per release, which reset every
  * visitor's comments, choices and agent thread at each deploy.
+ * A deploy reaches the edge and a session object at different moments, so each request
+ * to an object names the scope the object was chosen by (`askSession`), and one whose
+ * release has another touches no record and says the site is being updated.
  * Every answer names the release of the code that gave it (`Leaf-Release`): the edge
  * its own, a container the one its image runs, and a saved response the one whose
  * container captured it, which the store serves only to that release. A session's
@@ -72,11 +73,14 @@ import { proxyModelRequest } from "./model-proxy";
 import {
   activeCookie,
   activeFromCookie,
+  askSession,
+  containerId,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
   pageRoute,
   readBoundedText,
+  RECORD_SCOPE,
   releaseAssetRoute,
   sampleCorsHeaders,
   sampleHeaders,
@@ -148,7 +152,6 @@ const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
-const RECORD_SCOPE = "Leaf-Record-Scope";
 // A started container answers on its port within about 7 s. One that has not answered
 // in many times that is stuck, and the request that waits on it fails.
 const CONTAINER_READY_MS = 120_000;
@@ -668,15 +671,11 @@ function recordScope(manifest: SiteManifest): string {
   return `${manifest.protocol}.${STORE_FORMAT}`;
 }
 
-function containerId(sessionId: string, scope: string): string {
-  return `${scope}:${sessionId}`;
-}
-
 function siteUpdating(): Response {
   return new Response(
     '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">' +
       "<title>leaf.page</title><p>leaf.page is being updated. " +
-      "This page will open by itself in a few seconds.",
+      "This page will open by itself.",
     {
       status: 503,
       headers: {
@@ -1082,9 +1081,7 @@ export default {
         return response;
       }
     }
-    const scoped = new Request(request);
-    scoped.headers.set(RECORD_SCOPE, scope);
-    const answered = env.PAGES.getByName(privateContainer).fetch(scoped);
+    const answered = askSession(env, privateContainer, request);
     const handOver = async (response: Response) => {
       const accepted = await acceptedEvent(response);
       if (accepted) {

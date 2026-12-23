@@ -1166,6 +1166,7 @@ describe("product-site delivery", () => {
       expect(request.url).toBe(
         "http://container/examples/triage-board/_leaf/agent/prewarm",
       );
+      expect(request.headers.get("Leaf-Record-Scope")).toBe(SCOPE);
       expect(logged).toHaveBeenCalledWith(
         expect.objectContaining({ event: "container_prewarm_completed" }),
       );

@@ -804,7 +804,7 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
             // A mark's left edge is its time, 12 px in from the track's ends.
             off: Math.max(...all.map(mark => {
               const at = Number(mark.style.getPropertyValue('--lf-axis-at'));
-              return Math.abs(track.left + 24 + at * (track.width - 48)
+              return Math.abs(track.left + 20 + at * (track.width - 40)
                 - mark.getBoundingClientRect().left);
             })),
             inside: all.filter(mark => mark.matches('.lf-trace-moment-pin')).every(mark => {
@@ -916,7 +916,7 @@ def test_trace_moments_and_playhead_stay_on_the_scale_at_its_ends(browser, serve
     quoted = user.locator("#example")
     expect(timeline_of(quoted)).to_have_js_property("tabIndex", -1)
     position = quoted.locator(".lf-trace-position").inner_text()
-    quoted.locator(".lf-trace-moment-pin").last.click()
+    quoted.locator(f".lf-trace-lane-moments {WORDS}").last.click()
     expect(quoted.locator(".lf-trace-position")).to_have_text(position)
     expect(quoted.locator(".lf-trace-bookmark:enabled")).to_have_count(0)
 

@@ -23,7 +23,7 @@ import {
   AXIS_TICK_SPACING as SPACING,
 } from "/runtime/lib/time-axis.js";
 
-const EDGE = 24;
+const EDGE = 20;
 
 
 

@@ -43,7 +43,6 @@ from render_harness import (
     sending,
     stamp_page,
     stored_draft_text,
-    stored_drafts,
     write,
     write_draft_elsewhere,
 )
@@ -458,7 +457,9 @@ def test_a_suggestion_nobody_changed_leaves_the_passage_free_for_a_comment(
     field = page.locator(".lf-response-control")
     compose(page, "#p3")
     suggest(page)
-    expect(field).to_have_js_property("value", page.locator("#p3").text_content().strip())
+    expect(field).to_have_js_property(
+        "value", page.locator("#p3").text_content().strip()
+    )
 
     if leave == "comment":
         page.keyboard.press("Tab")
@@ -486,7 +487,9 @@ def test_a_suggestion_nobody_changed_leaves_the_passage_free_for_a_comment(
         )
     ).to_be_visible()
     assert "Draft kept" not in page.locator(".lf-live").text_content()
-    assert stored_drafts(page) == {}
+    page.keyboard.press("ControlOrMeta+z")
+    rendered(page)
+    assert field.evaluate("field => field.value") == ""
 
 
 def test_a_suggestion_holding_the_users_words_is_kept(browser, serve):

@@ -20,8 +20,8 @@
      `savedView` from a different revision places the page only when no fragment aimed
      it (`restoresSavedView`); a "Page updated" notice is shown only when the page shows
      a revision newer than any the tab has shown (`showsUpdatedNotice(currentRevision)`).
-     When none of those claims a fresh arrival, an element marked with HTML `autofocus` receives
-     default arrival focus (`landsAutofocus`).
+     When none of those claims a fresh arrival, an element marked with HTML `autofocus`
+     receives default arrival focus (`landsAutofocus`).
    - A new comment's box opens only where the entry's record says the user was in it. An
      unsent comment is otherwise a stop of the thread walk and a row of Threads. */
 

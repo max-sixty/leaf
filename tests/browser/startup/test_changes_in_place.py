@@ -423,7 +423,7 @@ def test_open_latest_says_the_page_was_updated_only_when_it_is_newer_than_any_sh
     assert "Page updated" not in live.text_content()
 
     show_version(2)
-    stamp_page(d, revised(PAGE, BETA), "put Delta back")
+    stamp_page(d, revised(PAGE, BETA, DELTA), "out while v1 is open")
     told(page)
     show_version(0)
     wait_for_revision(page, 4)

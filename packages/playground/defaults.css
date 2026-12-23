@@ -282,7 +282,6 @@ lf-playground[controls] {
       z-index: 2;
       max-block-size: 50dvh;
       overflow-y: auto;
-      scroll-padding-block-end: calc(var(--lf-playground-foot-height, 0px) + 6px);
       --lf-top: 0px;
       --lf-holds-height: 1;
 

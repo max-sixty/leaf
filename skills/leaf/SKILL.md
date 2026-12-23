@@ -46,6 +46,7 @@ allowed-tools:
   - Bash(jq:*)
   - Bash(mktemp:*)
   - Read(~/.local/state/leaf/screens/**)
+  - Read(/${CLAUDE_SKILL_DIR}/**)
 ---
 
 Develop the work with the user on a live web page.

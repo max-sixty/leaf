@@ -18,7 +18,12 @@ from leaf.pages.page_snapshot import PageSnapshot
 from leaf.pages.render_check.browser import browser_hint, end_browser, launch_browser
 from leaf.pages.render_check.page_code import run_page_code
 from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.screens import ScreenFailed, save_opening, save_screens
+from leaf.pages.render_check.screens import (
+    ScreenFailed,
+    out_of_reach_on_a_phone,
+    save_opening,
+    save_screens,
+)
 from leaf.pages.render_check.version import RenderReading, render_revision
 from leaf.serving.reader import read_reader
 from leaf.source.layer import LayerComposition
@@ -295,14 +300,16 @@ def browser_check(
     def read(browser, url: str):
         saved = None
         if not render:
+            on_a_phone: list[Finding] = []
 
-            def picture(page):
+            def look(page):
                 nonlocal saved
                 saved = save_opening(page, page_dir)
+                on_a_phone.extend(out_of_reach_on_a_phone(page))
 
-            then = picture if screens else None
+            then = look if screens else None
             code = run_page_code(browser, url, scheme, desktop.viewport, then)
-            return code, None, saved
+            return [*code, *on_a_phone], None, saved
         # The render's page takes the page-code reading, so the page loads once for
         # both.
         errors: list[Finding] = []

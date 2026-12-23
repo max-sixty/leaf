@@ -550,8 +550,8 @@ test("rail packing preserves already held pin footprints", () => {
 test("a pin read before a scroll and a move of its target moves every field that stands on the page", () => {
   // The layout seats a row from the pin an earlier pass prepared, carried by the scroll
   // since and by its target's move across the page (margin-layout.js, `seatings`): each
-  // field read off the page moves with both, its bounds, the window's and the page's
-  // edges, with the scroll alone, and every other field stays as it was.
+  // field read off the page moves with both, its bounds' sides, which keep it from
+  // widening the page, with the scroll alone, and every other field stays as it was.
   const at = (left, top) => box(left, top, left + 44, top + 44);
   const moved = (left, top) => at(left + 13, top - 250 + 40);
   const read = {
@@ -573,7 +573,7 @@ test("a pin read before a scroll and a move of its target moves every field that
       open: 140,
     },
     folded: true,
-    bounds: box(4, -Infinity, 386, Infinity),
+    bounds: box(4, 15, 386, 65),
   };
   assert.deepEqual(shiftedPin(read, { x: 13, y: -250 }, { x: 0, y: 40 }), {
     came: 3,
@@ -599,7 +599,7 @@ test("a pin read before a scroll and a move of its target moves every field that
       open: 140,
     },
     folded: true,
-    bounds: box(17, -Infinity, 399, Infinity),
+    bounds: box(17, -195, 399, -145),
   });
 });
 

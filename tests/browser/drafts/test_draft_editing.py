@@ -956,14 +956,11 @@ CELLS = r"""| Step | Owner | Day |
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
-    engine, request, serve, subtests
-):
-    """Words typed at the end of a cell keep the order they were typed in, spaces and
-    all, and stay in the cell. End goes to the end of the last cell's words, past an
-    escaped `|` and into a cell with none, Home to the start of the first's, and the
-    right arrow takes the caret from one to the other. On the empty line under a table,
-    in a quote or out of one, End stays on that line."""
+def test_keys_go_to_a_table_row_s_own_words(engine, request, serve, subtests):
+    """End goes to the end of the last cell's words, past an escaped `|` and into a cell
+    with none, Home to the start of the first's, and the right arrow takes the caret from
+    one to the other. Words typed or composed there stay in the cell. On the empty line
+    under a table, in a quote or out of one, End stays on that line."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -972,7 +969,6 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
                 '<h1>Cells</h1><lf-draft id="cells"><pre>Words.</pre></lf-draft>',
             )
         ),
-        init_script=MARGIN_EDITOR_ROOTS,
     )
 
     def draft():
@@ -997,26 +993,6 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
             page.keyboard.press("Space")
             compose(page, "正午")
             stands("| Monday at noon |", "| Monday at noon 正午 |")
-            page.keyboard.press("Home")
-            for _ in "Freeze":
-                page.keyboard.press("ArrowRight")
-            page.keyboard.type(" it all")
-            stands("| Freeze |", "| Freeze it all |")
-            rendered(page)
-            x, y = field.evaluate(
-                """field => {
-                  const walker = document.createTreeWalker(
-                    window.marginEditorRoots.get(field), NodeFilter.SHOW_TEXT);
-                  while (!walker.nextNode().data.includes('Ana'));
-                  const words = document.createRange();
-                  words.selectNodeContents(walker.currentNode);
-                  const {right, top, height} = words.getBoundingClientRect();
-                  return [right - 1, top + height / 2];
-                }"""
-            )
-            page.mouse.click(x, y)
-            page.keyboard.type(" and Bob")
-            stands("| Ana |", "| Ana and Bob |")
             at = "field => field.selectionStart"
             page.keyboard.press("End")
             last = field.evaluate(at)
@@ -2663,8 +2639,8 @@ def test_words_composed_on_a_blank_line_keep_the_block_gap(browser, serve):
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
 
 
-# The places where the field hides or covers a space or a line break, other than in a
-# table: source with `^` at the caret, and the words typed there.
+# The places where the field hides or covers a space or a line break: source with `^` at
+# the caret, and the words typed there.
 HIDING_PLACES = {
     "a wrapped line": ("We moved^\nand it helped.", " it now"),
     "a wrapped line, two spaces typed": ("We moved.^\nAnd it helped.", "  It did"),
@@ -2684,6 +2660,12 @@ HIDING_PLACES = {
     "bold words": ("We **moved^\nit**.", " it now"),
     "a link's words": ("We [moved^\nit](https://a.example).", " it now"),
     "code in an item": ("- We\n  ```\n  moved^\n  ```", " it now"),
+    "a head's cell": ("| We^ | it |\n| - | - |\n| moved | it |", " it now"),
+    "a cell": ("| a | b |\n| - | - |\n| We^ | it |", " it now"),
+    "a cell's start": ("| a | b |\n| - | - |\n| We | ^it |", "now it "),
+    "a last cell": ("| a | b |\n| - | - |\n| We | it^ |", " it now"),
+    "an empty cell": ("| a | b |\n| - | - |\n| We | ^ |", "it now"),
+    "a row left open": ("| a | b |\n| - | - |\n| We | it^", " it now"),
 }
 
 
@@ -2736,6 +2718,11 @@ def test_words_typed_where_a_space_or_break_is_hidden_stay_as_typed(
         page.keyboard.type(" for good")
         page.keyboard.press("ControlOrMeta+z")
         assert field.evaluate(value) == source
+        page.keyboard.press("Space")
+        compose(page, "正午")
+        page.keyboard.type(" for good")
+        assert field.evaluate(value) == source.replace("cache", "cache 正午 for good")
+        write(field, source)
         field.evaluate(place, source.index("and"))
         page.keyboard.press("Backspace")
         assert field.evaluate(value) == source.replace("\n", "")

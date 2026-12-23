@@ -199,7 +199,6 @@ import { readingIn, showReading } from "./thread/reply-landing.js";
 import {
   anchorForRange,
   anchoringIsReady,
-  elementNamed,
   resolveAnchor,
 } from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
@@ -224,6 +223,7 @@ import { nextRender } from "../lib/frame-pass.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
+import { fragmentId } from "../base/anchor-coordinate.js";
 import { getService } from "../base/document-context.js";
 import { ServerClient } from "../transport/server-client.js";
 
@@ -397,7 +397,10 @@ function readRecord(
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
     folded: Boolean(
-      elementNamed(readAtom, location.hash)?.matches("details:not([open])"),
+      location.hash &&
+      document
+        .getElementById(fragmentId(location.hash))
+        ?.matches("details:not([open])"),
     ),
   };
 }

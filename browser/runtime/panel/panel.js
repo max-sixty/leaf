@@ -119,7 +119,8 @@
  *   its width while a view stands, at rest and widened alike, which the user chose over
  *   Close in the row, which takes room from the field at rest; only a search's or a
  *   mode's ✕ stands there then (**The row**). The
- *   panel stands on the window's foot, so a view grows and shrinks from its top edge,
+ *   panel stands on the window's foot, but for a phone's thread whose subject is there
+ *   (thread-place.js), so a view grows and shrinks from its top edge,
  *   and its head line moves with it: news, such as an answer growing a thread, carries
  *   the thread's presses up with its name. A press on the head line that grows the view
  *   holds its height as it acts, so the presses there stay under the pointer for the

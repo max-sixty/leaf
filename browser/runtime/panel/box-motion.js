@@ -25,8 +25,8 @@
      `resolving`, through `holdThreadView`), so a landing after that draw scrolls the
      view at the height it holds. A click in the view is judged once the draw it causes
      commits (`judgePress`), and the caret entering a rewrite holds the view too.
-   - Readings: the pointer near the fold mark's corner, a long draft, and an anchored
-     panel flipped below its seat.
+   - Readings: the pointer near the fold mark's corner, a long draft, and a panel whose
+     top edge is the fixed one (`growsDown`).
 
    The panel stands it as its box mounts and ends it as the box goes (panel.js,
    `bind`): every listener, observer and declaration it makes goes with it (`release`).
@@ -90,8 +90,7 @@ const holding = (view             )         =>
 const inRewrite = (node             )          =>
   Boolean(node && closestAcross(node, ".lf-msg:has(> .lf-msg-body > .lf-msg-editor)"));
 
-// What the box reads of its nodes: whether CSS Anchor Positioning flipped an open anchored
-// panel below its seat, where the pointer is over the box, and whether the draft in the
+// What the box reads of its nodes: whether an open panel grows down (`growsDown`), where the pointer is over the box, and whether the draft in the
 // field runs past three lines.
 const flipped = createStateAtom(false);
 export const boxFlippedAtom = flipped.atom;
@@ -197,6 +196,13 @@ function motionBetween(was       , next       )                    {
 export function standBox(nodes            , read          ) {
   const { host, card, restBox, field } = nodes;
   const place = standThread(nodes, read);
+  // The trial's switch puts A away, and stands it again, while a thread is open.
+  const placeA = () => {
+    if (read(arrangementAtom) === "A") return placeThread(host, read);
+    host.toggleAttribute("data-lf-at-top", false);
+    host.style.removeProperty("--lf-thread-subject");
+  };
+  let arranged = read(arrangementAtom);
   const listening = new AbortController();
   const { signal } = listening;
   // A view that arrives fades in as the box moves to it.
@@ -214,8 +220,7 @@ export function standBox(nodes            , read          ) {
   // draw owes from there: its kind and the opening the box stood for, whose replacement
   // the motion waits on to stand (`playPending`), with the box as it stood.
   let shape = shapeOf(read);
-  // The opening the panel was last stood for (`placeThread`).
-  let placed = "";
+  placeA();
   let pending                                               = null;
   let captured                                      = null;
   let boxAnimation                   = null;
@@ -477,12 +482,10 @@ export function standBox(nodes            , read          ) {
     longDraft.set(lines > 3.5);
   });
   length.observe(field);
-  // Whether the open panel grows down: a phone's thread at the window's top, or an anchored
-  // panel that CSS Anchor Positioning flipped below its seat.
-  const flips = () =>
-    place.atTop() ||
-    (!panelRow().folded &&
-      getComputedStyle(host).alignSelf === "start");
+  // Whether the panel's top edge is the fixed one: a phone's thread at the window's top
+  // (thread-place.js), or an anchored panel that CSS flipped below its seat.
+  const growsDown = () => getComputedStyle(host).alignSelf === "start";
+  const flips = () => place.atTop() || (!panelRow().folded && growsDown());
   const unflip = whenChanges(flips, flipped.set, [host]);
 
   // Leaf's reader draws into the open thread's view on its own schedule; keep the
@@ -664,7 +667,7 @@ export function standBox(nodes            , read          ) {
     if (!panelTop()?.thread || cause === "drop" || overPanel(node)) return;
     const view = threadView();
     const rewriting = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
-    // A panel opening down from its seat has its top edge fixed, so the view's growth
+    // A panel that grows down has its top edge fixed, so the view's growth
     // carries the reply under it. With the user in the reply the view holds its height,
     // and the answer they wait for goes on below its fold, behind New reply. New reply
     // stands at that fold, so it keeps the hold too, and stays under the press that
@@ -761,17 +764,12 @@ export function standBox(nodes            , read          ) {
       const kind = motionBetween(was, shape);
       if (kind) capture(kind, was.opening);
       if (place.before()) cancelMotion();
-      const arrangement = read(arrangementAtom);
-      if (placed === arrangement + shape.opening) return;
-      placed = arrangement + shape.opening;
-      const top = flips();
-      if (arrangement === "A") placeThread(host, read);
-      else {
-        host.toggleAttribute("data-lf-at-top", false);
-        host.style.removeProperty("--lf-thread-subject");
-      }
+      if (shape.opening === was.opening && arranged === read(arrangementAtom)) return;
+      arranged = read(arrangementAtom);
+      const top = growsDown();
+      placeA();
       // No motion of the box's height carries it to the window's other end, so it fades in.
-      if (flips() === top) return;
+      if (growsDown() === top) return;
       cancelMotion();
       fadeIn(card);
     },

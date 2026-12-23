@@ -1,15 +1,13 @@
 /* Compiled from thread-place.ts by build/typescript.mjs; edit that file. */ /* Which end of a phone's window a thread opens at, so that it covers none of what it is
    about. The end and the subject's near edge stand on the panel (`data-lf-at-top`,
-   `--lf-thread-subject`), and floating-panel.css gives the thread its room from them.
-   They stay until the panel's next opening: nothing the user or the page does meanwhile
-   moves the thread to the other end, and the page never scrolls for it. */
+   `--lf-thread-subject`) until its next opening, and floating-panel.css gives a thread
+   its place and room from them where the window is a phone's. */
 
 
 import { placeBox, shownWindow } from "../dom/geometry.js";
 import { layoutPx } from "../lib/keeps.js";
 import { shifted } from "../lib/rect.js";
 import { scrollRange } from "../lib/scroll-range.js";
-import { windowHoldsCard } from "../readings/content-layout.js";
 import { threadDestination } from "../records/thread/placement.js";
 import { panelThread } from "./panel-state.js";
 
@@ -17,20 +15,21 @@ const endFor = (subject     , shown     )                 =>
   subject.top + subject.bottom > shown.top + shown.bottom ? "top" : "foot";
 
 export function placeThread(host             , read          ) {
-  const thread = windowHoldsCard() ? null : panelThread(read);
+  const thread = panelThread(read);
   const where = thread && threadDestination(thread.id);
-  const stands = where && placeBox(where);
+  let subject             = where && placeBox(where);
   const shown = shownWindow({ viewport: "layout", item: host });
-  const inView = stands && stands.bottom > shown.top && stands.top < shown.bottom;
   // The page travels to a subject out of the window, clear of a panel at the foot, so it
   // counts where the page stands scrolled to its end: only one still low there needs the
-  // top.
-  const page = document.scrollingElement ;
-  const left = scrollRange(page).top[1] - page.scrollTop;
-  const subject = stands && (inView ? stands : shifted(stands, 0, -left));
+  // top. One past the window even there is in a scroller of its own, which brings it.
+  if (subject && (subject.bottom <= shown.top || subject.top >= shown.bottom)) {
+    const page = document.scrollingElement ;
+    subject = shifted(subject, 0, page.scrollTop - scrollRange(page).top[1]);
+    if (subject.top >= shown.bottom) subject = null;
+  }
   const end = subject ? endFor(subject, shown) : "foot";
   host.toggleAttribute("data-lf-at-top", end === "top");
-  if (subject && (inView || end === "top"))
+  if (subject)
     host.style.setProperty(
       "--lf-thread-subject",
       layoutPx(end === "top" ? subject.top : subject.bottom),

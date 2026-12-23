@@ -61,7 +61,7 @@ def _refreshes_restate_no_margin_name(page, population):
     otherwise return the same clean `[]` it returns when nothing is wrong.
 
     Half of `render` runs in a frame callback — `scheduleMarginLayout` and
-    `scheduleRoving` are its whole tail — and five refreshes in one synchronous task
+    `rowsChanged` are its whole tail — and five refreshes in one synchronous task
     never reach it. Each refresh is therefore
     read across a settled frame, which both pages allow. The layout pass
     places every row from what it writes, so a refresh that restated a posture, an
@@ -1022,7 +1022,7 @@ def test_threads_on_two_parts_of_a_picture_stand_an_entry_each_tracing_its_part(
             "chart",
             ["week 2, sessions 5,200", "week 3, sessions 8,412"],
             "week 3, sessions 8,412",
-            page.locator("#weeks .lf-chart-marks > circle:not(.lf-chart-aim)"),
+            page.locator("#weeks .lf-chart-marks > circle"),
         ),
         (
             "flow",

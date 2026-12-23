@@ -94,9 +94,6 @@ export type PageStartupOptions = Readonly<{
   // The intent retained as boot started, so a press made while the page
   // arrives owns the page.
   bootIntent: UserIntent;
-  // What hears the page's native layout read: the overlay's margin, where it presents
-  // the page's annotations.
-  layoutRead: ((changed: boolean) => unknown) | undefined;
 }>;
 
 /** Report a startup that could not finish, through `serverClient` where boot has one:
@@ -145,7 +142,6 @@ export const pageStartup = ({
   scripts,
   initialStateRead,
   bootIntent,
-  layoutRead,
 }: PageStartupOptions) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -275,7 +271,7 @@ export const pageStartup = ({
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
-        openDocumentLayout(layoutRead ? { onRead: layoutRead } : {});
+        openDocumentLayout();
         announcePageInterface();
         landFragment();
         // Anchoring opened as the page's scripts ran, and placement placed every anchor

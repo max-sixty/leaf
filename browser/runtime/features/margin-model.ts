@@ -647,7 +647,6 @@ export function clusterProjection<O extends Offer>(
     primary,
     hasOptions,
     optionsOpen,
-    optionsExpanded: optionsOpen && expandedKey === entry.key,
     folded: folds,
     options: optionGroupProjection(
       entry,

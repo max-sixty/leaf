@@ -28,7 +28,8 @@ be shared.
 
 The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
 the URL is the page's own address, which the tab keeps and which opens the page again in
-that browser. Leaf opens no public tunnel.
+that browser. The host and port alone open nothing, so a user who sees "Key required"
+needs the page's URL, which `leaf page list` prints. Leaf opens no public tunnel.
 
 A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
 on the address an SSH session arrived at, else on loopback. A name set there or with

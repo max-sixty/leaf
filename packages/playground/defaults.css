@@ -444,10 +444,11 @@ lf-playground[controls] {
       }
       & > :not(form) {
         --lf-top: var(--lf-playground-top);
+        --lf-bottom: var(--lf-playground-controls-height, 0px);
 
         &,
         & * {
-          scroll-margin-block-end: var(--lf-playground-deck);
+          scroll-margin-block-end: var(--lf-bottom);
         }
       }
     }

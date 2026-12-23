@@ -88,7 +88,6 @@ const intentFor = (entryKey, threadKey, index = 0, overrides = {}) => ({
   entryKey,
   index,
   accompanies: false,
-  forced: true,
   disclosed: false,
   origin: null,
   ...overrides,
@@ -168,7 +167,6 @@ test("advanceCardIntent moves to another unseated row on the same target when a 
   assert.equal(next?.threadKey, "t2");
   assert.equal(next?.entryKey, "id:mounts-p@January");
   assert.equal(next?.accompanies, true);
-  assert.equal(next?.forced, true);
 });
 
 test("advanceCardIntent returns null when the last thread at a target leaves or remaining rows are seated", () => {

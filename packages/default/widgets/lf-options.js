@@ -891,6 +891,7 @@ export const Options = Html.component({
                           hint: `${ELSE}…`,
                           sends: multiple ? "add" : "answer",
                           refusesMedia: "Images can’t go in an answer",
+                          cornerAtRest: false,
                           busy: !canChoose,
                         },
                         onEmit: {

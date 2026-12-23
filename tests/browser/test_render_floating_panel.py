@@ -5762,10 +5762,11 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
 
 
 @pytest.mark.parametrize("over", ["on me", "words Safari drops"])
-def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over):
+def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, over):
     """The menu can stand over a panel that rests folded, reached from On Me or from the
-    row that offered selected words. Its row says it folds the panel, so it does, also
-    when the words are gone by then, as Safari on an iPhone drops them for a press."""
+    row that offered words Safari on an iPhone then drops for a press. The Leaf icon opens
+    On Me while something waits there, so the menu's row is a finger's only way to unfold
+    the panel. Pressed again, the row folds it."""
     question = (
         '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>'
         '<lf-options id="sailing-pick"><lf-option id="noon">Noon</lf-option>'
@@ -5796,6 +5797,13 @@ def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over)
         page.evaluate("getSelection().removeAllRanges()")
         rendered(page)
     fold = menu.locator('[data-lf-row="command:panel.floating.fold"]')
+    expect(fold).to_contain_text("Unfold the panel")
+    fold.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+
+    panel_menu(page, touch=True)
     expect(fold).to_contain_text("Fold to the Leaf icon")
     fold.tap()
     expect(panel).to_have_attribute("data-lf-rest", "mark")

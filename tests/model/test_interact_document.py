@@ -4768,7 +4768,7 @@ def test_a_pick_of_an_option_the_user_added_reads_as_their_words(page_dir):
             **{key: field for key, field in meaning.items() if key != "answer"},
             "unit": own,
             "creates": "lf-option",
-            "state": {**meaning["state"], "unit": "option", "record": None},
+            "state": {**picked["meaning"]["state"], "unit": "option", "record": None},
         },
     }
     pick = {

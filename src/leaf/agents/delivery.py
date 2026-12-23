@@ -919,12 +919,10 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     # user made them; consecutive inputs of one verb share a clause.
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
-        acted = answer(event)
+        parts: list[tuple[str, list[str]]] = []
         if text := event.get("text") or rewrite(event):
             parts = [("wrote", [text])]
-        elif rewrite(acted) is not None:
-            continue
-        else:
+        elif (acted := answer(event)) and rewrite(acted) is None:
             picked, wrote = list(acted["facts"]["says"].values()), own_words(acted)
             parts = (
                 [("took back", picked + wrote)]

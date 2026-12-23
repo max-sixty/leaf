@@ -325,9 +325,9 @@ export function holdPlaceOf(node: Element | Range | null | undefined) {
   const from = around && edgeAt(around, "top");
   return () => {
     if (!kept() || !stillDrawn(holder)) return false;
-    return around && from !== null && edgeAt(node, "top") < top && stuckBox(holder)
-      ? returnPlace(around, from)
-      : returnPlace(node, top);
+    const lifted = edgeAt(node, "top") < top && stuckBox(holder);
+    if (lifted && around && from !== null && returnPlace(around, from)) return true;
+    return returnPlace(node, top);
   };
 }
 

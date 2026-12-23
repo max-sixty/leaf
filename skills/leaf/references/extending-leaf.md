@@ -402,6 +402,10 @@ the current one, with `step` raised at each landing.
   within the header. To clip a box that holds a sticky header, use `overflow: clip`,
   since `hidden` stops the header from sticking.
 
+  A box stuck at the foot sets `--lf-bottom` to its height on the content above it, or
+  comment marks draw over it, and `scroll-margin-block-end: var(--lf-bottom)` there for
+  focus.
+
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
   `beforematch`.
 - **Motion** is a CSS transition or `motion()` from `widget-api.js`, which stops for a

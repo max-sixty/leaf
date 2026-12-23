@@ -84,7 +84,8 @@ import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
-import { OutsideScopes, askKey } from "/runtime/dom/keyboard/outside-keys.js";
+import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
+import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
@@ -227,7 +228,7 @@ function pushData(sources, contract = "json/v1") {
 }
 
 /** Walk `html` into `SourceNode[]`, keying elements by `id` when present, and mount in a host div. */
-function mountMarkup(html, { onError } = {}) {
+function mountMarkup(html, { onError, keys = false } = {}) {
   const host = document.createElement("div");
   if (onError) host.addEventListener("error", onError);
   document.body.append(host);
@@ -236,7 +237,7 @@ function mountMarkup(html, { onError } = {}) {
     t.innerHTML = markup;
     return walkSource(t.content, { keyOf: (el) => el.id || freshKey() });
   };
-  const tree = mountTree(host, walk(html));
+  const tree = mountTree(host, walk(html), keys);
   return {
     host,
     revise: (nextHtml) => tree.revise(walk(nextHtml)),
@@ -2699,11 +2700,12 @@ test("a widget offers its question's answers wherever the user is, and their key
       commits,
     }));
   const question = `question:widget:${id}`;
+  // The keys the question offers, as the keyboard beside the tree reads them.
   const keyed = () =>
-    readAtom(OutsideScopes.atom)
-      .find(({ scope }) => scope === question)
+    keyReading(readAtom)
+      ?.input.scopes.find(({ scope }) => scope === question)
       ?.rows.map(({ command, keys }) => [command, keys]);
-  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
   try {
     await whenApplicationPresented();
     await settled();
@@ -2745,10 +2747,6 @@ test("a widget offers its question's answers wherever the user is, and their key
   }
   await settled();
   assert.equal(choicesOf(readAtom, item), null);
-  assert.equal(
-    readAtom(OutsideScopes.atom).some(({ scope }) => scope.startsWith("question:")),
-    false,
-  );
 });
 
 test("a question drawn twice is answered away from its widget through the drawing that offered first", async () => {
@@ -3885,7 +3883,7 @@ test("a views widget's own redraw after it shows the view it opened on never len
 const GeneratedMessage = UiSchema.TaggedEnum({ Bumped: {} });
 
 // A widget that draws a view holder of its own (`data-lf-gen`, `data-lf-views`) with no
-// `id`, as extending-leaf.md lets a package draw one, and a button that draws it again.
+// `id`, and a button that draws it again.
 const GeneratedViews = Html.component({
   name: "GeneratedViews",
   props: Schema.Struct(widgetProps),

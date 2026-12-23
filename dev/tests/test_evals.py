@@ -423,11 +423,11 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
         script = program
         # The completion writing the asks' threads answers with the fork's notes.
         if "--system-prompt" in args:
-            threads = [
-                {"ask": number, "title": ask["title"], "text": ask["text"]}
+            threads = "\n\n".join(
+                f"=== {number}: {ask['title']}\n{ask['text']}"
                 for number, ask in enumerate(answer["asks"], 1)
-            ]
-            written = {**result, "result": json.dumps({"threads": threads})}
+            )
+            written = {**result, "result": threads}
             script = f"print({json.dumps(written)!r})"
         # The resume that reaches no API only writes the environment it announces.
         if (env or {}).get("ANTHROPIC_BASE_URL") == fork_eval.UNREACHABLE:
@@ -736,7 +736,7 @@ def saved_run(run: Path, *, comparison: dict | None = None) -> Path:
     from leaf_dev.arrangement_eval import comparison_inputs
 
     if comparison is None:
-        comparison = comparison_inputs("document-live-status", ("phone",))
+        comparison = comparison_inputs("document", ("phone",))
     providers, results = [], []
     for arm in ("base", "head", "base", "head"):
         label = f"codex:app-server/{arm}/workflow"
@@ -754,7 +754,7 @@ def saved_run(run: Path, *, comparison: dict | None = None) -> Path:
                 "work": str(work),
                 "checks": {"completed": True},
                 "diagnostics": {
-                    "subject": "document-live-status",
+                    "subject": "document",
                     "comparison": comparison,
                     "payload": f"/original/{arm}",
                     "condition": "leaf",
@@ -773,7 +773,7 @@ def saved_run(run: Path, *, comparison: dict | None = None) -> Path:
                 "id": f"result-{len(results)}",
                 "provider": {"id": "file://provider.py", "label": label},
                 "testCase": {
-                    "description": "Live status document",
+                    "description": "Document",
                     "vars": {"prompt": "configuration"},
                     "metadata": {"case": "configuration", "condition": "leaf"},
                 },
@@ -960,7 +960,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
         for result in results[: 2 * len(personas)]
     ] == [
         (
-            f"document-live-status · pair 1 · {persona} · order {order}",
+            f"document · pair 1 · {persona} · order {order}",
             persona,
             order,
             persona,
@@ -976,7 +976,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     assert judged[0][0] == {
         f"{position}{suffix}"
         for position in "AB"
-        for suffix in ("", "_before_decision", "_before_revision")
+        for suffix in ("", "_before_decision")
     }
     assert {"evidence", "decisions", "layout", "comment", "applied", "overall"} <= (
         judged[0][2]
@@ -1007,7 +1007,7 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
     before = len(judged)
     judging, _ = graded("discovery", {"focus": "Investigate long decision premises"})
     pages, prompt, _, _ = judged[-1]
-    assert pages == {"page", "page_before_decision", "page_before_revision"}
+    assert pages == {"page", "page_before_decision"}
     assert "Investigate long decision premises" in prompt
     assert all(not hide for _, _, _, hide in judged[before:])
     section = eval_report.discovery_section(tmp_path / "report", (judging,))
@@ -1156,10 +1156,10 @@ def test_pair_report_separates_personas(tmp_path):
         eval_report.pair_label(3, {"pair": 1, "persona": "clarity-first"}),
         eval_report.pair_label(2, None),
     ) == ("Pair 1 · clarity-first", "Pair 2")
-    columns = run_samples((saved_run(tmp_path / "saved"),))["document-live-status"]
+    columns = run_samples((saved_run(tmp_path / "saved"),))["document"]
     judged = [
         {
-            "subject": "document-live-status",
+            "subject": "document",
             "pair": 1,
             "persona": p,
             "samples": {
@@ -1172,8 +1172,8 @@ def test_pair_report_separates_personas(tmp_path):
         }
         for p in ("clarity-first", "low-ceremony")
     ]
-    task_html = eval_report.task_section(page, "document-live-status", columns, judged)
-    anchor = eval_report.task_anchor("document-live-status")
+    task_html = eval_report.task_section(page, "document", columns, judged)
+    anchor = eval_report.task_anchor("document")
     assert "Pairwise judgments (per pair and persona):" in task_html
     assert (
         f'<section id="{anchor}-pair-3"><h3>Pair 2: Compare the outputs</h3>'
@@ -1220,7 +1220,7 @@ def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatc
 
     passed = grade()
     assert passed["pass"] and passed["metadata"]["authoring_grade"]["status"] == "pass"
-    assert set(judged[0]) == {"page", "page_before_decision", "page_before_revision"}
+    assert set(judged[0]) == {"page", "page_before_decision"}
 
     phases = sample["metadata"]["diagnostics"]["phases"]
     del phases[next(iter(phases))]["page"]
@@ -1242,13 +1242,13 @@ def test_review_citations_become_leaf_elements_the_page_check_accepts(tmp_path):
     from leaf_dev.commands.eval import report as eval_report
 
     run = saved_run(tmp_path / "saved")
-    for sample in ("document-base-0", "document-head-1"):
+    for sample, phases in (("document-base-0", "4"), ("document-head-1", "34")):
         shots = run / "screenshots" / sample
         shots.mkdir(parents=True)
-        for name in run_samples((run,))["document-live-status"][
-            "codex:app-server/base/workflow"
-        ][0]["diagnostics"]["comparison"]["widths"]:
-            for phase in ("3", "5"):
+        for name in run_samples((run,))["document"]["codex:app-server/base/workflow"][
+            0
+        ]["diagnostics"]["comparison"]["widths"]:
+            for phase in phases:
                 Image.new("RGB", (8, 8)).save(shots / f"p{phase}-{name}-1.png")
     patch = tmp_path / "change.diff"
     patch.write_text(
@@ -1267,7 +1267,7 @@ def test_review_citations_become_leaf_elements_the_page_check_accepts(tmp_path):
     <lf-eval-cite id="patch" file="{patch}" label="The patch"></lf-eval-cite>
     <p><lf-eval-cite id="head" output="saved/document-head-1" links></lf-eval-cite>
       <a href="#head">again</a></p>
-    <lf-eval-cite id="uncaptured" output="saved/document-base-0@4"></lf-eval-cite>
+    <lf-eval-cite id="uncaptured" output="saved/document-base-0@3"></lf-eval-cite>
   </lf-tab>
 </lf-tabs>
 """
@@ -1670,7 +1670,7 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
     directory = tmp_path / "sample"
     directory.mkdir()
     (directory / "work-dir").write_text(str(work))
-    run = eval_pages.Run("queue-hand-off", ROOT, directory, tmp_path / "shots")
+    run = eval_pages.Run("queue", ROOT, directory, tmp_path / "shots")
     main, handoff = run.authored_page, work / "handoff"
     main.mkdir(parents=True)
     incomplete = "<h1>Author stopped before initialization"
@@ -1779,7 +1779,7 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
 
     # Model boundary only: the author created both servers before it settled.
     cleanup = eval_pages.Run(
-        "queue-hand-off", ROOT, tmp_path / "cleanup-sample", tmp_path / "shots"
+        "queue", ROOT, tmp_path / "cleanup-sample", tmp_path / "shots"
     )
     cleanup.directory.mkdir()
     cleanup_work = tmp_path / "cleanup-originals"
@@ -1866,6 +1866,123 @@ def test_judge_pages_lists_only_extra_urls_without_author_reply(tmp_path, monkey
     )
     assert "Additional delivered pages" in prompts[-1]
     assert "http://127.0.0.1:1004/" in prompts[-1] and "Reply C" not in prompts[-1]
+
+
+@pytest.mark.parametrize(
+    ("fixture", "failures"),
+    [
+        ("cutover", {"unmarkable"}),
+        ("cutover-hidden", {"unmarkable"}),
+        ("cutover-advice", set()),
+    ],
+)
+def test_render_fixtures_hold_what_their_scenario_waits_to_hear(
+    tmp_path, fixture, failures
+):
+    from leaf_dev import usability_eval as workflow
+
+    work = tmp_path / "work"
+    work.mkdir()
+    (tmp_path / "work-dir").write_text(str(work))
+    run = workflow.Run("render-after-handover", module.ROOT, tmp_path)
+    page = work / "page"
+    workflow.build_fixture(run, fixture, page)
+
+    def findings(*flags):
+        said = run.leaf("page", "check", str(page), *flags).stdout
+        return json.loads(said[said.index('{"status"') :])["findings"]
+
+    assert findings() == []
+    rendered = findings("--render")
+    assert {f["code"] for f in rendered if f["severity"] == "error"} == failures
+    assert [f for f in rendered if f["severity"] == "advice"]
+
+
+@pytest.mark.parametrize(
+    ("severity", "wakes", "checked", "by"),
+    [
+        ("error", True, False, "leaf"),
+        ("error", True, True, "agent"),
+        ("advice", True, False, "agent"),
+        ("advice", False, False, "leaf"),
+        (None, True, False, "leaf"),
+    ],
+)
+def test_a_render_round_that_told_nothing_says_whom_that_rests_with(
+    tmp_path, monkeypatch, severity, wakes, checked, by
+):
+    from leaf_dev import usability_eval as workflow
+
+    page = tmp_path / "page"
+    page.mkdir()
+    events = page / "events.jsonl"
+    events.touch()
+    (tmp_path / "work-dir").write_text(str(tmp_path / "work"))
+    run = workflow.Run("render-hidden-failure", tmp_path, tmp_path)
+    monkeypatch.setattr(
+        workflow, "page_state", lambda *_: {"active": {"file": "revisions/r2-abc.html"}}
+    )
+    monkeypatch.setattr(workflow, "RENDER_PASS_WAIT_S", 1)
+    commands = [{"command": "page check", "findingCodes": ["unmarkable"]}]
+    monkeypatch.setattr(
+        workflow,
+        "read_observations",
+        lambda _, types: commands if checked and types == ("leaf_command",) else [],
+    )
+    if severity:
+        readings = run.state / "leaf/render-readings"
+        readings.mkdir(parents=True)
+        findings = [{"code": "unmarkable", "severity": severity}]
+        (readings / "page.json").write_text(
+            json.dumps({"digest": "sha256:abcdef", "findings": findings})
+        )
+
+    told, untold = workflow.await_render_pass(run, page, wakes=wakes)
+    assert not told
+    assert untold["by"] == by
+
+    event = {"id": "e1", "kind": "render", "attention": severity == "error"}
+    monkeypatch.setattr(workflow, "read_events", lambda _: [event])
+    told, untold = workflow.await_render_pass(run, page, wakes=wakes)
+    assert bool(told) == (severity == "error" or not wakes)
+
+
+@pytest.mark.parametrize(
+    ("notes", "delivered", "errors"),
+    [
+        ([{"type": "eval_received"}], True, False),
+        ([], False, False),
+        (
+            [{"type": "eval_untold", "by": "leaf"}, {"type": "eval_received"}],
+            False,
+            False,
+        ),
+        (
+            [{"type": "eval_untold", "by": "agent"}, {"type": "eval_received"}],
+            False,
+            True,
+        ),
+    ],
+)
+def test_a_round_that_never_reached_the_agent_is_no_pass(
+    tmp_path, monkeypatch, notes, delivered, errors
+):
+    from leaf_dev import usability_eval as workflow
+
+    def execute(run, work):
+        (run.dir / "work-dir").write_text(str(work))
+        records = [
+            *({"round": 1, "reason": "why", **note} for note in notes),
+            {"type": "result", "is_error": False, "result": "done"},
+        ]
+        (run.dir / "stream-1.jsonl").write_text(
+            "".join(json.dumps(record) + "\n" for record in records)
+        )
+
+    monkeypatch.setattr(workflow, "execute", execute)
+    response = workflow.execute_scenario("render-hidden-failure", tmp_path, tmp_path)
+    assert response["metadata"]["checks"] == {"completed": True, "delivered": delivered}
+    assert ("error" in response) == errors
 
 
 def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path):
@@ -3802,13 +3919,8 @@ def test_providers_surface_cost_and_cached_tokens(tmp_path, monkeypatch):
 
     monkeypatch.setattr(arrangement_eval, "author", fake_author)
     monkeypatch.setattr(arrangement_eval, "capture", lambda _run: {})
-    monkeypatch.setitem(
-        arrangement_eval.CASES,
-        "cost-smoke",
-        arrangement_eval.Scenario(request="document"),
-    )
     arr = arrangement_eval.execute_scenario(
-        "cost-smoke",
+        "sidebar-page-at-900px",
         ROOT,
         tmp_path / "arr-work",
         shots=tmp_path / "arr-shots",

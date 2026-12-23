@@ -2,7 +2,7 @@
 
    A module builds the chrome it injects with the library's control constructors
    (lib/controls.js), which write the marks read here, and marks words it writes apart
-   from the author's with `data-lf-gen` (the runtime's own with `generatedElement`). A
+   from the author's with `data-lf-gen`, as the runtime's own views do. A
    behavior module reads a box from inside `measure` (lib/shown-box.js). A label whose
    words change holds one room for all of them with `data-lf-room`, which the theme
    sizes without script and which cuts words past it (controls.css). A module that
@@ -186,11 +186,12 @@ export function reveal(el                , mayReveal               ) {
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //
-// Holding while a pointer is down anywhere would need no declaration, and is not done.
-// A grab by keyboard has no pointer; a press whose release the window never hears
-// stays down until the next press (focus.js, `pressing`), which would hold every
-// revision on a page the user is only reading; and Undo's availability follows these
-// hands as a signal, so a pointer's would drop its chip at every press.
+// Holding while a pointer is down anywhere would need no declaration, and is done only
+// for a reload, which would lose the press (dom/focus.js, `typingOrPressing`). A grab
+// by keyboard has no pointer; a press whose release the window never hears stays down
+// until the next press (dom/press.js, `pressing`), which would hold every revision on a
+// page the user is only reading; and Undo's availability follows these hands as a
+// signal, so a pointer's would drop its chip at every press.
 //
 // Held is half of records/undo.js's `unaccountedGesture`, so taking it up or putting it
 // down moves core's ⌘Z row — a row no widget declares. The hands are an
@@ -431,7 +432,7 @@ addEventListener(
 // comes back outside it.
 function onSelectedWords(range       , x        , y        ) {
   const tree = range.startContainer.getRootNode();
-  const caret = document.caretPositionFromPoint(x, y, {
+  const caret = document.caretPositionFromPoint?.(x, y, {
     shadowRoots: isShadowRoot(tree) ? [tree] : [],
   });
   const node = caret?.offsetNode;

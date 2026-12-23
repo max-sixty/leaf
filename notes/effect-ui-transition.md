@@ -298,6 +298,30 @@ Every landing keeps these rules:
   committed reading. `createStateAtom` adds no derived hop of its own: it exposes its
   writable atom as a read-only type (`base/state-atom.ts`, #10486).
 
+**Thread ownership.** 3c, 3d and 3d′ finish against one contract: each fact about a
+thread's opening, drawing and landing is reported once, by the owner that knows it, and
+one owner composes them. No owner adds a promise, resolver, callback slot or second
+cancellation for a fact another reports, and no general landing service stands between
+them.
+
+| Fact                                                                         | Reported by                                                                                                                                                                | Read by                                                                                                                                             |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which thread is open, and the reader the user asked for                      | the opening (`records/thread/destination.ts`): routes `record`, views `release`, `advance`, `leave`                                                                        | every reader, travel                                                                                                                                |
+| A reader can draw a thread now                                               | each reader for its own life: the primary (`attachPrimary`, `released`), seats (`outlets.ts`), the margin's card (`supplyCard`)                                            | the opening                                                                                                                                         |
+| Where the open thread is drawn, and which reader stands it                   | the opening composes it (`drawn`, `openingMoves`); 3d moves the card's close and advance choice into it                                                                    | every view of the thread; travel's passive moves                                                                                                    |
+| Which thread the user is at                                                  | the opening's readings, provided once (`ThreadsHere`, `records/thread/thread-keys.ts`)                                                                                     | `c` and a drawn thread's keys alike                                                                                                                 |
+| The rail's homes committed (#6)                                              | the rail, from its own Mount as the draw that moved them commits, naming the homes; unchanged homes complete at once                                                       | what reads a row's box after a pass                                                                                                                 |
+| A card's placement for a request (#5)                                        | the card, synchronously from its own flush, with the opening or placement request it satisfies (no PubSub hop: 3193b00f7e)                                                 | travel waits for its own request's placement or its replacement; the transcript takes each placement; geometry asks the mounted card to place again |
+| Which navigation is current, and the right to focus, scroll and step history | travel (`features/anchor-travel.ts`, `navigations`): one `FiberHandle` runs each route, the next run interrupts it, and only the latest navigation's intent commits a step | every route; the opening, which places no thread while one runs (`reportTravel`); passive moves defer to one still landing (`travellingTo`)         |
+
+A route is an Effect: its waits on readers, seats and arrivals interrupt with it, and a
+reader's open takes a signal that ends with the route or the reader. A passive move runs
+in travel's `switchMap`; one that opens the thread records the opening, which changes
+the reading under it, so its route outlives the move in travel's scope. A repeated
+placement at the same key is its own request, so a wait on `standsAt.key` alone, which
+the last placement already satisfies, is no wait. Callers made before the root reach
+travel's navigations through the root's services until they run inside Effect.
+
 The landings, in order:
 
 - **3a. Floating panel: done (#10488).** Each module of `panel/` writes its own state
@@ -330,30 +354,32 @@ The landings, in order:
   their forward declarations in `application.ts`, and the `standOverlay` slot.
   CodeMirror stays behind `<leaf-text>` (`text-field.ts`), whose textarea-like host 25
   runtime modules and 150 test files address.
-- **3c. Opening and moving a thread** (`records/thread/`, `features/anchor-travel.ts`).
-  One destination owns the opening and decides how it changes: on a gesture, when the
-  readers that can draw it change, when the margin's entries change, and on restoration
-  across a revision. The margin supplies its entries, their geometry and the opener;
-  presentation supplies mounted readers. An entries change and its consequence for the
-  opening commit together: yield keeps the opening for another reader, close releases
-  it, advance changes the thread. The margin's install-in-place keeper
-  (`captureCurrentLocation`, `restoreCard`) retires into `carry`. Every entry point moves
-  with this decision: the panel, the card, a seat, the question walk, Resume writing,
-  history and revision restoration. Anchor travel becomes the surviving navigation owner
-  above, ordering reveal, presentation, handover, focus and history; passive moves and
-  restoration keep their scroll and history behavior. It removes the wiring that runs
-  both ways in `application.ts` (`threadFocusTarget`, `scrollToThread`,
-  `revealThread`, `arrive`, `primaryPresentation`, `primaryChanged`, `openInPanel`,
-  `clearFor`, `arriveEditor`, `focusForNavigation`). Proof: the existing reader-transfer,
-  editor Undo and history tests (`tests/browser/threads/test_threads_in_panel.py`,
-  `test_navigation.py`), the hidden-passage revision case
-  (`test_a_card_open_across_a_revision_opens_where_its_passage_stands`), a widget seat
-  and a package's primary reader, plus forced return after the available readers change
-  and a second navigation started during the first. 3d and the continuity half of 3e start
-  from 3c's branch once its destination is written, and merge after it. The
-  primary reader's own root (`primary-reader.ts:partView`) goes with this landing, with
-  its `mountChrome`, `relayedKeyboard` and `afterDraw` boundary and the props its `draw`
-  writes in from outside.
+- **3c. Opening and moving a thread: done (#10667).** One opening
+  (`records/thread/destination.ts`) holds the open thread and the reader asked for, and
+  what each reader reports it can draw, each registered for its supplier's life: the
+  margin's card (`supplyCard`, `MarginCard`: its entries, their geometry, the opener)
+  and the page's primary reader (`attachPrimary`). Where the open thread is drawn is
+  one reading of those (`drawn`), which decides the yield: a card stands its thread
+  only while its passage is drawn. The margin still picks close and advance, through the
+  opening's acts (`release`, `advance`) in its own batch; that choice moves into the
+  opening in 3d. Anchor travel is the one navigation owner above it
+  (`features/anchor-travel.ts`, `features/thread-routes.ts`): every route to a thread,
+  Open in panel and Show on page (`moveThread`), Show in message, and the passive moves
+  that carry a user in a thread, on the same part with their words and caret, to where
+  it is drawn as the readers change, across a revision and a replaced primary reader
+  too, each user navigation superseding the one before (`navigations`). The floating panel
+  and the margin supply what they do as an arrival lands (`supplyClearance`,
+  `supplyFocus`). `c` and a drawn thread's keys read the opening's own readings
+  (`ThreadsHere`). A
+  package's primary reader draws its parts in the page's tree (`ThreadPart`); one drawn
+  inside a package's own shadow root went (Max, 22 Dec). Gone: `application.ts`'s
+  two-way wiring, `readThreadsFrom`, travel's `travelling` map and intent counter, its
+  navigation atom holding an `AbortController`, the routes' `Promise.race`, never-aborted
+  passive signal and `runWait` slot, thread keys' `threadAtPlace` slot, the primary's open controller, the panel's and
+  margin's location keepers with `patchLocations`, `continueReply` and
+  `replyDestination`, the panel's reading landing, the primary reader's own roots, and the
+  tests' own roots in the runtime (`mountChrome`, `afterDraw`) with the keyboard's relay
+  for them.
 - **3d. Margin overlay** (`annotation-overlay/`, with the margin card and projection),
   around 3c's destination. The margin reports what it can present and draws the result,
   and makes no second decision about which thread stays open (`followCard`'s choice
@@ -363,10 +389,20 @@ The landings, in order:
   box on Send (the maintainer, 21 Dec), rebuilt as an Effect UI step view transition
   with one `viewTransitionName` for the box and its card, so the `SendFrame` that every
   opening carries as `origin` and the box's room reserved in the card's shape go.
-- **3e. Versions** (`features/version.ts`'s controller, `features/version-continuity.ts`).
-  Revision admission and continuity rebuild around Effect state, a thread is restored
-  through 3c's decision, and the construction cycles left in `application.ts` go.
-  Admission starts beside 3c; continuity follows from 3c's branch.
+- **3e. Versions: done (#10668).** `Versions` (`features/version.ts`) is a host service in
+  the root's scope: state application asks it to admit each newer revision
+  (`prepareActivation`), the state feed reads again as a held revision's hold ends
+  (`rereads`), as it does once the user asks for the latest over what they hold
+  (`showLatest`, `latestAsked`), and the page's startup and history take arrival and
+  departure from it. What it needs of the chrome above it is the root's `RevisionHost`;
+  the open thread and the reply in it are 3c's opening. Versions' presses call travel's
+  acts. The comparison is off, loading or showing, with one writer (`compare`), and the
+  picker reads its selection; its load is mounted in Versions' scope with the services
+  the Layer acquired, and continuity's watchers and listeners end with that scope. Gone:
+  `createVersionController` and its forward closures, `getService(StateFeed)` and the
+  Layer that followed the hold, the `versionPicker` registry, the picker's bound
+  comparison atom, the module-level revision cache, the comparison's import-time mount,
+  late service lookups, `committed` and `stoodAt`, and continuity's late `UserInputs`.
 
 Not rebuilt: the algorithms for authored readings (`readings/`), CodeMirror's editing,
 floating placement, the selection gesture and search slicing. Their view lifetimes,
@@ -389,12 +425,7 @@ without one before the transition is called complete.
 
 - **Item 15 widget Mount rewrites (`packages/`).** Bundled widgets already run as
   `defineWidget` Effect UI components; leave working widget `Mount`s, refs, and local
-  state alone unless a concrete user bug requires changing them. One such bug stands:
-  `lf-suggestion` builds its word emphasis (`lf-sug-ins`, `lf-sug-del`) as
-  `StaticRange`s over its slots' text when its children or outcome change
-  (`syncEmphasis`), so a nested widget that redraws its own markup afterwards, as
-  `lf-options` does, leaves the ranges on detached text; main shows the insertion tint
-  on those option labels only until something repaints them.
+  state alone unless a concrete user bug requires changing them.
 - **Item 18 (`Query.StreamService` / `Command.Service` transport rewrite).** In Effect
   4.2.1 an Atom built with `Atom.runtime` can follow a stream query via
   `changes(args)`, but it can skip intermediate values in a chunk and does not guarantee

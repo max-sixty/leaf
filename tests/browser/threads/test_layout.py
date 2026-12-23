@@ -1232,7 +1232,7 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
 
 
 def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
-    """The chrome's private rules live in one @scope block rooted at the runtime's
+    """The chrome's private rules live in one block nested in the runtime's
     own container, so whatever name a widget or a page coins, it matches none of
     them: lf-tabs marking itself lf-live — the chrome's name for its
     visually-hidden live region — would otherwise clip every tabbed page to a pixel. An
@@ -1253,16 +1253,16 @@ def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
     surface = threads_layout.coined_class_reach(page)
     unscoped, declared = set(surface["unscoped"]), set(surface["declared"])
     assert not unscoped - declared, (
-        "chrome rules outside its @scope block name classes the sheet does not declare "
+        "chrome rules outside its private block name classes the sheet does not declare "
         f"shared, so a page element wearing one meets them: {sorted(unscoped - declared)}"
         " — move the rule into the block, or add the class to chromeSharedClasses"
     )
     assert not declared - unscoped, (
-        "chromeSharedClasses declares classes no rule outside the @scope block names: "
+        "chromeSharedClasses declares classes no rule outside the private block names: "
         f"{sorted(declared - unscoped)}"
     )
     assert surface["worn"], (
-        "the probe wears no private class — the @scope block is missing or empty, so "
+        "the probe wears no private class — the private block is missing or empty, so "
         "this compares two unclassed twins"
     )
     assert surface["moved"] == [], (
@@ -1361,8 +1361,9 @@ def test_a_thread_card_opens_on_its_latest_message_and_fades_where_words_run_on(
 def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     browser, serve, scaled
 ):
-    """A whole-frame cap reserves the choices and Send before text scrolls; the attached
-    image hangs outside the frame (annotation-chrome.css). A window too short for the
+    """A narrow window holds the draft, Send and the response choices all at once, and
+    text scrolls for them; the attached image hangs outside the frame
+    (annotation-chrome.css). A window too short for the
     box keeps it on screen, its words with it.
 
     Scaled, the bar's containing block is a transformed box the window's size, which
@@ -1410,10 +1411,12 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
             bounds,
             parts,
         )
-        assert bounds["top"] <= part["top"] < part["bottom"] <= bounds["bottom"], (
-            bounds,
-            parts,
-        )
+        assert 0 <= part["top"] < part["bottom"] <= height, (bounds, parts)
+    # Nothing standing near the choices or Send takes a press meant for them.
+    presses = bar.locator(".lf-compose-submit, .lf-response-action:visible")
+    assert presses.count() >= 7
+    for at in range(presses.count()):
+        presses.nth(at).click(trial=True)
     resized(page, width, 120)
     # Unscaled, the box stays on screen. A chrome the page scales still stands it out of
     # a window this short.

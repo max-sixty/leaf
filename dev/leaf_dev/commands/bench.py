@@ -15,7 +15,7 @@ and how to check one change cheaply, is in `bench`'s docstring, which `--help` p
 
 Each page is served from each arm: a copy of this working tree taken as the run starts,
 so an edit made after it doesn't reach the Leaf the run measures, and with `--base` the
-merge base with main or REF, chosen as every A/B command chooses its arms
+merge base or REF, chosen as every A/B command chooses its arms
 (`arms.choose_arms`). A named example is this working tree's, read as each pass builds
 its page; `--authored` has the base take the example and its companions from its own
 tree.

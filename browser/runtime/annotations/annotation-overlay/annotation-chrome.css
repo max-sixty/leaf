@@ -4,8 +4,8 @@
  * margin rows, floating response placement and the contextual margin card; importing page chrome
  * needs none of it. */
 
-@scope (.lf-chrome) {
-  :scope {
+:where(.lf-chrome) {
+  &.lf-chrome {
     --lf-motion-grip-delay: 150ms;
   }
   /* The rail cannot trap a raised item below the page paint it summons. Only the item
@@ -113,20 +113,19 @@
   .lf-anchored-comment-box:not([data-lf-presentation="inline"]) {
     box-sizing: border-box;
     /* An auto-height positioned box borrows its inset-modified available height.
-       Intrinsic sizing keeps that inset from masquerading as content resize. */
+       Intrinsic sizing keeps that inset from masquerading as content resize. A column
+       rather than a grid, whose rows Safari 26 stretches to the whole window at an
+       intrinsic height. */
     height: max-content;
-    --lf-response-display: inline-grid;
+    flex-direction: column;
+    align-items: stretch;
     --lf-comment-frame-max-width: min(
       var(--lf-float-w, calc(100vw - 16px)),
       var(--lf-thread-card)
     );
     min-width: min(var(--lf-thread-card-min), var(--lf-comment-frame-max-width));
     max-width: var(--lf-comment-frame-max-width);
-    grid-template-columns: minmax(0, 1fr);
     --lf-comment-box-h: calc(var(--lf-response-height) + 2 * var(--lf-thread-frame));
-    grid-template-rows: minmax(var(--lf-comment-box-h), 1fr);
-    grid-auto-rows: auto;
-    align-items: end;
     max-height: var(--lf-float-h, calc(100dvh - var(--lf-head-room) - 16px));
     padding: var(--lf-comment-frame-top) 0 var(--lf-comment-frame-bottom);
     pointer-events: none;
@@ -176,10 +175,7 @@
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
     > .lf-anchored-comment-box-draft {
     display: grid;
-    grid-column: 1;
-    grid-row: 1;
-    align-self: stretch;
-    min-height: 0;
+    min-height: var(--lf-comment-box-h);
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   }
   .lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-field {
@@ -225,9 +221,7 @@
      words it cuts short wrap once it opens, and its key's room goes. The user
      doesn't carry it, so it shows no grip. */
   .lf-anchored-comment-box > .lf-anchored-comment-box-rest {
-    grid-column: 1;
-    grid-row: 1;
-    align-self: stretch;
+    min-height: var(--lf-comment-box-h);
     justify-content: flex-start;
     padding-inline: calc(var(--lf-thread-text-inset) - 1px + var(--lf-thread-frame));
     font: var(--lf-font-message);
@@ -527,7 +521,7 @@
   .lf-margin-thread .lf-page-thread {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, max-content) repeat(2, minmax(auto, max-content));
+    grid-template-rows: auto repeat(2, minmax(0, max-content)) minmax(auto, max-content);
     min-height: 0;
     min-width: 0;
   }

@@ -2,6 +2,7 @@
 reply editor's growth, and what a sent or arriving turn leaves in view."""
 
 import base64
+import re
 from io import BytesIO
 from itertools import pairwise
 
@@ -331,7 +332,7 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     reply.focus()
     expect(reply).to_be_focused()
-    margin_card.fail_draft(reply, "That writing place is unavailable")
+    margin_card.fail_draft(reply, "Unsent words are kept, but can't be edited here")
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -760,6 +761,77 @@ def test_news_at_a_card_s_end_shows_where_its_held_edge_keeps_the_reply_still(
         expect(preview.locator(".lf-thread-news:visible")).to_have_count(0)
     rendered(page)
     assert preview.evaluate(REPLY_BOX) == pytest.approx(typed, abs=0.5)
+
+
+def test_the_answer_to_a_comment_sent_low_in_the_window_shows_whole(browser, serve):
+    """The agent's progress and then its answer show whole as each lands in the card of
+    a comment on words low in the window, with no room beside them."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A comment low in the window",
+                '<div style="height: 60vh"></div>'
+                '<p id="low">Sizes marked with a tilde are estimated from mass.</p>'
+                '<div style="height: 200vh"></div>',
+            )
+        ),
+    )
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1024, 768)
+    page.locator("#low").click(modifiers=["Alt"], position={"x": 40, "y": 8})
+    page.keyboard.insert_text(
+        "What does the tilde mean here? If these sizes are guessed from mass, say so "
+        "on the page and let me filter to only the measured ones."
+    )
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_have_attribute("data-lf-thread-placement", re.compile(".+"))
+    rendered(page)
+    root = card.locator(".lf-page-thread").get_attribute("data-lf-thread")
+    transcript = card.locator(".lf-thread-transcript")
+
+    def shows_whole(words):
+        # The agent's progress draws as the thread's working message, its answer as
+        # a message (transcript.js).
+        message = transcript.locator(".lf-msg, .lf-thread-working", has_text=words)
+        expect(message).to_be_visible()
+        rendered(page)
+        expect(card.locator(".lf-new-reply")).to_have_count(0)
+        shown, room = message.bounding_box(), transcript.bounding_box()
+        assert room["y"] - 0.5 <= shown["y"], (room, shown)
+        assert shown["y"] + shown["height"] <= room["y"] + room["height"] + 0.5, (
+            room,
+            shown,
+        )
+        assert room["y"] + room["height"] <= 768, room
+
+    reply = {"kind": "reply", "author": "agent", "agent": "Claude", "parent": root}
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            **reply,
+            "revision": 1,
+            "ephemeral": True,
+            "text": "Checking how the sizes were estimated and where the page says so.",
+        },
+    )
+    told(page)
+    shows_whole("Checking how the sizes")
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            **reply,
+            "revision": 1,
+            "responds": root,
+            "text": "The tilde marks a size estimated from mass using the relation the "
+            "page describes. I said so beside the Size filter; the page has no "
+            "measured-only filter yet, so its Size filter still includes estimates.",
+        },
+    )
+    told(page)
+    shows_whole("The tilde marks a size")
 
 
 def test_news_under_a_card_s_words_waits_once_the_user_begins_in_its_reply_box(

@@ -255,7 +255,10 @@ sheet.replaceSync(`
     block-size: 1lh; contain: inline-size; color: var(--lf-quiet); }
   .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
     overflow-x: clip; text-overflow: ellipsis; }
-  :host(:not(:state(placeholder-shown))) .lf-field-placeholder { visibility: hidden; }
+  :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
+  .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
+    > .lf-field-placeholder { visibility: hidden; }
+  .lf-field-rest::placeholder { color: transparent; }
   /* The box's own controls at the placeholder's start or end take the pointer where they
      read, so while one stands the placeholder stands over the empty line; the rest of it
      passes the pointer on to the line beneath, as any placeholder does. A box offers one
@@ -1232,7 +1235,7 @@ class LeafText extends HTMLElement {
   }
 
   /** As a textarea's, a missing value writes no words: a widget may seed the box from
-   * a draft that doesn't exist yet (extending-leaf.md, "Focus, step landings, and popovers"). The
+   * a draft that doesn't exist yet (extending-leaf.md, "Verbs, `state`, questions, and bound data"). The
    * words come in as the one change that tells them from the box's (`differing`), so
    * the caret and selection keep their place in the words around it, as another tab's
    * words arriving in a box the user is writing in must leave them. The next key types

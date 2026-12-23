@@ -10,10 +10,12 @@
    The page keeps no room for the chrome, which stands over it. The page and panel
    scroll separately.
 
-   The private rules are one `@scope (.lf-chrome)`, so their class names cannot meet a
-   page's. Rules outside it are the shared vocabulary, each class declared in
+   The private rules are nested in one `:where(.lf-chrome)`, so their class names cannot
+   meet a page's. `@scope` would say the same, but Safari 26 applies none of its rules to
+   an element with a shadow root, such as every text field here (`leaf-text`). Rules
+   outside the block are the shared vocabulary, each class declared in
    `chromeSharedClasses` (base/stylesheets.js) and held to it by the render suite. A shared
-   class owns only the look shared on both sides of the scope line; placement stays with
+   class owns only the look shared on both sides of that line; placement stays with
    each surface.
 
    Every rule that draws a focus ring draws it with `--lf-focus-ring` or `--lf-focus-shadow`
@@ -126,7 +128,7 @@ html[data-lf-capture-area] {
 html[data-lf-draw-mode] {
   touch-action: pinch-zoom;
 }
-/* Keyframe names are document-global even beside an @scope block. The stable salt
+/* Keyframe names are document-global. The stable salt
    makes this runtime-private in the one CSS namespace scoping cannot protect. */
 @keyframes lf-runtime-4f3c2a8d-working {
   to {
@@ -134,7 +136,7 @@ html[data-lf-draw-mode] {
   }
 }
 /* Everything below is private to the chrome: no widget or page class can match it. */
-@scope (.lf-chrome) {
+:where(.lf-chrome) {
   /* The chrome's root, last in `body` (document-root.js). The page's styles end here:
      `all` drops every property the chrome would inherit from `body`, and every one a rule
      for the body's children (`body > :last-child`) sets here, which outweighs the guard
@@ -148,7 +150,7 @@ html[data-lf-draw-mode] {
      stacking contexts the page makes, and the page rises over Leaf only through the top
      layer (the ladder, styles/tokens.css) or a box a script adds to `body` after Leaf
      starts. */
-  body > div:scope {
+  body > div.lf-chrome& {
     all: initial;
     color-scheme: inherit;
     -webkit-locale: inherit;
@@ -161,7 +163,7 @@ html[data-lf-draw-mode] {
   }
   /* The duration floating box container transitions travel on (panel, margin card, and
      sent message entry), on the theme's curve (`--lf-motion-ease`, tokens.css). */
-  :scope {
+  &.lf-chrome {
     --lf-motion-box-resize: 240ms;
     --lf-motion-hint-confirm: 160ms;
   }
@@ -199,8 +201,8 @@ html[data-lf-draw-mode] {
 
   /* The layer is the runtime's, not the document's, so it never prints. */
   @media print {
-    :scope,
-    body > div:scope {
+    &.lf-chrome,
+    body > div.lf-chrome& {
       display: none;
     }
   }
@@ -221,12 +223,12 @@ html[data-lf-draw-mode] {
      drag that reaches any selectable part of the chrome extends the range through
      everything between, so the top answers for every surface and what may still be
      copied says so itself (.lf-thread-quote, .lf-msg-body). */
-  :scope:not(body > div),
+  &.lf-chrome:not(body > div),
   .lf-legend {
     position: static;
   }
-  :scope,
-  body > div:scope {
+  &.lf-chrome,
+  body > div.lf-chrome& {
     cursor: auto;
     user-select: none;
     -webkit-user-select: none;
@@ -347,6 +349,14 @@ html[data-lf-draw-mode] {
     --lf-comment-frame-bottom: calc(
       var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
     );
+  }
+  /* No card opens from the box in a narrow window (`windowHoldsCard`), so its frame keeps
+     no rows. A phone on its side has no room for them over its keyboard. */
+  @media (width <= 40rem) or ((height <= 30rem) and (pointer: coarse)) {
+    .lf-anchored-comment-box {
+      --lf-comment-frame-top: 0px;
+      --lf-comment-frame-bottom: 0px;
+    }
   }
   /* Each drawing stands in a paint stand over what it was drawn on (drawing-ink.js),
      anchored to it, so a stroke crosses content boundaries without becoming part of the
@@ -1469,7 +1479,7 @@ html[data-lf-draw-mode] {
   }
   /* A change's mark is an annotation, so hiding annotations (`g H`, annotations/annotation-layer.js)
      hides its bar too. */
-  :scope[data-lf-annotations-hidden] .lf-change-bar {
+  &.lf-chrome[data-lf-annotations-hidden] .lf-change-bar {
     background: transparent;
   }
   /* The change a Change entry points at, a box over the marks round all its blocks
@@ -1637,7 +1647,7 @@ html[data-lf-draw-mode] {
       background: Highlight;
       color: HighlightText;
     }
-    :scope :is([aria-pressed="true"], [aria-checked="true"], [aria-current]) {
+    &.lf-chrome :is([aria-pressed="true"], [aria-checked="true"], [aria-current]) {
       border-color: Highlight !important;
     }
   }

@@ -571,9 +571,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
           <section id="bg-user-workflows">
             <h2>
               <strong>User workflows</strong
-              ><span class="bg-feature-detail"
-                >: permission and interface comments</span
-              >
+              ><span class="bg-feature-detail">: permission and design comments</span>
             </h2>
 
             <section id="bg-signoff">
@@ -668,7 +666,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             <section id="bg-design-comments">
               <h3>
                 <strong>Design mode</strong
-                ><span class="bg-feature-detail">: comment on the interface</span>
+                ><span class="bg-feature-detail">: comment on the design</span>
               </h3>
               <p id="bg-design-guide">
                 Press <kbd>l</kbd>, then click <strong>Street map</strong>. Leaf opens a
@@ -1690,13 +1688,15 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <kbd>V</kbd>) names that version last seen and opens on it, and
               <kbd>v</kbd> presses its Compare to mark those changes; once you have seen
               them all it opens on the newest older version's, and Compare beside any
-              earlier version marks what changed since that one. Each block changed
-              since then has a green bar beside it and a Change entry; <kbd>h</kbd> and
-              <kbd>Shift</kbd>+<kbd>h</kbd> step through them, <kbd>g</kbd>
-              <kbd>H</kbd> hides them with the other annotations, and <kbd>g</kbd>
-              <kbd>V</kbd> <kbd>v</kbd> again takes them off. A revision that lands
-              while you watch flashes. While the agent is On it for a comment, an accent
-              bar stands beside the comment's block until it answers.
+              earlier version marks what changed since that one. Before the page has a
+              version, the notice counts from your last visit, which Versions lists with
+              a Compare of its own. Each block changed since then has a green bar beside
+              it and a Change entry; <kbd>h</kbd> and <kbd>Shift</kbd>+<kbd>h</kbd> step
+              through them, <kbd>g</kbd> <kbd>H</kbd> hides them with the other
+              annotations, and <kbd>g</kbd> <kbd>V</kbd> <kbd>v</kbd> again takes them
+              off. A revision that lands while you watch flashes. While the agent is On
+              it for a comment, an accent bar stands beside the comment's block until it
+              answers.
             </p>
           </section>
 
@@ -2432,8 +2432,7 @@ ask.click();</code></pre>
 <span class="line">    data = read(path)</span>
 <span class="line">    return <mark>data</mark></span></code></pre>
               <lf-code id="bg-code" lines="40-43,58-59" hi="41-42">
-                <pre><code class="language-python">
-def route(weather):
+                <pre><code class="language-python">def route(weather):
     if weather == "rain":
         return "covered terrace"
     return "courtyard"

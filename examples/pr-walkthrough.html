@@ -345,8 +345,7 @@ index b856171b57..cfa4f0448e 100644
             >
           </p>
           <lf-code id="pr-review-invariants" lines="3018-3023,3041-3044" hi="3041-3044">
-            <pre><code class="language-rust">
-        let real_index = repo.current_worktree().git_dir().unwrap().join("index");
+            <pre><code class="language-rust">        let real_index = repo.current_worktree().git_dir().unwrap().join("index");
         let index_before = std::fs::read(&amp;real_index).unwrap();
         let unified = PickerRow::compute_unified_diff_preview(&amp;repo, &amp;item, 80);
         let working = PickerRow::compute_working_tree_preview(&amp;repo, &amp;item, 80);
@@ -368,8 +367,7 @@ index b856171b57..cfa4f0448e 100644
             <code>initial_precompute_skips_offscreen_worktrees_but_warms_branches</code>
           </p>
           <lf-code id="pr-demand-evidence" lines="1230-1248" hi="1238-1248">
-            <pre><code class="language-rust">
-        orch.spawn_initial_precompute(
+            <pre><code class="language-rust">        orch.spawn_initial_precompute(
             &amp;orch.generation(),
             &amp;[first, Arc::clone(&amp;offscreen), Arc::clone(&amp;branch)],
             (80, 24),
@@ -401,8 +399,7 @@ index b856171b57..cfa4f0448e 100644
             <code>WorkingTree::temp_index</code>
           </p>
           <lf-code id="pr-temp-index-evidence" lines="843-856" hi="843-846,852-856">
-            <pre><code class="language-rust">
-        let mut temp_file = tempfile::Builder::new()
+            <pre><code class="language-rust">        let mut temp_file = tempfile::Builder::new()
             .prefix(TEMP_INDEX_PREFIX)
             .tempfile()
             .context("Failed to create temporary index")?;

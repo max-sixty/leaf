@@ -10,7 +10,7 @@ import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
@@ -342,7 +342,7 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 binary/);
     assert.match(
       overview.querySelector(".lf-worktree-unavailable").textContent,
-      /1 unavailable/,
+      /1 not counted/,
     );
   } finally {
     tree.close();
@@ -464,7 +464,7 @@ diff --git a/a.js b/a.js
     const overview = collection.querySelector(".lf-worktree-overview");
     assert.match(
       overview.querySelector(".lf-worktree-unavailable").textContent,
-      /2 unavailable/,
+      /2 not counted/,
     );
     assert.deepEqual(rowErrors, []);
 
@@ -491,7 +491,7 @@ diff --git a/a.js b/a.js
     assert.match(pendingRow.querySelector(".lf-worktree-stats").textContent, /1 file/);
     assert.match(
       overview.querySelector(".lf-worktree-unavailable").textContent,
-      /1 unavailable/,
+      /1 not counted/,
     );
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 file/);
     assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+2/);

@@ -240,19 +240,18 @@ def wait_for_revision(page, revision: int) -> None:
     told(page)
 
 
-def with_deck_keys(source: str, *, spares: tuple[str, ...] = ()) -> str:
+def with_deck_keys(source: str) -> str:
     """`source` with a slide deck's shortcut code on the document, as a page's inline
     script adds it. Leaf runs a page's scripts once it has drawn the page
     (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
-    It records each key it hears in `window.deckHeard`, whether or not Leaf prevented it,
-    as a deck that asks nothing of the key does, and prevents it unless `spares` names
-    it."""
-    script = f"""<script>
+    It records each key it hears in `window.deckHeard`, and prevents it, as a deck that
+    asks nothing of the key does."""
+    script = """<script>
 window.deckHeard = [];
-document.addEventListener('keydown', (event) => {{
+document.addEventListener('keydown', (event) => {
   window.deckHeard.push(event.key);
-  if (!{list(spares)!r}.includes(event.key)) event.preventDefault();
-}});
+  event.preventDefault();
+});
 </script>
 """
     return source.replace("</head>", f"{script}</head>", 1)
@@ -394,10 +393,7 @@ BOARD_PAGE = leaf_page(
 
 
 # Exhibited widgets beside live ones, so a missing affordance can be pinned on the
-# quoting rather than on a broken upgrade. Both forms of a question are quoted, because
-# the card's answer to the pointer is a lift and the row's is a wash — two rules keyed on
-# the form, and a corpus holding only quoted cards leaves the row's pair matching nothing
-# anywhere.
+# quoting rather than on a broken upgrade. Titled options and names alone are both quoted.
 SAMPLE_PAGE = leaf_page(
     "sample",
     """
@@ -742,9 +738,8 @@ def page_declarations(page):
 
 
 def post_event(page, url, **kwargs):
-    """An event arriving from another tab running this page's current layer."""
-    identity = page_registry(page)["$layer"]["identity"]
-    return page.request.post(url, headers={"Leaf-Layer": identity}, **kwargs)
+    """An event arriving from another tab of this page."""
+    return page.request.post(url, **kwargs)
 
 
 # What the page has sent and how much of it has come back, read off the ledger the
@@ -1290,25 +1285,51 @@ def refuse(route):
     route.abort("aborted")
 
 
-# The page going hidden or shown, as when the user switches tabs; a hidden tab the
-# browser discards goes with no `pagehide`, so what the tab holds then is what its next
-# load finds.
+# The page going hidden or shown, as when the user switches tabs, which no page of a
+# headless browser does, since each counts as shown; a hidden tab the browser discards
+# goes with no `pagehide`, so what the tab holds then is what its next load finds. The
+# event bubbles to the window, as the browser's does.
 SHOW_AS = """(state) => {
   Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
-  document.dispatchEvent(new Event("visibilitychange"));
+  document.dispatchEvent(new Event("visibilitychange", {bubbles: true}));
 }"""
 
 
-def reopen_news(page):
-    """Hide the page and show it again. A hidden page ends its news stream and a shown
-    one asks for another, so routes the test set after the page opened its stream
-    reach the page's news from now on; a route can't end a stream already open. Both
-    changes happen in one task, so nothing else runs while the page is hidden."""
+def hide_and_show(page):
+    """Hide the page and show it again, as a reader does who goes to another tab and
+    comes back, in one task, so nothing else runs while the page is hidden. A hidden
+    page ends its news stream and a shown one asks for another, so routes the test set
+    after the page opened its stream reach the page's news from now on, where a route
+    can't end a stream already open. A shown page reads the reader's preferences again."""
     page.evaluate(f"""() => {{
       const showAs = {SHOW_AS};
       showAs("hidden");
       showAs("visible");
     }}""")
+
+
+def prefer_rest(page, rest):
+    """Keep `rest` as the reader's choice of where the panel rests, in the cookie every
+    page on the host reads it from (`state/storage.ts`, `preference`), and load the page
+    again."""
+    page.evaluate(
+        "(rest) => { document.cookie = "
+        "`lf-chrome-rest=${encodeURIComponent(JSON.stringify(rest))}; Path=/`; }",
+        rest,
+    )
+    page.reload()
+
+
+def preferred_rest(page):
+    """The reader's choice of where the panel rests, from the host's cookie, or None
+    where the reader has made none."""
+    return page.evaluate(
+        """() => {
+          const kept = document.cookie.split("; ")
+            .find((cookie) => cookie.startsWith("lf-chrome-rest="));
+          return kept && JSON.parse(decodeURIComponent(kept.slice("lf-chrome-rest=".length)));
+        }"""
+    )
 
 
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
@@ -2258,8 +2279,12 @@ def mode_exit(page):
 
 def latest_press(page):
     """Open latest, which the panel field's end offers while the page shows an older version
-    than the latest and no other press stands there (panel/field.ts, `OPEN_LATEST`)."""
-    return field_press(page).filter(has_text="Open latest")
+    than the latest and no other press stands there (panel/field.ts, `OPEN_LATEST`), or
+    what the panel says while the field is taken (`covered`). A comment box standing in
+    the field's place hides the field with its own press, so this is the one in view."""
+    return page.locator(".lf-floating-panel .lf-compose-press").filter(
+        has_text="Open latest", visible=True
+    )
 
 
 def open_latest(page):
@@ -2696,8 +2721,13 @@ def over_plain_http(browser, local_url):
     context = allow_clipboard(browser.new_context())
 
     def fetch_from_loopback(route):
-        response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
-        route.fulfill(response=response)
+        try:
+            response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
+        except PlaywrightError:
+            # The server stops before the context closes, and the page may still ask.
+            refuse(route)
+        else:
+            route.fulfill(response=response)
 
     context.route(f"http://{host}:**/*", fetch_from_loopback)
     return context, local_url.replace("127.0.0.1", host)

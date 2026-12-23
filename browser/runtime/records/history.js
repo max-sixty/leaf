@@ -641,7 +641,7 @@ export function pushEntry(url                                 , state          =
 // refuses over its rate limit, as Safari does by throwing past 100 in 30 seconds, is
 // dropped, since the next write names the entry again.
 export function replaceEntry(url                                  , state          ) {
-  const transition = window.navigation.transition;
+  const transition = window.navigation?.transition;
   if (transition) {
     const asked = window.navigation.currentEntry?.key;
     const rename = () => {
@@ -671,7 +671,7 @@ export function replaceEntry(url                                  , state       
  *  `popstate`, which counts as the user's step (dom/user-inputs.js), so it keeps
  *  no target. */
 export function retarget() {
-  if (!window.navigation.currentEntry) return;
+  if (!window.navigation?.currentEntry) return;
   const state = history.state;
   writing = true;
   try {
@@ -877,7 +877,7 @@ function beginRestoration(
 // intent still. Its intent counts the user's inputs within the entry from the document's
 // start, as a document arrival's does (dom/user-intent.js).
 export function beginArrival(navigation                 = readNavigationKind()) {
-  const { currentEntry } = window.navigation;
+  const currentEntry = window.navigation?.currentEntry;
   const { arrived, arrivedAt } = window.lfCheckpoint;
   // The entry's state holds its record: the checkpoint the document arriving there
   // moved in (prepaint.js), or what a step within the document wrote, as when the user
@@ -949,12 +949,18 @@ let mounted = false;
 export function mountHistory({
   followFragment,
   returnToFragment,
+  returnUnder,
   view,
   thread,
   list,
   draft,
   controls,
 }
+
+
+
+
+
 
 
 
@@ -987,7 +993,7 @@ export function mountHistory({
   draftReturn = draft;
   // A document the browser keeps no entries for, as a sample's sandboxed frame, whose
   // origin is opaque, has no entry to keep a record in.
-  if (!window.navigation.currentEntry) return;
+  if (!window.navigation?.currentEntry) return;
   // Leaving for another document, by a reload or a link out of the page, leaves the
   // entry too, and hiding the page may be the last the page sees of it (the header):
   // each writes the checkpoint, the record with the page's controls (never during a
@@ -1042,7 +1048,9 @@ export function mountHistory({
           event.signal,
           entryInputCount(),
         );
-        return restoration.run(traverse(restoration.intent));
+        return returnUnder(restoration.intent, () =>
+          restoration.run(traverse(restoration.intent)),
+        );
       };
       const traverse = (mayReturn                       ) => async () => {
         const claim = entryView?.(url, mayReturn) ?? null;

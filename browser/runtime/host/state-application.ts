@@ -4,11 +4,10 @@
    Complete readings are ordered by transaction time, event sequence, and active
    revision. Preparation may overlap; the adoption boundary judges the candidate
    again and folds it with the latest local attempts. Adoption publishes the reading, and
-   each surface draws it from there: the document's root in its flush, which holds the
-   user's place across what it draws (readings/user-place.js, `ReadingPlace`), and a
-   package's reader in its own Mount, which holds it across its paint and reports its
-   own failure (threads.js, `PrimaryReader`). So nothing here names a renderer or waits
-   for one, and accepted truth never rolls back when a view fails. A revision's install
+   each surface draws it from there, in the document's root's flush, which holds the
+   user's place across what it draws (readings/user-place.js, `ReadingPlace`). So
+   nothing here names a renderer or waits for one, and accepted truth never rolls back
+   when a view fails. A revision's install
    returns its immutable document capture, the draw that follows adoption, and a
    mechanical landing, which follows the draw and the optional interface installation;
    declining stale focus never retracts accepted truth. The reading's data reaches its
@@ -55,7 +54,7 @@ import {
   semanticNewsWords,
 } from "./semantic-news.js";
 import type { CapturedBody } from "../state/thread/model.js";
-import type { createVersionController } from "../features/version.js";
+import { Versions, type VersionsService } from "../features/version.js";
 import type { Event } from "../../types/domain.js";
 import type { ObservedNews } from "./semantic-news.js";
 
@@ -70,7 +69,6 @@ const writable = <K, V>(map: ReadonlyMap<K, V>, prior: ReadonlyMap<K, V>) =>
   map === prior ? new Map(map) : (map as Map<K, V>);
 
 export type StateApplicationOptions = Readonly<{
-  prepareActivation: ReturnType<typeof createVersionController>["prepareActivation"];
   accountPending: (events: readonly Event[]) => void;
 }>;
 
@@ -81,14 +79,15 @@ export type StateApplicationService = Readonly<{
 }>;
 
 function buildStateApplication({
-  prepareActivation,
   accountPending,
+  versions,
   serverClock,
   notifications,
   traffic,
   serverClient,
   runPromise,
 }: StateApplicationOptions & {
+  versions: VersionsService;
   serverClock: ServerClockService;
   notifications: NotificationsService;
   traffic: TrafficService;
@@ -169,7 +168,7 @@ function buildStateApplication({
         );
       }
     }
-    const admit = await prepareActivation(state);
+    const admit = await runPromise(versions.prepareActivation(state));
 
     return runSerialized(async () => {
       // A reading that arrives while a gesture of the user's is unresolved, before the
@@ -278,6 +277,7 @@ export class StateApplication extends Context.Service<
     Layer.effect(
       StateApplication,
       Effect.gen(function* () {
+        const versions = yield* Versions;
         const serverClock = yield* ServerClock;
         const notifications = yield* Notifications;
         const traffic = yield* Traffic;
@@ -286,6 +286,7 @@ export class StateApplication extends Context.Service<
           yield* FiberSet.makeRuntimePromise<AtomRegistry.AtomRegistry>();
         return buildStateApplication({
           ...options,
+          versions,
           serverClock,
           notifications,
           traffic,

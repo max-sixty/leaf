@@ -59,6 +59,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base.detached import StartRefused
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
+from leaf.base.refusals import Refused
 from leaf.base.state import kernel_protocol
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -657,6 +658,48 @@ def test_one_wait_watches_every_page_the_session_holds(
     assert session_model.cmd_wait() == 2
 
 
+def test_a_wait_on_a_page_hands_over_its_input_before_another_pages(
+    page_dir, tmp_path, capsys, claimed
+):
+    """A wake that Leaf's hooks may not follow names `leaf wait` on the page it is for,
+    so that wait's first delivery is that page's, whatever another page holds."""
+    second = tmp_path / "second"
+    vendoring_model.cmd_init(second)
+    claim_page(second)
+    for port, page in enumerate((page_dir, second), 1):
+        serving(page, port)
+        append_carried_log_record(
+            page, {"kind": "comment", "author": "user", "text": "hi"}
+        )
+    for page in (second, page_dir):
+        assert session_model.cmd_wait(page) == 0
+        [batch] = json.loads(capsys.readouterr().out)["batches"]
+        assert batch["page"] == str(page)
+
+
+def test_a_wait_is_acknowledged_while_the_hooks_module_is_paused(
+    claimed, monkeypatch, capsys
+):
+    """After a failure Leaf's module in Claude Code pauses, so no hook records the turn
+    in which Claude runs `leaf wait`. Its acknowledgement counts all the same, or each
+    wait would return the same input. Where the hooks run, a closed turn refuses it."""
+    serving(claimed, 1)
+    sessions_model.prompt_turn("s1", "prompt")
+    sessions_model.close_session_turn("s1", "prompt")
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "hi"}
+    )
+    assert session_model.cmd_wait(claimed) == 0
+    delivery = json.loads(capsys.readouterr().out)["id"]
+    with pytest.raises(Refused, match="receiving provider turn has ended"):
+        delivery_ack_model.cmd_delivery_ack(delivery)
+
+    monkeypatch.delenv("LEAF_DELIVERS")
+    delivery_ack_model.cmd_delivery_ack(delivery)
+    with transaction_model.PageTransaction(claimed) as page:
+        assert delivery_model.deliverable(page) == []
+
+
 def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     claimed, monkeypatch, capsys, dead_pid
 ):
@@ -891,14 +934,30 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
         return live
 
     monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "live_turn", live_turn)
-    passed = threading.Event()
-    await_news = session_model.Watch.await_news
+    # However late this test starts the successor, the watch leaves it the input.
+    monkeypatch.setattr(session_model, "SUCCESSOR_S", STATED_TIMEOUT)
+    # When the session's turn had closed as each finished pass began, and whether Claude
+    # Code had been asked by its end.
+    passes = []
+    began = None
+    mark, await_news = session_model.Watch.mark, session_model.Watch.await_news
 
-    def after_a_pass(watch, mark, *args, **kwargs):
-        passed.set()
-        return await_news(watch, mark, *args, **kwargs)
+    def closed():
+        record = sessions_model.session_record("s1")
+        assert record is not None
+        return record["turn_closed"]
 
-    monkeypatch.setattr(session_model.Watch, "await_news", after_a_pass)
+    def pass_begins(watch):
+        nonlocal began
+        began = closed()
+        return mark(watch)
+
+    def pass_ends(watch, *args, **kwargs):
+        passes.append((began, asked.is_set()))
+        return await_news(watch, *args, **kwargs)
+
+    monkeypatch.setattr(session_model.Watch, "mark", pass_begins)
+    monkeypatch.setattr(session_model.Watch, "await_news", pass_ends)
     outcome = []
     watch = threading.Thread(
         target=lambda: outcome.append(
@@ -908,21 +967,24 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
         )
     )
     watch.start()
-    assert passed.wait(STATED_TIMEOUT), "the watch never made a pass"
+    wait_for(lambda: passes, bool, failure="the watch never made a pass")
     sessions_model.prompt_turn("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "during"}
     )
-    assert asked.wait(STATED_TIMEOUT), "the watch never read the comment"
-    passed.clear()
-    assert passed.wait(STATED_TIMEOUT), (
-        f"the watch never went back to waiting: {outcome}"
+    wait_for(
+        lambda: passes[-1][1],
+        bool,
+        failure=lambda: f"the watch read no comment and went on waiting: {outcome}",
     )
     assert outcome == []
     if ending == "Stop":
         sessions_model.close_session_turn("s1")
-        passed.clear()
-        assert passed.wait(STATED_TIMEOUT), "the watch never read the closed turn"
+        wait_for(
+            lambda: passes[-1][0] == closed(),
+            bool,
+            failure=lambda: f"no pass began after the turn closed: {outcome}",
+        )
         assert outcome == []
         successor = hooks_model.cmd_watch(
             "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}

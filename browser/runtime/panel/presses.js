@@ -6,7 +6,7 @@ import { Atom, Command, Component, Effect, Schema } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import { pageControls } from "../base/page-controls.js";
 import { readAtom } from "../base/state-atom.js";
-import { versionPicker } from "../features/version-picker.js";
+import { pressComparison, showLatest, showVersion } from "../features/version.js";
 import { PAGE_DRAFT, saveDraft } from "../records/drafts.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import { openWalkedRewrite } from "../records/thread/message-edit.js";
@@ -188,22 +188,22 @@ export const ShowVersion = Command.make(
   "FloatingPanel.version",
   {
     args: {
-      version: Schema.NullOr(Schema.Number),
+      revision: Schema.Number,
       current: Schema.Boolean,
       active: Schema.Boolean,
     },
   },
-  runs((version) => putAwayThen(() => versionPicker.activate(version))),
+  runs((version) => putAwayThen(() => showVersion(version))),
 );
 export const ShowLatest = Command.make(
   "FloatingPanel.latest",
   {},
-  runs(() => putAwayThen(() => versionPicker.latest())),
+  runs(() => putAwayThen(showLatest)),
 );
 export const CompareVersion = Command.make(
   "FloatingPanel.compare",
-  { args: { version: Schema.NullOr(Schema.Number) } },
-  runs(({ version }) => putAwayThen(() => versionPicker.compare(version))),
+  { args: { revision: Schema.Number } },
+  runs(({ revision }) => putAwayThen(() => pressComparison(revision))),
 );
 export const PressError = Command.make(
   "FloatingPanel.error",
@@ -353,6 +353,13 @@ export class SendPage extends Command.Service          ()("FloatingPanel.send", 
 }) {}
 /** Mod+Shift+s on the page's box (field.js, `savePage`). */
 export class SavePage extends Command.Service          ()("FloatingPanel.save") {}
+/** Open latest on the line over the row (panel-view.js, `readyLine`), which leaves the
+ *  view standing in the panel and the words in its field as they are. */
+export const TakeLatest = Command.make(
+  "FloatingPanel.takeLatest",
+  {},
+  runs(showLatest),
+);
 /** The press at the field's end (field.js, `pressEnd`). */
 export class PressFieldEnd extends Command.Service               ()(
   "FloatingPanel.fieldEnd",

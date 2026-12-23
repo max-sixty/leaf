@@ -116,8 +116,9 @@ In the state home:
 
 - `<state-home>/claims/<page-key>.json` — the page's claim, which names the one session
   that holds the page (`claims.CLAIM`). Each session also has a directory of links to
-  the claims it holds. A link counts only while the claim it reaches names that session,
-  so a stale one can't take a page back.
+  the pages it holds, each named as the page's claim is. A stale link
+  can't take a page back (`claims.held_claims`, and `claims.pages_at_another_shape` for
+  a claim of another shape).
 
 - `<state-home>/http-connections/<page-key>.json` — the authenticated HTTPS reads that
   `leaf connection bind` has let the page make, with the credential for each
@@ -141,9 +142,8 @@ In the state home:
 
 - `<state-home>/deliveries/<id>.json` — one delivery of the user's input to an agent,
   frozen when it was made (`delivery.py`). It is outside pages because one can carry
-  input from several. It never changes, whatever becomes of a harness's own record of
-  it. Each input in it that is owed an answer has a reference (`answer.ref`), which the
-  agent answers with and Leaf looks up here.
+  input from several. It never changes. Each input in it that is owed an answer has a
+  reference (`answer.ref`), which the agent answers with and Leaf looks up here.
 
 The page listings, render readings and drawn visuals are disposable: no question, task
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files

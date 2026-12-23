@@ -92,7 +92,7 @@ class RouteEndpoint(Protocol):
     posted: Any
     posted_error: str | None
     response_layer: str
-    layer_revision: int | None
+    view_revision: int | None
     housekeeping: bool
     # The capture this server serves in place of the page directory, or None.
     page_snapshot: object | None
@@ -217,7 +217,7 @@ def child_interaction_page(page_root: str, owner_root: str) -> str:
     return page_root[len(owner_root) :]
 
 
-def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
+def serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
     match = re.fullmatch(
         r"/revisions/(?P<identity>[0-9a-f]+)/(?P<resource>.+)", endpoint.path
     )
@@ -283,13 +283,11 @@ def _serve_page_file(endpoint: RouteEndpoint) -> Response | None:
 
 
 def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
-    """Resolve one non-API page path: revision assets, documents, registry, data, media,
-    or a file the page ships."""
+    """Resolve one non-API page path: documents, registry, data, media, or a file the
+    page ships. An execution's resources are answered before (`serve_artifact_resource`)."""
     path = endpoint.path
     if path.startswith("/page/"):
         return _serve_page_file(endpoint)
-    if (served := _serve_artifact_resource(endpoint)) is not None:
-        return served
     if path.startswith("/versions/"):
         version = version_num(Path(path).name)
         events = endpoint.source.events()
@@ -317,9 +315,10 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         revision = endpoint.source.active_revision()
         if revision is None:
             return None
-        # The registry the active revision's documents load beside its resources
-        # (`runtime_selection.executing`), which follows a package installed since,
-        # as the identity a tab's probe reads here does.
+        # The active revision's whole vocabulary, which the render check reads. Its
+        # documents load the browser's part from their own address
+        # (`contract.browser_registry`). It follows a package installed since, as the
+        # identity a tab's probe reads here does.
         registry = executing(endpoint.source.artifact(revision)).registry
         endpoint.response_layer = registry["$layer"]["identity"]
         return endpoint.json(registry)
@@ -389,10 +388,6 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             state = endpoint.page_state(revision)
         except ValueError as error:
             return endpoint.json({"error": str(error)}, 400)
-        # The layer the state was read in, which names the revision it shows: reading
-        # state activates the page's source, which may leave a newer revision active
-        # than the one `_answer` resolved before the read.
-        endpoint.response_layer = state["layer"]["identity"]
         answer = endpoint.json(endpoint.sent(state))
         # What the answer holds turns on the page, reading, data and revision the
         # tab names (`CACHE_CONTROL`).
@@ -464,26 +459,16 @@ def capture_gate(endpoint: RouteEndpoint) -> Response | None:
     return endpoint.content(204, "application/json", b"")
 
 
-def layer_gate(endpoint: RouteEndpoint) -> Response | None:
-    """Hold a write to the vocabulary the tab speaks.
-
-    The tab names the revision it reads (`named_revision`) and sends the layer
-    identity it was built from. A stale runtime's write is refused rather than judged
-    in a vocabulary the tab no longer speaks; the body was already read, so the
-    connection stays reusable. The refusal answers 200, since only a success's
-    `Leaf-Layer` has the tab reload (`transport/server-client.js`). The revision it held the write to is
-    `layer_revision`, which a handler reads rather than resolving the active revision
-    again after an activation may have moved it, and the identity is resolved from that
-    same reading."""
+def revision_gate(endpoint: RouteEndpoint) -> Response | None:
+    """Refuse a request that names a revision the page lacks, before it writes anything.
+    `view_revision` keeps the revision the tab reads (`named_revision`) for the handler,
+    since an activation may move the active one before the handler runs."""
     try:
-        endpoint.layer_revision = named_revision(
+        endpoint.view_revision = named_revision(
             endpoint.query, endpoint.headers, endpoint.source
         )
     except ValueError as error:
         return endpoint.refuse(str(error))
-    endpoint.response_layer = revision_layer(endpoint.source, endpoint.layer_revision)
-    if endpoint.headers.get("Leaf-Layer") != endpoint.response_layer:
-        return endpoint.refuse("Leaf has been updated", 200)
     return None
 
 
@@ -585,7 +570,7 @@ def create_sample(endpoint: RouteEndpoint) -> Response:
         return endpoint.refuse("a generated sample cannot name a parent message")
     if message is not None and (not isinstance(message, str) or not message):
         return endpoint.refuse("a sample's message must be a message id")
-    revision = endpoint.layer_revision
+    revision = endpoint.view_revision
     if revision is None:
         return endpoint.refuse("sample requires an active parent revision")
     try:
@@ -663,15 +648,15 @@ POST_ROUTES: Mapping[str, PostRoute] = {
     "/api/reader": PostRoute(observe_reader_route, (body_gate,)),
     "/api/draft": PostRoute(write_draft_route, (writable_gate, body_gate)),
     "/api/interaction": PostRoute(record_interactions, (body_gate,)),
-    "/api/samples": PostRoute(create_sample, (layer_gate, body_gate)),
+    "/api/samples": PostRoute(create_sample, (revision_gate, body_gate)),
     "/api/media": PostRoute(
         store_media,
-        (writable_gate, layer_gate, body_gate),
+        (writable_gate, body_gate),
         decode=parse_uploaded_media,
     ),
     "/api/event": PostRoute(
         accept_event_route,
-        (capture_gate, writable_gate, layer_gate, body_gate),
+        (capture_gate, writable_gate, revision_gate, body_gate),
         events=True,
     ),
 }

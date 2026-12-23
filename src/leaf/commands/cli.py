@@ -1806,6 +1806,7 @@ def thread_reply(
     resolved stays resolved unless the reply asks something or you run `leaf thread reopen`.
     Only the reply's own record is printed.
     """
+    from leaf.agents.delivery import ANSWER_REF
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check
 
@@ -1882,13 +1883,22 @@ def thread_reply(
     ]
     if message is None or done or no_reply:
         if len(declared) > 1:
-            raise click.UsageError(f"{' and '.join(declared)} cannot be used together")
+            raise click.UsageError(
+                f"{' and '.join(declared)} cannot be used together. Give the one that "
+                "says who acts next: --question for the user, --task for you, --done for "
+                "nobody. An asking widget in the text, such as <lf-options>, asks by itself"
+            )
         if declared and options["ephemeral"]:
             raise click.UsageError(
                 f"{declared[0]} declares what an answer leaves; progress answers nothing"
             )
     options |= {"done": done, "no_reply": no_reply}
     if message is not None:
+        for argument, extra in ((destination, message), (message, destination)):
+            if ANSWER_REF.fullmatch(argument):
+                raise click.UsageError(
+                    f"{argument} is the whole address of an answer, so leave out {extra!r}"
+                )
         page_dir = resolve_dir(destination)
         return _with_drawn_visuals(
             lambda drawn: post_reply(

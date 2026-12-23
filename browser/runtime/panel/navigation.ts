@@ -97,12 +97,15 @@ import { threadTurn } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
 import type { Box } from "../base/box.js";
 import type { Anchor } from "../../types/domain.js";
-import type { createThreadDestinations } from "../records/thread/destination.js";
+import type {
+  createThreadDestinations,
+  OpenThread,
+} from "../records/thread/destination.js";
 
 type ThreadDestinations = Pick<
   ReturnType<typeof createThreadDestinations>,
-  "openPageThread" | "threadAtCurrentLocation"
->;
+  "threadAtCurrentLocation"
+> & { openPageThread: OpenThread };
 type ShowDraft = ReturnType<typeof createWritingResume>["showDraft"];
 type Stops = {
   keys: string[];
@@ -247,8 +250,8 @@ export const NEXT_THREAD = Object.freeze({
 // user's current location, or a stop whose place holds where they are, is where they
 // are without being on it, so the press arrives there, unless what the window shows
 // puts them at a stop ahead of it. A general thread has no place and stands after
-// every placed stop. With no stop at all, the press says so, or that the threads can't
-// be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar"). On the
+// every placed stop. With no stop at all, the press says so, or that the threads
+// couldn't be loaded (dom/keyboard/AGENTS.md, "Page grammar"). On the
 // only stop, the walk stays and says `1 of 1`. A press while the last press is still
 // arriving steps on from that stop (`stepWalk`, records/current-target.js).
 function stepThread(
@@ -332,11 +335,6 @@ function stepThread(
   });
 }
 
-// Put the comment the user is on against one edge of its list. This is
-// placement inside the panel, not travel to the passage the comment is about, so it
-// moves only the thread scroller and keeps the card's focus. Native scroll placement
-// reads the list's declared scroll-padding, its focus-ring room, from the same authority
-// the t/T walk uses.
 export function placeThreadEdge(thread: Element | null, edge: ScrollLogicalPosition) {
   scrollIntoView(thread, { block: edge });
 }

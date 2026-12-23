@@ -1175,6 +1175,41 @@ def test_a_tap_on_a_chart_reads_the_point_under_it(browser, serve):
     expect(page.locator(PREVIEW)).to_have_count(0)
 
 
+def test_a_faceted_chart_says_no_name_of_plot_s(browser, serve):
+    """A chart split into rows whose title its author hides says a bar's row by its own
+    words, and names the rows' labels as such where a reader comments on them."""
+    split = chart_markup(
+        "split",
+        """{
+  ariaLabel: "Minutes by day, 8 sorting and 5 printing",
+  x: {label: "minutes"},
+  fy: {label: null},
+  marks: [
+    Plot.barX(
+      [{queue: "sorting", day: "Mon", minutes: 8}, {queue: "printing", day: "Mon", minutes: 5}],
+      {x: "minutes", y: "day", fy: "queue"},
+    ),
+  ],
+}""",
+    )
+    page = open_page(
+        browser, serve(leaf_page("split", f'<h1 id="t">Minutes</h1>{split}'))
+    )
+    bar = page.locator("#split [data-lf-plot=bar] rect").nth(1)
+    expect(bar).to_be_visible()
+    bar.hover()
+    expect(page.locator(PREVIEW)).to_be_visible()
+    assert said(page) == ["minutes 8", "day Mon", "sorting"]
+    expect(page.locator(".lf-visual-action")).to_have_text(
+        [
+            "Respond to chart",
+            "Respond to row labels",
+            "Respond to y axis, day",
+            "Respond to x axis, minutes",
+        ]
+    )
+
+
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_finger_comments_on_the_point_it_taps(engine, request, serve):
     """In Select mode, a tap on a line's vertex comments on that point."""
@@ -1659,6 +1694,74 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
         {"element": chart, "part": POINT_IDS[chart]}
         for chart in ("p-dots", "p-bins", "p-line")
     ]
+
+
+@pytest.mark.parametrize(
+    ("chart", "keys", "ringed", "words"),
+    [
+        ("p-dots", ["End"], "week 4", "week 3, sessions 8,412"),
+        (
+            "p-line",
+            ["ArrowRight", "ArrowDown"],
+            "week 2026-05-04",
+            "team frontend, week 2026-05-11, hours 21",
+        ),
+    ],
+)
+def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
+    browser, serve, chart, keys, ringed, words
+):
+    """With the pointer resting on a dot or a line's vertex and the keys' ring on
+    another point, on a line another vertex of the same line, Alt aims at the point
+    under the pointer, and Alt and a click comment on it."""
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    drawing = page.locator(f"#{chart} svg[role=img]")
+    expect(drawing).to_be_visible()
+    corner = drawing.bounding_box()
+    x, y = page.evaluate(DATUM_AT, [chart, POINT_SHAPES.get(chart), 2])["at"]
+    x, y = corner["x"] + x, corner["y"] + y
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    page.mouse.click(x, y)
+    expect(page.locator(f"#{chart}")).to_be_focused()
+    for key in keys:
+        page.keyboard.press(key)
+    assert ringed in said(page)
+    page.keyboard.down("Alt")
+    aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
+    expect(aim).to_have_count(1)
+    box = aim.bounding_box()
+    assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1.5)
+    page.mouse.click(x, y)
+    page.keyboard.up("Alt")
+    expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
+        f"\u00a7 chart \u00b7 {words}"
+    )
+
+
+def test_a_comment_box_opening_on_a_point_shows_no_other_point_s_tooltip(
+    browser, serve
+):
+    """Escape from a comment on the chart puts the ring on its first point. Alt and a
+    click on the dot the pointer still rests on then open a comment box there, and the
+    ring's point says nothing as the box takes focus."""
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
+    field = page.locator(".lf-response-control")
+    x, y = _shape_middle(page, "p-dots", 2)
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    page.mouse.click(x, y)
+    page.keyboard.press("c")
+    expect(field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#p-dots .lf-chart-at")).to_be_visible()
+    page.keyboard.down("Alt")
+    page.mouse.click(x, y)
+    page.keyboard.up("Alt")
+    expect(field).to_be_focused()
+    waited_out(page)
+    assert said(page) is None
 
 
 def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
@@ -2266,7 +2369,7 @@ def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator("#p-line")).not_to_be_focused()
     expect(page.locator("#p-line .lf-chart-at")).to_have_attribute("display", "none")
-    expect(page.locator("#p-line .lf-chart-aim")).to_have_attribute("display", "none")
+    expect(page.locator("#p-line [data-lf-aimed]")).to_have_count(0)
 
 
 def test_categorical_charts_default_to_leaf_series_tokens_without_affecting_other_scales(

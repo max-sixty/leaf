@@ -57,7 +57,7 @@ from leaf.base.files import (
     revision_path,
 )
 from leaf.base.findings import Finding, note
-from leaf.base.locations import located, location_is_within, path_location
+from leaf.base.locations import location_is_within, path_location
 from leaf.base.page_memory import Slot, Stamped, memo, once
 from leaf.base.schema import (
     CONTENT_TYPES,
@@ -96,7 +96,7 @@ from leaf.source.structure import (
     script_kind,
     splice,
 )
-from leaf.source.styles import css_dependencies, css_drops
+from leaf.source.styles import CssReading, css_dependencies, css_drops, read_css
 
 # The page's own declarations, which a revision captures beside its modules; the
 # layer they compose over is the reading Leaf's.
@@ -165,6 +165,8 @@ class Resource:
 
     content: bytes | Path
     mime: str
+    # The reading of a stylesheet Leaf composed, whose text `content` is.
+    composed: CssReading | None = None
 
     @property
     def data(self) -> bytes:
@@ -173,6 +175,11 @@ class Resource:
             if isinstance(self.content, bytes)
             else self.content.read_bytes()
         )
+
+    @property
+    def css(self) -> CssReading:
+        """The reading of a stylesheet, which delivery and export re-address."""
+        return self.composed or read_css(self.data.decode("utf-8"))
 
     @property
     def size(self) -> int:
@@ -600,7 +607,7 @@ def _capture_artifact(
     # runtime or a bundled package reaches the tab as a server that refuses it
     # (`runtime_selection`), and a package installed or copied anew as a server
     # that answers in another layer identity (`layer.layer_identity`), which a tab
-    # speaks to the server (`runtime/transport/server-client.js`).
+    # compares with its own (`runtime/transport/server-client.js`).
     declarations = resources.get(PAGE_DECLARATIONS)
     executable = _digest(
         _canonical_json(
@@ -978,7 +985,7 @@ def latest_title(page_dir: Path) -> tuple[int | None, str]:
     revision = latest_revision(page_dir)
     if revision is None:
         return None, ""
-    return revision, read_revision(page_dir, revision).document.authoring.title.strip()
+    return revision, read_revision(page_dir, revision).document.title
 
 
 class _Readings:
@@ -1154,17 +1161,13 @@ def _materialize(path: Path) -> RevisionArtifact:
     bundle = path.with_suffix("")
     manifest_bytes = (bundle / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
-    resources = {
-        logical: Resource(
-            (bundle / ("resources" + logical)),
-            record["mime"],
-        )
-        for logical, record in manifest["resources"].items()
-    }
     root = path_location(bundle)
-    for file, at in located(resource.content for resource in resources.values()):
-        if not location_is_within(at, root):
+    resources = {}
+    for logical, record in manifest["resources"].items():
+        file = bundle / ("resources" + logical)
+        if not location_is_within(path_location(file), root):
             raise artifact_error("dependency-escapes", file)
+        resources[logical] = Resource(file, record["mime"])
     html = path.read_bytes()
     artifact = RevisionArtifact(
         html, MappingProxyType(resources), manifest_bytes, bundle.parent.parent

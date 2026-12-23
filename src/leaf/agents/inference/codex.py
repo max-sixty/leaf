@@ -1,6 +1,14 @@
 """Codex inference provider: ephemeral App Server threads with native JSON Schema
 output constraints (`outputSchema`).
 
+A request can't write a file, because its thread is read-only (`_open_thread`). Leaf
+turns off each tool Codex has a setting for (`CODEX_CONFIG`), but Codex still offers the
+model the ones its model catalog gives it. In codex-cli 0.177.4, Luna gets `exec`, which
+runs JavaScript and reaches `apply_patch`, the MCP-resource tools and a clock, and `wait`,
+which follows an `exec` call. Every thread also gets the account's configured developer
+instructions and the `AGENTS.md` in the user's Codex home, which no App Server setting
+leaves out.
+
 Each call site imports the App Server transport (`app_server.py`) itself, since
 importing it registers an exit handler, which a process that asks Codex nothing has
 no use for.
@@ -16,8 +24,8 @@ from leaf.base.harness import scrubbed_environment
 
 # Disable tools, plugins, hooks and project instructions. With tools, a title
 # request sometimes acted on the quoted message; hooks retitled the user’s
-# terminal tab. Codex can still load its home AGENTS.md. Luna accepts `none` effort
-# but not `minimal` (codex-cli 0.160); an unavailable host model fails the request.
+# terminal tab. Luna accepts `none` effort but not `minimal` (codex-cli 0.160); an
+# unavailable host model fails the request.
 CODEX_MODEL = "gpt-6-luna"
 APP_SERVER_EFFORT = "none"
 CODEX_CONFIG = {
@@ -37,7 +45,6 @@ CODEX_CONFIG = {
             "skill_search",
             "tool_suggest",
             "workspace_dependencies",
-            "code_mode_host",
             "hooks",
             "shell_tool",
             "sleep_tool",
@@ -47,14 +54,16 @@ CODEX_CONFIG = {
     },
     "skills": {"include_instructions": False, "max_context_tokens": 1},
     "web_search": "disabled",
-    "include_apply_patch_tool": False,
+    # Leaves out `request_user_input_async` too.
+    "tools": {"experimental_request_user_input": {"enabled": False}},
     "agents": {"enabled": False},
     "project_doc_max_bytes": 0,
     "model_reasoning_effort": APP_SERVER_EFFORT,
 }
-# Disable plugins at server startup too: a thread override comes after the server
-# syncs the user's marketplaces, causing unrelated network and filesystem work.
-CODEX_SERVER_ARGUMENTS = ("--disable", "plugins")
+# A private server acts on these features as it starts, before a thread can turn them
+# off: it syncs the user's plugin marketplaces, which is unrelated network and filesystem
+# work, and picks the host that runs `exec`. With that host off, each `exec` call fails.
+CODEX_SERVER_ARGUMENTS = ("--disable", "plugins", "--disable", "code_mode_host")
 
 
 def _open_thread(socket, page_dir: Path, instructions: str) -> str:
@@ -77,9 +86,9 @@ def _open_thread(socket, page_dir: Path, instructions: str) -> str:
             "cwd": str(page_dir),
             "ephemeral": True,
             "approvalPolicy": "never",
-            # A sandbox confines only the tools a turn runs, and this one has none,
-            # so the request also works where Codex cannot start one, as in the
-            # website's container.
+            # With no approval to ask for, Codex refuses a patch on a read-only thread
+            # before it starts a sandbox, so this holds where Codex can't start one, as
+            # in the website's container.
             "sandbox": "read-only",
             "baseInstructions": instructions,
             "config": {
@@ -132,12 +141,7 @@ def _ask(socket, thread_id: str, request: str, schema: dict, deadline: float) ->
         on_notification=hear,
     )
     if turn["status"] != "completed" or answer is None:
-        # Each variant of a failure's `codexErrorInfo` that has an HTTP status
-        # carries it as `httpStatusCode`.
-        info = (turn.get("error") or {}).get("codexErrorInfo")
-        limited = isinstance(info, dict) and any(
-            variant.get("httpStatusCode") == 429 for variant in info.values()
-        )
+        limited = rate_limited(turn.get("error") or {})
         raise (base.RateLimited if limited else RuntimeError)(
             f"the inference turn ended {turn['status']}: {turn.get('error')}"
         )
@@ -148,6 +152,15 @@ def _ask(socket, thread_id: str, request: str, schema: dict, deadline: float) ->
             "outputTokens": usage and usage["outputTokens"],
         },
     }
+
+
+def rate_limited(error: dict) -> bool:
+    """Whether Codex's `error` says the model refused a request for its rate limit. Each
+    variant of `codexErrorInfo` that has an HTTP status carries it as `httpStatusCode`."""
+    info = error.get("codexErrorInfo")
+    return isinstance(info, dict) and any(
+        variant.get("httpStatusCode") == 429 for variant in info.values()
+    )
 
 
 def app_server_generate(endpoint: str) -> Callable[..., dict]:

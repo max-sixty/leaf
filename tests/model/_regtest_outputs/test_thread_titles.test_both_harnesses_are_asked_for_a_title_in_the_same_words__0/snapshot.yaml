@@ -73,7 +73,6 @@ app_server_thread:
       skill_search: false
       tool_suggest: false
       workspace_dependencies: false
-      code_mode_host: false
       hooks: false
       shell_tool: false
       sleep_tool: false
@@ -83,7 +82,9 @@ app_server_thread:
       include_instructions: false
       max_context_tokens: 1
     web_search: disabled
-    include_apply_patch_tool: false
+    tools:
+      experimental_request_user_input:
+        enabled: false
     agents:
       enabled: false
     project_doc_max_bytes: 0

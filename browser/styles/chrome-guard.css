@@ -32,10 +32,12 @@
 
    A style the runtime puts on what Leaf draws, such as a dependency's, goes in `lf-base`
    (`inBaseLayer`) so the guard rolls back to it rather than past it. The guard stands
-   first in the chrome sheet and outside its @scope, so every chrome rule of the same
-   weight wins by order or scope proximity. The chrome's root answers the page's rules
-   for the body's children, and what it would inherit, for itself (chrome.css,
-   `body > div:scope`).
+   first in the chrome sheet, which the document adopts before the annotations' (leaf.js),
+   so every chrome rule of the same weight wins by order. Safari 26 loses a logical
+   shorthand that holds a `var()` when it rolls back to it, so a layered rule for what
+   Leaf draws writes `padding-inline-start` and `-end`, not `padding-inline`. The
+   chrome's root answers the page's rules for the body's children, and what it would
+   inherit, for itself (chrome.css, `body > div.lf-chrome`).
 
    A pseudo-element inherits from its element, which the guard covers. Rejected: also
    covering `::before`, `::after` and `::placeholder` themselves, since resetting every

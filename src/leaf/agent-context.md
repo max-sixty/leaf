@@ -11,9 +11,8 @@ one. Each line says when, what the text is, and which function or file holds the
 - **A prompt** (`UserPromptSubmit`, `PreInvocation`, `message_end`, `turn_end`): the
   user's new input, whole (`delivery.inline_context`) or as a pointer to read
   (`delivery.pointer_context`), with the clauses of `$events.handling` and
-  `$events.answering` in the kernel registry that fit each event. On Codex the input
-  waits for a tool boundary or Stop. Also what the agent owes or has running, and what
-  is wrong with a page (`hook_transport.remedies`).
+  `$events.answering` in the kernel registry that fit each event. Also what the agent
+  owes or has running, and what is wrong with a page (`hook_transport.remedies`).
 - **A tool boundary** (`PostToolBatch`, `PostToolUse`, `PreInvocation`): new input the
   same way, and a reminder to renew a status line (`hook_transport.status_reminders`).
 - **Either of those**: the lines queued since the last one. A command queues what it
@@ -35,8 +34,10 @@ one. Each line says when, what the text is, and which function or file holds the
 - **A turn on Codex**: the whole delivery as a `leaf_delivery` tool output, from the
   desktop app or the website's host (`codex.app_server_turn_start_params`), or a pointer
   through `codex queue` (`delivery.delivery_pointer_xml`).
-- **A new conversation on leaf.page**: where the agent is and what its work covers
-  (`worker/leaf_website/hosted-agent.md`).
+- **A new conversation on leaf.page**: where the agent is, what its work covers and how
+  to answer a visitor (`worker/leaf_website/hosted-agent.md`). The site's pages also
+  select a package that restates the clauses beside each input to match
+  (`worker/leaf_website/hosted-agent/`).
 
 ### Background forks
 
@@ -75,9 +76,8 @@ and adds nothing to the conversation.
 ## Size
 
 A hook sends a delivery as a pointer past `Harness.hook_context_bytes`, which Pi leaves
-unset, or, on every harness but Codex, when its time is nearly out
-(`hook_transport.CONFIRM_WITHIN`). A thread in a delivery shows `thread_context.SHOWN`
-messages, and up to as many more that hold a widget. A delivery past
+unset, or when its time is nearly out (`hook_transport.CONFIRM_WITHIN`). A thread in a
+delivery shows `thread_context.SHOWN` messages, and up to as many more that hold a widget. A delivery past
 `delivery.READ_BYTES` is read in parts. The turn-end check gets
 `turn_end_check.PAGE_TEXT_CHARS` characters of each page.
 

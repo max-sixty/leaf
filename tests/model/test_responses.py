@@ -12,8 +12,6 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     PAGE,
     PAGE_GROUP,
-    _codex_delivery,
-    acknowledged_through,
     append_carried_log_record,
     append_command,
     claim_page,
@@ -41,7 +39,6 @@ from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.refusals import Refused
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -328,6 +325,26 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     assert pickups == len(
         [e for e in events_model.read_events(claimed) if e["kind"] == "pickup"]
     )
+
+
+def test_an_answer_lists_what_the_page_has_come_to_say(page_dir):
+    stamp_version(page_dir)
+    source = page_dir / "index.html"
+    asked = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Refund once."},
+    )
+    reference = response_reference(page_dir, asked)
+
+    def lines_after(line):
+        source.write_text(
+            source.read_text().replace("</main>", f"<p>{line}</p></main>")
+        )
+        notes = command_notes("thread", "reply", reference, "--done", "--text", line)
+        return [note.values["lines"] for note in notes if note.code == "new-words"]
+
+    assert lines_after("A second refund fails.") == [["A second refund fails."]]
+    assert lines_after("It returns nothing.") == []
 
 
 @pytest.mark.parametrize("earlier", [None, "progress", "failure-markup"])
@@ -785,6 +802,23 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert "responds" not in events_model.read_events(page_dir)[-1]
 
 
+@pytest.mark.parametrize("order", ["reference first", "page first"])
+def test_an_answer_reference_beside_another_address_is_named(page_dir, order):
+    stamp_version(page_dir)
+    asked = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Is this real?"}
+    )
+    reference = response_reference(page_dir, asked)
+    pair, extra = {
+        "reference first": ((reference, asked["id"]), asked["id"]),
+        "page first": ((".", reference), "."),
+    }[order]
+    refused = leaf("thread", "reply", *pair, "--done", "--text", "It is an example.")
+    assert refused.exit_code != 0
+    assert f"{reference} is the whole address of an answer" in refused.output
+    assert f"leave out {extra!r}" in refused.output
+
+
 def test_progress_draws_formatting_and_holds_no_widget(page_dir):
     """A progress message reads as any agent message does, so the HTML formatting its
     words carry draws, but the answer replaces the line, so it holds no widget."""
@@ -855,48 +889,6 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
         comment["id"]
         not in read_work(page_dir, events_model.read_events(page_dir)).answer_by_input
     )
-
-
-@pytest.mark.parametrize("obsolete", ["record", "envelope"])
-def test_codex_ignores_obsolete_addressed_envelopes_and_recaptures_input(
-    page_dir, obsolete
-):
-    prepared = _codex_delivery(page_dir)
-    identity = prepared.payload["id"]
-    path = codex_model.record_path("codex-thread", identity)
-    record = files_model.read_json(codex_model.RECORD.file(path))
-    record.update(state="queued", pending=[0])
-    if obsolete == "record":
-        # The record is one a Leaf of another shape wrote.
-        file = path.with_name(f"{path.stem}@999{path.suffix}")
-        codex_model.RECORD.remove(path)
-        record["format"] = "leaf-codex-delivery/999"
-    else:
-        # The envelope this Leaf's record addresses is one a Leaf of another shape
-        # froze.
-        envelope = delivery_model.delivery_path(identity)
-        delivery_model.DELIVERY.remove(envelope)
-        cleanup_model.write_json(
-            envelope.with_name(f"{envelope.stem}@999{envelope.suffix}"),
-            dict(prepared.payload, format="leaf-delivery/999"),
-        )
-        file = codex_model.RECORD.file(path)
-    cleanup_model.write_json(file, record)
-    held = file.read_bytes()
-    assert codex_model.read_record(path) is None
-    assert not codex_model.recover_codex_acks("codex-thread")
-    assert acknowledged_through(page_dir) == 0
-    fresh = codex_model.prepare_codex_delivery(
-        page_dir,
-        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
-    )
-    assert fresh.payload["id"] != identity
-    assert fresh.payload["format"] == delivery_model.DELIVERY.format
-    assert fresh.payload["batches"][0]["events"][0]["answer"]["ref"].startswith(
-        fresh.payload["id"]
-    )
-    # Another checkout's record is not ours to retire.
-    assert file.read_bytes() == held
 
 
 @pytest.mark.parametrize("invalid", ["source", "html", "resolve"])

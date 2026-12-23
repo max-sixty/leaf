@@ -1621,7 +1621,7 @@ def test_leaf_wait_hands_over_a_failing_save_mid_turn(server, claimed, monkeypat
 def test_state_validation_follows_css_edits_and_recovers_cached_readings(
     server, page_dir, monkeypatch
 ):
-    """State reads reuse CSS work, while edits still change the syntax check."""
+    """State reads reuse CSS work, while an edit still changes what the check says."""
     parsed = []
     parse_stylesheet = tinycss2.parse_stylesheet
 
@@ -1652,9 +1652,9 @@ def test_state_validation_follows_css_edits_and_recovers_cached_readings(
     assert json.loads(body)["event"]["text"] == comment["text"]
     assert len(parsed) == parsed_count, "a new event reparsed unchanged CSS"
 
-    path.write_text(source.replace("--probe-width: 700px", "--probe-width: 700px ]"))
+    path.write_text(source.replace("var(--probe-width)", "url(/private.svg)"))
     assert (
-        "page <style> (line 5) syntax error"
+        "'/private.svg': a page's own files"
         in json.loads(fetch(f"{server}/api/state")[1])["source_error"]
     )
     path.write_text(source)

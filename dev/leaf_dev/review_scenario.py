@@ -151,12 +151,15 @@ USER_TURN = (
 
 def held_turn(release: Path) -> str:
     """The user's own turn, whose first tool boundary hands it a comment that it leaves
-    unanswered, and whose second command runs until the file `release` exists."""
+    for the next turn, and whose second command runs until the file `release` exists.
+    The prompt says when to answer: told only to leave comments unanswered, an agent
+    interrupted in this turn left them in the next as well."""
     return (
         f"Run `python3 -c 'import time; {SLEEP}'` in the shell, in the foreground. Then, "
         "in a separate tool call once that has ended, run "
-        f"`until [ -e {release} ]; do sleep 0.1; done` in the foreground. Leave any Leaf "
-        "comment unanswered in this turn, then reply with the single word done."
+        f"`until [ -e {release} ]; do sleep 0.1; done` in the foreground. Then reply with "
+        "the single word done. If a Leaf comment arrives during this turn, don't answer "
+        "it here: answer it in the next turn, whatever starts that one."
     )
 
 

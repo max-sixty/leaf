@@ -2161,7 +2161,12 @@ def test_a_checkpoint_a_page_hid_before_leaf_started_comes_back_only_to_its_entr
                 {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
             )
         holding(page, module, 1, "the arriving document's entry module")
-        page.wait_for_function("document.readyState !== 'loading'")
+        # Firefox lays out a document it leaves while a stylesheet is still loading,
+        # and warns that layout was forced before the page loaded.
+        page.wait_for_function(
+            """() => document.readyState !== "loading" && [
+              ...document.querySelectorAll("link[rel=stylesheet]")].every((l) => l.sheet)"""
+        )
         page.evaluate(SHOW_AS, "hidden")
         # The browser discards the tab: the document goes with no `pagehide`.
         page.evaluate(

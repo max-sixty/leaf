@@ -228,6 +228,10 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       .lf-tabstrip .lf-tab-btn {
         padding-inline: 1px;
         font: var(--lf-font-compact);
+        /* The mark stands by its own name, not midway to the next. */
+        & > .lf-tab-status {
+          margin-inline: 0 6px;
+        }
       }
     }
     /* The strip carries the label: in the panels the set's view draws, each a

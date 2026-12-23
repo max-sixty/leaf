@@ -221,13 +221,7 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import {
-  type AtomRead,
-  createStateAtom,
-  readAtom,
-  stateOf,
-  until,
-} from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import type {
   CompleteUnion,
   EventMap,
@@ -762,96 +756,98 @@ export const UndoKeys = Html.component({
 });
 
 // What the user did that the log hadn't answered for as the page went, kept by this
-// browser until the page next opens here, which says how much of it was never sent and
-// shows where the last was. An act and its undo cancel out, and words come back as a
-// draft instead (records/drafts.js, `tellUnsent`).
+// browser until the page next opens here, which says how much of it was never sent. An
+// act and its undo cancel out, and words come back as a draft instead
+// (records/drafts.js, `tellUnsent`).
 const Unsent = Schema.Struct({
   attempts: Schema.Array(Schema.String),
   words: Schema.String,
-  act: Schema.ObjectKeyword,
 });
-const unsent = stateOf(
-  writingEntry({
-    key: "lf-unsent-acts",
-    schema: Schema.UndefinedOr(Unsent),
-    defaultValue: () => undefined,
+const unsent = writingEntry({
+  key: "lf-unsent-acts",
+  schema: Schema.UndefinedOr(Unsent),
+  defaultValue: () => undefined,
+});
+const unsentLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    if (offlineInteractive) return;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const notifications = yield* Notifications;
+    const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
+    const left = registry.get(unsent);
+
+    let kept = false;
+    const keep = () => {
+      const { unresolved, authoritative } = readApplication();
+      const undoes = ({ event }: (typeof unresolved)[number]) =>
+        event.kind === "undo" ? event.undoes : null;
+      const acts = unresolved.filter(
+        (one) =>
+          !fromDraft(one.event.attempt) &&
+          !unresolved.some(
+            (other) => undoes(other) === one.localId || undoes(one) === other.localId,
+          ),
+      );
+      const last = acts.at(-1);
+      const undone = last && undoes(last);
+      const act = undone
+        ? authoritative?.events.find(({ id }) => id === undone)
+        : last && { ...last.event, id: last.localId, ts: last.timestamp };
+      if (act) {
+        const did = inlineText(said((atom) => registry.get(atom), act));
+        registry.set(unsent, {
+          attempts: acts.map(({ event }) => event.attempt),
+          words: `${undone ? "Not undone" : "Not sent"}: ${did}`,
+        });
+      } else if (kept) registry.set(unsent, undefined);
+      kept = Boolean(act);
+    };
+    yield* registered(() => {
+      const onVisibility = () => document.visibilityState === "hidden" && keep();
+      addEventListener("pagehide", keep);
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => {
+        window.removeEventListener("pagehide", keep);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    });
+
+    if (!left) return;
+    const ask = (path: string) =>
+      requestJsonEffect<ServedState>(
+        pageUrl(path),
+        { cache: "no-store" },
+        "what the log holds",
+      );
+    const lost = (events: Immutable<ServedState["events"]> = []) =>
+      left.attempts.filter((sent) => !events.some(({ attempt }) => attempt === sent))
+        .length;
+    yield* Effect.gen(function* () {
+      const state = yield* Effect.promise(() =>
+        until((get) => get(runtimeAtoms.state)),
+      );
+      // leaf.page's published page isn't the user's own until they ask it for
+      // something of theirs, such as their drafts.
+      const own = sessionIsActive()
+        ? state
+        : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
+      registry.set(unsent, undefined);
+      const more = lost(own.events) - 1;
+      if (more < 0) return;
+      // The user's next act takes the notice, which would seem to speak of that one.
+      const stands = (get: AtomRead) =>
+        !get(runtimeAtoms.unresolved).length &&
+        lost(get(runtimeAtoms.state)?.events) > 0;
+      void afterPresentation(() =>
+        notifications.notice(more ? `${left.words} and ${more} more` : left.words, {
+          background: true,
+          holds: true,
+          stands,
+        }),
+      );
+    }).pipe(Effect.ignore, Effect.forkScoped);
   }),
 );
-const unsentLayer = (show: (event: UndoEvent, intent: UserIntent) => unknown) =>
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      if (offlineInteractive) return;
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const notifications = yield* Notifications;
-      const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
-      const left = registry.get(unsent.atom);
-
-      let kept = false;
-      const keep = () => {
-        const { unresolved, authoritative } = readApplication();
-        const undoes = ({ event }: (typeof unresolved)[number]) =>
-          event.kind === "undo" ? event.undoes : null;
-        const acts = unresolved.filter(
-          (one) =>
-            !fromDraft(one.event.attempt) &&
-            !unresolved.some(
-              (other) => undoes(other) === one.localId || undoes(one) === other.localId,
-            ),
-        );
-        const last = acts.at(-1);
-        const undone = last && undoes(last);
-        const act = undone
-          ? authoritative?.events.find(({ id }) => id === undone)
-          : last && { ...last.event, id: last.localId, ts: last.timestamp };
-        if (act) {
-          const did = inlineText(said((atom) => registry.get(atom), act));
-          unsent.set({
-            attempts: acts.map(({ event }) => event.attempt),
-            words: `${undone ? "Not undone" : "Not sent"}: ${did}`,
-            act,
-          });
-        } else if (kept) unsent.set(undefined);
-        kept = Boolean(act);
-      };
-      yield* registered(() => {
-        const onVisibility = () => document.visibilityState === "hidden" && keep();
-        addEventListener("pagehide", keep);
-        document.addEventListener("visibilitychange", onVisibility);
-        return () => {
-          window.removeEventListener("pagehide", keep);
-          document.removeEventListener("visibilitychange", onVisibility);
-        };
-      });
-
-      if (!left) return;
-      const ask = (path: string) =>
-        requestJsonEffect<ServedState>(pageUrl(path), {}, "what the log holds");
-      const lost = (events: Immutable<ServedState["events"]> = []) =>
-        left.attempts.filter((sent) => !events.some(({ attempt }) => attempt === sent))
-          .length;
-      yield* Effect.gen(function* () {
-        const state = yield* Effect.promise(() =>
-          until((get) => get(runtimeAtoms.state)),
-        );
-        // leaf.page's published page isn't the user's own until they ask it for
-        // something of theirs, such as their drafts.
-        const own = sessionIsActive()
-          ? state
-          : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
-        unsent.set(undefined);
-        const more = lost(own.events) - 1;
-        if (more < 0) return;
-        const words = more ? `${left.words} and ${more} more` : left.words;
-        const stands = (get: AtomRead) => lost(get(runtimeAtoms.state)?.events) > 0;
-        const run = () => show(left.act as UndoEvent, retainUserIntent());
-        const press = { action: "show", command: null, anywhere: true, run, stands };
-        const options = { background: true, holds: true, stands, press };
-        yield* Effect.promise(() =>
-          afterPresentation(() => notifications.notice(words, options)),
-        );
-      }).pipe(Effect.ignore, Effect.forkScoped);
-    }),
-  );
 
 export function createUndo({
   post,
@@ -1124,7 +1120,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
-      unsentLayer(show),
+      unsentLayer,
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

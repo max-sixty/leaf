@@ -535,7 +535,6 @@ TRIP_PAGE = leaf_page(
     "Trip",
     "<h1>Trip</h1>"
     + choice("when", "June", "July")
-    + "".join(f"<p>Night {night}.</p>" for night in range(40))
     + choice("where", "North", "South")
     + choice("how", "Train", "Car"),
 )
@@ -556,7 +555,7 @@ def acts(serve):
 
 def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
     """An option picked while the page's server was gone isn't picked when the page next
-    opens, which says so once. Show brings the question back into view."""
+    opens, which says so once, until the user acts again."""
     url = serve(TRIP_PAGE)
     page = open_page(None, url, context=user)
     with server_gone(serve, page):
@@ -564,12 +563,12 @@ def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
 
     page = open_page(None, url, context=user)
     expect_panel_says(page, "Not sent: Chose “North”")
-    expect(page.locator("#where")).not_to_be_in_viewport()
-    page.get_by_role("button", name="Show", exact=True).click()
-    expect(page.locator("#where")).to_be_in_viewport()
     expect(page.locator("#north")).not_to_have_attribute("selected", "")
-    round_trip(page)
     assert acts(serve) == []
+    pick(page, "north")
+    expect_panel_says(page, "Not sent", says=False)
+    round_trip(page)
+    assert acts(serve) == ["action"]
 
     with restarting(page):
         page.reload()
@@ -638,7 +637,6 @@ def test_a_first_pick_the_log_holds_is_not_called_unsent(serve, user, late):
 
     user.route(re.compile(r"/versions/v1\.html"), document)
     user.route("**/api/drafts*", answer)
-    user.route("**/api/draft", answer)
     user.route("**/api/state*", state)
     user.route("**/api/event", hold_the_first)
     page = open_page(None, url, context=user)
@@ -654,7 +652,7 @@ def test_a_first_pick_the_log_holds_is_not_called_unsent(serve, user, late):
         land()
     expect(page.locator("#north")).to_have_attribute("selected", "")
     told(page)
-    expect(page.get_by_role("button", name="Show", exact=True)).to_have_count(0)
+    expect_panel_says(page, "Not sent", says=False)
     if not late:
         expect(page.locator(".lf-live")).not_to_contain_text("Not sent")
     assert acts(serve) == ["action"]

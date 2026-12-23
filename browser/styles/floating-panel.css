@@ -1812,17 +1812,6 @@
       margin-block-start: 8px;
     }
   }
-  /* A task on hold says in a sentence what it waits on, so a row's end takes at most half
-     the list and is cut there, leaving every thread its name. */
-  .lf-fp-list > .lf-rows {
-    grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] fit-content(50%);
-  }
-  .lf-fp-thread > .lf-row-end {
-    justify-self: stretch;
-    overflow: hidden;
-    text-align: end;
-    text-overflow: ellipsis;
-  }
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
     margin-block-end: 10px;
   }

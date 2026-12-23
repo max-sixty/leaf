@@ -526,6 +526,70 @@ def test_a_change_ends_where_a_disclosure_does(browser, serve, fold):
     ).to_be_visible()
 
 
+def test_a_closed_folds_line_marks_the_change_it_holds(browser, serve):
+    """A closed disclosure's own line carries the bar of a change inside it, one it was
+    given, or one a paragraph left, until the disclosure opens; and the walk opens what
+    hides a change, a nested disclosure or a tab, and lands on it."""
+    held = """<details id="fold"><summary id="line">Decisions</summary>
+<p id="c">Gamma reads one way.</p><details id="inner"><summary>More</summary>
+<p id="e">Epsilon reads one way.</p></details></details>
+<details><summary id="still">Notes</summary><p>Nothing here changed.</p></details>
+<details><summary id="cut">Cut</summary><p>Stays.</p><p>Goes.</p></details>
+<lf-tabs id="tabs"><lf-tab id="one" label="One"><p>First.</p></lf-tab>
+<lf-tab id="two" label="Two"><p id="f">Zeta reads one way.</p></lf-tab></lf-tabs>"""
+    folded = PAGE.replace('<p id="c">Gamma stays as it was.</p>', held)
+    url = live_url(serve(folded))
+    revise(
+        serve.page_dir,
+        ("Gamma reads one way.", "Gamma reads another way."),
+        ("Epsilon reads one way.", "Epsilon reads another way."),
+        ("<p>Goes.</p>", ""),
+        ("Zeta reads one way.", "Zeta reads another way."),
+        DELTA,
+    )
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    line = page.locator('.lf-change-bar[data-lf-for="line"]')
+    expect(line).to_be_visible()
+    expect(page.locator('.lf-change-bar[data-lf-for="cut"]')).to_be_visible()
+    expect(page.locator('.lf-change-bar[data-lf-for="still"]')).to_have_count(0)
+    page.keyboard.press("h")
+    expect(page.locator("#c")).to_be_focused()
+    expect(line).to_be_hidden()
+    page.keyboard.press("h")
+    expect(page.locator("#e")).to_be_focused()
+    page.keyboard.press("h")
+    expect(page.locator('.lf-change-bar[data-lf-for="cut"]')).to_be_hidden()
+    for landed in ("#f", "#d", "#c"):
+        page.keyboard.press("h")
+        expect(page.locator(landed)).to_be_focused()
+
+
+def test_a_changed_rows_entry_stands_on_that_row(browser, serve):
+    """The entry of a change in a full row of a table stands on that row, though the
+    unchanged row above it has room."""
+    row = "Each rule here. A teammate sees what was just saved, and nobody but its owner sees one of the others."
+    html = leaf_page(
+        "Rows",
+        """<style>#rows { width: 600px; font-size: 12px; line-height: 15px }</style>
+<h1>Rows</h1><table id="rows"><tbody>
+<tr><td>Renames</td><td id="above">Follows the table.</td></tr>
+<tr><td>Tests</td><td id="changed">One rule.</td></tr>
+</tbody></table>""",
+    )
+    url = live_url(serve(html))
+    revise(serve.page_dir, ("One rule.", row))
+    page = open_page(browser, url)
+    resized(page, 640, 700)
+    compare_with(page, 1)
+    entry = page.locator('[data-lf-margin-for="changed"] [data-lf-kinds~="change"]')
+    expect(entry).to_be_visible()
+    rendered(page)
+    box, own = entry.bounding_box(), page.locator("#changed").bounding_box()
+    middle = box["y"] + box["height"] / 2
+    assert own["y"] < middle < own["y"] + own["height"]
+
+
 def test_a_paragraph_removed_is_a_change_at_its_gap(browser, serve):
     """A paragraph removed with nothing in its place is a change like any other: its bar
     is the change bar at zero blocks' length, in the gap; its entry, a raised press,
@@ -727,6 +791,89 @@ def test_words_change_wherever_they_stand(browser, serve):
     card = page.locator("#lf-change-card")
     expect(card.locator("ins")).to_have_text(["Cy", "Tuesday"])
     expect(card.locator("del")).to_have_text(["Ana", "Monday"])
+
+
+def test_a_drawing_changes_as_its_source_does(browser, serve):
+    """What the page draws from its source, such as a picture, a chart or a control, is
+    marked where its author wrote it anew. One whose lines alone are broken differently,
+    or whose file only the new revision's address serves, is unchanged, as is a slider
+    that only the user moved, and what draws nothing is no change."""
+
+    def drawing(width, name=""):
+        return f'<svg {name} viewBox="0 0 9 9" width="60"><path d="M0 0H{width}V9z"/></svg>'
+
+    picture = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>'
+    before = leaf_page(
+        "Drawn",
+        f"""
+<h1 id="t">Drawn</h1>
+<figure>{drawing(3, 'id="drawn"')}</figure>
+<p>One.</p>
+<div>{drawing(5)}</div>
+<p>Two.</p>
+<div><img id="picture" src="/page/a.svg" alt="A"></div>
+<p>Three.</p>
+<div><img id="same" src="/page/b.svg" alt="B"></div>
+<p id="line">A line with {drawing(4, 'id="inline"')} in it.</p>
+<p>Between.</p>
+<lf-chart id="chart"><pre>{{ariaLabel: "c", marks: [Plot.barY([3, 2])]}}</pre></lf-chart>
+<p>Four.</p>
+<lf-chart id="reflowed"><pre>{{ariaLabel: "r", marks: [Plot.barY([3, 2])]}}</pre></lf-chart>
+<p>Five.</p>
+<p>Set <label>Size <input id="size" type="range" min="0" max="9" value="2"></label></p>
+<p>Six.</p>
+<label>Weight <input id="moved" type="range" min="0" max="9" value="3"></label>
+<p>Seven.</p>
+<input type="hidden" value="off">
+<svg width="0" height="0"><symbol id="icon"><path d="M0 0H1V9z"/></symbol></svg>
+<p>Eight.</p>
+<div style="display: flex">Source <picture id="sources"><source srcset="/page/b.svg"><img src="/page/b.svg" alt="S"></picture></div>
+""",
+    )
+    url = live_url(serve(before, page_files={"a.svg": picture, "b.svg": picture}))
+    (serve.page_dir / "page" / "c.svg").write_text(picture)
+    revise(
+        serve.page_dir,
+        ("M0 0H3V9z", "M0 0H8V9z"),
+        ("M0 0H5V9z", "M0 0H7V9z"),
+        ("/page/a.svg", "/page/c.svg"),
+        ("M0 0H4V9z", "M0 0H6V9z"),
+        ('"c", marks: [Plot.barY([3, 2])]', '"c", marks: [Plot.barY([3, 5])]'),
+        ('"r", marks:', '"r",\n  marks:'),
+        ('value="2"', 'value="7"'),
+        ('value="off"', 'value="on"'),
+        ("M0 0H1V9z", "M0 0H2V9z"),
+        ('srcset="/page/b.svg"', 'srcset="/page/c.svg"'),
+    )
+    page = open_page(browser, url)
+    page.locator("#moved").focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#moved")).to_have_value("4")
+    compare_with(page, 1)
+    marked = page.locator("main [data-lf-ins-block]")
+    expect(marked).to_have_count(7)
+    assert marked_ids(page) == [
+        "drawn",
+        "",
+        "picture",
+        "inline",
+        "chart",
+        "size",
+        "sources",
+    ]
+    expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
+        "aria-label", "7 changes since v1"
+    )
+    # Beside the line of one that stands among words, clear of the words before it.
+    for name in ("inline", "size", "sources"):
+        clear = page.locator(f"#{name}").evaluate(
+            """target => {
+              const line = target.closest('p, div');
+              const bar = document.querySelector(`.lf-change-bar[data-lf-for="${target.id}"]`);
+              return line.getBoundingClientRect().left - bar.getBoundingClientRect().right;
+            }"""
+        )
+        assert clear >= 0, name
 
 
 def test_a_change_s_card_reads_it_in_order(browser, serve):

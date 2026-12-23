@@ -228,6 +228,33 @@ def test_a_turn_that_glides_keeps_the_place_in_every_engine(request, serve, engi
     assert top(page, "#incident-cause-gist") == pytest.approx(gist, abs=1)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_turn_that_glides_brings_the_questions_mark_along(request, serve, engine):
+    """The question a margin mark stands beside glides to its new place as the user
+    turns to Skim and back, and the mark stands beside it again each time."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(named_source("incident-report"))
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    page.locator("#incident-fix-ask").evaluate(
+        "ask => scrollBy({top: ask.getBoundingClientRect().top - innerHeight * 0.3, "
+        "behavior: 'instant'})"
+    )
+    rendered(page)
+    mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker'
+
+    def beside():
+        ask = top(page, "#incident-fix-ask")
+        rendered(page)
+        return top(page, mark) - ask
+
+    stood = beside()
+    for label in ("Skim", "Read"):
+        depth(page, label)
+        assert beside() == pytest.approx(stood, abs=2), label
+
+
 def incident_with_rows(*, disclosures=False):
     source = named_source("incident-report").read_text()
     source = re.sub(

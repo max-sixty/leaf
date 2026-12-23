@@ -4370,7 +4370,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
     expect(thread_head(page, comments[0]["id"])).to_have_text("§ app.py · file")
     expect(page.locator(PANEL_THREAD)).to_contain_text("Review this file as a whole.")
 
-    # A thread on a line of the file still unloaded is named by the line's words, not by
+    # A thread on a line of the file still unloaded is named by the line's number, not by
     # the widget holding it.
     post_event(
         page,
@@ -4394,7 +4394,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
     ]
     assert sorted(" ".join(quote.split()) for quote in quotes) == [
         "§ app.py · file",
-        "§ app.py · “new = True”",
+        "§ app.py · new line 1",
     ]
 
 

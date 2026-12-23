@@ -157,12 +157,13 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    </lf-playground>
    ```
 
-   Once it is sent, Leaf says so in the button's place, with Undo; where each choice is a
-   button, it says so under the form, so leave a clear line there. A reload fills the fields in
-   again before the page's script runs, so the script draws what follows from them, the
-   condition included, as it starts, on each `input`, and after a save on the document's
-   `lf-page-interface` event, looking each element up anew. Show a record of the decision only
-   while the element has `data-lf-playground-chosen`, which holds what was sent as JSON.
+   Once it is sent, Leaf says so in the button's place, with Undo. Where each choice is a
+   button, or the user has changed something since, it adds a line below the form. A reload
+   fills the fields in again before the page's script runs, so the script draws what follows
+   from them, the condition included, as it starts, on each `input`, and after a save on the
+   document's `lf-page-interface` event, looking each element up anew. Show a record of the
+   decision only while the element has `data-lf-playground-chosen`, which holds what was sent
+   as JSON.
 
    A question the user can answer by itself, with one pick or several ticks, has a form of its
    own and starts empty: say in words which answer you suggest. Only the settings of one thing,

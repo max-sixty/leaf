@@ -3009,12 +3009,14 @@ describe("website page agent", () => {
       );
       // A refusal reaches the container as an answer carrying its reason, which
       // a thrown handler would turn into a closed connection.
-      const oversized = await ask(`/blobs/${digest}`, {
+      const mismatched = await ask(`/blobs/${digest}`, {
         method: "PUT",
-        body: new Uint8Array(1024 * 1024 + 1),
+        body: new Uint8Array(1),
       });
-      expect(oversized.status).toBe(500);
-      expect(await oversized.text()).toBe("page storage chunk exceeds 1 MiB");
+      expect(mismatched.status).toBe(500);
+      expect(await mismatched.text()).toBe(
+        "page storage chunk digest does not match bytes",
+      );
       // A container still on the previous image after a deploy reads nothing this
       // release shaped and writes nothing, and its refusal says so apart from a fault.
       for (const release of ["previous-release", null]) {

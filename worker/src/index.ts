@@ -726,7 +726,10 @@ function startOver(): Response {
   return new Response(null, { status: 204, headers: { "Leaf-Release": "deleted" } });
 }
 
-function publishedPage(route: PageRoute, headers: Record<string, string> = {}): Response {
+function publishedPage(
+  route: PageRoute,
+  headers: Record<string, string> = {},
+): Response {
   const Location = route.root === "/" ? "/" : `${route.root}/`;
   return new Response(null, { status: 302, headers: { Location, ...headers } });
 }

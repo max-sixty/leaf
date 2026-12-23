@@ -451,8 +451,13 @@
     // search does, closes for the press elsewhere. Script focus inside a callback
     // keeps that callback's source; a script focus() run outside one before the
     // gesture's task ends, as from a continuation the watch doesn't capture, is
-    // credited to the gesture too.
-    if (event.isTrusted && FOCUS_MOVES.has(event.type) && !callbackDepth) {
+    // credited to the gesture too. A press on a reset button fires its form's `reset` the
+    // same way.
+    if (
+      event.isTrusted &&
+      (FOCUS_MOVES.has(event.type) || event.type === "reset") &&
+      !callbackDepth
+    ) {
       const gesture = [...finishing].findLast((s) => s.event.type !== "storage");
       if (gesture) {
         sources.set(event, gesture);

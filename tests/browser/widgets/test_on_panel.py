@@ -173,11 +173,11 @@ Adds --dry-run to every mutating command.
   <lf-option id="tag-beta" label="Beta"><strong>Beta</strong></lf-option>
 </lf-options></lf-group>
 <lf-group id="tone-ask" label="Which notification?"><h2 id="tone-ask-h">Which notification?</h2>
-<lf-playground id="tone">
-  <aside><fieldset id="format"><legend>Format</legend>
+<lf-playground id="tone" controls="top">
+  <form><fieldset id="format"><legend>Format</legend>
     <label id="format-banner"><input type="radio" name="format" value="banner" checked> Banner</label>
     <label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label>
-  </fieldset></aside>
+  </fieldset><button>Use these settings</button></form>
   <p id="tone-preview">The notification.</p>
   <lf-playground-output>Build the <output for="format"></output>
   notification.</lf-playground-output>
@@ -1706,6 +1706,47 @@ def test_work_views_follow_the_same_answer_and_its_delivery(browser, serve):
     expect(agent).to_contain_text("Checking access")
 
 
+def test_the_agents_work_shows_every_word_of_a_task(browser, serve):
+    """A task's row opens its subject, which doesn't repeat the task's words."""
+    url = serve(
+        leaf_page(
+            "Work",
+            '<h1>Work</h1><p id="orders">Orders to check.</p>'
+            '<lf-agent-work id="agent-work"></lf-agent-work>'
+            '<lf-work-plan id="plan"></lf-work-plan>',
+        ),
+        packages=("work",),
+    )
+    record_claim(serve.page_dir)
+    words = "Reconcile every partially refunded order against the finance export " * 3
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task",
+            "author": "agent",
+            "agent": "Claude",
+            "id": "reconcile",
+            "subject": {"kind": "element", "id": "orders"},
+            "title": words.strip(),
+            "state": "on_hold",
+            "waiting_on": words.strip(),
+        },
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    for part in (".lf-agent-title", ".lf-agent-detail", ".lf-plan-detail"):
+        shown = page.locator(part)
+        expect(shown).to_contain_text("finance export")
+        assert shown.evaluate(
+            """part => {
+              const words = document.createRange();
+              words.selectNodeContents(part);
+              const last = [...words.getClientRects()].at(-1);
+              return last.bottom <= part.getBoundingClientRect().bottom + 1;
+            }"""
+        )
+
+
 def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve):
     """Work can finish out of order. A dependency can cross goal boundaries."""
     url = serve(named_source("work-review"))
@@ -1744,3 +1785,59 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
     expect(launch).to_contain_text("Done · Check access after a member leaves")
     launch.click()
     expect(page.locator("#wr-ship")).to_be_visible()
+
+
+def test_a_plan_row_reads_with_a_long_agent_name_on_a_phone(browser, serve):
+    """The agent's name wraps beside the status rather than squeezing it to a letter a
+    line, and a count reads in its own order on a right-to-left page."""
+    url = serve(
+        leaf_page(
+            "Plan",
+            '<h1>Plan</h1><p id="words">Orders to check.</p>'
+            '<div dir="rtl"><lf-work-plan id="plan"></lf-work-plan></div>',
+        ),
+        packages=("work",),
+    )
+    agent = "Release reconciliation worker for the finance export"
+    record_claim(serve.page_dir, agent=agent)
+    for record in (
+        {
+            "kind": "task",
+            "id": "replay",
+            "subject": {"kind": "element", "id": "words"},
+            "title": "Replay the orders",
+            "state": "later",
+        },
+        {
+            "kind": "plan",
+            "id": "steps",
+            "steps": [
+                {"depth": 0, "title": "Orders"},
+                {"depth": 1, "item": "replay"},
+            ],
+        },
+    ):
+        append_carried_log_record(
+            serve.page_dir, {"author": "agent", "agent": agent, **record}
+        )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    status = page.locator("#plan .lf-plan-status")
+    expect(status).to_be_visible()
+    line = status.evaluate("status => parseFloat(getComputedStyle(status).lineHeight)")
+    assert status.bounding_box()["height"] < 2 * line
+    count = page.locator("#plan .lf-plan-count")
+    expect(count).to_contain_text("0 of 1 done")
+    order = count.evaluate(
+        """count => {
+          const words = document.createTreeWalker(count, NodeFilter.SHOW_TEXT).nextNode();
+          const at = (offset) => {
+            const range = document.createRange();
+            range.setStart(words, offset);
+            range.setEnd(words, offset + 1);
+            return range.getBoundingClientRect().left;
+          };
+          return [at(0), at(words.length - 1)];
+        }"""
+    )
+    assert order[0] < order[1], order

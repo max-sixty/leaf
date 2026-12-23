@@ -32,22 +32,12 @@
         font-size: 15px;
         color: var(--ws-ink-2);
       }
-      #shadow-instruction {
-        max-inline-size: 60rem;
-        font: 12px/1.5 var(--ws-sans);
-        color: var(--ws-quiet);
-        white-space: pre-line;
-      }
-      lf-shadow-workshop {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 21rem;
-        min-height: min(34rem, 100%);
-        background: var(--ws-canvas);
-        border-radius: 14px;
+      #shadow-playground {
         color: var(--ws-ink);
         font-family: var(--ws-sans);
       }
-      lf-shadow-workshop button {
+      .ws-levels button,
+      .ws-inspector button {
         border: 0;
         padding: 0;
         background: none;
@@ -56,7 +46,8 @@
         text-align: left;
         cursor: pointer;
       }
-      lf-shadow-workshop button:focus-visible {
+      .ws-levels button:focus-visible,
+      .ws-inspector button:focus-visible {
         outline: 2px solid var(--ws-focus);
         outline-offset: 3px;
         border-radius: 6px;
@@ -65,8 +56,10 @@
         display: grid;
         grid-template-rows: auto 1fr;
         padding: 2rem 2rem 2.5rem;
+        background: var(--ws-canvas);
+        border-radius: 14px;
       }
-      .ws-stage-levels {
+      .ws-levels {
         display: grid;
         align-content: start;
         justify-items: center;
@@ -92,22 +85,12 @@
         align-items: center;
         gap: 1rem;
       }
-      .ws-level::before {
-        content: "";
-        position: absolute;
-        left: -1.1rem;
-        top: 12%;
-        bottom: 12%;
-        width: 2px;
-        border-radius: 1px;
-        background: var(--ws-focus);
-        opacity: 0;
-        transition: opacity 120ms ease-out;
+      .ws-level[aria-pressed="true"] {
+        outline: 1.5px solid var(--ws-ink-2);
+        outline-offset: 8px;
+        border-radius: 6px;
       }
-      .ws-level[aria-pressed="true"]::before {
-        opacity: 1;
-      }
-      lf-shadow-workshop .ws-level:focus-visible {
+      .ws-levels .ws-level:focus-visible {
         outline-offset: 6px;
         border-radius: 8px;
       }
@@ -132,69 +115,6 @@
         display: grid;
         align-content: start;
         gap: 0.9rem;
-        padding: 1.75rem 1.5rem;
-        border-left: 1px solid var(--ws-rule);
-      }
-      .ws-inspector-head {
-        display: flex;
-        align-items: start;
-        justify-content: space-between;
-        gap: 0.75rem;
-      }
-      .ws-actions {
-        flex: none;
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-      }
-      lf-shadow-workshop .ws-reset {
-        font-size: 12px;
-        color: var(--ws-quiet);
-        padding: 6px 4px;
-      }
-      lf-shadow-workshop .ws-reset:hover {
-        color: var(--ws-ink);
-      }
-      lf-shadow-workshop .ws-save {
-        padding: 7px 12px;
-        border-radius: 7px;
-        background: var(--ws-save);
-        color: #fff;
-        font-size: 12px;
-        font-weight: 500;
-        text-align: center;
-      }
-      lf-shadow-workshop .ws-save:hover {
-        filter: brightness(1.08);
-      }
-      lf-shadow-workshop .ws-save[aria-disabled="true"] {
-        opacity: 0.55;
-        cursor: default;
-      }
-      .ws-presets {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
-        font-size: 11px;
-        color: var(--ws-quiet);
-      }
-      .ws-presets > span {
-        margin-right: 4px;
-      }
-      lf-shadow-workshop .ws-preset {
-        padding: 4px 10px;
-        border-radius: 999px;
-        background: var(--ws-well);
-        color: var(--ws-ink-2);
-        font-size: 12px;
-      }
-      lf-shadow-workshop .ws-preset:hover {
-        background: var(--ws-fill);
-      }
-      lf-shadow-workshop .ws-preset[aria-pressed="true"] {
-        background: var(--ws-ink);
-        color: var(--ws-canvas);
       }
       .ws-row {
         display: flex;
@@ -209,12 +129,12 @@
       .ws-row span {
         color: var(--ws-quiet);
       }
-      lf-shadow-workshop .ws-add {
+      .ws-inspector .ws-add {
         padding: 8px 0 8px 8px;
         margin-block: -8px;
         color: var(--ws-quiet);
       }
-      lf-shadow-workshop .ws-add[aria-disabled="true"] {
+      .ws-inspector .ws-add[aria-disabled="true"] {
         color: var(--ws-faint);
         cursor: default;
       }
@@ -241,8 +161,9 @@
         transition: box-shadow 160ms ease-out;
       }
       .ws-layer[aria-pressed="true"] .ws-layer-tile {
-        outline: 1.5px solid var(--ws-focus);
-        color: var(--ws-focus);
+        outline: 1.5px solid var(--ws-ink-2);
+        outline-offset: 2px;
+        color: #1d1c19;
       }
       .ws-layer-text {
         display: flex;
@@ -251,8 +172,6 @@
         font-size: 11px;
         color: var(--ws-quiet);
         white-space: nowrap;
-        border-left: 2px solid transparent;
-        padding-left: 0.6rem;
       }
       .ws-layer-text > :first-child {
         flex: none;
@@ -264,17 +183,17 @@
       }
       .ws-layer[aria-pressed="true"] .ws-layer-text {
         color: var(--ws-ink);
-        border-left-color: var(--ws-focus);
       }
       .ws-sliders {
         display: grid;
-        gap: 6px;
+        gap: 10px;
         margin-top: 0.3rem;
       }
       .ws-slider {
         --fill: calc(var(--part) * 100%);
         position: relative;
         display: block;
+        max-inline-size: none;
         height: 30px;
         border-radius: 7px;
         background: var(--ws-well);
@@ -327,6 +246,7 @@
         inset: 0;
         width: 100%;
         height: 100%;
+        min-height: 0;
         margin: 0;
         opacity: 0;
         cursor: ew-resize;
@@ -357,6 +277,7 @@
       .ws-colour input {
         width: 18px;
         height: 18px;
+        min-height: 0;
         padding: 0;
         border: 0;
         border-radius: 4px;
@@ -373,6 +294,11 @@
       .ws-colour:has(input:focus-visible) {
         outline: 2px solid var(--ws-focus);
         outline-offset: 2px;
+      }
+      .ws-more {
+        margin: 0;
+        font-size: 12px;
+        color: var(--ws-ink-2);
       }
       .decision-card {
         width: 196px;
@@ -475,42 +401,28 @@
           height: 44px;
         }
       }
-      /* On a phone the cards and the controls are one run, so the card being changed can
-         stay at the window's top while its sliders are used. */
       @media (width < 47.5rem) {
-        lf-shadow-workshop {
-          display: block;
-        }
-        .ws-stage,
-        .ws-stage-levels {
-          display: contents;
-        }
-        .ws-stage > :first-child {
-          padding: 1.5rem 1rem 0;
+        .ws-stage {
+          padding: 1.5rem 1rem;
         }
         .ws-level {
           grid-template-columns: minmax(0, 196px) minmax(0, 7rem);
-          justify-content: center;
-          width: 100%;
         }
-        lf-shadow-workshop .ws-level {
-          padding: 0.875rem 1rem;
-        }
-        .ws-level::before {
-          left: 0;
-        }
+        /* The card being changed stays in view above its sliders. */
         .ws-level[aria-pressed="true"] {
           position: sticky;
           top: var(--lf-top);
           z-index: 1;
           background: var(--ws-canvas);
+          /* Out to its outline, so the cards that pass under it stay behind both. */
+          box-shadow: 0 0 0 10px var(--ws-canvas);
         }
         .ws-level .decision-card {
           width: auto;
         }
-        .ws-inspector {
-          border-left: 0;
-          border-top: 1px solid var(--ws-rule);
+        /* The controls scroll here, so it stands in their first view. */
+        .ws-more {
+          order: -1;
         }
       }
     </style>
@@ -520,14 +432,255 @@
       <header><h1>Card shadows</h1></header>
       <lf-group id="shadow-ask" label="How strong should the card’s three shadows be?">
         <h2>How strong should the card’s three shadows be?</h2>
-        <lf-playground id="shadow-playground" data-width="available">
-          <lf-shadow-workshop id="shadow-workshop"></lf-shadow-workshop>
-          <lf-playground-output id="shadow-instruction">
-            Set the shadow tokens in <code>src/styles/tokens.css</code> to these values,
-            then show me the DecisionCard at all three elevations in light and dark.
-          </lf-playground-output>
+        <lf-playground id="shadow-playground" controls="rail" data-width="available">
+          <form>
+            <fieldset>
+              <legend>Start from</legend>
+              <lf-playground-preset id="scale-flat" label="Flat">
+                <lf-playground-setting
+                  for="scale"
+                  value='{"colour":"#0e0d0a","resting":[[0,0,0,1,6]],"raised":[[0,0,0,1,6],[0,1,2,0,5]],"overlay":[[0,0,0,1,8],[0,2,4,0,6]]}'
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="scale-soft" label="Soft">
+                <lf-playground-setting
+                  for="scale"
+                  value='{"colour":"#0e0d0a","resting":[[0,0,1,0,3],[0,1,1,0,3],[0,3,2,0,3]],"raised":[[0,1,2,0,5],[0,4,6,0,5],[0,10,12,0,4]],"overlay":[[0,1,3,0,5],[0,6,14,0,5],[0,14,28,0,6],[0,26,48,0,8]]}'
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="scale-deep" label="Deep">
+                <lf-playground-setting
+                  for="scale"
+                  value='{"colour":"#0e0d0a","resting":[[0,1,2,0,6],[0,4,8,0,6]],"raised":[[0,2,4,0,8],[0,8,16,0,8],[0,18,28,0,7]],"overlay":[[0,4,6,0,10],[0,12,18,0,10],[0,24,32,0,10],[0,40,48,-4,12]]}'
+                ></lf-playground-setting>
+              </lf-playground-preset>
+            </fieldset>
+
+            <!-- No control holds a list of layers, so a hidden field does, as JSON: each
+                 layer is [x, y, blur, spread, opacity]. The script below draws the cards
+                 and this inspector from it and writes each edit back. -->
+            <input
+              type="hidden"
+              name="scale"
+              value='{"colour":"#0e0d0a","resting":[[0,0,1,0,3],[0,1,1,0,3],[0,3,2,0,3]],"raised":[[0,1,2,0,5],[0,4,6,0,5],[0,10,12,0,4]],"overlay":[[0,1,3,0,5],[0,6,14,0,5],[0,14,28,0,6],[0,26,48,0,8]]}'
+            />
+            <div class="ws-inspector" id="shadow-inspector">
+              <div>
+                <div class="ws-eyebrow" id="level-role"></div>
+                <h3 class="ws-title" id="level-name"></h3>
+              </div>
+              <div class="ws-row">
+                <b>Shadow layers <span id="layer-count"></span></b>
+                <button type="button" class="ws-add" id="add-layer">Add layer</button>
+              </div>
+              <div class="ws-layers" id="layers"></div>
+              <div class="ws-sliders" id="sliders">
+                <label class="ws-slider"
+                  ><span class="ws-slider-name">Horizontal</span>
+                  <span class="ws-slider-value"></span>
+                  <input type="range" min="-20" max="20" step="1" form=""
+                /></label>
+                <label class="ws-slider"
+                  ><span class="ws-slider-name">Height</span>
+                  <span class="ws-slider-value"></span>
+                  <input type="range" min="0" max="40" step="1" form=""
+                /></label>
+                <label class="ws-slider"
+                  ><span class="ws-slider-name">Blur</span>
+                  <span class="ws-slider-value"></span>
+                  <input type="range" min="0" max="48" step="1" form=""
+                /></label>
+                <label class="ws-slider"
+                  ><span class="ws-slider-name">Spread</span>
+                  <span class="ws-slider-value"></span>
+                  <input type="range" min="-10" max="10" step="1" form=""
+                /></label>
+                <label class="ws-slider"
+                  ><span class="ws-slider-name">Opacity</span>
+                  <span class="ws-slider-value"></span>
+                  <input type="range" min="0" max="30" step="1" form=""
+                /></label>
+                <label class="ws-colour">
+                  <span>Colour</span>
+                  <span
+                    ><span id="colour-value"></span>
+                    <input type="color" id="colour" form=""
+                  /></span>
+                </label>
+              </div>
+              <p class="ws-more">
+                Need something these can’t do? Press the speech bubble above and ask the
+                agent.
+              </p>
+            </div>
+            <footer>
+              <button>Save scale</button>
+              <button type="reset">Reset</button>
+            </footer>
+          </form>
+          <div class="ws-stage" id="shadow-stage">
+            <div>
+              <div class="ws-eyebrow">Preview</div>
+              <h3 class="ws-title">Three heights</h3>
+            </div>
+            <div class="ws-levels" id="levels">
+              <button type="button" class="ws-level" data-level="resting">
+                <article class="decision-card">
+                  <span class="decision-card__eyebrow">Question</span>
+                  <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>
+                  <div class="decision-card__meta"><span></span><span></span></div>
+                </article>
+                <span>
+                  <span class="ws-level-name">Resting</span>
+                  <span class="ws-level-role">Cards on the page</span>
+                </span>
+              </button>
+              <button type="button" class="ws-level" data-level="raised">
+                <article class="decision-card">
+                  <span class="decision-card__eyebrow">Question</span>
+                  <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>
+                  <div class="decision-card__meta"><span></span><span></span></div>
+                </article>
+                <span>
+                  <span class="ws-level-name">Raised</span>
+                  <span class="ws-level-role">Cards under the pointer</span>
+                </span>
+              </button>
+              <button type="button" class="ws-level" data-level="overlay">
+                <article class="decision-card">
+                  <span class="decision-card__eyebrow">Question</span>
+                  <p class="decision-card__title">Move the team’s stand-up to 10:00?</p>
+                  <div class="decision-card__meta"><span></span><span></span></div>
+                </article>
+                <span>
+                  <span class="ws-level-name">Overlay</span>
+                  <span class="ws-level-role">Menus and dialogs</span>
+                </span>
+              </button>
+            </div>
+          </div>
         </lf-playground>
       </lf-group>
     </main>
+    <template id="layer">
+      <button type="button" class="ws-layer">
+        <span class="ws-layer-tile"></span>
+        <span class="ws-layer-text"><span></span><span></span></span>
+      </button>
+    </template>
+    <script type="module">
+      const MAX_LAYERS = 4;
+      const byId = (id) => document.getElementById(id);
+      const playground = () => byId("shadow-playground");
+      const scaleNow = () =>
+        JSON.parse(playground().getAttribute("data-lf-playground-field-scale"));
+      // The level and layer the inspector shows: a view of the scale, not part of it.
+      let level = "resting";
+      let layer = 0;
+
+      // An edit is an ordinary input event on the field, so the playground records it,
+      // and Undo, Reset, the presets and Save scale treat it as any other setting.
+      function save(scale) {
+        const input = playground().querySelector("[name=scale]");
+        input.value = JSON.stringify(scale);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+
+      const css = (layers, colour) => {
+        const rgb = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
+        return layers
+          .map(
+            ([x, y, blur, spread, opacity]) =>
+              `${x}px ${y}px ${blur}px ${spread}px rgb(${rgb.join(" ")} / ${opacity / 100})`,
+          )
+          .join(", ");
+      };
+
+      // Write only what changed, so a screen reader hears no more than that.
+      const say = (node, words) => {
+        if (node.textContent !== String(words)) node.textContent = words;
+      };
+      const mark = (node, name, value) => {
+        if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+      };
+
+      const sliders = () => [...byId("sliders").querySelectorAll("[type=range]")];
+
+      function draw() {
+        if (!playground()) return;
+        const scale = scaleNow();
+        const layers = scale[level];
+        layer = Math.min(layer, layers.length - 1);
+        for (const button of byId("levels").children) {
+          const key = button.dataset.level;
+          mark(button, "aria-pressed", String(key === level));
+          button.querySelector(".decision-card").style.boxShadow = css(
+            scale[key],
+            scale.colour,
+          );
+          if (key !== level) continue;
+          say(byId("level-name"), button.querySelector(".ws-level-name").textContent);
+          say(byId("level-role"), button.querySelector(".ws-level-role").textContent);
+        }
+        say(byId("layer-count"), `${layers.length} of ${MAX_LAYERS}`);
+        mark(byId("add-layer"), "aria-disabled", String(layers.length >= MAX_LAYERS));
+        const list = byId("layers");
+        while (list.children.length < layers.length)
+          list.append(byId("layer").content.cloneNode(true));
+        while (list.children.length > layers.length) list.lastElementChild.remove();
+        layers.forEach((each, index) => {
+          const row = list.children[index];
+          const tile = row.querySelector(".ws-layer-tile");
+          const [name, summary] = row.querySelector(".ws-layer-text").children;
+          mark(row, "aria-pressed", String(index === layer));
+          say(tile, index + 1);
+          tile.style.marginLeft = `${index * 6}px`;
+          tile.style.boxShadow = css([each], scale.colour);
+          say(name, `Layer ${index + 1}`);
+          say(summary, `${each[0]}px x · ${each[1]}px y · ${each[2]}px blur`);
+        });
+        sliders().forEach((input, part) => {
+          const value = layers[layer][part];
+          const { min, max } = input;
+          input.value = value;
+          input
+            .closest("label")
+            .style.setProperty("--part", (value - min) / (max - min));
+          say(input.closest("label").querySelector(".ws-slider-value"), value);
+        });
+        byId("colour").value = scale.colour;
+        say(byId("colour-value"), scale.colour);
+      }
+
+      document.body.addEventListener("input", ({ target }) => {
+        if (!target.closest("#sliders")) return;
+        const scale = scaleNow();
+        if (target.id === "colour") scale.colour = target.value;
+        else scale[level][layer][sliders().indexOf(target)] = Number(target.value);
+        save(scale);
+      });
+
+      document.body.addEventListener("click", ({ target }) => {
+        const picked = target.closest("#levels > button, #layers > button");
+        if (picked?.dataset.level) [level, layer] = [picked.dataset.level, 0];
+        else if (picked) layer = [...picked.parentElement.children].indexOf(picked);
+        if (picked) return draw();
+        const add = target.closest("#add-layer");
+        if (!add || add.getAttribute("aria-disabled") === "true") return;
+        const scale = scaleNow();
+        const [x, y, blur, spread, opacity] = scale[level].at(-1);
+        layer = scale[level].length;
+        scale[level].push([x, y * 2 || 2, blur * 2 || 2, spread, opacity]);
+        save(scale);
+      });
+
+      const observer = new MutationObserver(draw);
+      document.addEventListener("lf-page-interface", () => {
+        observer.disconnect();
+        if (!playground()) return;
+        observer.observe(playground(), { attributes: true });
+        draw();
+      });
+    </script>
   </body>
 </html>

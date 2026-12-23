@@ -121,6 +121,7 @@ import {
   focusDestination,
   langForPath,
   onCurrentLocation,
+  onPress,
   retainUserIntent,
   scrollerFor,
   scrollIntoView,
@@ -1999,8 +2000,9 @@ const meetRow = (event       ) => {
 };
 
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
-// file's row and lazy path tooltips. What a datum is called and what stands for one not
-// drawn are the module's (`datumLabel`, `standIn`).
+// file's row, taps on a Comment that slid from under the finger and lazy path tooltips.
+// What a datum is called and what stands for one not drawn are the module's
+// (`datumLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a
 // file, which drops them to the page's body: Effect UI keeps only the nodes it still
@@ -2042,7 +2044,26 @@ const Connect = Mount.makeStream(
             cut ? (row.querySelector(".lf-diff-path")?.textContent ?? "") : null,
           );
         };
+        let tap                      = null;
+        const stopPresses = onPress((start) => {
+          tap = null;
+          return (_end, completed) => {
+            if (completed) tap = start;
+          };
+        });
+        const lifted = (event            ) => {
+          const control =
+            event.target instanceof Element
+              ? event.target.closest             (".lf-diff-comment")
+              : null;
+          if (!tap || !control) return;
+          if (control.contains(document.elementFromPoint(tap.clientX, tap.clientY)))
+            return;
+          event.preventDefault();
+          control.click();
+        };
         body.addEventListener("beforematch", matched);
+        body.addEventListener("touchend", lifted, { passive: false });
         body.addEventListener("click", meetRow);
         body.addEventListener("pointerenter", entered, {
           capture: true,
@@ -2081,7 +2102,9 @@ const Connect = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stopStanding();
+            stopPresses();
             body.removeEventListener("beforematch", matched);
+            body.removeEventListener("touchend", lifted);
             body.removeEventListener("click", meetRow);
             body.removeEventListener("pointerenter", entered, true);
           }),

@@ -244,6 +244,17 @@ test("a gesture's notice with a press says it over an error, and offers its pres
   assert.equal(said({ ...over, notice: news }), "v3 not loaded");
 });
 
+test("words selected on the page are offered over an error, which comes back after", () => {
+  const over = facts({
+    keys: false,
+    error: { message: "v3 not loaded" },
+    selected: "the queue fills",
+  });
+  assert.equal(said(over), "Comment on “the queue fills”");
+  assert.equal(said({ ...over, writing: true }), "v3 not loaded");
+  assert.equal(said({ ...over, selected: null }), "v3 not loaded");
+});
+
 test("a gesture's notice whose press can't run yet keeps the end and the error", () => {
   // A Resolve's Undo before the log has the Resolve: the end offers nothing, not the
   // page's own press, which would read as the notice's.

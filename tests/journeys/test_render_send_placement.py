@@ -95,6 +95,9 @@ def test_a_card_grows_past_a_region_that_does_not_scroll_its_subject(
         page = open_page(browser, serve(named_source("release-notes")))
         resized(page, 1440, 900)
         shot = page.locator("#rn-console-shot")
+        slider = shot.get_by_role("radio", name="Slider", exact=True)
+        slider.evaluate("node => node.scrollIntoView({block: 'center'})")
+        slider.click()
         # The shot stands whole above the floating panel's band, where Leaf's own
         # landing brings it, so the answer grows the card beside it past the window's
         # foot.

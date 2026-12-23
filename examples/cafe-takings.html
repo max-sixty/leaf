@@ -179,6 +179,13 @@
         font-size: var(--lf-t-6);
         text-align: end;
       }
+      #shift form > button {
+        display: block;
+        margin: var(--lf-sp-3) 0 0 auto;
+        padding: var(--lf-sp-2) var(--lf-sp-4);
+        border: 1px solid var(--lf-accent);
+        color: var(--lf-accent);
+      }
       .small-print {
         color: var(--lf-ink-2);
         font: var(--lf-t-6) / 1.5 var(--lf-sans);
@@ -251,522 +258,531 @@
             to see what you’d lose.
           </p>
         </hgroup>
-        <lf-playground id="shift" submit-label="Cut this shift" data-width="wide">
-          <div id="week">
-            <div>
-              <p id="loss" aria-live="polite" aria-atomic="true">
-                Without <span data-say="name">Wednesday afternoons</span> you’d take
-                <strong data-say="loss">£140 a week less.</strong> That’s
-                <span data-say="share">2%</span> of all you take.
-                <span data-say="rank">No other shift takes less.</span>
-              </p>
-              <table id="shifts">
-                <thead>
-                  <tr>
-                    <td></td>
-                    <th scope="col">Morning</th>
-                    <th scope="col">Lunch</th>
-                    <th scope="col">Afternoon</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <th scope="row">Mon</th>
-                    <td>
-                      <label id="mon-morning"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Monday morning"
-                          aria-label="Monday morning, £367"
-                          data-year="19179"
-                          data-coffee="60"
-                          data-drinks="12"
-                          data-cakes="8"
-                          data-food="15"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V640h1V601h1V611h1V685h1V653h1V639h1V618h1V691h1V679h1V618h1V666h1V615h1V631h1V612h1V612h1V675h1V688h1V606h1V621h1V626h1V648h1V646h1V666h1V627h1V653h1V605h1V601h1V647h1V660h1V691h1V606h1V672h1V631h1V620h1V652h1V669h1V677h1V633h1V618h1V617h1V615h1V629h1V617h1V605h1V625h1V601h1V621h1V618h1V663h1V617h1V639h1V676h1V665h1V1000z"
-                          /></svg
-                        ><b>£367</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="mon-lunch"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Monday lunch"
-                          aria-label="Monday lunch, £350"
-                          data-year="23372"
-                          data-coffee="26"
-                          data-drinks="18"
-                          data-cakes="8"
-                          data-food="27"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V530h1V481h1V523h1V562h1V596h1V630h1V554h1V578h1V602h1V538h1V559h1V539h1V486h1V539h1V532h1V589h1V598h1V465h1V450h1V534h1V538h1V507h1V600h1V493h1V510h1V545h1V503h1V560h1V597h1V588h1V450h1V545h1V525h1V487h1V548h1V536h1V575h1V538h1V550h1V543h1V514h1V527h1V459h1V656h1V645h1V642h1V615h1V642h1V660h1V656h1V639h1V676h1V669h1V1000z"
-                          /></svg
-                        ><b>£350</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="mon-afternoon"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Monday afternoon"
-                          aria-label="Monday afternoon, £179"
-                          data-year="8918"
-                          data-coffee="21"
-                          data-drinks="9"
-                          data-cakes="14"
-                          data-food="5"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V837h1V819h1V814h1V849h1V857h1V850h1V840h1V833h1V850h1V824h1V840h1V830h1V828h1V827h1V827h1V856h1V843h1V798h1V802h1V840h1V841h1V834h1V865h1V836h1V847h1V815h1V827h1V840h1V837h1V850h1V802h1V853h1V843h1V831h1V854h1V835h1V843h1V837h1V834h1V816h1V825h1V810h1V825h1V815h1V830h1V798h1V811h1V811h1V824h1V811h1V828h1V849h1V834h1V1000z"
-                          /></svg
-                        ><b>£179</b></label
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Tue</th>
-                    <td>
-                      <label id="tue-morning"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Tuesday morning"
-                          aria-label="Tuesday morning, £398"
-                          data-year="20771"
-                          data-coffee="63"
-                          data-drinks="14"
-                          data-cakes="9"
-                          data-food="16"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V581h1V610h1V695h1V608h1V594h1V576h1V615h1V601h1V634h1V615h1V599h1V604h1V529h1V566h1V592h1V643h1V605h1V643h1V656h1V621h1V646h1V602h1V646h1V613h1V573h1V637h1V633h1V618h1V615h1V669h1V607h1V539h1V579h1V596h1V587h1V597h1V591h1V598h1V573h1V617h1V660h1V602h1V625h1V585h1V571h1V578h1V636h1V588h1V625h1V654h1V603h1V599h1V580h1V1000z"
-                          /></svg
-                        ><b>£398</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="tue-lunch"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Tuesday lunch"
-                          aria-label="Tuesday lunch, £374"
-                          data-year="25398"
-                          data-coffee="29"
-                          data-drinks="19"
-                          data-cakes="10"
-                          data-food="28"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V454h1V508h1V592h1V524h1V438h1V482h1V504h1V388h1V510h1V499h1V435h1V450h1V382h1V496h1V455h1V518h1V517h1V503h1V543h1V477h1V543h1V517h1V582h1V490h1V474h1V529h1V509h1V506h1V541h1V566h1V491h1V436h1V460h1V474h1V477h1V517h1V511h1V500h1V473h1V470h1V547h1V491h1V567h1V601h1V592h1V621h1V650h1V639h1V637h1V664h1V588h1V637h1V626h1V1000z"
-                          /></svg
-                        ><b>£374</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="tue-afternoon"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Tuesday afternoon"
-                          aria-label="Tuesday afternoon, £239"
-                          data-year="12340"
-                          data-coffee="28"
-                          data-drinks="13"
-                          data-cakes="18"
-                          data-food="7"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V744h1V770h1V805h1V774h1V745h1V754h1V790h1V738h1V795h1V769h1V763h1V761h1V728h1V750h1V751h1V789h1V776h1V764h1V782h1V780h1V777h1V778h1V792h1V783h1V773h1V780h1V766h1V760h1V773h1V808h1V764h1V741h1V770h1V770h1V745h1V758h1V767h1V758h1V751h1V765h1V791h1V782h1V771h1V742h1V755h1V749h1V772h1V759h1V753h1V772h1V749h1V796h1V759h1V1000z"
-                          /></svg
-                        ><b>£239</b></label
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Wed</th>
-                    <td>
-                      <label id="wed-morning"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Wednesday morning"
-                          aria-label="Wednesday morning, £385"
-                          data-year="20781"
-                          data-coffee="62"
-                          data-drinks="12"
-                          data-cakes="8"
-                          data-food="16"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V595h1V637h1V625h1V540h1V660h1V600h1V607h1V620h1V599h1V631h1V608h1V559h1V592h1V594h1V586h1V688h1V608h1V530h1V550h1V661h1V581h1V514h1V615h1V684h1V607h1V615h1V556h1V691h1V621h1V582h1V626h1V624h1V656h1V602h1V618h1V635h1V610h1V564h1V558h1V645h1V587h1V622h1V558h1V599h1V657h1V607h1V629h1V625h1V615h1V597h1V653h1V557h1V617h1V1000z"
-                          /></svg
-                        ><b>£385</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="wed-lunch"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Wednesday lunch"
-                          aria-label="Wednesday lunch, £364"
-                          data-year="24939"
-                          data-coffee="27"
-                          data-drinks="20"
-                          data-cakes="8"
-                          data-food="28"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V533h1V525h1V492h1V404h1V563h1V480h1V500h1V525h1V503h1V544h1V525h1V460h1V469h1V538h1V445h1V605h1V500h1V426h1V440h1V565h1V481h1V409h1V541h1V573h1V486h1V506h1V461h1V595h1V508h1V490h1V576h1V520h1V584h1V466h1V499h1V549h1V548h1V485h1V462h1V550h1V432h1V490h1V446h1V649h1V688h1V635h1V628h1V621h1V653h1V611h1V635h1V601h1V638h1V1000z"
-                          /></svg
-                        ><b>£364</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="wed-afternoon"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Wednesday afternoon"
-                          aria-label="Wednesday afternoon, £140"
-                          data-year="7515"
-                          data-coffee="16"
-                          data-drinks="7"
-                          data-cakes="11"
-                          data-food="4"
-                          checked
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V866h1V862h1V859h1V853h1V879h1V860h1V843h1V869h1V856h1V862h1V853h1V830h1V849h1V866h1V843h1V894h1V863h1V841h1V830h1V882h1V866h1V822h1V872h1V878h1V856h1V863h1V847h1V882h1V854h1V844h1V875h1V862h1V879h1V839h1V860h1V863h1V866h1V844h1V851h1V868h1V852h1V854h1V829h1V848h1V877h1V858h1V861h1V858h1V858h1V864h1V864h1V840h1V868h1V1000z"
-                          /></svg
-                        ><b>£140</b></label
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Thu</th>
-                    <td>
-                      <label id="thu-morning"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Thursday morning"
-                          aria-label="Thursday morning, £439"
-                          data-year="22282"
-                          data-coffee="71"
-                          data-drinks="15"
-                          data-cakes="10"
-                          data-food="18"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V540h1V1000h1V1000h1V562h1V537h1V638h1V505h1V564h1V541h1V602h1V561h1V541h1V498h1V537h1V546h1V626h1V526h1V615h1V523h1V563h1V601h1V581h1V523h1V566h1V518h1V563h1V535h1V597h1V569h1V547h1V579h1V615h1V577h1V569h1V583h1V598h1V579h1V553h1V510h1V546h1V591h1V614h1V571h1V619h1V553h1V553h1V539h1V559h1V529h1V554h1V589h1V559h1V552h1V1000z"
-                          /></svg
-                        ><b>£439</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="thu-lunch"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Thursday lunch"
-                          aria-label="Thursday lunch, £425"
-                          data-year="27439"
-                          data-coffee="31"
-                          data-drinks="22"
-                          data-cakes="9"
-                          data-food="33"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V443h1V1000h1V1000h1V394h1V426h1V502h1V392h1V496h1V427h1V465h1V474h1V447h1V359h1V437h1V412h1V443h1V395h1V497h1V353h1V457h1V457h1V459h1V406h1V455h1V438h1V435h1V378h1V494h1V391h1V412h1V477h1V458h1V399h1V417h1V484h1V476h1V415h1V397h1V410h1V367h1V449h1V448h1V468h1V630h1V548h1V567h1V546h1V524h1V555h1V569h1V602h1V624h1V583h1V1000z"
-                          /></svg
-                        ><b>£425</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="thu-afternoon"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Thursday afternoon"
-                          aria-label="Thursday afternoon, £251"
-                          data-year="12862"
-                          data-coffee="29"
-                          data-drinks="13"
-                          data-cakes="19"
-                          data-food="7"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V728h1V1000h1V1000h1V738h1V739h1V764h1V738h1V760h1V721h1V754h1V746h1V732h1V713h1V735h1V733h1V744h1V735h1V780h1V737h1V752h1V769h1V765h1V729h1V749h1V734h1V765h1V732h1V771h1V744h1V752h1V747h1V763h1V752h1V748h1V756h1V770h1V755h1V732h1V734h1V729h1V756h1V791h1V759h1V785h1V751h1V731h1V741h1V733h1V733h1V748h1V749h1V774h1V740h1V1000z"
-                          /></svg
-                        ><b>£251</b></label
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Fri</th>
-                    <td>
-                      <label id="fri-morning"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Friday morning"
-                          aria-label="Friday morning, £446"
-                          data-year="24592"
-                          data-coffee="71"
-                          data-drinks="15"
-                          data-cakes="10"
-                          data-food="18"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V559h1V1000h1V480h1V612h1V506h1V464h1V542h1V538h1V533h1V447h1V521h1V547h1V478h1V501h1V429h1V476h1V524h1V580h1V444h1V549h1V604h1V542h1V565h1V400h1V579h1V512h1V500h1V567h1V508h1V505h1V530h1V502h1V489h1V571h1V526h1V528h1V573h1V556h1V550h1V556h1V552h1V486h1V435h1V574h1V606h1V575h1V526h1V575h1V556h1V537h1V526h1V612h1V453h1V1000z"
-                          /></svg
-                        ><b>£446</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="fri-lunch"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Friday lunch"
-                          aria-label="Friday lunch, £429"
-                          data-year="30247"
-                          data-coffee="32"
-                          data-drinks="22"
-                          data-cakes="10"
-                          data-food="33"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V493h1V1000h1V357h1V465h1V388h1V368h1V425h1V382h1V421h1V290h1V364h1V437h1V339h1V392h1V229h1V362h1V354h1V413h1V296h1V407h1V513h1V449h1V377h1V241h1V451h1V366h1V344h1V384h1V436h1V348h1V426h1V335h1V329h1V354h1V408h1V348h1V428h1V417h1V393h1V381h1V399h1V377h1V360h1V554h1V601h1V558h1V556h1V606h1V572h1V551h1V544h1V649h1V513h1V1000z"
-                          /></svg
-                        ><b>£429</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="fri-afternoon"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Friday afternoon"
-                          aria-label="Friday afternoon, £260"
-                          data-year="14373"
-                          data-coffee="29"
-                          data-drinks="14"
-                          data-cakes="20"
-                          data-food="8"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V773h1V1000h1V705h1V731h1V748h1V693h1V741h1V729h1V752h1V657h1V719h1V739h1V704h1V726h1V667h1V678h1V696h1V744h1V668h1V723h1V748h1V729h1V745h1V681h1V747h1V733h1V705h1V763h1V719h1V716h1V729h1V680h1V699h1V704h1V724h1V726h1V744h1V755h1V729h1V734h1V735h1V708h1V679h1V748h1V764h1V745h1V726h1V755h1V726h1V711h1V738h1V783h1V700h1V1000z"
-                          /></svg
-                        ><b>£260</b></label
-                      >
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Sat</th>
-                    <td>
-                      <label id="sat-morning"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Saturday morning"
-                          aria-label="Saturday morning, £660"
-                          data-year="33454"
-                          data-coffee="104"
-                          data-drinks="23"
-                          data-cakes="14"
-                          data-food="28"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V408h1V424h1V349h1V423h1V363h1V297h1V411h1V443h1V347h1V338h1V369h1V394h1V397h1V371h1V461h1V364h1V335h1V337h1V382h1V395h1V384h1V449h1V338h1V398h1V345h1V357h1V347h1V410h1V389h1V403h1V375h1V379h1V414h1V319h1V293h1V381h1V404h1V273h1V384h1V475h1V306h1V416h1V296h1V362h1V348h1V326h1V383h1V271h1V315h1V337h1V347h1V390h1V323h1V1000z"
-                          /></svg
-                        ><b>£660</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="sat-lunch"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Saturday lunch"
-                          aria-label="Saturday lunch, £854"
-                          data-year="42494"
-                          data-coffee="57"
-                          data-drinks="38"
-                          data-cakes="18"
-                          data-food="72"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V300h1V250h1V241h1V200h1V194h1V120h1V224h1V346h1V177h1V201h1V186h1V203h1V242h1V151h1V254h1V144h1V146h1V151h1V212h1V336h1V218h1V348h1V62h1V176h1V104h1V120h1V221h1V227h1V213h1V213h1V145h1V203h1V286h1V74h1V152h1V264h1V237h1V231h1V289h1V368h1V185h1V242h1V190h1V150h1V156h1V92h1V122h1V107h1V131h1V246h1V134h1V143h1V178h1V1000z"
-                          /></svg
-                        ><b>£854</b></label
-                      >
-                    </td>
-                    <td>
-                      <label id="sat-afternoon"
-                        ><input
-                          type="radio"
-                          name="shift"
-                          value="Saturday afternoon"
-                          aria-label="Saturday afternoon, £386"
-                          data-year="19457"
-                          data-coffee="45"
-                          data-drinks="21"
-                          data-cakes="29"
-                          data-food="11"
-                        /><svg
-                          class="weeks"
-                          viewBox="0 0 53 1000"
-                          preserveAspectRatio="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M0 1000V658h1V668h1V639h1V656h1V641h1V594h1V633h1V700h1V624h1V594h1V613h1V643h1V638h1V625h1V688h1V622h1V612h1V633h1V648h1V667h1V629h1V689h1V613h1V626h1V600h1V626h1V632h1V648h1V635h1V648h1V617h1V623h1V658h1V588h1V608h1V658h1V659h1V581h1V638h1V719h1V606h1V667h1V633h1V602h1V610h1V585h1V633h1V577h1V601h1V627h1V627h1V645h1V637h1V1000z"
-                          /></svg
-                        ><b>£386</b></label
-                      >
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              <figure id="year">
-                <figcaption>
-                  <strong data-say="title">Wednesday afternoon</strong>, week by week
-                </figcaption>
-                <div class="plot">
-                  <span class="mark" style="inset-block-start: 0">£1,000</span>
-                  <span class="mark" style="inset-block-start: 50%">£500</span>
-                  <svg
-                    class="weeks"
-                    viewBox="0 0 53 1000"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <defs>
-                      <linearGradient id="year-tone">
-                        <stop class="before" offset="0.8113" />
-                        <stop class="since" offset="0.8113" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      d="M0 1000V866h1V862h1V859h1V853h1V879h1V860h1V843h1V869h1V856h1V862h1V853h1V830h1V849h1V866h1V843h1V894h1V863h1V841h1V830h1V882h1V866h1V822h1V872h1V878h1V856h1V863h1V847h1V882h1V854h1V844h1V875h1V862h1V879h1V839h1V860h1V863h1V866h1V844h1V851h1V868h1V852h1V854h1V829h1V848h1V877h1V858h1V861h1V858h1V858h1V864h1V864h1V840h1V868h1V1000z"
-                    />
-                  </svg>
-                  <span class="when" style="inset-inline-start: 0">December 2025</span>
-                  <span class="when" style="inset-inline-end: 18.87%">12 October</span>
-                </div>
-                <p>
-                  A typical one now sells <span data-say="coffee">16</span> coffees,
-                  <span data-say="drinks">7</span> other drinks,
-                  <span data-say="cakes">11</span> cakes and
-                  <span data-say="food">4</span> items of food. Over the whole year it
-                  took <span data-say="year">£7,515</span>.
+        <lf-playground id="shift">
+          <form data-width="wide">
+            <div id="week">
+              <div>
+                <p id="loss" aria-live="polite" aria-atomic="true">
+                  Without <span data-say="name">Wednesday afternoons</span> you’d take
+                  <strong data-say="loss">£140 a week less.</strong> That’s
+                  <span data-say="share">2%</span> of all you take.
+                  <span data-say="rank">No other shift takes less.</span>
                 </p>
-              </figure>
-              <p id="send">
-                Press the button to send me the one you settle on, and I’ll write the
-                new rota and a notice for the door.
-              </p>
+                <table id="shifts">
+                  <thead>
+                    <tr>
+                      <td></td>
+                      <th scope="col">Morning</th>
+                      <th scope="col">Lunch</th>
+                      <th scope="col">Afternoon</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Mon</th>
+                      <td>
+                        <label id="mon-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Monday morning"
+                            aria-label="Monday morning, £367"
+                            data-year="19179"
+                            data-coffee="60"
+                            data-drinks="12"
+                            data-cakes="8"
+                            data-food="15"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V640h1V601h1V611h1V685h1V653h1V639h1V618h1V691h1V679h1V618h1V666h1V615h1V631h1V612h1V612h1V675h1V688h1V606h1V621h1V626h1V648h1V646h1V666h1V627h1V653h1V605h1V601h1V647h1V660h1V691h1V606h1V672h1V631h1V620h1V652h1V669h1V677h1V633h1V618h1V617h1V615h1V629h1V617h1V605h1V625h1V601h1V621h1V618h1V663h1V617h1V639h1V676h1V665h1V1000z"
+                            /></svg
+                          ><b>£367</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="mon-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Monday lunch"
+                            aria-label="Monday lunch, £350"
+                            data-year="23372"
+                            data-coffee="26"
+                            data-drinks="18"
+                            data-cakes="8"
+                            data-food="27"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V530h1V481h1V523h1V562h1V596h1V630h1V554h1V578h1V602h1V538h1V559h1V539h1V486h1V539h1V532h1V589h1V598h1V465h1V450h1V534h1V538h1V507h1V600h1V493h1V510h1V545h1V503h1V560h1V597h1V588h1V450h1V545h1V525h1V487h1V548h1V536h1V575h1V538h1V550h1V543h1V514h1V527h1V459h1V656h1V645h1V642h1V615h1V642h1V660h1V656h1V639h1V676h1V669h1V1000z"
+                            /></svg
+                          ><b>£350</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="mon-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Monday afternoon"
+                            aria-label="Monday afternoon, £179"
+                            data-year="8918"
+                            data-coffee="21"
+                            data-drinks="9"
+                            data-cakes="14"
+                            data-food="5"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V837h1V819h1V814h1V849h1V857h1V850h1V840h1V833h1V850h1V824h1V840h1V830h1V828h1V827h1V827h1V856h1V843h1V798h1V802h1V840h1V841h1V834h1V865h1V836h1V847h1V815h1V827h1V840h1V837h1V850h1V802h1V853h1V843h1V831h1V854h1V835h1V843h1V837h1V834h1V816h1V825h1V810h1V825h1V815h1V830h1V798h1V811h1V811h1V824h1V811h1V828h1V849h1V834h1V1000z"
+                            /></svg
+                          ><b>£179</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Tue</th>
+                      <td>
+                        <label id="tue-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Tuesday morning"
+                            aria-label="Tuesday morning, £398"
+                            data-year="20771"
+                            data-coffee="63"
+                            data-drinks="14"
+                            data-cakes="9"
+                            data-food="16"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V581h1V610h1V695h1V608h1V594h1V576h1V615h1V601h1V634h1V615h1V599h1V604h1V529h1V566h1V592h1V643h1V605h1V643h1V656h1V621h1V646h1V602h1V646h1V613h1V573h1V637h1V633h1V618h1V615h1V669h1V607h1V539h1V579h1V596h1V587h1V597h1V591h1V598h1V573h1V617h1V660h1V602h1V625h1V585h1V571h1V578h1V636h1V588h1V625h1V654h1V603h1V599h1V580h1V1000z"
+                            /></svg
+                          ><b>£398</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="tue-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Tuesday lunch"
+                            aria-label="Tuesday lunch, £374"
+                            data-year="25398"
+                            data-coffee="29"
+                            data-drinks="19"
+                            data-cakes="10"
+                            data-food="28"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V454h1V508h1V592h1V524h1V438h1V482h1V504h1V388h1V510h1V499h1V435h1V450h1V382h1V496h1V455h1V518h1V517h1V503h1V543h1V477h1V543h1V517h1V582h1V490h1V474h1V529h1V509h1V506h1V541h1V566h1V491h1V436h1V460h1V474h1V477h1V517h1V511h1V500h1V473h1V470h1V547h1V491h1V567h1V601h1V592h1V621h1V650h1V639h1V637h1V664h1V588h1V637h1V626h1V1000z"
+                            /></svg
+                          ><b>£374</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="tue-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Tuesday afternoon"
+                            aria-label="Tuesday afternoon, £239"
+                            data-year="12340"
+                            data-coffee="28"
+                            data-drinks="13"
+                            data-cakes="18"
+                            data-food="7"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V744h1V770h1V805h1V774h1V745h1V754h1V790h1V738h1V795h1V769h1V763h1V761h1V728h1V750h1V751h1V789h1V776h1V764h1V782h1V780h1V777h1V778h1V792h1V783h1V773h1V780h1V766h1V760h1V773h1V808h1V764h1V741h1V770h1V770h1V745h1V758h1V767h1V758h1V751h1V765h1V791h1V782h1V771h1V742h1V755h1V749h1V772h1V759h1V753h1V772h1V749h1V796h1V759h1V1000z"
+                            /></svg
+                          ><b>£239</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Wed</th>
+                      <td>
+                        <label id="wed-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Wednesday morning"
+                            aria-label="Wednesday morning, £385"
+                            data-year="20781"
+                            data-coffee="62"
+                            data-drinks="12"
+                            data-cakes="8"
+                            data-food="16"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V595h1V637h1V625h1V540h1V660h1V600h1V607h1V620h1V599h1V631h1V608h1V559h1V592h1V594h1V586h1V688h1V608h1V530h1V550h1V661h1V581h1V514h1V615h1V684h1V607h1V615h1V556h1V691h1V621h1V582h1V626h1V624h1V656h1V602h1V618h1V635h1V610h1V564h1V558h1V645h1V587h1V622h1V558h1V599h1V657h1V607h1V629h1V625h1V615h1V597h1V653h1V557h1V617h1V1000z"
+                            /></svg
+                          ><b>£385</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="wed-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Wednesday lunch"
+                            aria-label="Wednesday lunch, £364"
+                            data-year="24939"
+                            data-coffee="27"
+                            data-drinks="20"
+                            data-cakes="8"
+                            data-food="28"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V533h1V525h1V492h1V404h1V563h1V480h1V500h1V525h1V503h1V544h1V525h1V460h1V469h1V538h1V445h1V605h1V500h1V426h1V440h1V565h1V481h1V409h1V541h1V573h1V486h1V506h1V461h1V595h1V508h1V490h1V576h1V520h1V584h1V466h1V499h1V549h1V548h1V485h1V462h1V550h1V432h1V490h1V446h1V649h1V688h1V635h1V628h1V621h1V653h1V611h1V635h1V601h1V638h1V1000z"
+                            /></svg
+                          ><b>£364</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="wed-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Wednesday afternoon"
+                            aria-label="Wednesday afternoon, £140"
+                            data-year="7515"
+                            data-coffee="16"
+                            data-drinks="7"
+                            data-cakes="11"
+                            data-food="4"
+                            checked
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V866h1V862h1V859h1V853h1V879h1V860h1V843h1V869h1V856h1V862h1V853h1V830h1V849h1V866h1V843h1V894h1V863h1V841h1V830h1V882h1V866h1V822h1V872h1V878h1V856h1V863h1V847h1V882h1V854h1V844h1V875h1V862h1V879h1V839h1V860h1V863h1V866h1V844h1V851h1V868h1V852h1V854h1V829h1V848h1V877h1V858h1V861h1V858h1V858h1V864h1V864h1V840h1V868h1V1000z"
+                            /></svg
+                          ><b>£140</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Thu</th>
+                      <td>
+                        <label id="thu-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Thursday morning"
+                            aria-label="Thursday morning, £439"
+                            data-year="22282"
+                            data-coffee="71"
+                            data-drinks="15"
+                            data-cakes="10"
+                            data-food="18"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V540h1V1000h1V1000h1V562h1V537h1V638h1V505h1V564h1V541h1V602h1V561h1V541h1V498h1V537h1V546h1V626h1V526h1V615h1V523h1V563h1V601h1V581h1V523h1V566h1V518h1V563h1V535h1V597h1V569h1V547h1V579h1V615h1V577h1V569h1V583h1V598h1V579h1V553h1V510h1V546h1V591h1V614h1V571h1V619h1V553h1V553h1V539h1V559h1V529h1V554h1V589h1V559h1V552h1V1000z"
+                            /></svg
+                          ><b>£439</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="thu-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Thursday lunch"
+                            aria-label="Thursday lunch, £425"
+                            data-year="27439"
+                            data-coffee="31"
+                            data-drinks="22"
+                            data-cakes="9"
+                            data-food="33"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V443h1V1000h1V1000h1V394h1V426h1V502h1V392h1V496h1V427h1V465h1V474h1V447h1V359h1V437h1V412h1V443h1V395h1V497h1V353h1V457h1V457h1V459h1V406h1V455h1V438h1V435h1V378h1V494h1V391h1V412h1V477h1V458h1V399h1V417h1V484h1V476h1V415h1V397h1V410h1V367h1V449h1V448h1V468h1V630h1V548h1V567h1V546h1V524h1V555h1V569h1V602h1V624h1V583h1V1000z"
+                            /></svg
+                          ><b>£425</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="thu-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Thursday afternoon"
+                            aria-label="Thursday afternoon, £251"
+                            data-year="12862"
+                            data-coffee="29"
+                            data-drinks="13"
+                            data-cakes="19"
+                            data-food="7"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V728h1V1000h1V1000h1V738h1V739h1V764h1V738h1V760h1V721h1V754h1V746h1V732h1V713h1V735h1V733h1V744h1V735h1V780h1V737h1V752h1V769h1V765h1V729h1V749h1V734h1V765h1V732h1V771h1V744h1V752h1V747h1V763h1V752h1V748h1V756h1V770h1V755h1V732h1V734h1V729h1V756h1V791h1V759h1V785h1V751h1V731h1V741h1V733h1V733h1V748h1V749h1V774h1V740h1V1000z"
+                            /></svg
+                          ><b>£251</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Fri</th>
+                      <td>
+                        <label id="fri-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Friday morning"
+                            aria-label="Friday morning, £446"
+                            data-year="24592"
+                            data-coffee="71"
+                            data-drinks="15"
+                            data-cakes="10"
+                            data-food="18"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V559h1V1000h1V480h1V612h1V506h1V464h1V542h1V538h1V533h1V447h1V521h1V547h1V478h1V501h1V429h1V476h1V524h1V580h1V444h1V549h1V604h1V542h1V565h1V400h1V579h1V512h1V500h1V567h1V508h1V505h1V530h1V502h1V489h1V571h1V526h1V528h1V573h1V556h1V550h1V556h1V552h1V486h1V435h1V574h1V606h1V575h1V526h1V575h1V556h1V537h1V526h1V612h1V453h1V1000z"
+                            /></svg
+                          ><b>£446</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="fri-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Friday lunch"
+                            aria-label="Friday lunch, £429"
+                            data-year="30247"
+                            data-coffee="32"
+                            data-drinks="22"
+                            data-cakes="10"
+                            data-food="33"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V493h1V1000h1V357h1V465h1V388h1V368h1V425h1V382h1V421h1V290h1V364h1V437h1V339h1V392h1V229h1V362h1V354h1V413h1V296h1V407h1V513h1V449h1V377h1V241h1V451h1V366h1V344h1V384h1V436h1V348h1V426h1V335h1V329h1V354h1V408h1V348h1V428h1V417h1V393h1V381h1V399h1V377h1V360h1V554h1V601h1V558h1V556h1V606h1V572h1V551h1V544h1V649h1V513h1V1000z"
+                            /></svg
+                          ><b>£429</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="fri-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Friday afternoon"
+                            aria-label="Friday afternoon, £260"
+                            data-year="14373"
+                            data-coffee="29"
+                            data-drinks="14"
+                            data-cakes="20"
+                            data-food="8"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V773h1V1000h1V705h1V731h1V748h1V693h1V741h1V729h1V752h1V657h1V719h1V739h1V704h1V726h1V667h1V678h1V696h1V744h1V668h1V723h1V748h1V729h1V745h1V681h1V747h1V733h1V705h1V763h1V719h1V716h1V729h1V680h1V699h1V704h1V724h1V726h1V744h1V755h1V729h1V734h1V735h1V708h1V679h1V748h1V764h1V745h1V726h1V755h1V726h1V711h1V738h1V783h1V700h1V1000z"
+                            /></svg
+                          ><b>£260</b></label
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Sat</th>
+                      <td>
+                        <label id="sat-morning"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Saturday morning"
+                            aria-label="Saturday morning, £660"
+                            data-year="33454"
+                            data-coffee="104"
+                            data-drinks="23"
+                            data-cakes="14"
+                            data-food="28"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V408h1V424h1V349h1V423h1V363h1V297h1V411h1V443h1V347h1V338h1V369h1V394h1V397h1V371h1V461h1V364h1V335h1V337h1V382h1V395h1V384h1V449h1V338h1V398h1V345h1V357h1V347h1V410h1V389h1V403h1V375h1V379h1V414h1V319h1V293h1V381h1V404h1V273h1V384h1V475h1V306h1V416h1V296h1V362h1V348h1V326h1V383h1V271h1V315h1V337h1V347h1V390h1V323h1V1000z"
+                            /></svg
+                          ><b>£660</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="sat-lunch"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Saturday lunch"
+                            aria-label="Saturday lunch, £854"
+                            data-year="42494"
+                            data-coffee="57"
+                            data-drinks="38"
+                            data-cakes="18"
+                            data-food="72"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V300h1V250h1V241h1V200h1V194h1V120h1V224h1V346h1V177h1V201h1V186h1V203h1V242h1V151h1V254h1V144h1V146h1V151h1V212h1V336h1V218h1V348h1V62h1V176h1V104h1V120h1V221h1V227h1V213h1V213h1V145h1V203h1V286h1V74h1V152h1V264h1V237h1V231h1V289h1V368h1V185h1V242h1V190h1V150h1V156h1V92h1V122h1V107h1V131h1V246h1V134h1V143h1V178h1V1000z"
+                            /></svg
+                          ><b>£854</b></label
+                        >
+                      </td>
+                      <td>
+                        <label id="sat-afternoon"
+                          ><input
+                            type="radio"
+                            name="shift"
+                            value="Saturday afternoon"
+                            aria-label="Saturday afternoon, £386"
+                            data-year="19457"
+                            data-coffee="45"
+                            data-drinks="21"
+                            data-cakes="29"
+                            data-food="11"
+                          /><svg
+                            class="weeks"
+                            viewBox="0 0 53 1000"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 1000V658h1V668h1V639h1V656h1V641h1V594h1V633h1V700h1V624h1V594h1V613h1V643h1V638h1V625h1V688h1V622h1V612h1V633h1V648h1V667h1V629h1V689h1V613h1V626h1V600h1V626h1V632h1V648h1V635h1V648h1V617h1V623h1V658h1V588h1V608h1V658h1V659h1V581h1V638h1V719h1V606h1V667h1V633h1V602h1V610h1V585h1V633h1V577h1V601h1V627h1V627h1V645h1V637h1V1000z"
+                            /></svg
+                          ><b>£386</b></label
+                        >
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <figure id="year">
+                  <figcaption>
+                    <strong data-say="title">Wednesday afternoon</strong>, week by week
+                  </figcaption>
+                  <div class="plot">
+                    <span class="mark" style="inset-block-start: 0">£1,000</span>
+                    <span class="mark" style="inset-block-start: 50%">£500</span>
+                    <svg
+                      class="weeks"
+                      viewBox="0 0 53 1000"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id="year-tone">
+                          <stop class="before" offset="0.8113" />
+                          <stop class="since" offset="0.8113" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M0 1000V866h1V862h1V859h1V853h1V879h1V860h1V843h1V869h1V856h1V862h1V853h1V830h1V849h1V866h1V843h1V894h1V863h1V841h1V830h1V882h1V866h1V822h1V872h1V878h1V856h1V863h1V847h1V882h1V854h1V844h1V875h1V862h1V879h1V839h1V860h1V863h1V866h1V844h1V851h1V868h1V852h1V854h1V829h1V848h1V877h1V858h1V861h1V858h1V858h1V864h1V864h1V840h1V868h1V1000z"
+                      />
+                    </svg>
+                    <span class="when" style="inset-inline-start: 0"
+                      >December 2025</span
+                    >
+                    <span class="when" style="inset-inline-end: 18.87%"
+                      >12 October</span
+                    >
+                  </div>
+                  <p>
+                    A typical one now sells <span data-say="coffee">16</span> coffees,
+                    <span data-say="drinks">7</span> other drinks,
+                    <span data-say="cakes">11</span> cakes and
+                    <span data-say="food">4</span> items of food. Over the whole year it
+                    took <span data-say="year">£7,515</span>.
+                  </p>
+                </figure>
+                <p id="send">
+                  Press the button to send me the one you settle on, and I’ll write the
+                  new rota and a notice for the door.
+                </p>
+              </div>
             </div>
-          </div>
-          <lf-playground-output
-            >Cut <output for="shift"></output> from the first week of January. Write the
-            new rota and a notice for the door.</lf-playground-output
-          >
+            <div hidden>
+              <lf-playground-output
+                >Cut <output for="shift"></output> from the first week of January. Write
+                the new rota and a notice for the door.</lf-playground-output
+              >
+            </div>
+            <button>Cut this shift</button>
+          </form>
         </lf-playground>
         <p class="small-print" id="shift-limits">
           Each figure is what the shift takes in an average week since 12 October, when

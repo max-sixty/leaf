@@ -11,6 +11,9 @@
    The rendered source and its docked notes share the light DOM. */
 lf-code {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
+  border: 1px solid var(--lf-code-border);
+  border-radius: var(--lf-r);
+  overflow: clip;
   contain: inline-size;
   --lf-code-gap: 8px;
   --lf-code-inset-inline: 14px;
@@ -31,8 +34,9 @@ lf-code {
 }
 .lf-code-frame {
   position: relative;
+  direction: ltr;
 }
-/* The source wears a code block's frame and type (code-face.css, `pre`), which are the
+/* The source wears a code block's type (code-face.css, `pre`), which is the
    widget's own whatever look the page takes. The gutter's ground runs the block's full
    height, notes included, so a note stands inside one block of code rather than cutting
    it in two. The lines paint the same ground in their own gutter cells, over a
@@ -44,8 +48,6 @@ lf-code {
   display: block;
   margin: 0;
   padding: var(--lf-code-inset-block) 0;
-  border: 1px solid var(--lf-code-border);
-  border-radius: var(--lf-r);
   overflow: auto hidden;
   background-color: var(--lf-pre-bg);
   color: var(--lf-code-ink);
@@ -57,25 +59,19 @@ lf-code {
   --lf-block-frame: 1;
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
-  --lf-code-gutter-dir: right;
   background-image: linear-gradient(
-    to var(--lf-code-gutter-dir),
+    to right,
     var(--lf-code-chrome) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
   background-attachment: local;
 }
-.lf-code-source[data-lf-scroll-direction="rtl"] {
-  --lf-code-gutter-dir: left;
-}
-/* The author's source while the module loads, in the frame and columns it will be drawn
-   in, so its words stand where the drawn lines will. */
+/* The author's source while the module loads, in the columns it will be drawn in, so its
+   words stand where the drawn lines will. */
 lf-code[inert][aria-busy] > pre {
   padding-block: var(--lf-code-inset-block);
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
-  border: 1px solid var(--lf-code-border);
-  border-radius: var(--lf-r);
   background: var(--lf-pre-bg);
   &::after {
     content: none;
@@ -235,6 +231,9 @@ lf-code[inert][aria-busy] > lf-note {
 :is(.lf-code-note, .lf-code-caption, lf-code[inert][aria-busy]) > lf-note {
   display: block;
 }
+lf-code lf-note:dir(rtl) {
+  direction: rtl;
+}
 :is(.lf-code-note, lf-code[inert][aria-busy]) > lf-note {
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
     calc(var(--lf-code-note-at) + 12px);
@@ -277,8 +276,8 @@ lf-code lf-note code {
 .lf-code-bar {
   position: absolute;
   z-index: 1;
-  inset-block-start: var(--lf-block-control-inset);
-  inset-inline-end: var(--lf-block-control-inset);
+  inset-block-start: calc(var(--lf-block-control-inset) - 1px);
+  inset-inline-end: calc(var(--lf-block-control-inset) - 1px);
   opacity: 0;
   pointer-events: none;
 }
@@ -291,7 +290,7 @@ lf-code lf-note code {
     padding-block-end: var(--lf-aim-floor);
   }
   .lf-code-bar {
-    inset-block: auto calc(var(--lf-aim-floor) / 2);
+    inset-block: auto calc(var(--lf-aim-floor) / 2 - 1px);
     translate: 0 50%;
     opacity: 1;
     pointer-events: auto;

@@ -287,9 +287,9 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
     assert held, "the positive control did not hold the first state response"
     playground = page.locator("#notification-playground")
-    expect(playground.locator("aside")).to_be_visible()
+    expect(playground.locator("form")).to_be_visible()
     expect(playground.locator("lf-playground-preset").first).to_be_visible()
-    expect(playground.locator(".lf-playground-actions")).to_be_visible()
+    expect(playground.locator("[data-lf-playground-submit]")).to_be_visible()
     submit = playground.get_by_role("button", name="Create notification")
     expect(submit).to_be_disabled()
     expect(panel_field(page)).to_have_attribute("placeholder", LOADING)
@@ -564,7 +564,8 @@ def test_visual_comments_arrive_with_the_initialized_document(browser, serve):
 
 
 def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
-    """An invalid package inventory fails through the ordinary startup reporter."""
+    """An invalid package inventory fails through the ordinary startup reporter, and a
+    state answer that arrives afterwards doesn't stand for a page that started."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     with page.expect_console_message(
         predicate=lambda message: "page failed to start" in message.text
@@ -581,6 +582,9 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
             ),
             wait_until="load",
         )
+    expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
+    panel_comment(serve.page_dir, "The agent's note", author="agent")
+    expect(page.locator(".lf-live")).to_contain_text("The agent's note")
     expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     consume_browser_errors(page, "Visual part 1 has no single-token id")
@@ -1226,7 +1230,7 @@ def test_a_reload_after_a_form_reset_keeps_the_reset(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(tick).to_be_checked()
-    page.get_by_role("button", name="Reset").click()
+    page.get_by_role("button", name="Reset", exact=True).click()
     expect(tick).not_to_be_checked()
     page.reload()
     wait_until_ready(page)

@@ -138,7 +138,7 @@ const boxStoodAt = (node: Element) => {
 };
 
 // Focus stays current while the control, or the box it stands at, is visible.
-// A card sliding across a board may be clipped until that movement finishes.
+// A control still sliding into place may be clipped until that movement finishes.
 // A user who scrolls away from the focused control is reading
 // something else, though the control keeps focus, so a key they press there lets go of
 // it first, and scrolling back to it doesn't make it theirs again until they click or
@@ -201,9 +201,9 @@ documentRuntime.registry.mount(outOfSight);
  *  last judgement counts as in sight, as focus placed where the user is does. */
 export const focusOutOfSight = (get: AtomRead, node: Element) =>
   get(outOfSight) === node;
-// Whether a finite animation moves a box holding `node`, as the slide a moved card makes
-// from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
-// one held paused and one on a box's pseudo-element bring the user nowhere.
+// Whether a finite animation moves a box holding `node` into place. The sheen's endless
+// one, a fade, a cut, one held paused and one on a box's pseudo-element bring the user
+// nowhere.
 const slides = (node: Element) =>
   document.getAnimations().some((animation) => {
     const effect = animation.effect as KeyframeEffect | null;

@@ -1005,11 +1005,11 @@ def test_admission_names_dependencies_and_revendoring_preserves_their_meaning(
     within = passages_model.enclosing_ids(structure_model.SourceDocument(source))
     assert revision is not None
     assert event_folds_model.restated_under(
-        accepted, {"flag-first": revision + 1}, within
+        accepted, {"flag-first": revision + 1}, event_folds_model.contents(within)
     ) == ["flag-first"]
     moved = {**within, "flag-first": ("elsewhere", "flag-first")}
     assert not event_folds_model.restated_under(
-        accepted, {"flag-first": revision + 1}, moved
+        accepted, {"flag-first": revision + 1}, event_folds_model.contents(moved)
     )
 
 

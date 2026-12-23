@@ -158,8 +158,8 @@ def test_words_written_while_the_server_was_gone_come_back_unsent(serve, user, s
 def test_a_tab_at_an_unsent_comments_address_reports_no_missing_thread(serve, user):
     """The tab comes back at the address of a thread that only the page that sent the
     comment knew, though that page ended without hearing it was going. It says once that
-    the comment wasn't sent, and never, however often it reloads, that the page has no
-    such thread."""
+    the comment wasn't sent, and never, however often it reloads, that the thread is
+    gone."""
     url = serve(NOTED_PAGE)
     page = open_page(None, url, context=user, init_script=ENDED)
     with server_gone(serve, page):
@@ -177,7 +177,7 @@ def test_a_tab_at_an_unsent_comments_address_reports_no_missing_thread(serve, us
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(page.locator(BOX)).to_have_js_property("value", FIRST)
-    expect(page.locator(".lf-live")).not_to_contain_text("no such thread")
+    expect(page.locator(".lf-live")).not_to_contain_text("Thread gone")
     expect(page.locator(".lf-live")).not_to_contain_text(NOT_SENT)
 
 

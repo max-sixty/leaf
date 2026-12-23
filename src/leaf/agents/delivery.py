@@ -921,7 +921,7 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
         parts: list[tuple[str, list[str]]] = []
         if text := event.get("text") or rewrite(event):
             parts = [("wrote", [text])]
-        elif (acted := answer(event)) and rewrite(acted) is None:
+        elif acted := answer(event):
             picked, wrote = list(acted["facts"]["says"].values()), own_words(acted)
             parts = (
                 [("took back", picked + wrote)]

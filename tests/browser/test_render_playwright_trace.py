@@ -585,6 +585,20 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
     expect(widget.locator(".lf-trace-phase")).to_have_text("Start")
 
 
+HOLD_DECODE = """() => {
+  const decode = HTMLImageElement.prototype.decode;
+  HTMLImageElement.prototype.decode = function () {
+    if (!this.src.includes('/media/')) return decode.call(this);
+    const decoded = Promise.withResolvers();
+    window.finishDecode = () => {
+      HTMLImageElement.prototype.decode = decode;
+      decode.call(this).then(decoded.resolve, decoded.reject);
+    };
+    return decoded.promise;
+  };
+}"""
+
+
 @pytest.mark.parametrize("hides", ["once-drawn", "while-decoding"])
 def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
     url = trace_page(
@@ -602,18 +616,7 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
     expect(widget).to_be_hidden()
     expect(picture).to_have_count(0)
     if hides == "while-decoding":
-        user.evaluate("""() => {
-          const decode = HTMLImageElement.prototype.decode;
-          HTMLImageElement.prototype.decode = function () {
-            if (!this.src.includes('/media/')) return decode.call(this);
-            const decoded = Promise.withResolvers();
-            window.finishDecode = () => {
-              HTMLImageElement.prototype.decode = decode;
-              decode.call(this).then(decoded.resolve, decoded.reject);
-            };
-            return decoded.promise;
-          };
-        }""")
+        user.evaluate(HOLD_DECODE)
         toggle.check()
         user.wait_for_function("Boolean(window.finishDecode)")
         toggle.uncheck()
@@ -634,6 +637,28 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
         expect(picture).to_have_attribute("data-lf-datum", capture)
     expect_fitted(widget)
     assert user.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_decoding_picture_moves_nothing_under_it_on_a_phone(browser, serve):
+    url = trace_page(
+        serve,
+        '<input type="checkbox" id="show"><label for="show">Show recording</label>'
+        f'<div id="tab">{trace("journey")}</div><p id="after">Below</p>',
+        head="<style>#tab { display: none; } #show:checked ~ #tab { display: block; }"
+        "</style>",
+        recording=recorded(),
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    user = open_page(browser, url, context=context)
+    user.evaluate(HOLD_DECODE)
+    user.get_by_role("checkbox", name="Show recording", exact=True).check()
+    user.wait_for_function("Boolean(window.finishDecode)")
+    below = user.locator("#after")
+    top = below.evaluate("node => node.getBoundingClientRect().top + scrollY")
+    user.evaluate("window.finishDecode()")
+    expect(user.locator("#journey .lf-trace-picture")).to_be_visible()
+    wait_until_ready(user)
+    assert below.evaluate("node => node.getBoundingClientRect().top + scrollY") == top
 
 
 def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, serve):

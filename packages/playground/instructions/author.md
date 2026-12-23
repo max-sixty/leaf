@@ -12,8 +12,7 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 ```json
 {
   "values": { "surface": "plain", "radius": 12 },
-  "changed": ["surface"],
-  "instruction": "Use plain talks with 12 px corners."
+  "changed": ["surface"]
 }
 ```
 
@@ -30,15 +29,14 @@ write radio buttons with none picked.
 A button with no `name` gives its place to Undo, and Leaf says that you have it, until
 something changes. Where one press decides, make each answer a button with the same
 `name` and its own `value`, which arrives in `values`, with the button's words in
-`says`. They stay, and that line comes below the form, or in a visible
-`lf-playground-output`.
+`says`. They stay, and that line comes below the form.
 
 A form with no submit button sends nothing: use one for a page that only explores, or a
 second in the playground for how a preview is seen, such as its theme.
 
-In `lf-playground-output`, beside the button, say in one sentence what you will do with
-the answer. `<output for="radius">` shows the field with that `name` or `id`, there or
-anywhere in the playground.
+The button's words say what a press does. `<output for="radius">` shows the field with
+that `name` or `id` anywhere in the playground, so a summary of the answer, or a record of
+the decision, is your own HTML. Put it below the button, which stays next to the choice.
 
 ## Previews
 

@@ -2769,10 +2769,10 @@ flowchart TD
                 <strong>Show activity</strong>, then type
                 <em>After the canary is healthy</em> into <em>Something else</em>, and
                 press <kbd>Enter</kbd>. Press the notice counting new rows to reveal the
-                answer. Pick <em>Later</em>, which takes its place. Then press
-                <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) twice. The first press
-                brings back the answer in words, and the second takes it back too and
-                returns the words to the field. Press the activity notice to read the
+                answer. Pick <em>Later</em>, which takes its place and leaves the words in
+                the field. Then press <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) twice.
+                The first press brings back the answer in words, and the second takes it
+                back too and returns the words to the field. Press the activity notice to read the
                 changed history; it waits so arrivals never move the text being read.
               </p>
               <lf-sample
@@ -2915,8 +2915,8 @@ flowchart TD
                     <td>Pick <em>Later</em></td>
                     <td><code>choose</code> on <code>ship</code></td>
                     <td>
-                      Later picked. It supersedes the answer in words, which has the
-                      same coordinate.
+                      Later picked, and the words in the field. It supersedes the answer
+                      in words, which has the same coordinate.
                     </td>
                   </tr>
                   <tr>
@@ -2961,6 +2961,7 @@ flowchart TD
      "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
+     "creates": null,
      "detail": {"type": "object",
        "properties": {"value": {"type": "array",
            "items": {"type": "string", "minLength": 1},
@@ -2984,6 +2985,7 @@ flowchart TD
      "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
+     "creates": null,
      "detail": {"type": "object",
        "properties": {"value": {"type": "array",
            "items": {"type": "string", "minLength": 1},
@@ -3020,7 +3022,7 @@ flowchart TD
                     and its allowed detail values so later revisions can tell whether
                     the decision still applies.</lf-note
                   >
-                  <lf-note at="22"
+                  <lf-note at="23"
                     >Leaf also records <code>facts</code>: what the version the user
                     acted on said and called each element the action names. History and
                     deliveries describe the action from here, so rewording an option
@@ -3030,12 +3032,12 @@ flowchart TD
                     >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
                     the record's line in the log.</lf-note
                   >
-                  <lf-note at="21"
+                  <lf-note at="22"
                     >The widget said this action answers its question, so it completes
                     the question. <code>null</code> means it closes no thread; a widget
                     with a <code>resolves</code> attribute would name one here.</lf-note
                   >
-                  <lf-note at="48"
+                  <lf-note at="50"
                     >An undo names the event to withdraw. Leaf excludes that event when
                     deriving state, and both records stay in the log.</lf-note
                   >

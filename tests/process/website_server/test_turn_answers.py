@@ -331,7 +331,7 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
     }
     provider.rollout.hooked(provider.tool_step(capsys))
 
-    def inputs(turn: str) -> dict[str, dict]:
+    def words(turn: str) -> dict[str, dict]:
         return {
             "comment": send(page, kind="comment", text="Say when each is refilled."),
             "reply": send(
@@ -346,6 +346,10 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
                 parent=threads[f"{turn}-emoji"]["id"],
                 emoji="🤔",
             ),
+        }
+
+    def presses(turn: str) -> dict[str, dict]:
+        return {
             "option": act(page, f"{turn}-options", "choose", value=[f"{turn}-flag"]),
             "playground": act(
                 page,
@@ -368,15 +372,18 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
             ),
         }
 
-    during = inputs("during")
-    output = provider.tool_step(capsys)
-    context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
-    in_turn = told(inlined(context), during)
-    provider.rollout.hooked(output)
+    in_turn = {}
+    # A hook hands over only so much inline, so the running turn is sent two lots.
+    for lot in (words, presses):
+        during = lot("during")
+        output = provider.tool_step(capsys)
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        in_turn |= told(inlined(context), during)
+        provider.rollout.hooked(output)
 
     provider.harness._run_follow_turn(turn)
     provider.settle()
-    start = inputs("start")
+    start = words("start") | presses("start")
     provider.harness.attach(page, start["comment"]["id"])
     provider.settle()
     at_start = told(provider.started[-1], start)

@@ -12,6 +12,7 @@ Every reader of what stands agrees: the served projection the browser folds, the
 question and the undo list."""
 
 import model_folds as model
+import pytest
 
 from leaf.base import standing as standing_model
 
@@ -328,3 +329,58 @@ def test_undoing_every_pick_since_a_question_was_asked_again_leaves_it_asked():
     state = model.reading({**documents, 3: group(restated=("b",))}, twice)
     assert standing(state, CHOOSE, 3) == ["a"]
     assert asks(state, 3)
+
+
+SENT = {"worktop": "quartz", "tap": "brass"}
+
+
+def form(verb: str, values: dict, revision: int = 1) -> dict:
+    """The user's `tune` of the kitchen form, or their `choose`, which sends it."""
+    sent = {"changed": list(values), "instruction": "Build it."}
+    return {
+        "kind": "action",
+        "widget": "choice",
+        "verb": verb,
+        "revision": revision,
+        "detail": {"values": values, **(sent if verb == "choose" else {})},
+        "answered": True,
+    }
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_a_rewritten_form_keeps_what_changed_since_it_was_sent(late):
+    """The user sent a kitchen, asking for oak in their words, then changed only its
+    tap, and a version rewrote the form on oak. The new tap stands and the worktop they
+    sent goes, whether the change reached the log before the version or after it, from a
+    tab still showing the form it replaced. A change they then send goes with a later
+    rewrite like the rest of what they sent."""
+    page = lambda worktop, restated="": model.leaf_page(
+        "Kitchen",
+        f'''<lf-playground id="choice"{restated}><aside>
+<label>Worktop <input name="worktop" value="{worktop}"></label>
+<label>Tap <input name="tap" value="brass"></label></aside>
+<lf-playground-output>Build it.</lf-playground-output></lf-playground>''',
+    )
+    documents = {1: page("laminate"), 2: page("oak", " restated")}
+    registry = model.model_layer("playground")
+    changed = form("tune", {"worktop": "quartz", "tap": "copper"})
+    arrivals = [rewrote("choice"), changed] if late else [changed, rewrote("choice")]
+    events = [form("tune", SENT), form("choose", SENT), *arrivals]
+
+    def tuned(documents, events):
+        projection = model.projected(
+            model.reading(documents, events, registry=registry), max(documents)
+        )
+        return [
+            entry["event"]["detail"]["values"]
+            for entry in projection["entries"]
+            if entry["event"]["id"] in projection["desired"]
+            and entry["event"]["verb"] == "tune"
+        ]
+
+    assert tuned(documents, events) == [{"tap": "copper"}]
+    again = {**rewrote("choice"), "version": 2, "revision": 3}
+    sent = form("choose", {"worktop": "oak", "tap": "copper"}, 2)
+    documents[3] = documents[2]
+    assert tuned(documents, [*events, again]) == [{"tap": "copper"}]
+    assert tuned(documents, [*events, sent, again]) == []

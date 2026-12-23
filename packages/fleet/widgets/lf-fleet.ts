@@ -775,10 +775,7 @@ function heldNow(
   return {
     order: agentOrder(props.order?.value),
     waiting: Object.fromEntries(
-      railEntries(pages).map((entry) => [
-        entry.key,
-        entry.waiting,
-      ]),
+      railEntries(pages).map((entry) => [entry.key, entry.waiting]),
     ),
     requests: Object.fromEntries(
       requests.map((request) => [request.id, requestNeedsUser(request)]),
@@ -2007,9 +2004,7 @@ const Fleet = Html.component({
     },
     TogglePark: ($, { key }) => {
       const pages = $.reads.pages ?? NO_PAGES;
-      const entry = railEntries(pages).find(
-        (each) => each.key === key,
-      );
+      const entry = railEntries(pages).find((each) => each.key === key);
       if (!entry) return $.model;
       const { fields, record, focus } = parking(pages, $.props, $.model, entry);
       const step = $.evolve(fields).run(record);
@@ -2018,7 +2013,9 @@ const Fleet = Html.component({
     // End session names one of the session's pages, by which Fleet's agent finds the
     // session (`scripts/end.py`).
     EndSession: ($, { key }) => {
-      const entry = railEntries($.reads.pages ?? NO_PAGES).find((each) => each.key === key);
+      const entry = railEntries($.reads.pages ?? NO_PAGES).find(
+        (each) => each.key === key,
+      );
       if (!entry) return $.model;
       const { title, pages } = entry;
       return $.run(
@@ -2070,10 +2067,7 @@ const Fleet = Html.component({
       const pages = $.reads.pages ?? NO_PAGES;
       const stops = sweepStops(
         pages,
-        parkedPages(
-          railEntries(pages),
-          readParked($.props.state),
-        ),
+        parkedPages(railEntries(pages), readParked($.props.state)),
       );
       if (stops.length === 0) return $.model;
       return $.evolve(sweepStopFields(pages, $.model, stops, 0));
@@ -2086,10 +2080,7 @@ const Fleet = Html.component({
         sweep.stops,
         sweep.index,
         delta > 0 ? 1 : -1,
-        parkedPages(
-          railEntries(pages),
-          readParked($.props.state),
-        ),
+        parkedPages(railEntries(pages), readParked($.props.state)),
       );
       return $.evolve(
         index === null

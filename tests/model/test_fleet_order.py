@@ -66,9 +66,7 @@ def test_the_listing_follows_the_last_order_and_marks_what_changed_since(order):
         {"session": "gone", "title": "Gone", "why": "One click", "waiting": waiting},
     ]
     now = datetime.datetime.now(datetime.UTC)
-    listing = order.order_request(
-        order.sessions_of(rows), previous, now
-    )
+    listing = order.order_request(order.sessions_of(rows), previous, now)
     assert (
         'Gone since your last order (answered, quiet or ended): "Gone" '
         "(your last reason: One click)." in listing

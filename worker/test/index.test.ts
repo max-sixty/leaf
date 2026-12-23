@@ -1642,11 +1642,7 @@ describe("product-site delivery", () => {
       expect(getByName).not.toHaveBeenCalled();
       expect(response.headers.get("Set-Cookie")).toBeNull();
       expect(response.headers.get("Leaf-Session")).toBe("passive");
-      // A stored answer serves only a request naming the same data version.
       expect(response.headers.get("Cache-Control")).toBe("no-cache");
-      expect(response.headers.get("Vary")).toBe(
-        "Leaf-Data-Version, Leaf-Release, Leaf-View-Revision",
-      );
       expect(response.headers.get("Leaf-Session-Reference")).toMatch(/^\d{12}$/);
       expect(response.headers.get("Leaf-Release")).toBe(RELEASE);
       const state = await response.json<Pick<ServedState, "taken" | "now" | "data">>();

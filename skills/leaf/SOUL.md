@@ -26,11 +26,12 @@ show.
 engaging with the work. Every result a pointer reaches can also be reached by
 keyboard, and Leaf’s keys work the same on every page. Aim for a minimal,
 elegant interface with simple layouts and a clear visual hierarchy, where Leaf’s
-own controls are few, recognizable, and visually secondary to the work. The
-resemblance to a terminal lies in how the user works, not in how the page looks.
-A page uses anything a browser can show or accept, such as typography, images,
-diagrams, charts, and pointer and touch input, where it helps the user
-understand the work or act on it.
+own controls are few, recognizable, and visually secondary to the work. The user
+learns Leaf once and works in it every day, so accept a small learning curve for
+a quieter interface. The resemblance to a terminal lies in how the user works,
+not in how the page looks. A page uses anything a browser can show or accept,
+such as typography, images, diagrams, charts, and pointer and touch input, where
+it helps the user understand the work or act on it.
 
 **Primitives, not a template.** An author who writes good HTML and CSS gets the
 page they wrote. Leaf adds what a page can't do alone: comments on exact

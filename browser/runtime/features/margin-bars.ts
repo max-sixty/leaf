@@ -150,10 +150,10 @@ const standInId = (key: string) => `lf-change-gap-${encodeURIComponent(key)}`;
 // its marker; or `rect`, its placement's reading, where no part of it shows.
 const inked = (target: Element, rect: Box): Box => inkedBox(target) ?? rect;
 const shownAs = (element: Element) => getComputedStyle(element).display;
-const holdsWords = (line: Element): boolean =>
+const wordsBeside = (target: Element, line: Element): boolean =>
   [...line.childNodes].some((node) =>
     node instanceof Element
-      ? shownAs(node) === "inline" && holdsWords(node)
+      ? node !== target && shownAs(node) === "inline" && wordsBeside(target, node)
       : node instanceof Text && node.data.trim() !== "",
   );
 // The block whose words share a line with `target`, as a slider's label does.
@@ -165,7 +165,7 @@ function wordedLine(target: Element) {
   )
     return null;
   while (shownAs(line) === "inline" && line.parentElement) line = line.parentElement;
-  return holdsWords(line) ? line : null;
+  return wordsBeside(target, line) ? line : null;
 }
 // The lane a target's bars stand in, which a pin's seat keeps clear of
 // (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the

@@ -195,6 +195,14 @@ const lineGone = (line: Line, change: Edit): Edit[][] => [
   [{ from: line.from, to: line.to }],
 ];
 
+// The words starting at `to` follow those ending at `from`. Where the two would then read
+// as markup, as a closing backslash does before a `(`, a backslash between them keeps
+// both as words.
+const following = (from: number, to: number): Edit[][] => [
+  [{ from, to }],
+  [{ from, to, insert: "\\" }],
+];
+
 // The block ending on the line `prior` holds, joined by the words starting at `words`:
 // they follow its last word. An item or quote line holding none goes whole instead,
 // with the blank lines after it, and the words keep their own block. True where it is
@@ -206,7 +214,7 @@ function joined(
   words: number,
 ): Edit[][] | boolean {
   if (prior.block)
-    return whole(prior.block) || prior.marks || [[{ from: prior.end, to: words }]];
+    return whole(prior.block) || prior.marks || following(prior.end, words);
   if (!prior.bare) return true;
   return lineGone(prior.line, {
     from: prior.line.from,
@@ -248,7 +256,7 @@ function deletionBefore(state: EditorState, at: number): Edit[][] | boolean {
     // A table's and an HTML block's lines show their source at the caret, which keys
     // edit as characters.
     if (whole(block)) return false;
-    return [[{ from: line.from - 1, to: endOfContinuation(parts) }]];
+    return following(line.from - 1, endOfContinuation(parts));
   }
   if (at > words) return false;
   if (own) return unwrap(state, { ...parts, own });
@@ -303,7 +311,7 @@ function deletionAfter(state: EditorState, at: number): Edit[][] | boolean {
   if (line.number < lastLine(state, block)) {
     const next = lineParts(state, below);
     if (next.marks) return true;
-    return [[{ from: line.to, to: endOfContinuation(next) }]];
+    return following(line.to, endOfContinuation(next));
   }
   if (parts.marks) return true;
   const { held, between } = nextHolding(state, line, true);
@@ -316,7 +324,7 @@ function deletionAfter(state: EditorState, at: number): Edit[][] | boolean {
   if (next.bare) return lineGone(held, { from: held.from - 1, to: held.to });
   if (next.own) return unwrap(state, { ...next, own: next.own });
   if (!next.block || whole(next.block)) return true;
-  return [[{ from: at, to: next.words }]];
+  return following(at, next.words);
 }
 
 // `changes` without the source each edit puts back as it was, so the field rewrites

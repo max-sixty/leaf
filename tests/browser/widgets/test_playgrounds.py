@@ -2392,6 +2392,15 @@ def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
     expect(compact).to_be_focused()
 
 
+def test_a_segment_changed_since_the_send_is_marked(browser, serve):
+    page = open_page(browser, serve(named_source("notification-playground")))
+    with sending(page, "the choice"):
+        page.get_by_role("button", name="Create notification").click()
+    page.locator("#tone-urgent").click()
+    expect(page.locator("#tone-urgent")).to_have_css("outline-style", "dotted")
+    expect(page.locator("#tone-calm")).not_to_have_css("outline-style", "dotted")
+
+
 def test_fieldset_lf_radio_group_draws_capsules_outside_control_bars(browser, serve):
     """Kernel `fieldset.lf-radio-group` draws native radio capsules with zero shift and
     delegated keyboard focus on `<label>` anywhere on a page (including inside a

@@ -1325,13 +1325,14 @@ def test_a_file_tree_offers_search_only_where_its_list_scrolls(browser, serve):
             '<p><a id="go" href="#short">Files</a></p>'
             '<lf-file-tree id="long" source="long" label="Long"></lf-file-tree>'
             '<lf-file-tree id="empty" source="empty"></lf-file-tree>'
-            '<lf-file-tree id="near" source="short" label="Near"></lf-file-tree>'
+            '<lf-file-tree id="near" source="near" label="Near"></lf-file-tree>'
             '<lf-file-tree id="short" source="short" label="Short"></lf-file-tree>',
             head="<style>#near { --lf-file-tree-height: 110px; }</style>",
         ),
         packages=("file-tree",),
     )
     page_data_model.cmd_data_set(serve.page_dir, "empty", listing(0))
+    page_data_model.cmd_data_set(serve.page_dir, "near", listing(3))
     page_data_model.cmd_data_set(serve.page_dir, "short", listing(3))
     page_data_model.cmd_data_set(serve.page_dir, "long", listing(40))
     page = open_page(browser, live_url(url))

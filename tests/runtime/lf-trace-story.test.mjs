@@ -185,6 +185,9 @@ test("a step moves the playhead to the next capture, or back to the one it shows
     assert.deepEqual(s.stands(), [phase("click", "action"), 250]);
     s.send("Stepped", { delta: -1 });
     assert.equal(s.stands(), phase("click", "action"));
+    s.send("SeekedTimeline", { time: 50 });
+    s.send("Stepped", { delta: 1 });
+    assert.equal(s.stands(), phase("click", "before"));
     s.send("PressedEnd", { end: "last" });
     assert.equal(s.stands(), phase("goto", "after"));
     s.send("SteppedEvent", { delta: -1 });

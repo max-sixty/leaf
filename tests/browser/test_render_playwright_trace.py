@@ -493,11 +493,29 @@ def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):
     user.clock.pause_at(1)
     press(before, "Play")
     play = before.locator(".lf-trace-play")
-    expect(play).to_have_attribute("data-lf-playing", "")
+    expect(play).to_have_accessible_name("Pause")
     position = before.locator(".lf-trace-position").text_content()
     switch(user, "After")
-    expect(play).not_to_have_attribute("data-lf-playing", "")
+    expect(play).to_have_attribute("aria-label", "Play")
     expect(before.locator(".lf-trace-position")).to_have_text(position)
+
+
+def test_a_moment_paired_to_a_saved_element_opens_its_tree(browser, serve):
+    record = recorded()
+    click = next(action for action in record["actions"] if action["input"])
+    node = click["phases"]["after"]["tree"]["nodes"][-1]["path"].encode().hex()
+    target = part(record, "phase", f"{click['id']}-after") + f"-node-{node}"
+    recordings = [
+        trace(name, bookmark("Element", target, key="element"), source=name)
+        for name in ("before", "after")
+    ]
+    url = trace_page(serve, compared(*recordings), before=record, after=record)
+    user = open_page(browser, url)
+    moment_row(user.locator("#before"), "Element").click()
+    switch(user, "After")
+    after = user.locator("#after")
+    expect(after.locator(".lf-trace-tree")).to_have_attribute("open", "")
+    expect(after.locator(f'[data-lf-datum="{target}"]')).to_be_visible()
 
 
 def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(

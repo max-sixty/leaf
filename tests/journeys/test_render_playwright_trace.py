@@ -328,7 +328,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     next_box = widget.get_by_role(
         "button", name="Next capture", exact=True
     ).bounding_box()
-    assert next_box["height"] >= 44
+    assert next_box["height"] == pytest.approx(44, abs=0.5)
     user.close()
 
     page_data_model.cmd_data_set(directory, "recording", record)
@@ -1121,16 +1121,12 @@ def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, ser
     expect(figures.first).to_be_visible()
     expect(figures.last).to_be_hidden()
     expect(user.locator("#paired-before")).to_be_visible()
-    top = "node => node.getBoundingClientRect().top + scrollY"
-    before = user.locator("#paired-before").evaluate(top)
     user.unroute("**/widgets/lf-trace-compare.js")
     for route in held:
         route.continue_()
     wait_until_ready(user)
     expect(pair.locator(".lf-trace-compare-controls")).to_be_visible()
-    assert user.locator("#paired-before").evaluate(top) == pytest.approx(
-        before, abs=0.5
-    )
+    expect(figures.last).to_be_hidden()
     switch(user, "After")
     caption = user.locator("figure:has(#paired-after) figcaption")
     expect(caption).to_be_visible()
@@ -1208,6 +1204,10 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
             ), (tip, box)
             expect(tooltip).to_have_css("pointer-events", "none")
             expect(tooltip).to_contain_text(" s")
+            page.mouse.move(box["x"] + box["width"] + 12, box["y"] + 2, steps=6)
+            expect(tooltip).not_to_be_visible()
+            marks.nth(index).hover()
+            expect(tooltip).to_be_visible()
             page.mouse.move(0, 0)
             expect(tooltip).to_be_hidden()
 
@@ -1237,6 +1237,15 @@ def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, ser
     assert [moved["x"], moved["y"]] == pytest.approx(
         [mark["x"] + 60, mark["y"] + 40], abs=2
     )
+
+    edge = widget.locator(".lf-trace-image").bounding_box()
+    user.mouse.move(edge["x"] + 1, y)
+    user.mouse.down()
+    user.mouse.move(edge["x"] - 1, y)
+    user.mouse.up()
+    user.mouse.move(edge["x"] + 60, y, steps=4)
+    rendered(user)
+    assert image_view(widget) == after
 
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True

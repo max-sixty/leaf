@@ -113,7 +113,6 @@ import { leafSurface } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
-import { DRAWING } from "../lib/shown-box.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { onPressAway } from "../dom/press.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -150,23 +149,34 @@ const standInId = (key        ) => `lf-change-gap-${encodeURIComponent(key)}`;
 // as the marks it draws round itself do, so the paint beside an item stands clear of
 // its marker; or `rect`, its placement's reading, where no part of it shows.
 const inked = (target         , rect     )      => inkedBox(target) ?? rect;
+const shownAs = (element         ) => getComputedStyle(element).display;
+const holdsWords = (line         )          =>
+  [...line.childNodes].some((node) =>
+    node instanceof Element
+      ? shownAs(node) === "inline" && holdsWords(node)
+      : node instanceof Text && node.data.trim() !== "",
+  );
+// The block whose words share a line with `target`, as a slider's label does.
+function wordedLine(target         ) {
+  let line = target.parentElement;
+  if (!line || !(shownAs(target).startsWith("inline") || shownAs(line).endsWith("flex")))
+    return null;
+  while (shownAs(line) === "inline" && line.parentElement) line = line.parentElement;
+  return holdsWords(line) ? line : null;
+}
 // The lane a target's bars stand in, which a pin's seat keeps clear of
 // (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
 // target draws and round each box about it whose marks reach the lane
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
 // right-to-left text, and outside its table's marks for a cell or its line's for a
-// drawing among words, so the bar stands in the margin rather than on the cell or word
+// target among words, so the bar stands in the margin rather than on the cell or word
 // before it. A target with no room before it, such as a
 // site header standing at the window's edge beside `main`, keeps its bar inside the
 // window, over its own edge.
 export function barLane(target         , rect     ) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
-  const line = target.matches(DRAWING) ? target.parentElement : null;
-  const worded = [...(line?.childNodes ?? [])].some(
-    (node) => node instanceof Text && node.data.trim(),
-  );
-  const around = target.closest("table") ?? (worded ? line : null);
+  const around = target.closest("table") ?? wordedLine(target);
   const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
   const left = target.matches(":dir(rtl)")
     ? Math.min(

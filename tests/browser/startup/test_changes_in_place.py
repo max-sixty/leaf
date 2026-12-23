@@ -820,14 +820,14 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
 <p>Four.</p>
 <lf-chart id="reflowed"><pre>{{ariaLabel: "r", marks: [Plot.barY([3, 2])]}}</pre></lf-chart>
 <p>Five.</p>
-<label>Size <input id="size" type="range" min="0" max="9" value="2"></label>
+<p>Set <label>Size <input id="size" type="range" min="0" max="9" value="2"></label></p>
 <p>Six.</p>
 <label>Weight <input id="moved" type="range" min="0" max="9" value="3"></label>
 <p>Seven.</p>
 <input type="hidden" value="off">
 <svg width="0" height="0"><symbol id="icon"><path d="M0 0H1V9z"/></symbol></svg>
 <p>Eight.</p>
-<picture id="sources"><source srcset="/page/b.svg"><img src="/page/b.svg" alt="S"></picture>
+<div style="display: flex">Source <picture id="sources"><source srcset="/page/b.svg"><img src="/page/b.svg" alt="S"></picture></div>
 """,
     )
     url = live_url(serve(before, page_files={"a.svg": picture, "b.svg": picture}))
@@ -864,6 +864,16 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
     expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
         "aria-label", "7 changes since v1"
     )
+    # Beside the line of one that stands among words, clear of the words before it.
+    for name in ("inline", "size", "sources"):
+        clear = page.locator(f"#{name}").evaluate(
+            """target => {
+              const line = target.closest('p, div');
+              const bar = document.querySelector(`.lf-change-bar[data-lf-for="${target.id}"]`);
+              return line.getBoundingClientRect().left - bar.getBoundingClientRect().right;
+            }"""
+        )
+        assert clear >= 0, name
 
 
 def test_a_change_s_card_reads_it_in_order(browser, serve):

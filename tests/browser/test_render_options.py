@@ -2767,13 +2767,13 @@ def test_a_pick_states_the_whole_set(browser, serve):
     expect(page.locator("#jobs lf-option[selected]")).to_have_count(1)
 
     # The single-pick group beside it replaces rather than joining, and clicking the
-    # pick again empties it.
+    # pick's circle empties it.
     page.locator("#br-steel").click()
     expect(page.locator("#bracket lf-option[selected]")).to_have_count(1)
     page.locator("#br-cedar").click()
     expect(page.locator("#br-cedar[selected]")).to_have_count(1)
     expect(page.locator("#br-steel[selected]")).to_have_count(0)
-    page.locator("#br-cedar").click()
+    page.locator("#br-cedar > [part~=mark]").click()
     expect(page.locator("#bracket lf-option[selected]")).to_have_count(0)
 
     # A pick paints its own click before the post answers, so the DOM leads the log;
@@ -3663,7 +3663,8 @@ def test_a_press_on_the_answer_a_single_choice_holds_leaves_it(browser, serve):
                 "".join(
                     f'<lf-group id="{group}-q"><h2 id="{group}-h">Which soup?</h2>'
                     f'<lf-options id="{group}" {several}>'
-                    f'<lf-option id="{group}-a"><p>Leek and potato</p></lf-option>'
+                    f'<lf-option id="{group}-a"><p>Leek and potato</p><p>With bread</p>'
+                    "</lf-option>"
                     f'<lf-option id="{group}-b"><p>Tomato</p></lf-option>'
                     "</lf-options></lf-group>"
                     for group, several in (("one", ""), ("some", "multiple"))
@@ -3678,8 +3679,10 @@ def test_a_press_on_the_answer_a_single_choice_holds_leaves_it(browser, serve):
     round_trip(page)
     answers = user_actions(serve)
     chosen = page.locator("#one-a")
+    foot = chosen.bounding_box()["height"] - 8
     for press in (
         lambda: chosen.click(position=body),
+        lambda: chosen.click(position={"x": 10, "y": foot}),
         lambda: press_words(page, "one-a"),
         lambda: press_words(page, "one-a", 2),
     ):

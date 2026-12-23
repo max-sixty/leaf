@@ -467,9 +467,10 @@ lf-option > [part~="circle"][aria-disabled="false"]::after,
 lf-options > [part~="write"] > [part~="circle"] {
   content: "";
   position: absolute;
-  inset-block: 0;
+  inset-block-start: 0;
   inset-inline-start: 0;
   inline-size: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
+  block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad));
 }
 /* The field for an answer the options don't hold: framed as the options are, its words
  * in their names' column, beside a mark that nothing fills until they are sent. They are

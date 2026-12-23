@@ -679,7 +679,7 @@ def test_the_question_reading_counts_completed_questions_against_the_active_tota
 
     # And clearing the pick asks again: an empty answer is no answer, which only a
     # reading of what the page carries can say.
-    page.locator("#lq-token").click()
+    page.locator("#lq-token > [part~=mark]").click()
     expect_questions_answered(page, "2/5")
 
 

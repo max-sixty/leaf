@@ -748,10 +748,7 @@ test("an explorer records what the user set and lets go of what they put back or
       { title: "Ridge note", tone: "loud" },
     );
     assert.deepEqual(recordedAfter(edited({ title: "Field note" })), { tone: "loud" });
-    assert.deepEqual(
-      recordedAfter(Message.WasReset({ names: ["title", "tone"] })),
-      {},
-    );
+    assert.deepEqual(recordedAfter(Message.WasReset({ names: ["title", "tone"] })), {});
     assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
   }).pipe(Effect.scoped, Effect.runSync));
 

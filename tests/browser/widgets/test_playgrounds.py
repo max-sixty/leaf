@@ -3952,7 +3952,11 @@ def test_undo_takes_back_one_change_in_an_explorer(browser, serve):
     replica = first.get_by_role("checkbox", name="Replica")
     skewed = first.get_by_role("radio", name="Skewed")
     hash_field = first.get_by_label("Hash")
-    for change in (replica.check, skewed.check, lambda: hash_field.select_option("fnv")):
+    for change in (
+        replica.check,
+        skewed.check,
+        lambda: hash_field.select_option("fnv"),
+    ):
         with sending(page, "a setting"):
             change()
     undo(page)

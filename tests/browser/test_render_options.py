@@ -647,19 +647,17 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     assert washed, "nothing says which cell the keyboard is on"
     badge = option.locator(".lf-key-badge")
     expect(badge).to_be_visible()
-    seat = badge.bounding_box()
-    assert seat["x"] + seat["width"] <= mark.bounding_box()["x"], (
-        "the binding badge covers the ring"
-    )
 
     page.evaluate("() => document.activeElement.blur()")
     before = option.bounding_box()
     option.click()
     expect(mark).to_have_text("selected")
     expect(mark).to_have_css("font-size", "0px")
+    assert option.bounding_box() == before, "the selected header state resized its card"
+    # The digit stands in the mark's place until the user leaves the question.
+    page.locator("h1").click()
     expect(mark).to_have_css("opacity", "1")
     assert_selected_mark(mark)
-    assert option.bounding_box() == before, "the selected header state resized its card"
 
     state = mark.bounding_box()
     title = option.locator("strong").bounding_box()
@@ -1575,6 +1573,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     expect(page.locator("#br-steel .lf-pick")).to_have_text("selected")
     mark = page.locator("#br-steel .lf-pick")
     expect(mark).to_have_css("font-size", "0px")
+    page.locator("h1").click()
     expect(mark).to_have_css("opacity", "1")
     assert_selected_mark(mark)
 
@@ -2238,8 +2237,6 @@ def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, ser
     mark that said so is out of sight."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     marks = page.locator("#storage-options lf-option > .lf-pick")
-    page.locator("#storage-evict .lf-pick").click()
-    page.locator("#storage-heading").click()
     digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
     expect(digits).to_have_count(0)
     seats = """els => els.map((el) => {

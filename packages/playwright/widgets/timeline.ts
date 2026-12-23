@@ -112,14 +112,18 @@ const labels = <Msg>(
   duration: number,
   current: (id: string) => boolean,
 ) =>
-  marks.map((mark, at) => {
-    const end = marks[at + 1]?.start ?? duration;
-    return h.span
-      .key(`label-${mark.id}`)
-      .class("lf-trace-label lf-on-axis")
-      .attr("style", barStyle(duration, { ...mark, end }))
-      .children(h.span.attrs(picks(lane, mark, current(mark.id))).children(mark.label));
-  });
+  marks
+    .toSorted((a, b) => a.start - b.start)
+    .map((mark, at, inOrder) => {
+      const end = inOrder[at + 1]?.start ?? duration;
+      return h.span
+        .key(`label-${mark.id}`)
+        .class("lf-trace-label lf-on-axis")
+        .attr("style", barStyle(duration, { ...mark, end }))
+        .children(
+          h.span.attrs(picks(lane, mark, current(mark.id))).children(mark.label),
+        );
+    });
 
 function MomentsLane<Msg>(
   h: Html.H<Msg>,

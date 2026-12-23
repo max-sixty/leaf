@@ -3416,7 +3416,7 @@ def _short_aims(page, *, every_tab):
             # The panel's tab takes a finger across the page's side margin and no
             # further, since past it a press is on the page's words. It is tall instead.
             if tab := re.match(r"(\d+)x(\d+) .*\blf-fp-leaf\b", found):
-                if int(tab[1]) >= 32 and int(tab[2]) >= 44:
+                if int(tab[1]) >= 30 and int(tab[2]) >= 44:
                     continue
             short.setdefault(found, []).append(where)
 

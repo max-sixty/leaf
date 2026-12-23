@@ -438,7 +438,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     def advanced_now():
         return advanced
 
-    for clock_owner in (served_context, events_model, service_model):
+    for clock_owner in (served_context, service_model):
         monkeypatch.setattr(clock_owner, "now_iso", advanced_now)
     write_handover(page_dir)
     told(page)

@@ -14,6 +14,7 @@ import pytest
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
+    PLUGIN_ROOT,
     STATED_TIMEOUT,
     claim_and_wait_command,
     fetch,
@@ -269,7 +270,9 @@ def test_failed_delivery_preserves_the_existing_preview(
     from leaf.pages import hosting as hosting_model
     from leaf.pages.hosting import claim_and_start, cmd_serve, cmd_stop
 
-    original = preview.PreviewService(page_dir, user=True)
+    original = preview.PreviewService(
+        page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
+    )
     with original.starting() as url:
         pass
     claim = page_claim(page_dir)
@@ -319,7 +322,9 @@ def test_failed_serving_preparation_never_publishes_a_takeover(
     from leaf.base.service import page_claim
     from leaf.pages.hosting import claim_and_start, cmd_stop
 
-    original = preview.PreviewService(page_dir, user=True)
+    original = preview.PreviewService(
+        page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
+    )
     with original.starting():
         pass
     claim = page_claim(page_dir)
@@ -366,7 +371,9 @@ def test_private_startup_keeps_previous_owner_until_acceptance(
     from leaf.base.sessions import end_session, ensure_session
     from leaf.pages.hosting import claim_and_start, cmd_stop
 
-    original = preview.PreviewService(page_dir, user=True)
+    original = preview.PreviewService(
+        page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
+    )
     with original.starting() as url:
         pass
     previous = page_claim(page_dir)
@@ -404,7 +411,9 @@ def test_service_publication_failure_keeps_previous_preview_claim(
     from leaf.base.state import write_json
     from leaf.pages import hosting
 
-    original = preview.PreviewService(page_dir, user=True)
+    original = preview.PreviewService(
+        page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
+    )
     with original.starting():
         pass
     previous = page_claim(page_dir)

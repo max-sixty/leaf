@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import subprocess
+import time
 from datetime import datetime
 
 import pytest
@@ -15,6 +16,7 @@ from interact_support import (
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
+    append_event,
     claim_page,
     last_deliverable_seq,
     read_record,
@@ -28,6 +30,7 @@ from interact_support import (
 from leaf.agents import delivery as delivery_model
 from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
+from leaf.base import detached as detached_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
@@ -41,7 +44,6 @@ from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
-from leaf.serving import server_lifetime as lifetime_model
 from leaf.source import layer as layer_model
 
 
@@ -403,7 +405,7 @@ def test_a_resumed_session_is_woken_for_what_never_reached_it(
         if left == "seen":
             with transaction_model.PageTransaction(claimed) as page:
                 batch = delivery_model.batch_data(claimed, page, [comment])
-            delivery_model.receive(delivery_model.freeze_delivery([batch]), "s1")
+            delivery_model.receive(delivery_model.record_delivery([batch]), "s1")
     sessions_model.end_harness_instance("s1")
     start()
     idle = said = {"state": "idle", "since": cleanup_model.now_iso()}
@@ -529,7 +531,7 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
     claimed, tmp_path, monkeypatch, served_by
 ):
     """The session's next prompt under a new copy, or an earlier hook such as a
-    compaction's, has this copy's `server _follow` restart at its address each
+    compaction's, has this copy's `server _move` restart at its address each
     held page's server that another Leaf started — whether at another path or at
     `PLUGIN_ROOT` under another commit (including after a `SESSION` shape change,
     once the prompt takes back the claim). A server this copy or a separate git
@@ -603,15 +605,15 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
     sessions_model.record_hook_seen("s1", copy)
     since = sessions_model.SESSION_RUNTIME.since
     monkeypatch.setattr(sessions_model.SESSION_RUNTIME, "since", since + 1)
-    follows = []
+    moves = []
 
     @contextlib.contextmanager
-    def starting(arguments, *, harness, launcher, deadline, **_options):
-        assert deadline is not None, "the follow could hold the prompt past its hook"
-        follows.append((arguments, harness, launcher))
+    def starting(arguments, *, harness, deadline, **_options):
+        assert deadline <= time.monotonic(), "the hook waited for the move"
+        moves.append((arguments, harness))
         yield {}
 
-    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
+    monkeypatch.setattr(detached_model, "starting_detached", starting)
 
     if served_by.endswith("at a compaction first"):
         hooks_model.cmd_hook(
@@ -627,14 +629,14 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
 
     assert service_model.claim_is_active(service_model.page_claim(claimed))
     assert read_record(claimed / "service.json")["server_id"] == "fixture-server"
-    arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
+    arguments = ["server", "_move", str(claimed), "--server-id", "fixture-server"]
     moved = served_by in (
         "another installed copy",
         "another installed copy, before a resume",
         "another installed copy, at a compaction first",
         "in-place git update, after session shape change",
     )
-    assert follows == ([(arguments, None, None)] if moved else [])
+    assert moves == ([(arguments, None)] if moved else [])
     if served_by.endswith("at an older protocol"):
         assert renewed, "the prompt left the page's server where it was"
 
@@ -767,7 +769,7 @@ def test_a_stale_stop_cannot_plan_or_continue_a_newer_turn(claimed, capsys):
         {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "turn_id": "new"},
     )
     capsys.readouterr()
-    events_model.append_event(
+    append_event(
         claimed, {"kind": "comment", "author": "user", "text": "for the new turn"}
     )
     before = events_model.read_events(claimed)

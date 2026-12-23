@@ -924,9 +924,9 @@ def _dinner_asks(turn):
 @pytest.mark.parametrize("arrives", ["live", "live after a reload", "while away"])
 def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
     """Words the agent has go with their question. Words the user edited since sending,
-    took back or never sent stay in their field while the next version has it, and else
-    move to Leaf's own box, each once. No field that asks something else takes them: one
-    of another widget or of none, of another name, or of a question asked again."""
+    took back or never sent stay in their field while the next version has it, a form
+    asked again included, and else move to Leaf's own box, each once. No field that asks
+    something else takes them: one of another widget or of none, or of another name."""
     page = open_page(browser, live_url(serve(_dinner_asks("first"))))
     labels = page.locator("main label")
     box = panel_field(page)
@@ -979,7 +979,7 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
         stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
         wait_for_revision(page, 2)
     round_trip(page)
-    stay = of("enlarged", "bob")
+    stay = of("enlarged", "restated", "bob")
     assert shown() == {k: stay.get(k, "") for k in typed if k not in of("ann")}
     sent = of("sent", "restated-sent")
     unsent = {k: v for k, v in typed.items() if k not in sent}
@@ -995,6 +995,61 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
     in_box(unsent | of("restated-sent"))
     # The words watch reports each field that left with words it saw typed, sent or not.
     consume_browser_errors(page, {"code": "words-left-screen"})
+
+
+@pytest.mark.parametrize("later", ["laminate", "ash", "copper", "late copper", None])
+def test_a_choice_changed_after_sending_outlives_a_rewrite_of_its_form(
+    browser, serve, later
+):
+    """The agent marks a form `restated` to put the worktop on what the user's words asked
+    for, writing the rest of what they sent into it. The worktop they picked since, which
+    it was never told of, stands. One the rewrite no longer offers can't be held, so the
+    form takes the agent's, as it does without a later pick, or where what they changed
+    since is the tap, even one still being typed as the rewrite arrives."""
+
+    def source(options, checked, tap="", again=""):
+        worktops = "".join(
+            f'<label><input type="radio" name="worktop" value="{each}"'
+            f"{' checked' if each == checked else ''}> {each}</label>"
+            for each in options
+        )
+        return leaf_page(
+            "Kitchen",
+            f"""<h1>Kitchen</h1><lf-group id="ask"><h2>Which kitchen?</h2>
+<lf-playground id="kitchen" {again}><form>{worktops}
+<label>Tap <input name="tap" value="{tap}"></label><button>Send</button></form>
+<lf-playground-output>Build it.</lf-playground-output></lf-playground></lf-group>""",
+        )
+
+    offered = ("laminate", "ash", "oak", "quartz")
+    page = open_page(browser, live_url(serve(source(offered, "laminate"))))
+    page.get_by_label("Tap").fill("brass")
+    page.get_by_role("radio", name="quartz").check()
+    with sending(page, "the kitchen"):
+        page.get_by_role("button", name="Send").click()
+    rewritten = source(("laminate", "oak", "quartz"), "oak", "brass", "restated")
+    tap = page.get_by_label("Tap")
+    if later == "late copper":
+        tap.press("End")
+        stamp_page(serve.page_dir, rewritten, "oak")
+    if later:
+        with sending(page, "the change they don't send"):
+            if later.endswith("copper"):
+                tap.fill("copper")
+            else:
+                page.get_by_role("radio", name=later).check()
+    tap.blur()
+    if later != "late copper":
+        stamp_page(serve.page_dir, rewritten, "oak")
+    wait_for_revision(page, 2)
+    shown = "laminate" if later == "laminate" else "oak"
+    for _ in range(2):
+        expect(page.get_by_role("radio", name=shown)).to_be_checked()
+        expect(tap).to_have_value(
+            "copper" if later and later.endswith("copper") else "brass"
+        )
+        page.reload()
+        wait_until_ready(page)
 
 
 def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve):

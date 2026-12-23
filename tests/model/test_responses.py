@@ -18,6 +18,7 @@ from interact_support import (
     command_notes,
     delivered_ref,
     delivery_through,
+    fresh_process,
     heard_next,
     last_deliverable_seq,
     leaf,
@@ -419,7 +420,7 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
         )
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     refs = [batch["events"][0]["answer"]["ref"] for batch in payload["batches"]]
     assert refs[0] != refs[1]
     for page, reference in zip((page_dir, other), refs, strict=True):
@@ -551,7 +552,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     )
     # A widget input is answered on the message holding it, not on its own event id.
     selected_ref = response_reference(page_dir, selected)
-    destination = delivery_model.answer_address(selected_ref)
+    destination = thread_model.answer_address(selected_ref)
     assert destination["parent"] == asked["id"]
     questioned = leaf(
         "thread",
@@ -598,15 +599,19 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
     assert events_model.read_events(page_dir) == before
     fresh = response_reference(page_dir, corrected)
     (page_dir / "events.jsonl").write_text("")
+    with fresh_process():
+        revisioning_model.activate_source(page_dir)
     append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},
     )
-    with pytest.raises(delivery_model.DeliveryRefused, match="matches its page log"):
+    with pytest.raises(
+        delivery_model.DeliveryRefused, match="unknown answer reference"
+    ):
         thread_model.post_answer(fresh, "Old log")
-    cli_refuses(fresh, "Old log", "matches its page log")
+    cli_refuses(fresh, "Old log", "unknown answer reference")
     # A new owned delivery cannot be answered by another session, even if the id fits.
-    event = events_model.read_events(page_dir)[0]
+    event = events_model.read_events(page_dir)[-1]
     reference = response_reference(page_dir, event)
     record_claim(
         page_dir, id="owner", harness="embedded", app_server=os.getpid(), agent="Owner"
@@ -862,7 +867,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert files_model.latest_revision(page_dir) == active
     assert source.read_text() == "<lf-unknown>Unfinished draft</lf-unknown>"
     events = events_model.read_events(page_dir)
-    assert [event["kind"] for event in events] == ["comment", "reply"]
+    assert [event["kind"] for event in events[1:]] == ["comment", "reply"]
     assert progress is not None
     assert progress["start"]["item"] == comment["id"]
     assert task_records.item_starts(events)[comment["id"]]["id"] == progress["id"]

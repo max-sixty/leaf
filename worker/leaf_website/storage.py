@@ -59,7 +59,14 @@ import anyio
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
-from leaf.base.files import STAGED, file_stamp, latest_revision, revision_path
+from leaf.base.files import (
+    STAGED,
+    file_stamp,
+    latest_revision,
+    revision_name,
+    version_name,
+    version_revisions,
+)
 from leaf.base.page_memory import PageMemory, memory_of
 from leaf.base.schema import (
     DATA_DIR,
@@ -74,7 +81,8 @@ from leaf.base.state import record_name
 from leaf.log.event_log import read_events
 from leaf.log.file_changes import FileChanges
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.records.revisioning import activate_source, held_activation
+from leaf.records.revision_activation import Activation
+from leaf.records.revisioning import activated_page, held_activation
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import DRAFTS, read_drafts
 from leaf.serving.http_assets import assets_path
@@ -395,7 +403,7 @@ async def _responses(
         page.page_dir,
         source.document,
         revision,
-        url=f"/revisions/{revision_path(page.page_dir, revision).name}",
+        url=f"/revisions/{revision_name(page.page_dir, revision)}.html",
         transaction=page,
         process=False,
     )
@@ -428,7 +436,8 @@ async def _responses(
             if not logical.startswith(f"/{MEDIA_DIR}/"):
                 paths.add(f"{served}{logical}")
     paths.update(
-        f"versions/v{version['version']}.html" for version in snapshot.context.versions
+        f"versions/{version_name(version)}"
+        for version in version_revisions(snapshot.events())
     )
     paths.update(
         f"media/{path.name}"
@@ -482,13 +491,17 @@ async def _responses(
 
 
 def _capture(
-    page: PageTransaction, site_root: Path, manifest: dict, root: str, blobs: _BlobSet
+    page: PageTransaction,
+    activation: Activation,
+    site_root: Path,
+    manifest: dict,
+    root: str,
+    blobs: _BlobSet,
 ) -> tuple[dict, str]:
-    """Activate the page's source and capture its record and responses as the site's
-    `root` into `blobs`, under the caller's append lease, with the page's reading
-    (`_current`) as the activation left it, so a write that lands while the files are
-    read moves the page past the reading, to publish again."""
-    activation = activate_source(page.page_dir, transaction=page)
+    """Capture the page's record and responses as the site's `root` into `blobs`, under
+    the caller's append lease, with the page's reading (`_current`) as its `activation`
+    left it, so a write that lands while the files are read moves the page past the
+    reading, to publish again."""
     reading = _current(page.page_dir)
     record = _record(page.page_dir, blobs)
     # Serve the frozen GETs on one private loop, reusing its worker threads.
@@ -652,9 +665,9 @@ class Publications:
         page.published = None
         with TemporaryFile() as buffer:
             blobs = _BlobSet(buffer)
-            with PageTransaction(page_dir) as transaction:
+            with activated_page(page_dir) as (transaction, activation):
                 publication, reading = _capture(
-                    transaction, self.site_root, self.manifest, root, blobs
+                    transaction, activation, self.site_root, self.manifest, root, blobs
                 )
                 # Asked under the lease, where no other read of the page can activate
                 # it again and replace the answer the capture used.

@@ -50,7 +50,7 @@ speaker, which its face shows (`base/voice.ts`):
 
 The page's work is a question on the user (`src/leaf/log/questions.py`) or a task on the
 agent (`src/leaf/records/tasks.py`). No word names both: to speak of them together, say
-the On lists. `src/leaf/records/plans.py` owns the plan.
+the On lists. `src/leaf/records/goals.py` owns goals.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -66,8 +66,9 @@ the On lists. `src/leaf/records/plans.py` owns the plan.
 | **On list** | On Me, what waits on the user, or On *agent*, the agent's open tasks | `on_lists`, `on_user`, `on_agent`; “On Me”, “On Claude” | *queue*, *Tasks* |
 | **Done items** | Ended questions and tasks, at the foot of the On view | `on_lists.done`; “Done” | |
 | **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” | |
-| **Plan** | The agent's outline of the page's tasks and questions | `plan`, `task plan` | |
-| **Step** | One entry of a plan: a heading, or the task or question it names; at depth 0 it is a goal | `steps`, `depth` | |
+| **Goal** | An own task that other records opened under | `parent_task`, `--parent` | *heading* |
+| **Step** | A task or question under a goal | `steps` | |
+| **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” | |
 | **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 on Claude” | *progress indicator*, *counter* |
 | **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` | |
 
@@ -100,7 +101,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
 | **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent; saved”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick | *delivery*, *seen*, *unseen* |
-| **Delivery** | The envelope that hands an agent its pages' new updates, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
+| **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | | |

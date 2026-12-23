@@ -19,7 +19,6 @@ from playwright.sync_api import BrowserContext
 from playwright.sync_api import Page as BrowserPage
 
 from leaf.agents.delivery import (
-    delivery_pointer_xml,
     inline_context,
     pointer_context,
 )
@@ -629,7 +628,6 @@ def test_a_stop_hook_that_hands_a_delivery_over_fails_the_step(hand_over):
     the turn already holds, and a prompt hook's delivery, continue nothing."""
     delivery = {
         "id": "0123456789abcdef",
-        "format": "leaf-delivery/15",
         "batches": [{"page": "p", "events": [{"kind": "resolve", "id": "f4a21046"}]}],
     }
 
@@ -645,11 +643,6 @@ def test_a_stop_hook_that_hands_a_delivery_over_fails_the_step(hand_over):
 
     quiet = [
         hook("Stop", f"{ATTENTION_OPENING}\n- reply to f4a21046"),
-        hook(
-            "Stop",
-            f"{ATTENTION_OPENING}\n- reply to f4a21046\nRead these unanswered "
-            f"updates:\n\n{delivery_pointer_xml(delivery['id'])}",
-        ),
         hook("UserPromptSubmit", hand_over(delivery)),
     ]
     assert not journey_claude_code.stop_continued(quiet)
@@ -664,7 +657,7 @@ def test_a_delivered_update_waits_for_the_turn_it_opened_to_end():
     idle instead read the idle an Escape wrote before the delivery's turn started,
     and found the page's claim holding that running turn open."""
     delivery = {
-        "format": "leaf-delivery/15",
+        "id": "0" * 16,
         "batches": [{"events": [{"kind": "resolve", "id": "f4a21046"}]}],
     }
     records = [
@@ -1123,8 +1116,10 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     check as in a browser waits on its turn, title and answer, requiring an activated
     revision naming the release; it reads nothing a browser would. A step's comment
     is posted on its section."""
+    from interact_support import append_event
+
     from leaf.agents.thread import post_reply, title_event
-    from leaf.log.event_log import append_event, read_events
+    from leaf.base.event_reader import read_events
     from leaf_dev.arms import run_leaf
     from leaf_dev.review_scenario import post, prepare
     from leaf_dev.serving import serving

@@ -1189,15 +1189,15 @@ def captured_imports(
     logical_path: str,
     resources: Mapping[str, Resource],
 ):
-    """Yield each literal import of one captured module as its span and target.
+    """Yield each import `javascript_imports` reads in one captured module as its span
+    and target.
 
     Page modules resolve through `resource_urls.authored_imports`, whose public-import
     boundary is intentionally narrower. The layer's modules and the runtime's are
     trusted, so a local import need only be among `resources`, which a caller passes
     as the revision runs them (`runtime_selection.executing`). An import from another
     server is left to load from there, as a page module's is, and noted
-    (`layer-import-remote`). A computed import, such as widget loading from the
-    captured registry, binds at execution time and is not yielded.
+    (`layer-import-remote`).
     """
     if logical_path.startswith("/page/"):
         yield from authored_imports(data, logical_path)

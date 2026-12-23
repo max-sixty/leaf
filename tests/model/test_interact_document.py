@@ -435,6 +435,7 @@ const template = `import "./missing.js" ${await import('./value.js')}`;
 export { value } from "./value.js";
 const options = await import(/* module */ './options.js', { /* preserved */ });
 const computed = import(text, { with: { type: './missing.js' } });
+if (globalThis.process) await Promise.all([import("node:fs"), import("ws")]);
 """
     (authored / "app.js").write_text(module)
     (page_dir / "index.html").write_text(
@@ -478,6 +479,7 @@ def test_invalid_dependencies_leave_the_previous_revision_active(page_dir, tmp_p
     )
     for source, code in [
         ('import "./missing.js";', "dependency-unreadable"),
+        ('import("./missing.js");', "dependency-unreadable"),
         ('import "ftp://outside.example/module.js";', "dependency-not-local"),
         ('import "../../outside.js";', "module-outside-page"),
         ('import "./%2e%2e/%2e%2e/outside.js";', "module-outside-page"),

@@ -183,9 +183,11 @@ def javascript_imports(
 ) -> tuple[tuple[int, int, str], ...]:
     """The exact string-literal spans of static exports/imports and import().
 
-    A computed import() binds when it runs, so capture neither follows nor refuses it:
+    An import() binds when it runs. Capture neither follows nor refuses a computed one:
     a CDN module named that way loads, and a page file it names is in the revision
-    as every file under `page/` is (`revision_artifact.page_files`).
+    as every file under `page/` is (`revision_artifact.page_files`). Nor does it refuse
+    one naming a package or another scheme, which names no file a revision could hold:
+    a library that also runs in Node imports `node:fs` on a branch no browser takes.
 
     This reads imports, not syntax: the browser judges the module, and its error
     reaches the agent through `page check` or the watcher.
@@ -248,10 +250,17 @@ def _javascript_imports(data: bytes, path: str):
             if "\\" in specifier:
                 refused.append(capture_finding("dependency-not-local", path, specifier))
                 continue
+            relative = specifier.startswith(("/", "./", "../"))
             absolute = URL.parse(specifier)
+            if (
+                node.type == "call_expression"
+                and not relative
+                and (absolute is None or absolute.protocol not in {"http:", "https:"})
+            ):
+                continue
             if absolute is not None:
                 specifier = absolute.href
-            elif not specifier.startswith(("/", "./", "../")):
+            elif not relative:
                 refused.append(capture_finding("module-not-local", path, specifier))
                 continue
             imports.append((literal.start_byte, literal.end_byte, specifier))

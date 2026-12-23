@@ -71,11 +71,11 @@
    means the user intentionally cleared the box. A settled record means Send or Cancel
    settled that generation.
 
-   Each write names the generation it replaces: the one this document last knew the
-   server held, or none, and a page going away also names its own writes
-   still unanswered. The server takes it only over one it names or over none, and answers with what it holds (`drafts.py`), so words
-   another tab or device wrote in the meantime come back in its place. Nothing says
-   the user no longer wants this document's words since then (SOUL.md, "Leaf drops
+   Each write names the generations it may replace: the one this document last knew the
+   server held, if any, and its own writes whose answers it hasn't read. The server takes
+   it only over one it names or over none, and answers with what it holds (`drafts.py`),
+   so words another tab or device wrote in the meantime come back in its place. Nothing
+   says the user no longer wants this document's words since then (SOUL.md, "Leaf drops
    words the user typed only when it knows they no longer want them"), so the draft
    becomes both, in one generation written over the other's (`adopt`). Words written
    apart are rare, and the maintainer asked for the simplest rule that loses none: a
@@ -216,7 +216,9 @@ const UnsentEntrySchema = Schema.Struct({
     Schema.Struct({
       attempt: Schema.NullOr(Schema.String),
       drawing: Schema.NullOr(
-        Schema.ObjectKeyword as unknown as Schema.Codec<DraftDrawing>,
+        Schema.ObjectKeyword.pipe(
+          Schema.refine((_value: object): _value is DraftDrawing => true),
+        ),
       ),
     }),
   ),
@@ -262,7 +264,7 @@ class PublishingMap<V> extends Map<string, V> {
 // generation it will replace (`pending`, null once the server holds this copy),
 // the server's store and its version when this document last heard of the draft
 // (`store`, `version`), a version saying nothing of another store's, the attempts of this
-// document's writes the server hasn't answered, whose arrival in a reading is this
+// document's writes whose answers it hasn't read, whose arrival in a reading is this
 // document's own words (`ours`); and the words the change that made `record` put ahead
 // of what the draft held, which its reading names (`ahead`).
 const draftCache: PublishingMap<DraftCopy> = new PublishingMap();
@@ -606,13 +608,15 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
       const readDraftsFresh = () => runRead(readDraftsOnce);
 
-      /** @param expect the generations the write may replace, null for none */
+      /** @param expect the generations the write may replace, null for none
+       *  @returns the server's answer, or "unread" from a server of another delivery,
+       *  whose answers this document can't read */
       const postDraft = (
         context: string,
         expect: (string | null)[],
         record: DraftRecord,
         keepalive: boolean = false,
-      ): Effect.Effect<DraftWriteResponse, unknown, HttpClient.HttpClient> =>
+      ): Effect.Effect<DraftWriteResponse | "unread", unknown, HttpClient.HttpClient> =>
         executeHttp(
           config.pageUrl("api/draft"),
           {
@@ -629,11 +633,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           },
           (response) =>
             Effect.gen(function* () {
-              if (!serverClient.admitResponse(response)) {
-                return yield* new DraftTransferError({
-                  message: "draft answer belongs to another delivery",
-                });
-              }
+              if (!serverClient.admitResponse(response)) return "unread" as const;
               if (!response.ok) {
                 return yield* new DraftTransferError({
                   message: `draft write returned HTTP ${response.status}`,
@@ -736,6 +736,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         return copy?.pending ? { ...copy, pending: copy.pending } : null;
       };
 
+      // The records whose write a server of another delivery answered, as a tab left open
+      // over an update meets until it reloads. That server took the write or turned it
+      // away, so it doesn't go again.
+      const answeredUnread = new WeakSet<DraftRecord>();
       // The writes of each draft go to the server one at a time: words typed while one is
       // out wait behind it, the latest in place of any that waited before them, so a
       // keystroke costs this document a map write and the server a request for each answer
@@ -749,15 +753,31 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               const copy = nextWaiting(ctx);
               if (!copy) return;
               const sent = copy.record;
+              if (answeredUnread.has(sent)) return;
               draftCache.set(ctx, {
                 ...copy,
                 ours: new Set([...copy.ours, sent.attempt]),
               });
               const over = copy.pending.attempt;
-              const answer = yield* postDraft(ctx, [over], sent, false).pipe(
-                Effect.orElseSucceed(() => null),
-              );
+              const answer = yield* postDraft(
+                ctx,
+                [over, ...copy.ours],
+                sent,
+                false,
+              ).pipe(Effect.orElseSucceed(() => null));
               if (!answer) return yield* keepUnsent(ctx);
+              if (answer === "unread") {
+                answeredUnread.add(sent);
+                // The server holds none of the writes this one named, taken or not.
+                const now = draftCache.get(ctx);
+                if (now)
+                  draftCache.set(ctx, {
+                    ...now,
+                    ours: now.ours.difference(copy.ours).add(sent.attempt),
+                  });
+                yield* keepUnsent(ctx);
+                continue;
+              }
               // Words written over are done with, whichever tab kept them.
               if (answer.written && over && over !== sent.attempt && !sending.has(over))
                 yield* Effect.ignore(browserStore.remove(over));

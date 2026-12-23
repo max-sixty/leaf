@@ -31,6 +31,7 @@ from render_harness import (
     PANEL,
     SHOW_AS,
     consume_browser_errors,
+    drafts_on_server,
     expect_panel_offers,
     expect_questions_answered,
     hide_and_show,
@@ -53,6 +54,7 @@ from render_harness import (
     said,
     selection_field,
     sending,
+    stored_draft_text,
     stored_drafts,
     take_browser_errors,
     told,
@@ -2627,6 +2629,31 @@ def test_words_typed_as_the_server_restarts_go_with_the_reload_unasked(browser, 
     assert prompts == []
     assert page.evaluate("performance.timeOrigin") != original_document
     expect(field).to_have_js_property("value", "Hello world")
+
+
+def test_words_typed_after_the_server_restarts_are_still_saved(browser, serve):
+    """A tab can't read the answers of a server restarted under another Leaf, so it hears
+    of none of its saves landing. Each save names the ones before it, so the server goes
+    on taking the user's words while the reload waits for them to leave the box, and a
+    browser that dies there loses none. The saves name no more as the user types on."""
+    page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
+    field = page.locator(".lf-fp-field leaf-text")
+    write(field, "Hello")
+    assert stored_draft_text(page, "general") == "Hello"
+    answer_as_another_runtime(page)
+    named, typed = [], "Hello"
+    for letter in ", rehearsal":
+        typed += letter
+        with page.expect_response(
+            lambda each: each.url.endswith("/api/draft")
+        ) as saved:
+            page.keyboard.insert_text(letter)
+        named.append(len(saved.value.request.post_data_json["expect"]))
+        assert drafts_on_server(page)["general"]["text"] == typed
+    assert max(named) == 2, named
+    expect(field).to_be_focused()
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
 
 
 def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_leave(

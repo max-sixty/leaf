@@ -312,6 +312,10 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
     expect(sessions).to_have_count(2)
     census = sessions.filter(has_text="Count the visitors")
     expect(census).to_contain_text("Codex · aviary · census")
+    # Under them, Leaf says why a session that holds a page may stand there too.
+    expect(page.locator("lf-fleet .lf-fleet-band-note")).to_contain_text(
+        "/reload-plugins"
+    )
     # The filter matches a session by what its entry says.
     page.get_by_role("searchbox", name="Filter pages").fill("Claude Code")
     expect(sessions).to_have_count(1)

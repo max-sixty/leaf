@@ -468,6 +468,15 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
+  /* Leaf's line under the sessions, as quiet as a session's place and set where its
+   * text starts. */
+  .lf-fleet-band-note {
+    margin: var(--lf-sp-1) var(--lf-sp-2) 0;
+    padding-inline: calc(var(--lf-sp-2) + 11px) var(--lf-sp-2);
+    font: var(--lf-font-small);
+    color: var(--lf-muted);
+  }
+
   /* As tall a target as Leaf's aim floor, overhanging its line as a word press's
    * padding would grow it. */
   .lf-fleet-ask-btn {

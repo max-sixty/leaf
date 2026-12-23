@@ -17,6 +17,7 @@ from render_harness import (
     consume_browser_errors,
     delivered,
     displayed,
+    expect_on_me,
     hold_routes,
     holding,
     http_error_console,
@@ -1052,6 +1053,47 @@ def test_a_choice_changed_after_sending_outlives_a_rewrite_of_its_form(
         )
         page.reload()
         wait_until_ready(page)
+
+
+def test_a_sent_form_with_one_setting_asked_again_keeps_the_rest(browser, serve):
+    """The user rewrites a letter, picks a tap, and sends them at once. The agent marks
+    one setting `restated`: the form asks again, unsent, with everything they set in it,
+    after a reload too, and one press sends it."""
+
+    def source(restated=""):
+        return leaf_page(
+            "Kitchen",
+            f"""<h1>Kitchen</h1><lf-group id="ask"><h2>Which kitchen?</h2>
+<lf-playground id="kitchen"><form><p id="taps"{restated}><label>Tap
+<input name="tap" value="steel"></label></p>
+<label>Letter <textarea name="letter">Dear both,</textarea></label>
+<button>Send</button></form>
+<lf-playground-output>Order it.</lf-playground-output></lf-playground></lf-group>""",
+        )
+
+    page = open_page(browser, live_url(serve(source())))
+    tap, letter = page.get_by_label("Tap"), page.get_by_label("Letter")
+    send = page.get_by_role("button", name="Send")
+    tap.fill("brass")
+    letter.fill("Dear Ana,\n\nThe quartz, please.")
+    with sending(page, "the kitchen"):
+        send.click()
+    expect(send).to_have_attribute("aria-pressed", "true")
+    expect_on_me(page, 0)
+
+    stamp_page(serve.page_dir, source(" restated"), "the brass tap costs more")
+    wait_for_revision(page, 2)
+    for _ in range(2):
+        expect(tap).to_have_value("brass")
+        expect(letter).to_have_value("Dear Ana,\n\nThe quartz, please.")
+        expect(send).to_have_attribute("aria-pressed", "false")
+        expect_on_me(page, 1)
+        page.reload()
+        wait_until_ready(page)
+    with sending(page, "the same kitchen again"):
+        send.click()
+    expect(send).to_have_attribute("aria-pressed", "true")
+    expect_on_me(page, 0)
 
 
 def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve):

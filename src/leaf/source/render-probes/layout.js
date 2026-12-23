@@ -530,7 +530,7 @@ function misplacements() {
   if (!main) return { found: [], named: [] };
   const styleOf = memo((el) => getComputedStyle(el));
   const rectOf = memo((el) => el.getBoundingClientRect());
-  const visible = memo((el) => el.checkVisibility());
+  const visible = memo((el) => el.checkVisibility({ visibilityProperty: true }));
   const bandOf = memo((el) => shownBand(el));
   // The column belongs to the page. Visible Leaf chrome still has to fit it, but chrome
   // hidden with opacity or visibility has no box a user can lose. checkVisibility()
@@ -911,20 +911,18 @@ function misplacements() {
   // skips its content, which checkVisibility() reads; a line clamp and text-overflow
   // mark the cut on the axis each marks; and a box under two pixels either way shows
   // nothing to cut from: a hidden tab, size-contained to no height, and the words a
-  // page clips to a pixel for whoever is listening. Nor does one with `visibility:
-  // hidden`, such as a heading kept only for its column's width. A drawing's viewport
-  // (--lf-drawing) frames its own coordinates, as a screenshot frames its crop. A cut
-  // shorter than half a line hides no line or word, only the overhang of a tight line
-  // box. A text box scrolls to its caret. Across, the loop above already named the box
-  // a container lost, so the container's own reading adds only what no box of it
-  // carried, such as a run of words that does not wrap.
+  // page clips to a pixel for whoever is listening. A drawing's viewport (--lf-drawing)
+  // frames its own coordinates, as a screenshot frames its crop. A cut shorter than
+  // half a line hides no line or word, only the overhang of a tight line box. A text
+  // box scrolls to its caret. Across, the loop above already named the box a container
+  // lost, so the container's own reading adds only what no box of it carried, such as a
+  // run of words that does not wrap.
   const named = new Set([...lost.values()].map(([, a]) => a));
   for (const el of descendants) {
     if (!pageBox(el) || !visible(el) || el.matches(TEXT_BOX)) continue;
     const s = styleOf(el);
     if (el.closest("svg") || s.getPropertyValue("--lf-drawing").trim() === "1")
       continue;
-    if (s.visibility === "hidden") continue;
     const sealed = sealedAxes(s);
     if (!sealed.across && !sealed.down) continue;
     if (el.clientWidth < 2 || el.clientHeight < 2) continue;

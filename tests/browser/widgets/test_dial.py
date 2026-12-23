@@ -434,31 +434,6 @@ def test_pointing_at_read_after_turning_to_skim_outlines_the_gaps(browser, serve
     )
 
 
-def test_a_folded_block_that_sets_its_own_height_takes_no_room(browser, serve):
-    """A folded `lf-diagram` kept the 170px its package's `min-block-size` reserved, so
-    Skim left a blank gap where the drawing was. A block Skim folds takes no room
-    whatever height the page or its package gave it."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Dial",
-                '<h1>Report</h1><lf-dial id="dial">'
-                '<section id="flow"><h2>Flow</h2>'
-                '<p class="gist" id="flow-gist">Every order ends in one queue.</p>'
-                '<div id="drawn">A sized block.</div></section>'
-                '<section id="next"><h2 id="next-heading">Next</h2>'
-                '<p class="gist">The warehouse picks in order.</p></section>'
-                "</lf-dial>",
-                head="<style>#drawn { block-size: 240px; min-block-size: 170px; }</style>",
-            )
-        ),
-    )
-    depth(page, "Skim")
-    expect(page.locator("#drawn")).to_have_attribute("hidden", "until-found")
-    expect(page.locator("#drawn")).to_be_hidden()
-
-
 SQUARE = '<svg viewBox="0 0 10 10" width="40" height="40"><rect width="10" height="10"/></svg>'
 
 

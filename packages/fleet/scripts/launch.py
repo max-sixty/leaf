@@ -12,8 +12,9 @@ directory, with one JSON request on stdin:
 
 `prompt`, `repo` and `harness` (`claude-code`, `codex` or `antigravity`) are required;
 `branch` and `model` may be null or absent. With `branch`, the session starts in that
-branch's own worktree of `repo`, and otherwise in `repo` itself. Antigravity opens it in
-the repository's project instead, and the prompt names the directory to work in.
+branch's own worktree of `repo`, and otherwise in `repo` itself. An Antigravity
+conversation opens in the repository's project, if it has one. Where that isn't the
+directory the session should work in, the prompt names the directory.
 
 Once the harness holds the session, the script prints
 `{"ok": true, "harness", "session_id", "cwd"}`. Otherwise it prints

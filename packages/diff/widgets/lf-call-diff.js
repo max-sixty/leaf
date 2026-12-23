@@ -1,22 +1,21 @@
 /* Compiled from lf-call-diff.ts by build/typescript.mjs; edit that file. */ /* <lf-call-diff> draws CallDiff's native JSON (the `calldiff` contract in registry.json)
- * as call trees to comment on. Each location links to its line in the <lf-diff> that
- * `for` names.
+ * as call trees to comment on. A press on a location goes to its line in the <lf-diff>
+ * that `for` names.
  *
- * Every root opens as it arrives, the maintainer's choice, so the whole capture reads at
- * once. Collapse all folds a long one, and the tab keeps the roots the user closed.
+ * Every root opens as it arrives, the maintainer's choice, so the user sees the whole
+ * capture at once. Collapse all folds a long one, and the tab keeps the roots the user closed.
  *
  * CallDiff's location names a line of the after tree for an added or unchanged row, and
- * of the before tree for a removed one. So a link names the side too, since the same
- * number can name a different line on the other.
+ * of the before tree for a removed one. So a press passes the side as well as the
+ * line, since the same number can name a different line on the other side.
  *
  * CallDiff's callee keys don't identify one invocation from capture to capture. So a
  * comment on a row holds only while the row's whole call tree is unchanged
  * (`valueDigest`).
  *
- * A capture can move a row between two roots of the same `entry`. The row keeps its node
- * there, and the selection or focus on it. A row that holds focus opens a root the user
- * had folded, since the user's place outweighs a fold made before the row arrived. A row
- * moved without focus leaves the fold alone. */
+ * A capture can move a row between two roots of the same `entry`. The row keeps its node,
+ * and so the selection or focus on it. Only a row that holds focus opens a root the user
+ * had folded, since the user's place outweighs a fold made before the row arrived. */
 import {
   Command,
   Component,
@@ -185,8 +184,8 @@ const breakable =      (h             , text        , rail = "") =>
     ...piece.map((part) => part.text),
   ]);
 
-// The link to the call's line in the patch at `href`. A modified click keeps the link's
-// own meaning, such as opening a new tab.
+// The link to the patch at `href`. A plain press goes to the call's line there. A modified
+// click keeps the link's own meaning, such as opening a new tab.
 function locationLink     (
   h             ,
   href        ,

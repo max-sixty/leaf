@@ -8,10 +8,9 @@
  * reads like a removed one. Tripling the mix's chroma tells them apart. The row's cap is
  * near the most chroma sRGB holds for a red that light.
  *
- * A mark of 35% takes the light scheme's code under 4.5:1. Mixing in oklab rather than
- * oklch turns the fills pink in Chromium, where a colour of such low chroma loses its hue
- * in that mix. --lf-code-canvas drops the canvas's chroma and hue, so a tinted canvas
- * doesn't shift the token's hue. */
+ * A mark of 35% takes the light scheme's code under 4.5:1, and no test catches it.
+ * --lf-code-canvas drops the canvas's chroma and hue, so a tinted canvas doesn't shift
+ * the token's hue. */
 :where(lf-call-diff),
 :where(lf-diff),
 :where(lf-worktree),

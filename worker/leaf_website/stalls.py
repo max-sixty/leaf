@@ -6,17 +6,17 @@ server stopped serving, which is Leaf's. A thread in the container usually tells
 apart. It wakes every second, sends the server a health check over loopback, and records
 only what was late:
 
-- `container_stalled`: the thread itself woke `stalledMs` late. A `cpuMs` near
-  `stalledMs` says the container's own work held the CPU or the interpreter. One near
-  zero says nothing in the container ran, as when the host stops its VM. `stealMs` is
-  time the host gave the CPU to something else, and `pressureMs` time the kernel kept
-  tasks waiting for CPU, memory or IO.
+- `container_stalled`: the thread itself woke `stalledMs` late. `cpuMs` is the CPU time
+  the machine used meanwhile. If it is near `stalledMs`, the container's own work held
+  the CPU or the interpreter. If it is near zero, nothing in the container ran, as when
+  the host stops its VM. `stealMs` is time the host gave the CPU to something else, and
+  `pressureMs` time the kernel kept tasks waiting for CPU, memory or IO.
 - `container_unresponsive`: the thread woke on time, but the server had not begun to
   answer the last health check. `stack` holds the frames of the serving thread, which
   accepts every connection. A Leaf frame names the code holding the event loop; the
   loop's own `select` says the delay is in the thread running the health route.
 
-The counters are the whole machine's, which on Cloudflare is the container's own VM. A
+These times are the whole machine's, which on Cloudflare is the container's own VM. A
 record leaves out a counter the kernel doesn't expose. Records hold code locations and
 counts, never request or page content.
 """

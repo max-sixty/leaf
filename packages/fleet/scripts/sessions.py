@@ -17,9 +17,9 @@ Run through `leaf package run fleet sessions.py COMMAND`:
   prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
   exiting 1.
 
-The list comes from each harness rather than from Leaf, since a Leaf reads only the
-records of its own shape and would miss a session running another Leaf. The list
-includes sessions whose page Fleet shows; `<lf-fleet>` leaves those out by each page's
+The list comes from each harness rather than from Leaf, since Leaf knows only sessions
+that hold a page, and can't read the records of a Leaf whose record shape differs. The
+list includes sessions whose page Fleet shows; `<lf-fleet>` leaves those out by each page's
 `claim_session`.
 
 For Codex and Antigravity, a running session is any chat their app keeps unarchived. A

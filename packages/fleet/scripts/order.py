@@ -77,7 +77,7 @@ def waiting_changed(before: dict | None, after: dict | None) -> bool:
     """Whether what waits on the user in a row changed between two readings: a question
     asked or answered, or a new message in a thread. Reading messages is no change. A
     row missing from a reading has nothing waiting. `waitingChanged` in
-    `widgets/model.ts` keeps the same rule, which hides a row's reason."""
+    `widgets/model.ts` keeps the same rule, and Fleet hides a row's reason by it."""
     before = before or NOTHING_WAITING
     after = after or NOTHING_WAITING
     new_unread = set(after["unread"]) - set(before["unread"])
@@ -324,12 +324,12 @@ def changed_rows(read: dict, rows: list[dict], own: set[str]) -> list[str]:
     """The page keys of listed rows whose waiting changed since `read`, apart from
     `own`, which the agent changed itself.
 
-    A page no session holds wakes no one. Fleet puts such pages below every held page
+    A change on a page no session holds doesn't wake the agent. Fleet puts such pages below every held page
     with something waiting or running (`urgencyRank` in `widgets/model.ts`), so a change
     there moves no row above them, and agents' previews and test copies come and go
     there with their questions. The change counts once a session holds the page again.
 
-    A row that leaves the listing wakes no one. The order names each row by its page, so
+    Nor does a row leaving the listing. The order names each row by its page, so
     no other row moves, and a restart of the page's server takes its row out only until
     the restarted server lists it again."""
     return [

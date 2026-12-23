@@ -43,9 +43,9 @@ def _digest(value):
 
 
 def _group_contexts(calls, stream_name):
-    """The titles of the tracing groups around each call, outermost first, a group's own
-    included and a repeated title once. A parent outside the stream adds none, and a
-    cycle is refused."""
+    """The titles of the tracing groups around each call, outermost first. A
+    group's list includes its own title, and a repeated title appears once. A parent
+    outside the stream adds no title. A cycle is refused."""
     contexts = {}
     for call_id in calls:
         chain, seen = [], set()
@@ -71,7 +71,8 @@ def _group_contexts(calls, stream_name):
 
 
 def _input(event, native_input, phases, viewport):
-    """What the trace recorded of a call's input, or None for a call without any."""
+    """The selector, key, point and viewport of a call's input, or None for a call
+    without any."""
     if native_input is None:
         # An `action` record can carry its input itself, and a call with an
         # action-phase snapshot took input even where nothing records the point.
@@ -143,7 +144,8 @@ def _nodes(tree):
 
 
 def _media(page, launcher, images):
-    """The URL of each image, stored with its original bytes by `leaf page media`."""
+    """The URLs of `images`, in order. `leaf page media` stores each with its original
+    bytes."""
     with tempfile.TemporaryDirectory(prefix="leaf-playwright-images-") as scratch:
         paths = []
         for index, (raw, suffix) in enumerate(images):

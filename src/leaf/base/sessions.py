@@ -678,18 +678,18 @@ def close_session_turn(
             or (expected is not ... and record != expected)
             or (
                 ended_at is not None
-                and (
-                    turn_closed(record)
-                    or (
-                        record["turn_opened"] is not None
-                        and datetime.fromisoformat(record["turn_opened"]).timestamp()
-                        > ended_at
-                    )
-                )
+                and (turn_closed(record) or _opened_since(record, ended_at))
             )
         ):
             return False
         return advance_turn(session_id, turn_id, running=False) is not None
+
+
+def _opened_since(record: dict, at: float) -> bool:
+    """Whether the record's latest turn opened or was last renewed after `at`, in POSIX
+    seconds."""
+    opened = record["turn_opened"]
+    return opened is not None and datetime.fromisoformat(opened).timestamp() > at
 
 
 def acting_turn(session: str | None) -> str | None:
@@ -800,7 +800,7 @@ def _unlink_unheld(path: Path) -> None:
         os.close(held)
 
 
-def end_harness_instance(session_id: str) -> None:
+def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> None:
     """End a process-backed session, or suspend an instance its owner outlives.
 
     Desktop unloads an idle Codex instance while its chat remains available to
@@ -812,11 +812,17 @@ def end_harness_instance(session_id: str) -> None:
     opens the session. Each owner but a pid outlives such an instance, so its
     claims keep their generation while that owner lives (`harness.owner_lives`);
     the instance's end closes only turn and hook observations.
+
+    `ended_at` is when the harness ended the instance, in POSIX seconds, for an end that
+    reaches here later: where the session has had a turn since, the user has resumed it,
+    and the end changes nothing.
     """
     if not session_id or not _session_paths(session_id):
         return
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
+        if record and ended_at is not None and _opened_since(record, ended_at):
+            return
         if record and record["owner"] and "pid" not in record["owner"]:
             if not turn_closed(record):
                 advance_turn(session_id, record["turn"], running=False)

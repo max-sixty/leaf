@@ -1703,7 +1703,7 @@ DATUM_AT = """([chart, shapes, index]) => {
     const [, frontend] = svg.querySelectorAll('[data-lf-plot=line] path');
     at = frontend.getAttribute('d').match(/-?[\\d.]+,-?[\\d.]+/g)[1].split(',').map(Number);
   }
-  const marks = [...el.querySelectorAll('.lf-chart-marks > circle:not(.lf-chart-aim)')];
+  const marks = [...el.querySelectorAll('.lf-chart-marks > circle')];
   return {at, size, marks: marks.map((mark) => {
     const box = mark.getBBox();
     return {at: middle(box), size: [box.width, box.height]};
@@ -1747,13 +1747,13 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
         if not escaped:
             render_probes_model.rendered(page)
             assert said(page) == words.split(", "), chart
-        # The aim stands on the ring round a dot, and on the bar Plot drew for a bin.
+        # The aim stands on the mark round a dot, and on the bar Plot drew for a bin.
         aimed = page.locator("[data-lf-aimed]")
         expect(aimed).to_have_count(1)
         expected = (
             page.locator(f"#{chart} svg[role=img] {POINT_SHAPES[chart]}").nth(index)
             if chart == "p-bins"
-            else page.locator(f"#{chart} .lf-chart-aim")
+            else page.locator(f"#{chart} .lf-chart-marks > [data-lf-aimed]")
         )
         assert aimed.evaluate(
             "(node, other) => node === other", expected.element_handle()
@@ -1838,7 +1838,7 @@ def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
     for key in keys:
         page.keyboard.press(key)
     page.keyboard.down("Alt")
-    aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
+    aim = page.locator(f"#{chart} .lf-chart-marks > [data-lf-aimed]")
     expect(aim).to_have_count(1)
     assert ringed in said(page)
     box = aim.bounding_box()
@@ -1888,7 +1888,7 @@ def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
     page.mouse.move(x, y)
     waited_out(page)
     page.keyboard.down("Alt")
-    expect(chart.locator(".lf-chart-aim[data-lf-aimed]")).to_have_count(1)
+    expect(chart.locator(".lf-chart-marks > [data-lf-aimed]")).to_have_count(1)
     # Within the 40px a dot's reading reaches, and clear of its mark.
     page.mouse.move(x, y + 25)
     waited_out(page)
@@ -2157,9 +2157,9 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
     page.locator(
         '[data-lf-margin-for="p-dots"] .lf-margin-marker[aria-label$="week 3, sessions 8,412"]'
     ).click()
-    expect(
-        page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
-    ).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    expect(page.locator("#p-dots .lf-chart-marks > circle")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bhere\b")
+    )
     page.locator('[data-lf-margin-for="p-bins"] .lf-margin-marker').click()
     expect(
         page.locator(f"#p-bins svg[role=img] {POINT_SHAPES['p-bins']}").nth(1)
@@ -2196,7 +2196,7 @@ def test_a_comment_on_a_point_in_a_shut_tab_stands_on_its_chart_until_it_draws(
     expect(page.locator('[data-lf-margin-for="p-dots"]')).to_be_attached()
     expect(page.locator("#p-dots svg[role=img]")).to_have_count(0)
     page.keyboard.press("t")
-    mark = page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
+    mark = page.locator("#p-dots .lf-chart-marks > circle")
     expect(mark).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     drawn = page.evaluate(DATUM_AT, ["p-dots", POINT_SHAPES["p-dots"], 2])
     assert [mark["at"] for mark in drawn["marks"]] == [
@@ -2248,7 +2248,7 @@ def test_going_to_a_point_in_a_shut_tab_lands_there_at_once(browser, serve):
         {capture: true, once: true});
     }""")
     page.keyboard.press("t")
-    mark = page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
+    mark = page.locator("#p-dots .lf-chart-marks > circle")
     expect(mark).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     scroll_settled(page)
     landed = page.evaluate("scrollY")

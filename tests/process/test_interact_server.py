@@ -2516,10 +2516,10 @@ def test_a_tab_of_a_page_since_made_again_reads_this_one(server, page_dir):
 
 def test_words_from_a_page_since_made_again_stand_on_this_one(server, page_dir):
     """What the user sends from a tab of the page that stood here before is theirs
-    whichever page they wrote it on, so a comment and a reply are both taken, the reply
-    as a comment, since its thread was in the log left behind. A retry finds the event
-    its attempt already made. A pick is refused, since its option may say something else
-    here."""
+    whichever page they wrote it on, so a comment is taken, and a retry finds the event
+    its attempt already made. A reply whose thread was in the log left behind is refused,
+    since it would say nothing without what it answers, and so is a pick, since its
+    option may say something else here."""
     (page_dir / "index.html").write_text(
         PAGE.replace(
             "</section>",
@@ -2557,9 +2557,13 @@ def test_words_from_a_page_since_made_again_stand_on_this_one(server, page_dir):
         "text": "Yes, go on.",
         "attempt": "reply-from-before",
     }
-    answers = [send(event) for event in (comment, reply, reply)]
-    assert [status for status, _ in answers] == [200, 200, 200]
-    assert answers[1][1]["event"]["id"] == answers[2][1]["event"]["id"]
+    answers = [send(event) for event in (comment, comment)]
+    assert [status for status, _ in answers] == [200, 200]
+    assert answers[0][1]["event"]["id"] == answers[1][1]["event"]["id"]
+
+    status, refused = send(reply)
+    assert (status, refused["final"]) == (400, True)
+    assert refused["findings"][0]["code"] == "unknown-parent"
 
     status, refused = send(
         {
@@ -2579,10 +2583,7 @@ def test_words_from_a_page_since_made_again_stand_on_this_one(server, page_dir):
         for event in event_model.read_events(page_dir)
         if event["author"] == "user"
     ]
-    assert said == [
-        ("comment", 1, None, comment["text"]),
-        ("comment", 1, None, reply["text"]),
-    ]
+    assert said == [("comment", 1, None, comment["text"])]
 
 
 def test_a_comparison_view_uses_the_requested_log_boundary(server, page_dir):

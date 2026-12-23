@@ -37,7 +37,6 @@ from render_harness import (
     open_latest,
     open_page,
     page_comment,
-    panel_says,
     press_draft_control,
     resized,
     round_trip,
@@ -1942,7 +1941,7 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
         re.compile(r"\bRetry\b")
     )
     expect(second.locator("leaf-text")).to_be_focused()
-    assert "Draft kept" not in panel_says(page)
+    expect_panel_says(page, "Draft kept", says=False)
     consume_browser_errors(page, http_error_console(400))
 
 

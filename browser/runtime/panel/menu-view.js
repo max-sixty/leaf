@@ -203,12 +203,7 @@ export const menuView =      (
   const items = rows.map((item) => itemView(h, item, combobox, selectedKey));
   return h.div.class("lf-fp-menu").children(
     status ? MenuStatus(h, { key: "state", props: status }) : null,
-    empty
-      ? h.p
-          .key("empty")
-          .class("lf-rows-empty")
-          .children("No row, thread or version matches.")
-      : null,
+    empty ? h.p.key("empty").class("lf-rows-empty").children("Nothing matches.") : null,
     combobox
       ? h.div
           .key("options")

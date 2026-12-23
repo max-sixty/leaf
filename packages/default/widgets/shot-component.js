@@ -1044,11 +1044,7 @@ function toolbar(
   const aligned = alignedPair(shown.capture);
   const offer = offerAttributes;
   const scaleSays = (scale                   ) =>
-    scale === "actual"
-      ? metadata.pixelRatio
-        ? "Captured CSS size"
-        : "One image pixel per CSS pixel"
-      : model.fit !== null && `Fit · ${Math.round(100 * model.fit)}%`;
+    scale !== "actual" && model.fit !== null && `Fit · ${Math.round(100 * model.fit)}%`;
   const options = h.div
     .attrs(offer("div", "lf-shotoptions lf-popover"))
     .attrs({

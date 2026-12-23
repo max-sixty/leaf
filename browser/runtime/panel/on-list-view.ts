@@ -180,7 +180,6 @@ const latestView = <Msg>(h: Html.H<Msg>, result: NonNullable<Listed["latest"]>) 
       h.div
         .class("lf-fp-result-head")
         .children(
-          "Latest result · ",
           voicedNodes(h, result.outcome),
           result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
         ),
@@ -206,9 +205,7 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummary) => {
       ]
     : voicedNodes(
         h,
-        leafSays(
-          summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do right now.",
-        ),
+        leafSays(summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do."),
       );
   return h.div
     .class("lf-fp-work-summary")
@@ -223,9 +220,7 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummary) => {
         ? h.p.children(
             voicedNodes(
               h,
-              leafSays(
-                `Plan: ${summary.progress.done} of ${summary.progress.total} steps done.`,
-              ),
+              leafSays(`Plan: ${summary.progress.done} of ${summary.progress.total}.`),
             ),
           )
         : null,

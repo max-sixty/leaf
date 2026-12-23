@@ -587,6 +587,12 @@ export function ringsDrawn(rectangles                  )                {
         }
         if (!paints(over, x, y)) continue;
         if (!scrolledTo && fixedOver(over)) break;
+        // Leaf's folded panel stands in the page's side margin, which a ring outside a
+        // control as wide as the page's words runs into (browser/AGENTS.md, "Nothing Leaf
+        // draws moves the page's content"). Keeping the ring clear would take a tab
+        // narrower than its leaf, or a scroll at each Tab beside it.
+        if (side === "right" && over.closest('.lf-floating-panel[data-lf-rest="mark"]'))
+          break;
         // Is the control itself under this too? Where a control stands partly behind
         // something, the ring's run on that side is behind whatever the control is behind,
         // which is a fact about where the control was put rather than about the ring being

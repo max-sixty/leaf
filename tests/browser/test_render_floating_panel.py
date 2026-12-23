@@ -4624,7 +4624,7 @@ def test_a_thread_picked_from_the_list_over_its_card_leaves_the_row(browser, ser
         "Should every row run this wide? " * 40,
         {"element": "row9", "quote": "as prose does. Some words of the row run"},
     )
-    page = open_page(browser, url)
+    page = floating(browser, url)
     resized(page, 1512, 860)
     page.locator("#row9").evaluate(
         "row => scrollBy({top: row.getBoundingClientRect().top - 600,"
@@ -4851,9 +4851,9 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
 
 
 def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve):
-    """The count travels as part of the Leaf icon, including a reversed fold, and
-    finishing the motion does not replace the Leaf icon's contour with a different
-    resting shape."""
+    """The count keeps its place over the leaf through the fold, as the tab grows around
+    the two, including a reversed fold, and finishing the motion does not replace the Leaf
+    icon's contour with a different resting shape."""
     from io import BytesIO
 
     from PIL import Image, ImageChops
@@ -4897,10 +4897,9 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
 
     def attachment():
         return page.locator(".lf-fp-badge").evaluate("""badge => {
-          const mark = document.querySelector('.lf-fp-leaf').getBoundingClientRect();
+          const mark = document.querySelector('.lf-fp-leaf > svg').getBoundingClientRect();
           const count = badge.getBoundingClientRect();
-          const middle = box => box.left + box.width / 2;
-          return {x: middle(count) - middle(mark), y: count.top - mark.top};
+          return {x: count.left - mark.left, y: count.top - mark.top};
         }""")
 
     _held = hold_page_motion(page)
@@ -4926,7 +4925,12 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
     assert attachment() == pytest.approx(offset, abs=0.25)
     box = leaf.bounding_box()
     # The tab's own edge still travels its last fraction of a pixel.
-    clip = {"x": box["x"] + 2, "y": box["y"] + 2, "width": 12, "height": 68}
+    clip = {
+        "x": box["x"] + 2,
+        "y": box["y"] + 2,
+        "width": box["width"] - 2,
+        "height": box["height"] - 4,
+    }
     before = Image.open(BytesIO(page.screenshot(clip=clip))).convert("RGB")
     page.evaluate(
         "() => document.querySelector('.lf-floating-panel')"

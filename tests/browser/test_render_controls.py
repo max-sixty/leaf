@@ -155,18 +155,17 @@ _BADGE_CLEARS = """marks => {
 
 
 def _dot_places(browser, serve, events, counted):
-    """How far each control's dot stands from the top left of its badges, on a
-    page whose controls show a count or none: the margin entry for `answered` in the
-    rail and as a pin, and the Leaf icon of the folded panel. Each reading finds the row
-    and its dot in one call, since the runtime redraws an entry's badges."""
+    """How far each control's dot stands from the top left of what it marks, on a
+    page whose controls show a count or none: the badges of the margin entry for
+    `answered`, in the rail and as a pin, and the leaf in the folded panel's tab. Each
+    reading finds both in one call, since the runtime redraws an entry's badges."""
     source = leaf_page(
         "Dots", '<p id="answered">Answers wait here.</p><p id="asked">A question.</p>'
     )
     page = open_page(browser, serve(source, events=events))
-    offset = """([row, dot]) => {
-      const badges = document.querySelector(row);
-      const at = badges.querySelector(dot).getBoundingClientRect();
-      const from = badges.getBoundingClientRect();
+    offset = """marks => {
+      const [from, at] = marks.map(
+        mark => document.querySelector(mark).getBoundingClientRect());
       return [Math.round(at.left - from.left), Math.round(at.top - from.top)];
     }"""
     entry = page.locator('[data-lf-margin-for="answered"]')
@@ -176,23 +175,23 @@ def _dot_places(browser, serve, events, counted):
         resized(page, width, 900)
         expect(entry).to_have_attribute("data-lf-place", place)
         expect(entry.locator(".lf-badge-count")).to_have_count(int(counted))
-        places[place] = page.evaluate(offset, [row, ".lf-unread-dot"])
+        places[place] = page.evaluate(offset, [row, f"{row} .lf-unread-dot"])
 
     resized(page, 1440, 900)
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     panel_settled(page, open=False)
     expect(page.locator(".lf-fp-leaf .lf-fp-badge:visible")).to_have_count(int(counted))
     places["leaf"] = page.evaluate(
-        offset, [".lf-fp-leaf > .lf-badges", ".lf-fp-news-dot"]
+        offset, [".lf-fp-leaf > svg", ".lf-fp-leaf .lf-fp-news-dot"]
     )
     return places
 
 
 def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
-    """A control's dot stands where it stood without a count once a count shows beside
-    it: a margin entry's unread dot beside its count of threads, in the rail and as a
-    pin, and the news dot of the folded panel's Leaf icon beside its count of what is
-    On me (`.lf-badges`, controls.css)."""
+    """A dot keeps its place on what it marks once a count shows beside it: a margin
+    entry's unread dot beside its count of threads, in the rail and as a pin
+    (`.lf-badges`, controls.css), and the news dot at the corner of the leaf in the
+    folded panel's tab, whose count of what is On me moves the two together."""
     answer = {
         "kind": "comment",
         "author": "agent",

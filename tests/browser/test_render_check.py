@@ -2381,9 +2381,13 @@ SURFACES = {
     "design mode": (["l"], None),
     "command reference": (["?"], None),
 }
-# A surface whose keys change the page even where it fails to open, as `t` announces
-# its walk, is open only where this reading finds it.
-SHOWN = {"thread card": lambda page: render_check.focus_in_thread(page) is not None}
+# A surface is open where its keys changed the page, but for those a reading of their own
+# finds: a thread card, since `t` announces its walk even where none opens, and Go-to,
+# whose hints assistive tech hears of only once its announcement comes, a moment later.
+SHOWN = {
+    "thread card": lambda page: render_check.focus_in_thread(page) is not None,
+    "go-to": lambda page: page.locator("body[data-lf-go-to-active]").count() > 0,
+}
 UNWIND = 3
 # Round trips after the first that a leak reading takes, since the first may build what
 # the surface keeps for next time: three, so a count that climbs on each of them is a
@@ -2450,7 +2454,8 @@ def surface_findings(page, *, leaks=False):
         if not offered[surface]:
             continue
         press(keys)
-        opened = reader_state(page) != left and SHOWN.get(surface, lambda _: True)(page)
+        shown = SHOWN.get(surface, lambda page: reader_state(page) != left)
+        opened = shown(page)
         first = settled_state(left := unwind())
         if not opened:
             findings.append(f"{'+'.join(keys)} opened no {surface}")

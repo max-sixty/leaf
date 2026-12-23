@@ -576,36 +576,36 @@ def test_back_keeps_a_disclosure_the_reader_left_closed(browser, serve):
     expect(page.locator("#second")).to_have_attribute("open", "")
 
 
-READ_FAR_DOWN = leaf_page(
-    "Read far down",
+LINK_IN_REACH = leaf_page(
+    "Link in reach",
     """
-<h1>Read far down</h1>
-<p><a id="to-one" href="#one">One</a></p>
-<section id="one"><h2>One</h2><div style="height:3000px"></div>
-<p><a id="to-two" href="#two">Two</a></p><div style="height:1600px"></div></section>
-<section id="two"><h2>Two</h2><div style="height:1600px"></div></section>
+<h1>Link in reach</h1>
+<nav style="position:sticky;top:0"><a id="to-end" href="#end">End</a></nav>
+<div style="height:5000px"></div>
+<section id="end"><h2>End</h2><div style="height:1600px"></div></section>
 """,
 )
 
 
-def test_back_to_an_address_returns_to_where_the_user_was_reading(
-    webkit_browser, serve
+@pytest.mark.parametrize("read_to", [0, 200, 3000])
+def test_back_from_a_link_returns_to_where_the_user_was_reading(
+    webkit_browser, serve, read_to
 ):
-    """An address names where a link landed, and the user reads on from there. Back
-    returns them to where they had read to, not to where the link landed."""
-    page = open_page(webkit_browser, live_url(serve(READ_FAR_DOWN)))
-    page.locator("#to-one").click()
-    expect(page.locator("#one h2")).to_be_in_viewport()
-    link = page.locator("#to-two")
-    link.scroll_into_view_if_needed()
+    """WebKit gives a step Back no state of the entry it returns to, which holds where
+    the user was reading as they pressed the link."""
+    page = open_page(webkit_browser, live_url(serve(LINK_IN_REACH)))
+    page.evaluate("top => scrollTo(0, top)", read_to)
     scroll_settled(page)
-    before = link.bounding_box()["y"]
-    link.click()
-    expect(page.locator("#two h2")).to_be_in_viewport()
-    page.go_back()
-    expect(link).to_be_in_viewport()
+    # A locator's click could scroll the page first.
+    box = page.locator("#to-end").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#end h2")).to_be_in_viewport()
     page.wait_for_function("navigation.transition === null")
-    assert link.bounding_box()["y"] == pytest.approx(before, abs=2)
+    page.go_back()
+    page.wait_for_function(
+        "top => navigation.transition === null && Math.abs(scrollY - top) <= 2",
+        arg=read_to,
+    )
 
 
 NAMES_ITS_PLACE = leaf_page(

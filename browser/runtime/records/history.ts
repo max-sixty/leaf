@@ -131,11 +131,11 @@
  * a place the page doesn't show, such as a widget's key whose part the widget no longer
  * draws inside the view just opened: the record was read over a page that has changed,
  * so travel reveals the place and lands on it. Any other traversal is intercepted to
- * restore its record, or the browser's saved offset for an entry without one. Back and Forward restore that place after the
- * view is shown, so the next command reads the returned place from the browser.
- * A record is where the user was, never a reading of where they are now; a newer
- * gesture cancels a delayed return, and what it names that the page no longer draws
- * is not returned to.
+ * restore its record, or the browser's saved offset for an entry without one. Back and
+ * Forward restore that place after the view is shown, so the next command reads the
+ * returned place from the browser. A record is where the user was, never a reading of
+ * where they are now; a newer gesture cancels a delayed return, and what it names that
+ * the page no longer draws is not returned to.
  *
  * A fragment navigation, a followed `#id` link, is not a traversal: it adds its entry
  * and is a navigation step to the element it names. Travel claims it (`followFragment`) where the

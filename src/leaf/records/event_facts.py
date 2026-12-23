@@ -13,9 +13,10 @@ delivery's own.
   (`thread_context.thread_memberships`).
 - `says` and `names`: the elements an event names, in the words and names admission
   recorded (`action_words`), and on a comment the names of the elements on screen as
-  the user wrote it. `words` is what the user answered a widget's question with in their
-  own words. An undo carries its action's. A section-anchored thread's heading
-  and bounded excerpt live on the thread itself (`action_words.anchor_context`).
+  the user wrote it. `words` is what the user answered with in their own words, on a
+  Done and an undo, which have none in their own `detail`. An undo carries its
+  action's. A section-anchored thread's heading and bounded excerpt live on the thread
+  itself (`action_words.anchor_context`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, those of the event its `base` names. A message read
   as it now reads keeps its latest rewrite's in `edited` instead.
@@ -60,7 +61,9 @@ def event_facts(work, inputs: list[dict]) -> dict[str, dict[str, Any]]:
             facts |= {
                 "says": acted["facts"]["says"],
                 "names": names(acted),
-                "words": own_words(acted),
+                "words": None
+                if "words" in event.get("detail", {})
+                else own_words(acted),
             }
         else:
             facts["names"] = event.get("facts", {}).get("names")

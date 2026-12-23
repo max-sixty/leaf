@@ -30,8 +30,9 @@ export function declaredWords(action: {
   const state = action.meaning?.state;
   if (!state || typeof state !== "object") return [];
   const { record } = state as { record?: { kind?: unknown } | null };
+  if (!record) return [];
   const { value, words } = action.detail;
-  return record?.kind === "body"
+  return record.kind === "body"
     ? [value as string]
     : ((words as readonly string[] | undefined) ?? []);
 }

@@ -1645,7 +1645,7 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
 /** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
  *  in the draft it names for them (records/drafts.js, `widgetDraft`), so a package
  *  names no draft of its own (widget-api.js), and a send of a box holding only space
- *  says it holds nothing. */
+ *  says it holds nothing. Its corner stays empty until the user writes in it. */
 export const WidgetField = <M>(
   h: Html.H<M>,
   {
@@ -1654,10 +1654,7 @@ export const WidgetField = <M>(
     onEmit,
   }: {
     key: string;
-    props: Pick<
-      CommentFieldProps,
-      "name" | "label" | "hint" | "sends" | "cornerAtRest"
-    > &
+    props: Pick<CommentFieldProps, "name" | "label" | "hint" | "sends"> &
       Partial<Pick<CommentFieldProps, "refusesMedia" | "busy">> & {
         widget: string;
         verb: string;
@@ -1673,7 +1670,14 @@ export const WidgetField = <M>(
   const draft = widgetDraft(widget, verb);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },
+    props: {
+      ...props,
+      draft,
+      content: "text",
+      ring: "surface",
+      shelf: "under",
+      cornerAtRest: false,
+    },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

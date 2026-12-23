@@ -302,9 +302,10 @@ export const OptionItem = <Msg>(
   return drawSource(h, node, { attrs, children });
 };
 
-/** The user's own words in their answer, standing as a picked option does. Leaf draws
- *  them (`data-lf-gen`), so they are no words of the page's to comment on. A press takes
- *  them back. */
+/** The user's own words in their answer, standing as a picked option does and marked as
+ *  Leaf's own (`lf-ui`), so nobody comments on them. Only the mark takes them back: the
+ *  row arrives under the pointer of the press that sent them, which a double-click
+ *  follows with another. */
 export const OwnAnswer = <Msg>(
   h: Html.H<Msg>,
   {
@@ -341,11 +342,10 @@ export const OwnAnswer = <Msg>(
         : StaticMark(h, face),
       h.div
         .key("words")
-        .class("lf-own-words lf-markdown-body")
+        .class("lf-own-words lf-markdown-body lf-ui")
         .prop("innerHTML", renderMarkdown(words, pageLinks)),
     );
 
-/** The answers in the user's own words the group's view draws, in their order. */
 export const ownAnswers = (group: Element): Element[] => [
   ...group.querySelectorAll(":scope > lf-option[data-lf-gen]"),
 ];

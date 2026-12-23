@@ -151,8 +151,8 @@ def test_an_answered_questions_words_are_its_widgets_semantic_state(browser, ser
     """Each family names its answer from the state it was answered with.
 
     A draft says its current words, a playground the instruction it sent rather than
-    whatever its controls show now, and an option the user added is named by the
-    rendered words its `add` carried. A `multiple` group answered by Done with no pick
+    whatever its controls show now, and an answer in the user's own words reads as they
+    render. A `multiple` group answered by Done with no pick
     of the user's names its authored choice."""
     url = serve(
         leaf_page(

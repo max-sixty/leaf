@@ -1549,7 +1549,7 @@ def test_an_answer_in_words_settles_with_task_status_without_markup_echo(claimed
         for item in final["state"]
         if item["widget"] == "choice" and item["verb"] == "choose"
     ]
-    assert recorded_pick["words"] == ["Neither yet."]
+    assert recorded_pick["detail"]["words"] == ["Neither yet."]
 
 
 def test_done_hands_over_a_multiple_choice_pick_settled_by_task_status(claimed):

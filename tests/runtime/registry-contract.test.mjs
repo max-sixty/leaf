@@ -51,8 +51,12 @@ test("an action's words are where its verb declares them, whatever the widget", 
     declaredWords({ detail: { ...detail, words: ["Beside it"] }, ...scalar }),
     ["Beside it"],
   );
-  // A verb that records a value alone, or that no definition stands behind, declares
-  // none.
+  // A verb that records a value alone, one that records nothing and names a field of
+  // its own `words`, or one that no definition stands behind, declares none.
   assert.deepEqual(declaredWords({ detail, ...scalar }), []);
+  assert.deepEqual(
+    declaredWords({ detail: { words: "its own" }, meaning: stands(null) }),
+    [],
+  );
   assert.deepEqual(declaredWords({ detail }), []);
 });

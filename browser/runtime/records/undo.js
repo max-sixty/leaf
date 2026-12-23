@@ -201,6 +201,8 @@ import { Errors } from "../transport/errors.js";
 import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
+  activeDraftRecord,
+  clearDraft,
   commentDraft,
   draftAtom,
   PAGE_DRAFT,
@@ -466,25 +468,30 @@ function writtenIn(
   }
 }
 
-// The words a widget's action records, with the widget's draft for that verb, the box
-// they were written in. Null for one that records none, and any other gesture.
-function actionWritten(event           ) {
-  if (event.kind !== "action") return null;
-  const { widget, verb, detail, meaning } = event;
-  const words = detail ? declaredWords({ detail, meaning }) : [];
-  return widget && verb && words.length
-    ? { widget, verb, words, meaning, ctx: widgetDraft(widget, verb) }
+// The box a widget's action sent its words from: the widget's draft for its verb. Null
+// for one that records no words, and any other gesture.
+const wordsBox = ({ kind, widget, verb, detail, meaning }           ) =>
+  kind === "action" &&
+  widget &&
+  verb &&
+  typeof detail === "object" &&
+  declaredWords({ detail, meaning }).length
+    ? widgetDraft(widget, verb)
     : null;
-}
-// A widget's action's words given back once it is taken back: those the widget no longer
-// holds, since an action carries every word that stands beside what it records.
-function giveBackActionWords(event           ) {
-  const written = actionWritten(event);
-  if (!written) return;
-  const { widget, verb, words, meaning, ctx } = written;
+// Taking a widget's action back moves words between the widget and that box. The words
+// the widget no longer holds go back to the box, less any that still stand, since an
+// action carries every word beside what it records. A box holding only words the widget
+// holds again is emptied.
+function settleActionWords({ widget, verb, detail, meaning }           ) {
+  if (!widget || !verb || typeof detail !== "object") return;
+  const ctx = widgetDraft(widget, verb);
   const standing = widgetStateWith(readAtom, widget)[verb]?.detail;
   const held = standing ? declaredWords({ detail: standing, meaning }) : [];
-  giveBackWords(ctx, words.filter((said) => !held.includes(said)).join("\n\n"));
+  const lost = declaredWords({ detail, meaning }).filter(
+    (said) => !held.includes(said),
+  );
+  if (lost.length) giveBackWords(ctx, lost.join("\n\n"));
+  else if (held.includes(activeDraftRecord(ctx)?.text ?? "")) clearDraft(ctx);
 }
 
 // Is any of the destination visible past the chrome at rest?
@@ -643,11 +650,7 @@ function withdrawable(get          , event           ) {
 // own element names, with the gesture ⌘Z there takes back.
 const untouchedBoxes = (get          )                             => {
   const event = next(get);
-  const ctx = !event
-    ? null
-    : event.kind === "discard"
-      ? event.ctx
-      : (actionWritten(event)?.ctx ?? null);
+  const ctx = !event ? null : event.kind === "discard" ? event.ctx : wordsBox(event);
   const of = event?.attempt;
   if (ctx === null || of === undefined) return [];
   const reading = get(draftAtom(ctx));
@@ -796,7 +799,7 @@ export function createUndo({
         );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
-        if (event.kind === "action") giveBackActionWords(event);
+        if (event.kind === "action") settleActionWords(event);
         else if (written)
           giveBackWords(
             written.ctx,

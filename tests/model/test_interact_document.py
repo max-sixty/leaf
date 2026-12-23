@@ -4218,9 +4218,11 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
     answer = {"form": "answer", "chosen": ["Flag first", excerpt, own]}
     assert before["undo"][0]["action"] == answer
     assert before["history"][0]["action"] == answer
-    assert {e["verb"]: (e["says"], e["words"]) for e in before["state"]} == {
-        "choose": (words, [own]),
-        "answer": (words, [own]),
+    assert {
+        e["verb"]: (e["says"], e.get("words"), e["detail"]) for e in before["state"]
+    } == {
+        "choose": (words, None, {"value": ["flag", "long"], "words": [own]}),
+        "answer": (words, [own], {}),
     }
 
     kept = artifact_model.revision_path(page_dir, 2)

@@ -10,6 +10,7 @@ import {
   GroupPageFacts,
   Options,
   ReachField,
+  ReadUnsent,
   ReturnWords,
 } from "../../packages/default/widgets/lf-options.js";
 
@@ -192,13 +193,28 @@ test("an asked pick takes the options answering with its value, in the asker's w
   );
 });
 
-test("Done marks the set answered, and a second press takes that answer back", () => {
+test("Done marks the set answered, with the words left in the field, and a second press takes that answer back", () => {
+  const done = RecordAction.make({
+    verb: "answer",
+    detail: {},
+    says: "Marked answered",
+  });
+  const read = ReadUnsent.make({ group: GROUP });
   tell({ multiple: true }, (s) =>
     s
       .send({ _tag: "PressedDone" })
-      .expectExact(
-        RecordAction.make({ verb: "answer", detail: {}, says: "Marked answered" }),
-      )
+      .expectExact(read)
+      .resolve(ReadUnsent, { _tag: "Finished", text: "" })
+      .expectExact(done)
+      .resolve(RecordAction, Component.noop),
+  );
+  tell({ multiple: true, state: reading(["ship"], {}, ["Ask Ana"]) }, (s) =>
+    s
+      .send({ _tag: "PressedDone" })
+      .expectExact(read)
+      .resolve(ReadUnsent, { _tag: "Finished", text: "Ask Ben" })
+      .expectExact(chose(["ship"], "Answered “Ask Ben”", ["Ask Ana", "Ask Ben"]), done)
+      .resolve(RecordAction, Component.noop)
       .resolve(RecordAction, Component.noop),
   );
   tell(

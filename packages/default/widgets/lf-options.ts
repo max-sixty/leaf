@@ -110,7 +110,6 @@ function choiceIds(value: unknown): readonly string[] {
   return ids;
 }
 
-/** What the user answered in their own words, and how the page names it. */
 const ownWords = (state: WidgetState | undefined): readonly string[] =>
   (state?.choose?.detail?.words as readonly string[] | undefined) ?? [];
 const ownName = (words: string): Inline =>
@@ -242,6 +241,7 @@ const OptionsModel = Schema.Struct({
   numbered: Schema.Array(Schema.String),
 });
 
+const UnsentWords = { text: Schema.String, attempt: Schema.optional(Schema.String) };
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   ReachedForWords: {},
@@ -249,10 +249,11 @@ const OptionsMessage = UiSchema.TaggedEnum({
   Asked: { value: Schema.String, words: Schema.String },
   ReachedField: {},
   Wrote: { text: Schema.String },
-  Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
+  Sent: UnsentWords,
   PressedOwn: { index: Schema.Number },
   Numbered: { ids: Schema.Array(Schema.String) },
   PressedDone: {},
+  Finished: UnsentWords,
   ToggledSettled: {},
   Revealed: {},
 });
@@ -438,17 +439,28 @@ const KeepWords = Command.make("KeepOwnWords", { args: WordsArgs }, ({ group, te
     return Component.noop;
   }),
 );
+// The words in the field and the draft's generation holding them, under which a send tried
+// again after a reload is the same answer.
+const unsent = (group: string) => {
+  const kept = draft(group, "choose").read();
+  return {
+    text: kept?.text.trim() ?? "",
+    ...(kept?.attempt && { attempt: kept.attempt }),
+  };
+};
+export const ReadUnsent = Command.make(
+  "ReadUnsentWords",
+  { args: { group: Schema.String } },
+  ({ group }) => Effect.sync(() => OptionsMessage.Finished(unsent(group))),
+);
 // An answer the user takes back goes to the field, ahead of what they are writing there.
-// One an undo put back stands there still from the last time.
 export const ReturnWords = Command.make(
   "ReturnOwnWords",
   { args: WordsArgs },
   ({ group, text }) =>
     Effect.sync(() => {
       const kept = draft(group, "choose");
-      const written = kept.read()?.text ?? "";
-      if (!written.startsWith(text))
-        kept.save([text, written].filter(Boolean).join("\n\n"));
+      kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));
       return Component.noop;
     }),
 );
@@ -545,6 +557,19 @@ const choose = (
     ...(attempt && { attempt }),
   }).pipe(Command.asNoop);
 
+const answerInWords = (
+  props: OptionsProps,
+  facts: GroupFacts,
+  { text, attempt }: { text: string; attempt?: string | undefined },
+) => {
+  const config = groupConfig(props);
+  const picked = config.multiple ? pickedIds(props, allOptions(config, facts)) : [];
+  const others = config.multiple
+    ? ownWords(props.state).filter((words) => words !== text)
+    : [];
+  return choose(picked, [...others, text], `Answered “${text}”`, attempt);
+};
+
 interface DrawnOption {
   readonly option: OptionEntry;
   readonly filteredOut: boolean;
@@ -607,18 +632,10 @@ export const Options = Html.component({
         : $.model,
     Wrote: ($, { text }) =>
       $.run(KeepWords.make({ group: groupConfig($.props).id, text })),
-    Sent: ($, { text, attempt }) => {
-      const { props } = $;
-      const config = groupConfig(props);
-      if (!available(props.state, "choose")) return $.model;
-      const picked = config.multiple
-        ? pickedIds(props, allOptions(config, $.reads.facts))
-        : [];
-      const others = config.multiple
-        ? ownWords(props.state).filter((words) => words !== text)
-        : [];
-      return $.run(choose(picked, [...others, text], `Answered “${text}”`, attempt));
-    },
+    Sent: ($, sent) =>
+      available($.props.state, "choose")
+        ? $.run(answerInWords($.props, $.reads.facts, sent))
+        : $.model,
     // As on a pick (`Picked`), a press while a single choice's question is asked answers
     // with these words again.
     PressedOwn: ($, { index }) => {
@@ -686,13 +703,22 @@ export const Options = Html.component({
       if (!doneAvailable(state)) return $.model;
       return isAnswered(state)
         ? $.run(TakeBack.make({ verb: "answer" }).pipe(Command.asNoop))
-        : $.run(
-            RecordAction.make({
-              verb: "answer",
-              detail: {},
-              says: "Marked answered",
-            }).pipe(Command.asNoop),
-          );
+        : $.run(ReadUnsent.make({ group: groupConfig($.props).id }));
+    },
+    // Done takes along what the user left in the field.
+    Finished: ($, left) => {
+      const { props } = $;
+      const sends =
+        left.text !== "" &&
+        groupConfig(props).offered &&
+        available(props.state, "choose");
+      return (sends ? $.run(answerInWords(props, $.reads.facts, left)) : $).run(
+        RecordAction.make({
+          verb: "answer",
+          detail: {},
+          says: "Marked answered",
+        }).pipe(Command.asNoop),
+      );
     },
     ToggledSettled: ($) => {
       const open = !$.model.open;
@@ -791,7 +817,7 @@ export const Options = Html.component({
                 OwnAnswer(h, {
                   words,
                   face: {
-                    mark: choosable ? "press" : "image",
+                    mark: offered ? "press" : "image",
                     checked: true,
                     word: SELECTED,
                     name: `${SELECTED}: ${inlineText(name)}`,
@@ -823,21 +849,12 @@ export const Options = Html.component({
                           label: ELSE,
                           hint: `${ELSE}…`,
                           sends: multiple ? "add" : "answer",
-                          cornerAtRest: false,
                           refusesMedia: "Images can be added to comments, not answers",
                           busy: !canChoose,
                         },
                         onEmit: {
                           Edited: ({ value }) => OptionsMessage.Wrote({ text: value }),
-                          // The words go to the log as the draft's generation, so a send
-                          // tried again after a reload is the same answer.
-                          RequestedSend: ({ text }) => {
-                            const attempt = draft(groupId, "choose").read()?.attempt;
-                            return OptionsMessage.Sent({
-                              text,
-                              ...(attempt && { attempt }),
-                            });
-                          },
+                          RequestedSend: () => OptionsMessage.Sent(unsent(groupId)),
                         },
                       }),
                     )
@@ -906,7 +923,7 @@ const ShowChoice = Mount.makeStream(
           const aimed = aimedAt(event, option);
           const own = ownAnswers(host).indexOf(option);
           if (own >= 0) {
-            if (aimed !== option && aimed !== mark) return;
+            if (aimed !== mark) return;
             event.preventDefault();
             say(OptionsMessage.PressedOwn({ index: own }));
             return;

@@ -294,7 +294,7 @@ lf-option > [part~="ref"] {
 /* An option that takes a press answers the pointer and the keyboard before it is pressed:
  * its ground deepens toward the ink, and its edge and mark with it. A pick keeps its
  * green. The focus ring is core's, drawn on the option's edge (`data-lf-focus-face`). */
-lf-option:has(> [part~="press"][aria-disabled="false"]) {
+lf-option:not([data-lf-gen]):has(> [part~="press"][aria-disabled="false"]) {
   cursor: pointer;
 }
 lf-option > [part~="press"] {
@@ -319,7 +319,9 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
 @media (hover: hover) {
   lf-option:not([selected]):has(> [part~="press"][aria-disabled="false"]):hover,
   lf-options[multiple]:not(:has(> lf-option[label]))
-    > lf-option[selected]:has(> [part~="press"][aria-disabled="false"]):hover {
+    > lf-option[selected]:not([data-lf-gen]):has(
+      > [part~="press"][aria-disabled="false"]
+    ):hover {
     --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
     border-color: var(--lf-muted);
     & > [part~="mark"]::before {
@@ -446,10 +448,22 @@ lf-option[selected] > [part~="key"] {
   }
 }
 
-/* What the user answered in their own words, drawn as a picked option. */
+/* What the user answered in their own words, drawn as a picked option. Its mark alone
+ * takes a press, across the marks' column, so a finger can meet it. */
 .lf-own-words {
   --lf-block-frame: 1;
+  display: flow-root;
   overflow-wrap: anywhere;
+}
+lf-option[data-lf-gen] > [part~="press"][aria-disabled="false"] {
+  cursor: pointer;
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
+  }
 }
 /* The field for an answer the options don't hold: framed as the options are, its words
  * in their names' column, beside a mark that nothing fills until they are sent. They are

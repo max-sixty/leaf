@@ -31,6 +31,7 @@ from render_harness import (
     stored_draft_text,
     told,
     undo,
+    word_point,
     write,
 )
 
@@ -125,8 +126,9 @@ def test_undo_from_the_field_takes_back_the_answer_just_sent_from_it(browser, se
 
 def test_several_answers_hold_the_users_words_beside_their_picks(browser, serve):
     """Where a question takes several answers, what the user types stands beside their
-    picks and what they typed before, until Done. A press on one of their answers puts
-    it back in the field, ahead of what they were writing there, by pointer or by key."""
+    picks and what they typed before, until Done. A press on the mark of one of their
+    answers puts it back in the field, ahead of what they were writing there, by pointer
+    or by key, and an undo of that press puts it back in the answer."""
     page = open_page(browser, serve(QUESTION_PAGE))
     group = page.locator("#jobs")
     field = text_field(group, name="Something else", exact=True)
@@ -152,19 +154,19 @@ def test_several_answers_hold_the_users_words_beside_their_picks(browser, serve)
     expect(field).to_have_js_property("value", "")
 
     write(field, "Half a thought")
-    own.first.click()
+    own.first.locator(".lf-pick").click()
     round_trip(page)
     expect(own).to_have_count(1)
-    returned = "Insulate the battery\n\nHalf a thought"
-    expect(field).to_have_js_property("value", returned)
+    expect(field).to_have_js_property("value", "Insulate the battery\n\nHalf a thought")
     expect(field).to_be_focused()
+    write(field, "Insulate the battery")
     page.keyboard.press("Escape")
     undo(page)
     expect(own).to_have_count(2)
-    own.first.click()
+    expect(field).to_have_js_property("value", "")
+    own.first.locator(".lf-pick").click()
     round_trip(page)
     expect(own).to_have_count(1)
-    expect(field).to_have_js_property("value", returned)
     own.locator(".lf-pick").focus()
     page.keyboard.press("Space")
     round_trip(page)
@@ -172,6 +174,60 @@ def test_several_answers_hold_the_users_words_beside_their_picks(browser, serve)
     expect(field).to_be_focused()
     expect(page.locator("#job-heater")).to_have_attribute("selected", "")
     assert answers(serve, "jobs")[-1] == {"value": ["job-heater"]}
+
+
+def test_done_takes_along_the_words_left_in_the_field(browser, serve):
+    """Done answers with everything the question shows, the words still in the field
+    included, so none waits there unsent under a finished question."""
+    page = open_page(browser, serve(QUESTION_PAGE))
+    group = page.locator("#jobs")
+    field = text_field(group, name="Something else", exact=True)
+    page.locator("#job-heater").click()
+    write(field, "Oil the gate")
+    group.get_by_role("button", name=re.compile("^Done:")).click()
+    round_trip(page)
+    expect(group.locator("lf-option[data-lf-gen]")).to_contain_text("Oil the gate")
+    expect(field).to_have_js_property("value", "")
+    expect_questions_answered(page, "1/3")
+    done = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ][-1]
+    assert (done["verb"], done["facts"]["picked"], done["facts"]["words"]) == (
+        "answer",
+        ["job-heater"],
+        ["Oil the gate"],
+    )
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_an_answer_in_words_is_neither_undone_nor_commented_on_by_accident(
+    engine, request, serve
+):
+    """The answer arrives under the pointer that sent it, so a double-click on Send
+    leaves it standing. A double-click on its words, or a drag over them, selects them
+    and offers no comment, since they are the user's own and the agent already has them."""
+    page = open_page(request.getfixturevalue(engine), serve(QUESTION_PAGE))
+    group = page.locator("#bracket")
+    write(text_field(group, name="Something else", exact=True), "Ask the neighbours")
+    send = group.locator(".lf-compose-submit").bounding_box()
+    page.mouse.dblclick(send["x"] + send["width"] / 2, send["y"] + send["height"] / 2)
+    round_trip(page)
+    own = group.locator("lf-option[data-lf-gen]")
+    expect(own).to_have_count(1)
+    assert answers(serve, "bracket") == [{"value": [], "words": ["Ask the neighbours"]}]
+
+    words = own.locator("p")
+    words.dblclick(position={"x": 5, "y": 8})
+    expect(own).to_have_count(1)
+    assert page.evaluate("() => getSelection().toString().trim()") == "Ask"
+    start, end = word_point(words, "Ask"), word_point(words, "neighbours")
+    select(page, (start["x"], start["y"]), (end["x"], end["y"]))
+    rendered(page)
+    assert "the" in page.evaluate("() => getSelection().toString()")
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    expect(own).to_have_count(1)
 
 
 def test_half_typed_words_survive_everything_that_happens_around_them(browser, serve):

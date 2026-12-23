@@ -347,6 +347,7 @@ def rewrite_css(reading: CssReading, address) -> str:
 def _without(reading: CssReading, omitted: set[str]) -> CssReading:
     """The sheet without each declaration and import that loads a URL of `omitted`, which
     only a parse of it can find the ends of."""
+
     def available(entries):
         kept = []
         for entry in entries:

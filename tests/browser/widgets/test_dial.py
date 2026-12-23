@@ -421,21 +421,25 @@ def test_skim_holds_the_reading_when_a_margin_mark_moves_up(
     expect(question).to_be_in_viewport()
 
 
-def test_read_leaves_native_anchoring_to_keep_a_place_without_a_stand_in(
-    firefox_browser, serve
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_read_stands_a_closed_disclosure_where_its_words_were_read(
+    request, serve, engine
 ):
-    """Read closes the disclosure being read and one above it. The next section
-    comes into view by native anchoring even though the folded page still scrolls."""
-    page = open_page(firefox_browser, serve(incident_with_rows(disclosures=True)))
+    """Read closes the long disclosure being read and one above it, and the summary
+    takes the place of the words it folds."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(incident_with_rows(disclosures=True))
+    )
     resized(page, 1440, 900)
     depth(page, "Everything")
     expect(page.locator("#rows")).to_be_visible()
-    read_rows_at(page, -100)
+    read_rows_at(page, -700)
 
     depth(page, "Read")
     expect(page.locator("#rows")).to_be_hidden()
     rendered(page)
-    expect(page.locator("#incident-missed h2")).to_be_in_viewport()
+    summary = page.get_by_text("Supplemental rows", exact=True).bounding_box()
+    assert 0 < summary["y"] < page.viewport_size["height"] / 3
 
 
 def centre_x(locator):

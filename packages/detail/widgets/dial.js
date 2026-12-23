@@ -641,8 +641,8 @@ function drawnBlocks(host         , layout            )                       {
 
 // Reads what a turn moves while the page still stands as it was, and returns what puts
 // it back once the turn has drawn: the place being read, held with each folded block's
-// run standing for it (the kept block before the run, else the dial), and each block
-// gliding from where it stood. A gap's press moves focus to the gap's first block.
+// run standing for it (the kept block before the run, else the dial) and each closed
+// `<details>` standing for what it holds, and each block gliding from where it stood. A gap's press moves focus to the gap's first block.
 function prepareTurn(host             , layout            , turn      )             {
   const drawn = drawnBlocks(host, layout);
   const blocks = [...drawn.values()];
@@ -660,7 +660,7 @@ function prepareTurn(host             , layout            , turn      )         
     standIns.set(run.token, (run.after && drawn.get(run.after)) || host);
   const hold = holdPlace(host, (node) => {
     const token = node.closest(`[${FOLDED}]`)?.getAttribute(FOLDED);
-    return token ? standIns.get(token) : null;
+    return token ? standIns.get(token) : node.closest("details:not([open])");
   });
   return () => {
     hold();

@@ -1082,6 +1082,8 @@ def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     resized(page, 1200, 900)
     margins_laid_out(page)
     shot = page.locator("#rn-console-shot")
+    shot.get_by_role("radio", name="Slider", exact=True).click()
+    expect(shot.locator(".lf-shotcomparison")).to_be_visible()
     # Clear of the floating panel at the window's foot, which stands over the page.
     shot.evaluate("node => node.scrollIntoView({block: 'center'})")
     box = shot.bounding_box()

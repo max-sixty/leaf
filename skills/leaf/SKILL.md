@@ -183,10 +183,10 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    review and stamp, once, a page that outlives this conversation, such as a dashboard or a
    shared report (`references/page-checkpoints.md`, "Review a record").
 
-   In Claude Code, end every turn with a line of its own, at most 200 characters, which files
-   the session in the user's list: `needs input: <what you want back>` while a question on the
-   page waits for them, and `result: <what you delivered>` once none does and no work is
-   running.
+   In a Claude Code background session, where `$CLAUDE_JOB_DIR` is set, end every turn with a
+   line of its own, at most 200 characters, which files the session in the user's list: `needs
+   input: <what you want back>` while a question on the page waits for them, and `result: <what
+   you delivered>` once none does and no work is running.
 
 ## When the user writes back
 

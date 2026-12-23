@@ -271,7 +271,7 @@ def console_finding(message, *, warnings: bool = True) -> Finding | None:
 
 def window_finding(error: dict) -> Finding:
     """An error a window raised with no exception behind it (`install_window_errors`)."""
-    code = "resize-loop" if error["resizeLoop"] else "window-error"
+    code = "resize-loop" if error["resizeLoop"] else "page-exception"
     return Finding(code, values={"text": error["text"]})
 
 

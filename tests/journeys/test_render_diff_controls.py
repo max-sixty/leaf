@@ -732,7 +732,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     search.fill("")
     search.press("Tab")
     expect(row).to_be_focused()
-    folder = tree.get_by_role("treeitem", name=re.compile(r"^src,"))
+    folder = tree.get_by_role("treeitem", name="src", exact=True)
     page.keyboard.press("ArrowLeft")
     expect(folder).to_be_focused()
     page.keyboard.press("ArrowLeft")
@@ -748,7 +748,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     page.keyboard.press("ArrowDown")
     expect(row).to_be_focused()
     page.keyboard.press("ArrowDown")
-    expect(tree.get_by_role("treeitem", name=re.compile(r"^tests,"))).to_be_focused()
+    expect(tree.get_by_role("treeitem", name="tests", exact=True)).to_be_focused()
     page.keyboard.press("ArrowDown")
     other = tree.get_by_role("treeitem", name=re.compile(r"importer\.py")).last
     expect(other).to_be_focused()

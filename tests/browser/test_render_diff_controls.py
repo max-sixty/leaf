@@ -1010,12 +1010,15 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
         {
             "files": [
                 {"path": "README.md"},
-                {"path": "src/main.py", "status": "added"},
+                {"path": "src/main.py", "status": "added", "additions": 2},
+                {"path": "src/paths.py"},
             ],
         },
     )
     page = open_page(browser, url)
     tree = page.locator("#project-files")
+    added = tree.get_by_role("treeitem", name=re.compile(r"main\.py"))
+    expect(added).to_have_accessible_name("main.py, new +2")
     # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
     assert tree.bounding_box()["height"] == pytest.approx(120, abs=0.01), (
         "flow keeps the authored height"
@@ -1030,10 +1033,12 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
         {
             "files": [
                 {"path": "README.md", "status": "modified"},
-                {"path": "src/main.py"},
+                {"path": "src/main.py", "status": "added", "additions": 5},
+                {"path": "src/paths.py"},
             ],
         },
     )
+    expect(added).to_have_accessible_name("main.py, new +5")
     expect(row).to_have_attribute("aria-selected", "true")
     search = tree.get_by_role("textbox")
     page.get_by_role("link", name="Back to files").click()
@@ -1263,6 +1268,7 @@ def test_a_file_tree_reads_whole_beside_a_small_patch(browser, serve):
         + patch(kept, edit(kept), "@@ -1 +1,2 @@\n-old\n+new\n+newer\n")
         + "diff --git a/tests/old.py b/tests/new.py\nsimilarity index 100%\n"
         "rename from tests/old.py\nrename to tests/new.py\n"
+        "diff --git a/tests/run.sh b/tests/run.sh\nold mode 100644\nnew mode 100755\n"
     )
     page = open_page(
         browser,
@@ -1278,7 +1284,7 @@ def test_a_file_tree_reads_whole_beside_a_small_patch(browser, serve):
     tree = page.locator("#files")
     row = tree.locator('[role="treeitem"][data-item-type="file"]')
     expect(row.locator('[data-item-section="content"] > :first-child')).to_have_text(
-        ["artifact-uploader.md", "legacy.py", "uploader.py", "new.py"]
+        ["artifact-uploader.md", "legacy.py", "uploader.py", "new.py", "run.sh"]
     )
     shown = row.evaluate_all(
         """rows => rows.map(row => {
@@ -1297,6 +1303,7 @@ def test_a_file_tree_reads_whole_beside_a_small_patch(browser, serve):
         ["deleted −1", True],
         ["+2 −1", True],
         ["renamed", True],
+        ["changed", True],
     ]
     last = row.last.bounding_box()
     box = tree.bounding_box()

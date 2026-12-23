@@ -34,9 +34,8 @@
 /* A name has the row's whole width over the two lines a row holds, and the file's counts
  * end its last line, or stand on the next where that line is full. */
 :host(.lf-file-tree-rows) [data-item-section="content"] {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  display: block;
+  max-block-size: calc(2lh + 4px);
   overflow: hidden;
   padding-block: 2px;
   line-height: 1;

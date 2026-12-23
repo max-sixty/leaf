@@ -147,10 +147,12 @@ const SAID = {
   renamed: "renamed",
 };
 const changeOf = ({ status, additions, deletions }: File) => {
-  const counted = additions !== undefined || deletions !== undefined;
   const parts = [
     {
-      text: status && !(counted && status === "modified") ? SAID[status] : "",
+      text:
+        status && !(status === "modified" && (additions || deletions))
+          ? SAID[status]
+          : "",
       color: "var(--lf-muted)",
     },
     { text: additions ? `+${additions}` : "", color: "var(--lf-ok-ink)" },
@@ -158,6 +160,8 @@ const changeOf = ({ status, additions, deletions }: File) => {
   ].filter(({ text }) => text);
   return { text: parts.map(({ text }) => text).join(" "), parts };
 };
+// A row's height, which holds a long name's two lines, or a finger.
+const ROW = matchMedia("(pointer: coarse)").matches ? 44 : 32;
 const isRow = (target: EventTarget | null | undefined): target is Element =>
   target instanceof Element && target.getAttribute("role") === "treeitem";
 
@@ -196,9 +200,6 @@ const DrawTrees = Mount.makeStream(
       Effect.gen(function* () {
         const send = (message: FileTreeMessage) => Queue.offerUnsafe(queue, message);
         const stage = shadowStage(node, []);
-        const row = Number.parseFloat(
-          getComputedStyle(node).getPropertyValue("--lf-file-tree-row"),
-        );
         let listed = new Map<string, File>();
         // How many rows Trees shows with every folder open.
         let unfolded = 0;
@@ -208,12 +209,11 @@ const DrawTrees = Mount.makeStream(
               paths: args.files.map((file) => file.path),
               initialExpansion: "open",
               search: true,
-              icons: { set: "none" },
               renderRowDecoration: ({ item }) => {
                 const file = listed.get(item.path);
                 return file ? changeOf(file) : null;
               },
-              itemHeight: row,
+              itemHeight: ROW,
             });
             unfolded = made.getVisibleCount();
             for (const folder of args.closed) directory(made, folder)?.collapse();
@@ -281,8 +281,10 @@ const DrawTrees = Mount.makeStream(
           if (first)
             node.toggleAttribute(
               "data-lf-all-in-view",
-              unfolded * row <= node.clientHeight,
+              unfolded * ROW <= node.clientHeight,
             );
+          // Trees draws its rows again, whose counts and words this list changes.
+          tree.setIcons({ set: "none" });
           if (next.current) selectOnly(tree, next.current);
           const search = stage.querySelector("input");
           keeps(
@@ -502,7 +504,7 @@ export const FileTree = Html.component({
           h.div
             .class("lf-file-tree lf-ui")
             .style({
-              "--lf-file-tree-rows": `${model.rows < 0 ? files.length : model.rows}`,
+              "--lf-file-tree-list": `${(model.rows < 0 ? files.length : model.rows) * ROW}px`,
             })
             .children(
               h.div

@@ -15,8 +15,10 @@
    from the match the search reached; the user leaving for another application while a
    slow reload arrives is the commoner case, and counting it would lose their place.
 
-   The root mounts its Layer as it draws the page, so the count starts as the page
-   shows: before it, the page shows nothing, and an input acts on nothing. Its window
+   The root mounts its Layer as it draws the page, and the count starts from the inputs
+   the reader made on a copy of the page shown before it, which prepaint heard
+   (`lfStandingCopy`). Where no copy stood, the page showed nothing, and an input acted
+   on nothing. Its window
    listeners go with the root's scope. A listener that reads the count as an input goes
    down, as one retaining an intent at a press would, finds that input counted only
    where it listens after the Layer: on the document, which an input reaches after the
@@ -76,6 +78,7 @@ export const userInputsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const signal = yield* Effect.abortSignal;
+    registry.set(userInputsAtom, { count: window.lfStandingCopy.inputs(), away: 0 });
     const count = (away         ) =>
       registry.update(userInputsAtom, (inputs) => ({
         count: inputs.count + 1,

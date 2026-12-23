@@ -42,6 +42,14 @@ interface Window {
     /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
     keep(checkpoint: object): void;
   };
+  /** The copy of the page a host shows before the runtime loads (`standing_copy` in
+   *  revision_delivery.py; prepaint.js). */
+  lfStandingCopy: {
+    /** How many inputs the reader has made on it. */
+    inputs(): number;
+    /** Lands a fresh visit on its fragment, called as the copy ends. */
+    land(): void;
+  };
   /** A live sample's connection to the page that frames it, once its host offers one;
    *  undefined in a document no host frames (`bootstrap.js`). */
   lfSampleConnection?: Promise<

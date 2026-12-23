@@ -79,8 +79,14 @@
   // source (`revealSource`). A page that starts writes its own checkpoint as it leaves.
   // Firefox can send an arriving sandboxed window an inaccessible foreign wheel object,
   // which is not this realm's Event.
+  // The inputs a reader makes on a copy of the page, which stands after the source
+  // template until the root draws the page (`revealSource`), are counted here, and the
+  // runtime's own count starts from them (dom/user-inputs.js, `userInputsLayer`), so an
+  // arrival moves no reader who is already using the page.
+  let inputs = 0;
   const heard = (event: Event) => {
     if (!(event instanceof Event)) return;
+    if (document.getElementById("lf-source")?.nextElementSibling) inputs++;
     if (event.type !== "wheel") stayed();
     if (
       document.readyState !== "loading" &&
@@ -123,12 +129,13 @@
       box.setAttribute("contenteditable", "false");
   };
   // The first fault shows a copy of the page's source after the template that holds the
-  // source, where the root has yet to draw the page. The copy takes no typing either. A
+  // source, where the root has yet to draw the page and the host delivered no copy there
+  // (`standing_copy` in revision_delivery.py). The copy takes no typing either. A
   // page that starts after all draws from the template and then removes the copy, which
   // would take any words typed into it along (document-root.js, `mountDocument`).
   const revealSource = () => {
     const source = document.getElementById("lf-source");
-    if (!(source instanceof HTMLTemplateElement)) return;
+    if (!(source instanceof HTMLTemplateElement) || source.nextElementSibling) return;
     const fragment = source.content.cloneNode(true) as DocumentFragment;
     for (const script of fragment.querySelectorAll("script")) script.remove();
     lock(fragment);
@@ -159,8 +166,10 @@
         // The first such fault still finds the mark it takes off.
         if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);
         root.toggleAttribute("data-lf-interactive", false);
-        for (const member of document.querySelectorAll("[data-lf-view]"))
-          member.removeAttribute("hidden");
+        onceParsed(() => {
+          for (const member of document.querySelectorAll("[data-lf-view]"))
+            member.removeAttribute("hidden");
+        });
       }
       if (!first) return;
       root.dataset.lfStartupError = reason;
@@ -332,4 +341,16 @@
   // discarded before it shows.
   if (document.visibilityState === "hidden") passOn();
   window.lfCheckpoint = { arrived: checkpoint, arrivedAt, keep };
+  window.lfStandingCopy = {
+    inputs: () => inputs,
+    // Chromium lands a document on its fragment only once its module scripts have run,
+    // so a fresh visit to `/#install` would show the page's top until then. Following
+    // the fragment again lands it now. A return is left to the place it returns to.
+    land() {
+      const [entry] = performance.getEntriesByType("navigation");
+      const { type } = entry as PerformanceNavigationTiming;
+      if (location.hash && type === "navigate" && !inputs)
+        location.replace(location.hash);
+    },
+  };
 })();

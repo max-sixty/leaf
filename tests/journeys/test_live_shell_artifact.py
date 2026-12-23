@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -14,6 +15,7 @@ from render_harness import leaf_page, open_page
 from leaf.base.files import revision_path
 from leaf.pages.hosting import TemporaryPageServer
 from leaf.records.revisioning import activate_source
+from leaf.source.render_probes import wait_until_ready
 from leaf.source.revision_artifact import resource_type
 from leaf_website.live_shell import write_live_shell
 
@@ -135,3 +137,146 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
               (await import(rooted)) === (await import(root + rooted))""",
             [root, "/runtime/widget-api.js"],
         )
+
+
+@pytest.fixture
+def published(page_dir, tmp_path, browser):
+    """Publishes a page holding `body`, and gives a browser page that asks for its files
+    as they are published, the address of its first version, and a context in which the
+    runtime's entry module waits."""
+    with (
+        TemporaryPageServer(page_dir) as server,
+        browser.new_context(viewport={"width": 390, "height": 700}) as context,
+    ):
+
+        def publish(body):
+            (page_dir / "index.html").write_text(leaf_page("Arriving", body))
+            activation = activate_source(page_dir)
+            assert activation.error is None, activation.error
+            append_event(
+                page_dir,
+                {
+                    "kind": "version",
+                    "author": "agent",
+                    "version": 1,
+                    "revision": activation.revision,
+                    "text": "Published",
+                },
+            )
+            destination = tmp_path / "public"
+            write_live_shell(page_dir, destination, server_id=server.httpd.server_id)
+            assert context.request.get(server.url).ok
+
+            waiting: list | None = None
+
+            def answer(route):
+                path = urlsplit(route.request.url).path
+                route.fulfill(
+                    body=(destination / path.lstrip("/")).read_bytes(),
+                    content_type=resource_type(path),
+                )
+
+            def public_files(route):
+                path = urlsplit(route.request.url).path
+                if path.startswith("/api/"):
+                    route.continue_()
+                elif waiting is not None and path.endswith("/leaf.js"):
+                    waiting.append(route)
+                else:
+                    answer(route)
+
+            @contextmanager
+            def before_the_runtime():
+                nonlocal waiting
+                waiting = []
+                yield
+                held, waiting = waiting, None
+                for route in held:
+                    answer(route)
+
+            context.route(server.origin + "/**", public_files)
+            return (
+                context.new_page(),
+                server.origin + "/versions/v1.html",
+                before_the_runtime,
+            )
+
+        yield publish
+
+
+def test_a_published_page_reads_before_its_runtime_loads(published):
+    """A visitor on a slow connection reads the page while the runtime is on its way,
+    and the runtime's own drawing then takes its place."""
+    page, url, before_the_runtime = published(
+        '<h1>Arriving</h1><p>Words to read. <a href="#more">More</a></p>'
+        '<p><label>Town <input id="town"></label></p>'
+        '<h2 id="more">More</h2>'
+        "<script>window.ran = (window.ran ?? 0) + 1;</script>"
+    )
+    with before_the_runtime():
+        page.goto(url, wait_until="commit")
+        expect(page.get_by_text("Words to read.")).to_be_visible()
+        page.get_by_role("link", name="More").click()
+        expect(page).to_have_url(url + "#more")
+        expect(page.locator("#town")).to_have_js_property("inert", True)
+        assert page.evaluate("() => window.ran") is None
+    wait_until_ready(page)
+    expect(page.get_by_text("Words to read.")).to_have_count(1)
+    page.locator("#town").fill("Leeds")
+    assert page.evaluate("() => window.ran") == 1
+
+
+LONG = "".join(f'<p id="p{n}">Paragraph {n} says a little.</p>' for n in range(40))
+
+
+def test_the_runtime_leaves_a_reader_where_they_were(published):
+    """A reader scrolls, opens a disclosure and selects words before the runtime loads.
+    Its drawing keeps all three, though the tabs above them draw a strip the copy only
+    left room for."""
+    page, url, before_the_runtime = published(
+        '<h1>Arriving</h1><lf-tabs id="views"><lf-tab id="one" label="One"><p>First view.</p></lf-tab>'
+        '<lf-tab id="two" label="Two"><p>Second view.</p></lf-tab></lf-tabs>'
+        '<details id="aside"><summary>Aside</summary><p>Within.</p></details>' + LONG
+    )
+    top = "() => document.getElementById('p20').getBoundingClientRect().top"
+    with before_the_runtime():
+        page.goto(url, wait_until="commit")
+        expect(page.get_by_text("First view.")).to_be_visible()
+        expect(page.get_by_text("Second view.")).to_be_hidden()
+        page.get_by_text("Aside").click()
+        page.locator("#p20").evaluate(
+            """node => {
+              scrollBy(0, node.getBoundingClientRect().top - 150);
+              getSelection().setBaseAndExtent(node.firstChild, 10, node.firstChild, 17);
+            }"""
+        )
+        said = page.evaluate("() => String(getSelection())")
+        before = page.evaluate(top)
+    page.wait_for_function("() => document.body.hasAttribute('data-lf-upgraded')")
+    assert abs(page.evaluate(top) - before) <= 1
+    assert page.evaluate("() => String(getSelection())") == said != ""
+    expect(page.locator("#aside")).to_have_js_property("open", True)
+
+
+@pytest.mark.parametrize("moves", [False, True])
+def test_a_published_page_lands_on_its_fragment_before_its_runtime_loads(
+    published, moves
+):
+    """An address naming a section shows it at once, and the runtime's arrival pulls no
+    reader back who has since moved on."""
+    page, url, before_the_runtime = published("<h1>Arriving</h1>" + LONG)
+    with before_the_runtime():
+        page.goto(url + "#p20", wait_until="commit")
+        expect(page.locator("#p20")).to_be_in_viewport()
+        if moves:
+            page.mouse.move(100, 300)
+            page.mouse.wheel(0, -500)
+            expect(page.locator("#p20")).not_to_be_in_viewport()
+            page.wait_for_function(
+                """() => new Promise(done => {
+                  const at = scrollY; setTimeout(() => done(at === scrollY), 100);
+                })"""
+            )
+        at = page.evaluate("scrollY")
+    wait_until_ready(page)
+    assert abs(page.evaluate("scrollY") - at) <= 1

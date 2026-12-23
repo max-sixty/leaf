@@ -422,6 +422,14 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     measurements_match_readers()
     resized(page, initial_viewport["width"], initial_viewport["height"])
     measurements_match_readers()
+    frames = page.locator(".treatment").evaluate_all(
+        "cards => cards.map(card => getComputedStyle(card).borderColor)"
+    )
+    playground.get_by_role("radio", name="B", exact=True).check()
+    expect(page.locator("#treatment-a")).to_have_css("border-color", frames[1])
+    expect(page.locator("#treatment-b")).to_have_css("border-color", frames[0])
+    playground.get_by_role("radio", name="A", exact=True).check()
+    assert frames[0] != frames[1]
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
     expect(spacing["a"].get_by_role("radio", name="Compact")).to_be_checked()
     expect(spacing["b"].get_by_role("radio", name="Comfortable")).to_be_checked()
@@ -1056,6 +1064,34 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     page.goto(f"{live_url(url)}&thread={asked['id']}")
     wait_until_ready(page)
     expect(showing).to_have_text("12")
+
+
+def test_planet_explorer_filters_take_presses_over_a_commented_row(browser, serve):
+    """The marker of a comment on a row passes beneath the filters with the row."""
+    page = open_page(browser, serve(named_source("data-explorer")))
+    explorer = page.locator("#planets")
+    showing = explorer.locator(".count strong")
+    row = explorer.locator(".row:not(.names)").nth(3)
+    row.locator(".ask").click()
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    write(box, "What is this one like?")
+    with sending(page, "the comment on a row"):
+        box.press("ControlOrMeta+Enter")
+    page.keyboard.press("Escape")
+
+    marker = page.get_by_role("button", name="Thread, div · Planets").bounding_box()
+    # Scrolled until the marker's row passes behind the filter's number.
+    dimming = explorer.get_by_role("button", name=re.compile("^Dimming its star"))
+    number = dimming.locator(".n")
+    left = number.inner_text()
+    page.evaluate("() => scrollTo(0, 1000)")
+    stuck = number.bounding_box()
+    middle = stuck["y"] + stuck["height"] / 2
+    page.evaluate("y => scrollTo(0, y)", marker["y"] + marker["height"] / 2 - middle)
+    assert number.bounding_box()["y"] == stuck["y"]
+    rendered(page)
+    page.mouse.click(marker["x"] + marker["width"] / 2, middle)
+    expect(showing).to_have_text(left)
 
 
 def test_planet_explorer_draws_what_a_revision_sets(browser, serve):

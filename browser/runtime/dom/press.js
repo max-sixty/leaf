@@ -13,8 +13,7 @@
    Its listeners start at import, from focus.ts (`startPressTracking`), at the place in
    the window's capture order that focus.ts's own listeners rely on: after the press's
    place input and before the label press. They move into the root's scope with
-   focus.ts's listeners, once the last of the items that move focus.ts's readers into
-   components (notes/effect-ui-transition.md, items 2, 8 to 11 and 13) has done so.
+   focus.ts's listeners (notes/effect-ui-transition.md).
 
    Depends only on input observation, pointer activation classification, and composed
    ancestry. */

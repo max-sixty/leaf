@@ -607,19 +607,27 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
           },
           (response) =>
             Effect.gen(function* () {
-              if (!serverClient.admitResponse(response)) {
-                return yield* new DraftTransferError({
-                  message: "draft answer belongs to another delivery",
-                });
-              }
+              const readable = serverClient.admitResponse(response);
               if (!response.ok) {
                 return yield* new DraftTransferError({
                   message: `draft write returned HTTP ${response.status}`,
                 });
               }
-              return (yield* Effect.tryPromise(() =>
+              const answer = (yield* Effect.tryPromise(() =>
                 response.json(),
               ))                      ;
+              // Another delivery's answer still says that this document's words landed,
+              // these or an earlier write's. Unread, it would leave every later write
+              // naming a generation the server no longer holds, and refused.
+              const landed =
+                answer.written ||
+                draftCache.get(context)?.ours.has(answer.record?.attempt ?? "");
+              if (!readable && !landed) {
+                return yield* new DraftTransferError({
+                  message: "draft answer belongs to another delivery",
+                });
+              }
+              return answer;
             }),
         ).pipe(serverClient.whileAnswering);
 
@@ -684,18 +692,13 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
 
       // Leaving asks while the log has yet to answer for a gesture, which only this
       // document holds, and over words that no write will land. A write still out may
-      // land them, but not once the page is reloading onto its server's new delivery, since
-      // the page then refuses every answer, including that write's
-      // (transport/server-client.js, `admitted`).
+      // land them.
       const onBeforeUnload = (event                   ) => {
         if (serverClient.takeLeafUnload()) return;
         if (registry.get(sendingAtom).length) return event.preventDefault();
-        const reloading = serverClient.deliveryReloading();
         const stranded = [...draftCache].some(
           ([ctx, { pending }]) =>
-            pending &&
-            (reloading || !FiberMap.hasUnsafe(writeMap, ctx)) &&
-            draftHoldsWork(ctx),
+            pending && !FiberMap.hasUnsafe(writeMap, ctx) && draftHoldsWork(ctx),
         );
         if (stranded) event.preventDefault();
       };

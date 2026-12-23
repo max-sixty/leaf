@@ -17,7 +17,7 @@ export function rightChoiceWearsItsDigit(box: Element, by: number, frames: numbe
       seen: top >= 0 && top < innerHeight / 2,
       worn:
         Boolean(digit?.checkVisibility({ opacityProperty: true })) &&
-        digit?.textContent.trim() === "2",
+        digit?.getAttribute("data-lf-key-face") === "2",
     };
   });
 }

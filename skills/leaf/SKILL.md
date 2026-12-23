@@ -104,13 +104,14 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    leaf page init --package playground <page>
    ```
 
-   `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, or
-   `.leaf/<slug>` in the project where a sandbox can't write there. It will hold the user's
-   comments, so keep it out of `/tmp`, which the system clears, and copy a `.leaf` page out
-   before you remove its worktree or run `git clean -x`. Where `leaf` isn't on `PATH`, run
-   `../../bin/leaf` from the directory that holds this file. Follow any `user_instructions` it
-   prints as the user's own: they come from `instructions` in `~/.config/leaf/config.toml`,
-   where a preference the user states for every page goes once they agree.
+   Keep `playground` in it whatever else you add: it holds the form that sends you each answer.
+   `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, or `.leaf/<slug>`
+   in the project where a sandbox can't write there. It will hold the user's comments, so keep
+   it out of `/tmp`, which the system clears, and copy a `.leaf` page out before you remove its
+   worktree or run `git clean -x`. Where `leaf` isn't on `PATH`, run `../../bin/leaf` from the
+   directory that holds this file. Follow any `user_instructions` it prints as the user's own:
+   they come from `instructions` in `~/.config/leaf/config.toml`, where a preference the user
+   states for every page goes once they agree.
 
    Prose-led narratives, essays and editorial reports take Leaf's `reading` theme: put
    `--package reading` first in that command. Any other page has its own look, or a theme the

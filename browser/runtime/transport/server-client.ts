@@ -20,8 +20,8 @@
    delivery reload waits while the user types or presses (`dom/focus.js`,
    `typingOrPressing`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
-   waits too while anything they did is still being sent, since a comment it interrupts
-   comes back as a draft, and runs once neither holds (`onceIdle`). A server updated under the page, or a package
+   waits too while anything they did is still being sent, since the reload would drop it,
+   and runs once neither holds (`onceIdle`). A server updated under the page, or a package
    installed under its server, still takes the page's gestures, draft writes and pasted
    images. Its answer still says what became of each, so that much is read whichever
    delivery it comes from, and the state beside a gesture's outcome (`EventAnswer`) and

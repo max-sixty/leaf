@@ -1286,9 +1286,7 @@ export function createSemanticApplication({
     // action, or an undo of one, carries what its widget says of its question as the
     // gesture leaves the widget's state (`answered`), asked of the root this publication
     // installs before anyone reads it, so the same publication draws the question
-    // answered or open and the POST carries the word to the log (`awaits`). One sent
-    // again from an earlier tab keeps the word it was first sent with, since the log
-    // takes an attempt again only unchanged.
+    // answered or open and the POST carries the word to the log (`awaits`).
     enqueue(
       event: Command,
       timestamp: string,
@@ -1395,13 +1393,12 @@ export function createSemanticApplication({
         widget: concerned,
       };
       const unresolved = [...before.unresolved, added];
-      const word =
-        concerned && !("answered" in event)
-          ? answered?.(concerned, kind, () => {
-              const next = { ...before, unresolved } as typeof initial;
-              return { ...next, effective: derive(next) };
-            })
-          : undefined;
+      const word = concerned
+        ? answered?.(concerned, kind, () => {
+            const next = { ...before, unresolved } as typeof initial;
+            return { ...next, effective: derive(next) };
+          })
+        : undefined;
       // The entry is still this transition's own until it publishes.
       if (
         typeof word === "boolean" &&

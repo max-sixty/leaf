@@ -155,7 +155,6 @@ where a package answers with the browser's own call instead.
 | A number that names an object in a key built of strings, the same at every ask                        | `base/ids.js` `objectIds`                                                              |
 | Threads, workflow, leading record, questions, tasks, and whether they are answered                    | the server's state, with this tab's gestures' word, under "One writer for each fact"   |
 | Which of this tab's gestures still wait for their POST's answer                                       | `state/semantic-state.js` `sendingAtom`                                                |
-| Which gestures a tab closed on before the log answered, for the page's next opening to send           | `records/pending/unanswered.js` `keepUnanswered`                                       |
 | What the floating panel's empty field says, for how long, and what its end offers                     | `panel/field-readings.js` `readField`                                                  |
 | Who says a word a seat shows about the work, and the face it says it in                               | `base/voice.js` `agentSays`, `leafSays`, `voicedNodes`                                 |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                    | `lib/words.js` `labelWords`, `counted`, `capitalized`                                  |

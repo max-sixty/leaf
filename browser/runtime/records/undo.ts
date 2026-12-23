@@ -146,7 +146,10 @@ import {
   readApplication,
   stateApplying,
 } from "../state/semantic-state.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
+import { writingEntry } from "../state/storage.js";
+import { ServerClient } from "../transport/server-client.js";
+import { afterPresentation } from "../readings/presentation.js";
 import { pageSourceIndexAtom } from "../state/page-source.js";
 import {
   Atom,
@@ -202,6 +205,8 @@ import { backgroundFlash } from "../dom/motion.js";
 import {
   commentDraft,
   draftAtom,
+  Drafts,
+  fromDraft,
   PAGE_DRAFT,
   replyContext,
   rewriteContext,
@@ -216,7 +221,13 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  readAtom,
+  stateOf,
+  until,
+} from "../base/state-atom.js";
 import type {
   CompleteUnion,
   EventMap,
@@ -749,6 +760,41 @@ export const UndoKeys = Html.component({
     ),
 });
 
+// The last thing the user did that the log hadn't answered for as the page went, kept
+// by this browser until the page next opens here (`tellUnsent`). Gestures go in order,
+// so where the log holds the last, it holds them all. An act and its undo cancel out,
+// and words come back as a draft instead (records/drafts.js, `tellUnsent`).
+type Unsent = { attempt: string; words: string; act: UndoEvent };
+const unsent = stateOf(
+  writingEntry({ key: "lf-unsent-act", schema: Schema.Any, defaultValue: () => null }),
+);
+let keptHere = false;
+function keepUnsent() {
+  const { unresolved, authoritative } = readApplication();
+  const undoes = ({ event }: (typeof unresolved)[number]) =>
+    event.kind === "undo" ? event.undoes : null;
+  const last = unresolved.findLast(
+    (one) =>
+      !fromDraft(one.event.attempt) &&
+      !unresolved.some(
+        (other) => undoes(other) === one.localId || undoes(one) === other.localId,
+      ),
+  );
+  const undone = last && undoes(last);
+  const act = undone
+    ? authoritative?.events.find(({ id }) => id === undone)
+    : last && { ...last.event, id: last.localId, ts: last.timestamp };
+  if (last && act) {
+    const words = `${undone ? "Not undone" : "Not sent"}: ${inlineText(said(readAtom, act))}`;
+    unsent.set({ attempt: last.event.attempt, words, act } satisfies Unsent);
+  } else if (keptHere) unsent.set(null);
+  keptHere = Boolean(act);
+}
+if (!offlineInteractive) {
+  addEventListener("pagehide", keepUnsent);
+  document.addEventListener("visibilitychange", () => document.hidden && keepUnsent());
+}
+
 export function createUndo({
   post,
   openThread,
@@ -993,6 +1039,24 @@ export function createUndo({
     });
   }
   keepDiscardsWith(keepDiscard);
+  // Says so, unless the user's own log holds it, with the way back to it. leaf.page's
+  // published page has no such log, and reading the drafts brings the user to theirs.
+  async function tellUnsent() {
+    const left: Unsent | null = unsent.peek();
+    if (!left) return;
+    const { sessionIsActive } = getService(ServerClient);
+    if (!sessionIsActive()) getService(Drafts).readDrafts();
+    await until((get) => (get(runtimeAtoms.state) && sessionIsActive()) || null);
+    unsent.set(null);
+    const stands = (get: AtomRead) =>
+      !get(runtimeAtoms.state)?.events.some(({ attempt }) => attempt === left.attempt);
+    const run = () => show(left.act, retainUserIntent());
+    const press = { action: "show", command: null, anywhere: true, run, stands };
+    const options = { background: true, holds: true, stands, press };
+    await afterPresentation(() =>
+      getService(Notifications).notice(left.words, options),
+    );
+  }
   // Its row among the page's controls says how long ago the gesture it takes was made,
   // read where the menu paints, so it follows the clock; the menu's row cuts long words,
   // so the age stands at its end rather than after them.
@@ -1020,6 +1084,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
+      Layer.effectDiscard(Effect.forkScoped(Effect.promise(tellUnsent))),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

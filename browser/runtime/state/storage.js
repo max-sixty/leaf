@@ -40,8 +40,7 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // sending is when the user says them. An edit to a bound file is not one: the file on
 // disk is what tabs share, so its buffer stays in its tab. This browser keeps unsent words
 // too while the server has yet to answer for them, for the page's next opening here
-// (`unsentStore`), and gestures the log has yet to answer for
-// (records/pending/unanswered.js). A `preference` is this user's lasting choice across pages, which
+// (`unsentStore`). A `preference` is this user's lasting choice across pages, which
 // is the chrome they arrange and expect to find arranged. The stores reach this tab or
 // this browser. What another browser or the agent must read is none of them: it goes in
 // the log, which every tab already follows, such as a playground's settings before the
@@ -222,8 +221,7 @@ export const tabEntry =                                                     (
 ) => entry(tabStore, options);
 
 /** What this browser keeps for the page under `key` across tabs (`entry`): where the
- *  user was writing (records/drafts.js), and the gestures the log hasn't answered for
- *  (records/pending/unanswered.js). */
+ *  user was writing (records/drafts.js). */
 export const writingEntry =                                                     (
   options                 ,
 ) => entry(writingStore, options);

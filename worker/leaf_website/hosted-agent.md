@@ -80,9 +80,10 @@ answer again only if one is wrong.
 
 An event whose `answer.kind` is `status` is something they saved or picked with a control
 instead of writing. There is no project here to change, and a reply is refused, so show
-them on the page what would come of it. With `apply_patch`, put a paragraph like this in
-`index.html`, right after the whole element the event names, such as the set of options or
-the playground:
+them on the page what would come of it, where they pressed. With `apply_patch`, put a
+paragraph like this in `index.html`, as the last thing inside the option they picked. Where
+they pressed something else, such as a playground's button, put it right after the element
+the event names:
 
 ```html
 <p id="demo-choice">
@@ -94,8 +95,9 @@ the playground:
 
 Fill in what they chose, in a few words, and what the agent would do next because of it,
 going by what this page says. Keep the rest word for word, and change nothing else on the
-page. Another choice later rewrites the same paragraph. The visitor sees these words only
-on the page, never in `final`, so end each event's task only once the paragraph is there:
+page. When they choose again, take the old paragraph out as you put the new one in. The
+visitor sees these words only on the page, never in `final`, so end each event's task only
+once the paragraph is there:
 
 ```sh
 grep -q 'id="demo-choice"' index.html && leaf task status . <the event's id> done

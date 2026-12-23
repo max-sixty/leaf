@@ -322,7 +322,7 @@ const Table = Html.component({
     const columns = head ? cellsOf(head).map(words) : [];
     const facts = Math.max(0, ...[...rows.keys()].map((row) => cellsOf(row).length));
     const takes = live(h.props);
-    const stop = list.find(({ id }) => id === at) ?? list[0];
+    const stop = list.find(({ id }) => id === at) ?? left[0] ?? list[0];
 
     // One answer's cell on one row, the whole of which takes the press.
     const mark = (row: Row, answer: string) => {
@@ -410,13 +410,12 @@ const Table = Html.component({
     };
 
     // How many rows stand one way, with a way to the first of them.
-    const counted = (rows: readonly Row[], says: string, then = "") =>
+    const counted = (rows: readonly Row[], says: string) =>
       rows[0] &&
       h.span
         .key(says)
         .children(
           h.a.attr("href", `#${rows[0].id}`).children(`${rows.length} ${says}`),
-          then,
         );
     // Done opens it, clear of Leaf's own button at the window's bottom right.
     const foot = h.tfoot
@@ -455,11 +454,7 @@ const Table = Html.component({
                         `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
                       ),
                   counted(changed, "changed"),
-                  counted(
-                    left,
-                    "left",
-                    answered.length > 0 && !done ? ", which Done leaves alone" : "",
-                  ),
+                  counted(left, "left"),
                 ),
             ),
           ),

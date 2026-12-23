@@ -416,7 +416,7 @@ def test_added_option_numbers_are_not_reused_after_undo(browser, serve):
     round_trip(page)
     expect(added).to_have_count(1)
     first_id = added.get_attribute("id")
-    group.get_by_role("button", name=re.compile("^Done:")).focus()
+    group.get_by_role("button", name="Done").focus()
     page.keyboard.press("m")
     expect(page.locator("#question")).to_be_focused()
     expect(added.locator(".lf-pick")).to_have_attribute(
@@ -445,14 +445,14 @@ def test_added_option_numbers_are_not_reused_after_undo(browser, serve):
     round_trip(page)
     expect(added).to_have_count(1)
     assert added.get_attribute("id") != first_id
-    group.get_by_role("button", name=re.compile("^Done:")).focus()
+    group.get_by_role("button", name="Done").focus()
     page.keyboard.press("m")
     expect(page.locator("#question")).to_be_focused()
     expect(added.locator(".lf-pick")).to_have_attribute(
         "aria-keyshortcuts", re.compile(r"(^| )6($| )")
     )
     expect_key_faces(group.locator(".lf-another > .lf-key-badge"), "3")
-    expect(group.get_by_role("button", name=re.compile("^Done:"))).to_have_attribute(
+    expect(group.get_by_role("button", name="Done")).to_have_attribute(
         "aria-keyshortcuts", "4"
     )
 
@@ -2425,7 +2425,7 @@ def test_a_pick_the_agent_doesnt_have_shows_one_tick(browser, serve):
         page.locator("#lease > .lf-pick").click()
     one, said = ticks(page, "#lease")
     assert not said
-    expect(marker).to_have_attribute("aria-label", re.compile("^No agent; saved"))
+    expect(marker).to_have_attribute("aria-label", re.compile("^No agent"))
 
     record_claim(d)
     take_in(page, d)
@@ -2786,13 +2786,13 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     page.keyboard.press("Space")
     round_trip(page)
     expect(done).to_have_attribute("aria-pressed", "true")
-    expect(done).to_have_attribute("aria-label", "Undo Done: reopen these options")
+    expect(done).to_have_accessible_name("Done")
     expect_questions_answered(page, "1/3")
 
     page.keyboard.press("Enter")
     round_trip(page)
     expect(done).to_have_attribute("aria-pressed", "false")
-    expect(done).to_have_attribute("aria-label", "Done: these picks are complete")
+    expect(done).to_have_accessible_name("Done")
     expect_questions_answered(page, "0/3")
     events = events_model.read_events(serve.page_dir)
     answers = [event for event in events if event.get("verb") == "answer"]
@@ -3744,6 +3744,67 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
             assert picked_options(page, group) == ""
             assert "Yes" in page.evaluate("getSelection().toString()")
     round_trip(page)
+
+
+TWO_QUESTIONS_PAGE = leaf_page(
+    "Double presses",
+    "".join(
+        f'<lf-group id="{group}-q"><h2 id="{group}-h">Shall we go?</h2>'
+        f'<lf-options id="{group}"><lf-option id="{group}-a"><p>Yes</p></lf-option>'
+        f'<lf-option id="{group}-b"><p>No</p></lf-option></lf-options></lf-group>'
+        for group in ("first", "later")
+    ),
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+@pytest.mark.parametrize(
+    ("earlier", "picked"),
+    [
+        ("first-b", {"first": "b", "later": ""}),
+        ("later-b", {"first": "", "later": "b"}),
+    ],
+)
+def test_a_dragged_double_press_picks_nothing_while_an_earlier_pick_is_on_its_way(
+    engine, request, serve, earlier, picked
+):
+    """A double press that drags on over an option's words takes back the pick its first
+    press made, though an earlier pick, in another question or the same one, is still on
+    its way to the log as it lands. The earlier pick stands."""
+    page = open_page(request.getfixturevalue(engine), serve(TWO_QUESTIONS_PAGE))
+    with hold_routes(page, "**/api/event") as held:
+        page.locator(f"#{earlier} > [part~=mark]").click()
+        holding(page, held, 1, "the earlier pick")
+        option = page.locator("#later-a")
+        words = option.locator("p").bounding_box()
+        box = option.bounding_box()
+        y = words["y"] + words["height"] / 2
+        page.mouse.move(words["x"] + 4, y)
+        page.mouse.down()
+        page.mouse.up()
+        page.mouse.down(click_count=2)
+        page.mouse.move(box["x"] + box["width"] - 4, y, steps=4)
+        page.mouse.up(click_count=2)
+        assert "Yes" in page.evaluate("getSelection().toString()")
+    round_trip(page)
+    assert {group: picked_options(page, group) for group in picked} == picked
+    assert user_actions(serve)[-1] == "undo"
+
+
+def test_undo_waits_while_an_older_pick_is_on_its_way(browser, serve):
+    """⌘Z takes nothing while an older pick than the newest is still on its way to the
+    log, since that pick may change which gesture is the user's newest."""
+    page = open_page(browser, serve(TWO_QUESTIONS_PAGE))
+    with hold_routes(page, "**/api/event") as held:
+        page.locator("#first-b > [part~=mark]").click()
+        holding(page, held, 1, "the older pick")
+        page.locator("#later-a > [part~=mark]").click()
+        page.keyboard.press("ControlOrMeta+z")
+        assert picked_options(page, "later") == "a"
+    round_trip(page)
+    assert picked_options(page, "first") == "b"
+    assert picked_options(page, "later") == "a"
+    assert "undo" not in user_actions(serve)
 
 
 @pytest.mark.parametrize("group", ["other-picked", "several-other-picked"])

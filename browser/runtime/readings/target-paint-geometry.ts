@@ -10,7 +10,7 @@
  * set keeps which of its targets stand near enough to be shown. A view draws its set's
  * stands, frames and boxes itself and has host code only measure and position them, as
  * the margin's rail draws its rows' homes; both write what they measure through one
- * writer (`standStyles`). */
+ * writer (`standStore`). */
 
 import {
   anchorBox,
@@ -380,7 +380,7 @@ type PaintHome = Readonly<{
  *  (margin-rail.js), so a box moving between stands keeps its node. The set only
  *  measures and positions: it writes the style the last pass measured on each frame and
  *  box the view drew, by its key, as the view draws it (`Stand`, on each) and as each
- *  pass measures it (`standStyles`), and never inserts, moves or removes a node. `node`
+ *  pass measures it (`standStore`), and never inserts, moves or removes a node. `node`
  *  answers the node the view drew for a key, for a pass that measures a box the view
  *  drew before it places it, as the key chips' passes do.
  *
@@ -406,7 +406,8 @@ type PaintHome = Readonly<{
  *  stand holding none is left out. */
 export function paintHomes(name: string) {
   const homes = createStateAtom<readonly PaintHome[]>([], { equals: Equal.equals });
-  const { styles, set, node, Stand } = standStyles(name);
+  const { styles, set, node, stand } = standStore();
+  const Stand = standMount(name, stand);
   type Placed = {
     key: string;
     target: Element | null;
@@ -491,10 +492,9 @@ export function paintHomes(name: string) {
  *  (margin-carriers.js), so the view keeps every node and the host writes only styles.
  *  `set` gives a key the style its pass measured and writes it on the key's node now, or
  *  as the view draws it; `styles` holds each key's style until its pass takes the key
- *  away. `Stand`, a Mount named after `name`, takes a frame or box the view draws as its
- *  key's and writes its style before the draw commits, so a new box first shows where it
- *  stands; `node` answers the node the view drew for a key. */
-export function standStyles(name: string) {
+ *  away. `stand` takes a frame or box the view draws as its key's, until the release it
+ *  returns, and writes its style; `node` answers the node the view drew for a key. */
+export function standStore() {
   const styles = new Map<string, Readonly<Record<string, string>>>();
   const drawn = new Map<string, PaintNode>();
   const write = (key: string) => {
@@ -517,16 +517,27 @@ export function standStyles(name: string) {
       write(key);
     },
     node: (key: string) => drawn.get(key) ?? null,
-    // A Mount that runs before the commit may require no service, a Scope included, so
-    // `Stand` waits out its element's life rather than acquiring the node in a Scope.
-    Stand: Mount.make(
-      `${name}.stand`,
-      { args: { key: Schema.String }, beforeCommit: true },
-      (node: PaintNode, { key }) =>
-        Effect.never.pipe(Effect.ensuring(Effect.sync(stand(key, node)))),
-    ),
+    stand,
   };
 }
+
+/** A Mount, named after `name`, that stands the frame or box a view draws as its key's
+ *  through `stand` before the draw commits, so a new box first shows where it stands, and
+ *  releases it as the box goes. A Mount that runs before the commit may require no
+ *  service, a Scope included, so it waits out its element's life rather than acquiring
+ *  the node in a Scope. */
+export const standMount = (
+  name: string,
+  stand: (key: string, node: PaintNode) => (() => void) | undefined,
+) =>
+  Mount.make(
+    `${name}.stand`,
+    { args: { key: Schema.String }, beforeCommit: true },
+    (node: PaintNode, { key }) => {
+      const release = stand(key, node);
+      return Effect.never.pipe(Effect.ensuring(Effect.sync(() => release?.())));
+    },
+  );
 
 /** The stands a view draws for a set's `homes` (`paintHomes`): each stand, its frames,
  *  outermost first, each standing as its key's through the set's `Stand`, and its

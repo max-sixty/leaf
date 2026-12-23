@@ -19,6 +19,7 @@ from leaf.source.layer import selectable_packages
 from leaf.source.passages import element_name
 from leaf.source.question_sources import asks, group_tags, widget_groups
 from leaf.source.registry.contract import (
+    GOAL_ATTRIBUTE,
     RegistryError,
     authored_inert,
     body_is_data,
@@ -322,15 +323,23 @@ def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
 
 
 def reference_errors(
-    lf_elements: list, registry: dict, ids: set, by_id: dict, *, thread_ids: set[str]
+    lf_elements: list,
+    registry: dict,
+    ids: set,
+    by_id: dict,
+    *,
+    thread_ids: set[str],
+    task_ids: set[str],
 ) -> list[Finding]:
-    """Validate declared references against the supplied element and thread namespaces.
+    """Validate declared references against the supplied element, thread and own task
+    namespaces.
 
     A message widget may point into the page beside it, so its caller supplies the
     page's ids alongside the fragment's own.
 
-    The reserved `resolves` attribute names a thread in the document's history,
-    rather than a markup id, on any widget that declares the capability."""
+    Two attributes name something in the document's history rather than a markup id:
+    `resolves` a thread, on any widget that declares the capability, and `goal` a task
+    of the agent's, on any that asks (`records.goals`)."""
     errors = []
     for rec in lf_elements:
         # An undeclared tag is `widget_errors`' to report.
@@ -346,6 +355,11 @@ def reference_errors(
                 found_at(
                     "unknown-thread", rec, rec["attrs"].get("id", ""), resolves=resolves
                 )
+            )
+        goal = rec["attrs"].get(GOAL_ATTRIBUTE)
+        if "awaits" in entry and goal is not None and goal not in task_ids:
+            errors.append(
+                found_at("unknown-goal", rec, rec["attrs"].get("id", ""), goal=goal)
             )
         for attr in entry.get("refers", {}):
             target = rec["attrs"].get(attr)

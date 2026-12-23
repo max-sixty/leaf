@@ -137,7 +137,6 @@ const hint = (given, read) =>
         words: "Comment",
         entering: "",
         key: "",
-        line: "",
         ...given,
       }),
     );
@@ -161,7 +160,6 @@ test("a placeholder that says more draws its owner's words and its keys", () =>
       words: "Reply",
       entering: "to write",
       key: "C",
-      line: "Shift+Return",
     },
     (s) => {
       const placeholder = s.get(Locator.className("lf-compose-placeholder"));
@@ -170,7 +168,5 @@ test("a placeholder that says more draws its owner's words and its keys", () =>
       assert.equal(Locator.textOf(lead), "Waiting on you");
       const words = s.get(Locator.className("lf-compose-placeholder-words"));
       assert.equal(Locator.textOf(words), "Reply");
-      const line = s.get(Locator.className("lf-compose-placeholder-line"));
-      assert.match(Locator.textOf(line), /New line/);
     },
   ));

@@ -371,7 +371,7 @@ export function describeStanding(page                )           {
   if (page.on_user_items.length > 0) {
     return said("waiting_me", page.agent ? `${page.agent} awaits` : "Waiting on me");
   }
-  if (act.presence === "here") return said("idle", "Idle · 0 On Me");
+  if (act.presence === "here") return said("idle", "Idle");
   return said("idle", "Away");
 }
 
@@ -720,11 +720,7 @@ export function buildRailSections(
   const urgent = requests.filter(inAttention);
   const asked = requests.filter((request) => !inAttention(request));
   const sections                = [];
-  const add = (
-    id        ,
-    label        ,
-    holds                                                   ,
-  ) => {
+  const add = (id        , label        , holds                      ) => {
     if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
       return;
     }
@@ -734,14 +730,14 @@ export function buildRailSections(
       requests: [],
       entries: [],
       sessions: [],
-      toggleId: null,
+      fold: null,
       open: true,
       showInlineUnpark: false,
       ...holds,
     });
   };
 
-  add("requests", "Requests", { requests: asked, count: asked.length });
+  add("requests", "Requests", { requests: asked });
   if (options.group === "repo") {
     const byRepo = new Map                     ();
     for (const entry of unparked) {
@@ -757,7 +753,7 @@ export function buildRailSections(
     });
     for (const repo of repoNames) {
       const list = (byRepo.get(repo) ?? []).sort(compareEntries);
-      add(`repo:${repo}`, repo, { entries: list, count: list.length });
+      add(`repo:${repo}`, repo, { entries: list });
     }
   } else {
     const buckets                                = {
@@ -777,26 +773,25 @@ export function buildRailSections(
       slot(a).seq - slot(b).seq ||
       compareEntries(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
-    const banded = (band          ) => ({
+    const folding = (band                      ) => ({
       entries: buckets[band],
-      count: buckets[band].filter((entry) => entry.band === band).length,
+      fold: {
+        toggle: band,
+        count: buckets[band].filter((entry) => entry.band === band).length,
+      },
     });
 
-    const attention = banded("needs_attention");
     add("needs_attention", "Needs attention", {
-      ...attention,
+      entries: buckets.needs_attention,
       requests: urgent,
-      count: attention.count + urgent.length,
     });
-    add("working", "Running", banded("working"));
+    add("working", "Running", { entries: buckets.working });
     add("stranded", "Open · no agent", {
-      ...banded("stranded"),
-      toggleId: "stranded",
+      ...folding("stranded"),
       open: searching || options.strandedOpen,
     });
     add("quiet", "Quiet", {
-      ...banded("quiet"),
-      toggleId: "quiet",
+      ...folding("quiet"),
       open:
         searching ||
         options.quietOpen ||
@@ -808,8 +803,7 @@ export function buildRailSections(
 
   add("parked", "Parked", {
     entries: parkedList.sort(compareEntries),
-    count: parkedList.length,
-    toggleId: "parked",
+    fold: { toggle: "parked", count: parkedList.length },
     open: searching || options.parkedOpen,
     showInlineUnpark: true,
   });
@@ -820,8 +814,7 @@ export function buildRailSections(
   );
   add("sessions", "Sessions without a page", {
     sessions: unpaged,
-    count: unpaged.length,
-    toggleId: "sessions",
+    fold: { toggle: "sessions", count: unpaged.length },
     open: searching || options.sessionsOpen,
   });
   return sections;

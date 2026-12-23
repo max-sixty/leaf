@@ -4,8 +4,9 @@ from urllib.parse import urlsplit
 
 from interact_support import serving
 from playwright.sync_api import expect
-from render_harness import _traffic, leaf_page
+from render_harness import TOKEN, _traffic, leaf_page
 
+from leaf.base.server import ACCESS, state_home
 from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.source.render_probes import wait_until_ready
 
@@ -21,6 +22,8 @@ def test_another_pages_listing_reaches_the_reader_on_its_news(browser, serve):
     """A page that starts serving reaches `<lf-fleet>`'s list on the news stream of the
     page reading it, and the reading page asks for none of its own state: another
     page's change moves only the list."""
+    # The list links each page with the machine's key, which its servers take.
+    ACCESS.write(state_home() / "access.json", {"token": TOKEN})
     arrived_url = serve(
         leaf_page("Arrived elsewhere", "<h1>Arrived elsewhere</h1><p>Words.</p>")
     )

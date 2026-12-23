@@ -608,6 +608,51 @@ def test_back_from_a_link_returns_to_where_the_user_was_reading(
     )
 
 
+LINKS_BY_A_PANEL = leaf_page(
+    "Links by a panel",
+    """
+<h1>Links by a panel</h1>
+<p><a id="above" href="#end">End</a></p>
+<div style="height:300px"></div>
+<div id="panel" tabindex="0"><p>The panel starts.</p><div style="height:1200px"></div>
+<p><a id="inside" href="#end">End</a></p><div style="height:3000px"></div>
+<h2 id="end">End</h2><div style="height:1600px"></div></div>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("focused", [True, False])
+@pytest.mark.parametrize(("link", "read_to"), [("above", 20), ("inside", 1300)])
+def test_back_returns_past_a_place_that_takes_focus(
+    request, serve, engine, focused, link, read_to
+):
+    """Where the entry's address names an element that takes focus, as a tab's names its
+    panel, WebKit applies the step by focusing that element and scrolling to it, and
+    scrolls to it again a frame later."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(LINKS_BY_A_PANEL)) + "#panel"
+    )
+    page.evaluate("top => scrollTo(0, top)", read_to)
+    scroll_settled(page)
+    pressed = page.locator(f"#{link}")
+    if not focused:
+        pressed.evaluate("a => a.addEventListener('mousedown', e => e.preventDefault())")
+        page.evaluate("document.activeElement.blur()")
+    box = pressed.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#end")).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    page.go_back()
+    page.wait_for_function(
+        "navigation.transition === null && location.hash === '#panel'"
+    )
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(read_to, abs=2)
+    expect(page.locator("#panel")).not_to_be_focused()
+
+
 NAMES_ITS_PLACE = leaf_page(
     "Names its place",
     """

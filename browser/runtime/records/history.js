@@ -220,7 +220,7 @@ import {
 import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
 import { draftFocus } from "./draft-editors.js";
-import { nextRender } from "../lib/frame-pass.js";
+import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
@@ -1144,6 +1144,15 @@ export function mountHistory({
         // goes back to where the placement stood it.
         const mark = readingBlock() ?? document.documentElement;
         const stood = mark.getBoundingClientRect().top;
+        const holdPlace = () => {
+          const moved = mark.isConnected
+            ? mark.getBoundingClientRect().top - stood
+            : 0;
+          if (moved)
+            mayReturn.handoff(() =>
+              setScroll(pageScroller, { top: pageScroller.scrollTop + moved }),
+            );
+        };
         // The thread view opens or goes once the page stands where the entry left it,
         // so a card takes its side against the page the user returns to: opened
         // against the page they leave, it stood below its words and over them once
@@ -1153,7 +1162,8 @@ export function mountHistory({
         await claimAndReturn(url, record, mayReturn);
         if (!mayReturn() || (!placed && !record)) return;
         // Firefox also drops focus to the body as it applies the traversal (Firefox
-        // 160), and collapses the page's selection, so the node the return put the
+        // 160), and collapses the page's selection, and WebKit focuses the element the
+        // fragment names, as a tab's panel (WebKit 27.2), so the node the return put the
         // user on takes focus back, with its caret or the words the return selected.
         const returned = record ? deepFocus() : null;
         const caret = readCaret(returned);
@@ -1163,25 +1173,21 @@ export function mountHistory({
             ? drawnEnds(selection)
             : null;
         await applied;
-        if (!mayReturn()) return;
+        const at = deepFocus();
         if (
-          returned &&
-          returned !== document.body &&
-          returned.isConnected &&
-          deepFocus() === document.body
-        )
-          mayReturn.handoff(() => {
-            focusDestination(returned, "return", { caret });
-            if (selected) selectEnds(...selected);
-          });
-        if (!mark.isConnected) return;
-        const moved = mark.getBoundingClientRect().top - stood;
-        if (moved)
-          mayReturn.handoff(() =>
-            setScroll(pageScroller, {
-              top: pageScroller.scrollTop + moved,
-            }),
-          );
+          returned?.isConnected &&
+          at !== returned &&
+          (at === document.body || at?.matches(":target")) &&
+          restoration.owes()
+        ) {
+          focusDestination(returned, "return", { caret });
+          if (selected) selectEnds(...selected);
+        }
+        if (!mayReturn()) return;
+        holdPlace();
+        // WebKit scrolls to an element it focused again before the next frame paints.
+        await new Promise      ((resolve) => nextFrame(() => resolve()));
+        if (mayReturn()) holdPlace();
       };
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
       // Every engine fires `popstate` as it applies the step, before any `hashchange`.

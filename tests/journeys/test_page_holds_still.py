@@ -444,6 +444,21 @@ def late_page(serve):
     return Built(live_url(serve(source)), serve.page_dir, source)
 
 
+def table_page(serve):
+    """A table that takes answers, its Done in view under it."""
+    rows = "".join(
+        f'<tr id="{name}" data-answer="Keep"><td>{name}</td></tr>'
+        for name in ("csv", "nav", "pdf")
+    )
+    source = PICK_PAGE.replace(
+        '<p id="p-28">',
+        '<lf-group id="stay" label="Which files stay?"><lf-table id="files" answers="Cut, Keep"><table><thead><tr><th>File</th></tr>'
+        f'</thead><tbody>{rows}</tbody></table></lf-table></lf-group><p id="p-28">',
+    )
+    url = live_url(serve(source, packages=("table",)))
+    return Built(url, serve.page_dir, source)
+
+
 PAGES = {
     "thread": thread_page,
     "map": map_page,
@@ -459,6 +474,7 @@ PAGES = {
     "filter": filter_page,
     "pick": pick_page,
     "late": late_page,
+    "table": table_page,
 }
 
 # ---------------------------------------------------------------------------------
@@ -936,6 +952,19 @@ def put_pick(page, built):
     page.mouse.click(box["x"] + box["width"] - 20, box["y"] + height / 4)
     page.mouse.move(box["x"] + box["width"] - 26, box["y"] + height / 4 + 4)
     expect(option).to_have_attribute("selected", "")
+
+
+def put_done(page, built):
+    """The user presses a table's Done and leaves the pointer resting on it, a little
+    way from the press, where the press's own result left it."""
+    page.locator("#csv [role=radio]").first.click()
+    done = page.locator("#files .lf-table-done")
+    scroll_to(page, done, 600)
+    box = done.bounding_box()
+    page.mouse.click(box["x"] + 10, box["y"] + 10)
+    expect(done).to_have_attribute("aria-pressed", "true")
+    box = done.bounding_box()
+    page.mouse.move(box["x"] + 14, box["y"] + 12)
 
 
 def put_field(page, built):
@@ -1466,6 +1495,13 @@ PLACES = [
         put_pick,
         Found("#tidy"),
         {"drawn late above": "patch"},
+    ),
+    Place(
+        "table-done",
+        "table",
+        put_done,
+        Found(".lf-table-done"),
+        {"on screen above": None},
     ),
     Place(
         "field",

@@ -105,7 +105,9 @@ import {
 } from "../dom/scrolling.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
 import {
+  closestAcross,
   hostIn,
+  innermostAt,
   isHTML,
   isText,
   renderedParent,
@@ -471,10 +473,11 @@ const pointed = () => {
  *  Unlike `:hover`, which a phone leaves on what a finger last tapped, it ends once a
  *  finger scrolls. */
 export const pointsAt = (node         ) => {
-  const at = pointed();
-  return Boolean(
-    at && (under(at, node) || (isHTML(at, "label") && at.control === node)),
-  );
+  const { x, y } = pointerAt();
+  const at = innermostAt(document.elementFromPoint(x, y), x, y);
+  if (!at) return false;
+  const label = closestAcross(at, "label");
+  return under(at, node) || (isHTML(label, "label") && label.control === node);
 };
 export function holdUserPlace() {
   const node = focused(readAtom);
@@ -526,7 +529,8 @@ export function holdUserPlace() {
 
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it
- *  draws in. A revision, which changes the page's source, takes none. */
+ *  draws in. A revision's place is version continuity's to
+ *  keep (features/version-continuity.js). */
 export const ReadingPlace = flushSubscription(
   "leaf/ReadingPlace",
   (registry) => {

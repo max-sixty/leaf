@@ -264,10 +264,10 @@ export function createVersionContinuity({
         (rawOffsetFits(activePlace.reading, activePlace.box) &&
           activePlace.box !== pageScroller))
     ) {
-      holdPlace(activePlace.box, activePlace.reading, currentIntent);
+      restoreAndHold(activePlace.box, activePlace.reading, currentIntent);
       restored.add(activePlace.box);
     } else if (view.page) {
-      holdPlace(pageScroller, view.page, currentIntent);
+      restoreAndHold(pageScroller, view.page, currentIntent);
       restored.add(pageScroller);
     }
     // A bounded region can stand in a page that scrolls as well, as a shot's capture
@@ -277,7 +277,7 @@ export function createVersionContinuity({
       !restored.has(pageScroller) &&
       (hasLandmark(view.page) || rawOffsetFits(view.page, pageScroller))
     ) {
-      holdPlace(pageScroller, view.page, currentIntent);
+      restoreAndHold(pageScroller, view.page, currentIntent);
       restored.add(pageScroller);
     }
     for (const [id, reading] of Object.entries(view.regions ?? {})) {
@@ -296,17 +296,18 @@ export function createVersionContinuity({
       const box = effectiveScroller(region);
       if (restored.has(box)) continue;
       if (!hasLandmark(reading) && !rawOffsetFits(reading, box)) continue;
-      holdPlace(box, reading, currentIntent);
+      restoreAndHold(box, reading, currentIntent);
       restored.add(box);
     }
-    // Once its layout settles the page is the reader's as it stands, so their place is
-    // recorded from it again: a field focus landed on, say, which no reading here holds.
+    // Once the layout settles, the records these holds put off are made: a field a reload
+    // returned focus to is the user's place from then on.
     watchHolds(() => {
-      const boxes = [...holds.values()].flatMap(({ box }) => box.deref() ?? []);
+      const ended = [...holds.values()];
       holds.clear();
-      const at = focused(readAtom);
-      const on = at && focusInPage(at) ? boxOf(at) : null;
-      for (const box of boxes) recordPlaces([box], { currentLocation: box === on });
+      for (const { box, located } of ended) {
+        const scroller = box.deref();
+        if (scroller) recordPlaces([scroller], { currentLocation: located });
+      }
     });
   }
 
@@ -377,6 +378,8 @@ export function createVersionContinuity({
   // `showReadingSubject`). The place of a subject leaving is kept by subject, and the
   // one showing returns the reader to theirs.
   const PAGE = "$page";
+
+
 
 
 
@@ -520,7 +523,12 @@ export function createVersionContinuity({
     dropGonePlaces();
     for (const box of boxes) {
       const region = regionForBox(box);
-      if (region === undefined || held(box)) continue;
+      if (region === undefined) continue;
+      const hold = held(box);
+      if (hold) {
+        hold.located ||= currentLocation;
+        continue;
+      }
       if (region && !(inPage(region.host) && shownRegionBounds(region))) continue;
       const before = places.get(region ? region.id : PAGE);
       const acted =
@@ -572,7 +580,11 @@ export function createVersionContinuity({
   }
 
   // Put `box` back at a place, and hold it there while the layout settles (`watchHolds`).
-  function holdPlace(box         , reading              , currentIntent            ) {
+  function restoreAndHold(
+    box         ,
+    reading              ,
+    currentIntent            ,
+  ) {
     const region = regionForBox(box);
     if (region === undefined) return;
     const from = box.scrollTop;
@@ -586,6 +598,7 @@ export function createVersionContinuity({
       since: inputCount(),
       offset,
       top: box.scrollTop,
+      located: false,
       currentIntent,
     });
   }
@@ -634,7 +647,7 @@ export function createVersionContinuity({
       if (region === undefined) continue;
       const place = placeFor(box, recorded, returning.has(box) ? null : before);
       if (!place || readerChose(box, place.choices)) continue;
-      holdPlace(box, place.reading, currentIntent);
+      restoreAndHold(box, place.reading, currentIntent);
     }
     // The layout is settling from here, so the holds are read under its window.
     watchHolds();

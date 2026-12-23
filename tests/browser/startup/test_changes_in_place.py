@@ -526,6 +526,31 @@ def test_a_change_ends_where_a_disclosure_does(browser, serve, fold):
     ).to_be_visible()
 
 
+def test_a_changed_rows_entry_stands_on_that_row(browser, serve):
+    """The entry of a change in a full row of a table stands on that row, though the
+    unchanged row above it has room."""
+    row = "Each rule here. A teammate sees what was just saved, and nobody but its owner sees one of the others."
+    html = leaf_page(
+        "Rows",
+        """<style>#rows { width: 600px; font-size: 12px; line-height: 15px }</style>
+<h1>Rows</h1><table id="rows"><tbody>
+<tr><td>Renames</td><td id="above">Follows the table.</td></tr>
+<tr><td>Tests</td><td id="changed">One rule.</td></tr>
+</tbody></table>""",
+    )
+    url = live_url(serve(html))
+    revise(serve.page_dir, ("One rule.", row))
+    page = open_page(browser, url)
+    resized(page, 640, 700)
+    compare_with(page, 1)
+    entry = page.locator('[data-lf-margin-for="changed"] [data-lf-kinds~="change"]')
+    expect(entry).to_be_visible()
+    rendered(page)
+    box, own = entry.bounding_box(), page.locator("#changed").bounding_box()
+    middle = box["y"] + box["height"] / 2
+    assert own["y"] < middle < own["y"] + own["height"]
+
+
 def test_a_paragraph_removed_is_a_change_at_its_gap(browser, serve):
     """A paragraph removed with nothing in its place is a change like any other: its bar
     is the change bar at zero blocks' length, in the gap; its entry, a raised press,

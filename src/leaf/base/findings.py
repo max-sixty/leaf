@@ -2438,6 +2438,8 @@ _USER = {
     "stale-move": "The page changed while I moved this; move it again",
     "stale-decision": "The agent has rewritten this; try again on the latest version",
     "stale-edit": "The message changed while I edited it; edit it again",
+    "unknown-members": "What this chose isn't on the page",
+    "unknown-revision": "This page has been replaced since; do this again",
     "withdrawn-event": "This has already been undone",
     "withdrawn-parent": "The message this answers was deleted",
     "withdrawn-message": "The message was deleted",

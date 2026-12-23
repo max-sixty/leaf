@@ -39,6 +39,7 @@ import { readWork } from "./records/work/place.js";
 import { createQuestionView, stampQuestionHere } from "./records/questions/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
+import { keepUnanswered } from "./records/pending/unanswered.js";
 import { CommandDispatch, MarginLayout, PageNavigation } from "./host/app-services.js";
 import { getService } from "./base/document-context.js";
 import { Delivery } from "./host/delivery.js";
@@ -723,6 +724,7 @@ function createApplication({
     ...(offlineInteractive
       ? []
       : [
+          keepUnanswered(post),
           touchControlsLayer,
           stampQuestionHere,
           // The page's blanket answers, one row of its controls per outcome.

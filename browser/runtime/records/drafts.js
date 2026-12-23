@@ -278,6 +278,11 @@ const replaces = (copy           , attempt        ) =>
 // before this one that came back unsent, until the user is told (`tellUnsent`).
 const pressed = new Set        ();
 const cameBack = new Set        ();
+/** Whether the gesture under `attempt` was made from a draft, which holds its words. It
+ *  is asked as the gesture is drawn too, before the send is noted here. */
+export const fromDraft = (attempt        ) =>
+  pressed.has(attempt) ||
+  [...draftCache.values()].some(({ record }) => record.attempt === attempt);
 const rawDraftRecord = (ctx        ) => draftCache.get(ctx)?.record ?? null;
 /** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
  *  as the store would hold them: another tab's write arrives as new objects alike in
@@ -808,9 +813,9 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         if (news && news.version !== 0 && behind(news)) readDraftsInLayer();
       };
 
-      // Leaving asks while the log has yet to answer for a gesture, which only this
-      // document holds, and over words that no write will land. A write still out may
-      // land them.
+      // Leaving asks while the log has yet to answer for a gesture, which nothing sends
+      // again until the page next opens, and over words that no write will land. A write
+      // still out may land them.
       const onBeforeUnload = (event                   ) => {
         if (serverClient.takeLeafUnload()) return;
         if (registry.get(sendingAtom).length) return event.preventDefault();

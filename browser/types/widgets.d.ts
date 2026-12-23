@@ -6,6 +6,3 @@ interface HTMLElementTagNameMap {
   "lf-card": HTMLElement;
   "lf-trace": import("../../packages/playwright/widgets/lf-trace.js").TraceElement;
 }
-interface HTMLElementEventMap {
-  "lf-trace-moment": CustomEvent<{ key: string }>;
-}

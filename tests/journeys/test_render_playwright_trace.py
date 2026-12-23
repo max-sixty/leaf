@@ -395,9 +395,14 @@ def test_trace_opens_on_evidence_and_keeps_stops_that_hold_none(
     assert not before["imageId"] and not before["tree"]["nodes"]
     assert after["tree"]["nodes"]
 
+    pages = []
+
     def opened(**changes):
+        for page in pages:
+            page.close()
         page_data_model.cmd_data_set(serve.page_dir, "recording", record | changes)
-        return open_page(browser, url).locator("#journey")
+        pages[:] = [open_page(browser, url)]
+        return pages[0].locator("#journey")
 
     widget = opened()
     position = widget.locator(".lf-trace-position")
@@ -1185,6 +1190,7 @@ def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, ser
     expect(figures).to_have_count(2)
     expect(figures.first).to_be_visible()
     expect(figures.last).to_be_hidden()
+    expect(user.locator("#paired-before")).to_be_visible()
     top = "node => node.getBoundingClientRect().top + scrollY"
     before = user.locator("#paired-before").evaluate(top)
     user.unroute("**/widgets/lf-trace-compare.js")

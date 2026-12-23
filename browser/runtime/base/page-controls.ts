@@ -12,7 +12,8 @@
  * which a pointer resting on the row reads and About shows under it (`title`), the text
  * it copies where it copies one (`copies`), the label/value pairs it copies instead where
  * About lays them out (`facts`, with an optional `kind` selecting display format), which
- * offer the row while there are any and copy as a line each under its label, whether
+ * offer the row while there are any and copy as a line each under its label, the words
+ * the menu's search finds it by where its label quotes the user's (`foundBy`), whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
@@ -100,6 +101,7 @@ type PageControl = {
   key: string;
   rank: number;
   label: PageControlField<string>;
+  foundBy?: string;
   group: PageControlField<PageControlGroup>;
   value?: PageControlField<string>;
   title?: PageControlField<string>;
@@ -155,6 +157,7 @@ export function readPageControls(
       return Object.freeze({
         key: row.key,
         label,
+        foundBy: row.foundBy ?? null,
         value: read(row.value, get) ?? "",
         title: read(row.title, get) ?? "",
         command: row.command ?? null,

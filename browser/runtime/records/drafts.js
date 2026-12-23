@@ -33,13 +33,13 @@
    they land asks first (`beforeunload`), as it does over a comment's drawing, and over a
    gesture the log has yet to answer for.
 
-   Once a write fails, or the page goes, this browser keeps the words the server may not
-   hold, with those of a send still unanswered: an entry for each generation, so two tabs
-   never write over each other's (`keepUnsent`). An entry is only what the page's next
-   opening takes into `draftCache`, unsent (`takeLeft`), from where it goes to the server
-   as any draft does. The server's answer takes the entry away, and says whether the log
-   already holds the words. Where it doesn't and the user had sent them, a notice says
-   they weren't sent (`tellUnsent`).
+   Once a write fails, or the page goes or is hidden, this browser keeps the words the
+   server may not hold, with those of a send still unanswered: an entry for each
+   generation, so two tabs never write over each other's (`keepUnsent`). An entry is only
+   what the page's next opening takes into `draftCache`, unsent (`takeLeft`), from where
+   it goes to the server as any draft does. The server's answer takes the entry away, and
+   says whether the log already holds the words. Where it doesn't and the user had sent
+   them, a notice says they weren't sent (`tellUnsent`).
 
    The server's store names itself, and within one store nothing this document heard
    goes back (`drafts.py`). A store that replaced the one this document heard from, as a
@@ -482,6 +482,7 @@ class DraftTransferError extends Schema.TaggedError
 
 
 
+
 // The store this document last heard and its version then, from a reading or from a
 // write that was the only change since one. A document served without its drafts has
 // heard none until its news first arrives.
@@ -662,7 +663,9 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       // Keeps an entry for each generation of `ctx` the server may not hold, oldest
       // first: messages sent and unanswered, then the draft's own. Removes this
       // document's other entries for `ctx`. A page `going` also keeps saved words, in
-      // case a new store replaces the one that took them.
+      // case a new store replaces the one that took them, and so does one that hasn't
+      // heard from that store, as leaf.page's published page, which a user comes back to
+      // as another visitor once their browser has quit.
       const keepUnsent = (ctx        , going = false) =>
         Effect.gen(function* () {
           const copy = draftCache.get(ctx);
@@ -673,7 +676,8 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             .map(({ words }) => words)
             .filter(({ attempt }) => attempt !== record.attempt);
           const apart = new Set(records.map(({ attempt }) => attempt));
-          if (pending || (going && draftHoldsWork(ctx))) records.push(record);
+          if (pending || ((going || store !== heard.store) && draftHoldsWork(ctx)))
+            records.push(record);
           for (const [i, each] of records.entries()) {
             const entry              = {
               ctx,
@@ -737,11 +741,16 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         return true;
       };
 
+      // Brings what the browser keeps for `ctx` up to date, where it keeps anything.
+      const keepUnsentInLayer = (ctx        ) => {
+        if ([...kept.values()].some((entry) => entry.ctx === ctx))
+          runBeside(keepUnsent(ctx));
+      };
+
       // The copy of `ctx` still to write, once what the browser kept of it is taken in.
       const nextWaiting = (ctx        ) => {
         while (!draftCache.get(ctx)?.pending && takeLeft(ctx));
-        if ([...kept.values()].some((entry) => entry.ctx === ctx))
-          runBeside(keepUnsent(ctx));
+        keepUnsentInLayer(ctx);
         const copy = draftCache.get(ctx);
         return copy?.pending ? { ...copy, pending: copy.pending } : null;
       };
@@ -831,8 +840,15 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         }
       };
 
+      // A phone can end a hidden page with no `pagehide`.
+      const onVisibilityChange = () => {
+        if (config.offlineInteractive || document.visibilityState !== "hidden") return;
+        for (const ctx of draftCache.keys()) runBeside(keepUnsent(ctx, true));
+      };
+
       addEventListener("beforeunload", onBeforeUnload);
       addEventListener("pagehide", onPageHide);
+      document.addEventListener("visibilitychange", onVisibilityChange);
 
       // The drafts start from the words the browser kept, then those the document was
       // served with (`lf-drafts`), heard as any reading is (`hearReading`). A document
@@ -869,6 +885,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         Effect.sync(() => {
           window.removeEventListener("beforeunload", onBeforeUnload);
           window.removeEventListener("pagehide", onPageHide);
+          document.removeEventListener("visibilitychange", onVisibilityChange);
         }),
       );
 
@@ -877,6 +894,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         hearDrafts: hearDraftsInLayer,
         catchUp,
         writeDraft: writeDraftInLayer,
+        keepUnsent: keepUnsentInLayer,
       };
     }),
   ).pipe(Layer.provide(unsentStore));
@@ -1076,6 +1094,7 @@ export const startSending = (sent         ) => {
   pressed.add(sent.words.attempt);
   sending.set(sent.words.attempt, sent);
   publish(sent.ctx);
+  getService(Drafts).keepUnsent(sent.ctx);
 };
 // What this document is still sending under `attempt`, if anything.
 export const sendingOf = (attempt        )                           =>

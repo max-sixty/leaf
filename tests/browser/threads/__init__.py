@@ -199,6 +199,21 @@ def paste_image(field, pixels, *, count=1):
     expect(field).not_to_have_attribute("aria-busy", "true")
 
 
+def paste_from_clipboard(page, pixels):
+    """Paste the PNG `pixels` as the user does, from the clipboard with the keyboard."""
+    allow_clipboard(page.context)
+    page.evaluate(
+        """async encoded => {
+      const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+      await navigator.clipboard.write([
+        new ClipboardItem({"image/png": new Blob([bytes], {type: "image/png"})}),
+      ]);
+    }""",
+        base64.b64encode(pixels).decode(),
+    )
+    page.keyboard.press("ControlOrMeta+v")
+
+
 def dispatch_paste(field, pixels, *, count=1):
     """Paste `count` copies of the PNG `pixels` into `field`, waiting for nothing."""
     field.evaluate(

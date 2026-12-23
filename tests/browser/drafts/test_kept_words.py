@@ -2,6 +2,7 @@
 written in: back in their box as unsent words when the page next opens there, and gone
 from the browser once the server has answered for them."""
 
+import re
 from contextlib import contextmanager
 
 import pytest
@@ -9,6 +10,7 @@ from in_page import tab_drafts
 from playwright.sync_api import expect
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
+    SHOW_AS,
     TOKEN,
     draft_control,
     expect_panel_says,
@@ -30,6 +32,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
+from leaf.serving.drafts import DRAFTS
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -39,6 +42,12 @@ NOT_SENT = "Not sent. Kept as a draft"
 SEND = "ControlOrMeta+Enter"
 # The entries the browser keeps for the page (`unsentStore`, runtime/state/storage.ts).
 KEPT = """() => Object.keys(localStorage).filter((key) => key.includes("lf-unsent:"))"""
+# A page that never hears it is going, as one the system or a phone ends.
+UNHEARD = """addEventListener(
+  "pagehide", (event) => event.stopImmediatePropagation(), true)"""
+# A page that never hears it is going or hidden, as one whose browser ends at once.
+ENDED = """for (const [target, kind] of [[window, "pagehide"], [document, "visibilitychange"]])
+  target.addEventListener(kind, (event) => event.stopImmediatePropagation(), true);"""
 
 
 @pytest.fixture(params=["browser", "firefox_browser", "webkit_browser"])
@@ -134,10 +143,11 @@ def test_words_written_while_the_server_was_gone_come_back_unsent(serve, user, s
 
 def test_a_tab_at_an_unsent_comments_address_reports_no_missing_thread(serve, user):
     """The tab comes back at the address of a thread that only the page that sent the
-    comment knew. It says once that the comment wasn't sent, and never, however often it
-    reloads, that the page has no such thread."""
+    comment knew, though that page ended without hearing it was going. It says once that
+    the comment wasn't sent, and never, however often it reloads, that the page has no
+    such thread."""
     url = serve(NOTED_PAGE)
-    page = open_page(None, url, context=user)
+    page = open_page(None, url, context=user, init_script=ENDED)
     with server_gone(serve, page):
         compose(page, "#p1", FIRST)
         page.keyboard.press(SEND)
@@ -419,6 +429,60 @@ def test_a_reply_under_an_unsent_comment_comes_back_with_it(serve, user):
     expect(page.locator('leaf-text[name="reply"]:visible')).to_have_js_property(
         "value", SECOND
     )
+
+
+def test_saved_words_outlive_a_tab_a_phone_drops_in_the_background(serve, user):
+    """A phone hides the page and later ends it unheard. The page next opens on a server
+    that never had the user's words, as leaf.page's does for another visitor. They are
+    back in their box, and saved there."""
+    url = serve(NOTED_PAGE)
+    page = open_page(None, url, context=user, init_script=UNHEARD)
+    write(page_comment(page), FIRST)
+    assert stored_draft_text(page, "general") == FIRST
+    page.evaluate(SHOW_AS, "hidden")
+    page.close()
+    DRAFTS.file(serve.page_dir / "drafts.json").unlink()
+
+    page = open_page(None, url, context=user)
+    heard_draft(page, "general", FIRST)
+    assert stored_draft_text(page, "general") == FIRST
+    nothing_kept(page)
+
+
+def test_words_stay_kept_on_a_page_that_hears_of_no_drafts(serve, user):
+    """A user whose browser quit comes back to leaf.page as another visitor, on its
+    published page, which hears of no drafts. Their words show there and stay in the
+    browser, so they are there again after that page ends unheard."""
+    url = serve(NOTED_PAGE)
+    page = open_page(None, url, context=user)
+    write(page_comment(page), FIRST)
+    assert stored_draft_text(page, "general") == FIRST
+    page.close()
+    DRAFTS.file(serve.page_dir / "drafts.json").unlink()
+
+    def published(route):
+        if route.request.resource_type != "document":
+            return route.fallback()
+        response = route.fetch()
+        drafts = r'<script[^>]*id="lf-drafts".*?</script>'
+        body = re.sub(drafts, "", response.text(), flags=re.DOTALL)
+        assert body != response.text()
+        return route.fulfill(response=response, body=body)
+
+    page = user.new_page()
+    page.add_init_script(UNHEARD)
+    page.route("**/api/**", refuse)
+    page.route("**/*", published)
+    page.goto(url)
+    page.wait_for_function("() => document.body.dataset.lfPresented === '1'")
+    heard_draft(page, "general", FIRST)
+    assert len(page.evaluate(KEPT)) == 1
+    page.close()
+    take_browser_errors(page)
+
+    page = open_page(None, url, context=user)
+    assert stored_draft_text(page, "general") == FIRST
+    nothing_kept(page)
 
 
 def test_an_ordinary_session_leaves_the_browser_no_words(serve, user):

@@ -1109,6 +1109,17 @@ ACTIONS_IN_FORCE = [
     ),
     (
         "ab-fleet",
+        "close",
+        {
+            "request": "ab-close",
+            "asked": "2026-06-01T09:07:00Z",
+            "page_key": "aviary-poles",
+            "title": "Mount the poles",
+        },
+        {},
+    ),
+    (
+        "ab-fleet",
         "ask",
         {
             "request": "ab-ask",

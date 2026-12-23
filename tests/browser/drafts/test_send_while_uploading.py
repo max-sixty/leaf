@@ -20,7 +20,7 @@ from render_harness import (
 )
 
 from browser.drafts.test_reply_sessions import card_reply, narrowed
-from browser.threads import dispatch_paste, paste_image
+from browser.threads import paste_from_clipboard, paste_image
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 
@@ -68,7 +68,7 @@ def uploading(page, box, words=WORDS):
         expect(box).to_have_js_property("value", words)
     held = []
     page.route("**/api/media", lambda route: held.append(route))
-    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    paste_from_clipboard(page, solid_png(40, 30, (255, 128, 64)))
     holding(page, held, 1, "the pasted picture")
     expect(box).to_have_attribute("aria-busy", "true")
     return held, box.locator("xpath=..").locator(".lf-compose-submit")
@@ -148,13 +148,16 @@ def test_a_send_whose_picture_fails_to_upload_keeps_the_words_and_says_why(
     browser, serve
 ):
     """The upload the user's Send waits for fails: nothing is sent, the words stay under
-    the error that says so, and Send no longer says it is under way. Sent again once the
+    the error that says so, the picture goes, and Send no longer says it is under way. Sent again once the
     user has lifted the error, the words go alone."""
     page, field = comment_box(browser, serve)
     held, send = uploading(page, field)
     page.keyboard.press("Enter")
     expect(send).to_have_attribute("aria-busy", "true")
+    picture = page.locator(".lf-compose-media-item")
+    expect(picture).to_have_count(1)
     held.pop().fulfill(status=500, body="")
+    expect(picture).to_have_count(0)
     cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
     expect(cover).to_contain_text("Image not added")
     expect(send).not_to_have_attribute("aria-busy", "true")
@@ -186,7 +189,7 @@ def test_a_comment_put_away_or_changed_before_its_picture_lands_is_not_sent(
     page.keyboard.press("Enter")
     expect(send).to_have_attribute("aria-busy", "true")
     if act == "remove":
-        page.get_by_role("button", name="Remove image", exact=True).click()
+        page.get_by_role("button", name="Remove image, 1 of 2").click()
     else:
         if act == "escape":
             page.keyboard.press("Escape")
@@ -291,7 +294,10 @@ def test_the_next_passage_sends_while_the_last_one_s_picture_uploads(browser, se
     once."""
     page, field = comment_box(browser, serve)
     held, _send = uploading(page, field)
+    picture = page.locator(".lf-compose-media-item")
+    expect(picture).to_have_count(1)
     compose(page, "#p1", "The other passage")
+    expect(picture).to_have_count(0)
     page.keyboard.press("Enter")
     # The held upload keeps the page's trips from ending, so the log is what is read.
     wait_for(
@@ -315,6 +321,7 @@ def test_a_send_in_a_box_opened_again_goes_with_the_picture_still_uploading(
     page.keyboard.press("Escape")
     compose(page, "#p1")
     compose(page, "#p3")
+    expect(page.locator(".lf-compose-media-item")).to_have_count(1)
     page.keyboard.press("Enter")
     expect(send).to_have_attribute("aria-busy", "true")
     assert messages(serve) == []

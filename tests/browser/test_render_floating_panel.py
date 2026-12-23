@@ -6070,8 +6070,6 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     highlighted row, and Escape clears the words, then puts the menu away. A thread
     found opens over the menu, its way back returning to the words."""
     url = serve(LONG_PAGE)
-    # The agent's, since the menu's Undo row names the user's newest comment by its
-    # words, so a search for a thread of the user's finds that row first.
     panel_comment(serve.page_dir, "Is the window long enough?", author="agent")
     page = floating(browser, url)
     search = page.get_by_role("combobox", name="Search menu")
@@ -6150,6 +6148,28 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(page.get_by_role("combobox", name="Search commands")).to_have_value("undo")
+
+
+def test_a_comment_s_words_find_its_thread_and_not_its_undo(browser, serve):
+    """The menu's Undo row quotes the comment it would take back. A search for those
+    words opens the thread, and "undo" finds the row."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    menu = panel_menu(page)
+    undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]')
+    expect(undo).to_contain_text("Is the window long enough?")
+    page.get_by_role("combobox", name="Search menu").click()
+    page.keyboard.type("undo")
+    expect(undo).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Escape")
+    page.keyboard.type("window long")
+    expect(undo).to_have_count(0)
+    page.keyboard.press("Enter")
+    panel_settled(page, view="thread")
+    expect(page.locator(".lf-fp-card .lf-page-thread")).to_contain_text(
+        "Is the window long enough?"
+    )
 
 
 def test_the_menu_s_search_hands_the_agent_words_that_match_nothing(browser, serve):

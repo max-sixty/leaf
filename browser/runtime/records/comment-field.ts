@@ -47,15 +47,15 @@
    attached, then each picture, each with its own removal. It stands where the box's
    owner places it (`shelf`, field-frame.js): a widget's field stands it under the
    field, which keeps the field still in the page's flow as pictures arrive. A
-   rewrite's pictures stand under its words, as its message draws them, where one an
-   upload brings can arrive out of view: it is the paste's result, so it comes into
-   view in the draw that first holds it, unless the user moved on meanwhile
-   (`Landed`). A paste of pictures uploads them in the box's session, unless the box
-   takes none (`refusesMedia`), which it says over its words. An error about the box or
-   its draft (transport/errors.js) stands over its words and actions until the user
-   comes back to them: an edit, a picture pasted, a press on the cover or a key there, a
-   send key or press, which only lifts it and puts the caret at the words' end, or
-   Resume writing. While it stands the box sends nothing, so words the user has not seen
+   rewrite's pictures stand under its words, as its message draws them, where a pasted
+   one can stand out of view: it is the paste's result, so it comes into view as it
+   draws (`IntoView`). A paste of pictures uploads them in the box's session, unless the
+   box takes none (`refusesMedia`), which it says over its words. Each stands in the
+   shelf from the paste, at the size it keeps, and takes presses once it has uploaded.
+   An error about the box or its draft (transport/errors.js) stands over its words and
+   actions until the user comes back to them: an edit, a picture pasted, a press on the
+   cover or a key there, a send key or press, which only lifts it and puts the caret at
+   the words' end, or Resume writing. While it stands the box sends nothing, so words the user has not seen
    again are never sent. An error about the box itself goes as the box does. */
 import {
   AtomRegistry,
@@ -63,7 +63,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlCommand,
   Layer,
   Mount,
   Option,
@@ -77,7 +76,6 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized, counted } from "../lib/words.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
-import { noop } from "../lib/effect-helpers.js";
 import { titleWhereCut } from "../lib/tooltip.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { canvas2D } from "../lib/canvas.js";
@@ -121,6 +119,7 @@ import {
   type SessionReading,
 } from "./editor-sessions.js";
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followBoxGrowth, readBoxPlace } from "./thread/reply-landing.js";
 import { leaveBox } from "./thread/landing.js";
 import { errorOver, Errors, errorsAtom } from "../transport/errors.js";
@@ -416,10 +415,6 @@ const FieldModel = Schema.Struct({
   scope: Schema.String,
   // Whether the browser hears speech, read as the box stood.
   dictates: Schema.Boolean,
-  // The place among the draft's pictures of the newest an upload brought to a rewrite
-  // while the user's word on seeing it stood, until the draw that first holds it
-  // brings it into view (`Landed`).
-  arriving: Schema.NullOr(Schema.Number),
   // The draft a kept press sends (`Landed`), until its owner has saved it: a package's
   // owner reads the draft as it hears the send (extending-leaf.md, `WidgetField`).
   sends: Schema.NullOr(
@@ -437,10 +432,9 @@ const FieldMessage = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Composing: { on: Schema.Boolean },
   CameBack: {},
-  // An upload brought pictures, the newest to come into view where `reveal`.
+  // An upload brought pictures.
   Landed: {
     paths: Schema.Array(Schema.String),
-    reveal: Schema.Boolean,
     send: Schema.NullOr(
       Schema.Struct({ alternate: Schema.Boolean, lands: Schema.Boolean }),
     ),
@@ -692,8 +686,8 @@ const fieldServices = Layer.mergeAll(
               });
     }),
   ),
-  // The thumbnail arriving in the shelf is the paste's result, so only a listener is
-  // told it began.
+  // The picture in the shelf is the paste's result, so only a listener is told the
+  // upload began.
   Upload.toLayer(
     Effect.gen(function* () {
       const notifications = yield* Notifications;
@@ -828,14 +822,8 @@ const AttachEditor = Mount.makeStream(
               get blank() {
                 return current.blank;
               },
-              land: (paths, mayReveal, kept) =>
-                send(
-                  FieldMessage.Landed({
-                    paths: [...paths],
-                    reveal: mayReveal(),
-                    send: kept,
-                  }),
-                ),
+              land: (paths, kept) =>
+                send(FieldMessage.Landed({ paths: [...paths], send: kept })),
             });
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
@@ -918,7 +906,8 @@ const edited = ($: Step, props: CommentFieldProps, value: string) =>
 const takesSend = (props: CommentFieldProps, reads: SendReads) =>
   !props.busy &&
   reads.error === null &&
-  (reads.session.uploading || holdsWith(props, shownDraft(props, reads.draft).raw));
+  (reads.session.uploading !== null ||
+    holdsWith(props, shownDraft(props, reads.draft).raw));
 
 // A send: a covered box only lifts its cover and puts the caret at the words' end
 // (`toWordsEnd`); one held sends nothing; one whose picture is still uploading keeps the
@@ -934,7 +923,7 @@ const sending = <M, S, R, L, W>(
   if (reads.error !== null) return $.run(acting("pass", props)).run(toWordsEnd);
   if (props.busy) return $;
   const stopped = $.run(acting("stop-dictating", props));
-  if (reads.session.uploading)
+  if (reads.session.uploading !== null)
     return stopped.run(acting(alternate ? "keep-alternate" : "keep-send", props));
   const { raw } = shownDraft(props, reads.draft);
   if (!holdsWith(props, raw))
@@ -982,8 +971,12 @@ const boxKeys = (
 type H = Html.H<Msg>;
 // A press that keeps the caret and focus where they are, as the shelf's marks do.
 const keepsFocus = { preventDefault: "always" } as const;
-// A rewrite's picture, by its place among them.
-const SentPicture = Html.ref("CommentField.sentPicture", "p");
+const IntoView = Mount.make("CommentField.intoView", {}, (picture: HTMLElement) =>
+  Effect.sync(() => {
+    scrollIntoView(picture, { block: "nearest" });
+    return Component.noop;
+  }),
+);
 
 // Paints a drawing's picture on the canvas it stands on, at the picture's size: the
 // crop, once its image has come, under the ink. The ink takes the canvas's own colour,
@@ -1117,7 +1110,8 @@ const drawingItem = (h: H, { picture, context, detail }: ShelfDrawing) =>
 
 // An attached image, which a press opens in the media viewer, with its removal on its
 // corner. A rewrite's picture is the one its message draws (records/page-markdown.js,
-// `pageLinks`), in a paragraph of its own as the message sets it.
+// `pageLinks`), in a paragraph of its own as the message sets it. One still uploading
+// (`arriving`) shows the same picture and takes no press.
 const mediaItem = (
   h: H,
   url: string,
@@ -1125,6 +1119,7 @@ const mediaItem = (
   total: number,
   sent: boolean,
   key: string,
+  arriving: boolean,
 ) => {
   const numbered = total > 1;
   const open = actionPress(
@@ -1154,10 +1149,10 @@ const mediaItem = (
         .attr("data-lf-corner", "")
         .on("click", FieldMessage.RemovedMedia({ index })),
   );
-  return (sent ? h.p.ref(SentPicture.at(String(index))) : h.span)
-    .key(key)
-    .class("lf-compose-media-item")
-    .children(open, remove);
+  const item = (sent ? h.p : h.span).key(key).class("lf-compose-media-item");
+  if (!arriving) return item.children(open, remove);
+  const still = item.attr("inert", "").children(open);
+  return sent ? still.onMount(IntoView({})) : still;
 };
 
 // What the draft carries beside its words: the drawing a stroke attached, then each
@@ -1171,6 +1166,7 @@ const shelf = (
   h: H,
   drawing: ShelfDrawing | null,
   paths: readonly string[],
+  uploading: readonly string[],
   sent: boolean,
 ) => {
   const seen = new Map<string, number>();
@@ -1179,7 +1175,7 @@ const shelf = (
     seen.set(url, before + 1);
     return `image:${before}:${url}`;
   };
-  const media = paths.map((path) => scopedMediaUrl(path));
+  const media = [...paths.map(scopedMediaUrl), ...uploading];
   const items = h.div
     .class(sent ? "lf-msg-media" : "lf-compose-media")
     .attr("role", "group")
@@ -1188,7 +1184,7 @@ const shelf = (
     .children(
       drawing ? drawingItem(h, drawing) : null,
       media.map((url, index) =>
-        mediaItem(h, url, index, media.length, sent, keyOf(url)),
+        mediaItem(h, url, index, media.length, sent, keyOf(url), index >= paths.length),
       ),
     );
   // A comment field's shelf scrolls its attachments sideways (response.css); a rewrite's
@@ -1233,7 +1229,6 @@ const CommentFieldNoDeps = Html.component({
   init: () => ({
     composing: false,
     own: false,
-    arriving: null,
     sends: null,
     scope: "",
     dictates: false,
@@ -1254,41 +1249,27 @@ const CommentFieldNoDeps = Html.component({
         dictates,
         own: holdsWith($.props, shownDraft($.props, $.reads.draft).raw),
       }),
-    // The draft or the user's place moved. The draw that first holds a picture an upload
-    // brought to a rewrite brings it into view, as the paste's result; the session
-    // decoded the picture before it landed, so it draws at its size.
+    // The draft or the user's place moved.
     Moved: ($) => {
-      const { raw, paths } = shownDraft($.props, $.reads.draft);
+      const { raw } = shownDraft($.props, $.reads.draft);
       const holds = holdsWith($.props, raw);
       const { here, inBox } = $.reads.place;
       const own = !holds ? false : here || inBox ? true : $.model.own;
-      const { arriving, sends } = $.model;
+      const { sends } = $.model;
       if (sends?.raw === raw)
         return $.evolve({ own, sends: null }).emit(
           CommentFieldEvents.RequestedSend({ ...sends, text: raw.trim() }),
         );
-      if (arriving === null || paths.length <= arriving)
-        return own === $.model.own ? $ : $.evolve({ own });
-      return $.evolve({ own, arriving: null }).run(
-        HtmlCommand.scrollIntoView(SentPicture.at(String(arriving)), noop, {
-          block: "nearest",
-        }),
-      );
+      return own === $.model.own ? $ : $.evolve({ own });
     },
     CameBack: ($) => ($.reads.error === null ? $ : $.run(acting("pass", $.props))),
-    // The pictures an upload brought join the draft as a step of its history. A
-    // rewrite's stand under its words, where the newest can arrive out of view, so it
-    // comes into view once drawn, while the user's word on seeing it stands (`reveal`).
-    Landed: ($, { paths, reveal, send }) => {
+    // The pictures an upload brought join the draft as a step of its history.
+    Landed: ($, { paths, send }) => {
       const { text, paths: before } = shownDraft($.props, $.reads.draft);
       const after = [...before, ...paths];
-      const shown =
-        reveal && $.props.shelf === "message"
-          ? $.evolve({ arriving: after.length - 1 })
-          : $;
       const raw = writeAttachedMedia(text, after);
       const held = send === null || $.props.busy || $.reads.error !== null;
-      return edited(shown, $.props, raw)
+      return edited($, $.props, raw)
         .evolve({ sends: held ? null : { raw, ...send } })
         .run(RecordPictures.make({ before, after }));
     },
@@ -1332,7 +1313,7 @@ const CommentFieldNoDeps = Html.component({
     // why, over an earlier refusal too, so every paste is answered.
     Pasted: ($, { pictures }) => {
       const passed = $.run(acting("pass", $.props));
-      if ($.props.busy || $.reads.session.uploading) return passed;
+      if ($.props.busy || $.reads.session.uploading !== null) return passed;
       const refusal = $.props.refusesMedia;
       return refusal
         ? passed.run(acting("refuse", $.props, refusal))
@@ -1409,7 +1390,7 @@ const CommentFieldNoDeps = Html.component({
       line: lineHint,
     };
     const closed = Boolean(props.closed);
-    const uploading = session.uploading;
+    const uploading = session.uploading !== null;
     const corner = (props.cornerAtRest ?? true) || writing;
     const canSend = takesSend(props, h.reads);
     const micShown =
@@ -1537,7 +1518,13 @@ const CommentFieldNoDeps = Html.component({
             RequestedEnter: () => FieldMessage.PressedEnter(),
           },
           slots: {
-            shelf: shelf(h, props.drawing ?? null, paths, shelfPlace === "message"),
+            shelf: shelf(
+              h,
+              props.drawing ?? null,
+              paths,
+              session.uploading ?? [],
+              shelfPlace === "message",
+            ),
             words: editor,
             trailing: h.slots.trailing,
           },

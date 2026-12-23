@@ -334,13 +334,14 @@ def test_the_page_settles_only_once_the_uploaded_picture_stands_in_the_shelf(
     browser, serve
 ):
     """A pasted picture's upload belongs to the rendering of the paste, so a reading of
-    the settled page, as `page check --render` takes, finds the picture in the shelf
-    rather than an empty one whose picture has yet to land."""
+    the settled page, as `page check --render` takes, finds the picture the draft
+    holds rather than one whose upload has yet to end."""
     page, _box, held = _a_picture_uploading(browser, serve)
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         held.pop().continue_()
     rendered(page)
-    assert page.locator(".lf-compose-media img").count() == 1
+    picture = page.locator(".lf-compose-media img")
+    assert "/media/" in picture.get_attribute("src")
 
 
 def test_a_box_takes_no_words_while_its_picture_uploads(browser, serve):
@@ -368,6 +369,7 @@ def test_pictures_uploading_for_two_passages_each_join_their_own_comment(
     holding(page, held, 2, "the second passage's picture")
     shelf = page.locator(".lf-compose-media img")
     held.pop().continue_()
+    expect(box).not_to_have_attribute("aria-busy", "true")
     expect(shelf).to_have_count(1)
     seconds = shelf.get_attribute("src")
     held.pop().continue_()
@@ -562,6 +564,7 @@ def test_a_suggestion_nobody_changed_leaves_the_passage_free_for_a_comment(
         page.keyboard.press("Enter")
         expect(field).to_have_attribute("placeholder", re.compile("^Comment"))
         assert field.evaluate("field => field.value") == ""
+        expect(field).to_be_focused()
         page.keyboard.press("Escape")
     elif leave == "escape":
         page.keyboard.press("Escape")
@@ -599,7 +602,9 @@ def test_a_suggestion_holding_the_users_words_is_kept(browser, serve):
 
     compose(page, "#p5", "Written as a comment")
     page.keyboard.press("Tab")
+    expect(page.locator(".lf-anchored-comment-box-suggest")).to_be_focused()
     page.keyboard.press("Enter")
+    expect(field).to_be_focused()
     page.keyboard.press("Escape")
     expect(field).to_be_hidden()
 

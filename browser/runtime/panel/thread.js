@@ -80,6 +80,7 @@ import { holdThreadView, letGoHeight } from "./box-motion.js";
 import { nextOpenThread } from "./navigation.js";
 import { threadByKey, threadOf } from "./panel-routes.js";
 import { headSubject } from "./thread-place.js";
+import { arrangementAtom } from "./trial-switch.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
@@ -501,6 +502,8 @@ export function createPanelThread({
       key: thread.key,
       id: thread.id,
       question: threadQuestion(get, thread),
+      // The trial's switch redraws the thread standing open (trial-switch.ts).
+      arrangement: get(arrangementAtom),
       heading: subject
         ? { pending: false, name: subject, titled: true }
         : threadHeadingWords(get, thread),

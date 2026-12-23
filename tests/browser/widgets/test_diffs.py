@@ -1729,7 +1729,7 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, engine):
     """A revision that redraws a thread's own line, and puts another file before its
-    file, leaves the thread's outlet where it stands, so a frame in a reply keeps the
+    file, leaves the thread's outlet where it stands, so a sample in a reply keeps the
     document it loaded. Clearing the host's light DOM with `replaceChildren()` on each
     revision would unload it in WebKit, which lacks `moveBefore` too."""
 
@@ -1745,23 +1745,16 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
         serve.page_dir,
         root,
         "Here is the plan.",
-        '<iframe title="Plan" srcdoc="<p>The plan</p>"></iframe>',
+        '<lf-sample id="plan" label="Plan"><template id="plan-page" data-sample>'
+        "<p>The plan</p></template></lf-sample>",
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch_manifest(first))
     page = open_page(request.getfixturevalue(engine), url)
-    frame = page.locator("lf-diff .lf-diff-thread-outlet iframe")
-    expect(frame).to_be_attached()
-    frame.evaluate("""frame => new Promise(loaded => {
-      const settle = () => {
-        frame.contentWindow.lfKept = true;
-        window.lfFrameLoads = 0;
-        window.lfOutlet = frame.closest('.lf-diff-thread-outlet');
-        frame.addEventListener("load", () => window.lfFrameLoads++);
-        loaded();
-      };
-      if (frame.contentDocument?.readyState === "complete") settle();
-      else frame.addEventListener("load", settle, {once: true});
-    })""")
+    outlet = page.locator("lf-diff .lf-diff-thread-outlet")
+    expect(outlet.locator("[data-lf-load-state=ready]")).to_be_visible()
+    sample = outlet.locator("iframe").content_frame.locator("html")
+    sample.evaluate("() => { window.lfKept = true; }")
+    outlet.evaluate("node => { window.lfOutlet = node; }")
     redrawn = patch("0.py", "@@ -1 +1 @@\n-x\n+y\n") + first.replace("+new", "+newer")
     page_data_model.cmd_data_set(
         serve.page_dir, "review-patch", patch_manifest(redrawn)
@@ -1771,10 +1764,8 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
     expect(
         page.locator('lf-diff [data-lf-datum=\'["a.py","new",2]\']')
     ).to_contain_text("newer")
-    assert frame.evaluate(
-        """frame => [frame.closest('.lf-diff-thread-outlet') === window.lfOutlet,
-          frame.contentWindow?.lfKept, window.lfFrameLoads]"""
-    ) == [True, True, 0]
+    assert outlet.evaluate("node => node === window.lfOutlet")
+    assert sample.evaluate("() => window.lfKept")
 
 
 def test_a_widget_in_a_diff_line_thread_wears_its_package_s_look(browser, serve):

@@ -207,8 +207,9 @@ def test_rows_hold_still_under_the_pointer_through_a_press_on_one(browser, serve
 
 def test_a_row_s_tooltip_stands_beside_the_sidebar(browser, serve):
     """Resting the pointer on a row opens its tooltip beside the sidebar, level with the
-    row, so the rows above and below it stay in view. On the row's ···, the ···'s own
-    tooltip is the only one standing."""
+    row, so the rows above and below it stay in view. The pointer on the row's ···, or a
+    Tab onto it while the pointer rests on the row, leaves the ···'s own tooltip the only
+    one standing (runtime/lib/tooltip.js, one tooltip at a time)."""
     fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
     titles = ("Cut the importer over", "Draft the minutes", "Survey notes")
@@ -220,14 +221,24 @@ def test_a_row_s_tooltip_stands_beside_the_sidebar(browser, serve):
     wait_until_ready(page)
     shown = page.locator(".lf-preview-face:visible")
     row = page.locator("lf-fleet .lf-fleet-row", has_text="Draft the minutes")
+    card = [re.compile(r"^Draft the minutes")]
     row.hover()
-    expect(shown).to_have_count(1)
-    expect(shown).to_contain_text("Draft the minutes")
+    expect(shown).to_have_text(card)
     tip, at = shown.bounding_box(), row.bounding_box()
     assert tip["x"] >= at["x"] + at["width"]
     assert at["y"] < tip["y"] + tip["height"] / 2 < at["y"] + at["height"]
 
-    page.get_by_role("button", name="Details and actions for Draft the minutes").hover()
+    more = page.get_by_role("button", name="Details and actions for Draft the minutes")
+    more.hover()
+    expect(shown).to_have_text(["Details and actions for Draft the minutes"])
+
+    # The ···'s tooltip stands over the middle of the row, so the pointer comes back by
+    # the row's start.
+    row.hover(position={"x": 8, "y": 8})
+    expect(shown).to_have_text(card)
+    row.focus()
+    page.keyboard.press("Tab")
+    expect(more).to_be_focused()
     expect(shown).to_have_text(["Details and actions for Draft the minutes"])
 
 

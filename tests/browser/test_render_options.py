@@ -2237,18 +2237,10 @@ def test_an_options_mark_stands_in_it_whatever_padding_a_page_gives_it(browser, 
 def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, serve):
     """Coming into a question draws each card's digit where its mark was, over the mark's
     own box, so no word moves. A picked card's digit is filled as its mark was, since the
-    mark that said so is out of sight. Done answers a question that takes several, and its
-    picks then show their marks again, which say how far the answer has got."""
-    page = open_page(
-        browser,
-        serve(
-            QUESTION_WITH_CONTEXT_PAGE.replace(
-                'id="storage-options"', 'id="storage-options" multiple'
-            )
-        ),
-    )
-    marks = page.locator("#storage-options > lf-option > .lf-pick")
-    digits = page.locator("#storage-options > lf-option > .lf-key-badge:not(:empty)")
+    mark that said so is out of sight."""
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
+    marks = page.locator("#storage-options lf-option > .lf-pick")
+    digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
     expect(digits).to_have_count(0)
     # From the card's own corner, since the press below scrolls the card into view.
     seats = """els => els.map((el) => {
@@ -2271,9 +2263,6 @@ def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, ser
     picked = page.locator("#storage-options lf-option[selected] > .lf-key-badge")
     other = page.locator("#storage-options lf-option:not([selected]) > .lf-key-badge")
     assert picked.evaluate(fill) != other.evaluate(fill)
-    page.locator("#storage-options .lf-done").click()
-    expect(digits).to_have_text(["2"])
-    assert marks.first.evaluate("el => getComputedStyle(el).opacity") == "1"
 
 
 RECEIPTS_PAGE = leaf_page(
@@ -2336,10 +2325,12 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
         told(page)
 
     def ticks(option):
-        """The shape a mark's fill is cut to, and whether its name says it arrived."""
+        """The shape a mark's fill is cut to, and whether the mark says the answer has
+        arrived: by its name, and in sight, where the user's digit would stand."""
         return page.locator(f"{option} > .lf-pick").evaluate(
             """el => [getComputedStyle(el, '::before').maskImage,
-                      el.ariaLabel.endsWith(', delivered')]"""
+                      el.ariaLabel.endsWith(', delivered') &&
+                        getComputedStyle(el).opacity === '1']"""
         )
 
     with sending(page, "the pick"):

@@ -435,13 +435,17 @@ def test_a_document_longer_than_its_bound_scrolls_and_shows_whole_on_a_press(
     assert held[0] == held[1] > bound, held
 
 
-@pytest.mark.parametrize("top", [40, -60], ids=["below-the-edge", "cut-by-the-edge"])
+@pytest.mark.parametrize(
+    "top", [200, 40, -60], ids=["in-the-window", "below-the-edge", "cut-by-the-edge"]
+)
+@pytest.mark.parametrize("read", [0, 100], ids=["unread", "read-on"])
 @pytest.mark.parametrize("by", ["press", "key"])
 def test_showing_a_whole_document_leaves_its_lines_where_they_were(
-    browser, serve, by, top
+    browser, serve, by, read, top
 ):
-    """The user has scrolled a long document to the window's top, with more of the page
-    under it. Showing it whole adds lines below the ones on screen and moves none."""
+    """The user has scrolled a long document up the window, with more of the page under
+    it, and may have read on inside it. Showing it whole adds lines and moves none of
+    those on screen."""
     filler = "".join(f"<p>Paragraph {n} of the page.</p>" for n in range(40))
     url = serve(
         leaf_page(
@@ -453,17 +457,33 @@ def test_showing_a_whole_document_leaves_its_lines_where_they_were(
     page = open_page(browser, url)
     document = page.locator("#rules")
     listing = document.locator(".lf-text-document-listing > pre")
-    at = "pre => pre.getBoundingClientRect().top"
     page.mouse.move(5, 300)
-    page.mouse.wheel(0, listing.evaluate(at) - top)
+    page.mouse.wheel(0, listing.bounding_box()["y"] - top)
     scroll_settled(page)
-    rendered(page)
+    assert listing.bounding_box()["y"] == pytest.approx(top, abs=2)
+    if read:
+        listing.hover(position={"x": 40, "y": 100})
+        page.mouse.wheel(0, read)
+        scroll_settled(page)
+        expect(listing).to_have_js_property("scrollTop", read)
+    at = """pre => {
+      const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+      while (words.nextNode()) {
+        const start = words.currentNode.data.indexOf('Paragraph 8 ');
+        if (start < 0) continue;
+        const range = document.createRange();
+        range.setStart(words.currentNode, start);
+        range.setEnd(words.currentNode, start + 9);
+        return range.getBoundingClientRect().top;
+      }
+    }"""
     press = document.get_by_role("button", name=SHOW_ALL_RULES)
     if by == "key":
         press.focus()
-        rendered(page)
+    else:
+        press.hover()
+    rendered(page)
     before = listing.evaluate(at)
-    assert before == pytest.approx(top, abs=2)
     if by == "key":
         page.keyboard.press("Enter")
     else:

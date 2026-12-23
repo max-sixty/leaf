@@ -171,6 +171,7 @@ export type ReadingPlace = Partial<Anchor> & {
     intent: UserIntent;
   };
   [DRAWN_PLACE]?: { node: WeakRef<Element>; through: number; below: number };
+  [CARRIED_BAND]?: { box: WeakRef<Element>; top: number };
 } & ({ quote: string; quoteTop: number } | { quote?: never; quoteTop?: never }) &
   (
     | { element: string; elementTop: number | null }
@@ -204,6 +205,9 @@ const READ_BOX = Symbol("box that read the offset");
 // to this DOM. A revision that keeps the node keeps the place; one that replaces it
 // leaves its section to stand for it.
 const DRAWN_PLACE = Symbol("live drawn place");
+// Where a region's landing band stood in the box carrying the region, so words that box
+// takes over from the region keep their place in the window.
+const CARRIED_BAND = Symbol("band in the box that carries the region");
 const drawnPlace = (reading: ReadingPlace | null | undefined) => {
   const place = reading?.[DRAWN_PLACE];
   const node = place?.node.deref();
@@ -1158,6 +1162,12 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     revision: runtime.currentRevision,
     [READ_BOX]: new WeakRef(box),
   };
+  const carrier = region && scrollerFor(upFrom(region.body));
+  if (carrier)
+    view[CARRIED_BAND] = {
+      box: new WeakRef(carrier),
+      top: band.top + carrier.scrollTop,
+    };
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
   const at = focusPlace();
@@ -1298,13 +1308,15 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     const across = shownBox(body);
     const left = Math.max(across.left, bounds.left);
     const right = Math.min(across.right, bounds.right);
-    const x =
-      column !== null && column >= left && column <= right
-        ? column
-        : (left + right) / 2;
-    const drawn =
+    const reader = column !== null && column >= left && column <= right ? column : null;
+    const drawnAcross = (x: number) =>
       drawnAt(body, box, x, boxTop) ??
       paneAbove(box, x, boxTop, line ? line.rect.top : Infinity);
+    const drawn =
+      (reader !== null ? drawnAcross(reader) : null) ??
+      (reader !== null && line && spans(line.block, line.rect, reader)
+        ? null
+        : drawnAcross((left + right) / 2));
     if (drawn) {
       named = drawn.box;
       const { box: node, through, below } = drawn;
@@ -1403,7 +1415,9 @@ export function restorePlace(
     } else {
       const band = landingBand(box);
       if (!band) return;
-      const boxTop = band.top;
+      const carried = view[CARRIED_BAND];
+      const boxTop =
+        carried?.box.deref() === box ? carried.top - box.scrollTop : band.top;
       // Restoration keeps the reader's disclosures and chosen views: a landmark
       // the user has since concealed supplies no geometry, and nothing reopens
       // it. Explicit navigation reveals a destination before restoring a place.

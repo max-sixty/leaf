@@ -178,6 +178,8 @@ import { objectIds } from "../base/ids.js";
 
 
 
+// Where the landing edge stands in a box: `through` its height, and `below` its top.
+
 
 // A live focused place belongs to this DOM, not a serialized history record. Its
 // symbol keeps that node out of JSON; the ordinary passage reading remains the
@@ -205,9 +207,9 @@ const READ_BOX = Symbol("box that read the offset");
 // to this DOM. A revision that keeps the node keeps the place; one that replaces it
 // leaves its section to stand for it.
 const DRAWN_PLACE = Symbol("live drawn place");
-// Where a region's landing band stood in the box carrying the region, so words that box
-// takes over from the region keep their place in the window.
-const CARRIED_BAND = Symbol("band in the box that carries the region");
+// Where a region's landing band stood in the window, so words the box around the region
+// takes over from it keep their place there.
+const REGION_BAND = Symbol("band of the region in the window");
 const drawnPlace = (reading                                 ) => {
   const place = reading?.[DRAWN_PLACE];
   const node = place?.node.deref();
@@ -1130,7 +1132,7 @@ function drawnAt(body         , box         , x        , edge        ) {
 // The first pane `box` carries across `x` that ends between `edge` and `foot`, where the
 // first line below the edge starts.
 function paneAbove(box         , x        , edge        , foot        ) {
-  let first                                                          = null;
+  let first                                  = null;
   for (const { body } of unconcealedReadingRegions()) {
     if (body === box) continue;
     const rect = shownBox(body);
@@ -1162,12 +1164,7 @@ export function capturePlace(region                       = null)               
     revision: runtime.currentRevision,
     [READ_BOX]: new WeakRef(box),
   };
-  const carrier = region && scrollerFor(upFrom(region.body));
-  if (carrier)
-    view[CARRIED_BAND] = {
-      box: new WeakRef(carrier),
-      top: band.top + carrier.scrollTop,
-    };
+  if (region) view[REGION_BAND] = band.top;
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
   const at = focusPlace();
@@ -1319,8 +1316,8 @@ export function capturePlace(region                       = null)               
         : drawnAcross((left + right) / 2));
     if (drawn) {
       named = drawn.box;
-      const { box: node, through, below } = drawn;
-      view[DRAWN_PLACE] = { node: new WeakRef(node), through, below };
+      const { box: node, ...cut } = drawn;
+      view[DRAWN_PLACE] = { node: new WeakRef(node), ...cut };
     }
   }
   if (focusedRecord && !(named && under(named, currentLocation)))
@@ -1415,9 +1412,7 @@ export function restorePlace(
     } else {
       const band = landingBand(box);
       if (!band) return;
-      const carried = view[CARRIED_BAND];
-      const boxTop =
-        carried?.box.deref() === box ? carried.top - box.scrollTop : band.top;
+      const boxTop = band.top;
       // Restoration keeps the reader's disclosures and chosen views: a landmark
       // the user has since concealed supplies no geometry, and nothing reopens
       // it. Explicit navigation reveals a destination before restoring a place.
@@ -1426,7 +1421,11 @@ export function restorePlace(
       if (drawn && under(drawn.node, body)) {
         moveScrollerBy(box, drawn.top() - boxTop);
       } else if (segments.length && view.quote) {
-        moveScrollerBy(box, segmentsBox(segments).top - boxTop - view.quoteTop);
+        const words = segmentsBox(segments);
+        const stood = sameScroller(view, box) ? undefined : view[REGION_BAND];
+        const top = (stood ?? boxTop) + view.quoteTop;
+        const shows = top + words.height > band.top && top < band.bottom;
+        moveScrollerBy(box, words.top - (shows ? top : boxTop + view.quoteTop));
       } else if (!currentLocation) {
         // An unresolved or concealed passage leaves live focus as the precise
         // destination; section and raw-offset fallbacks belong to readings without one.

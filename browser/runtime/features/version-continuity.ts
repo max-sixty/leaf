@@ -72,6 +72,7 @@ import {
   fragmentTarget,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
+import { followingItsEnd } from "../readings/bounds.js";
 import type { Shown } from "../readings/widget-reveals.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
@@ -916,10 +917,7 @@ export function createVersionContinuity({
     // resized records nothing (`regionsSettled`), so a shift there restores the place
     // recorded before the input.
     const settling = new Map<Element, number>();
-    const recordCurrentLocation = () => {
-      const at = focused(readAtom);
-      if (!at || !focusInPage(at)) return;
-      const box = boxOf(at);
+    const recordLocation = (box: Element) => {
       cancelRender(settling.get(box));
       settling.set(
         box,
@@ -928,6 +926,18 @@ export function createVersionContinuity({
           recordPlaces([box], { currentLocation: true });
         }),
       );
+    };
+    // A user on a pane's own control beside the box it scrolls, as a listing's Show all
+    // is, reads in the pane, as the reading keys have it (`readingRegionFor`).
+    const recordPane = (at: Element | null) => {
+      const pane = readingRegionFor(at)?.body;
+      if (pane && pane !== boxOf(at) && !followingItsEnd(pane)) recordLocation(pane);
+    };
+    const recordCurrentLocation = () => {
+      const at = focused(readAtom);
+      if (!at || !focusInPage(at)) return;
+      recordLocation(boxOf(at));
+      recordPane(at);
     };
     whileOpen(onCurrentLocation(recordCurrentLocation));
     whileOpen(onReadingInput(recordCurrentLocation));
@@ -945,6 +955,7 @@ export function createVersionContinuity({
         const box = inputScroller(element, event);
         touched.set(box, inputCount());
         held(box);
+        if (event.type === "pointerdown") recordPane(element);
       }),
     );
     nextRender(() =>

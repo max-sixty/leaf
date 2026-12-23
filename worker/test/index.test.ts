@@ -346,7 +346,7 @@ describe("product-site delivery", () => {
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
   });
 
-  it("answers no request for a service worker's script", async () => {
+  it("answers a request for a service worker's script with one that removes itself", async () => {
     const pages = { idFromString: vi.fn(), get: vi.fn() };
     const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
     for (const path of [
@@ -360,7 +360,11 @@ describe("product-site delivery", () => {
         env,
         executionContext(),
       );
-      expect(response.status).toBe(404);
+      // A worker keeps its scope only if its new script may have it.
+      expect(response.headers.get("Service-Worker-Allowed")).toBe("/");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Content-Type")).toBe("text/javascript");
+      expect(await response.text()).toContain("registration.unregister()");
     }
     expect(pages.get).not.toHaveBeenCalled();
     expect(getByName).not.toHaveBeenCalled();

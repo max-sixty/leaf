@@ -334,13 +334,12 @@ class ActionWords:
         (`_voice`). A child a user wrote says the words its creating action gave
         it, and its sender encloses it. An element that only encloses another named
         one is left out: its words repeat theirs, and a list would otherwise travel
-        whole with every row pressed in it. So is one whose words the action itself
-        sets, as saving a draft does: the document holds the words it replaced, which
-        read beside the action's own `detail` as words that stand. A longer element,
-        such as a form, says an excerpt."""
+        whole with every row pressed in it. A longer element, such as a form, says an
+        excerpt. An action that sets its widget's words (`rewrite`) says nothing: the
+        document holds the words it replaced, which would read as words that stand."""
         event, depends = self._voice(event)
         document = self._document(event)
-        if document is None:
+        if document is None or rewrite(event) is not None:
             return {}
         named = {
             identity: said
@@ -357,13 +356,11 @@ class ActionWords:
         }
         if written:
             enclosing.add(event["widget"])
-        record = event["meaning"].get("state", {}).get("record") or {}
-        rewritten = event["meaning"]["unit"] if record.get("kind") == "body" else None
         return {
             **{
                 identity: fitted(element.words, SECTION_EXCERPT_CHARS)
                 for identity, element in named.items()
-                if element.words and identity not in enclosing | {rewritten}
+                if element.words and identity not in enclosing
             },
             **written,
         }
@@ -431,6 +428,13 @@ class ActionWords:
             or self._created(event, identity)
             or identity
         )
+
+
+def rewrite(event: dict) -> str | None:
+    """The words an action sets as its widget's own, as saving a draft does, or None."""
+    state = (event.get("meaning") or {}).get("state") or {}
+    sets = (state.get("record") or {}).get("kind") == "body"
+    return event["detail"]["value"] if sets else None
 
 
 def _placing_message(thread: dict, element: str) -> dict | None:

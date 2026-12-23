@@ -818,6 +818,37 @@ def test_the_waking_line_quotes_a_long_message_whole(page_dir):
     )
 
 
+def test_the_waking_line_quotes_the_draft_a_question_was_answered_with(page_dir):
+    """Saving a draft the page asks for is the user's answer in their own words, so the
+    line holds those and not the author's words they replaced."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter" required><pre>Pay by 8 January.</pre></lf-draft>'
+            "</section>",
+        )
+    )
+    stamp_version(page_dir)
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": "Pay by 15 January."},
+            "answered": True,
+        },
+    )
+    assert (
+        delivery_model.quoted_input(
+            page_dir, events_model.read_events(page_dir), [saved]
+        )
+        == "The user wrote “Pay by 15 January.”"
+    )
+
+
 def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
     """A card moved between columns names the card, whose words would read to auto
     mode's classifier as a pick of them: moving "Merge the pull request" is no

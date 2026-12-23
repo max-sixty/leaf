@@ -34,7 +34,7 @@ import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
 
-import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
+import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText } from "../lib/text-alignment.js";
@@ -272,38 +272,9 @@ function paintBodies(
     }
 }
 
-// A child an action in force created (`creates`) stood on the page that revision
-// showed, so its painted source holds it too, as passages.py adds it to the file's
-// reading: at its owner's end, marked `data-lf-added`, its words the user's inline
-// Markdown. Without it, an option the user added before the base reads as changed since.
-function placeCreated(
-  doc          ,
-  widgets                                                            ,
-) {
-  for (const [id, { state, specs }] of widgets)
-    for (const [verb, value] of Object.entries(state)) {
-      const creates = specs.get(verb)?.creates;
-      if (!creates || !("units" in value)) continue;
-      const owner = doc.getElementById(id);
-      if (!owner) continue;
-      const { child, words } = creates;
-      for (const [unit, { detail }] of Object.entries(value.units)) {
-        if (doc.getElementById(unit)) continue;
-        const created = doc.createElement(child);
-        created.id = unit;
-        created.toggleAttribute("data-lf-added", true);
-        const text = detail[words];
-        if (typeof text !== "string")
-          throw new Error("A created child requires its declared words");
-        created.append(doc.importNode(inlineMarkdownFragment(text, pageLinks), true));
-        owner.append(created);
-      }
-    }
-}
-
 // A revision's source as that revision shows with `widgets`' state: a copy in a
-// document of its own, its Markdown formatted, its body records painted and the
-// children its actions created placed. `sourceOf` maps each copied element to the
+// document of its own, its Markdown formatted and its body records painted.
+// `sourceOf` maps each copied element to the
 // source element it copies, read before formatting replaces a Markdown body's <pre>;
 // what the painting made has none.
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -398,7 +369,6 @@ export function paintedSource(
   }
   formatDeclaredMarkdown(doc, root);
   paintBodies(doc, widgets);
-  placeCreated(doc, widgets);
   return { doc, root, sourceOf };
 }
 

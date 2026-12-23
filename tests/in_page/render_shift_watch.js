@@ -74,8 +74,8 @@ export function countedWorkOnPress(press         , grown        , work        ) 
 
 // The element inside `widget` a preparation is said from, so the work is the widget's.
 const insideOf = (widget         ) => {
-  const inside = widget.querySelector(".lf-another");
-  if (!inside) throw new Error(`#${widget.id} holds no .lf-another`);
+  const inside = widget.querySelector(".lf-options-write");
+  if (!inside) throw new Error(`#${widget.id} holds no .lf-options-write`);
   return inside;
 };
 

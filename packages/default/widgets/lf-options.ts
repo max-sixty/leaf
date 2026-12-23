@@ -507,6 +507,7 @@ const groupKeys = (
               contextKeys: digit("write"),
               decision: true,
               title: ELSE,
+              description: joinInline(ownWords(state).map(ownName), ", "),
               chosen: ownWords(state).length > 0,
               when: choosing,
               message: OptionsMessage.ReachedField(),

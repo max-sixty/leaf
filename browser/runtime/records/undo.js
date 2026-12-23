@@ -210,6 +210,7 @@ import {
 } from "./drafts.js";
 import { readEditorsForContext } from "./draft-editors.js";
 import { declaredWords } from "../state/registry-contract.js";
+import { widgetStateWith } from "../state/widget-reading.js";
 import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
@@ -320,8 +321,6 @@ function actionWords(
       );
     case "edit":
       return joinInline(["edited ", widget], "");
-    case "add":
-      return joinInline([`added ${quoted(action.words)} to `, widget], "");
     case "set": {
       const value = labelWords(action.value);
       return value
@@ -433,21 +432,13 @@ function placeOf(event           )                   {
 // the reply box of the thread it opened (`under`); a reply's to its thread's reply box;
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
-// A widget's action gives back the words its verb declares to the widget's draft for
-// that verb, the box they were written in. Null for a deletion, whose words come back
-// on the message, and every other gesture that wrote none.
+// Null for a deletion, whose words come back on the message, and every other gesture
+// that wrote none.
 function writtenIn(
   event           ,
 )                                                                                {
   const text = event.text ?? "";
   switch (event.kind) {
-    case "action": {
-      const { widget, verb, detail, meaning } = event;
-      const words = detail ? declaredWords({ detail, meaning }) : null;
-      return widget && verb && words
-        ? { ctx: widgetDraft(widget, verb), text: words }
-        : null;
-    }
     case "comment": {
       const { anchor } = event;
       const thread = threadNamed(event.id, readAtom(threadStateAtom));
@@ -472,6 +463,17 @@ function writtenIn(
     default:
       return null;
   }
+}
+
+// The words a widget's action wrote, given back to the widget's draft for that verb, the
+// box they were written in, once the action is taken back: those the widget no longer
+// holds, since an action carries every word that stands beside what it records.
+function giveBackActionWords({ widget, verb, detail, meaning }           ) {
+  if (!widget || !verb || !detail) return;
+  const standing = widgetStateWith(readAtom, widget)[verb]?.detail;
+  const held = standing ? declaredWords({ detail: standing, meaning }) : [];
+  const words = declaredWords({ detail, meaning }).filter((said) => !held.includes(said));
+  giveBackWords(widgetDraft(widget, verb), words.join("\n\n"));
 }
 
 // Is any of the destination visible past the chrome at rest?
@@ -777,7 +779,8 @@ export function createUndo({
         );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
-        if (written)
+        if (event.kind === "action") giveBackActionWords(event);
+        else if (written)
           giveBackWords(
             written.ctx,
             written.text,

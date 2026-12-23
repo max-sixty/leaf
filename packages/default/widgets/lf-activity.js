@@ -122,8 +122,6 @@ function actionPhrase(action                   )
       };
     case "edit":
       return { what: "edited" };
-    case "add":
-      return { what: `added ${named(action.words)} to` };
     case "set": {
       const value = excerptWords(action.value, NAME);
       return value

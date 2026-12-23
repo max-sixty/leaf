@@ -58,7 +58,6 @@ import { composed, filter as settles } from "./field-editor-settling.js";
 
 
 
-
 export const LeafEditorView = leafEditorView(codemirror);
 
 // A step an owner recorded in the words' history (`record`): `run` makes it happen when
@@ -132,34 +131,10 @@ const fieldExtensions = (field                    ) => [
   EditorView.updateListener.of((update) => {
     if (update.focusChanged) field.focused();
   }),
-  // A one-line field holds one line, so a line break pasted or inserted by the
-  // platform, as Android's editing does, becomes a space.
-  EditorState.transactionFilter.of((tr) => {
-    if (!tr.docChanged || !field.oneLine()) return tr;
-    const breaks               = [];
-    tr.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
-      const insertedText = inserted.toString();
-      for (
-        let at = insertedText.indexOf("\n");
-        at !== -1;
-        at = insertedText.indexOf("\n", at + 1)
-      )
-        breaks.push({
-          from: fromB + at,
-          to: fromB + at + 1,
-          insert: " ",
-        });
-    });
-    return breaks.length ? [tr, { changes: breaks, sequential: true }] : tr;
-  }),
-  settles(field.oneLine),
-  composed(field.oneLine),
+  settles,
+  composed(),
   keymap.of([
-    // A one-line field takes no line break (`field.oneLine`).
-    {
-      key: "Shift-Enter",
-      run: (view) => field.oneLine() || view.state.readOnly,
-    },
+    { key: "Shift-Enter", run: (view) => view.state.readOnly },
     { key: "Enter", run: (view) => field.returned() && newLine(view) },
     {
       key: "Shift-Enter",
@@ -194,7 +169,7 @@ const fieldExtensions = (field                    ) => [
     // Down reaches here only where the caret has no line below (`lineStep`).
     {
       key: "ArrowDown",
-      run: (view) => !field.oneLine() && leaveCode(view),
+      run: leaveCode,
     },
     // Keys at the edge of a line's shown words, and of a row (`deleteAtEdge`,
     // `rowEdge`).
@@ -226,8 +201,7 @@ const fieldExtensions = (field                    ) => [
  * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
  * `head` are its selection. `field.typed(insert)` runs text input the editor takes,
  * from the DOM or an EditContext, `field.returned()` says
- * whether Return may insert a line, `field.oneLine()` whether the field holds one
- * line, `field.message()` whether its words read as a message or, where it edits a
+ * whether Return may insert a line, `field.message()` whether its words read as a message or, where it edits a
  * Markdown body in place, as a file, which joins a paragraph's lines (`joints`),
  * `field.revealed(view, pos)` shows the row holding `pos` in the field's
  * host, and `field.focused()` hears the editor take or lose focus. */

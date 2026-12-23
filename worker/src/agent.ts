@@ -182,33 +182,19 @@ export async function prewarmContainer(
   containerId: string,
   reference: string,
   route: string,
-  sourceId: string,
 ): Promise<void> {
-  const prewarm = Effect.gen(function* () {
-    const allowed = yield* Effect.tryPromise({
-      try: async () =>
-        (
-          await env.SOURCE_AGENT_RATE_LIMITER.limit({
-            key: `prewarm:${sourceId}`,
-          })
-        ).success,
-      catch: (error) => error,
-    });
-    if (!allowed) return false;
-    yield* Effect.tryPromise({
-      try: async () => {
-        const response = await askSession(
-          env,
-          containerId,
-          agentRequest(route, { action: "prewarm" }),
-        );
-        if (!response.ok) {
-          throw new Error(`container prewarm returned ${response.status}`);
-        }
-      },
-      catch: (error) => error,
-    });
-    return true;
+  const prewarm = Effect.tryPromise({
+    try: async () => {
+      const response = await askSession(
+        env,
+        containerId,
+        agentRequest(route, { action: "prewarm" }),
+      );
+      if (!response.ok) {
+        throw new Error(`container prewarm returned ${response.status}`);
+      }
+    },
+    catch: (error) => error,
   });
 
   await Effect.runPromise(
@@ -222,10 +208,6 @@ export async function prewarmContainer(
           durationMs,
           error: errorName(outcome.failure),
         });
-        return;
-      }
-      if (!outcome.success) {
-        leafAgentLog("container_prewarm_denied", { reference, route });
         return;
       }
       leafAgentLog("container_prewarm_completed", { reference, route, durationMs });

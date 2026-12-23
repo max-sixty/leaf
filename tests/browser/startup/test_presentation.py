@@ -241,8 +241,8 @@ def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
 
 def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve):
     """A data renderer runs after the initial page dressing, and a link it draws wears
-    the mark after a link that leaves the page while its href leaves it, as the page's
-    own links do. The target and rel the renderer wrote stand as written."""
+    the mark after a link that leaves the page while its href leaves it, as a themed
+    page's own links do. The target and rel the renderer wrote stand as written."""
     url = data_projection_page(serve)
     # The page's own module for the family, which takes the package's place.
     module = serve.page_dir / "page" / "widgets" / "lf-feed.js"
@@ -294,13 +294,15 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
 
 def test_an_authors_external_link_takes_its_mark_from_the_theme(browser, serve):
     """A link that leaves the page shows only what its author wrote where the page takes
-    no theme, and the mark after its words where a theme draws it. A link holding only a
-    picture takes none on either."""
+    no theme, and the mark after its words where a theme draws it, in prose as in the
+    box a widget draws round its author's words. A link holding only a picture takes none
+    on either, and one in a draft, which Leaf draws, takes the mark on both."""
     source = leaf_page(
         "outside",
         '<h1>Outside</h1><p>Read <a id="words" href="https://example.com/">the '
         'guide</a> <a id="picture" href="https://example.com/"><svg width="16" '
-        'height="16"></svg></a></p>',
+        'height="16"></svg></a></p>'
+        '<lf-draft id="draft"><pre>Read [the guide](https://example.com/)</pre></lf-draft>',
     )
     for packages, reading, content in (
         ((), False, "none"),
@@ -311,6 +313,15 @@ def test_an_authors_external_link_takes_its_mark_from_the_theme(browser, serve):
         words = page.locator("#words")
         expect(words).to_have_attribute("target", "_blank")
         expect(words).to_have_css("content", content, pseudo="after")
+        page.evaluate("""() => {
+          const drawn = document.createElement('div');
+          drawn.dataset.lfGen = '';
+          drawn.innerHTML = '<p data-lf-authored><a id="held" href="https://example.com/">the guide</a></p>';
+          document.querySelector('main').append(drawn);
+        }""")
+        expect(page.locator("#held")).to_have_attribute("data-lf-external", "")
+        expect(page.locator("#held")).to_have_css("content", content, pseudo="after")
+        expect(page.locator("#draft a")).to_have_css("content", '""', pseudo="after")
         expect(page.locator("#picture")).to_have_css("content", "none", pseudo="after")
         page.close()
 
@@ -426,7 +437,8 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
 def test_settled_and_shadow_links_wear_leafs_external_mark(browser, serve):
     """The widget lifecycle has two presentation boundaries outside authored light DOM:
     async work finishes after the first dress, and declared shadow words live beyond it.
-    A link a widget draws wears the mark on a page with no theme."""
+    A link a widget draws in its shadow tree, or marks as
+    generated, wears the mark on a page with no theme."""
     entry = {
         "description": "A project-supplied link.",
         "attributes": {

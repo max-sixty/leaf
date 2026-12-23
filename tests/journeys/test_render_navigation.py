@@ -1770,7 +1770,7 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     expect(external).to_have_accessible_name("other leaf documentation")
     expect(external).to_have_accessible_description("curated source")
     # The mark stands inside the link, so the paragraph ends where it was written: an
-    # empty inline box whose padding the icon fills (surfaces.css).
+    # empty inline box whose padding the icon fills (code-face.css).
     expect(page.locator("#external ~ *")).to_have_count(0)
     expect(external).to_have_attribute("data-lf-external", "")
     mark = external.evaluate("""link => {

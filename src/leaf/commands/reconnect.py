@@ -126,7 +126,8 @@ def serve_again(
     claimed = []
     for page_dir in to_serve(harness):
         try:
-            _claim_from(harness, page_dir, harness, started, directory)
+            claim = prepare_claim(harness, page_dir, directory)
+            _claim_from(harness, page_dir, claim, started)
             claimed.append(page_dir)
         except ServerChanging as error:
             # The session's watch can be bringing up a page the session holds.
@@ -171,15 +172,8 @@ def serve_again(
     return found
 
 
-def _claim_from(
-    holder: Harness,
-    page_dir: Path,
-    harness: Harness,
-    started: float,
-    directory: str | None,
-) -> None:
-    """Claim for `harness` a page whose last claim is `holder`'s, unless that changed."""
-    claim = prepare_claim(harness, page_dir, directory)
+def _claim_from(holder: Harness, page_dir: Path, claim: dict, started: float) -> None:
+    """Publish `claim` on a page while its last claim is still `holder`'s."""
     with (
         reading_page(page_dir),
         serving_locked(page_dir, deadline=_deadline(started)),
@@ -190,33 +184,42 @@ def _claim_from(
             raise Refused("another session has taken the page, or it was released")
 
 
-def take_moved(harness: Harness, started: float, directory: str | None) -> None:
+def take_moved(
+    harness: Harness, started: float, directory: str | None
+) -> list[Finding]:
     """As a session starts, take every page of the one whose conversation was moved into
     it (`Harness.moved_from`), opening no turn. That word also ends the earlier session,
     whose own end may reach Leaf later. A session that has a record took them before,
-    and the user may have resumed the earlier one since."""
+    and the user may have resumed the earlier one since. Return a finding for each page
+    it couldn't take, which no later prompt would look for."""
     if (
         session_record(harness.session) is not None
         or (moved := harness.moved_from()) is None
         or (over := session_record(moved)) is None
     ):
-        return
+        return []
     holder = replace(harness, session=moved)
     end_session(moved)
     carry_on_session(over, harness.session, harness.owner())
     # Hooks named the earlier session's turns, so this one's input reaches it.
     if over["provider"]:
         record_hook_seen(harness.session)
-    for claim in claim_records(moved):
-        with contextlib.suppress(Refused):
-            _claim_from(holder, Path(claim["page"]), harness, started, directory)
+    untaken = []
+    for page_dir in [Path(claim["page"]) for claim in claim_records(moved)]:
+        try:
+            claim = prepare_claim(harness, page_dir, directory)
+            _claim_from(holder, page_dir, claim, started)
+        except Refused:
+            untaken.append(Finding("server-down", values={"page": str(page_dir)}))
+    return untaken
 
 
-def serve_resumed(harness: Harness, started: float) -> None:
+def serve_resumed(harness: Harness, *, started: float | None = None) -> None:
     """As `harness`'s session is resumed, take up the generation it left, where its
     record or its owner has ended, and start each server `to_serve` names. It claims
     nothing and opens no turn. A page that doesn't start waits for the prompt, which
-    tries again and tells the agent why."""
+    tries again and tells the agent why. A hook the session waits for says when it
+    `started`, for its deadline."""
     record = session_record(harness.session)
     # A prompt that came first may have begun a generation nothing owns yet.
     if (
@@ -232,11 +235,10 @@ def serve_resumed(harness: Harness, started: float) -> None:
     if pages := to_serve(harness):
         from leaf.pages.hosting import start_server
 
+        deadline = _deadline(started) if started is not None else None
         for page_dir in pages:
             with contextlib.suppress(Refused):
-                start_server(
-                    page_dir, revive=True, harness=harness, deadline=_deadline(started)
-                )
+                start_server(page_dir, revive=True, harness=harness, deadline=deadline)
 
 
 def _still_held(page_dir: Path, harness: Harness) -> bool:

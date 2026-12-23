@@ -96,9 +96,8 @@
    words were sent.
 
    The anchored comment box keys drafts by anchor, not by one global slot. Its
-   record carries the anchor, mode, drawing and last-touch time. Startup reopens
-   the most recently touched draft. Different passages may therefore hold independent
-   unfinished comments.
+   record carries the anchor, mode, drawing and last-touch time. Different passages may
+   therefore hold independent unfinished comments.
 
    An `lf-draft` editor is a live gesture. Its words are the editor's and this store's,
    never the widget's reading: remote edits and refusal correction draw the saved body
@@ -1112,7 +1111,6 @@ export function moveDraft(from: string, to: string, text: string): string | null
   return activeDraftRecord(to)?.text ?? text;
 }
 export const loadDraft = (ctx: string) => activeDraftRecord(ctx);
-export const draftContexts = () => [...draftCache.keys()];
 export type ListedDraft =
   | {
       part: "comment";

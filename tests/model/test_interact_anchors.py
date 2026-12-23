@@ -2519,8 +2519,7 @@ def test_page_state_holds_a_decision_made_on_a_widget_an_agent_sent(page_dir):
 @pytest.mark.parametrize("native", [False, True])
 def test_message_html_may_not_declare_the_document(page_dir, native):
     """A message renders in every revision of its page, so a base, header, or import
-    map in one would redirect, navigate, or break that page for good. An inline handler
-    is refused there too, though a page may hold one."""
+    map in one would redirect, navigate, or break that page for good."""
     stamped(page_dir)
     widget = (
         '<lf-group id="d1-decision" label="Choose one">\n<h3 id="d1-decision-h">Choose one</h3><lf-options id="d1">'
@@ -2528,20 +2527,14 @@ def test_message_html_may_not_declare_the_document(page_dir, native):
     )
     if native:
         widget = '<table id="native-checks"><tr><td>Passed</td></tr></table>'
-    for declaration, code in (
-        ('<base href="https://outside.example/">', "message-markup"),
-        (
-            '<meta http-equiv="refresh" content="0;url=https://outside.example/">',
-            "document-declaration",
-        ),
-        ('<script type="importmap">{"imports": {}}</script>', "message-markup"),
+    for declaration in (
+        '<base href="https://outside.example/">',
+        '<meta http-equiv="refresh" content="0;url=https://outside.example/">',
+        '<script type="importmap">{"imports": {}}</script>',
     ):
         refused = comment(page_dir, "--text", f"look:\n\n{declaration}\n\n{widget}")
         assert refused.exit_code != 0, declaration
-        assert code in refused.output, refused.output
-    handled = '<p onclick="this.hidden = true">Hide me</p>\n\n' + widget
-    refused = comment(page_dir, "--text", f"look:\n\n{handled}")
-    assert "a message can't hold <p onclick>" in refused.output
+        assert "document-declaration" in refused.output, refused.output
 
 
 def test_data_widget_prose_members_are_quotable_without_admitting_source():

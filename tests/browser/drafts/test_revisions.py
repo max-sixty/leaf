@@ -1037,3 +1037,26 @@ def test_a_press_on_an_edit_whose_section_is_gone_puts_it_in_the_page_comment(
     listed = drop_crew_while_editing(page, serve, "Four on deck.", 2)
     listed.click()
     expect(panel_field(page)).to_have_js_property("value", "Four on deck.")
+
+
+def test_words_saved_into_a_section_that_has_gone_stay_the_users(browser, serve):
+    """The agent's version without the section arrives as the user writes there, and they
+    save. The page says the save didn't take, keeps their words in the editor, and once
+    they open the new version has them under Drafts."""
+    page = open_page(browser, live_url(serve(CREW_PAGE)))
+    page.locator("#crew-note").hover()
+    press_draft_control(page, "edit", "crew-note")
+    editor = page.locator("#crew-note leaf-text")
+    write(editor, "Four on deck.")
+    round_trip(page)
+    (serve.page_dir / "index.html").write_text(CREW_PAGE.replace(CREW, ""))
+    expect(latest_press(page)).to_be_visible()
+    editor.press("ControlOrMeta+Enter")
+    expect(page.locator("#crew-note")).to_contain_text("Not saved; edit kept")
+    expect(editor).to_have_js_property("value", "Four on deck.")
+    consume_browser_errors(page, "400")
+
+    latest_press(page).click()
+    wait_for_revision(page, 2)
+    open_threads(page)
+    expect(page.locator(".lf-fp-draft")).to_contain_text("Four on deck.")

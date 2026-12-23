@@ -410,6 +410,26 @@ def test_history_keeps_a_pick_as_made():
     ]
 
 
+def test_words_set_on_a_widget_a_revision_left_out_are_refused():
+    """Nothing on the live page could show the words, so the refusal gives them back to
+    the user. Another act on what the revision left out stands in the log as before
+    (`test_history_keeps_a_pick_as_made`)."""
+    draft = '<lf-draft id="note"><pre>Two on deck.</pre></lf-draft>'
+    whole = model.leaf_page("Crew", f"<h1>Crew</h1>{draft}")
+    without = model.leaf_page("Crew", "<h1>Crew</h1>")
+    save = {
+        "kind": "action",
+        "widget": "note",
+        "verb": "edit",
+        "detail": {"value": "Four on deck."},
+        "answered": True,
+    }
+    model.reading({1: whole}, (save,))
+    with pytest.raises(events_model.EventRefused) as refused:
+        model.reading({1: whole, 2: without}, (save,))
+    assert [each.code for each in refused.value.findings] == ["left-out-widget"]
+
+
 def test_an_answer_in_the_users_own_words_reads_as_them_everywhere():
     """What the user typed stands beside their picks in history, on the undo offer and in
     the question's answer, and a Done says the words the pick it confirms held, whatever a

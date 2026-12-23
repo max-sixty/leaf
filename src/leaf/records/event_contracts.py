@@ -15,7 +15,7 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
-from leaf.log.action_words import described, element_names, widget_facts
+from leaf.log.action_words import described, element_names, rewrite, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
@@ -480,10 +480,27 @@ def stale_move_error(view, event: dict, spec: dict, events: list):
 
 def stale_decision_error(view, event: dict, events: list) -> Finding | None:
     """Why an action made on an older revision would never stand: a revision since
-    marked what it rests on `restated`, which takes the action back whole. A refusal
+    marked what it rests on `restated`, which takes the action back whole, or left out
+    of the page the widget whose words it sets, as an `lf-draft` edit does. A refusal
     gives the user back what they did, their words included."""
     if event["kind"] != "action":
         return None
+    newest = view.revisions[-1] if view.revisions else None
+    if (
+        rewrite(event) is not None
+        and event["meaning"]["scope"] == "page"
+        and event["widget"] not in view.document(newest).by_id
+    ):
+        return Finding(
+            "left-out-widget",
+            values={
+                "kind": event["kind"],
+                "verb": event["verb"],
+                "widget": event["widget"],
+                "revision": event["revision"],
+                "newest": newest,
+            },
+        )
     restated = restated_under(event, retractions(events), contents(view.within))
     if (
         not restated

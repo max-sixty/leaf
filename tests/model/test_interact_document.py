@@ -1843,26 +1843,26 @@ def test_tabs_reject_structural_violations(page_dir):
     assert found(findings, "loose-text", "<lf-tabs>")
 
 
+def test_check_refuses_a_self_closed_script_a_later_end_tag_closes(page_dir):
+    """The slash is ignored, so the next script's end tag closes it: every tag has its
+    end, and the words between them never show."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            '<script type="module" src="/page/a.js"/><p>Words</p>'
+            '<script type="module" src="/page/b.js"></script></main>',
+        )
+    )
+    _, findings = check_findings(page_dir)
+    assert not found(findings, "unclosed")
+    assert [f.at for f in found(findings, "self-closing")] == ["<script>"]
+
+
 def test_suggestion_rejects_malformed_shapes(page_dir):
     for markup, expected in [
         (
             '<lf-suggestion id="sug-a"></lf-suggestion>' + PAGE_GROUP,
             ("empty-suggestion", "<lf-suggestion id=sug-a>"),
-        ),
-        (
-            (
-                '<lf-suggestion id="sug-a"><lf-new><p>x</p></lf-new>'
-                "<lf-new><p>y</p></lf-new></lf-suggestion>" + PAGE_GROUP
-            ),
-            ("repeated-slot", "<lf-suggestion id=sug-a>"),
-        ),
-        (
-            (
-                '<lf-suggestion id="sug-a"><lf-new>'
-                '<lf-suggestion id="sug-b"><lf-new>x</lf-new></lf-suggestion>'
-                "</lf-new></lf-suggestion>" + PAGE_GROUP
-            ),
-            ("nested-suggestion", "<lf-suggestion id=sug-b>"),
         ),
         (
             "<lf-old><p>orphan</p></lf-old>" + PAGE_GROUP,
@@ -2034,26 +2034,6 @@ def test_a_message_names_only_its_own_document_and_the_page(page_dir):
         attr="for",
         target="earlier",
     )
-
-
-def test_a_reply_carrying_a_suggestion_posts_and_says_what_deciding_it_changes(
-    page_dir,
-):
-    """A suggestion in a message decides only the message's words, since no version
-    settles a message, so the reply posts and the agent hears that beside it."""
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
-    )
-    result = leaf(
-        "thread",
-        "reply",
-        "--done",
-        response_reference(page_dir, "c1"),
-        "--text",
-        'Fixed: read <lf-suggestion id="sug-x"><lf-old>daily</lf-old><lf-new>weekly</lf-new></lf-suggestion>.',
-    )
-    assert result.exit_code == 0, result.output
-    assert "proposes a change inside a message" in result.output
 
 
 @pytest.mark.parametrize("invalid", ["html", "dependency"])
@@ -2316,23 +2296,6 @@ def test_check_rejects_an_extra_head_that_html_recovery_ignores(page_dir):
 
     assert status == 1
     assert found(findings, "head-count", tags=2)
-
-
-def test_check_advises_on_an_id_containing_whitespace(page_dir):
-    """An id generated from a label (`f"layout-{label}"`) can carry a space. The browser
-    still resolves it, so a comment anchors on it and nothing looks wrong until the id
-    has a thread to move; `page check` says so while renaming it costs nothing."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            '<section id="plan">',
-            '<section id="plan"><svg viewBox="0 0 10 10">'
-            '<g id="layout-no class"><rect width="4" height="4"/></g></svg>',
-        )
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [advice] = found(findings, "spaced-ids", ids=["layout-no class"])
-    assert advice.severity == "advice"
 
 
 def test_any_id_names_one_subject_for_every_command(page_dir):

@@ -23,7 +23,8 @@ you have already done, so check before you repeat an edit or an outside action.
   revision changed them. Don't act on them: `events` holds what stands in their place.
 - `says` holds the words of each element the event names, as they stood on the revision
   the user saw, and `names` what each is called. The list a card moved to and a form
-  they sent are only named.
+  they sent are only named, and an element whose words the event sets, such as a saved
+  draft, is in neither.
 - `elided` counts the messages left out of a long thread.
   `leaf page state <page> <message>`, with the id of any message in it, reads the thread
   whole.

@@ -298,12 +298,12 @@ def render_revision(
     """Everything wrong with a served revision that only a browser can see, read on one
     page loaded at the `desktop` viewport in `scheme`: a
     console error (a widget failing soft is one, since the page reports it),
-    a page error, a request that 404s,
+    a page error,
     an upgrade module that never defines its declared element,
     an element showing words with no box for a mark to hang on, so a comment anchored
     there would outline nothing and the On Me walk would travel to the top of the page,
     words the user can read and can't select, a word the registry promised that never
-    reached the page, a revision that authors widget state the log replays over, a
+    reached the page, a
     widget whose render() is relative, so a read's replay of the sender's own gesture
     moves the page again, and an SVG paint token that does not resolve to valid paint;
     and as advice, an attribute a module left on a widget that its entry

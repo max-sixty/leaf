@@ -2820,7 +2820,8 @@ flowchart TD
 },
 "awaits": {
   "value": "choose",
-  "when": {"settled": [false]}
+  "when": {"settled": [false]},
+  "receipt": true
 }
 </code></pre>
                 <lf-note at="2"
@@ -2864,6 +2865,10 @@ flowchart TD
                   >The widget asks only while its markup lacks <code>settled</code>, the
                   attribute the agent adds once it has carried the decision
                   out.</lf-note
+                >
+                <lf-note at="18"
+                  >The widget shows on the pick whether the agent has it, with one tick
+                  or two, so the margin adds no Queued or Delivered mark.</lf-note
                 >
               </lf-code>
               <p id="coordinate">
@@ -3456,7 +3461,9 @@ flowchart TD
                 A label beside each comment or widget update records its delivery and
                 handling from recorded evidence alone.
                 <strong>On it</strong> relays the agent’s own word, with the age of the
-                line that said it; italic labels are Leaf’s observations.
+                line that said it; italic labels are Leaf’s observations. A pick in
+                <code>lf-options</code> shows one tick in place of
+                <em>Queued for Claude</em> and two in place of <em>Delivered</em>.
               </p>
               <table id="stages-table" class="site-compact gist">
                 <thead>
@@ -3534,7 +3541,7 @@ flowchart TD
                   </tr>
                   <tr id="stages-unsent">
                     <th scope="row">
-                      <em>Kept in this tab until the page is back</em>
+                      <em>Not sent yet</em>
                     </th>
                     <td>
                       The tab can’t reach the page’s server. The tab keeps the update

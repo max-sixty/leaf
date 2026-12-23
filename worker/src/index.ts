@@ -157,10 +157,10 @@ const CONTAINER_POLL_MS = 100;
 // first, for this long.
 const CONTAINER_PLACING_MS = 15_000;
 const CONTAINER_PLACING_PAUSE_MS = 250;
-// An upload reaches Cloudflare's edges over some seconds, about 20 as measured on
+// An upload reaches Cloudflare's edges over some seconds, from 5 to 80 as measured on
 // leaf.page, and until then one browser's requests land on either version. So a version
 // opens, serving its own release, only once every edge should be running it.
-const SETTLING_MS = 2 * 60 * 1000;
+const SETTLING_MS = 5 * 60 * 1000;
 interface AcceptedEvent {
   event: Event;
   needsReply: boolean;
@@ -1250,11 +1250,11 @@ export default {
     if (existing === null) {
       answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
     }
+    if (showing) stampDelivery(answer.headers, route, manifest);
     // Only Python's own answer, which names its session (`Leaf-Session: active`), shows
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
-    if (showing) stampDelivery(answer.headers, route, manifest);
     // Showing a page's live samples writes nothing on it, so a published page stays one,
     // whose open tab asks no container for news. The same goes for a sample's release.
     if (request.method === "POST" && route.inside === "api/samples")

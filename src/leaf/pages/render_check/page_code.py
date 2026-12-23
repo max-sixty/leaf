@@ -3,9 +3,11 @@
 The check runs the exact candidate once: through upgrade, authoritative presentation,
 and one rendering frame after it, in the reader's color scheme (`command.user_scheme`)
 at the reader's window (`command.desktop_viewport`), and photographs the top of the
-page (`screens.save_opening`). A page with no code of its own is run for its pictures,
-which cost the run whatever the page holds. With `--render` the render check's page
-takes this reading (`PageCode`), and its screens include the pictures.
+page (`screens.save_opening`). It then narrows that window to a phone's and advises on
+what the page cuts off there or sets past the window (`screens.out_of_reach_on_a_phone`).
+A page with no code of its own is run for these, which cost the run whatever the page
+holds. With `--render` the render check's page takes this reading (`PageCode`), its
+screens include the pictures, and it reads the page at a phone's width among many.
 
 A thread message takes the same run before it posts, where
 `browser_judged.places_judged_widget` selects its markup (`messages.py`).
@@ -22,11 +24,11 @@ reader who uses it (`browser.launch_browser`), hands the run no post's body. The
 preview server answers the posts and records none (`http_routes.capture_gate`).
 
 A pass is narrower than `--render`: a request that fails without failing the page's code
-passes, nothing here reads layout, color schemes, print, or replay, and code that throws
-only after a gesture or a timer is not reached. `package check --render` presses each
-control in a package's worked examples and reads these same reports after each press
-(`widget_quality`, `press-threw`); `page check --render` also toggles authored preview
-controls (`preview-shift`), while plain `page check` presses nothing.
+passes, nothing here reads the rest of the layout, color schemes, print, or replay, and
+code that throws only after a gesture or a timer is not reached. `package check --render`
+presses each control in a package's worked examples and reads these same reports after
+each press (`widget_quality`, `press-threw`); `page check --render` also toggles authored
+preview controls (`preview-shift`), while plain `page check` presses nothing.
 """
 
 import re

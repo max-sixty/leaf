@@ -210,6 +210,13 @@ def action(event: dict) -> dict:
     return {"form": "verb", "verb": event["verb"]}
 
 
+def rewrite(event: dict) -> str | None:
+    """The words an action sets as its widget's own, as saving a draft does, or None."""
+    state = (event.get("meaning") or {}).get("state") or {}
+    sets = (state.get("record") or {}).get("kind") == "body"
+    return event["detail"]["value"] if sets else None
+
+
 def _placing_message(thread: dict, element: str) -> dict | None:
     """The latest message in `thread` whose anchor named `element`."""
     return next(

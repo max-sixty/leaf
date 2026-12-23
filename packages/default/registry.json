@@ -29,7 +29,7 @@
         }
       },
       "file-list": {
-        "description": "File paths with optional Git status, opaque datum keys, and the path currently displayed by a file viewer.",
+        "description": "File paths with optional Git status, counts of changed lines, opaque datum keys, and the path currently displayed by a file viewer.",
         "schema": {
           "type": "object",
           "properties": {
@@ -48,6 +48,14 @@
                   },
                   "status": {
                     "enum": ["added", "modified", "deleted", "renamed"]
+                  },
+                  "additions": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "deletions": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": ["path"],
@@ -220,7 +228,8 @@
       "value": "choose",
       "when": {
         "settled": [false]
-      }
+      },
+      "receipt": true
     },
     "verbs": {
       "choose": {
@@ -340,7 +349,7 @@
     },
     "content": "data",
     "visual": { "prefixes": ["point:", "axis:", "legend:", "text:"] },
-    "instructions": "In `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), write a JavaScript expression for the options object you would pass to `Plot.plot`. `Plot` and `width` are the names in scope, and the data goes inline. The chart requires an `ariaLabel` describing it. Leave `width` and `height` out of the options: read `width` to fit the ticks to the room, and set a height other than the default with `data-height` on the element. Write dates as ISO strings on an explicitly typed time scale, `utc` for days and months, and give moments a time zone, such as 2026-06-01T14:00Z. Categorical color scales of up to `$series.steps` (5) categories default to Leaf's `var(--lf-series-1)`..`var(--lf-series-N)`; larger domains fall back to Plot's palette (merge small series or split charts when color-vision safety matters). Use `var(--lf-series-N)` for constant mark colors, and a Plot scheme for continuous color scales. Title the chart in the heading or prose around it rather than with Plot's `title`. The reader sees each point's value by pointing at it or tapping it, or by focusing the chart and stepping with the arrow keys, on every line, area, bar, cell, dot and rect, and comments on the point they are on. A comment's anchor names that point's datum as `point:` then the mark's place among those marks and each channel's value, as in `point:0;x=2026-05-11;y=26`, so it stays on the datum while its values do. A comment can also stand on an axis or a legend entry, which `leaf page state` lists among the chart's parts, or on a text the chart draws, such as an axis's title or a line's label, named `text:` then its words, as in `text:peak`. The tip shows Plot's rows in Plot's order and format, one label and value per line. The first line is the bold heading. To supply the lines yourself, give the mark a `title` channel, such as `title: (d) => ...` among its options. To show values on only some marks, or on a rule or text, give those marks Plot's `tip` option or a `title` channel, and the others show none. Add fields with Plot's `channels` option. Use the mark's `tip` options to order, format or omit channels with `format` (for example, `tip: {format: {y: true}}` puts y first), and to control what the pointer picks with `pointer`, `maxRadius`, `px` and `py`. Leaf draws the tip, so leave out Plot's `tip` mark and `pointer` transforms. Leaf widens the margins to fit the words beside the plot, up to two thirds of the chart, so leave `marginLeft` and the others out, and shorten or wrap a name too long for a phone, as `Plot.axisY({lineWidth: 10})` does. When `page check --render` reports overlapping labels, use fewer category ticks, or choose them by `width`. Plot takes a mark's `dx`, `dy` and `textAnchor` as one value for the whole mark, so labels that each need their own offset, such as line ends that meet, each take a mark of their own.",
+    "instructions": "In `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`), write a JavaScript expression for the options object you would pass to `Plot.plot`. `Plot` and `width` are the names in scope, and the data goes inline. The chart requires an `ariaLabel` describing it. Leave `width` and `height` out of the options: read `width` to fit the ticks to the room. A height in your CSS, or `data-height` on the element, sets the chart's height: `height: 100%` fills a row, and an `aspect-ratio` needs `height: auto` beside it. Write dates as ISO strings on an explicitly typed time scale, `utc` for days and months, and give moments a time zone, such as 2026-06-01T14:00Z. Categorical color scales of up to `$series.steps` (5) categories default to Leaf's `var(--lf-series-1)`..`var(--lf-series-N)`; larger domains fall back to Plot's palette (merge small series or split charts when color-vision safety matters). Use `var(--lf-series-N)` for constant mark colors, and a Plot scheme for continuous color scales. Title the chart in the heading or prose around it rather than with Plot's `title`. The reader sees each point's value by pointing at it or tapping it, or by focusing the chart and stepping with the arrow keys, on every line, area, bar, cell, dot and rect, and comments on the point they are on. A comment's anchor names that point's datum as `point:` then the mark's place among those marks and each channel's value, as in `point:0;x=2026-05-11;y=26`, so it stays on the datum while its values do. A comment can also stand on an axis or a legend entry, which `leaf page state` lists among the chart's parts, or on a text the chart draws, such as an axis's title or a line's label, named `text:` then its words, as in `text:peak`. The tip shows Plot's rows in Plot's order and format, one label and value per line. The first line is the bold heading. To supply the lines yourself, give the mark a `title` channel, such as `title: (d) => ...` among its options. To show values on only some marks, or on a rule or text, give those marks Plot's `tip` option or a `title` channel, and the others show none. Add fields with Plot's `channels` option. Use the mark's `tip` options to order, format or omit channels with `format` (for example, `tip: {format: {y: true}}` puts y first), and to control what the pointer picks with `pointer`, `maxRadius`, `px` and `py`. Leaf draws the tip, so leave out Plot's `tip` mark and `pointer` transforms. Leaf widens the margins to fit the words beside the plot, up to two thirds of the chart, so leave `marginLeft` and the others out, and shorten or wrap a name too long for a phone, as `Plot.axisY({lineWidth: 10})` does. When `page check --render` reports overlapping labels, use fewer category ticks, or choose them by `width`. Plot takes a mark's `dx`, `dy` and `textAnchor` as one value for the whole mark, so labels that each need their own offset, such as line ends that meet, each take a mark of their own.",
     "example": "<lf-chart id=\"review-latency\"><pre>\n{\n  ariaLabel: \"Hours to first review by week: backend fell from 31 to 12, frontend from 18 to 11\",\n  x: {type: \"utc\", ticks: \"monday\", label: null},\n  y: {grid: true, label: \"hours to first review\"},\n  color: {legend: true},\n  marks: [\n    Plot.lineY(\n      [\n        {week: \"2026-05-04\", team: \"backend\", hours: 31},\n        {week: \"2026-05-18\", team: \"backend\", hours: 12},\n        {week: \"2026-05-04\", team: \"frontend\", hours: 18},\n        {week: \"2026-05-18\", team: \"frontend\", hours: 11},\n      ],\n      {x: \"week\", y: \"hours\", stroke: \"team\", marker: true},\n    ),\n  ],\n}\n</pre></lf-chart>"
   },
   "lf-shot": {

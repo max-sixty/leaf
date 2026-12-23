@@ -144,8 +144,9 @@ def batch(earlier: list[dict], newest: dict) -> dict:
 
 def delivery(identity: str, captured: dict) -> dict:
     """The delivery `identity` of the batch `captured`, with the handling the kernel
-    registry gives its events."""
-    return {"id": identity, "batches": [handled(captured, kernel_registry())]}
+    registry gives its events, which are messages rather than commands."""
+    batch = handled(captured, kernel_registry(), commands=set())
+    return {"id": identity, "batches": [batch]}
 
 
 def journey_delivery() -> dict:

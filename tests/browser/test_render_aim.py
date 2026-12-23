@@ -3452,6 +3452,7 @@ def test_a_picture_is_one_addressable_element_however_many_ids_its_renderer_coin
     expect(page.locator("[data-lf-aimed]")).to_have_id("flow")
     page.keyboard.up("Alt")
     page.keyboard.press("l")
+    expect(page.locator('.lf-legend-box[data-lf-for="t"]')).to_be_visible()
     assert set(
         page.eval_on_selector_all(
             ".lf-legend-box", "bs => bs.map(b => b.dataset.lfFor)"

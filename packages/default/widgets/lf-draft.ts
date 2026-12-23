@@ -282,11 +282,11 @@ export const DraftName = UiAtom.family(
   { name: "Draft.name" },
 );
 
-const TOOLS = [
-  ["edit", "mark"],
-  ["save", "mark"],
-  ["cancel", "inline"],
-] as const;
+const TOOLS: [Tool, string][] = [
+  ["edit", "edit"],
+  ["save", "save"],
+  ["cancel", "discard"],
+];
 // The nodes the draft's Commands look up: its own element, the saved words' body, and
 // the open editor.
 const DraftRoot = Renderer.ref<HTMLElement>("Draft.root");
@@ -1084,25 +1084,21 @@ export const Draft = Html.component({
                     .attr("role", "status")
                     .attr("hidden", failed ? undefined : "")
                     .children(failed ? "Save failed. The edit is kept." : ""),
-                  TOOLS.map(([key, role]) =>
+                  TOOLS.map(([key, action]) =>
                     actionPress(
                       h,
-                      role,
-                      role === "inline" ? "lf-draft-discard" : "",
+                      "mark",
+                      "",
                       undefined,
                       {
                         key,
-                        ...(role === "mark" && {
-                          action: key === "save" && failed ? "retry" : key,
-                        }),
+                        action: key === "save" && failed ? "retry" : action,
                         detail: [key === "edit" && available && EDIT_MOD_HINT],
                       },
                       (press) =>
                         keys
                           .control(press, `draft.${key}`)
                           .attr("data-lf-draft-action", key)
-                          .attr("data-lf-hint", role === "inline" ? "" : undefined)
-                          .children(role === "inline" ? "Discard" : null)
                           // A click from the keyboard carries no pointer (`pointerId` -1).
                           .on("click", ({ pointerId }) =>
                             DraftMessage.PressedTool({

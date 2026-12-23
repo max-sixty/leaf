@@ -133,8 +133,8 @@ def stop_when_service_ends(page_dir: Path, server_id: str) -> None:
     claimant that dies without ending its session writes nothing. Maintenance
     uses this timer alone: retained pages must not each hold a native watcher.
 
-    A server whose session has ended retires after its grace, for a resumed session's
-    prompt to serve again (`reconnect`)."""
+    A server whose session has ended retires after its grace, for a resumed session to
+    serve again (`reconnect`)."""
 
     orphaned_at = None
     last_error: str | None = None

@@ -46,6 +46,7 @@ allowed-tools:
   - Bash(jq:*)
   - Bash(mktemp:*)
   - Read(~/.local/state/leaf/screens/**)
+  - Read(/${CLAUDE_SKILL_DIR}/**)
 ---
 
 Make the user a Leaf page: they comment on any passage, their answers reach you, and

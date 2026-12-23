@@ -2320,10 +2320,9 @@ export const Playground = Html.component({
         .ref(PlaygroundRoot)
         .attrs({
           ...attributes,
-          "data-lf-playground-chosen": standing
+          "data-lf-playground-chosen": standing?.chosen
             ? JSON.stringify(standing.values)
             : undefined,
-          "data-lf-playground-edited": standing && !chosen ? "" : undefined,
         })
         .style({
           ...properties,

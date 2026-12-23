@@ -284,6 +284,8 @@ import { ServerClient } from "../transport/server-client.js";
 
 
 
+
+
 // The user's working place, read once as they step into the floating panel, whose
 // place-keeping commands hand it back. `focus` is the node they had focused, when the
 // reading comes after focus has left it. `thread` is the thread view that node stood

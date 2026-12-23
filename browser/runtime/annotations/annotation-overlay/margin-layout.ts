@@ -569,8 +569,8 @@ export const marginLayout = supplied.atom;
 export const marginLayoutNow = () => supplied.peek();
 
 /** Stands the margin's layout in the rail's toolbar (`root`) and nav (`projection`) until
- *  the scope closes. `rowsChanged` runs a frame after the rail's rows change, move or
- *  come near the window, and once for a run of such frames, as a scroll is. */
+ *  the scope closes. `rowsChanged` runs at most once a frame, whenever the rail's rows
+ *  change, move or come near the window, and in the frame after the last of those. */
 export const supplyMarginLayout = (
   root: HTMLElement,
   projection: HTMLElement,
@@ -647,17 +647,20 @@ function standLayout(
     },
     { root: document, rootMargin: "100% 0px" },
   );
-  // The rows are read in the frame after the one that moved them. A scroll moves a
-  // carrier as its frame is drawn, so in that frame a row it holds still measures where
-  // it stood before.
   let wayIn = 0;
   function rowsChanged() {
+    const read = () => {
+      if (!signal.aborted) onRowsChanged(self);
+    };
     cancelRender(wayIn);
     wayIn = nextRender(() => {
+      // A scroll moves a carrier as its frame is drawn, so in that frame a row it holds
+      // can still measure where it stood before.
       wayIn = nextFrame(() => {
         wayIn = 0;
-        if (!signal.aborted) onRowsChanged(self);
+        read();
       });
+      read();
     });
   }
   // An element's registration while its row stands.

@@ -5,6 +5,7 @@
    scroll rather than this ancestry (`scrollChainOf`), and the box an input scrolls is
    read here too (`inputScroller`). A box Leaf anchors also
    moves with every scroll that moves its anchor (`carriersOf`). */
+import { wheelAxis } from "../dom/arrivals.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
@@ -131,12 +132,17 @@ export const inputScroller = (element                            , event       )
   }
   return innermost ?? pageScroller;
 };
-// Whether `touch-action` keeps a finger on `at` from scrolling `box`, as a drag handle's or
-// Draw mode's does. The browser asks each box out to the one that would scroll.
-const keepsFinger = (at                , box         )          =>
-  at !== null &&
-  (/^(none|pinch-zoom)$/.test(getComputedStyle(at).touchAction) ||
-    (at !== box && keepsFinger(renderedParent(at), box)));
+// Whether `touch-action` lets a finger on `at` scroll `box` along `axis`, as a drag
+// handle's, Draw mode's or a sideways slider's doesn't. The browser asks each box out to
+// the one that would scroll.
+const PANS = {
+  top: /auto|manipulation|pan-(y|up|down)/,
+  left: /auto|manipulation|pan-(x|left|right)/,
+};
+const fingerScrolls = (at                , box         , axis                )          =>
+  at === null ||
+  (PANS[axis].test(getComputedStyle(at).touchAction) &&
+    (at === box || fingerScrolls(renderedParent(at), box, axis)));
 /** An input the browser scrolls for starts the scroll of the box it moves
  *  (dom/scrolling.js, `scrollsFor`, `aimScroll`), a frame or more before that box's first
  *  scroll event, which says whether a key set it going (`trackScrollKey`). The input
@@ -145,12 +151,13 @@ const keepsFinger = (at                , box         )          =>
 export const scrollAimLayer = userInputLayer(
   (event) => {
     trackScrollKey(event);
-    const input = "touches" in event ? fingerWheel(event              ) : event;
+    const finger = "touches" in event ? fingerWheel(event              ) : null;
+    const input = "touches" in event ? finger : event;
     if (!input || !scrollsFor(input)) return;
     const [at] = event.composedPath();
     if (!(at instanceof Element)) return;
     const box = inputScroller(at, input);
-    if (input === event || !keepsFinger(at, box)) aimScroll(box, input);
+    if (!finger || fingerScrolls(at, box, wheelAxis(finger))) aimScroll(box, input);
   },
   ["pointerdown", "keydown", "wheel", "touchstart", "touchmove"],
 );

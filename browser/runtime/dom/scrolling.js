@@ -86,7 +86,7 @@ let scrollKeyLast = false;
 export function trackScrollKey(event       ) {
   if (event instanceof KeyboardEvent) {
     if (SCROLL_KEYS.has(event.key)) scrollKeyLast = true;
-  } else if (event.type !== "input" && event.type !== "blur") scrollKeyLast = false;
+  } else scrollKeyLast = false;
 }
 // Whether the browser scrolls for `event`: a wheel, or one of its scroll keys pressed
 // where focus rests on no control that takes that key. A control takes keys of its own,

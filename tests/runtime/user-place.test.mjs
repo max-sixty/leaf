@@ -332,33 +332,45 @@ test("the keep yields to a scroll or the user's own act, and typing leaves it ke
 
 test("the keep yields to a finger once it travels as a scroll does, not to a tap's slide or a handle's drag", () => {
   const stop = provideDocumentLayer(document, scrollAimLayer);
-  for (const [travel, touchAction, kept] of /** @type {[number, string, number][]} */ ([
-    [4, "auto", 1226],
-    [20, "auto", 1100],
-    [20, "none", 1226],
+  for (const [
+    across,
+    down,
+    touchAction,
+    kept,
+  ] of /** @type {[number, number, string, number][]} */ ([
+    [0, 4, "auto", 1226],
+    [0, 20, "auto", 1100],
+    [0, 20, "pan-y", 1100],
+    [20, 0, "pan-y", 1226],
+    [0, 20, "none", 1226],
   ])) {
     const { scroller, item, at, scrolled, scrollTo } = laidOut();
     const read = item("read", 1150);
     scroller.append(read);
     scrollTo(1100);
     read.style.touchAction = touchAction;
+    scroller.style.touchAction = "auto";
     read.tabIndex = 0;
     read.focus();
-    /** @param {string} type @param {number} clientY */
-    const finger = (type, clientY) =>
+    /** @param {string} type @param {number} clientX @param {number} clientY */
+    const finger = (type, clientX, clientY) =>
       read.dispatchEvent(
         byUser(
           Object.assign(new Event(type, { bubbles: true, composed: true }), {
-            touches: [{ clientX: 0, clientY }],
+            touches: [{ clientX, clientY }],
           }),
         ),
       );
-    finger("touchstart", 200);
+    finger("touchstart", 200, 200);
     const keep = holdUserPlace();
     at.set(read, 1276);
-    finger("touchmove", 200 + travel);
+    finger("touchmove", 200 + across, 200 + down);
     keep();
-    assert.equal(scrolled(), kept, `${travel}px, ${touchAction}`);
+    assert.equal(
+      scrolled(),
+      kept,
+      `${across}px across, ${down}px down, ${touchAction}`,
+    );
     scroller.remove();
   }
   stop();

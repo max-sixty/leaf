@@ -344,3 +344,9 @@ class TaskReading:
     @property
     def open_own_tasks(self) -> list[dict]:
         return [task for task in self.own_tasks if is_open(task)]
+
+
+def own_task_ids(events: list) -> set[str]:
+    """The id of every own task the log holds, ended or not: the namespace a widget's
+    `goal` is checked against (`goals`)."""
+    return {task["id"] for task in TaskReading(events).own_tasks}

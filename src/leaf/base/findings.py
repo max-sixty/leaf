@@ -1389,6 +1389,11 @@ _TEXT = {
         f"{_line(at, v)}: resolves={v['resolves']!r} names no thread in this"
         " document, so deciding it closes no thread"
     ),
+    "unknown-goal": lambda at, v: (
+        f"{_line(at, v)}: goal={v['goal']!r} names no task you opened on this page, so"
+        " its question stands under no goal; `goal` takes the `id` that `leaf task"
+        " create` or `leaf thread reply --task` printed"
+    ),
     "contract-conflict": _refuses(
         _DATA,
         lambda at, v: (

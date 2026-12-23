@@ -66,7 +66,7 @@ the On lists. `src/leaf/records/goals.py` owns goals.
 | **On list** | On Me, what waits on the user, or On *agent*, the agent's open tasks | `on_lists`, `on_user`, `on_agent`; “On Me”, “On Claude” | *queue*, *Tasks* |
 | **Done items** | Ended questions and tasks, at the foot of the On view | `on_lists.done`; “Done” | |
 | **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” | |
-| **Goal** | An own task that other records opened under | `parent_task`, `--parent` | *heading* |
+| **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` | *heading* |
 | **Step** | A task or question under a goal | `steps` | |
 | **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” | |
 | **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 on Claude” | *progress indicator*, *counter* |

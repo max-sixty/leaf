@@ -589,7 +589,7 @@ def test_widget_data_inputs_accept_typed_outputs_and_refuse_ambiguous_bindings()
         records = document.lf_elements
         by_id = {rec["attrs"]["id"]: rec for rec in records}
         return widget_errors(records, registry) + reference_errors(
-            records, registry, document.ids, by_id, thread_ids=set()
+            records, registry, document.ids, by_id, thread_ids=set(), task_ids=set()
         )
 
     assert errors('for="feed"') == []

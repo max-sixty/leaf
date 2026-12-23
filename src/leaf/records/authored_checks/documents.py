@@ -52,6 +52,7 @@ from leaf.records.markup_checks.markup import (
     page_boundary_errors,
 )
 from leaf.records.page_view import InitialPageView
+from leaf.records.tasks import own_task_ids
 from leaf.source.anchor_capture import capture_anchor
 from leaf.source.data_contracts import declared_data_bindings
 from leaf.source.passages import JOINS_WORDS_TAGS, markdown_dialect
@@ -90,6 +91,7 @@ def _page_errors(
             parser.ids,
             parser.by_id,
             thread_ids=thread_ids,
+            task_ids=own_task_ids(events),
         )
     )
     errors.extend(invoker_errors(parser, parser.ids))
@@ -264,6 +266,7 @@ def message_markup_findings(
             ids,
             {**page.by_id, **frag.by_id},
             thread_ids=thread_ids(events),
+            task_ids=own_task_ids(events),
         )
         yield from invoker_errors(frag, ids)
         # A child selecting the thread this message joins would hold this sample again,

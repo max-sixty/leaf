@@ -69,6 +69,9 @@ leaf task create <page> page --title "Time both on the sales data" --parent <tas
 leaf thread create <page> --title "Chart library" --question --parent <task> --text "…"
 ```
 
+A question asked by a widget on the page names the task in its markup, as in
+`<lf-options id="library" goal="<task>">`.
+
 The user sees the steps under the task's title, with how many are done. Where a later
 step is the user's and it is too early to ask, put it in as a task of yours, such as “Get
 the build tried on a phone”, and give the question that task as its parent once you ask.

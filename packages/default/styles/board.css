@@ -249,12 +249,9 @@ lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
   border: 1px dashed var(--lf-accent);
 }
-/* Where a held card would land: its column, and a line in the gap beside the card it
-   lands next to. */
 lf-board:has(> * > .lf-inhand) {
   position: relative;
   z-index: 1;
-  /* The fade at a scrolling board's sides would cut the words by the pointer there. */
   mask-image: none;
 }
 lf-column.lf-lands-in {
@@ -288,14 +285,10 @@ lf-card:is(.lf-lands-before, .lf-lands-after)::after {
   border-radius: var(--lf-r);
   background: var(--lf-accent);
 }
-/* On the card's edge rather than under it, since a line past the last card's foot would
-   give the board something to scroll to. */
+/* A line below the last card's edge would give the board something to scroll to. */
 lf-card.lf-lands-after::after {
   inset-block: auto -1px;
 }
-/* Beside the pointer that drags a card (`TrackCards`), where the card would land, or its
-   name where it would not move: on the side the grip was not, clear of the arrow or the
-   finger, and moved back in where the window would cut it. */
 lf-column:has(> lf-card.lf-inhand),
 lf-card.lf-inhand {
   z-index: 1;

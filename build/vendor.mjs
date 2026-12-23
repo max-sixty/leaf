@@ -377,19 +377,14 @@ const bundles = {
   //   Removed by Effect's `settle` truncating `born` (not filed).
   //
   // Works around Effect: a dropped row lands away from its marked place.
-  //   `sortableDrag.js`: `Sortable` reads the slot under the pointer as the pointer moves
-  //   and again as it lets go, so a scroll, or content arriving above, leaves the marked
-  //   place behind and then drops the row at another. One seam reads the slot as anything
-  //   scrolls, and the other drops at the marked place unless the pointer itself moved.
-  //   Reading it every frame instead loses wheel ticks in WebKit. Removed by Effect doing
-  //   both (not filed).
+  //   `sortableDrag.js`: `Sortable` reads the slot under the pointer only as the pointer
+  //   moves or lets go, so a scroll leaves the marked place behind. The seams read it on
+  //   each scroll, and drop at the marked place unless the pointer moved. Reading it
+  //   every frame loses wheel ticks in WebKit. Removed by Effect doing both (not filed).
   //
   // Works around Effect: a drag past a scroller's edge stops scrolling it.
-  //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside, so a
-  //   row held in the page's margin beside a board, or over the browser's own toolbar,
-  //   scrolls nothing. The seam reads a pointer past an edge as on it, and off every
-  //   list starts from the element that holds them. Removed by Effect doing so (not
-  //   filed).
+  //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside. The
+  //   seams read a pointer past an edge as on it. Removed by Effect doing so (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],

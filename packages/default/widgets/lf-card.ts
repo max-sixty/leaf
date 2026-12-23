@@ -12,11 +12,6 @@
    With `for`, the card's title, its first direct `<strong>`, links to the question it
    shows, unless the author wrote a link in it.
 
-   Effect UI's `Sortable` drags the card by its grip (lf-board.ts, `TrackCards`), so a
-   press there takes no focus, which would take the page along with the card in Chromium
-   (browser-support.md, "State-preserving content reordering"), and lets go of another
-   card the keys hold. A click puts the user on the grip, where the keys go on from.
-
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
    its board stacks its columns from `--lf-board-stacked` (board.css). */
@@ -155,9 +150,7 @@ const ResolveArrow = Command.make(
     }),
 );
 
-// The user on the grip.
 const standing = HtmlCommand.focus(Grip, noop, { preventScroll: true });
-// The card in view where the keys put it.
 const shown = HtmlCommand.scrollIntoView(CardRoot, noop, { block: "nearest" });
 
 const gripRows = (face: CardFace): readonly DrawnRow<CardMsg>[] => {

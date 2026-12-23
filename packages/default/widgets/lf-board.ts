@@ -1,17 +1,15 @@
 /* lf-board: the one widget the user edits directly, with every move sharing one send
- * path and one gesture gate. The user moves a card by its grip. While a pointer, a
- * finger or a pen drags it no card moves: the held one stays in its place with a dashed
- * border, the place it would land follows the pointer, and a column and a line mark that
- * place (`Drag.to`, board.css). Phones show each card's other columns as
- * direct move buttons instead: the board stacks its columns there (board.css), so
- * another column is a long drag away, and the buttons name every destination where the
- * card is. The grip is a press, so the keyboard path needs no pointer: Enter grabs,
- * arrows move the card (announced through the live region), Enter drops, and Escape or
- * focus leaving puts it back. The card itself moves under the keys, since a key acts only
- * on a control in view (panel/page-keys/controller.js). Left and Right change column, named for the column rather than
- * a direction, since on a stacked board the next column stands below; there Down past a
- * column's last card continues into the column below and Up past its first into the one
- * above, the next slot the user sees (`PressedStep`).
+ * path and one gesture gate. The user moves a card by its grip. No card moves under a
+ * pointer until the drop, and moved cards take their new places without a glide
+ * (maintainer decision). Phones show each card's other columns as direct move buttons
+ * instead: the board stacks its columns there (board.css), so another column is a long
+ * drag away, and the buttons name every destination where the card is. The grip is a
+ * press, so the keyboard path needs no pointer: Enter grabs, arrows move the card
+ * (announced through the live region), Enter drops, and Escape or focus leaving puts it
+ * back. Left and Right change column, named for the column rather than a direction,
+ * since on a stacked board the next column stands below; there Down past a column's last
+ * card continues into the column below and Up past its first into the one above, the
+ * next slot the user sees (`PressedStep`).
  *
  * For the whole gesture the board says the user holds a card (`lf-hold`), so no new
  * revision or undo replaces the cards under the hand, and draws the placement it held
@@ -34,9 +32,6 @@
  * column with one takes the card only where one option carries that value. A card no
  * other column takes has its grip disabled. The arrows only change a shown card's
  * column.
- *
- * Each card is a bound child (`Component.childMany`), so a move to another column keeps
- * its node and the focus on its grip.
  *
  * Rejected: native HTML5 `draggable` / `dropTarget` (maintainer decision). iOS Safari
  * fires no HTML5 drag events, which breaks touch drag, and desktop drags draw a
@@ -112,14 +107,10 @@ type Slot = typeof Slot.Type;
 
 const Drag = Schema.Struct({
   card: Schema.String,
-  // Where the card was picked up.
   from: Slot,
-  // Where it would land, null while a pointer stands over no column that takes it.
   to: Schema.NullOr(Slot),
-  // The placement and ranks as the gesture began, which the drop ranks the card among.
   placement: Placement,
   ranks: Schema.Record(Schema.String, Schema.String),
-  // Whether a pointer holds it, rather than a grab.
   pointer: Schema.Boolean,
 });
 type Drag = typeof Drag.Type;
@@ -147,7 +138,6 @@ type Model = typeof BoardModel.Type;
 
 export const BoardMessage = UiSchema.TaggedEnum({
   ...BOARD_CARD_MESSAGES,
-  // What `Sortable` tells of a pointer's drag.
   Dragged: { event: Sortable.Event },
   LeftGrip: {},
   // The move's record settled, admitted, refused or unrecorded (`landed`).
@@ -159,8 +149,6 @@ export const BoardMessage = UiSchema.TaggedEnum({
 });
 type Message = typeof BoardMessage.Type;
 
-// The board's own `<lf-board>`, where `ChooseShown` resolves the target widget in the
-// board's tree scope.
 const BoardRoot = Renderer.ref<HTMLElement>("Board.root");
 
 /** Asks the widget a shown card points at (`for`) to pick `value` through the
@@ -266,7 +254,6 @@ const columnFor = (columns: readonly ParsedColumn[], value: string) =>
   columns.find((column) => column.value === "") ??
   null;
 
-// A drop, until Leaf sets another reading, and each card's rank with it.
 const pendingOf = (props: Props, landed: Model["landed"]) =>
   landed && landed.reading === props.state ? landed.move : null;
 const ranksOf = (props: Props, landed: Model["landed"]) => {
@@ -310,12 +297,9 @@ const slotOf = (placement: Placement, card: string): Slot | null => {
   return null;
 };
 
-// The cards of `column` other than `card`, which a slot's index counts.
 const others = (placement: Placement, column: string, card: string) =>
   (placement[column] ?? []).filter((id) => id !== card);
 
-// What the board draws while the user holds a card: the placement as the gesture began,
-// with the card where the keys have put it.
 const drawn = ({ card, to, placement, pointer }: Drag): Placement =>
   pointer || !to
     ? placement
@@ -361,8 +345,6 @@ const labelOf = (columns: readonly ParsedColumn[], id: string) =>
 const titleOf = (cards: readonly CardView[], id: string) =>
   cardOf(cards, id)?.title ?? id;
 
-// Where a held card would land, in the idiom every arrow step announces. The words by the
-// pointer stand over the cards the user aims among, so they leave out `noun`.
 const where = (
   columns: readonly ParsedColumn[],
   { placement, card }: Pick<Drag, "placement" | "card">,
@@ -383,8 +365,6 @@ const takesOf = (
     .filter((column) => takesCard(card, column) || column.id === from)
     .map((column) => column.id);
 
-// Where `card` lands when put at `index` in `column`: a card showing a choice stands by
-// its rank, whichever slot the user points at.
 const landing = (drag: Drag, card: CardView, { column, index }: Slot): Slot => {
   const list = others(drag.placement, column, card.id);
   if (!card.shows) return { column, index: Math.min(index, list.length) };
@@ -392,8 +372,6 @@ const landing = (drag: Drag, card: CardView, { column, index }: Slot): Slot => {
   return { column, index: ranked.indexOf(card.id) };
 };
 
-// What marks the slot a pointer's drag would land in: the column, and the card it stands
-// beside.
 const markOf = ({ card, to, placement, pointer }: Drag) => {
   if (!pointer || !to || sameSlot(slotOf(placement, card)!, to)) return null;
   const list = others(placement, to.column, card);
@@ -468,9 +446,7 @@ const BoardCardSlot = Html.component({
     cardId: Schema.String,
     node: SourceElementRef,
     face: Schema.NullOr(CardFace),
-    // The classes that say the user holds the card, or that a held one lands beside it.
     wears: Schema.String,
-    // The words under the pointer that drags the card.
     hand: Schema.UndefinedOr(Schema.String),
   }),
   model: Schema.Null,
@@ -547,7 +523,6 @@ function send(
   );
 }
 
-// The card held, put down where it would land: recorded where it moved, else let go.
 function drop(
   $: Step,
   columns: readonly ParsedColumn[],
@@ -560,7 +535,6 @@ function drop(
     : send($, columns, cards, { drag: null }, card, from.column, to, drag);
 }
 
-// The card held, let go where it was picked up.
 function cancel($: Step) {
   const { drag } = $.model;
   if (!drag) return $.model;
@@ -680,14 +654,11 @@ export const Board = Html.component({
     choices: {},
     rtl: false,
   }),
-  // While the user holds a card, their hand on the board; while a keyboard grab holds
-  // one, focus leaving its grip.
   subscriptions: ({ model }) => [
     model.drag !== null && Holding,
     model.drag !== null && !model.drag.pointer && LeavingGrip,
   ],
   update: {
-    // One gesture at a time: a grab, or a pointer's drag, holds the board.
     PressedGrab: ($, { card }) => {
       const { props, model } = $;
       const { columns, cards } = parseBoard(props.children, model.choices);
@@ -702,8 +673,8 @@ export const Board = Html.component({
     },
     // Up and Down move the card within its column, and past its end into the column
     // the step points at where that stands there. Left and Right move it to the
-    // previous or next column that takes it, at the same index, or the target's
-    // end where it holds fewer.
+    // previous or next column that takes it, at the same index, past the target's end
+    // where it holds fewer.
     PressedStep: ($, { column: dCol, row: dRow, crosses }) => {
       const { drag } = $.model;
       const { columns, cards } = parseBoard($.props.children, $.model.choices);
@@ -741,7 +712,6 @@ export const Board = Html.component({
       const { drag } = $.model;
       const { columns, cards } = parseBoard($.props.children, $.model.choices);
       if (event._tag === "Started") {
-        // A pointer that drags the grabbed card carries on from where the keys put it.
         const held =
           drag?.card === event.id
             ? { ...drag, placement: drawn(drag) }
@@ -842,23 +812,12 @@ export const Board = Html.component({
   },
 });
 
-// ---------- The pointer's drag ----------
+const FINGER_REST_MS = 120;
 
-// How long a finger rests on a grip before it can drag, in ms, so a swipe that starts on
-// a grip moves nothing.
-const REST = 120;
-
-/** The board's cards dragged by a pointer (`Sortable.trackDrag`), the board's writing
- *  direction, and `lf-layout` as cards change places. A drag takes the user to its grip
- *  and then takes focus off it, since Chromium scrolls to a focused card as it moves
- *  (browser-support.md, "State-preserving content reordering").
- *
- *  Works around Effect: what starts a drag in `Sortable`.
- *  - A mouse selects a card's words, which `Sortable` takes as a drag of the card.
- *  - A finger's swipe that starts on a grip moves nothing, where `Sortable` drags at once.
- *
- *  Changed args let go of a press, so the board changes them for these (`refuse`). The
- *  first goes if a card drags by its words too, and the second if a swipe may drag. */
+/** Works around Effect: what starts a drag in `Sortable`.
+ *  A mouse on a card's words selects them, and a finger's swipe that starts on a grip
+ *  moves nothing, where `Sortable` drags the card at once. Changed args make it let go
+ *  (`refuse`). Removed by letting a card drag by its words and by a swipe. */
 const TrackCards = Mount.makeStream(
   "BoardTrackCards",
   { args: { placement: Schema.NullOr(Placement) } },
@@ -886,7 +845,7 @@ const TrackCards = Mount.makeStream(
             "pointerdown",
             ({ target, pointerType, timeStamp, isPrimary }) => {
               if (!isPrimary) return;
-              rested = pointerType === "touch" ? timeStamp + REST : 0;
+              rested = pointerType === "touch" ? timeStamp + FINGER_REST_MS : 0;
               if (!(target as Element).closest(`[${Sortable.handle}]`)) refuse();
             },
             { signal },
@@ -901,7 +860,6 @@ const TrackCards = Mount.makeStream(
             { signal },
           );
         });
-        // `Sortable` listens first, so a press it is to let go of is one it has taken.
         yield* Stream.merge(
           Sortable.trackDrag(host, { disabled: false }, Stream.fromQueue(args)),
           heard,

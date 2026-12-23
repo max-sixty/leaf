@@ -4059,3 +4059,20 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     # The preview stands above the settings there, which take half the window at most.
     preview = page.locator("#tall > div").bounding_box()
     assert preview["y"] < box["y"] and box["height"] <= height / 2 + 1
+
+
+@pytest.mark.parametrize(
+    "source, control",
+    [
+        ("p-values", "#heads"),
+        ("shadow-scale", ".ws-add"),
+        ("website", "nav.sitenav .brand"),
+    ],
+)
+def test_a_published_page_s_small_controls_take_a_finger(
+    browser, serve, source, control
+):
+    page = open_page(browser, serve(named_source(source)))
+    resized(page, 390, 844)
+    box = page.locator(control).bounding_box()
+    assert min(box["width"], box["height"]) >= 24

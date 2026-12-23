@@ -853,9 +853,9 @@ test("a change over a slot reaches the parts another slot passes on to it", () =
   }
 });
 
-// The index keeps the copies of every quote the threads name in each reading asked for
-// them, the frame's and each part's, so a line rewritten in a
-// document changes the quotes on that line alone, and none in prose or in another part.
+// A quote is kept with the text under its copies in each reading asked for it, the
+// frame's and each part's, so a line rewritten in a document changes the quotes on that
+// line alone, and none in prose or in another part.
 test("a line rewritten in a part changes only the quotes standing on it", () => {
   freshVocabulary();
   const lines = Array.from({ length: 40 }, (_, i) => `<p>Line ${i} of the notes</p>`);
@@ -871,6 +871,7 @@ test("a line rewritten in a part changes only the quotes standing on it", () => 
     "prose before",
   ];
   trackQuotes(quotes);
+  drainReading();
   for (const quote of quotes.slice(0, 40))
     assert.ok(findQuote(pageText(notes), quote, {}).length);
   findQuote(pageText(document.getElementById("m")), "Other notes", {});
@@ -995,8 +996,7 @@ test("a selection across parts reads the frame's words and theirs in order", () 
   assert.equal(quoteFrom(segmentsIn(range)), "of the rows line 2 of the rows Out");
 });
 
-// Hearing a change finds the kept parts it moved from the nodes it changed down, so a
-// paragraph put in the frame costs as much beside a thousand kept parts as beside a
+// A paragraph put in the frame costs as much beside a thousand parts as beside a
 // hundred.
 test("hearing a paragraph put in the frame costs the same however many parts are kept", () => {
   /** @param {number} n */

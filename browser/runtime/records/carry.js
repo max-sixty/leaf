@@ -567,7 +567,8 @@ export const keepTyped = (words        , now                , from          ) =>
 
 const tellPage = (node         ) => {
   if (node instanceof HTMLDetailsElement) return;
-  if (node instanceof HTMLInputElement && node.type === "radio" && !node.checked) return;
+  if (node instanceof HTMLInputElement && node.type === "radio" && !node.checked)
+    return;
   if (!typesText(node)) userInputs().changed.add(node);
   for (const type of ["input", "change"])
     node.dispatchEvent(new Event(type, { bubbles: true }));

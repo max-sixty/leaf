@@ -120,7 +120,7 @@ async function preloadDocuments(pageRoot, layers) {
 }
 
 /** Write what a revision's documents ask for as they open, compressed as far as Brotli
- * goes, where the Worker finds it (`worker/src/index.ts`, `releasedAsset`). An edge
+ * goes, where the Worker finds it (`worker/src/index.ts`, `compressedAsset`). An edge
  * compresses as it answers, and stops short of that. */
 async function compressStartup(assets, { layerRoot, startup }) {
   await Promise.all(

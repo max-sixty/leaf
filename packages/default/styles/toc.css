@@ -116,6 +116,7 @@ lf-toc li[data-lf-depth="4"] {
  * finger, and keeps 2px where a line stands taller than the floor. */
 lf-toc a {
   display: inline-block;
+  overflow-wrap: anywhere;
   color: inherit;
   text-decoration: none;
   padding: max(2px, (var(--lf-aim-floor) - 1lh) / 2) 0;
@@ -459,9 +460,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         position: static;
       }
       /* A label clips only its block axis, for its two-line clamp, so its pointer strip
-       (below) can reach back over the spine. So a word wider than the label, such as a
-       long identifier, breaks wherever it must, whatever wrapping the page sets, rather
-       than painting past the labels' paper over the page. */
+       (below) can reach back over the spine. */
       lf-toc .lf-toc-labels a {
         position: absolute;
         display: -webkit-box;
@@ -470,7 +469,6 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-inline-start: var(--lf-toc-ring-room);
         inset-inline-end: 0;
         overflow: visible clip;
-        overflow-wrap: anywhere;
         max-height: 2lh;
         padding-block: 0 2px;
         padding-inline-start: calc(

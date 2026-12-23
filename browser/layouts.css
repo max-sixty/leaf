@@ -74,6 +74,7 @@
   :is([data-lf-layout-shell="views"], [data-lf-layout-box].layout-workspace)
     > header
     > * {
+    min-inline-size: 0;
     margin-block: 0;
   }
   [data-lf-layout-shell="views"] > header {

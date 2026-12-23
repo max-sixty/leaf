@@ -30,6 +30,11 @@ import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
+import {
+  offeredWords,
+  offersToFinger,
+  selectedBox,
+} from "../annotations/composing/page-selection.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { pageModesStand } from "../dom/page-modes.js";
@@ -45,7 +50,7 @@ import {
 import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
-import { hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
+import { drawnPanelLeaf, hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
 import {
   ON_VIEW,
   panelRouteKey,
@@ -536,12 +541,16 @@ export type SearchMode = "" | "menu" | "threads" | "page";
 // an open row carries across fallback (and `onCurrentLocation` below carries an active
 // editor back onto the seat and clears an empty blurred row).
 const anchoredRest = createStateAtom<ChromeRest>("mark");
+// The words the user folded the panel over, which don't unfold it again until they are
+// let go and selected afresh.
+const foldedOver = createStateAtom<ReturnType<typeof offeredWords.peek>>(null);
 const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
   (get) =>
     get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
       ? get(anchoredRest.atom)
       : get(chromeRest),
   (ctx, next) => {
+    foldedOver.set(next === "mark" ? ctx.get(offeredWords.atom) : null);
     if (hasAuthoredLeafIcon()) anchoredRest.set(next);
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
@@ -637,6 +646,23 @@ export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
       : get(panelAtom).searching && panelShows("threads", get)
         ? "threads"
         : "";
+// Room under or over the words for the handles a finger drags, and with it the row and
+// its gap where it opens above or below a seated Leaf icon rather than on the icon's line.
+const HANDLE_REACH = 32;
+const SEATED_REACH = HANDLE_REACH + 62;
+// Whether words a finger selects may unfold a folded panel to offer them: not where the
+// row would cover them, nor where the user folded it over them. A press on the Leaf icon
+// unfolds it for those. Read as words are offered rather than as they scroll, so the row
+// doesn't come and go under a scroll.
+const unfoldsToOffer = Atom.make((get) => {
+  if (!offersToFinger(get) || get(offeredWords.atom) === get(foldedOver.atom))
+    return false;
+  const leaf = drawnPanelLeaf()?.getBoundingClientRect();
+  const words = selectedBox();
+  if (!leaf || !words) return true;
+  const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
+  return words.bottom <= leaf.top - reach || words.top >= leaf.bottom + reach;
+});
 export const panelRow = (get: AtomRead = readAtom) => {
   const anchored = get(panelAnchoredAtom);
   const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
@@ -647,11 +673,14 @@ export const panelRow = (get: AtomRead = readAtom) => {
   // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
   // disturbs nothing, leaves a fold as it stands.
   const held = pageModesStand(get);
-  const folded = get(restAtom) === "mark" && bare && !held;
+  // Not with a draft in the field, whose lines can make the row tall enough to cover them.
+  const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
+  const folded = get(restAtom) === "mark" && bare && !held && !offersWords;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored
-    ? !folded && (Boolean(panelTop(get)) || bareAnchored || response)
+    ? !folded &&
+      (Boolean(panelTop(get)) || bareAnchored || response || (offersWords && canClose))
     : onViewStands(get);
   return { anchored, response, held, canClose, folded, bareAnchored, leafCloses };
 };

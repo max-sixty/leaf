@@ -583,9 +583,11 @@ function decorate(state             , placed              ) {
     } else if (token.type === "table_open") {
       // A table is a grid around its rows (`box`), each row a line whose cells stand
       // in the grid's columns, so a column is as wide as its widest cell, as the
-      // message's table draws it. Each `|` takes no room and is unseen while the
-      // caret is away from the table, and the spaces around a cell's words, which
-      // the message drops, stay hidden, so reaching the table moves no word. The
+      // message's table draws it. Each `|`, with the spaces after it, takes no room and
+      // is unseen while the caret is away from the table, so reaching the table moves no
+      // word. The message drops the spaces after a cell's words too, and they stay hidden
+      // until the caret touches them: a space typed there would be hidden as it landed,
+      // and browsers would then put the letters after it out of order. The
       // delimiter row is the rule under the head, its source unseen while the caret
       // is away and standing for the rule once shown.
       const aligns = token.lfSource?.aligns ?? [];
@@ -663,9 +665,9 @@ function decorate(state             , placed              ) {
           a + text.length - text.trimStart().length,
           a + text.trimEnd().length,
         ]         ;
-        if (pipe !== null) add(pipe, pipe + 1, pipeFaces.open[face]);
-        add(a, words[0], hide);
-        add(words[1], b, hide);
+        if (pipe === null) add(a, words[0], hide);
+        else add(pipe, words[0], pipeFaces.open[face]);
+        if (!reveals(state, words[1], b)) add(words[1], b, hide);
         // A `\` before a `|` in the words keeps the `|` from parting cells, and
         // shows as an escape does, hidden until the caret reaches it.
         for (const { index } of text.matchAll(/\\\|/g)) {
@@ -822,8 +824,10 @@ function decorate(state             , placed              ) {
 // hard break's is a line. Each such break, with the spaces ending its line and the
 // next line's markers and indent, stands as one space the caret steps over, and
 // deleting it joins the words, so a paragraph wrapped for a wider editor wraps to the
-// field as it does in the body. It is never revealed, since revealing it would rewrap
-// the paragraph under the caret.
+// field as it does in the body. The break is never revealed, since revealing it would
+// rewrap the paragraph under the caret. The spaces before it are while the caret touches
+// them, since a space typed there would be hidden as it landed and the next letter would
+// go past the break.
 const joint = Decoration.replace({ widget: new Spelled(" ") });
 const jointsOf = (state             ) => {
   if (state.facet(message)) return Decoration.none;
@@ -843,9 +847,10 @@ const jointsOf = (state             ) => {
     const line = state.doc.lineAt(at);
     const next = state.doc.line(line.number + 1);
     const words = opened(next, containers);
+    const spaces = at - trailingIndentation(line.text);
     out.push(
       joint.range(
-        at - trailingIndentation(line.text),
+        reveals(state, spaces, at) ? at : spaces,
         words + indentation(state.sliceDoc(words, next.to)),
       ),
     );
@@ -854,11 +859,7 @@ const jointsOf = (state             ) => {
 };
 export const joints = StateField.define({
   create: jointsOf,
-  update: (set, tr) =>
-    tr.state.field(reading) === tr.startState.field(reading) &&
-    tr.state.facet(message) === tr.startState.facet(message)
-      ? set
-      : jointsOf(tr.state),
+  update: (set, tr) => (stands(tr) ? set : jointsOf(tr.state)),
   provide: (field) => [
     EditorView.decorations.from(field),
     EditorView.atomicRanges.of((view) => view.state.field(field)),
@@ -884,6 +885,12 @@ export function jointBefore(state             , line      ) {
 // the same range, and a tab is as wide as the message draws it (eight columns).
 const settlePointer = StateEffect.define      ();
 const formulasLoaded = StateEffect.define      ();
+const stands = (tr             ) =>
+  tr.state.field(reading) === tr.startState.field(reading) &&
+  tr.state.facet(message) === tr.startState.facet(message) &&
+  !tr.effects.some((effect) => effect.is(settlePointer) || effect.is(formulasLoaded)) &&
+  (tr.state.selection.eq(tr.startState.selection) ||
+    (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty));
 const previewPlugin = ViewPlugin.define(
   (view) => {
     let release                         = null;
@@ -927,15 +934,7 @@ const previewPlugin = ViewPlugin.define(
 export const livePreview = StateField.define({
   create: (state) => decorate(state, state.field(reading).placed),
   update: (drawn, tr) =>
-    tr.state.field(reading) === tr.startState.field(reading) &&
-    tr.state.facet(message) === tr.startState.facet(message) &&
-    !tr.effects.some(
-      (effect) => effect.is(settlePointer) || effect.is(formulasLoaded),
-    ) &&
-    (tr.state.selection.eq(tr.startState.selection) ||
-      (tr.isUserEvent("select.pointer") && !tr.state.selection.main.empty))
-      ? drawn
-      : decorate(tr.state, tr.state.field(reading).placed),
+    stands(tr) ? drawn : decorate(tr.state, tr.state.field(reading).placed),
   // Inline decorations are provided as view functions, as a ViewPlugin's are, so they
   // never shape CodeMirror's height map (a direct set would leave a replaced picture's
   // line one text line tall). A display formula, and an inline one that crosses a line

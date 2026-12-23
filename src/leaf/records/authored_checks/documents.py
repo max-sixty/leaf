@@ -133,7 +133,7 @@ def text_media_errors(
     and unused definitions as text, so neither asks for a file the page will not load."""
     refs = {
         url
-        for token in markdown_dialect(True, html=html).parse(text)
+        for token in markdown_dialect(html=html).parse(text)
         for child in token.children or ()
         if child.type in {"link_open", "image"}
         if (url := child.attrGet("href" if child.type == "link_open" else "src"))

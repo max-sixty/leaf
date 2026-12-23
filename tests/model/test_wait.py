@@ -93,7 +93,11 @@ def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
                 "scope": "page",
                 "unit": "x",
                 "depends": ["b", "x", "y"],
-                "state": {"record": {"kind": "position"}, "creates": None},
+                "state": {
+                    "origin": "lf-board",
+                    "record": {"kind": "position"},
+                    "creates": None,
+                },
             },
         },
     )

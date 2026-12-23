@@ -136,7 +136,8 @@ def test_each_delivered_event_says_only_what_its_own_case_asks(page_dir, capsys)
     page_only = [
         c["text"]
         for c in declared["handling"]["action"]
-        if '"const": "thread"' in json.dumps(c.get("when", {}).get("not"))
+        if c.get("when", {}).keys() == {"not"}
+        and '"const": "thread"' in json.dumps(c["when"]["not"])
     ]
     assert page_only
     assert all(text in on_page and text not in in_thread for text in page_only)

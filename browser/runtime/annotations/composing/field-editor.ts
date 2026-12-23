@@ -35,8 +35,8 @@ import { differing } from "../../lib/text-alignment.js";
 import { continueBlocks, nest, newLine } from "./field-editor-blocks.js";
 import { deleteAtEdge } from "./field-editor-deletion.js";
 import { leaveCode, lineSteps, rowEdge } from "./field-editor-motion.js";
-import { joints, livePreview } from "./field-editor-preview.js";
-import { message, reading } from "./field-editor-reading.js";
+import { livePreview } from "./field-editor-preview.js";
+import { reading } from "./field-editor-reading.js";
 import { composed, filter as settles } from "./field-editor-settling.js";
 import type { StateEffectType } from "@codemirror/state";
 
@@ -51,7 +51,7 @@ type FieldWords = {
 export type FieldConfiguration = {
   typed: (insert: () => void) => void;
   returned: () => boolean;
-  message: () => boolean;
+  body: () => boolean;
   revealed: (view: EditorView, pos: number) => void;
   focused: () => void;
   readOnly: boolean;
@@ -135,21 +135,23 @@ const fieldExtensions = (field: FieldConfiguration) => [
   composed(),
   keymap.of([
     { key: "Shift-Enter", run: (view) => view.state.readOnly },
+    // Return begins a line, and in a list the next item, where Shift+Enter begins a line
+    // of the same item. Where the owner reserves Return, as a box that sends with it
+    // does, Shift+Enter begins both.
     { key: "Enter", run: (view) => field.returned() && newLine(view) },
     {
       key: "Shift-Enter",
-      run: (view) => !view.state.facet(message) && newLine(view, true),
+      run: (view) => continueBlocks(view, field.returned() ? false : undefined),
     },
-    { key: "Shift-Enter", run: (view) => continueBlocks(view) },
     // Tab in a list item nests it (`nestItems`), and stays in the field where
     // the item has nowhere to nest; Shift+Tab outdents nested items and un-bullets
     // depth-1 items or un-quotes blockquotes one level (`unwrapContainers`). On plain
-    // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin in
-    // a file draft (`!message`) and moves focus back in message boxes.
+    // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin of
+    // a body and moves focus back in message boxes.
     {
       key: "Tab",
       run: nest(true),
-      shift: nest(false),
+      shift: (view) => nest(false)(view) || (field.body() && !view.state.readOnly),
       stopPropagation: true,
     },
     // Outside a list or quote, a plain new line, which asks to be seen as typing
@@ -192,7 +194,6 @@ const fieldExtensions = (field: FieldConfiguration) => [
     ),
     ...historyKeymap,
   ]),
-  message.of(field.message()),
 ];
 
 /** The state a field's editor starts from: `words`, the field's draft, under the
@@ -201,8 +202,7 @@ const fieldExtensions = (field: FieldConfiguration) => [
  * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
  * `head` are its selection. `field.typed(insert)` runs text input the editor takes,
  * from the DOM or an EditContext, `field.returned()` says
- * whether Return may insert a line, `field.message()` whether its words read as a message or, where it edits a
- * Markdown body in place, as a file, which joins a paragraph's lines (`joints`),
+ * whether Return may insert a line, `field.body()` whether it edits a Markdown body in place,
  * `field.revealed(view, pos)` shows the row holding `pos` in the field's
  * host, and `field.focused()` hears the editor take or lose focus. */
 export function fieldState(words: FieldWords, field: FieldConfiguration) {
@@ -256,7 +256,6 @@ export function fieldState(words: FieldWords, field: FieldConfiguration) {
           .map(({ value }) => ownerStep.of({ run: value.back, back: value.run })),
       ),
       reading,
-      joints,
       livePreview,
       Prec.high(keymap.of(lineSteps)),
       EditorView.lineWrapping,

@@ -31,8 +31,9 @@ from render_harness import (
 from leaf.agents.presence import read_work
 from leaf.agents.thread import cmd_resolve, post_answer
 from leaf.base.event_reader import read_events
-from leaf.base.files import revision_path
+from leaf.base.files import revision_name
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.source.render_probes import rendered
 from leaf.source.vocabulary import page_layer
 from leaf_dev import website
@@ -231,12 +232,12 @@ def test_a_hosted_page_shows_a_file_its_agent_changed(page_dir, tmp_path, browse
     published = site / "examples" / "designs"
     published.parent.mkdir(parents=True)
     shutil.copytree(page_dir, published)
-    assert website_server.activate_source(published).revision == 1
+    assert revisioning.activate_source(published).revision == 1
     write_manifest(site, {"/examples/designs": ("examples/designs", "example")})
     path = site / website_server.SITE_MANIFEST
     manifest = json.loads(path.read_text())
     manifest["pages"]["/examples/designs"].update(
-        revisions=[revision_path(published, 1).stem],
+        revisions=[revision_name(published, 1)],
         layer=page_layer(published, 1)["identity"],
     )
     path.write_text(json.dumps(manifest))

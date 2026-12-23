@@ -346,6 +346,7 @@ import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {
+  AskAgent,
   CommentOnItem,
   LandOnReply,
   NextUnread,
@@ -926,6 +927,7 @@ function panelCore({
           Effect.sync(() => field.sendPage(raw, lands)),
         ),
         SavePage.toLayer(() => Effect.sync(field.savePage)),
+        AskAgent.toLayer(({ words }) => Effect.sync(() => field.askAgent(words))),
         PressFieldEnd.toLayer(() => Effect.sync(field.pressEnd)),
       ),
       settleThreads: threads.settle,

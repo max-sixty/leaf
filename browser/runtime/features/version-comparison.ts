@@ -333,7 +333,7 @@ function liveElementsBySource(
 // (records/page-markdown.js, `markdownSource`), and its words as the key the comparison reads (`diffBlocks`).
 function paintBody(body: Element, words: string) {
   body.setAttribute("data-lf-source-words", words);
-  body.innerHTML = renderMarkdown(words, pageLinks, false);
+  body.innerHTML = renderMarkdown(words, pageLinks);
 }
 
 // Each element of a served copy declaring its data body Markdown (`content: markdown`)

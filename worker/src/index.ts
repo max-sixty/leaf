@@ -560,10 +560,6 @@ export class VisitorSession extends DurableObject<Env> {
   }
 }
 
-/** The class `VisitorSession` replaced, here until Cloudflare has deleted it. It answers
- * the edges still on the version before, which an empty class would fail. */
-export class LeafSession extends VisitorSession {}
-
 type HttpFailure =
   | { source: "adapter" | "unclassified" }
   | { source: "start" | "disconnected" | "corrupted"; detail: string };

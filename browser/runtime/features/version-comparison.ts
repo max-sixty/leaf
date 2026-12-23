@@ -11,9 +11,9 @@
  * each with a bar beside it, and a gap where blocks were taken out with a short one
  * (margin-bars.js), so re-reading a revision is cheap. A block is an element that holds
  * words itself, whatever its tag (`blockOf`), or that the page draws from its source,
- * which answers for that source (`diffOpaqueSel`). The base is any version older than the one being read, offered by its own row
- * in the picker's menu, where the note saying what changed in words sits beside the
- * press that marks it on the page.
+ * which answers for that source (`diffOpaqueSel`). The base is any version older than
+ * the one being read, offered by its own row in the picker's menu, where the note saying
+ * what changed in words sits beside the press that marks it on the page.
  *
  * Both sides are sources: the base version's and this revision's, each painted with
  * the widget state it shows (`paintedSource`). What a module wrote into the page is in
@@ -136,12 +136,14 @@ const diffOpaqueSel = () =>
         owners && !upgrades(tag) ? `:is(${owners}):has(> ${tag})` : tag,
       ),
     ownMarkSel(),
-    "input, meter, progress",
-    DRAWING,
+    "input:not([type=hidden]), meter, progress, picture",
+    // A drawing that holds only definitions, as a sprite of icons does, draws nothing.
+    `:is(${DRAWING}):not(svg:not(:has(> :not(defs, symbol, style))))`,
   ].join(",");
 
-// What the author wrote for an opaque element, however it is spaced and whichever
-// revision's address its files are served at.
+// What the author wrote for an opaque element, however it is spaced, since a formatter
+// respaces a chart's code or a drawing's markup more often than a space alone changes what
+// a reader sees, and whichever revision's address its files are served at.
 const sourceKey = (element: Element) =>
   element.outerHTML.replace(/\s+/g, "").replace(/\/revisions\/\w+(?=\/)/g, "");
 
@@ -739,12 +741,11 @@ export function diffWith(
   currentVersion: VersionSource,
 ) {
   // The base version's widget state, folded as the publisher folds the current one:
-  // its authored values, staged before its Markdown was formatted, under the
-  // projection the server read for it. A report in force at the base painted there
-  // just as an action did, so what the user saw includes it. The server reads each
-  // event under the declaration it was admitted with, and the base's authored values
-  // are decoded under this document's; an entry whose verb was declared otherwise
-  // then has no value here to compare, so the fold leaves it out.
+  // its authored values under the projection the server read for it. A report in force
+  // at the base painted there just as an action did, so what the user saw includes it.
+  // The server reads each event under the declaration it was admitted with, and the
+  // base's authored values are decoded under this document's; an entry whose verb was
+  // declared otherwise then has no value here to compare, so the fold leaves it out.
   const baseProjection = projectDocument(baseDocument.projection);
   const declaredAlike = ({ e, spec }: ProjectionEntry) => {
     const current = baseAuthored.get(e.widget)?.specs.get(e.verb);
@@ -886,8 +887,6 @@ export function loadBase(
       if (throughSeq === null) return yield* noReading();
       ({ document: baseDocument } = yield* baseReading(base.revision, throughSeq));
     }
-    // Typed authored state reads the source, which formatting leaves alone: it formats
-    // a copy (`paintedSource`).
     const baseAuthored = stageAuthoredStates(doc);
     return { doc, baseDocument, baseAuthored };
   });

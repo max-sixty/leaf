@@ -797,7 +797,7 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
     """What the page draws from its source, such as a picture, a chart or a control, is
     marked where its author wrote it anew. One whose lines alone are broken differently,
     or whose file only the new revision's address serves, is unchanged, as is a slider
-    that only the user moved."""
+    that only the user moved, and what draws nothing is no change."""
 
     def drawing(width, name=""):
         return f'<svg {name} viewBox="0 0 9 9" width="60"><path d="M0 0H{width}V9z"/></svg>'
@@ -823,6 +823,11 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
 <label>Size <input id="size" type="range" min="0" max="9" value="2"></label>
 <p>Six.</p>
 <label>Weight <input id="moved" type="range" min="0" max="9" value="3"></label>
+<p>Seven.</p>
+<input type="hidden" value="off">
+<svg width="0" height="0"><symbol id="icon"><path d="M0 0H1V9z"/></symbol></svg>
+<p>Eight.</p>
+<picture id="sources"><source srcset="/page/b.svg"><img src="/page/b.svg" alt="S"></picture>
 """,
     )
     url = live_url(serve(before, page_files={"a.svg": picture, "b.svg": picture}))
@@ -836,6 +841,9 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
         ('"c", marks: [Plot.barY([3, 2])]', '"c", marks: [Plot.barY([3, 5])]'),
         ('"r", marks:', '"r",\n  marks:'),
         ('value="2"', 'value="7"'),
+        ('value="off"', 'value="on"'),
+        ("M0 0H1V9z", "M0 0H2V9z"),
+        ('srcset="/page/b.svg"', 'srcset="/page/c.svg"'),
     )
     page = open_page(browser, url)
     page.locator("#moved").focus()
@@ -843,10 +851,18 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
     expect(page.locator("#moved")).to_have_value("4")
     compare_with(page, 1)
     marked = page.locator("main [data-lf-ins-block]")
-    expect(marked).to_have_count(6)
-    assert marked_ids(page) == ["drawn", "", "picture", "inline", "chart", "size"]
+    expect(marked).to_have_count(7)
+    assert marked_ids(page) == [
+        "drawn",
+        "",
+        "picture",
+        "inline",
+        "chart",
+        "size",
+        "sources",
+    ]
     expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
-        "aria-label", "6 changes since v1"
+        "aria-label", "7 changes since v1"
     )
 
 

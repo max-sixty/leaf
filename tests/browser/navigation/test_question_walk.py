@@ -1549,7 +1549,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
     was answered every press would name the shot. The control is the same press on a shot
     outside any question, where `c` names the shot."""
     shot = (
-        f'alt="the board before and after" before="{SHOT_SRC["before"]}" '
+        f'view="slider" alt="the board before and after" before="{SHOT_SRC["before"]}" '
         f'after="{SHOT_SRC["after"]}"></lf-shot>'
     )
     url = serve(

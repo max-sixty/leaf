@@ -285,7 +285,7 @@ def test_a_composed_vocabulary_carries_each_verbs_writer_and_definition(page_dir
     ("declarations", "code", "at"),
     [
         ("{broken", "registry-json", ""),
-        ("[]", "registry-not-object", ""),
+        ("[]", "registry-json", ""),
         ('{"lf-local": null}', "declaration-not-object", ""),
         ('{"$layer": {"identity": "authored"}}', "page-layer", ""),
         (
@@ -390,7 +390,6 @@ def test_one_check_advises_on_each_example_a_page_could_not_hold(page_dir):
                 "lf-eps": _faulty(
                     "lf-eps",
                     **{
-                        "content": "empty",
                         "reading-role": "pane",
                     },
                 ),
@@ -399,7 +398,7 @@ def test_one_check_advises_on_each_example_a_page_could_not_hold(page_dir):
             },
             [
                 ("undeclared-attributes", "<lf-beta>"),
-                ("requires", "<lf-eps>"),
+                ("reading-role-attr", "<lf-eps>"),
                 ("needs-module", "<lf-delta>"),
             ],
         ),

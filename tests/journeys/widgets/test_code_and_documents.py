@@ -133,10 +133,16 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
             page.keyboard.press("ControlOrMeta+Enter")
         page.keyboard.press("Escape")
     assert far.evaluate(left) == pytest.approx(first_left, abs=0.5)
-    # The open card keeps its passage's run drawn; a returning reader finds it skipped.
+    # A reload returns the reader to their line, with the runs out of view skipped.
     page.reload()
     wait_until_ready(page)
-    assert not far.evaluate(drawn)
+    in_view = """line => {
+      const box = line.closest('pre').getBoundingClientRect();
+      const at = line.getBoundingClientRect();
+      return at.top >= box.top && at.bottom <= box.bottom;
+    }"""
+    assert far.evaluate(in_view) and far.evaluate(drawn)
+    assert not first.evaluate(drawn)
     expect(comment_note(page, "#log pre")).to_have_text("2 comments")
     # Each travel jumps: a glide across the runs drew each one it passed, for seconds.
     # The second leaves while the first still holds the run drawn, as a held `t` does:

@@ -80,6 +80,13 @@ export function markPageUpgraded() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.upgraded, "1");
   upgraded.set(true);
 }
+// Whether the page's startup failed, which a later answer from the server doesn't mend,
+// so the page's status goes on saying it (panel/page-status.js).
+const startupFailed = createStateAtom(false);
+export const startupFailedAtom = startupFailed.atom;
+export function markStartupFailed() {
+  startupFailed.set(true);
+}
 // Whether the page has presented, for a reading that follows it through `get`, as
 // comment notes do (annotations/comment-notes.js). The stamp is written here and nowhere
 // else, and never taken back, so the promise it resolves answers every later waiter too.

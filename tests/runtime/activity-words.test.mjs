@@ -158,7 +158,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
       observed_kind: "terminal",
     }),
   );
-  assert.equal(status.explanation, "Waiting in the terminal (just now)");
+  assert.equal(status.explanation, "Waiting for you in the terminal (just now)");
   assert.equal(status.actionableWork, "terminal");
   // The wait leads the sentence it interrupts.
   assert.equal(
@@ -170,7 +170,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
         observed_kind: "terminal",
       }),
     ).summary,
-    "Waiting in the terminal — Writing the page",
+    "Waiting for you in the terminal — Writing the page",
   );
   assert.equal(
     pageStatus(readAtom, state({ ...WORKING, observed_kind: "working" }))
@@ -345,7 +345,7 @@ test("only words the agent wrote are in its voice", () => {
   assert.deepEqual(
     waiting.summaryParts.map((part) => [part.text, part.voice, Boolean(part.source)]),
     [
-      ["Waiting in the terminal", "leaf", false],
+      ["Waiting for you in the terminal", "leaf", false],
       [" — ", "leaf", false],
       ["revising the plan", "agent", true],
     ],

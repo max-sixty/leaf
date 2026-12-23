@@ -885,6 +885,7 @@ EDGES = {
     ),
     "an item holding a definition": ("- [link]: /x\n\n- second item", ["second"]),
     "a table": ("| Step | Owner |\n| --- | --- |\n| Freeze | Ana |", ["Owner", "Ana"]),
+    "no words": ("", []),
 }
 
 
@@ -895,8 +896,9 @@ def test_opening_a_draft_moves_nothing_after_it(engine, request, serve):
     field wrapped at a phone's width, an item holding only a definition. Opening the
     draft grew its box and moved the page's words below it. A heading's `#` showed with
     the caret on the line below, and a table's cells, set closer on a phone, stood
-    wider in the field, moving words aside. Each line now stands the room the field
-    gives it, at rest and open, in the draft and below it."""
+    wider in the field, moving words aside. A draft with no words stood shorter than the
+    one line its field opens with. Each line now stands the room the field gives it, at
+    rest and open, in the draft and below it."""
     url = serve(
         leaf_page(
             "Draft edges",

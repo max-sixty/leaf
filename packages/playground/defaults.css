@@ -124,8 +124,8 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
 
 /* ---------- Leaf's layout (`controls`) ----------
  *
- * The first form is a row above the preview (`top`), or a column beside it (`rail`) where
- * the two have 44rem and above it where they don't. It stays in view as the preview scrolls
+ * The first form is a row above the preview, or with `rail` a column beside it where the
+ * two have 44rem. It stays in view as the preview scrolls
  * with the page. A second form, which sends nothing, is the scene the preview is seen in,
  * in a row of its own just above it. The settings stand in a box of Leaf's that scrolls, so
  * the buttons beside it stay in reach and cover none of them. */
@@ -289,7 +289,6 @@ lf-playground[controls] {
     flex: 0 1 auto;
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
     gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
     box-sizing: border-box;
     max-inline-size: 60%;
@@ -328,8 +327,6 @@ lf-playground[controls] {
       flex: 1 0 100%;
       max-inline-size: none;
     }
-  }
-  @scope (lf-playground[controls="top"] > form) to (lf-playground) {
     :where(.lf-playground-settings) {
       flex-wrap: nowrap;
       scrollbar-width: none;
@@ -337,49 +334,47 @@ lf-playground[controls] {
   }
 }
 
-/* A rail's settings have a line each, with its name over it. */
-lf-playground[controls="rail"] > form:first-of-type {
-  flex-flow: column nowrap;
-  align-items: stretch;
-  align-self: start;
-}
-@scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
-  :where(.lf-playground-settings) {
-    flex-flow: column nowrap;
-    align-items: stretch;
-    gap: var(--lf-sp-4);
-    padding: var(--lf-sp-3);
-  }
-  :where(
-    label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
-  ) {
-    display: grid;
-    gap: 3px;
-  }
-  :where(input:not([type="checkbox"], [type="radio"])),
-  :where(select),
-  :where(textarea) {
-    inline-size: 100%;
-  }
-  :where(legend) {
-    float: none;
-    margin: 0 0 3px;
-  }
-  :where(.lf-playground-sends) {
-    flex: none;
-    justify-content: flex-start;
-    border-block-start: 1px solid var(--lf-border);
-  }
-  :where(lf-playground-output) {
-    flex: none;
-  }
-}
 @container (width >= 44rem) {
+  /* A rail's settings have a line each, with its name over it. */
+  @scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
+    :where(.lf-playground-settings) {
+      flex-flow: column nowrap;
+      align-items: stretch;
+      gap: var(--lf-sp-4);
+      padding: var(--lf-sp-3);
+    }
+    :where(
+      label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
+    ) {
+      display: grid;
+      gap: 3px;
+    }
+    :where(input:not([type="checkbox"], [type="radio"])),
+    :where(select),
+    :where(textarea) {
+      inline-size: 100%;
+    }
+    :where(legend) {
+      float: none;
+      margin: 0 0 3px;
+    }
+    :where(.lf-playground-sends) {
+      flex: none;
+      max-inline-size: none;
+      border-block-start: 1px solid var(--lf-border);
+    }
+    :where(lf-playground-output) {
+      flex: none;
+    }
+  }
   lf-playground[controls="rail"] {
     grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
     column-gap: var(--lf-sp-3);
 
     & > form:first-of-type {
+      flex-flow: column nowrap;
+      align-items: stretch;
+      align-self: start;
       grid-area: 1 / 2 / span 100;
       top: calc(var(--lf-playground-top) + var(--lf-sp-4));
       max-block-size: calc(

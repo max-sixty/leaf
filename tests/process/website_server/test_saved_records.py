@@ -931,7 +931,7 @@ def test_a_read_shows_a_visitors_comment_only_once_the_page_store_holds_it(
         with running_http_server(httpd), ThreadPoolExecutor(max_workers=2) as tab:
             get(f"{root}/api/state")
             page = publications._page(private.resolve())
-            page.lock = PageLock(page.lock)
+            monkeypatch.setattr(page, "lock", PageLock(page.lock))
             monkeypatch.setattr(storage, "_store", held)
             comment = {"kind": "comment", "revision": 1, "text": words}
             try:

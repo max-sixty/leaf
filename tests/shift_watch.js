@@ -1546,6 +1546,7 @@ export function watchShifts({
       consumers,
     });
     continueMotion(animation);
+    claim(animation);
     return animation;
   };
   // Reusing a native effect is a new operation when play resumes or reverse changes
@@ -1567,6 +1568,7 @@ export function watchShifts({
         beganAt.set(this, { at });
         if (origin) origins.set(this, origin);
         continueMotion(this);
+        claim(this);
       }
       return result;
     };
@@ -2482,11 +2484,22 @@ export function watchShifts({
     listen(window.visualViewport, "resize", presentationChanged);
   for (const query of presentationMedia) listen(query, "change", presentationChanged);
   // When the page adopted each server reading.
-  const readings = new MutationObserver(() => {
+  const newsLanded = () => {
     unwatch();
     if (open) open.told = true;
     for (const rendering of landing) rendering.told = true;
-  });
+  };
+  const readings = new MutationObserver(newsLanded);
+  // A rendering owns the motion it begins from the moment it begins (`begun`), so a
+  // reading adopted before the next tick seals its credit but not the motion already
+  // under way, as a slow frame leaves it. A reading adopted earlier in the same task,
+  // its record not yet delivered, is heard first.
+  const claim = (animation) => {
+    if (readings.takeRecords().length) newsLanded();
+    if (!moves(animation)) return;
+    for (const rendering of [open, ...landing])
+      if (rendering && !rendering.told) rendering.own.add(animation);
+  };
   // A gesture's aim: the control it was made on, which a scroll during the gesture's
   // rendering may not carry on screen (Scrolls a gesture makes, above). A press aims
   // at the control under the pointer, a key at whatever holds focus. A link's

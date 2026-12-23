@@ -19,9 +19,10 @@ looks again every `PRESENCE_CACHE_S`. A look that finds nothing new sends a comm
 line, which keeps a proxy from closing the stream as idle and the tab from counting it
 lost (`SILENCE_MS`, `host/state-feed.ts`).
 
-A look that fails breaks the stream off rather than ending it. The tab only reopens a
-stream that ended. When one breaks off, the tab also asks for state, whose answer names
-the fault. A capture never changes, so its stream ends after one reading.
+A look that fails breaks the stream off rather than ending it. The tab reopens the
+stream either way. After a break it also gives up on the requests it still waits for and
+asks for state at once, whose answer names the fault. A capture never changes, so its
+stream ends after one reading.
 
 A held answer takes one of the six connections a browser opens to an origin over
 HTTP/1.1, so a hidden tab and a sample hold none (`host/state-feed.ts`).

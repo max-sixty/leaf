@@ -197,7 +197,9 @@ no check or reading first. Look at the page again only where you rebuilt somethi
 at, such as a chart or a table. Tests and further digging come after the save, and only where
 they could change what you gave them. However they ask, change what they asked for and leave
 everything else where it was, including the options they could still pick. Where the change
-has to move something else, say what you moved. They have the page open, so end the turn with
+has to move something else, say what you moved. Where they judge the change by eye, such as
+more air, a bigger title or a calmer red, save your best guess and put the control for it on
+the page, so that they settle it themselves and send you the value. They have the page open, so end the turn with
 its address and a line on what it doesn't say.
 
 **Once they answer in chat, a comment or a form's note,** an approval included, first say

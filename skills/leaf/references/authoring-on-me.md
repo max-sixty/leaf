@@ -55,14 +55,10 @@ inside that option, where the user picks it, showing today in the option that ke
 in the same order.
 
 When the user tries the options by operating them, such as stepping each through the same
-states or dragging a width across a threshold, let the control that tries an option also
-record the pick: ask with a playground (`leaf package list`), whose fields are the pick, and
-put what changes only the scene, such as a width or a colour scheme, in a second form with
-no submit button. A separate
-choice widget beside those controls makes the user select each option twice, and the
-preview can then show one option while the record holds another. So when you make an
-existing question's comparison interactive, move the question into the playground under
-the same id rather than adding controls beside its choice widget.
+states or dragging a size, let the control that tries an option also record the pick: ask
+with a playground, whose fields are the pick, and put what changes only the scene, such as a
+width or a colour scheme, in a second form with no submit button. When you make an existing
+question's comparison interactive, move the question into that playground under the same id.
 
 When the page exists to compare approaches, develop each alternative to the same depth on
 the same example, list its open questions, mark any recommendation as advice, and leave

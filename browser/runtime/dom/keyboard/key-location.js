@@ -90,9 +90,8 @@ const controlOf = (control                )                         => ({
   rtl: Boolean(control?.matches(":dir(rtl)")),
 });
 
-/** Where the user is now, moving only as one of its facts does. */
-export const keyLocation                         = Atom.make((get)              => {
-  const on = focused(get);
+// Where the user would be on `on`, moving only as one of its facts does.
+function locationAt(get              , on                )              {
   const watching = new MutationObserver(() => get.refreshSelf());
   get.addFinalizer(() => watching.disconnect());
   const scopesOn = (element         ) =>
@@ -161,7 +160,17 @@ export const keyLocation                         = Atom.make((get)              
     control: controlOf(on),
     around: [...apart, ...around],
   };
-}).pipe(Atom.withEquality(Equal.equals));
+}
+
+/** Where the user is now. */
+export const keyLocation                         = Atom.make((get) =>
+  locationAt(get, focused(get)),
+).pipe(Atom.withEquality(Equal.equals));
+/** Where the user would be on `on`, such as the place they held before stepping into the
+ *  floating panel. */
+export const keyLocationAt = Atom.family((on         ) =>
+  Atom.make((get) => locationAt(get, on)).pipe(Atom.withEquality(Equal.equals)),
+);
 
 export const KeyLocationShare = UiAtom.share(keyLocation, {
   name: "KeyLocation",

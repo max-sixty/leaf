@@ -20,7 +20,8 @@ import { canCopy } from "../transport/copy-control.js";
 import { errorsAtom,                  } from "../transport/errors.js";
 
 import { referenceFinds } from "./page-keys/command-reference.js";
-import { onThePage, pressesOf } from "./page-keys/touch-controls.js";
+import { commandsAt, onThePage, pressesOf } from "./page-keys/touch-controls.js";
+import { placeBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
 import { CONNECTING, panelStatus } from "./page-status.js";
@@ -147,6 +148,9 @@ export function createMenu() {
         (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
         (entry.group === "page" || GROUPS.some(({ name }) => name === entry.group)),
     );
+    // The reference opens where the user stood before stepping into the panel
+    // (presses.ts, `FindCommands`), so the menu asks it with the commands listed there.
+    const heldAt = placeBefore()?.focus?.deref() ?? null;
     const rows             = [
       ...[
         ...errorRows(get),
@@ -175,7 +179,8 @@ export function createMenu() {
       rows: [
         ...rows,
         { key: "rule" },
-        rows.length || referenceFinds(get(onThePage), words)
+        rows.length ||
+        referenceFinds(get(heldAt ? commandsAt(heldAt) : onThePage), words)
           ? {
               key: "find-commands",
               label: `Search commands for “${words}”`,

@@ -408,14 +408,23 @@ def hook(harness: str, if_claimed: bool, watch: bool, pages: bool, fork: bool) -
 
 
 @cli.command(cls=PrintsItself, hidden=True)
-def session_end() -> None:
-    """End the harness instance named by the JSON payload on stdin."""
+@click.option("--ended-at", type=int)
+def session_end(ended_at: int | None) -> None:
+    """End the harness instance named by the JSON payload on stdin.
+
+    Codex stops a session's end hook after 3 seconds, which Leaf's start can outlast on
+    a busy machine. So its hook leaves this running and returns, and passes the second
+    the session ended (`--ended-at`), since the user may have resumed it by now."""
     from leaf.base.sessions import end_harness_instance
     from leaf.commands.hooks import read_payload
 
     payload = read_payload()
     if payload.get("hook_event_name") == "SessionEnd":
-        end_harness_instance(payload.get("session_id") or "")
+        end_harness_instance(
+            payload.get("session_id") or "",
+            # The session ended somewhere in that second, so allow for all of it.
+            ended_at=None if ended_at is None else ended_at + 1,
+        )
 
 
 @cli.command(cls=PrintsItself, hidden=True)

@@ -46,6 +46,7 @@ allowed-tools:
   - Bash(jq:*)
   - Bash(mktemp:*)
   - Read(~/.local/state/leaf/screens/**)
+  - Read(/${CLAUDE_SKILL_DIR}/**)
 ---
 
 Develop the work with the user on a live web page.
@@ -135,8 +136,8 @@ page is for and what it has to hold, and leave its design to the author. Keep th
 page with you and integrate the returned files.
 
 Follow `references/authoring-revisions.md` when changing an existing page, then
-write `<page>/index.html`. Each valid save that changes the page becomes a live
-immutable revision. An invalid save leaves the last valid one live and reports the
+write `<page>/index.html`. Each valid save of it, or of a file under `page/`, becomes a
+live immutable revision. An invalid save leaves the last valid one live and reports the
 error in page state and the browser.
 You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
 Widget actions and resolutions can be undone; sent words stay in the log.

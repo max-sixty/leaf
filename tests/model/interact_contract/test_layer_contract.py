@@ -595,6 +595,11 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             **owes("status"),
         },
         "pick before Done": {"kind": "action", "meaning": on_page},
+        "Done pressed with rows left": {
+            "kind": "action",
+            "meaning": on_page,
+            "command": True,
+        },
         "pick a thread's open question is about": {
             "kind": "action",
             "meaning": on_page,

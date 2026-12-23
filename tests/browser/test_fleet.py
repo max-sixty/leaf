@@ -1,13 +1,15 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
-reload or a copied address comes back to it; the rail's keys go on working from a row
-the user picked; a Sweep steps through what waits on the user across pages, opening
-each at its question; a row's End session asks Fleet's agent to end its session;
-Sessions without a page lists the running sessions holding no page Fleet lists, each
-of which Ask for a page asks Fleet's agent to get one; and either request leaves the
-list where the user pressed for it.
+reload or a copied address comes back to it; that page stays shown while it is off the
+list; a press on a row opens its page with focus in it, while `k` keeps focus on the row
+it opens; a Sweep steps through what waits on the user across pages, opening each at its
+question; a row's End session asks Fleet's agent to end its session; Sessions without a
+page lists the running sessions holding no page Fleet lists, each of which Ask for a
+page asks Fleet's agent to get one; and either request leaves the list where the user
+pressed for it.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
-each framed as a blank document, as one `pages` event (`serving/news.py`)."""
+each framed as a document holding one text box, as one `pages` event
+(`serving/news.py`)."""
 
 import json
 import re
@@ -18,9 +20,10 @@ import pytest
 from playwright.sync_api import expect
 from render_harness import sending
 
+from leaf.agents.presence import pages_reading
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 
 FLEET = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fleet</title>'
@@ -67,15 +70,15 @@ def _listed(origin, key, title, *, questions=(), **activity):
 
 def _listing(browser, pages):
     """A tab whose Fleet reads `pages` as the machine's other live pages. The stream
-    ends after the list, and the page asks again a tick later and hears the same list,
-    which changes nothing."""
+    ends after the list, and the page asks again a tick later and hears `pages` as it
+    then stands."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
-    listing = json.dumps({"reading": "fixture", "pages": pages})
 
     def news(route):
         if "pages=1" not in route.request.url:
             route.continue_()
             return
+        listing = json.dumps({"reading": pages_reading(pages), "pages": pages})
         route.fulfill(
             body=f"event: pages\ndata: {listing}\n\n", content_type="text/event-stream"
         )
@@ -84,7 +87,8 @@ def _listing(browser, pages):
     page.route(
         "**/fleet-fixture/**",
         lambda route: route.fulfill(
-            body='<!doctype html><meta charset="utf-8">', content_type="text/html"
+            body='<!doctype html><meta charset="utf-8"><textarea></textarea>',
+            content_type="text/html",
         ),
     )
     return page
@@ -131,16 +135,24 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     wait_until_ready(page)
     expect(shown).to_contain_text("Cut the importer over")
 
-    # The row the user picked keeps focus as it becomes the shown page's, so its keys
-    # go on working: ArrowRight steps into the framed page.
+    # A press on a row opens its page with focus in it, so the page's keys answer at once.
+    # Firefox warns of a framed page laid out while it still loads, as moving focus to
+    # another frame can lay it out, so the press waits for the shown page to load.
+    frame = page.locator('lf-fleet iframe[data-lf-active="1"]')
+    frame.element_handle().content_frame().wait_for_load_state()
     page.locator(".lf-fleet-row", has_text="Survey notes").click()
     expect(shown).to_contain_text("Survey notes")
-    page.keyboard.press("ArrowRight")
-    expect(page.locator("lf-fleet")).to_have_attribute("data-lf-focus-surface", "page")
+    expect(frame).to_be_focused()
 
-    # A Sweep starts at the most urgent stop, the question waiting in a terminal...
-    frame = page.locator('lf-fleet iframe[data-lf-active="1"]')
+    # Back in Fleet, `k` opens the previous page and keeps focus on its row, so the next
+    # step answers there too.
     page.locator("lf-fleet .lf-fleet-total").click()
+    page.keyboard.press("k")
+    expect(shown).to_contain_text("Cut the importer over")
+    expect(shown).to_be_focused()
+
+    # A Sweep, started from that row, opens first the most urgent stop, the question
+    # waiting in a terminal...
     page.keyboard.press("s")
     sweep = page.locator("lf-fleet .lf-fleet-sweep")
     expect(sweep.locator(".lf-fleet-sweep-count")).to_have_text("1 of 3")
@@ -157,6 +169,69 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     page.locator("lf-fleet .lf-fleet-total").click()
     page.keyboard.press("Escape")
     expect(sweep).to_have_count(0)
+
+
+def test_rows_hold_still_under_the_pointer_through_a_press_on_one(browser, serve):
+    """A press on a row moves focus into the page it opens while the pointer stays on
+    the sidebar, so a row's move that waits there goes on waiting."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    survey = "c" * 32
+    pages = [
+        _listed(origin, "a" * 32, "Cut the importer over", questions=("q1",)),
+        _listed(
+            origin, "d" * 32, "Draft the minutes", state="running", detail="writing"
+        ),
+        _listed(origin, survey, "Survey notes", state="running", detail="counting"),
+    ]
+    page = _listing(browser, pages)
+    page.goto(fleet_url)
+    wait_until_ready(page)
+    titles = page.locator("lf-fleet .lf-fleet-row .lf-fleet-row-title")
+    held = ["Cut the importer over", "Draft the minutes", "Survey notes"]
+    expect(titles).to_have_text(held)
+
+    # Survey notes comes to wait on the user while the pointer rests on the sidebar,
+    # which holds it below the row it would move above.
+    draft = page.locator(".lf-fleet-row", has_text="Draft the minutes")
+    draft.hover()
+    pages[2] = _listed(origin, survey, "Survey notes", questions=("q9",))
+    row = page.locator(".lf-fleet-row", has_text="Survey notes")
+    expect(row.locator(".lf-fleet-count")).to_be_visible()
+
+    draft.click()
+    expect(page.locator('lf-fleet iframe[data-lf-active="1"]')).to_be_focused()
+    rendered(page)
+    expect(titles).to_have_text(held)
+
+
+def test_the_shown_page_stays_while_its_server_restarts(browser, serve):
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    survey = _listed(origin, "c" * 32, "Survey notes")
+    pages = [_listed(origin, "a" * 32, "Cut the importer over"), survey]
+    page = _listing(browser, pages)
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    row = page.locator("lf-fleet .lf-fleet-row", has_text="Survey notes")
+    row.click()
+    box = page.frame_locator('lf-fleet iframe[data-lf-active="1"]').locator("textarea")
+    box.click()
+    page.keyboard.type("Half a ")
+
+    # A restarting server takes its page off the list, and the user goes on writing.
+    pages.remove(survey)
+    expect(row).to_have_count(0)
+    page.keyboard.type("comment")
+    expect(box).to_have_value("Half a comment")
+    expect(page).to_have_url(re.compile(r"[?&]page=c{12}(&|$)"))
+
+    # Back on the list, it is still the page shown, as the user left it.
+    pages.append(survey)
+    expect(row).to_have_attribute("aria-current", "page")
+    page.keyboard.type(", kept")
+    expect(box).to_have_value("Half a comment, kept")
 
 
 def test_end_session_asks_fleet_s_agent_to_end_the_row_s_session(browser, serve):

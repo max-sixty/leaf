@@ -613,7 +613,7 @@ def export_document(
 
 def _addressed(document: SourceDocument) -> str:
     """`document`'s markup with an id on each heading and each `hgroup` that has none. A
-    contents list takes an entry to one or the other (`sourceDestinationFor`, lf-toc.ts),
+    contents list takes an entry to one or the other (`destinationOf`, lf-toc.ts),
     linking to it by its id and scrolling to one without an id by script, which the
     default file leaves out."""
     taken = set(document.all_ids)

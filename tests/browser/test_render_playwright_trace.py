@@ -482,7 +482,7 @@ def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):
     user = open_page(browser, trace_page(serve, body, early=record))
     before, after = user.locator("#before"), user.locator("#after")
     before.locator(".lf-trace-bookmark").click()
-    press(before, "Actual size")
+    press(before, "Image at 100%")
     before.locator(".lf-trace-image-viewport").press("ArrowLeft")
     inspected = image_view(before)
     switch(user, "After")
@@ -662,7 +662,7 @@ def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, s
       return {seen: document.elementFromPoint(x, y) === node, out: r.bottom < top && y >= 0};
     }"""
     assert point.evaluate(hit) == {"seen": True, "out": False}
-    actual = widget.get_by_role("button", name="Actual size", exact=True)
+    actual = widget.get_by_role("button", name="Image at 100%", exact=True)
     fit = widget.get_by_role("button", name="Fit image", exact=True)
     expect(fit).to_have_attribute("aria-pressed", "true")
     actual.click()
@@ -846,7 +846,7 @@ def test_a_capture_replaces_the_last_without_a_blank_frame(browser, serve):
     picture = widget.locator(".lf-trace-picture")
     images = widget.locator(".lf-trace-images")
     position = widget.locator(".lf-trace-position")
-    press(widget, "Actual size")
+    press(widget, "Image at 100%")
     widget.locator(".lf-trace-image-viewport").press("ArrowUp")
     before, view = picture.get_attribute("data-lf-datum"), image_view(widget)
     user.evaluate("""() => {

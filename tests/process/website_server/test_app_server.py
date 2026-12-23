@@ -81,8 +81,8 @@ def test_hosted_agent_receives_the_response_instructions_and_delivery(
     for actual, stable in replacements.items():
         serialized = serialized.replace(actual, stable)
     recorded = json.loads(serialized)
-    recorded["thread/start"]["developerInstructions"] = Prose(
-        recorded["thread/start"]["developerInstructions"]
+    recorded["thread/start"]["baseInstructions"] = Prose(
+        recorded["thread/start"]["baseInstructions"]
     )
     recorded["turn/start"]["toolOutput"]["output"] = Prose(
         recorded["turn/start"]["toolOutput"]["output"]
@@ -141,7 +141,7 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 "cwd": str(page_dir),
                 "approvalPolicy": "never",
                 "sandbox": "danger-full-access",
-                "developerInstructions": website_server.CODEX_INSTRUCTIONS,
+                "baseInstructions": website_server.CODEX_INSTRUCTIONS,
                 "config": {"bypass_hook_trust": True, "model_reasoning_effort": "low"},
             },
         )

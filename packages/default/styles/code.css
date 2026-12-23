@@ -294,6 +294,10 @@ lf-code lf-note code {
     translate: 0 50%;
     opacity: 1;
     pointer-events: auto;
+    &:has(> :only-child) {
+      inset-inline-end: calc(var(--lf-aim-floor) / 2 - 1px);
+      translate: 50% 50%;
+    }
   }
 }
 @media screen {

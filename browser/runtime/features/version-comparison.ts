@@ -362,7 +362,7 @@ function liveElementsBySource(
 // (records/page-markdown.js, `markdownSource`), and its words as the key the comparison reads (`diffBlocks`).
 function paintBody(body: Element, words: string) {
   body.setAttribute("data-lf-source-words", words);
-  body.innerHTML = renderMarkdown(words, pageLinks, false);
+  body.innerHTML = renderMarkdown(words, pageLinks);
 }
 
 // Each element of a served copy declaring its data body Markdown (`content: markdown`)
@@ -749,8 +749,8 @@ function changeRuns(
 
 // What changed since a base, read from its document and the server's reading of it
 // (`loadBase`) without touching the page: the blocks a comparison marks, the earlier
-// readings its cards show, and its changes (`commitDiff` puts them on the page). A
-// count of the changes reads the same answer and marks nothing (`changesSince`).
+// readings its cards show, and its changes. A count of the changes reads the same
+// answer and marks nothing (`changesSince`).
 export function diffWith(
   doc: Document,
   baseAuthored: Parameters<typeof foldWidgetStates>[0],

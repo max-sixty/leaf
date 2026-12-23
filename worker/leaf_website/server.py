@@ -18,10 +18,11 @@ when that turn ends. A repeated start for the same event starts nothing new. Ear
 when the visitor focuses a text box, the Worker posts `/_leaf/agent/prewarm`, and the
 adapter composes the page's layer while they type, so their write doesn't wait for it.
 Codex has the prepared Leaf plugin installed and runs its hooks, as a terminal agent's
-Codex does (`THREAD_CONFIG`), and `CODEX_INSTRUCTIONS` (`hosted-agent.md`) adds the
-session's environment and scope and how to answer a visitor. Each turn is bound to its delivery id, sent as
-`clientUserMessageId`, so the turn's follower knows its turn from the start. The agent
-answers each update with `leaf thread reply`, as on every other harness.
+Codex does (`THREAD_CONFIG`). `CODEX_INSTRUCTIONS` (`hosted-agent.md`) takes the place of
+Codex's own instructions, and says what the session's environment and scope are and how to
+answer a visitor. Each turn is bound to its delivery id, sent as `clientUserMessageId`, so
+the turn's follower knows its turn from the start. The agent answers each update with
+`leaf thread reply`, as on every other harness.
 
 `HostedTurn` follows a turn on the connection that started it. Completion ends it, and
 so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for those the
@@ -198,7 +199,7 @@ FAILURE_ANSWERS = {
         "The agent's turn ended without an answer. Send it again to retry."
     ),
 }
-CROWDED = "This demo is crowded right now, so your answer will take longer than usual."
+CROWDED = "The demo is busy, so your answer will take longer."
 # The one code the container writes from its own reading of a turn it followed. The
 # rest arrive from the Worker, whose type for the codes it sends leaves this one out
 # (`worker/src/agent.ts`), so that a failure answer claiming a turn was observed comes only
@@ -214,8 +215,9 @@ HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
-# What a visitor's comment needs, in one text: the agent opens the installed skill, which
-# it finds through Codex's ordinary plugin mechanism, only to look something up.
+# All the agent is told, in place of Codex's own instructions, which are long and for a
+# person's coding session. Every model request carries these, and they count toward the
+# tokens a minute that all visitors share.
 CODEX_INSTRUCTIONS = (
     (Path(__file__).parent / "hosted-agent.md").read_text(encoding="utf-8").strip()
 )
@@ -1294,7 +1296,7 @@ class WebsiteCodexHarness:
                     # The outer Cloudflare Container is the per-user VM sandbox. Its
                     # kernel does not permit Codex's nested bubblewrap namespaces.
                     "sandbox": "danger-full-access",
-                    "developerInstructions": CODEX_INSTRUCTIONS,
+                    "baseInstructions": CODEX_INSTRUCTIONS,
                     "config": {**THREAD_CONFIG, "model_reasoning_effort": "low"},
                 },
             )

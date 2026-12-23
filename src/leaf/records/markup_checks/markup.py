@@ -67,7 +67,7 @@ def markdown_advice(parser: SourceDocument) -> list[Finding]:
                 token.type == "link_open"
                 and token.markup not in {"linkify", "autolink"}
             )
-            for token in markdown_dialect(True).parseInline(text)[0].children or ()
+            for token in markdown_dialect().parseInline(text)[0].children or ()
         )
 
     elements = []
@@ -100,21 +100,14 @@ def markup_advice(parser) -> list[Finding]:
 
 
 def id_errors(parser) -> list[Finding]:
-    """What a parsed markup's own names must not do: repeat, hold whitespace, or trespass
-    on the runtime's own namespace — its ids, and its markers. One reader, because every
-    gate that decides this is asking the same thing of the same parser: a revision, a
-    catalog example, which is markup an author writes from, and a message's widget
+    """What a parsed markup's own names must not do: repeat, or trespass on the runtime's
+    own namespace — its ids, and its markers. One reader, because every gate that decides
+    this is asking the same thing of the same parser: a revision and a message's widget
     markup, since page ids and a reply's are one universe. Written twice, the second
     gate is the one that goes on not asking whatever the first one learns to."""
     errors = []
     if parser.duplicate_ids:
         errors.append(Finding("duplicate-ids", values={"ids": parser.duplicate_ids}))
-    # HTML forbids whitespace in an id, and nothing downstream refuses one: the browser
-    # still finds the element, so a comment anchors on the whole string and the page
-    # reads as working. The id is then a thread's address, and renaming it means moving
-    # the thread first; authoring is the one moment the fix costs nothing.
-    if parser.spaced_ids:
-        errors.append(Finding("spaced-ids", values={"ids": parser.spaced_ids}))
     # leaf.js coins document ids under `lf-` (`lf-anchored-comment-box-quote`) and points ARIA at
     # them, so an authored id there redirects the reference to the page.
     if parser.reserved_ids:

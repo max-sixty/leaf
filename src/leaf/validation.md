@@ -42,8 +42,8 @@ These are the decisions behind them:
 - **`lf-` and `data-lf-` names are Leaf's**, for the names it uses now and any it adds
   later. The exception is the `lf-` classes that Leaf offers for pages to write in their
   own markup (`structure.AUTHORED_CLASSES`).
-- **An element and an event can't share an id**, because a command that takes an id
-  accepts either.
+- **On a page, an element and an event can't share an id**, because a command that takes
+  an id accepts either.
 - **The past never vetoes a revision.** Wording, placement and vocabulary may all
   change. The check says which threads would move ([events.md,
   "Revisions"](events.md#revisions)), and activation records the moves together with the

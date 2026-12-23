@@ -1,19 +1,25 @@
 """The website route adapter preserves Leaf's canonical served-page contract."""
 
+import json
 import os
+import re
+import shutil
 from datetime import datetime, timedelta
 
 import pytest
 from browser.threads import open_panel_thread
-from interact_support import answer_refs, declare_work
+from interact_support import answer_refs, declare_work, running_http_server
 from playwright.sync_api import expect
 from process.website_server import (
+    FakeCodexHarness,
     _no_harness_outlives_its_test_fixture,  # noqa: F401 (fixtures)
     hosted_follower,
+    write_manifest,
 )
 from render_harness import (
     LONG_PAGE,
     expect_preview_words,
+    leaf_page,
     open_page,
     page_comment,
     panel_field,
@@ -25,7 +31,11 @@ from render_harness import (
 from leaf.agents.presence import read_work
 from leaf.agents.thread import cmd_resolve, post_answer
 from leaf.base.event_reader import read_events
+from leaf.base.files import revision_name
+from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.source.render_probes import rendered
+from leaf.source.vocabulary import page_layer
 from leaf_dev import website
 from leaf_dev.browser import PANEL_THREAD
 from leaf_website import server as website_server
@@ -205,3 +215,45 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     ]
     assert (answer["parent"], answer["responds"]) == (comment["id"], comment["id"])
     assert answer["text"] == "deployment verified"
+
+
+def test_a_hosted_page_shows_a_file_its_agent_changed(page_dir, tmp_path, browser):
+    """A published page loads its files from its release, and a revision the hosted agent
+    makes loads them from the page. A preview takes the new file across the two."""
+    (page_dir / "page").mkdir()
+    (page_dir / "page/rows.html").write_text("<!doctype html><p>loose</p>")
+    (page_dir / "page/tiles.html").write_text("<!doctype html><input>")
+    frames = "".join(
+        f'<iframe id="{name}" src="/page/{name}.html"></iframe>'
+        for name in ("rows", "tiles")
+    )
+    (page_dir / "index.html").write_text(leaf_page("Designs", frames))
+    site = tmp_path / "site"
+    published = site / "examples" / "designs"
+    published.parent.mkdir(parents=True)
+    shutil.copytree(page_dir, published)
+    assert revisioning.activate_source(published).revision == 1
+    write_manifest(site, {"/examples/designs": ("examples/designs", "example")})
+    path = site / website_server.SITE_MANIFEST
+    manifest = json.loads(path.read_text())
+    manifest["pages"]["/examples/designs"].update(
+        revisions=[revision_name(published, 1)],
+        layer=page_layer(published, 1)["identity"],
+    )
+    path.write_text(json.dumps(manifest))
+    httpd = LeafHTTPServer(
+        ("127.0.0.1", 0), website_server.site_endpoint(site, FakeCodexHarness())
+    )
+    with running_http_server(httpd), browser.new_context() as context:
+        root = f"http://127.0.0.1:{httpd.server_address[1]}/examples/designs/"
+        page = open_page(browser, root, context=context)
+        expect(page.locator("#rows")).to_have_attribute(
+            "src", re.compile("_leaf-release")
+        )
+        typed = page.frame_locator("#tiles").locator("input")
+        typed.fill("typed")
+        for words in ("tight", "tighter"):
+            (published / "page/rows.html").write_text(f"<!doctype html><p>{words}</p>")
+            assert context.request.get(f"{root}api/state").ok
+            expect(page.frame_locator("#rows").locator("p")).to_have_text(words)
+        expect(typed).to_have_value("typed")

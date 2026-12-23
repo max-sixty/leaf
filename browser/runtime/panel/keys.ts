@@ -288,7 +288,7 @@ export function createPanelKeys(
   // `covered`), so a place in the top layer or the panel's own is never under it; the
   // view gives way only where it is the part that does, and the row stays either way.
   // A route that opens a thread here and takes the page to its passage leaves the user
-  // in the view (records/thread/destination.js, `taken`), so travel that moves no one to the
+  // in the view (features/thread-routes.js, `taken`), so travel that moves no one to the
   // passage of the thread the view shows leaves the view standing (`ownPassage`).
   const standsOver = (where: Element | Range, landed: DOMRect | null) => {
     const holder = placeHolder(where);

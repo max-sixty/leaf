@@ -13,7 +13,8 @@ delivery's own.
   (`thread_context.thread_memberships`).
 - `says` and `names`: the elements an event names, in the words and names admission
   recorded (`action_words`), and on a comment the names of the elements on screen as
-  the user wrote it. An undo carries its action's. A section-anchored thread's heading
+  the user wrote it. An undo carries its action's. An action that sets its widget's
+  words (`action_words.rewrite`) carries neither: they are the words it replaced. A section-anchored thread's heading
   and bounded excerpt live on the thread itself (`action_words.anchor_context`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, those of the event its `base` names. A message read
@@ -25,7 +26,7 @@ delivery's own.
 
 from typing import Any
 
-from leaf.log.action_words import names
+from leaf.log.action_words import names, rewrite
 from leaf.records.read_state import content_version
 from leaf.source.registry.kernel import verb_writers
 
@@ -56,7 +57,8 @@ def event_facts(work, inputs: list[dict]) -> dict[str, dict[str, Any]]:
         }
         acted = by_id[event["undoes"]] if event["kind"] == "undo" else event
         if acted["kind"] in verb_writers():
-            facts |= {"says": acted["facts"]["says"], "names": names(acted)}
+            if rewrite(acted) is None:
+                facts |= {"says": acted["facts"]["says"], "names": names(acted)}
         else:
             facts["names"] = event.get("facts", {}).get("names")
         # The agent answering a rewrite needs to see what it replaced, and whether

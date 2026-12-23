@@ -580,7 +580,8 @@ lf-playground[controls] {
 
 /* Too narrow for the two side by side, as on a phone, the preview stands first and the
  * settings hold the window's lower half, so a finger on one never covers what it changes.
- * The deck's lower edge is as deep as the row Leaf's panel rests in, which covers nothing. */
+ * The deck's lower edge is as deep as the row of Leaf's panel, so its tab covers no setting
+ * and neither does its row while it stands. */
 @media screen and (height >= 30rem) {
   @container (width < 44rem) {
     lf-playground[controls] {

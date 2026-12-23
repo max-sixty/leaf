@@ -56,8 +56,9 @@ they are in and the secondary controls named below.
 - **Nothing Leaf draws moves the page's content, or stands over its words at rest.** No pin,
   mark, control or panel pads, narrows or re-wraps the page's blocks. The page lays
   out in the whole window. At rest the floating panel is a tab as wide as the side
-  margin a page's words keep, so it covers only what runs further out: a wide figure, or
-  the last 12px of what fills a workspace. A notice that waits for the user may stand
+  margin a page's words keep, so it covers only what runs further out: a wide figure,
+  the last 12px of what fills a workspace, or words on a page with no Layout, which keeps
+  only the browser's margin. A notice that waits for the user may stand
   beside the tab, over the words, and open, the panel may cover text until the user
   folds it.
 - **A box floating over the page grows inside the window**, toward the side with room.

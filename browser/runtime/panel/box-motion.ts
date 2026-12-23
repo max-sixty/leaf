@@ -275,11 +275,12 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   };
 
   // When a command closed the panel synchronously (e.g. `putAwayThen` before Effect UI's
-  // microtask commit removes `data-lf-open`), report the resting row box rather than the
-  // outgoing open view so commands like Align measure the cleared page immediately.
+  // microtask commit removes `data-lf-open`), report the resting row box, or nothing where
+  // the panel folds, rather than the outgoing open view, so commands like Align measure
+  // the cleared page immediately.
   const closedRowRect = () =>
     !panelTop() && host.hasAttribute("data-lf-open")
-      ? isPanelAnchored() && panelRow().folded
+      ? panelRow().folded
         ? new DOMRect()
         : (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null)
       : null;

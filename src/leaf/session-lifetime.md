@@ -213,7 +213,9 @@ start hook, which runs beside the session and holds up nothing, takes up the gen
 the session left, now owned by the new process, and starts the server of each page the
 session still means to serve (`reconnect.py` says which those are). It publishes no
 claim, since the session's own claims count again, and opens no turn, so the page reads
-as held by a session between turns. The server retires when that process ends.
+as held by a session between turns. The page's server then wakes the session for input
+that never reached it ("Nudging a session with no watcher"). The server retires when that
+process ends.
 
 Before it opens the turn, the prompt hook takes back and serves each such page that
 isn't up, as where no start hook ran or a start was refused. The agent hears only of a
@@ -227,18 +229,21 @@ prompt alone brings a page back.
 A nudge is a message to a session that nothing is watching (`agents/wake.py`). Leaf
 sends one only once something saw the session's turn end, since a turn it merely stopped
 believing in may be in the middle of a long step. It sends one when input arrives that
-nothing else will carry, when an interrupt, which runs no hook, leaves input behind, or,
-on a harness with no watch, when a turn ends with something still owed. It sends one
-for each ending of a turn, across all the session's pages. A wake that opened no turn of
-Leaf's, as where its hooks fail, isn't used up: once the harness says the session has
-gone idle again, input that has had no wake of its own may wake it, on any of its pages.
-A nudge that fails after it was sent is retried with a growing delay and then given up.
+nothing else will carry, when an interrupt, which runs no hook, or the session's end
+leaves input behind, or, on a harness with no watch, when a turn ends with something
+still owed. What a Claude Code turn took and left unanswered as it was interrupted or its
+session ended waits for the user's next prompt, since they may have stopped it on
+purpose. Leaf sends one nudge for each ending of a turn, across all the session's pages.
+A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up: once the
+harness says the session has gone idle again, input that has had no wake of its own may
+wake it, on any of its pages. A nudge that fails after it was sent is retried with a
+growing delay and then given up.
 
 Antigravity depends on nudges. Claude Code needs one where its watch failed or timed
-out. It also needs one where the user interrupted the turn in which the session claimed
-its first page: the watch that started with that turn found no page and exited, and an
-interrupt runs no Stop hook to start another. The adapter and the host open turns
-themselves and take none.
+out, and after a resume, until the first prompt starts a watch. It also needs one where
+the user interrupted the turn in which the session claimed its first page: the watch that
+started with that turn found no page and exited, and an interrupt runs no Stop hook to
+start another. The adapter and the host open turns themselves and take none.
 
 ## Lifetime
 

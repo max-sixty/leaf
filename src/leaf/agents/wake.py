@@ -376,7 +376,10 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
 
     When `only_interrupted` is True, a turn already closed by Stop is left alone
     for harnesses that run a between-turn watch (Claude Code, Pi), whose watch wakes
-    for what it left, unless the last wake went unanswered. An unwatched harness
+    for what it left, unless the last wake went unanswered. A session resumed since its
+    last turn has no watch yet, so it is woken as an interrupted one is: for input that
+    never reached it, and not for what its last turn took and left, which the user may
+    have stopped on purpose and their next prompt hands over. An unwatched harness
     (Antigravity) is nudged for the updates it owes an answer and due own tasks here too,
     as after its Stop (`hooks.py`), but not for the running check, which its Stop gives: a turn closed with none, as a cancel closes one,
     leaves the next prompt to list the item rather than starting a turn for it.
@@ -387,9 +390,16 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         if claim is None:
             return False
         harness = claim_harness(claim)
+        # Its record names no turn until one opens (`sessions.take_up_session`).
+        resumed = claim["turn"] is None
+        live = harness.live_turn() if harness else None
+        if resumed and live and live["state"] == "busy":
+            # The user's first prompt is on its way to the hook that hands the input over.
+            return _skip_wake(page, claim)
         if (
             only_interrupted
             and turn_closed(claim)
+            and not resumed
             and (harness is None or harness.watches_between_turns())
             and not _wake_unanswered(page)
         ):
@@ -397,7 +407,7 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         work = read_work(page_dir, page.events)
         if wake_inputs(deliverable(page, work), work):
             return wake_page(page)
-        left = left_owed(page, work)
+        left = None if resumed else left_owed(page, work)
         if left and (left.updates or left.own_tasks):
             return wake_page(page, Left(left.updates, left.own_tasks, []))
         return _skip_wake(page, claim)

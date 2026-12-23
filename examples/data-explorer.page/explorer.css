@@ -46,6 +46,8 @@
 lf-planet-explorer {
   --plot: max(200px, 50dvh - 64px);
   --summary: 47px;
+  --filters: 157px;
+  --top: var(--lf-top);
   display: grid;
   grid-template-columns:
     minmax(130px, 1.1fr) 146px repeat(5, minmax(92px, 1fr))
@@ -277,8 +279,10 @@ lf-planet-explorer .callout.above .card {
    goes, and the filters can stick below it. */
 lf-planet-explorer .summary {
   position: sticky;
-  top: var(--lf-top, 0px);
+  top: var(--lf-top);
+  --lf-head-inset: 0px;
   z-index: 4;
+  box-sizing: border-box;
   height: var(--summary);
   background: var(--lf-paper);
 }
@@ -371,9 +375,13 @@ lf-planet-explorer .ask-all .ask-icon {
 /* ---- Filters ------------------------------------------------------------------------- */
 
 lf-planet-explorer .filters {
+  --lf-top: calc(var(--top) + var(--summary));
   position: sticky;
-  top: calc(var(--lf-top, 0px) + var(--summary));
+  top: var(--lf-top);
+  --lf-head-inset: 0px;
   z-index: 3;
+  box-sizing: border-box;
+  height: var(--filters);
   display: grid;
   grid-template-columns: subgrid;
   align-items: end;
@@ -539,6 +547,9 @@ lf-planet-explorer .ticks span {
 
 /* ---- Rows ---------------------------------------------------------------------------- */
 
+lf-planet-explorer .rows {
+  --lf-top: calc(var(--top) + var(--summary) + var(--filters));
+}
 lf-planet-explorer :is(.rows, .table) {
   display: grid;
   grid-template-columns: subgrid;
@@ -613,10 +624,6 @@ lf-planet-explorer .strip span {
 lf-planet-explorer .strip.end span {
   right: calc(100% * (1 - var(--at)) + 9px);
   left: auto;
-}
-/* A row reached by Tab or a link stops below the filters that stick above it. */
-lf-planet-explorer :is(.row, .ask) {
-  scroll-margin-top: calc(var(--summary) + 172px);
 }
 lf-planet-explorer .ask {
   display: grid;
@@ -708,6 +715,7 @@ lf-planet-explorer .change b {
   lf-planet-explorer {
     --plot: 250px;
     --summary: 88px;
+    --filters: 0px;
     grid-template-columns: minmax(0, 1fr);
   }
   /* Too wide for either side, a planet's card slides along the chart to stay inside it. */
@@ -742,6 +750,8 @@ lf-planet-explorer .change b {
   }
   lf-planet-explorer .filters {
     position: static;
+    --lf-head-inset: initial;
+    height: auto;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     align-items: start;
     gap: 16px 28px;
@@ -800,9 +810,6 @@ lf-planet-explorer .change b {
   }
   lf-planet-explorer .row {
     height: 38px;
-  }
-  lf-planet-explorer :is(.row, .ask) {
-    scroll-margin-top: calc(var(--summary) + 8px);
   }
   lf-planet-explorer .row.names {
     position: static;

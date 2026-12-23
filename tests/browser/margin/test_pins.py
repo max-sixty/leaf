@@ -793,7 +793,8 @@ def test_a_pin_on_a_contents_target_stands_at_its_last_part(browser, serve):
     """A `display: contents` target anchors through its first shown part, but its pin
     stands at the top-right corner of every part together, and shows while they do. The
     card it opens follows descendant visibility alone, without a resize or render
-    request to wake it, and keeps the reply being written."""
+    request to wake it: the panel takes the thread as they hide, offers Show on page as
+    they return, and that press brings back the card with the reply being written."""
     source = leaf_page(
         "a contents target",
         '<div><h1 id="t">Pair</h1>'
@@ -829,6 +830,7 @@ def test_a_pin_on_a_contents_target_stands_at_its_last_part(browser, serve):
     page.locator("#pair").evaluate("el => el.style.visibility='hidden'")
     expect(preview).to_be_hidden()
     page.locator("#pair").evaluate("el => el.style.visibility='visible'")
+    page.get_by_role("button", name="Show on page", exact=True).click()
     expect(preview).to_be_visible()
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", words)

@@ -651,6 +651,16 @@ const Tab = (
     .attr("aria-label", panel.face === null ? undefined : panel.label)
     .attr("aria-selected", open ? "true" : "false")
     .attr("aria-description", description || undefined)
+    .attr(
+      "data-lf-tab-mark",
+      panel.changes
+        ? "changed"
+        : activeMatch
+          ? "active"
+          : matches
+            ? "match"
+            : undefined,
+    )
     .attr("tabindex", open ? "0" : "-1")
     .on("click", () => TabsMessage.PressedTab({ id: panel.id }))
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
@@ -679,24 +689,6 @@ const Tab = (
             .onMount(TitleWhereCut({}))
             .children(drawInline(h, answer))
         : null,
-      h.span
-        .class("lf-tabdiff lf-chip")
-        .children(panel.changes ? `Δ${panel.changes}` : ""),
-      h.span
-        .class("lf-tab-matches lf-chip")
-        .attr("aria-hidden", "true")
-        .attr(
-          "data-lf-tab-matches",
-          matches && !panel.changes ? String(matches) : undefined,
-        )
-        .attr(
-          "data-lf-tone",
-          matches && !panel.changes ? (activeMatch ? "ok" : "warn") : undefined,
-        )
-        .attr(
-          "data-lf-tab-match",
-          matches && !panel.changes ? (activeMatch ? "active" : "match") : undefined,
-        ),
       icon
         ? h.span
             .class("lf-tab-status")

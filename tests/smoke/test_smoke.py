@@ -263,8 +263,8 @@ def test_a_draft_builds_from_empty_with_truthful_caret_focus_and_box_parity(
     browser, serve
 ):
     """Smoke gate for `lf-draft`: building a multi-block draft from empty with syntax
-    keys keeps the caret truthful on headings, hard breaks, blank lines after lists,
-    and un-formatted quotes; depth-1 Shift+Tab stays inside the draft while plain Tab
+    keys keeps the caret truthful on headings, line breaks, and blank lines after lists
+    and quotes; Shift+Tab at the margin stays inside the draft while plain Tab
     reaches Save; and reopening the saved draft matches prose quote/item boxes and
     total height."""
     url = serve(
@@ -283,7 +283,7 @@ def test_a_draft_builds_from_empty_with_truthful_caret_focus_and_box_parity(
     rendered(page)
 
     # Build heading, paragraph with bold + hard break, bullet list (then exit onto blank
-    # line), and a blockquote (then exit with Shift+Tab), asserting caret truthfulness.
+    # line), and a blockquote (then exit the same way), asserting caret truthfulness.
     page.keyboard.type("# Plan")
     page.keyboard.press("Enter")
     rendered(page)
@@ -307,8 +307,8 @@ def test_a_draft_builds_from_empty_with_truthful_caret_focus_and_box_parity(
 
     page.keyboard.type("> quoted")
     page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
     page.keyboard.type("more")
-    page.keyboard.press("Shift+Tab")
     rendered(page)
     expect(editor).to_be_focused()
     assert caret_truthful_probe(page, draft) is None

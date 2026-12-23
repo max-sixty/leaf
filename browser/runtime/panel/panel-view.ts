@@ -1195,7 +1195,10 @@ const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]
                     .ref(TabRef.at(tab.id))
                     .attr("data-lf-tab", tab.id)
                     .attr("aria-pressed", tab.current ? "true" : "false")
-                    .attr("aria-label", tab.unseen ? `${tab.label} · unseen error` : undefined)
+                    .attr(
+                      "aria-label",
+                      tab.unseen ? `${tab.label} · unseen error` : undefined,
+                    )
                     .attr("data-lf-command", tab.command ?? undefined)
                     .on("click", FloatingPanelMessage.PressedTab({ tab: tab.id }))
                     .children(

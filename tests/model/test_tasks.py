@@ -5,7 +5,6 @@ import json
 import threading
 
 import pytest
-from click.testing import Result
 from interact_support import (
     FLOW_PAGE,
     PAGE,
@@ -41,8 +40,6 @@ from interact_support import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
-from leaf.base import service as service_model
-from leaf.base import sessions as sessions_model
 from leaf.base import standing as standing_model
 from leaf.base import state as state_model
 from leaf.base.findings import Rejected
@@ -50,8 +47,8 @@ from leaf.base.state import EVENTS_FILE
 from leaf.commands import session as session_model
 from leaf.commands import tasks as tasks_model
 from leaf.log import event_log as events_model
+from leaf.records import activity as activity_model
 from leaf.records import event_contracts as contracts_model
-from leaf.records import plans as plans_model
 from leaf.records import tasks as task_records
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import append_admitted
@@ -61,6 +58,11 @@ from leaf.serving import event_endpoint as endpoint_model
 def written(result) -> dict:
     assert result.exit_code == 0, result.output
     return json.loads(result.output.splitlines()[-1])
+
+
+def due_own_tasks(page_dir) -> list:
+    """The tasks a reminder would name."""
+    return activity_model.due_own_tasks({"activity": activity_reading(page_dir)})
 
 
 def kinds(items) -> list:
@@ -287,375 +289,175 @@ def titles(page_dir) -> dict[str, str]:
     }
 
 
-def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
-    """The plan nests steps by depth and writes no standing: a step shows its task's
-    or question's own, a heading that of the records under it, and a `task` step
-    opens the task the plan then names. A step follows its task's start and end, and
-    the end says where the result is, so the plan follows the work without a rewrite,
-    and a rewrite that leaves a task out leaves it owed on the agent's list."""
+def test_a_goal_reads_the_records_opened_under_it(page_dir):
+    """A record names the task it was opened under in the command that opens it. That
+    task, a goal, lists its steps in the order they opened and stands where the open
+    records under it do, however deep: with the user while a question under it waits on
+    them, else with the strongest of the agent's. A goal nobody has started that only
+    waits on a step is on neither list and prompts no reminder, since the step is."""
     claim_page(page_dir)
-
-    def plan(steps) -> Result:
-        return leaf("task", "plan", page_dir, input=json.dumps(steps))
-
-    asking(page_dir)
-    [item] = state_json(page_dir)["questions"]
-    own_task = written(
-        leaf("task", "create", page_dir, "page", "--title", "Cut to two lines")
-    )
-    written(
-        leaf(
-            "task",
-            "status",
-            page_dir,
-            own_task["id"],
-            "running",
-            "--text",
-            "Cutting the example",
-        )
-    )
-    record = written(
-        plan(
-            [
-                {"depth": 0, "title": "Review the change"},
-                {"depth": 1, "task": "Check the diffs"},
-                {"depth": 1, "title": "Draft the response"},
-                {"depth": 2, "item": own_task["id"]},
-                {"depth": 1, "item": item["id"]},
-                {"depth": 1, "task": "Post it"},
-            ]
-        )
-    )
-    checking, posting = [
-        step["item"]
-        for step in record["steps"]
-        if "item" in step and step["item"] not in (own_task["id"], item["id"])
-    ]
-    opened = titles(page_dir)
-    assert (opened[checking], opened[posting]) == ("Check the diffs", "Post it")
-    # Plan-created `task` steps start in `later` (silent on idle wake).
-    states = {rec["id"]: rec["state"] for rec in open_own_tasks(state_json(page_dir))}
-    assert (states[checking], states[posting], states[own_task["id"]]) == (
-        "later",
-        "later",
-        "running",
-    )
-    written(leaf("task", "status", page_dir, checking, "done", "--text", "In PR #12"))
-    written(
-        leaf("task", "status", page_dir, posting, "dropped", "--text", "Not needed")
-    )
-    [goal] = state_json(page_dir)["plan"]["steps"]
-
-    def shape(step):
-        return (
-            step["title"],
-            step["state"],
-            step["outcome"],
-            step["next_actor"],
-            step["done"],
-            step["total"],
-            [shape(child) for child in step["steps"]],
-        )
-
-    assert shape(goal) == (
-        "Review the change",
-        "waiting",
-        None,
-        "user",
-        1,
-        3,
-        [
-            ("Check the diffs", "ended", "done", None, 0, 0, []),
-            (
-                "Draft the response",
-                "running",
-                None,
-                "agent",
-                0,
-                1,
-                [("Cut to two lines", "running", None, "agent", 0, 0, [])],
-            ),
-            (item["prompt"]["text"], "waiting", None, "user", 0, 0, []),
-            ("Post it", "ended", "dropped", None, 0, 0, []),
-        ],
-    )
-    assert goal["steps"][0]["detail"] == "In PR #12"
-    cut = goal["steps"][1]["steps"][0]
-    assert cut["item"] == {"kind": "task", "id": own_task["id"]}
-    assert cut["start"]["text"] == "Cutting the example"
-    assert cut["start"]["ts"]
-
-    # Once the start is put down and the task ends, the heading over it reads done
-    # with no rewrite; the question waiting on the user keeps the goal on the user.
-    write_handover(page_dir)
-    [goal] = state_json(page_dir)["plan"]["steps"]
-    assert (goal["next_actor"], goal["steps"][1]["state"]) == ("user", "waiting")
-    written(leaf("task", "status", page_dir, own_task["id"], "done", "--text", "Cut"))
-    [goal] = state_json(page_dir)["plan"]["steps"]
-    assert (goal["next_actor"], goal["steps"][1]["outcome"]) == ("user", "done")
-
-    # A question whose thread the agent resolved, as it does once the user answers
-    # elsewhere, reads done, and a rewrite that leaves the task out leaves it owed.
-    question = written(
-        leaf(
-            "thread",
-            "create",
-            page_dir,
-            "--text",
-            "Merge?",
-            "--question",
-            "--title",
-            "Agent thread",
-        )
-    )
-    asked = f"message:{question['id']}"
-    written(leaf("thread", "resolve", page_dir, question["id"]))
-    left = written(leaf("task", "create", page_dir, "page", "--title", "Tidy up"))
-    written(
-        plan([{"depth": 0, "title": "Review the change"}, {"depth": 1, "item": asked}])
-    )
-    [goal] = state_json(page_dir)["plan"]["steps"]
-    assert (goal["state"], goal["outcome"]) == ("ended", "done")
-    assert [
-        (step["item"]["id"], step["state"], step["outcome"]) for step in goal["steps"]
-    ] == [(asked, "ended", "done")]
-    assert ("task", left["id"]) in kinds(state_json(page_dir)["on_lists"]["on_agent"])
-    outline = page_dir.parent / "plan.json"
-    # A step stands under the nearest step above it at a lesser depth, whatever
-    # levels it skips.
-    outline.write_text(
-        json.dumps([{"depth": 0, "title": "Chores"}, {"depth": 2, "item": left["id"]}])
-    )
-    written(leaf("task", "plan", page_dir, "--file", outline))
-    [chores] = state_json(page_dir)["plan"]["steps"]
-    assert [step["title"] for step in chores["steps"]] == ["Tidy up"]
-    # An empty heading (with no steps under it yet) is accepted and stands as waiting (0 of 0).
-    written(plan([{"depth": 0, "title": "Later phase"}]))
-    [empty_goal] = state_json(page_dir)["plan"]["steps"]
-    assert (
-        empty_goal["title"],
-        empty_goal["next_actor"],
-        empty_goal["state"],
-        empty_goal["reason"],
-        empty_goal["outcome"],
-        empty_goal["done"],
-        empty_goal["total"],
-        empty_goal["steps"],
-    ) == ("Later phase", "agent", "waiting", None, None, 0, 0, [])
-
-    tasks_before = len(titles(page_dir))
-    for steps, code in (
-        ([{"depth": 0, "item": "no-such-item"}], "unknown-plan-item"),
-        (
-            [{"depth": depth, "title": "Deep"} for depth in range(9)]
-            + [{"depth": 9, "item": left["id"]}],
-            "invalid-event",
-        ),
-    ):
-        outline.write_text(json.dumps(steps))
-        [refused] = command_findings("task", "plan", page_dir, "--file", outline)
-        assert refused.code == code
-    # A refused plan opens none of its tasks.
-    assert len(titles(page_dir)) == tasks_before
-    # A step close to one of the shapes is refused for the field it gets wrong.
-    outline.write_text(
-        json.dumps(
-            [
-                {"depth": 0, "title": "Ship", "state": "working"},
-                {"depth": 1, "task": "X"},
-            ]
-        )
-    )
-    [unknown] = command_findings("task", "plan", page_dir, "--file", outline)
-    assert (unknown.code, unknown.values["field"]) == ("invalid-event", "/steps/0")
-    assert "'state' was unexpected" in unknown.values["error"]
-    written(plan([]))
-    assert state_json(page_dir)["plan"] is None
-
-
-def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
-    """A task that failed ended, but finished nothing, so its goal reads none done
-    and failed, as it does where the failed task stands deeper under a step that
-    finished."""
-    append, log = task_log
-    own_task = append("task", subject={"kind": "page"}, title="Rebuild the chart")
-    append(
-        "task_status", item=own_task["id"], state="failed", detail="The data is gone"
-    )
-    published = append("task", subject={"kind": "page"}, title="Publish the chart")
-    append("task_status", item=published["id"], state="done", detail="On the site")
-
-    def goal_of(steps):
-        append("plan", steps=steps)
-        reading = plans_model.plan_reading(
-            log, set(), task_records.TaskReading(log).own_tasks
-        )
-        assert reading is not None
-        [goal] = reading["steps"]
-        return goal
-
-    goal = goal_of(
-        [{"depth": 0, "title": "Chart the year"}, {"depth": 1, "item": own_task["id"]}]
-    )
-    [step] = goal["steps"]
-    assert (step["state"], step["outcome"]) == ("ended", "failed")
-    assert (goal["outcome"], goal["done"], goal["total"]) == ("failed", 0, 1)
-    goal = goal_of(
-        [
-            {"depth": 0, "title": "Chart the year"},
-            {"depth": 1, "item": published["id"]},
-            {"depth": 2, "item": own_task["id"]},
-        ]
-    )
-    assert (goal["outcome"], goal["done"], goal["total"]) == ("failed", 1, 1)
-
-
-def test_a_step_names_the_side_of_what_it_arranges_even_once_it_is_gone(task_log):
-    """A step's `item.kind` says whether it names a question asked of the user or a
-    task the agent owes, read from the item's id, so a record gone from the inventory
-    keeps its side."""
-    append, log = task_log
-    own_task = append("task", subject={"kind": "page"}, title="Kept step")
-    gone = ["widget:removed", "message:asked", "a1b2c3d4"]
-    # Admission refuses a step naming what the page doesn't hold, so the plan is
-    # written as a log holds one whose records later left the inventory.
-    steps = [{"depth": 0, "item": item} for item in [own_task["id"], *gone]]
-    log.append({"kind": "plan", "id": "p1", "ts": own_task["ts"], "steps": steps})
-    record = {
-        "id": own_task["id"],
-        "source": {"kind": "task"},
-        "prompt": {"text": "Kept step"},
-        "start": None,
-        "end": None,
-        "waiting_on": None,
-        **standing_model.on("agent"),
-    }
-    reading = plans_model.plan_reading(log, set(), [record])
-    assert reading is not None
-    assert [step["item"] for step in reading["steps"]] == [
-        {"kind": "task", "id": own_task["id"]},
-        {"kind": "question", "id": "widget:removed"},
-        {"kind": "question", "id": "message:asked"},
-        {"kind": "task", "id": "a1b2c3d4"},
-    ]
-
-
-def test_a_heading_over_dropped_records_reads_dropped_while_an_empty_heading_waits(
-    task_log,
-):
-    """A heading with no steps stands waiting on the agent, while a heading whose
-    steps all name records no longer in the inventory reads dropped."""
-    append, log = task_log
-    gone = append("task", subject={"kind": "page"}, title="Removed step")["id"]
-
-    def standing(steps, records=()):
-        append("plan", steps=steps)
-        reading = plans_model.plan_reading(log, set(), list(records))
-        assert reading is not None
-        [goal] = reading["steps"]
-        return (
-            goal["state"],
-            goal["outcome"],
-            goal["next_actor"],
-            goal["done"],
-            goal["total"],
-        )
-
-    assert standing([{"depth": 0, "title": "Later phase"}]) == (
-        "waiting",
-        None,
-        "agent",
-        0,
-        0,
-    )
-    assert standing([{"depth": 0, "title": "Ship it"}, {"depth": 1, "item": gone}]) == (
-        "ended",
-        "dropped",
-        None,
-        0,
-        0,
-    )
-    assert standing(
-        [
-            {"depth": 0, "title": "Outer"},
-            {"depth": 1, "title": "Inner"},
-            {"depth": 2, "item": gone},
-        ]
-    ) == ("ended", "dropped", None, 0, 0)
-    assert standing(
-        [
-            {"depth": 0, "title": "Mixed"},
-            {"depth": 1, "title": "Later"},
-            {"depth": 1, "item": gone},
-        ]
-    ) == ("waiting", None, "agent", 0, 1)
-    done_task = append("task", subject={"kind": "page"}, title="Done step")
-    append("task_status", item=done_task["id"], state="done", detail="Finished")
-    assert standing(
-        [
-            {"depth": 0, "title": "Mixed"},
-            {"depth": 1, "item": done_task["id"]},
-            {"depth": 1, "title": "Later"},
-        ],
-        [
-            record
-            for record in task_records.TaskReading(log).own_tasks
-            if record["id"] == done_task["id"]
-        ],
-    ) == ("waiting", None, "agent", 1, 2)
-
-
-def test_a_plan_step_may_name_an_update_the_agent_owes(page_dir):
-    """An update the user handed over opens a task on the agent's list, so a step
-    naming its id is admitted and reads where that update stands."""
     stamp_version(page_dir)
+
+    def task(title, *flags) -> str:
+        return written(
+            leaf("task", "create", page_dir, "page", "--title", title, *flags)
+        )["id"]
+
+    def status(item, *args) -> None:
+        written(leaf("task", "status", page_dir, item, *args))
+
+    def reads(item) -> tuple:
+        [record] = [each for each in state["tasks"] if each["id"] == item]
+        return record["steps"], record["leading"]
+
+    goal = task("Improve the chart")
+    state = state_json(page_dir)
+    assert reads(goal) == ([], None)
+    assert kinds(state["on_lists"]["on_agent"]) == [("task", goal)]
+
+    draw = task("Draw two versions", "--parent", goal)
+    legend = task("Move the legend", "--parent", draw)
+    ship = task("Ship it", "--status", "later", "--parent", goal)
+    status(legend, "running", "--text", "Moving it")
+    state = state_json(page_dir)
+    # The running task two levels down speaks for both goals above it.
+    assert reads(goal) == ([draw, ship], legend)
+    assert reads(draw) == ([legend], legend)
+    assert reads(legend) == ([], None)
+    assert kinds(state["on_lists"]["on_agent"]) == [("task", legend), ("task", ship)]
+    assert due_own_tasks(page_dir) == []
+
+    asked = written(
+        leaf(
+            *("thread", "create", page_dir, "--title", "Which version", "--question"),
+            *("--parent", goal, "--text", "Which of the two?"),
+        )
+    )
+    question = f"message:{asked['id']}"
+    state = state_json(page_dir)
+    assert reads(goal) == ([draw, ship, question], question)
+    assert reads(draw) == ([legend], legend)
+
+    # Ending a goal ends nothing under it, and an ended goal stands for itself.
+    status(draw, "done", "--text", "Both are on the page")
+    state = state_json(page_dir, "--all")
+    assert reads(draw) == ([legend], None)
+    assert ("task", legend) in kinds(state["on_lists"]["on_agent"])
+    status(legend, "done")
+
+    # The user's answer leaves nothing open under the goal but work put off, so the goal
+    # is the agent's again, on its list and in the next reminder.
+    append_command(
+        page_dir,
+        {"kind": "reply", "author": "user", "parent": asked["id"], "text": "The first"},
+    )
+    state = state_json(page_dir)
+    assert reads(goal) == ([draw, ship, question], None)
+    assert ("task", goal) in kinds(state["on_lists"]["on_agent"])
+    assert [each["id"] for each in due_own_tasks(page_dir)] == [goal]
+
+
+def test_a_goal_the_agent_has_in_hand_or_put_off_keeps_its_own_row(page_dir):
+    """Only a goal nobody has started gives its row up to its steps. One the agent works
+    on, or parked, says so on the agent's list while a question under it waits on the
+    user."""
+    claim_page(page_dir)
+    stamp_version(page_dir)
+    goal = written(leaf("task", "create", page_dir, "page", "--title", "Tidy the logs"))
+    asked = written(
+        leaf(
+            *("thread", "create", page_dir, "--title", "Old logs", "--question"),
+            *("--parent", goal["id"], "--text", "Can the old ones go?"),
+        )
+    )
+
+    def rows() -> list:
+        return kinds(state_json(page_dir)["on_lists"]["on_agent"])
+
+    assert rows() == []
+    assert activity_reading(page_dir)["state"] != "waiting"
+    for change in (
+        ("running", "--text", "Sorting them"),
+        ("on_hold", "--text", "the nightly backup"),
+        ("later",),
+    ):
+        written(leaf("task", "status", page_dir, goal["id"], *change))
+        assert rows() == [("task", goal["id"])], change
+    [record] = [t for t in state_json(page_dir)["tasks"] if t["id"] == goal["id"]]
+    assert record["leading"] == f"message:{asked['id']}"
+
+
+def test_every_record_a_message_opens_takes_the_goal_it_names(page_dir):
+    """A reply that owes work, one that asks in words and one whose widget asks each open
+    their record under the goal `--parent` names. A question asked again keeps the goal
+    it was asked under."""
+    asking(page_dir)
+    goal = written(leaf("task", "create", page_dir, "page", "--title", "Settle it"))[
+        "id"
+    ]
     comment = append_carried_log_record(
         page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Quieter."},
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Hm."},
     )
-    owed = comment["id"]
-    written(
-        leaf("task", "plan", page_dir, input=json.dumps([{"depth": 0, "item": owed}]))
-    )
-    [step] = state_json(page_dir)["plan"]["steps"]
-    assert step["item"] == {"kind": "task", "id": owed}
-    assert (step["next_actor"], step["state"]) == ("agent", "waiting")
 
-
-def test_a_plan_step_stands_where_its_task_does_past_the_turn_that_started_it(
-    claimed,
-):
-    """A step naming a task stands where the task does: the start its turn left
-    stands past the turn's end as the agent's word, under the line it last said."""
-    own_task = written(leaf("task", "create", claimed, "page", "--title", "Cut it"))
-    written(
-        leaf(
-            "task", "status", claimed, own_task["id"], "running", "--text", "Cutting it"
+    def reply(*args) -> dict:
+        return written(
+            leaf("thread", "reply", page_dir, comment["id"], "--parent", goal, *args)
         )
+
+    owed = reply("--text", "On it.", "--task", "Compare them")
+    words = reply("--text", "Which one?", "--question")
+    picked = reply(
+        "--text",
+        'Pick.\n\n<lf-options id="which"><lf-option id="which-a">A</lf-option>'
+        '<lf-option id="which-b">B</lf-option></lf-options>',
+        "--question",
     )
-    written(
-        leaf(
-            "task",
-            "plan",
-            claimed,
-            input=json.dumps([{"depth": 0, "item": own_task["id"]}]),
+    assert "question" not in picked
+    steps = [owed["id"], f"message:{words['id']}", "widget:which"]
+
+    def goal_steps() -> list:
+        [record] = [t for t in state_json(page_dir)["tasks"] if t["id"] == goal]
+        return record["steps"]
+
+    assert goal_steps() == steps
+    again = ("--question", steps[1], "--text", "Still open: which?")
+    refused = leaf("thread", "reply", page_dir, comment["id"], *again, "--parent", goal)
+    assert refused.exit_code == 2
+    assert "asked again keeps the task" in refused.output
+    written(leaf("thread", "reply", page_dir, comment["id"], *again))
+    assert goal_steps() == steps
+
+
+def test_a_parent_is_a_task_the_agent_opened_on_the_page(page_dir):
+    """The door refuses a parent the log doesn't hold as a task of the agent's: an
+    unknown id, the user's own update, or a question. A record it refuses isn't opened.
+    A goal that has ended still takes a step."""
+    asking(page_dir)
+    [question] = state_json(page_dir)["questions"]
+    comment = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Hm."},
+    )
+    create = ("task", "create", page_dir, "page", "--title", "A step")
+    for parent in ("no-such-task", comment["id"], question["id"]):
+        [refused] = command_findings(*create, "--parent", parent)
+        assert (refused.code, refused.values["parent"]) == (
+            "unknown-parent-task",
+            parent,
         )
+    assert titles(page_dir) == {}
+    goal = written(leaf(*create))["id"]
+    written(leaf("task", "status", page_dir, goal, "done"))
+    step = written(
+        leaf(*create, "--parent", goal, "--status", "running", "--text", "Go")
     )
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    sessions_model.close_session_turn(claim["id"])
-    [step] = state_json(claimed)["plan"]["steps"]
-    assert (step["next_actor"], step["state"], step["reason"]) == (
-        "agent",
-        "running",
-        None,
-    )
-    assert step["start"]["text"] == "Cutting it"
+    assert step["parent_task"] == goal
 
 
-def test_a_long_task_or_plan_step_title_is_preserved_without_truncation(page_dir):
+def test_a_long_task_title_is_preserved_without_truncation(page_dir):
     """A long title is collapsed onto one line and stored whole without truncation or
-    advice on `task create`, `thread reply --task`, and `task plan`."""
+    advice on `task create` and `thread reply --task`."""
     stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
@@ -679,14 +481,6 @@ def test_a_long_task_or_plan_step_title_is_preserved_without_truncation(page_dir
         )
     )
     assert answered["task"] == {"title": expected}
-    outline = page_dir.parent / "plan.json"
-    outline.write_text(
-        json.dumps([{"depth": 0, "title": words}, {"depth": 1, "task": words}])
-    )
-    planned = written(leaf("task", "plan", page_dir, "--file", outline))
-    heading, step = planned["steps"]
-    assert heading["title"] == expected
-    assert titles(page_dir)[step["item"]] == expected
 
 
 def test_the_door_refuses_a_task_off_the_page_and_an_outcome_twice(page_dir):
@@ -1200,39 +994,6 @@ def test_a_task_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     ]
     [event] = batch["events"]
     assert any("`on_hold`" in batch["handling"][clause] for clause in event["handling"])
-    # A plan step naming one (and a heading wrapping only on-hold steps) says what it
-    # waits on, as the task does.
-    written(
-        leaf(
-            "task",
-            "plan",
-            page_dir,
-            input=json.dumps(
-                [
-                    {"depth": 0, "title": "On hold"},
-                    {"depth": 1, "item": held["id"]},
-                    {"depth": 1, "item": created["id"]},
-                ]
-            ),
-        )
-    )
-
-    def steps() -> dict:
-        [heading] = state_json(page_dir)["plan"]["steps"]
-        return {
-            step["item"]["id"]: (step["state"], step["waiting_on"])
-            for step in heading["steps"]
-        }
-
-    [heading] = state_json(page_dir)["plan"]["steps"]
-    assert (heading["state"], heading["waiting_on"]) == (
-        "on_hold",
-        full_wait,
-    )
-    assert steps() == {
-        held["id"]: ("on_hold", "Whose Words"),
-        created["id"]: ("on_hold", full_wait),
-    }
 
     written(
         leaf("task", "status", page_dir, held["id"], "running", "--text", "Building it")
@@ -1255,7 +1016,6 @@ def test_a_task_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
         for record in state["tasks"]
         if record["source"]["kind"] == "task"
     } == {held["id"]: ("ended", None), created["id"]: ("ended", None)}
-    assert steps() == {held["id"]: ("ended", None), created["id"]: ("ended", None)}
 
 
 def test_following_a_task_preserves_its_address_only_while_waiting(page_dir):
@@ -1701,15 +1461,10 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
 def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
     """The user's reply takes a step off On Me at once, whatever it says, and its
     delivery names the step in `settled`. Where the reply only asked back, the agent's
-    `--question <id>` returns the same item to On Me, and a plan step naming it follows, until
-    their next reply answers it."""
+    `--question <id>` returns the same item to On Me until their next reply answers it."""
 
     def on_me():
         return kinds(state_json(page_dir)["on_lists"]["on_user"])
-
-    def step_state():
-        [goal] = state_json(page_dir)["plan"]["steps"]
-        return goal["state"]
 
     stamp_version(page_dir)
     asked = append_command(
@@ -1727,11 +1482,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
         )
     )
     item = f"message:{question['id']}"
-    written(
-        leaf("task", "plan", page_dir, input=json.dumps([{"depth": 0, "item": item}]))
-    )
     assert on_me() == [("question", item)]
-    assert step_state() == "waiting"
 
     said = append_command(
         page_dir,
@@ -1743,7 +1494,6 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
         },
     )
     assert on_me() == []
-    assert step_state() == "ended"
     [batch] = freeze_events(page_dir, [said])["batches"]
     [delivered] = batch["events"]
     assert delivered["settled"] == [
@@ -1766,7 +1516,6 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
         )
     )
     assert on_me() == [("question", item)]
-    assert step_state() == "waiting"
     [record] = [r for r in state_json(page_dir)["questions"] if r["id"] == item]
     assert record["message"] == again["id"]
     assert record["prompt"]["text"] == "Can you try the build on your phone?"
@@ -1781,7 +1530,6 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
         },
     )
     assert on_me() == []
-    assert step_state() == "ended"
 
 
 def test_one_reply_reopens_each_question_the_users_message_answered(page_dir):

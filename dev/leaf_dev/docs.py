@@ -565,8 +565,6 @@ def record_entries() -> list[str]:
             f"<code>{kind}</code>",
             schema,
             [f"Stored with <code>format</code> <code>leaf-{kind}/{since}</code>."],
-            collapsed=kind != "delivery",
-            gist=kind == "delivery",
         )
         for kind, (since, schema) in sorted(records.items())
     ]

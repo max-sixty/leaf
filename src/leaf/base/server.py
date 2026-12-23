@@ -67,12 +67,14 @@ SERVICE: Record[ServiceRecord] = Record(
                     {"type": "object"},
                 ),
                 "server_id": described(
-                    "The serving incarnation the server lease names.", STRING
+                    "The serving incarnation the server lease names. A server ends "
+                    "once this names another.",
+                    STRING,
                 ),
             },
         ),
     ),
-    since=14,
+    since=15,
 )
 ACCESS: Record[AccessRecord] = Record(
     "access",

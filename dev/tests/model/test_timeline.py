@@ -2,8 +2,8 @@
 line fork, what came of it, and whether a pages follower ran."""
 
 from click.testing import CliRunner
+from interact_support import append_event
 
-from leaf.log.event_log import append_event
 from leaf.log.observation_log import append_observations, read_observations
 from leaf_dev.cli import cli
 from leaf_dev.page_fixtures import copy_page_logs

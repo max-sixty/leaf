@@ -83,7 +83,7 @@ from tempfile import TemporaryDirectory
 import click
 from playwright.sync_api import Page
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import base_option, choose_arms, run_directory

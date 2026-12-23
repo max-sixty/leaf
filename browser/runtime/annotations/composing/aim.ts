@@ -73,6 +73,9 @@ const aiming = createStateAtom(false);
 // nothing aims while either stands, Design mode underneath Capture area included.
 export const pointerModeStands = (get: AtomRead) =>
   pageModeStands(get, "draw") || pageModeStands(get, "capture-area");
+/** Whether a press on the page marks it, with no key held. */
+export const pressesMarkPage = (get: AtomRead) =>
+  pointerModeStands(get) || designStands(get) || choosingTarget(get);
 // Select mode selects inside Design mode too: its shared target map
 // owns the pointer until a choice opens a comment in the current mode. Without that
 // map, Design owns its own presses.

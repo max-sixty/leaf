@@ -57,7 +57,9 @@
    user chose this. A navigation of the user's can hide the passage of the thread they
    are leaving, as `t` to a thread in another tab does. Until it ends, Leaf places no
    thread in the primary, and the one they are leaving stays where it was drawn
-   (`reportTravel`). The primary's view of a thread the reading moves to the page stands
+   (`reportTravel`). A navigation that lands on no thread, as a step of the page's search
+   does, then closes a card's thread whose passage it hid (`leaveCard`), rather than
+   leaving the primary to take it. The primary's view of a thread the reading moves to the page stands
    until the user has landed on the page's drawing of it (`handedOn`), so they
    are never left on nothing between the two, and the panel keeps the thread where the
    card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The
@@ -86,7 +88,8 @@ import { Atom, Layer, Option, Schema } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { draftsAtom } from "../drafts.js";
+import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { threadsInPanel } from "./threads-in-panel.js";
 import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
@@ -245,8 +248,8 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 // The thread opening (the header): the open thread and the reader asked for, which a
 // route records as it commits to a reader (`record`), the views that draw it change as
-// the user closes it (`release`), and the margin lets go of its card's thread
-// (`leaveMargin`). One per document.
+// the user closes it (`release`), and the margin (`leaveMargin`) or a navigation
+// (`leaveCard`) lets go of the card's thread. One per document.
 // Each request is a new value, even one like the last (`placingAtom`).
 const opening = createStateAtom              (null);
 // The readers that report what they can draw, each registered by its supplier for as
@@ -409,6 +412,15 @@ export const leaveMargin = (
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);
   return to ? "steps" : "closes";
+};
+/** A navigation to a place that is no thread's has landed (features/anchor-travel.js,
+ *  `travelTo`): the card's thread whose passage it hid closes rather than moving to the
+ *  primary, unless the user is in it or it holds words they haven't sent. */
+export const leaveCard = (get          ) => {
+  const now = get(drawnAtom);
+  if (now?.at !== "card" || get(marginCard.atom)?.stands(get, now.key)) return;
+  const drafted = draftedThreads(get(draftsAtom), get(threadStateAtom));
+  if (!heldThread(get) && !drafted.has(now.id)) release(now.key);
 };
 /** What a change of the opening or of where it is drawn asks of the user's place in
  *  it, which anchor travel follows (features/thread-routes.js, passive moves): the

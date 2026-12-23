@@ -453,8 +453,6 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
 
     # A selection across two options crosses their passage fence, so the anchored comment box
     # shows its detached quote. The widget's own control is not part of that quote.
-    chrome = page.locator("#opts .lf-pick").first.text_content().strip()
-    assert chrome, "this assertion needs the widget to have rendered chrome inside it"
     page.evaluate("""() => {
         const r = document.createRange();
         r.selectNodeContents(document.querySelector('#opts'));
@@ -465,10 +463,10 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     page.locator(".lf-response-control").click()
     quote = anchored_comment_box_quote(page)
     assert quote["shown"], "a selection across option cells cannot paint one passage"
-    assert "Keep the store" in quote["text"]
-    assert "Signed tokens" in quote["text"]
-    assert chrome not in quote["text"], (
-        f"the detached quote included the widget's own {chrome!r} control"
+    assert quote["text"] == (
+        "“Keep the store Sessions stay where they are, which costs a replica and buys "
+        "revocation for free. Signed tokens No store at all, until revocation quietly "
+        "puts one back.”"
     )
     assert pending_text(page) == ""
     page.keyboard.press("Escape")

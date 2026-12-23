@@ -92,6 +92,12 @@ lf-playground {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
+@container style(--lf-radio-group: 1) {
+  fieldset > label:has(> [data-lf-playground-changed]:checked:not(:focus-visible)) {
+    z-index: 1;
+    outline: 2px dotted var(--lf-accent);
+  }
+}
 /* Where the choice stands, on a line of its own after the playground's child that holds the
  * form, so it covers nothing and moves none of the buttons. */
 .lf-playground-note {

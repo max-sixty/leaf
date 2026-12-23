@@ -1969,6 +1969,7 @@ export default [
             // that stands and a field changed since it was sent (playground/defaults.css).
             ':where([data-lf-playground-submit][aria-pressed="true"]):not(:focus-visible)',
             '[data-lf-playground-changed]:not([type="hidden"], :focus-visible)',
+            "fieldset > label:has(> [data-lf-playground-changed]:checked:not(:focus-visible))",
           ],
         },
       ],

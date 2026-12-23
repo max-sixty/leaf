@@ -2294,7 +2294,9 @@ def test_saved_words_survive_a_later_revision_that_still_marks_the_draft(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(engine, request, serve):
+def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(
+    engine, request, serve
+):
     def source(words):
         return leaf_page(
             "Email", f'<h1>Email</h1><lf-draft id="email"><pre>{words}</pre></lf-draft>'

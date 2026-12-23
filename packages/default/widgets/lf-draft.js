@@ -841,7 +841,7 @@ function answerWords(value         ) {
 }
 
 
-const wordsToSave = ({ text, untouched }                        , saved        ) =>
+const wordsIn = ({ text, untouched }                        , saved        ) =>
   text === null || text === untouched ? saved : text;
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
 // returns to the draft itself, where Enter copies and Tab reaches Edit without pinning
@@ -928,7 +928,7 @@ export const Draft = Html.component({
       const { saved, available } = readingOf($.props.state);
       if (!live(tool, $.model, available)) return $;
       const id = $.props.id ?? "";
-      const text = wordsToSave($.model, saved);
+      const text = wordsIn($.model, saved);
       if (tool === "edit") return $.run(OpenEdit.make({ id, saved }));
       if (tool === "save") return $.run(SaveEdit.make({ id, saved, text }));
       return $.run(DiscardEdit.make({ id, saved, text, pointer }));
@@ -957,11 +957,7 @@ export const Draft = Html.component({
       if (!$.model.editing) return $;
       const { saved } = readingOf($.props.state);
       return $.run(
-        SaveEdit.make({
-          id: $.props.id ?? "",
-          saved,
-          text: wordsToSave($.model, saved),
-        }),
+        SaveEdit.make({ id: $.props.id ?? "", saved, text: wordsIn($.model, saved) }),
       );
     },
     TypedInEditor: ($, { text }) =>

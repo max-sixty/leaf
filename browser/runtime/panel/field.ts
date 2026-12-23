@@ -687,7 +687,7 @@ export function createField({
   // every send leaves its box for its thread (records/thread/landing.js, `landSent`). A
   // page comment has no passage, so it records the sections on screen as the user sends
   // it (readings/reading-place.js, `sectionsInView`).
-  function sendPage(raw: string) {
+  function sendPage(raw: string, lands: boolean) {
     const viewing = sectionsInView();
     const from = panelNow().opening;
     const handle = sendMessage(
@@ -710,7 +710,7 @@ export function createField({
         focusPageField();
       },
     );
-    if (!handle) return;
+    if (!handle || !lands) return;
     sendShows(handle.attempt, from);
     showThread(handle.attempt);
   }
@@ -865,9 +865,9 @@ export function createField({
     reading,
     said,
     face,
-    sendPage: (raw: string) => {
+    sendPage: (raw: string, lands: boolean) => {
       clearFieldExpanded();
-      sendPage(raw);
+      sendPage(raw, lands);
     },
     savePage,
     pressEnd,

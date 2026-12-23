@@ -573,5 +573,5 @@ without one before the transition is called complete.
   - `open(true)` drawing a non-modal dialog through `show()`, which steals focus on load
     (`internal/dom.ts`, `showDialog`; `lf-sample` sets the `open` attribute instead).
   - `Renderer.onFlush` firing on every tree write, forcing a FLIP `Mount` in a one-tree
-    app to measure on unrelated draws (`lf-board.ts`'s `MoveCards` caches each card's
-    last box instead; `#9685` hit the same cost measuring diff boxes on every flush).
+    app to measure on unrelated draws (`#9685` hit the same cost measuring diff boxes on
+    every flush).

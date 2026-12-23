@@ -707,11 +707,12 @@ they are for a layout it runs inside a style update
 which such a box needs. The floating panel is one, on every page. Leaf leaves this as it
 is. On a Leaf page only setting or clearing `hidden` moved the reader: growing, adding,
 removing or rewording a box, or hiding it by a class, did not, and nor did anything on a
-page with no Layout. A `:has()` that names `[hidden]`, as 21 of Leaf's rules do, is what
-brings `hidden` to it.
-`test_hiding_a_box_above_the_reader_leaves_what_they_read_in_place` is marked to fail
-there. Recheck on a plain page: scroll past a tall box, hide it, and read whether the
-text moved, with and without `<div style="position: fixed; left: anchor(--none, 50%)">`.
+page with no Layout. A `:has()` that names `[hidden]`, which Leaf's stylesheets use, is
+what brings `hidden` to it.
+`test_hiding_a_box_above_the_reader_leaves_what_they_read_in_place` is marked to fail in
+WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a plain
+page: scroll past a tall box, hide it, and read whether the text moved, with and without
+`<div style="position: fixed; left: anchor(--none, 50%)">`.
 
 ### Percentage scroll margins in Chromium
 

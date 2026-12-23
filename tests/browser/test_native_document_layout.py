@@ -1,6 +1,8 @@
 """Document geometry the Layouts give natively, complete before runtime modules
 activate."""
 
+import sys
+
 import pytest
 from in_page import native_document_layout
 from playwright.sync_api import expect
@@ -461,6 +463,7 @@ def test_a_box_hidden_until_found_takes_no_room_until_opened(request, serve, eng
         pytest.param(
             "webkit_browser",
             marks=pytest.mark.xfail(
+                sys.platform == "darwin",
                 strict=True,
                 reason="browser/browser-support.md, 'An anchored box ends scroll"
                 " anchoring in WebKit'",

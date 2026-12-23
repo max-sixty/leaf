@@ -1,51 +1,34 @@
-"""Starting a delivery's turn in a chat the Codex desktop app holds, with no message in
-the user's name.
+"""Starts a delivery's turn in a chat the Codex desktop app holds, with no message in the
+user's name, through the app's private router at `$CODEX_HOME/ipc/ipc.sock`. Some builds
+of the app don't offer the router (`notes/codex-integration.md`), and there the adapter
+queues every delivery.
 
-The app runs its chats on an App Server of its own, a child process it speaks to over
-stdio, so no other process can connect to that server. `codex app-server proxy` and the
-local daemon it reaches are a separate server, which reads the same history, holds none
-of the app's chats and can't resume one, since Codex keeps one writer per chat.
-Only desktop builds that expose their private router support this route. At
-`$CODEX_HOME/ipc/ipc.sock`, a socket only this user can open, Leaf asks the router
-which client owns a chat, then asks that owner to start a turn. The owner sends `turn/start`
-on its App Server with the chat's own settings, so the request is the one every Leaf
-delivery turn takes (`codex.app_server_turn_start_params`). The delivery enters as a
-tool output, which the app doesn't draw, and the app runs the turn as it runs any other.
-A start on a running turn steers into it and answers with that turn's id, as
-`turn/start` does.
+The app runs its chats on an App Server child it speaks to over stdio, so no other
+process can connect to that server. `codex app-server proxy` and the local daemon reach
+a separate server, which can't start a turn in a chat the app holds. Rejected: running
+the app on a server that Leaf can also reach, which works only for an app launched with
+`CODEX_APP_SERVER_WS_URL` set (`notes/codex-integration.md`).
 
-A client owns a chat once a window has opened it, and keeps it when the window moves to
-another chat, until the app quits. A chat the app only resumed for a queued message has
-no owner, so it stays on the queue until a window opens it. An owner answers within
-milliseconds, and the router answers for a chat nobody owns only after waiting out its
-ten-second discovery timeout on a client that doesn't reply. So `OWNER_TIMEOUT` reads
-silence as no owner, and the adapter's queue carries that delivery without the wait.
+Leaf asks the router which client owns the chat, then asks that owner to run the
+`turn/start` that every delivery turn takes (`codex.app_server_turn_start_params`). If a
+turn is running, the start steers into it and answers with that turn's id. A chat has an
+owner from when a window opens it until the app quits. A chat the app only resumed for a
+queued message has none. An owner answers within milliseconds, while the router can take
+ten seconds to report that there is none, since it waits on any client that doesn't
+reply. So `OWNER_TIMEOUT` reads silence as no owner.
 
-The start keeps the App Server delivery contract (`codex.start_app_server_delivery`),
-so the same input never runs twice. Only a refusal made before the owner ran the request
-leaves the delivery to the queue: the router's `no-client-found`, which a version it
-doesn't know also gives, and the owner's `no-handler-for-request` and
-`request-version-mismatch` (`REFUSALS`). Any other answer, a lost or unreadable one
-included, may follow a started turn, even the owner's own five-second
-`thread-follower-start-turn-timeout`, after which its start runs on. The chat's
-transcript settles such a start (`codex_adapter.Offers`), since the app records each
-turn's `leaf_delivery` tool output there (`harnesses.codex.codex_entered`).
+The same input must never run twice. A failure to reach the router or find the owner
+raises `DesktopUnavailable`, and the adapter queues the delivery instead. So does an
+answer in `REFUSALS`, which the app gives before the owner runs the request. Any other
+answer, a lost or unreadable one included, may follow a started turn, even the owner's
+own `thread-follower-start-turn-timeout`. The adapter then settles the start from the
+chat's transcript (`codex_adapter.Offers`).
 
-This is the app's private protocol, and each request names the version the app's table
-gives its method. A message is a little-endian 32-bit length and then that much JSON.
-A connected client also receives broadcasts and a discovery request for each request
-another client makes. This one stays connected for a single start, so it reads past them
-and answers none, which delays only another client's no-owner answer, and only while
-this one is connected. Whatever a later app changes before the start goes out, a frame
-that isn't a JSON object included, raises `DesktopUnavailable`, whose message the
-adapter logs as it queues the delivery instead. A version the router doesn't know reads
-as `no-client-found`, as a chat with no owner does, so a chat a window shows whose input
-arrives as queued messages is the sign to reread the method table in the app's
-`app.asar`, beside `thread-follower-start-turn`.
-
-Rejected: running the app on a server Leaf can also reach, through its
-`CODEX_APP_SERVER_WS_URL`, which `notes/codex-integration.md` weighs. It reaches every
-chat and lets Leaf follow each turn, but only for an app launched that way.
+An app update can change this protocol. Each request names the version that the app's
+own table gives its method, and the router answers a version it doesn't know with
+`no-client-found`, as it does for a chat with no owner. So if a build has the router,
+yet input for a chat that a window shows arrives as queued messages, reread the method
+table in the app's `app.asar`, beside `thread-follower-start-turn`.
 """
 
 import json
@@ -64,11 +47,10 @@ REFUSALS = {"no-client-found", "no-handler-for-request", "request-version-mismat
 
 
 class DesktopUnavailable(RuntimeError):
-    """The app can't start the delivery's turn, and Leaf sent nothing that could."""
+    """The app started no turn for the delivery, so the queue may carry it."""
 
 
 def _text(message: dict, *keys: str) -> str:
-    """The non-empty string at `keys` in a router message, which a later app may move."""
     value = message
     for key in keys:
         value = value.get(key) if isinstance(value, dict) else None
@@ -78,8 +60,6 @@ def _text(message: dict, *keys: str) -> str:
 
 
 class _Router:
-    """One client's connection to the app's router."""
-
     def __init__(self, connection: socket.socket):
         self.connection = connection
         self.stream = connection.makefile("rb")
@@ -102,7 +82,9 @@ class _Router:
         timeout: float,
         target: str | None = None,
     ) -> dict:
-        """Make one request and return its answer, reading past the rest."""
+        """Make one request and return its answer, reading past the app's broadcasts and
+        the discovery requests that other clients make. Leaving those unanswered delays
+        only another client's no-owner answer, while this connection lasts."""
         request_id = str(uuid.uuid4())
         data = json.dumps(
             {
@@ -150,7 +132,6 @@ class _Router:
         return _text(answer, "handledByClientId")
 
     def start(self, owner: str, thread_id: str, request: dict) -> dict:
-        """Ask `owner` for the `turn/start` `request`, and return its result."""
         answer = self.request(
             "thread-follower-start-turn",
             2,

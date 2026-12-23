@@ -1,33 +1,27 @@
 """The summary fork: a fork of a Claude Code session's conversation that summarizes the
-earlier part of a long thread, posted as the agent's own summary. It is made beside the
-line fork (`forks.ask`) when the user writes in a thread that has a range worth
-summarizing (`thread_context.summary_hint`).
+earlier part of a long thread, posted as the agent's own summary. `forks.ask` makes it
+beside the line fork, when the user writes in a thread with a range worth summarizing
+(`thread_context.summary_hint`).
 
-The maintainer chose a fork over the turn that answers the user, which often skips the
-summary. They chose the line fork's moment over the turn's end, since the thread is
-changing anyway and the summary usually lands before the answer. At the turn's end it
-would land while the user reads that answer, and be dropped if they replied. The two
-forks stay separate because a fork's answer arrives whole, so one fork writing both
-would hold back the progress message for the seconds a summary takes.
+The maintainer made these choices:
 
-Leaf's range is a suggestion. The maintainer chose that the fork pick the range, by the
-guidance the agent follows (`RANGE`), and it may fold nothing (`skills/leaf/SOUL.md`,
-"Let the agent decide"). Taking the suggested range would let a cutoff on the thread's
-length decide what the user reads in full, folding the opening message of every long
-thread. Leaf accepts a run of spoken messages that ends before the user's newest ones,
-which the main session is answering (`_fence`).
+- A fork writes the summary, because the turn that answers the user often skips it.
+- The fork is made as the user writes, not at the turn's end. The thread is changing
+  then anyway, and the summary usually lands before the answer. At the turn's end it
+  would land while the user reads that answer, and be dropped if they replied.
+- The fork picks the range, by the guidance the agent follows (`RANGE`), and may fold
+  nothing (`skills/leaf/SOUL.md`, "Let the agent decide"). Leaf's range is a suggestion.
+  Always taking it would let a cutoff on the thread's length decide what the user reads
+  in full, and would fold the opening message of every long thread.
 
-Leaf asks either this fork or the session for a summary. Where a follower lists the
-session's line forks (`leases.lane_up`), a delivery leaves the suggestion out for a
-round that awaited a line (`thread_context.batch_threads`), since this fork has it. The
-fork keeps it even if the agent then posts progress of its own in the thread. Any other
-delivery carries it to the session. When the fork fails, or gives a range Leaf can't
-accept, Leaf hands the session the suggested range (`_handed`). Neither is asked where
-the line fork's first report fails or finds the thread already answered, or where the
-round is older than the follower's first look at the page. The thread's next round then
+This fork and the line fork stay separate because a fork's answer arrives whole, so one
+fork writing both would hold back the progress message while it wrote the summary.
+
+Leaf asks one writer at a time. A delivery to the session leaves the suggestion out
+where this fork has it (`thread_context.batch_threads`), and Leaf hands it to the session
+if the fork fails or gives a range Leaf can't accept (`_handed`). Sometimes neither is
+asked, as where the report that would run `forks.ask` fails. The thread's next round then
 carries the suggestion again.
-
-The page's diagnostics record each outcome (`summary_fork`).
 """
 
 from pathlib import Path
@@ -43,13 +37,10 @@ from leaf.records.transaction import PageTransaction
 
 OPENING = "<leaf-summary-fork>"
 
-# The agent's guidance for what a summary folds and what it holds, which the fork
-# follows.
+# The agent's guidance for what a summary folds and what it holds.
 RANGE = ("threads.md", "Fold what compresses most")
 GUIDANCE = ("threads.md", "A summary is what the user reads")
 
-# What the fork answers: the range it folds and the summary's Markdown, or that it
-# folds nothing.
 ANSWER = {
     "anyOf": [
         {
@@ -73,9 +64,9 @@ ANSWER = {
 
 
 def due(page: PageTransaction, basis: dict) -> dict | None:
-    """The basis of the summary fork for the round `basis` names, with the range Leaf
-    suggests (`from`, `through`), or None where it suggests none. Its `kind` sends the
-    fork's report to `take_answer` (`hooks.cmd_fork`)."""
+    """The basis of the summary fork for the round `basis` names, or None where Leaf
+    suggests no range. Its `kind` sends the fork's report to `take_answer`
+    (`hooks.cmd_fork`)."""
     threads = active_threads(page.page_dir, page.events)
     thread = threads.get(basis["thread"])
     if thread is None:
@@ -96,10 +87,9 @@ def due(page: PageTransaction, basis: dict) -> dict | None:
 
 
 def prompt(thread: str, hint: dict) -> str:
-    """The fork's one message: what it is for, the whole thread (`forks.thread_json`),
-    the range Leaf suggests (`hint`, as `due` gives it), and the agent's guidance for
-    choosing a range and writing its summary. The thread holds the original messages
-    that any earlier summary covers, since a new summary over them replaces that one."""
+    """The fork's one message. `thread` holds the original messages that any earlier
+    summary covers (`forks.thread_json`), since a new summary over them replaces that
+    one."""
     folds, holds = (
         "\n".join(f"> {line}" if line else ">" for line in paragraph.splitlines())
         for paragraph in guidance((RANGE, GUIDANCE))
@@ -122,8 +112,8 @@ Reply with this JSON alone: {{"from": "<the range's first message id>", "through
 
 
 def take_answer(session_id: str, payload: dict) -> dict:
-    """Act on the module's report of the fork (`hooks.cmd_fork`), noting the outcome in
-    the page's diagnostics and returning it with a line for the module's debug log:
+    """Act on the module's report of the fork (`hooks.cmd_fork`), and note the outcome in
+    the page's diagnostics:
 
     - `summarized`: Leaf posted the summary as the agent's and told the agent.
     - `declined`: the fork folded nothing.
@@ -210,7 +200,6 @@ def _fence(page: PageTransaction, session_id: str, basis: dict, chosen: dict) ->
 
 
 def _told(page_dir: Path, record: dict) -> str:
-    """The line telling the agent of the summary Leaf wrote as its own."""
     quoted = "\n".join(f"> {line}" for line in record["text"].splitlines())
     return (
         f"Leaf summarized the earlier discussion in thread {record['thread']} on "
@@ -222,7 +211,6 @@ def _told(page_dir: Path, record: dict) -> str:
 
 
 def _handed(page_dir: Path, basis: dict, why: str) -> str:
-    """The line asking the agent to write the summary that Leaf's fork couldn't."""
     return (
         f"Leaf's fork couldn't summarize the earlier discussion in thread "
         f"{basis['thread']} on {page_dir} ({why}). Summarize it as you would for a "

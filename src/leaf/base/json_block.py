@@ -1,35 +1,16 @@
-"""How Leaf writes a JSON value into text a model reads: a fenced `json` block,
-indented one space, or a word of a sentence (`json_value`).
+"""How Leaf writes a JSON value into text a model reads. Data, such as a delivery or the
+schema of an answer, goes in a fenced block (`json_block`). A value that a sentence
+quotes stays inline (`json_value`). JSON that a program reads, such as a command's
+output, a record or a wire message, uses neither.
 
-Every value Leaf puts in a model's context as data, such as a delivery a hook hands a
-turn, the thread a fork reads or the schema a model is told to answer in, goes through
-`json_block`. The fence sets the value apart from the instructions around it, and the
-indent shows its nesting, where a delivery on one line runs to thousands of characters
-that read as one more line of prose. The maintainer chose this, and one space over a
-wider indent, since each space costs every line of the value bytes that count against
-a hook's context limit (`Harness.fits_hook_context`) and shows no more of the
-structure. The limit is checked on the text the hook writes, so a delivery the indent
-takes past it goes by pointer. Printing the value compactly, to fit more deliveries
-inline, is the alternative a later change might reach for; it puts the value back on
-one line among the instructions.
+The maintainer chose a block indented one space. The fence sets the value apart from the
+instructions around it, and the indent shows its nesting. Compact JSON would fit more
+deliveries within a hook's context limit (`Harness.fits_hook_context`), but it reads as
+one more line of prose. A wider indent costs bytes on every line against that limit and
+shows no more of the structure.
 
-The text that holds a block, this one or another fenced block such as a delivery's
-pointer (`delivery.pointer_context`), sets it apart with a blank line before
-it, as it sets apart any paragraph, so the fence doesn't read as the last line of the
-sentence that introduces it. The maintainer asked for that blank line before every
-code block in Leaf's prompts. The block holds no blank line of its own: a value can
-stand alone (as in `forks.thread_json`), where a block that opened with one would
-start the text with a stray blank line, and the prompt that holds a block would
-get a blank line its own text doesn't show.
-
-A value inside a sentence, such as a tool call's argument a fork's prompt names or a
-value a finding quotes, stays inline as a word of that sentence (`json_value`). What
-a program reads stays as that program takes it: a command's output
-(`leaf delivery read`, `--json`), which scripts and `jq` read, and records and wire
-messages.
-
-`read_json_block` reads a block back, for code that reads the text Leaf wrote, such as
-`delivery.inline_delivery`.
+The maintainer also asked for a blank line before every code block in Leaf's prompts.
+The text that holds the block writes that line, so a block never opens with one.
 """
 
 import json
@@ -40,19 +21,17 @@ _CLOSING = "\n```"
 
 
 def json_value(value: object) -> str:
-    """`value` inline, as a word of the sentence that quotes it."""
     return json.dumps(value, ensure_ascii=False)
 
 
 def json_block(value: object) -> str:
-    """`value` as a fenced `json` block, indented one space."""
     return f"{_OPENING}{json.dumps(value, ensure_ascii=False, indent=1)}{_CLOSING}"
 
 
 def read_json_block(text: str) -> tuple[Any, str]:
-    """The value of the block `json_block` wrote at the start of `text`, and the
-    lines after its closing fence; ValueError where `text` doesn't open with a whole
-    block, as when it was cut short."""
+    """The value of the block that opens `text`, and the lines after its closing fence.
+    Raises ValueError where `text` doesn't open with a whole block, as when it was cut
+    short."""
     if not text.startswith(_OPENING):
         raise ValueError("the text opens with no JSON block")
     value, end = json.JSONDecoder().raw_decode(text, len(_OPENING))

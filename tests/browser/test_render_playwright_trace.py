@@ -217,7 +217,9 @@ def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request,
         bookmark(f"Result {index}", part(record, "image", image["id"]))
         for index, image in enumerate((images * 2)[:20])
     ]
-    body = trace("wide", *moments, source="wide") + trace("tall", *moments, source="tall")
+    body = trace("wide", *moments, source="wide") + trace(
+        "tall", *moments, source="tall"
+    )
     url = trace_page(serve, body, wide=record, tall=tall)
     context = request.getfixturevalue(engine).new_context(
         viewport={"width": 390, "height": 844}, has_touch=True
@@ -269,9 +271,7 @@ def test_trace_parts_carry_the_recording_and_place_they_were_drawn_from(browser,
     """Each drawn part is a datum of the recording that supplied it, at its place in the
     archive, and a replacement recording restamps the same parts."""
     record = recorded()
-    page = open_page(
-        browser, trace_page(serve, trace("journey"), recording=record)
-    )
+    page = open_page(browser, trace_page(serve, trace("journey"), recording=record))
     parts = page.locator("#journey [data-lf-projection]")
 
     def stamps(revision):
@@ -653,7 +653,9 @@ def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, s
     the canvas's edge; the name's own band and the canvas's focus ring stand whole."""
     user = open_page(browser, serve(named_source(GALLERY)))
     widget = user.locator("lf-trace")
-    widget.locator(f".lf-trace-lane-input {WORDS}").filter(has_text="Click").first.click()
+    widget.locator(f".lf-trace-lane-input {WORDS}").filter(
+        has_text="Click"
+    ).first.click()
     expect(
         widget.locator(".lf-trace-lane-input .lf-trace-label[data-lf-current]")
     ).to_have_count(1)

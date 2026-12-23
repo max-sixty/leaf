@@ -1390,9 +1390,10 @@ export const Trace = Html.component({
       const reading = recordingOf($.props);
       const target = reading?.targets.get(id);
       if (!reading || !target)
-        return trip === undefined
-          ? $
-          : $.evolve({ trip: null, answered: () => ({ id: trip, at: null }) });
+        return commit($, {
+          ...paused($.model),
+          ...(trip !== undefined && { trip: null, answered: { id: trip, at: null } }),
+        });
       const model = goToTarget(reading, $.model, id);
       return commit(
         $,

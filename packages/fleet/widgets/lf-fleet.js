@@ -57,11 +57,13 @@
  * (`sessionsWithoutPage`). Its Ask for a page records the `ask` action naming the
  * session, which asks for the agent's attention as End session does: Fleet's agent
  * messages that session to open a page, or to load the Leaf update that lets Fleet read
- * the page it has. Fleet can't tell which of the two a session needs, since it reads
- * only listings of its own Leaf's shape, so a line in Leaf's words under the sessions
- * says that one whose page runs an older Leaf stands there too until it updates. The
- * line comes after the rows, since it answers a question a row raises, and on the
- * page rather than in a tooltip, which touch never shows.
+ * the page it has. Fleet reads only listings of its own Leaf's shape, so it can't tell
+ * which of the two a session needs, nor which of it and the session runs the older
+ * Leaf. A line in Leaf's words under the sessions says that one whose page runs a
+ * different Leaf from Fleet's stands there too, until whichever runs the older Leaf
+ * updates, which is often Fleet's own session. The line comes after the rows, since it
+ * answers a question a row raises, and on the page rather than in a tooltip, which
+ * touch never shows.
  *
  * Each of the three draws as a row in the rail (`model.ts`, "What the user asks"). A
  * press on a listed page or session shows its result there at once, "End requested" on
@@ -1395,7 +1397,7 @@ function renderSessions(
               h.span
                 .attr("data-lf-voice", "leaf")
                 .children(
-                  "Also listed: sessions whose page runs an older Leaf than Fleet’s, until they update (",
+                  "Also listed: sessions whose page runs a different Leaf from Fleet’s, until whichever is older updates, often Fleet’s own session (",
                   h.code.class("lf-fleet-band-command").children("/reload-plugins"),
                   " in Claude Code).",
                 ),

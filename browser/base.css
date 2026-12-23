@@ -266,6 +266,9 @@ body {
 :root {
   overflow-wrap: break-word;
 }
+:where(pre) {
+  overflow: auto hidden;
+}
 /* Safari on an iPhone enlarges the text of a box wider than the window, line by line, so
  * the lines of one code block come out in two sizes. Text keeps the size its rule gives. */
 :root {
@@ -620,7 +623,7 @@ body {
 @media screen and (width <= 40rem) {
   :root {
     --lf-page-pad-start: 28px;
-    --lf-page-pad-end: calc(72px + var(--lf-safe-bottom));
+    --lf-page-pad-end: calc(72px + env(safe-area-inset-bottom, 0px));
   }
 }
 /* Media fits its container on every page, with a Layout or without, and in a thread: an

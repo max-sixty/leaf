@@ -154,7 +154,6 @@ class Containers:
                 "text": "What is this page for?",
                 "attempt": "visitor-comment-01",
             },
-            {"Leaf-Layer": self.state["layer"]["identity"]},
         )
         event = answer["event"]["id"]
         with suppress(OSError, HTTPException):

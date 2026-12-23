@@ -710,10 +710,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
             if (earlier.length) waiting.push([ctx, { attempts: earlier, copy: null }]);
             continue;
           }
+          // Words still being sent are left too: the log may never take them, and where it
+          // does, the server settles their generation.
           const { record, pending, store, version } = copy;
-          const left = sending.has(record.attempt)
-            ? null
-            : { record, pending, store, version };
+          const left = { record, pending, store, version };
           if (!pending) {
             waiting.push([ctx, { attempts: earlier, copy: left }]);
             continue;

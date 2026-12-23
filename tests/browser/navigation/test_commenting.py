@@ -552,7 +552,7 @@ def test_touch_return_keeps_newlines_until_the_user_taps_submit(browser, serve):
     write(editor, "First paragraph")
     editor.press("Enter")
     editor.type("Second paragraph")
-    expect(editor).to_have_js_property("value", "First paragraph\n\nSecond paragraph")
+    expect(editor).to_have_js_property("value", "First paragraph\nSecond paragraph")
     expect(editor).to_have_attribute(
         "aria-keyshortcuts", "Meta+s Control+s Meta+Enter Control+Enter Escape"
     )

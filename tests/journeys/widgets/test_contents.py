@@ -79,6 +79,7 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     page.keyboard.press("/")
     field.fill("leads")
     expect(title).to_be_visible()
+    assert stretches()[0] not in (None, active)
 
 
 def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_stand(

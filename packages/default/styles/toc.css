@@ -1,8 +1,9 @@
-/* lf-toc: a list of the page's sections beside a rule, and what waits in each marked
- * on the rule. In flow it is a native disclosure. In a reading column with room in
- * its start gutter, under a mouse, it is a fixed map: each row stands at
- * `--lf-toc-at` (lf-toc.ts), the lens on the rule shows the part in view, and the words show
- * over the page once the map is pointed at, focused or addressed by Go-to.
+/* lf-toc: a list of the page's sections, and what waits in each marked before its
+ * words. In flow it is a native disclosure, with no line down its side by the
+ * maintainer's choice. In a reading column with room in its start gutter, under a
+ * mouse, it is a fixed map: each row stands on a rule at `--lf-toc-at` (lf-toc.ts), the
+ * lens on the rule shows the part in view, and the words show over the page once the
+ * map is pointed at, focused or addressed by Go-to.
  *
  * The maintainer chose these: at rest the map stands under a later breakout that
  * reaches the gutter, and over it once revealed; an On Me item's marker has a halo
@@ -40,15 +41,6 @@ lf-toc .lf-toc-toggle {
 lf-toc .lf-toc-rows {
   position: relative;
   isolation: isolate;
-  margin-inline-start: 4px;
-}
-lf-toc .lf-toc-rows::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: 1px;
-  background: var(--lf-border);
 }
 lf-toc .lf-toc-window {
   display: none;
@@ -59,7 +51,8 @@ lf-toc ol {
   padding: 0;
 }
 lf-toc li {
-  --lf-toc-indent: calc(14px + 10px * var(--lf-toc-depth));
+  /* The words start where the toggle's do, past its chevron (controls.css). */
+  --lf-toc-indent: calc(0.9 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
   position: relative;
   margin: 0;
   padding-inline-start: var(--lf-toc-indent);
@@ -125,7 +118,7 @@ lf-toc [data-lf-toc-mark="on-me"] {
 lf-toc [data-lf-toc-mark="on-me"] > .lf-toc-marker {
   box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-ground));
 }
-/* A changed or matching section's stretch of the rule, run half its width past each end
+/* A changed or matching section's stretch, run half its width past each end
    so neighbours join. */
 lf-toc li:is([data-lf-toc-changed], [data-lf-toc-match])::after {
   content: "";
@@ -137,10 +130,10 @@ lf-toc li:is([data-lf-toc-changed], [data-lf-toc-match])::after {
   background: var(--lf-muted);
 }
 lf-toc li[data-lf-toc-match="match"]::after {
-  background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-ground));
+  background: var(--lf-warn);
 }
 lf-toc li[data-lf-toc-match="active"]::after {
-  background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
+  background: var(--lf-ok);
 }
 body:has(> .lf-chrome[data-lf-annotations-hidden])
   lf-toc
@@ -206,7 +199,14 @@ html:not([data-lf-interactive]) [data-lf-view] {
       lf-toc .lf-toc-rows {
         /* A details element with display: contents gives percentages no height. */
         height: calc(var(--lf-toc-height) - 2 * var(--lf-sp-4));
-        margin: 0;
+      }
+      lf-toc .lf-toc-rows::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        width: 1px;
+        background: var(--lf-border);
       }
       /* One pixel tall, which its animation scales to the part in view. */
       lf-toc .lf-toc-window {
@@ -232,11 +232,19 @@ html:not([data-lf-interactive]) [data-lf-view] {
         background: var(--lf-ground);
       }
       lf-toc li {
+        --lf-toc-indent: calc(14px + 10px * var(--lf-toc-depth));
         position: absolute;
         top: var(--lf-toc-at);
         inset-inline: 0;
         height: var(--lf-toc-reach);
         padding: 0;
+      }
+      /* Pale enough for the lens to show over a match. */
+      lf-toc li[data-lf-toc-match="match"]::after {
+        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-ground));
+      }
+      lf-toc li[data-lf-toc-match="active"]::after {
+        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
       }
       lf-toc li[data-lf-toc-off] {
         visibility: hidden;

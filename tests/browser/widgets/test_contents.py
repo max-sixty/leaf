@@ -95,7 +95,8 @@ def revise(serve, page, source):
 def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     """A press goes to a section, opening the disclosure around it, by its address or
     without one, the headings gain no id, and the list's words are no part of what the
-    page says. A finger's row is 44px tall."""
+    page says. Its rows stand under the toggle's words, with no line down their side. A
+    finger's row is 44px tall."""
     source = contents(
         "contents",
         '<h1>Plan</h1><section><h2 id="prepare">Prepare</h2><p>Copy.</p></section>'
@@ -112,6 +113,14 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     nav.locator("summary").click()
     expect(nav.get_by_role("link")).to_have_text(["Prepare", "Move the readers"])
     assert all(24 <= row["bottom"] - row["top"] < 30 for row in rows(page))
+    row, words, rule = nav.evaluate("""nav => {
+      const said = document.createRange();
+      said.selectNodeContents(nav.querySelector('summary'));
+      const shown = [...nav.querySelectorAll('li a')].find(a => a.checkVisibility());
+      return [shown.getBoundingClientRect().left, said.getBoundingClientRect().left,
+        getComputedStyle(nav.querySelector('.lf-toc-rows'), '::before').content];
+    }""")
+    assert abs(row - words) < 1 and rule == "none"
     nav.get_by_role("link", name="Move the readers").click()
     expect(page.locator("main > details")).to_have_attribute("open", "")
     scroll_settled(page)

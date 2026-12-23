@@ -31,6 +31,7 @@ import { holdRendering } from "../base/rendering.js";
 import { clippedContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
+  builtIn,
   closedOver,
   closestAcross,
   shadowHost,
@@ -539,7 +540,7 @@ const aimLabel = (
 ) => [kindWord(addressable), says].filter(Boolean).join(": ");
 
 const addressableAimTarget = (addressable         )            => ({
-  anchor: { element: addressable.id },
+  anchor: { element: builtIn(addressable, "id") },
   element: addressable,
   label: aimLabel(addressable),
   surface: wholeVisualSurface(addressable),
@@ -728,7 +729,8 @@ export function anchorForPassage(
       ? anchorForDatum(last, { from: firstKey })
       : null;
   if (projected && !quote) return projected;
-  const section = closestAcross(holder, ADDRESSABLE)?.id ?? null;
+  const addressable = closestAcross(holder, ADDRESSABLE);
+  const section = addressable && builtIn(addressable, "id");
   if (!quote) return section === null ? null : { element: section };
   // Other words on both sides of a part's edge stand in no one reading, and no copy of
   // them is found again, since every part is a passage cell of its own (passages.js,

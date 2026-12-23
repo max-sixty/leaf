@@ -80,7 +80,7 @@ import {
 import { placeHolder, showsContents } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { isElement, renderedParent } from "../lib/shadow-tree.js";
+import { builtIn, isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/current-target.js";
@@ -137,6 +137,7 @@ import { createStateAtom } from "../base/state-atom.js";
 
 
 import { readAtom } from "../base/state-atom.js";
+import { inlineStyle } from "../lib/keeps.js";
 
 // An earlier visible element in the same tree pointing at `target` through
 // `aria-details` (a source line above its docked note, or prose above a footnote).
@@ -144,10 +145,11 @@ import { readAtom } from "../base/state-atom.js";
 // relation there when shelving runtime notes beside an authored `aria-details`,
 // leaving the content attribute empty.
 function detailSubject(target         )                 {
-  if (!target.id) return null;
+  const id = builtIn(target, "id");
+  if (!id) return null;
   const root = target.getRootNode();
   if (!(root instanceof Document || root instanceof ShadowRoot)) return null;
-  const selector = `[aria-details~="${CSS.escape(target.id)}"], [aria-details=""]`;
+  const selector = `[aria-details~="${CSS.escape(id)}"], [aria-details=""]`;
   return (
     [...root.querySelectorAll(selector)].find(
       (el) =>
@@ -218,14 +220,14 @@ const skippableBox = (at                 ) => {
 // it is read; two frames later the browser has found it in view, and it is released.
 function drawForLanding(box         ) {
   if (!(box instanceof HTMLElement) || drawnForLanding.has(box)) return;
-  drawnForLanding.set(box, box.style.getPropertyValue("content-visibility"));
-  box.style.setProperty("content-visibility", "visible");
+  drawnForLanding.set(box, inlineStyle(box).getPropertyValue("content-visibility"));
+  inlineStyle(box).setProperty("content-visibility", "visible");
   nextFrame(() =>
     nextFrame(() => {
       const before = drawnForLanding.get(box);
       drawnForLanding.delete(box);
-      if (before) box.style.setProperty("content-visibility", before);
-      else box.style.removeProperty("content-visibility");
+      if (before) inlineStyle(box).setProperty("content-visibility", before);
+      else inlineStyle(box).removeProperty("content-visibility");
     }),
   );
 }

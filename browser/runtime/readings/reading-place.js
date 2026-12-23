@@ -90,6 +90,7 @@ import { userScrollsDown } from "../lib/scroll-range.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
 import {
+  builtIn,
   composedParentNode,
   drawn,
   isElement,
@@ -955,7 +956,11 @@ export function sectionsInView() {
       if (seen && seen.bottom > bounds.top && seen.top < bounds.bottom) add(drawing);
     }
   }
-  return [...new Set([...sections].sort(renderedOrder).map(({ id }) => id))];
+  return [
+    ...new Set(
+      [...sections].sort(renderedOrder).map((section) => builtIn(section, "id")),
+    ),
+  ];
 }
 
 // Stay beside the control the user let go of while it is visible. Otherwise
@@ -1272,7 +1277,7 @@ export function capturePlace(region                       = null)               
     named = block;
     view = {
       ...view,
-      element: section.id,
+      element: builtIn(section, "id"),
       elementTop: shownBox(section).top - boxTop,
     };
   }

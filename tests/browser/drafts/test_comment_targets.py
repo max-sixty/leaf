@@ -97,6 +97,40 @@ def test_completed_page_selection_opens_its_own_comment(browser, serve):
         page.keyboard.press("Escape")
 
 
+def test_a_form_whose_fields_share_dom_property_names_takes_comments(browser, serve):
+    """A form answers `form.children` with its field named `children`, so a page about a
+    ticket's fields must still open, take comments and leave the form its own work."""
+    fields = "".join(
+        f'<label>{name} <input name="{name}"></label>'
+        for name in ("id", "title", "children", "attributes", "name")
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Ticket form",
+                f'<form id="ticket"><h2>New ticket</h2>{fields}'
+                '<button type="button" onclick="this.textContent = \'Added\'">Add'
+                "</button></form>"
+                '<p id="after">Tickets land in the triage queue.</p>',
+            )
+        ),
+    )
+    for target, position in (("ticket", {"x": 2, "y": 2}), ("after", None)):
+        page.locator(f"#{target}").click(modifiers=["Alt"], position=position)
+        with sending(page, f"the comment on {target}"):
+            write(page.locator(".lf-response-control"), f"About {target}")
+            page.keyboard.press("ControlOrMeta+Enter")
+    assert [
+        (event["anchor"]["element"], event["text"])
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ] == [("ticket", "About ticket"), ("after", "About after")]
+
+    page.locator("#ticket button").click()
+    expect(page.locator("#ticket button")).to_have_text("Added")
+
+
 def test_words_selected_in_a_label_open_comment_after_another_control(browser, serve):
     """Words selected in a label open Comment on them while another control has focus,
     including where the label's click moves focus to the scroller around it."""

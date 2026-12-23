@@ -90,6 +90,7 @@ import {
 } from "../records/thread/workflow.js";
 import { agentSays, inlineWords, leafSays } from "../base/voice.js";
 import {
+  builtIn,
   composedParentNode,
   isElement,
   renderedOrdering,
@@ -288,7 +289,8 @@ export function createAnnotationInventory({
     // while a live-revision replacement at the same authored coordinate can still
     // retain its marker and preview focus.
     const prefix = host ? `${targetPath(host)}/shadow/` : "";
-    if (target.id) return `${prefix}id:${target.id}`;
+    const own = builtIn(target, "id");
+    if (own) return `${prefix}id:${own}`;
     const steps = [];
     let from = "path:";
     for (let node = target; ;) {
@@ -300,15 +302,16 @@ export function createAnnotationInventory({
         from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
         break;
       }
-      if (node.id) {
-        from = `id:${node.id}/`;
+      const id = builtIn(node, "id");
+      if (id) {
+        from = `id:${id}/`;
         break;
       }
       const parent =
         node.parentElement ??
         (node.parentNode instanceof ShadowRoot ? node.parentNode : null);
       if (!parent) break;
-      const siblings = [...parent.children].filter(
+      const siblings = [...builtIn(parent, "children")].filter(
         (candidate) => !candidate.matches(GENERATED),
       );
       steps.push(`${node.localName}:${siblings.indexOf(node)}`);
@@ -1015,7 +1018,7 @@ export function createAnnotationInventory({
           );
           const kept: EntryGroup = Object.freeze({
             key: group.key,
-            targetId: group.target.id,
+            targetId: builtIn(group.target, "id"),
             title,
             offers: Object.freeze(group.offers.map((offered) => offered.model)),
             items: Object.freeze(

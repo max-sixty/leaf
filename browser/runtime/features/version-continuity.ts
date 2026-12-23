@@ -65,7 +65,7 @@ import {
   nextRender,
   sizeObserver,
 } from "../lib/frame-pass.js";
-import { under } from "../lib/shadow-tree.js";
+import { builtIn, under } from "../lib/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
@@ -726,7 +726,7 @@ export function createVersionContinuity({
     for (const hold of holds.values()) {
       const box = hold.box.deref();
       if (box && box !== pageScroller)
-        for (const child of box.children) reapply.observe(child);
+        for (const child of builtIn(box, "children")) reapply.observe(child);
     }
   }
 

@@ -3663,7 +3663,7 @@ def test_a_press_on_the_answer_a_single_choice_holds_leaves_it(browser, serve):
                 "".join(
                     f'<lf-group id="{group}-q"><h2 id="{group}-h">Which soup?</h2>'
                     f'<lf-options id="{group}" {several}>'
-                    f'<lf-option id="{group}-a"><p>Leek and potato</p><p>With bread</p>'
+                    f'<lf-option id="{group}-a"><p>Leek and potato<br>with bread</p>'
                     "</lf-option>"
                     f'<lf-option id="{group}-b"><p>Tomato</p></lf-option>'
                     "</lf-options></lf-group>"

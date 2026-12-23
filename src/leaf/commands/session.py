@@ -592,14 +592,11 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         cannot prove that a later one will run, so it never delegates its input
         to the next hook. The native between-turn watch owns hook wakes, and a
         wait it has superseded prints nothing, since that watch carries the input.
-        The delivery carries what the wait noted before it (`with_held`). Where no hook
-        records the turn that the wait's end opens, the wait records the wake.
+        The delivery carries what the wait noted before it (`with_held`).
         """
         if not watch.holds():
             return False
         write_json_line(with_held(delivery_record(reading, harness)))
-        if harness and harness.hooks_silent():
-            note_woken(harness.session)
         return True
 
     opened = False
@@ -715,10 +712,9 @@ class WatchGate:
         )
 
 
-# How often the session is woken for input that never enters its conversation before a
-# watch stops, the page server's nudges included (`wake.wake_page`). Each wake opens a
-# turn, which the user pays for. After the last, the input waits for the next prompt or
-# for newer input.
+# How often a watch wakes the session for input that never enters its conversation. Each
+# wake opens a turn, which the user pays for. After the last, the input waits for the
+# next prompt or for newer input.
 MAX_INPUT_WAKES = 2
 
 

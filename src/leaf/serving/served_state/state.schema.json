@@ -140,10 +140,6 @@
           "description": "Whether a wait lease on the page is held: the active claimant session's, or the page's own where no session claims it.",
           "type": "boolean"
         },
-        "unanswered_wake": {
-          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
-          "type": ["string", "null"]
-        },
         "session_alive": {
           "description": "Whether the claimant's lifetime stands, or null where nothing claimed the page.",
           "type": ["boolean", "null"]
@@ -297,7 +293,6 @@
         "files",
         "handover",
         "listening",
-        "unanswered_wake",
         "session_alive",
         "live_turn",
         "cursor",

@@ -63,7 +63,6 @@ NOW = "2026-09-19T12:00:00+00:00"
 UNCLAIMED = {
     "handover": {},
     "listening": False,
-    "unanswered_wake": None,
     "cursor": 0,
     "user_unacknowledged": 0,
     "agent": "Agent",

@@ -4,15 +4,16 @@
 
    - `tooltip` puts the kit's `Tooltip` on a button or a link the view draws. Resting the
      pointer on it, or a Tab onto it, shows its name, the keys that press it now and any
-     lines of detail, and Escape, a press or moving on puts them away. A button built
-     with `actionPress` (controls.js) draws its own, so a view calls `tooltip` only for a
-     link or a row.
+     lines of detail. Escape, a press, moving on or another tooltip opening puts them
+     away. A button built with `actionPress` (controls.js) draws its own, so a view calls
+     `tooltip` only for a link or a row.
    - `placedTip` draws the same face at a place that is no button or link, such as a
      chart's point or a radio's label, while the view that knows the place draws it. It
      takes no pointer, which goes on reading what is under it, unless the view lets the
-     pointer onto it, and asks to close on Escape and on a press with the message its
-     drawer gives it. `aims` hears the user aim at such places, as the kit hears a
-     control: resting the pointer, and a step of the keyboard onto one.
+     pointer onto it. It asks to close with the message its drawer gives it on Escape,
+     on a press, and as another tooltip opens under its root. `aims` hears the user aim
+     at such places, as the kit hears a control: resting the pointer, and a step of the
+     keyboard onto one.
    - `titleWhereCut` gives a line that is no button the browser's own tooltip while its box
      cuts it.
    - `placeLink` makes a link to a place on the page open the card that shows the place.
@@ -622,8 +623,8 @@ const PlacedTooltip = Html.component({
  *  a box in the window, for as long as the view draws it. It stands on the kit's own
  *  side, above, unless `side` names another, as `tooltip`'s does. It takes no pointer
  *  unless it is `hoverable`, as one a control opens is, which the pointer can move onto
- *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape puts
- *  it away (`StandingTooltips`). */
+ *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape, a
+ *  press or another tooltip opening under its root puts it away (`StandingTooltips`). */
 export const placedTip = <Msg, R = never>(
   h: Html.H<Msg>,
   {

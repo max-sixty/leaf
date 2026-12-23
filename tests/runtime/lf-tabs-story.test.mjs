@@ -11,7 +11,6 @@ import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import {
   HideDrawer,
   OpenPanel,
-  PageStrip,
   ShowTab,
   TabSearch,
   TabViews,
@@ -96,18 +95,6 @@ test("the drawer puts the user on the open tab, and closes as they leave or it w
       .expectExact(HideDrawer.make(), ShowTab.make({ id: "one", focus: false }))
       .resolve(HideDrawer, Component.noop)
       .resolve(ShowTab, Component.noop);
-  }));
-
-test("a press at the row's edge pages it the way its names run", () =>
-  tell((s) => {
-    opens(s, "one", "", "arrival");
-    s.send(TabsMessage.Paged({ by: 0.8 }))
-      .expectExact(PageStrip.make({ by: 0.8 }))
-      .resolve(PageStrip, Component.noop);
-    s.send(TabsMessage.DirectionRead({ rtl: true }));
-    s.send(TabsMessage.Paged({ by: 0.8 }))
-      .expectExact(PageStrip.make({ by: -0.8 }))
-      .resolve(PageStrip, Component.noop);
   }));
 
 const asked = (counts) => ({

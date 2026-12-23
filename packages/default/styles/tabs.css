@@ -162,7 +162,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     @container (width < 30rem) {
       .lf-tabstrip:not([popover]) {
         gap: 0;
-        padding-inline: 2px;
+        padding-inline: min(2px, var(--lf-tabstrip-pad));
       }
       .lf-tabstrip .lf-tab-btn {
         padding-inline: 1px;

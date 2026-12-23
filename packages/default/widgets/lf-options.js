@@ -728,7 +728,6 @@ export const Options = Html.component({
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
           delivered: checked && delivered,
-          word,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,
@@ -873,6 +872,8 @@ const ShowChoice = Mount.makeStream(
           if (aimed === option && onPage && !option.matches(":focus-within"))
             focusDestination(option, "press");
           picked = option;
+          // A double press on one option is one press; a later one can take the pick back.
+          if (event.detail > 1 && first === option) return;
           say(OptionsMessage.Picked({ id: option.id }));
         },
         { signal },

@@ -41,9 +41,16 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { onUserInput, scrollerFor } from "/runtime/widget-api.js";
+import {
+  onCurrentLocation,
+  onUserInput,
+  placeOf,
+  readAtom,
+  scrollerFor,
+} from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
+import { upFrom } from "/runtime/lib/shadow-tree.js";
 import {
   codePieces,
   hangColumns,
@@ -61,8 +68,9 @@ import {
 } from "./copy-mark.js";
 
 // An input event from the followed widget may come from script. Only the document's
-// reading of the user's own gestures counts as taking or giving up the pane. Activated
-// only while an `lf-code` on the page follows a widget (`for`).
+// reading of the user's own gestures, and of the place their focus stands for, as a
+// thread's words, counts as taking or giving up the pane. Activated only while an
+// `lf-code` on the page follows a widget (`for`).
 const hands = new WeakMap                     ();
 let gestures = 0;
 const HAND = new Set(["pointerdown", "wheel", "touchstart", "keydown"]);
@@ -70,14 +78,19 @@ const HAND = new Set(["pointerdown", "wheel", "touchstart", "keydown"]);
 const TrackPlayheadHands = Subscription.make("Code.trackPlayheadHands", [], () =>
   Stream.callback     (() =>
     Effect.acquireRelease(
-      Effect.sync(() =>
+      Effect.sync(() => [
         onUserInput((event       ) => {
           if (!HAND.has(event.type)) return;
           gestures += 1;
           for (const node of event.composedPath()) hands.set(node, gestures);
         }),
-      ),
-      (stop) => Effect.sync(stop),
+        onCurrentLocation((node) => {
+          gestures += 1;
+          let at = placeOf(readAtom, node);
+          for (; at; at = upFrom(at)) hands.set(at, gestures);
+        }),
+      ]),
+      (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
     ),
   ),
 );

@@ -422,6 +422,14 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     measurements_match_readers()
     resized(page, initial_viewport["width"], initial_viewport["height"])
     measurements_match_readers()
+    frames = page.locator(".treatment").evaluate_all(
+        "cards => cards.map(card => getComputedStyle(card).borderColor)"
+    )
+    playground.get_by_role("radio", name="B", exact=True).check()
+    expect(page.locator("#treatment-a")).to_have_css("border-color", frames[1])
+    expect(page.locator("#treatment-b")).to_have_css("border-color", frames[0])
+    playground.get_by_role("radio", name="A", exact=True).check()
+    assert frames[0] != frames[1]
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
     expect(spacing["a"].get_by_role("radio", name="Compact")).to_be_checked()
     expect(spacing["b"].get_by_role("radio", name="Comfortable")).to_be_checked()
@@ -749,9 +757,9 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     ).to_have_accessible_name("Checkout needs attention")
     with sending(page, "the notification configuration"):
         playground.get_by_role("button", name="Create notification").click()
-    expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^✓ Sent")
-    )
+    expect(
+        playground.get_by_role("button", name="Create notification")
+    ).to_have_attribute("aria-pressed", "true")
     action = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))

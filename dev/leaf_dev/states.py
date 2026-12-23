@@ -1955,7 +1955,7 @@ def settled_option_row_by_keyboard(page: Page) -> None:
     keyboard_modality(page)
     page.locator("#comparison-policy-current .lf-pick").focus()
     expect(
-        page.locator("#comparison-policy-current .lf-key-badge:not(:empty)")
+        page.locator("#comparison-policy-current .lf-key-badge[data-lf-key-face]")
     ).to_have_count(1)
 
 
@@ -2285,22 +2285,16 @@ def toc_map_search(page: Page) -> None:
 
 
 def tabs_side_search(page: Page) -> None:
-    """Page search over a grouped side-list tab queue, badging matching and active
+    """Page search over a grouped side-list tab queue, marking matching and active
     tabs beside their On Me indicators."""
     search_for(page, "alert")
-    page.wait_for_function(
-        "() => !document.querySelector('.lf-tab-matches')"
-        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
-    )
+    page.wait_for_selector("[data-lf-tab-mark]")
 
 
 def parts_search(page: Page) -> None:
-    """Page search over a multi-part document, badging matching parts and nested tabs."""
+    """Page search over a multi-part document, marking matching parts and nested tabs."""
     search_for(page, "check")
-    page.wait_for_function(
-        "() => !document.querySelector('.lf-tab-matches')"
-        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
-    )
+    page.wait_for_selector("[data-lf-tab-mark]")
 
 
 def accepted_page_search(page: Page) -> None:

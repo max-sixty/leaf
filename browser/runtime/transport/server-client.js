@@ -22,9 +22,10 @@
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
    and runs once neither holds (`onceIdle`). A server updated under the page, or a package
-   installed under its server, still takes the page's gestures and pasted images. Its
-   answer still says what became of each, so that much is read whichever delivery it comes
-   from, and only the state beside a gesture's outcome is refused (`EventAnswer`). A
+   installed under its server, still takes the page's gestures, draft writes and pasted
+   images. Its answer still says what became of each, so that much is read whichever
+   delivery it comes from, and the state beside a gesture's outcome (`EventAnswer`) and
+   the words another tab wrote are refused. A
    page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every

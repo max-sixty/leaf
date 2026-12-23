@@ -1,25 +1,18 @@
-/* A bounded navigator keeps the file listing beside the evidence it navigates.
- * In a definite-height grid or flex container it fills the cell; in flow,
- * --lf-file-tree-height chooses its bounded height through the inner flex item's
- * basis (below). */
+/* A navigator keeps the file listing beside the evidence it navigates. It is as tall as
+ * its rows where they fit --lf-file-tree-height or nearly do, and otherwise that tall
+ * and scrolls; in a definite-height grid or flex container, such as a pane's body, it
+ * fills the cell. */
 lf-file-tree {
   position: relative;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
   min-inline-size: 0;
   min-block-size: 0;
-  margin-block: var(--lf-sp-4);
-  border: 1px solid var(--lf-border);
-  border-radius: var(--lf-r);
-  background: var(--lf-card);
-  color: var(--lf-ink);
-  overflow: clip;
-  --lf-block-frame: 1;
+  margin-block: var(--lf-sp-2);
   --lf-holds-height: 1;
   /* Claims the height a question's group has left (layouts.css). */
   --lf-full-height: inherit;
-  --trees-bg-override: var(--lf-card);
+  --trees-bg-override: transparent;
   --trees-fg-override: var(--lf-ink);
   --trees-fg-muted-override: var(--lf-muted);
   --trees-bg-muted-override: var(--lf-chip);
@@ -28,41 +21,27 @@ lf-file-tree {
   --trees-focus-ring-color-override: var(--lf-ok);
   --trees-font-family-override: var(--lf-sans);
   --trees-font-size-override: var(--lf-code-size);
-  --trees-padding-inline-override: 8px;
+  --trees-padding-inline-override: 0px;
   --trees-item-padding-x-override: 6px;
-  --trees-level-gap-override: 4px;
-  --trees-git-added-color-override: var(--lf-ok-ink);
-  --trees-git-modified-color-override: var(--lf-warn-ink);
-  --trees-git-deleted-color-override: var(--lf-danger-ink);
-  --trees-git-renamed-color-override: var(--lf-accent);
+  --trees-level-gap-override: 0px;
+  --trees-icon-width-override: 10px;
 }
-/* The navigator's container, which Trees draws its rows in (widget-shadow.css), with
- * the empty state standing in the frame when there are no rows. */
+/* The navigator's container, which Trees draws its rows in (widget-shadow.css). */
 @scope (lf-file-tree) {
   /* A grid, whose cell gives Trees' `height: 100%` a height in every browser. */
   .lf-file-tree {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    flex: 1 1 calc(var(--lf-file-tree-height, 24rem) - 2px);
+    flex: 1 1 var(--lf-file-tree-height, 60svh);
     min-block-size: 0;
   }
-  .lf-file-tree-empty {
-    margin: 0;
-    padding: 0.75rem 1rem;
-    color: var(--lf-muted);
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    pointer-events: none;
+  .lf-file-tree:has(> [data-lf-all-in-view]) {
+    flex-basis: min(
+      var(--lf-file-tree-over) * var(--lf-file-tree-height, 60svh),
+      var(--lf-file-tree-list)
+    );
   }
-}
-/* As a pane's body, the navigator wears the pane's frame rather than a second one
- * inside it, with no inset or margin of its own. */
-[data-lf-reading-role="pane"] > lf-file-tree {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  --lf-top-start: 0px;
+  .lf-file-tree:has(> [hidden]) {
+    flex-basis: auto;
+  }
 }

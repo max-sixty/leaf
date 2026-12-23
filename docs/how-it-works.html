@@ -212,7 +212,7 @@
     <main class="layout-column">
       <header id="top">
         <nav class="sitenav" aria-label="Site"></nav>
-        <h1>How Leaf works</h1>
+        <h1 id="how-leaf-works">How Leaf works</h1>
         <p class="lf-lede" id="intro">
           Leaf is a plugin for the coding agent you already use. The agent writes a
           page, you comment on it and pick from the options it offers, and your input
@@ -288,7 +288,7 @@
         </p>
         <ol class="exchange" id="exchange">
           <li id="step-send">
-            <h3>You send it</h3>
+            <h3 id="you-send-it">You send it</h3>
             <p>
               Leaf keeps the words you selected, the words around them and the
               paragraph’s id, so it can find the place again after the text moves.
@@ -296,7 +296,7 @@
             <pre><code class="language-json">{"kind": "comment", "id": "3d3051cc", "author": "user", "text": "Dropped where? Keep them so we can replay them.", "anchor": {"element": "policy", "quote": "then dropped", "prefix": "times, one minute apart,", …}}</code></pre>
           </li>
           <li id="step-deliver">
-            <h3>The agent gets it</h3>
+            <h3 id="agent-gets-it">The agent gets it</h3>
             <p>
               It goes to the session you have been talking to, which already knows the
               work. An idle agent is woken, and a busy one gets the comment
@@ -307,7 +307,7 @@
             <pre><code class="language-json">{"kind": "pickup", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
           </li>
           <li id="step-progress">
-            <h3>It says what it is doing</h3>
+            <h3 id="says-what-it-is-doing">It says what it is doing</h3>
             <p>
               The agent’s line appears under your comment. The comment also has a label
               naming your agent, such as “Queued for Codex”. It then reads “Delivered”
@@ -316,7 +316,7 @@
             <pre><code class="language-json">{"kind": "reply", "author": "agent", "ephemeral": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
           </li>
           <li id="step-revise">
-            <h3>It edits the page</h3>
+            <h3 id="edits-the-page">It edits the page</h3>
             <p>
               The agent edits <code>index.html</code> as it would any file. Leaf checks
               the markup, keeps a copy as revision 2 and updates the open tab in place.
@@ -326,7 +326,7 @@
             <pre><code class="language-json">{"kind": "activation", "revision": 2, "activation": "r2-1693a2cab067e019", …}</code></pre>
           </li>
           <li id="step-answer">
-            <h3>It replies</h3>
+            <h3 id="it-replies">It replies</h3>
             <p>
               The edit removed the words you commented on, so Leaf rejects a reply that
               doesn’t say where your comment belongs now. The reply below quotes “moved
@@ -406,9 +406,10 @@
                   Waits. The page’s server stops when its session closes. A tab left
                   open still shows the page. What you do there waits in that tab until
                   the server is back, so keep the tab open until then, or you may lose
-                  it. Resume the session and send it any prompt: Leaf serves the page at
-                  the same address and hands over whatever is still unanswered. Another
-                  session can also take the page over.
+                  it. Resume the session, and in Codex, Pi or Antigravity send it any
+                  prompt: Leaf serves the page at the same address. Your next prompt
+                  hands over whatever is still unanswered. Another session can also take
+                  the page over.
                 </td>
               </tr>
             </tbody>
@@ -469,7 +470,8 @@
             3 of 23 reviews. It answered all 19 plans and comparisons in the chat. Codex
             opened none in 12 sessions. To have pages only when you ask, add “Only open
             a Leaf page when I ask for one.” to your <code>CLAUDE.md</code> or
-            <code>AGENTS.md</code>. With that line, none of 28 sessions opened one.
+            <code>AGENTS.md</code>. With that line, none of 34 new Claude Code sessions
+            opened one.
           </li>
           <li id="before-cost">
             <strong>A page takes longer and costs more than a plain one.</strong> Over

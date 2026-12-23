@@ -13,8 +13,7 @@ The steps, in order:
   endpoint so Leaf can wake it;
 - `release`: while the session is idle, the user posts the release ask; Leaf
   wakes the conversation via `agentapi send-message`, `PreInvocation` delivers
-  the comment, the agent updates the page and replies, and the page server
-  titles the thread via `agy`;
+  the comment, and the agent updates the page and replies;
 - `mid-turn`: a comment posted during the user's running shell command enters
   the same turn via `PreInvocation` (`invocationNum > 0`) and is answered before
   the turn closes;

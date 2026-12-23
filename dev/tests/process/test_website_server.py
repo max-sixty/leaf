@@ -9,7 +9,6 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -470,15 +469,6 @@ TURN_LOG: list[dict] = [
         "ts": "2026-10-04T12:00:00.000-07:00",
     },
     {
-        "kind": "thread_title",
-        "id": "test-title",
-        "seq": 2,
-        "author": "agent",
-        "thread": "test-comment",
-        "title": "Deployment heading",
-        "ts": "2026-10-04T12:00:02.250-07:00",
-    },
-    {
         "kind": "reply",
         "id": "test-answer",
         "seq": 3,
@@ -598,7 +588,6 @@ def test_the_journey_chart_draws_each_targets_latest_version_from_kept_samples()
     def sample(target, version, titled, picked_up, progress, replied, **named):
         seconds = {
             "opened": picked_up,
-            "titled": titled,
             "progress": progress,
             "activated": replied - 500,
             "answered": replied,
@@ -1099,71 +1088,6 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
     assert journey.turn_failed(turn.replies)
 
 
-def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
-    """The page server titles a thread beside the agent's turn, so the title can land
-    after the reply that ended the turn's wait; the journey reads on for it rather
-    than reporting the title as never written. The log it reads is the one a page
-    server serves, since the journey reads titles from it."""
-    from leaf.agents.thread import title_event
-    from leaf.log.event_log import append_event
-    from leaf_dev.review_scenario import prepare
-    from leaf_dev.serving import PageClient, serving
-
-    state, page_dir = tmp_path / "state", tmp_path / "page"
-    prepare(ROOT, state, page_dir)
-    with serving(ROOT, state, page_dir) as url:
-        client = PageClient(url)
-        comment = client.post(
-            {
-                "kind": "comment",
-                "attempt": "journey-title-wait",
-                "text": "Is the release recorded?",
-            }
-        )
-        untitled = client.state()
-        assert journey.title(read_events(page_dir), comment["id"]) is None
-        paused = []
-
-        def pause(seconds):
-            # The title lands while the journey waits on, as the page server's does.
-            if not paused:
-                append_event(
-                    page_dir,
-                    title_event(
-                        comment["id"],
-                        "Release recorded",
-                        {"agent": "Agent", "session": "journey-title"},
-                    ),
-                )
-            paused.append(seconds)
-
-        class Context:
-            request = SimpleNamespace(
-                get=lambda url, **kwargs: _Read(
-                    json.loads(client.opener.open(url, timeout=20).read())
-                )
-            )
-
-        session = journey.Session(
-            cast(BrowserContext, Context()),
-            cast(Page, None),
-            [],
-            url,
-            client.state_url,
-            untitled,
-            {},
-            None,
-            pause=pause,
-        )
-        journey.await_title(journey.BrowserEnd(session, None), comment["id"])
-    assert paused == [1]
-    milestones = journey.input_rows(page_dir, datetime.now(UTC))[comment["id"]][
-        "milestones"
-    ]
-    assert milestones["titled"]["elapsed_s"] > 0
-    assert "activated" not in milestones
-
-
 def test_an_agent_turn_splits_into_delivery_model_and_tool_phases():
     """A harness journey splits the turn it ran into the phases a reader adds up:
     the wait for the turn to start, each model call, and each tool phase with its
@@ -1407,10 +1331,9 @@ def test_the_page_a_turn_has_just_written_waits_for_its_revision_after_presentat
     assert "followed it 2500 ms after presentation" in reported
     assert '"responseVisible": 12500.0' in reported
     # On a website the journey reads the log the page serves, which says when the
-    # thread was titled and the reply admitted, but not when a revision was published.
+    # reply was admitted, but not when a revision was published.
     milestones = benchmark["comment"]["milestones"]
     assert {name: reading["elapsed_s"] for name, reading in milestones.items()} == {
-        "titled": 2.25,
         "first_reply": 12.5,
         "answered": 12.5,
     }

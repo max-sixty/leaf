@@ -98,7 +98,7 @@ GUIDANCE = (
 # agent's paragraphs are left out, on a question that can be answered from it alone and on
 # options drawn as results, since a thread stands beside its passage.
 WRITING = (
-    ("threads.md", "Threads lists each thread by its title"),
+    ("threads.md", "Threads lists each thread you open by its title"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
     ("authoring-on-me.md", "Each option is a result the user can pick"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),

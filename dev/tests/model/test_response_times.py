@@ -522,10 +522,8 @@ def test_query_joins_one_browser_clock_and_selects_declared_purpose(
     assert filtered["selection"]["excluded_inputs"] == 1
 
 
-def test_query_times_titles_and_activations_for_the_inputs_awaiting_them(tmp_path):
-    """A thread's first title times each input admitted while it had none, whether
-    the page server or the agent's own answer named it; one admitted later has none.
-    An answer times the activation of the revision it stands on where the page
+def test_query_times_the_activation_an_answer_stands_on(tmp_path):
+    """An answer times the activation of the revision it stands on where the page
     activated that revision after the input."""
 
     def at(second):
@@ -553,7 +551,6 @@ def test_query_times_titles_and_activations_for_the_inputs_awaiting_them(tmp_pat
 
     for row in [
         user("comment", "asked", 0, text="Is it recorded?"),
-        agent("thread_title", "named", 2, thread="asked", title="Release record"),
         user("reply", "again", 3, parent="asked", text="And the notes?"),
         user("comment", "change", 4, text="Record it on the board."),
         agent(
@@ -562,7 +559,6 @@ def test_query_times_titles_and_activations_for_the_inputs_awaiting_them(tmp_pat
             10,
             parent="change",
             responds="change",
-            title="Board change",
             revision=2,
             text="Recorded.",
         ),
@@ -585,18 +581,17 @@ def test_query_times_titles_and_activations_for_the_inputs_awaiting_them(tmp_pat
     milestones = {
         input_id: {
             name: rows[input_id]["milestones"][name]["elapsed_s"]
-            for name in ("titled", "activated")
+            for name in ("activated",)
             if name in rows[input_id]["milestones"]
         }
         for input_id in rows
     }
     assert milestones == {
-        "asked": {"titled": 2},
+        "asked": {},
         "again": {},
-        "change": {"titled": 6, "activated": 4},
+        "change": {"activated": 4},
     }
     assert rows["change"]["milestones"]["activated"]["revision"] == 2
-    assert report["summary"]["titled"]["observed"] == 2
     assert report["summary"]["activated"]["observed"] == 1
 
 

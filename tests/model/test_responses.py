@@ -95,95 +95,70 @@ def test_reply_is_fenced_to_the_exact_current_question(page_dir):
     assert events_model.read_events(page_dir)[-1]["responds"] == second["id"]
 
 
-def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
-    """Every thread gets a title without asking the agent for `--title` on `thread
-    reply`. Where nothing titled a user's thread earlier (as on an unclaimed page),
-    an `--ephemeral` progress message leaves it untitled, while a substantive answer
-    stamps a deterministic fallback title from the opening comment or anchored quote.
-    Passing `--title` on `thread reply` is rejected, and
-    failure answers leave an untitled thread untitled."""
+def test_a_thread_goes_by_its_opening_words_and_what_they_are_about(page_dir):
+    """One rule names every thread, wherever it shows: the title the agent opened it
+    with, else its opening words and then the passage they stand on, the name of the
+    part they are on, or, on neither, what was said next. The name follows an edit of
+    the opening, and an answer needs no title."""
 
-    def titles() -> dict:
+    def named(**opening) -> str:
+        opened = append_command(
+            page_dir, {"kind": "comment", "author": "user", "revision": 1, **opening}
+        )
+        ids.append(opened["id"])
+        return names()[opened["id"]]
+
+    def names() -> dict:
         events = events_model.read_events(page_dir)
-        threads = active_threads(page_dir, events)
-        return {thread: read["title"] for thread, read in threads.items()}
+        return {
+            thread: read["title"]
+            for thread, read in active_threads(page_dir, events).items()
+        }
 
-    asked = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Which store?"}
-    )
-    reference = response_reference(page_dir, asked)
-    rejected = leaf(
-        "thread", "reply", reference, "--done", "--text", "SQLite", "--title", "Store"
-    )
-    assert rejected.exit_code == 2
-    assert "No such option '--title'" in rejected.output
-
-    assert (
-        command_notes(
-            "thread", "reply", reference, "--ephemeral", "--text", "Checking."
+    ids: list[str] = []
+    source = page_dir / "index.html"
+    source.write_text(
+        source.read_text().replace(
+            "</main>",
+            '<p id="room">The Harbour Room holds sixty.</p>'
+            '<section id="floor"><h2>Floor plan</h2><p>A stage.</p></section></main>',
         )
-        == []
     )
-    assert titles() == {asked["id"]: None}
+    revisioning_model.activate_source(page_dir)
+    passage = {"element": "room", "quote": "The Harbour Room holds sixty."}
+    part = {"element": "floor"}
+    drawing = {
+        "strokes": [[[0, 0], [10, 10]]],
+        "box": [100, 100],
+        "viewport": [1200, 900],
+        "scheme": "light",
+    }
+    assert named(text="cut", anchor=passage) == "cut · “The Harbour Room holds sixty.”"
+    assert named(text="**ok**", anchor=part) == "ok · Floor plan"
+    assert named(emoji="👍", anchor=passage) == "👍 · “The Harbour Room holds sixty.”"
+    assert named(drawing=drawing, anchor=part) == "Drawing · Floor plan"
+    long = "Could we seat " + "the late arrivals " * 12
+    cut = named(text=long, anchor=passage)
+    assert cut.startswith("Could we seat the late arrivals")
+    assert (len(cut) <= events_model.NAME_CHARS, cut[-1]) == (True, "…")
 
-    assert (
-        command_notes("thread", "reply", reference, "--done", "--text", "SQLite") == []
-    )
-    assert titles() == {asked["id"]: "Which store?"}
-
-    # A reaction on a quoted passage falls back to the quote when answered.
-    quoted = append_carried_log_record(
-        page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "emoji": "🤔",
-            "anchor": {"element": None, "quote": "Export runs nightly"},
-        },
-    )
-    assert (
-        command_notes(
-            "thread",
-            "reply",
-            response_reference(page_dir, quoted),
-            "--done",
-            "--text",
-            "Moved to hourly.",
-        )
-        == []
-    )
-    assert titles()[quoted["id"]] == "Export runs nightly"
-
-    # Reopening a resolved untitled thread via `--question` stamps its fallback title.
-    reopened = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Retry backoff?"}
-    )
-    append_carried_log_record(
-        page_dir, {"kind": "resolve", "author": "user", "thread": reopened["id"]}
-    )
-    assert (
-        command_notes(
-            "thread",
-            "reply",
-            response_reference(page_dir, reopened),
-            "--question",
-            "--text",
-            "Should we cap at 30s?",
-        )
-        == []
-    )
-    assert titles()[reopened["id"]] == "Retry backoff?"
-
-    other = append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "And the cache?"}
-    )
+    assert named(text="why?") == "why?"
+    asked = ids[-1]
     thread_model.post_reply(
-        page_dir,
-        {"responds": other["id"]},
-        "Could not reach harness.",
-        failure="unavailable",
+        page_dir, {"responds": asked}, "The hall is free on the ninth.", done=True
     )
-    assert titles()[other["id"]] is None
+    assert names()[asked] == "why? · The hall is free on the ninth."
+    append_command(
+        page_dir,
+        {"kind": "edit", "author": "user", "message": asked, "text": "why the ninth?"},
+    )
+    assert names()[asked].startswith("why the ninth? · ")
+
+    opened = leaf(
+        "thread", "create", page_dir, "--title", "Room to book", "--text", long
+    )
+    assert opened.exit_code == 0, opened.output
+    assert names()[json.loads(opened.output)["id"]] == "Room to book"
 
 
 def test_question_unifies_widget_and_prose_asks_on_thread_reply(
@@ -516,9 +491,6 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
         'Choose\n\n<lf-unknown id="bad"></lf-unknown>',
     )
     assert invalid.exit_code != 0
-    assert not any(
-        event["kind"] == "thread_title" for event in events_model.read_events(page_dir)
-    )
     markup = '<lf-options id="response-options"><lf-option id="response-yes" label="Yes"><strong>Yes</strong></lf-option></lf-options>'
     posted = leaf(
         "thread",

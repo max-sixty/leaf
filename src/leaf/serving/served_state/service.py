@@ -216,9 +216,7 @@ class LivePage:
 def _on_user_items(view: dict) -> list[dict]:
     """On Me's rows in the served `view`, in On Me's order
     (`PageListing.on_user_items` in `state.schema.json`). A row in a thread takes its
-    thread's title (null while untitled), as the panel's card heads it
-    (`onListTitleWith` in `panel/on-list-title.js`),
-    never the Markdown it was asked in; any other row takes its record's prompt. Each
+    thread's name (`events.thread_name`), never the Markdown it was asked in; any other row takes its record's prompt. Each
     names its record's source kind, which says what asks or opened it."""
     records = {item["id"]: item for item in (*view["questions"], *view["tasks"])}
     titles = {item["id"]: item["title"] for item in view["thread"]["threads"]}

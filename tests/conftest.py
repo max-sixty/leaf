@@ -47,9 +47,9 @@ __all__ = ["LEAF_COMMAND"]
 # invokes that payload's own.
 LEAF_COMMAND = list(SOURCE_LEAF_COMMAND)
 
-# A `claude`, a `codex`, a `pi` and an `agy` that fail at once. Page servers ask the claimant's
-# harness to name user threads (`thread_titles`), so the run puts these ahead of the
-# developer's own on PATH; a test about titling puts its own program first.
+# A `claude`, a `codex`, a `pi` and an `agy` that fail at once. A page server can ask the
+# claimant's harness for a widget's completion (`inference`), so the run puts these ahead
+# of the developer's own on PATH; a test of a harness puts its own program first.
 FAILING_HARNESS_PROGRAMS = Path(__file__).parent / "fixtures" / "programs" / "failing"
 
 

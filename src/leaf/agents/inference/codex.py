@@ -22,8 +22,8 @@ from pathlib import Path
 from leaf.agents.inference import base
 from leaf.base.harness import scrubbed_environment
 
-# Disable tools, plugins, hooks and project instructions. With tools, a title
-# request sometimes acted on the quoted message; hooks retitled the user’s
+# Disable tools, plugins, hooks and project instructions. With tools, a
+# request sometimes acted on the words it quoted; hooks retitled the user’s
 # terminal tab. Luna accepts `none` effort but not `minimal` (codex-cli 0.160); an
 # unavailable host model fails the request.
 CODEX_MODEL = "gpt-6-luna"
@@ -141,8 +141,7 @@ def _ask(socket, thread_id: str, request: str, schema: dict, deadline: float) ->
         on_notification=hear,
     )
     if turn["status"] != "completed" or answer is None:
-        limited = rate_limited(turn.get("error") or {})
-        raise (base.RateLimited if limited else RuntimeError)(
+        raise RuntimeError(
             f"the inference turn ended {turn['status']}: {turn.get('error')}"
         )
     return {

@@ -1799,7 +1799,7 @@ flowchart TD
                     <th colspan="5">Model calls and conversation forks</th>
                   </tr>
                   <tr id="harness-row-inference">
-                    <th scope="row">Thread titles and widget <code>/api/llm</code></th>
+                    <th scope="row">Widget <code>/api/llm</code></th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
@@ -2015,8 +2015,7 @@ flowchart TD
             <section id="harness-forks">
               <h2>Model calls and forks</h2>
               <p id="harness-inference-summary">
-                Stateless completions power automatic thread titles and widget
-                <code>/api/llm</code> on every harness. Conversation forks (<a
+                Stateless completions power widget <code>/api/llm</code> on every harness. Conversation forks (<a
                   href="#forks"
                   >line fork</a
                 >, <a href="#path-beside">summary fork</a>, and
@@ -4697,38 +4696,10 @@ EOF</code></pre>
             <section id="titles">
               <h2>Titles</h2>
               <p id="titles-agent" class="gist">
-                A title names a thread in Threads. The agent titles each thread it opens
-                (<code>leaf thread create --title</code>). When the user opens one, Leaf
-                asks the harness’s model for a title, passing only the passage and first
-                message, while the agent works on the answer. The agent can rename any
-                thread with <code>leaf thread edit --title</code>.
+                Every list names a thread by its opening words and the passage they are
+                on. A thread the agent opens goes by the title it gives
+                (<code>leaf thread create --title</code>).
               </p>
-              <details id="title-prompt">
-                <summary>Title backends, fallback labels, and the prompt</summary>
-                <p id="titles-model">
-                  <strong>Backends:</strong> Haiku via Claude Code’s live session
-                  client, the active model via Pi’s extension, an ephemeral App Server
-                  request in Codex, or <code>agy</code> on Helium in Antigravity. While
-                  a title is on its way, the thread reads “Naming thread…”. If the
-                  request fails, the thread takes its opening words, or the words it
-                  quotes, as its title. Without a session to title it, lists show its
-                  opening words and its card reads “Untitled”.
-                </p>
-                <p id="title-prompt-values">
-                  In Claude Code, Leaf’s hooks module asks Haiku with the system prompt
-                  and request below (illustrative passage and message).
-                </p>
-                <lf-text-document
-                  id="prompt-title-system"
-                  label="system prompt, src/leaf/agents/thread_titles.py and src/leaf/agents/inference/base.py"
-                  data-prompt="title-system"
-                ></lf-text-document>
-                <lf-text-document
-                  id="prompt-title-request"
-                  label="request: title_text, src/leaf/agents/thread_titles.py"
-                  data-prompt="title-request"
-                ></lf-text-document>
-              </details>
             </section>
             <section id="summaries">
               <h2>Summaries</h2>

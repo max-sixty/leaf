@@ -1120,11 +1120,11 @@ def test_pis_events_give_the_turn_phases(monkeypatch):
 
 def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     """Over HTTP the release ask is posted as the page's tab posts one, and the same
-    check as in a browser waits on its turn, title and answer, requiring an activated
+    check as in a browser waits on its turn and answer, requiring an activated
     revision naming the release; it reads nothing a browser would. A step's comment
     is posted on its section."""
-    from leaf.agents.thread import post_reply, title_event
-    from leaf.log.event_log import append_event, read_events
+    from leaf.agents.thread import post_reply
+    from leaf.log.event_log import read_events
     from leaf_dev.arms import run_leaf
     from leaf_dev.review_scenario import post, prepare
     from leaf_dev.serving import serving
@@ -1138,8 +1138,8 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     paused = []
 
     def pause(seconds):
-        """The agent, as the journey waits: it records the release, titles the
-        thread and answers."""
+        """The agent, as the journey waits: it records the release
+        and answers."""
         paused.append(seconds)
         if len(paused) > 1:
             return
@@ -1154,7 +1154,6 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
         run_leaf(
             ROOT, state, "page", "stamp", str(page), "--text", "Recorded.", check=True
         )
-        append_event(page, title_event(comment["id"], "Release recorded", agent))
         # As `leaf thread reply` answers, standing on the revision it activated.
         post_reply(
             page,

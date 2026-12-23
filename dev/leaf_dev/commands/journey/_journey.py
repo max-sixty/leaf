@@ -14,8 +14,8 @@ and kills what a crash would. Around `release` each harness module (`_claude_cod
 `_codex`, `_pi`) runs the steps its harness can take, and after each, setup
 included, checks what holds between steps on every harness (`Terminal.between`):
 every comment the steps so far have named has one reply and entered the session's
-context, the page's claim names the session with its turn closed, Leaf listens for
-the session, and the page server titled the thread of each comment the step named. A
+context, the page's claim names the session with its turn closed, and Leaf listens for
+the session. A
 website target runs `release` alone, since only a terminal can start a turn or
 interrupt one. What the harnesses share lives here: their
 isolation and its evidence (`isolated`), the session the journey hears through every
@@ -35,12 +35,12 @@ Where the user is, every step alike, is the journey's one axis (`User.end`):
   page, and the release ask's reload is checked and profiled (`BrowserEnd`). This is
   the whole journey, what the page shows the user included.
 
-Both ends share every check: the release ask waits on the same turn, title and answer
+Both ends share every check: the release ask waits on the same turn and answer
 (`run_journey`), and each end only sends the user's comments and says what it saw of
 them (`reading`), the browser alone reloading the page and timing what it shows.
 
 The timings come from where each step happened. The page server's log records when
-it admitted a comment, recorded its pickup, titled its thread and admitted the
+it admitted a comment, recorded its pickup and admitted the
 reply, and its revision files when it activated the revision the answer stands on.
 A comment's `milestones` are those `leaf-dev logs response-times` reads for it
 (`page_timings`), in seconds from the comment's admission, so every
@@ -95,9 +95,7 @@ from playwright.sync_api import BrowserContext, Locator, Page
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf.agents import thread_titles
 from leaf.agents.delivery import select_pickups
-from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import successful_replies
 from leaf.base.files import revision_path
 from leaf.base.findings import Finding
@@ -107,7 +105,7 @@ from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import session_live, session_record, turn_open
 from leaf.commands.agent_state import cmd_page_state
 from leaf.log.event_log import read_events
-from leaf.log.events import build_threads, logged_fragment
+from leaf.log.events import logged_fragment
 from leaf.log.observation_log import read_observations
 from leaf.records.page_timings import Records, page_timings
 from leaf.serving.revision_delivery import unwrap_source_template
@@ -154,9 +152,6 @@ VISIBLE_REPLY_PATIENCE = 30_000
 # How long a reply first shown by its notice gets for its own message to come into
 # view, which in an open thread is the next frame or two.
 VISIBLE_MESSAGE_PATIENCE = 2
-# How long the page server gets to title the thread after the turn ends: as long as
-# it asks again after a refusal, then the last request's own limit.
-TITLE_PATIENCE = thread_titles.RETRY_FOR + inference_base.TIMEOUT
 # How long a harness journey's step waits for the session, and how long a session
 # must stay idle with a step's outcome before the step counts it settled.
 STEP_LIMIT = 300
@@ -267,11 +262,6 @@ class AgentAsks(NamedTuple):
     asks: int
     revision: int
     profile: AgentProfile
-
-
-def title(events: list[dict], thread: str) -> str | None:
-    """The title `events` give `thread`, if any."""
-    return build_threads(events, {}).get(thread, {}).get("title")
 
 
 def no_record(milestone: dict) -> None:
@@ -583,15 +573,6 @@ def await_turn(
     return TurnReading(current, activated, replies, answer)
 
 
-def await_title(end: HttpEnd | BrowserEnd, thread: str) -> None:
-    """Read the page's log until it titles `thread` or `TITLE_PATIENCE` passes. The
-    page server names a thread beside the agent's turn rather than within it, so the
-    title can land after the reply that ended the turn."""
-    deadline = time.monotonic() + TITLE_PATIENCE
-    while title(end.events(), thread) is None and time.monotonic() < deadline:
-        end.pause(1)
-
-
 def ask_until_answered(end: HttpEnd | BrowserEnd, marker: str) -> AgentAsks:
     """Ask the agent once, ending on its answer or first failure answer."""
     state = end.state()
@@ -678,7 +659,6 @@ def run_journey(end: HttpEnd | BrowserEnd, version: str) -> dict:
     activated, answer = check_turn_answered(
         end.url, marker, turn, asks, revision, found
     )
-    await_title(end, answer["parent"])
     comment = end.reading(
         profile, end.timings()[answer["responds"]]["milestones"], answer
     )
@@ -793,45 +773,15 @@ class Terminal:
                     return
         raise self.failure(what, STEP_LIMIT)
 
-    def titled(self, page: Path, name: str, thread: str) -> str:
-        """How `page`'s server titled `thread`, step `name`'s comment's, from the
-        record it made in its diagnostics, hearing the session for as long as the
-        request may take, or fails with the error its record of a failed request
-        names. A thread's title says nothing of who made it; this says the page
-        server did."""
-        deadline = time.monotonic() + TITLE_PATIENCE
-        while True:
-            for record in read_observations(
-                page, types=("thread_title_generated", "thread_title_failed")
-            ):
-                if record.get("thread") != thread:
-                    continue
-                if record["type"] == "thread_title_failed":
-                    raise click.ClickException(
-                        f"the page server failed to title `{name}`'s thread: "
-                        f"{record['error']} {record.get('detail', '')}".strip()
-                    )
-                return (
-                    f"titled in {record['durationMs']} ms by {record['model']}, "
-                    f"{record['inputTokens']} input tokens"
-                    + (f", ${record['costUsd']:.5f}" if "costUsd" in record else "")
-                )
-            if time.monotonic() > deadline:
-                raise click.ClickException(
-                    f"the page server did not title `{name}`'s thread"
-                )
-            self.hear(0.5)
-
     def between(
         self, page: Path, name: str, comments: dict[str, str] | None = None
     ) -> list[str]:
         """Require what holds after step `name`, which names `comments` (each by the
         step that sent it, with its id): every comment the steps so far have named
         answered once and picked up, with `page` claimed by the session and its turn
-        closed (`settled`), Leaf listening for the session, and the page server's
-        title on each of `comments`' threads (`titled`). Returns the lines the step's
-        record prints of it. A harness extends it with what holds between its own
-        steps besides."""
+        closed (`settled`), and Leaf listening for the session. A harness extends it
+        with what holds between its own steps besides, and returns the lines the
+        step's record prints of that."""
         comments = comments or {}
         self.counted |= comments
 
@@ -852,10 +802,7 @@ class Terminal:
         # A watch may start a moment after the turn that answered ends, as Claude
         # Code's background Stop hook starts one.
         self.until(self.listening, f"{name}: Leaf does not listen for the session", 60)
-        return [
-            f"`{step}` {self.titled(page, step, thread)}"
-            for step, thread in comments.items()
-        ]
+        return []
 
     def passed(
         self,

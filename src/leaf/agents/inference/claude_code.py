@@ -12,8 +12,8 @@ from pathlib import Path
 from leaf.agents.inference import base
 
 # The model Claude Code is asked on, whatever model the session runs. The request names
-# no effort: Haiku writes a title without thinking it over, and thinking makes its
-# titles slower without better results.
+# no effort: Haiku answers a short request without thinking it over, and thinking makes it
+# slower without better results.
 CLAUDE_CODE_MODEL = "haiku"
 # The most one reply can hold, claude-haiku-5-5's limit and `$.model.complete`'s
 # (Claude Code 2.1.322), so the time limit ends a long answer, such as a widget's
@@ -27,9 +27,9 @@ def claude_code_generator(session_id: str) -> Callable[..., dict]:
     makes (`completions`), with no tools, history or system prompt beyond Claude
     Code's identity block and the one given.
 
-    Told the schema in the system prompt (`base.answering`), Haiku answers a thread
-    title with JSON matching it; asked for the title as plain text, it can preface it
-    with its reasoning about the request (Claude Code 2.1.322)."""
+    Told the schema in the system prompt (`base.answering`), Haiku answers with
+    JSON matching it; asked for plain text, it can preface the answer with its
+    reasoning about the request (Claude Code 2.1.322)."""
 
     def generate(
         request: str,

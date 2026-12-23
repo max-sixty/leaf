@@ -250,13 +250,6 @@ def event_entry(
             f"{said}{in_turn(event.get('turn'))}: “{clip(event.get('text'), 70)}”",
             thread=thread,
         )
-    if kind == "thread_title":
-        return entry(
-            at,
-            "leaf",
-            f"thread titled “{clip(event['title'], 60)}”",
-            thread=event["thread"],
-        )
     if kind == "activation":
         return entry(at, "leaf", f"revision {event['revision']} live")
     if kind == "handover":

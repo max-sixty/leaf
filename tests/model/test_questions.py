@@ -778,7 +778,7 @@ def test_on_me_lists_one_row_for_each_place_the_user_answers_at():
 
 def test_a_page_listing_names_the_rows_on_me_holds():
     """The listing a page publishes names a widget's On Me row by its group's prompt and
-    target, and a thread's by the thread's title (null while untitled) and thread id,
+    target, and a thread's by the thread's title (its opening words here) and thread id,
     never by the Markdown it was asked in; names go whole for callers to cut at their
     own width. Unread open threads travel beside them without message bodies."""
     asked = [
@@ -793,14 +793,6 @@ def test_a_page_listing_names_the_rows_on_me_holds():
             "question": True,
         },
     ]
-    titled = {
-        "kind": "thread_title",
-        "author": "agent",
-        "thread": "t",
-        "title": "Poll interval",
-        "agent": "Claude",
-        "session": "s1",
-    }
     read_reply = {
         "kind": "read",
         "author": "user",
@@ -836,37 +828,21 @@ def test_a_page_listing_names_the_rows_on_me_holds():
             {
                 "id": "message:r1",
                 "kind": "message",
-                "title": None,
+                "title": "Why poll? · Use 5 s or 30 s? fewer reads fresher",
                 "target": None,
                 "thread": "t",
             },
         ],
-        [{"id": "t", "title": None, "last_unread": "r1"}],
-    )
-    assert on_me(page(context="route"), [*asked, titled]) == (
         [
             {
-                "id": "widget:choice",
-                "kind": "widget",
-                "title": "Which route?",
-                "target": "route",
-                "thread": None,
-            },
-            {
-                "id": "message:r1",
-                "kind": "message",
-                "title": "Poll interval",
-                "target": None,
-                "thread": "t",
-            },
+                "id": "t",
+                "title": "Why poll? · Use 5 s or 30 s? fewer reads fresher",
+                "last_unread": "r1",
+            }
         ],
-        [{"id": "t", "title": "Poll interval", "last_unread": "r1"}],
     )
     # Read and resolved threads stay out of unread_threads.
-    assert (
-        on_me(page(context="route"), [*asked, titled, read_reply, *resolved_thread])[1]
-        == []
-    )
+    assert on_me(page(context="route"), [*asked, read_reply, *resolved_thread])[1] == []
     assert on_me(plain, []) == ([], [])
     long = (
         "Which route should the nightly export take " + "past the archive " * 8 + "now?"

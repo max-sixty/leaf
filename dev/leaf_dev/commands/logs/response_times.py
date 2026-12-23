@@ -91,7 +91,6 @@ def response_times(
         for name in (
             "queued",
             "opened",
-            "titled",
             "started",
             "progress",
             "first_reply",

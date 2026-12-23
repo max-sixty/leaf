@@ -490,15 +490,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     append_command(
         claimed, {**choice, "widget": "reply-choice", "detail": {"value": ["PICKWORD"]}}
     )
-    append_carried_log_record(
-        claimed,
-        {
-            "kind": "thread_title",
-            "author": "agent",
-            "thread": comment["id"],
-            "title": "TITLEWORD",
-        },
-    )
     own_task = append_carried_log_record(
         claimed,
         {
@@ -541,7 +532,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "OPTIONWORD",
         "PICKWORD",
         "BOUNDINTHREADWORD",
-        "TITLEWORD",
         "TODOWORD",
         "STATUSWORD",
         "PLANWORD",

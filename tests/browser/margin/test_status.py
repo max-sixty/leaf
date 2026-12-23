@@ -675,12 +675,11 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
 
 
 def test_a_thread_an_open_task_holds_says_so_beside_the_page(browser, serve):
-    """A thread with no title yet, held by a task its agent opened, reads as
+    """A thread held by a task its agent opened, reads as
     Threads states it on every surface that shows it: the margin entry's line, which
     its name says too, and its Page Map row say Still to do as the card's status does,
     and Threads, Page Map and the activity feed name the thread by the words its
-    opening renders, not that opening's Markdown, until a title names it on all of
-    them."""
+    opening renders, not that opening's Markdown."""
     comment = {
         **COMMENT_ON_QUESTION,
         "text": "Can **these** share one visit?",
@@ -745,25 +744,6 @@ def test_a_thread_an_open_task_holds_says_so_beside_the_page(browser, serve):
     listed = page.locator(f'.lf-fp-thread[data-lf-key="{root["id"]}"]')
     expect(listed.locator(".lf-fp-label")).to_have_text(named)
     expect(listed.locator(".lf-row-end")).to_contain_text("Still to do")
-
-    # A title names it on every surface, the margin's included.
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "thread_title",
-            "author": "agent",
-            "thread": root["id"],
-            "title": "Visit windows",
-        },
-    )
-    told(page)
-    expect(listed.locator(".lf-fp-label")).to_have_text("Visit windows")
-    # The renamed row is news the feed holds until the reader asks for it.
-    page.locator("#feed .lf-activity-news").click()
-    expect(feed).to_contain_text("replied in “Visit windows”")
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+p")
-    expect(row.locator(".lf-page-map-action-label-word")).to_have_text("Visit windows")
 
 
 def test_unit_claim_arrivals_share_one_window_with_the_open_page_map(browser, serve):

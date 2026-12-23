@@ -165,10 +165,10 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
     rendered(page)
     news = (
         {
-            "kind": "thread_title",
-            "author": "agent",
-            "thread": parent,
-            "title": "Release review",
+            "kind": "edit",
+            "author": "user",
+            "message": parent,
+            "text": "Release review",
         }
         if place == "margin" or edit.startswith("resize")
         else {
@@ -367,10 +367,10 @@ def test_a_draft_typed_in_another_tab_shows_whole(browser, serve):
     events_model.append_event(
         serve.page_dir,
         {
-            "kind": "thread_title",
-            "author": "agent",
-            "thread": parent,
-            "title": "Release review",
+            "kind": "edit",
+            "author": "user",
+            "message": parent,
+            "text": "Release review",
         },
     )
     told(page)

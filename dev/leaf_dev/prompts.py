@@ -26,7 +26,6 @@ from leaf.agents import (
     instructions,
     page_repair,
     summary_fork,
-    thread_titles,
     turn_end_check,
 )
 from leaf.agents.delivery import (
@@ -36,7 +35,6 @@ from leaf.agents.delivery import (
     handled,
     inline_context,
 )
-from leaf.agents.inference.base import answering
 from leaf.base.state import kernel_registry
 
 # The values Leaf wrote each of its messages around in the 10:55 PT run of the
@@ -261,16 +259,6 @@ def repair() -> str:
     )
 
 
-def title_system() -> str:
-    return answering(thread_titles.INSTRUCTIONS, thread_titles.OUTPUT_SCHEMA)
-
-
-def title_request() -> str:
-    return thread_titles.title_text(
-        "The importer polls every 2 s, matching the lease's renewal.", SAID[0]["text"]
-    )
-
-
 def references() -> list[Path]:
     """The shipped references the prompts quote, which a preview follows."""
     quoted = (
@@ -295,6 +283,4 @@ PROMPTS = {
     "turn-end-writer-system": turn_end_writer_system,
     "turn-end-writer-request": turn_end_writer_request,
     "repair": repair,
-    "title-system": title_system,
-    "title-request": title_request,
 }

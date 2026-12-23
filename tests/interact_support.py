@@ -54,7 +54,6 @@ from websockets.sync.server import serve as serve_websocket
 from websockets.sync.server import unix_serve as serve_unix_websocket
 
 from leaf.agents import agent_queue as agent_queue_model
-from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents.presence import read_work
 from leaf.base import files as files_model
@@ -1938,7 +1937,6 @@ def retire_test_services(tmp_path, isolated_session):
     Detached adapters hold session leases outside any subprocess group. Their
     lifecycle must end while its state directory still exists, so they can
     retire normally rather than retry a deleted startup lock forever.
-    In-process title workers finish before the test’s isolated state goes away.
     """
     while HELD_LEASES:
         leases_model.release_lease(HELD_LEASES.pop())
@@ -1950,18 +1948,6 @@ def retire_test_services(tmp_path, isolated_session):
         if (record := sessions_model.SESSION.read(path)) is not None
     ]
 
-    def answer_completions():
-        # No hooks module or Pi extension runs for a test's session, so a title
-        # worker's completion would wait out its whole deadline; answer each as a
-        # failed call, as the module or extension reports one.
-        for session_id in sessions:
-            for asked in completions_model.pending(session_id):
-                completions_model.replied(
-                    session_id,
-                    {"basis": {"completion": asked["id"]}, "failed": "test ended"},
-                )
-
-    answer_completions()
     for session_id in sessions:
         sessions_model.end_session(session_id)
     # A Claude Code hook leaves Leaf's bridge running while its session lives.
@@ -1981,17 +1967,6 @@ def retire_test_services(tmp_path, isolated_session):
         lambda held: not held,
         failure="a detached adapter outlived its test's ended sessions",
     )
-    # Servers have stopped accepting input, so no new title request can start.
-    # The worker reports under the page lock even when its generator fails.
-    # A worker can still ask for its completion after the answers above, so
-    # teardown answers until each worker ends.
-    deadline = time.monotonic() + STATED_TIMEOUT
-    for worker in threading.enumerate():
-        if worker.name == "leaf-thread-title":
-            while worker.is_alive() and time.monotonic() < deadline:
-                answer_completions()
-                worker.join(timeout=POLL_INTERVAL)
-            assert not worker.is_alive(), "a title worker outlived its test's page"
 
 
 @contextmanager

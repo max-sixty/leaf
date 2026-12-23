@@ -12,7 +12,6 @@ from interact_support import (
 from process.test_interact_claude_code_module import band_lines
 
 from leaf.agents import thread as thread_model
-from leaf.agents import thread_titles as thread_titles_model
 from leaf.base import page_listings as listings_model
 from leaf.base import server as server_model
 from leaf.serving import page_listing_publisher as publisher_model
@@ -62,11 +61,6 @@ def test_the_band_follows_the_pages_the_session_holds(
     band([(f"Leaf {title}", url)])
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "why?"}
-    )
-    # Named before the agent replies, which would otherwise name the thread from
-    # its opening words (`thread_titles.fallback_title`).
-    assert thread_titles_model.write_title(
-        page_dir, comment["id"], "Why it polls", claude_code.session
     )
     thread_model.post_reply(
         page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Because."

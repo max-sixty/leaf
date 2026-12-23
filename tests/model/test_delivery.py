@@ -511,7 +511,7 @@ def test_widget_actions_withdrawals_reports_and_errors_remain_deliverable(page_d
     assert page_state(page_dir)["user_unacknowledged"] == 2
 
 
-def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir):
+def test_first_delivery_carries_the_threads_name_without_repeating_messages(page_dir):
     stamp_version(page_dir)
     serving(page_dir, 1)
     root = append_carried_log_record(
@@ -523,8 +523,6 @@ def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir
             "text": "Which space will be easier for everyone to find?",
         },
     )
-    named = leaf("thread", "edit", page_dir, root["id"], "--title", "Workshop venue")
-    assert named.exit_code == 0, named.output
     claim_page(page_dir)
     waited = leaf("wait", page_dir)
     assert waited.exit_code == 0, waited.output
@@ -533,7 +531,7 @@ def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir
     assert header["threads"] == [
         {
             "id": root["id"],
-            "title": "Workshop venue",
+            "title": "Which space will be easier for everyone to find?",
             "anchor": None,
             "resolved": None,
             "elided": {"messages": 0, "actions": 0},
@@ -1905,15 +1903,6 @@ def test_resolve_only_batch_omits_settled_history_but_keeps_owed_updates(page_di
             "parent": root["id"],
             "responds": root["id"],
             "text": "Ship dark first.",
-        },
-    )
-    append_carried_log_record(
-        page_dir,
-        {
-            "kind": "thread_title",
-            "author": "agent",
-            "thread": root["id"],
-            "title": "Dark ship",
         },
     )
     u_reply = append_carried_log_record(

@@ -11,6 +11,7 @@ import queue
 import re
 import subprocess
 import threading
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,6 @@ from interact_support import (
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
-from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import page_listings as listings_model
 from leaf.base import server as server_model
@@ -38,7 +38,6 @@ from leaf.log import event_log as events_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
-from leaf.serving import event_endpoint as endpoint_model
 from leaf.serving import page_listing_publisher as publisher_model
 from leaf_dev.commands.preview import mark_preview
 
@@ -1648,25 +1647,17 @@ def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(
     driven.quit()
 
 
-def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
+def test_a_page_server_asks_the_sessions_own_model_for_a_completion(
     page_dir, monkeypatch, spawn, sessionless
 ):
-    """As a comment opens an untitled thread, its page server asks the claimant's
-    model for a title through the session's pages follower; the module makes the
-    completion on the session's own client and hands the reply back through the
-    launcher, and the title goes in in the claimant's voice. The provider's first
-    answer is a 429, which the module reports with its status, so the page server
-    asks again (`thread_titles.RETRY_INTERVAL`). The comment's line fork hands it
-    to the session meanwhile."""
-    monkeypatch.setattr(thread_titles_model, "RETRY_INTERVAL", 0.1)
+    """A page server that needs a model's answer, as for a widget's `/api/llm`, asks the
+    claimant's through the session's pages follower: the module makes the completion on
+    the session's own client and hands the reply back through the launcher. A refusal
+    comes back with its status."""
     driven = ClaudeCode(
         spawn,
-        "cc-title",
-        {
-            "completeReply": '{"title": "Poll interval"}',
-            "completeRefusals": 1,
-            "forkAnswer": json.dumps({"line": "Checking"}),
-        },
+        "cc-completion",
+        {"completeReply": '{"choice": 7}', "completeRefusals": 1},
     )
     holding_page(driven, page_dir, monkeypatch)
     assert stamp(page_dir, "first").exit_code == 0
@@ -1679,34 +1670,21 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
         bool,
         failure="the band never showed the page",
     )
-    status, body = endpoint_model.accept_event(
-        page_dir, {"kind": "comment", "revision": 1, "text": "Why does it poll 2 s?"}
+    generate = claude_code_inference.claude_code_generator("cc-completion")
+    ask = partial(
+        generate,
+        "Pick an item",
+        page_dir,
+        schema={"type": "object", "properties": {"choice": {"type": "integer"}}},
+        instructions="Choose one item",
     )
-    assert status == 200, body
+    with pytest.raises(RuntimeError, match="HTTP 429"):
+        ask()
     refused = driven.completions.get(timeout=STATED_TIMEOUT)
     assert refused["model"] == claude_code_inference.CLAUDE_CODE_MODEL
-    assert "Why does it poll 2 s?" in refused["prompt"]
+    assert refused["prompt"] == "Pick an item"
+    result = ask()
     assert driven.completions.get(timeout=STATED_TIMEOUT) == refused
-    [title] = wait_for(
-        lambda: [
-            event
-            for event in events_model.read_events(page_dir)
-            if event["kind"] == "thread_title"
-        ],
-        bool,
-        failure=lambda: f"no title: {read_observations(page_dir)}",
-    )
-    assert (title["thread"], title["title"], title["session"]) == (
-        body["event"]["id"],
-        "Poll interval",
-        "cc-title",
-    )
-    [logged] = wait_for(
-        lambda: read_observations(page_dir, types=("thread_title_generated",)),
-        bool,
-        failure="the title was never recorded",
-    )
-    assert (logged["refusals"], logged["inputTokens"]) == (1, 300)
-    assert logged["apiDurationMs"] >= 0
+    assert (result["value"], result["usage"]["inputTokens"]) == ({"choice": 7}, 300)
     assert driven.diagnostics.empty()
     driven.quit()

@@ -481,12 +481,6 @@ def test_review_counts_model_calls_across_pages():
         "run": "check:one",
         "usage": {"input_tokens": 15},
     }
-    title = {
-        "source": "server",
-        "ts": since.isoformat(),
-        "session": "s1",
-        "harness": "claude-code",
-    }
     _touch_page(
         state_dir / "pages/a",
         [],
@@ -502,19 +496,6 @@ def test_review_counts_model_calls_across_pages():
                 "outcome": "dropped",
                 "usage": {"output_tokens": 9},
             },
-            {
-                **title,
-                "type": "thread_title_generated",
-                "written": False,
-                "outputTokens": 8,
-            },
-            {**title, "type": "thread_title_skipped"},
-            {
-                **title,
-                "type": "thread_title_failed",
-                "error": "RateLimited",
-                "refusals": 2,
-            },
         ],
     )
     _touch_page(state_dir / "pages/b", [], [{**check, "wrote": ["m1"]}])
@@ -527,11 +508,6 @@ def test_review_counts_model_calls_across_pages():
     line = report["fork_outcome"]
     assert line["tokens"] == {"output_tokens": 9}
     assert (line["rounds_asked"], line["asked_without_outcome"]) == (2, 1)
-    titles = report["thread_title"]
-    assert titles["outcomes"] == {"unwritten": 1, "skipped": 1, "failed": 1}
-    assert titles["tokens"] == {"outputTokens": 8}
-    assert titles["failures_by_harness"] == {"claude-code": 1}
-    assert titles["rate_limit_refusals"] == 2
 
 
 def test_harness_transcript_paths(tmp_path: Path, monkeypatch):

@@ -769,7 +769,7 @@ def test_antigravity_generate_runs_its_own_agent_and_maps_failures(
     the default ones, whose system prompt holds the instructions and the schema, and
     hands it the request on stdin, never in its arguments. What `agy` then offers the
     model is `agy`'s to say (`AGENT_HEAD`). It strips session identity vars, validates the
-    answer, maps 429 to `RateLimited`, and sends no request to an `agy` that doesn't say
+    answer, and sends no request to an `agy` that doesn't say
     it can run the agent."""
     schema = {
         "type": "object",
@@ -864,13 +864,6 @@ def test_antigravity_generate_runs_its_own_agent_and_maps_failures(
 
     monkeypatch.setattr(subprocess, "run", stalled)
     with pytest.raises(TimeoutError, match="no structured answer within"):
-        antigravity_inference.antigravity_generate(
-            "Comment", tmp_path, schema=schema, instructions=""
-        )
-
-    # Rate limit error maps to inference_base.RateLimited.
-    monkeypatch.setattr(subprocess, "run", failing("429 RESOURCE_EXHAUSTED"))
-    with pytest.raises(inference_base.RateLimited):
         antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""
         )

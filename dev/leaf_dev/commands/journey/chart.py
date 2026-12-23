@@ -22,7 +22,6 @@ from leaf_dev.commands.journey._journey import CASES, HARNESS_TARGETS, samples_p
 # The milestones the chart draws (`leaf.records.page_timings`), on the page
 # server's clock from the comment's admission.
 SIGNS = (
-    ("title", "titled", "var(--lf-series-2)"),
     ("picked up", "opened", "var(--lf-series-5)"),
     ("work started", "started", "var(--lf-series-1)"),
     ("progress", "progress", "var(--lf-series-4)"),

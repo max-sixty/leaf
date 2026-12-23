@@ -63,7 +63,7 @@ const isRateLimitError = Schema.is(
 );
 
 // The model the site pays for: `HOSTED_MODEL` in `worker/leaf_website/server.py`, which
-// thread titles run on too (`CODEX_MODEL` in `src/leaf/agents/inference/codex.py`).
+// a widget's `/api/llm` runs on too (`CODEX_MODEL` in `src/leaf/agents/inference/codex.py`).
 export const HOSTED_MODEL = "gpt-6-luna";
 // A request that costs its tokens at the hosted model's standard rate and nothing else:
 // it leaves unset each field that changes the rate or outlives the connection, and its

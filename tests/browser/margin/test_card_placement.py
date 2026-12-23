@@ -35,7 +35,6 @@ from browser.margin import (
     WORDS_RIGHT,
 )
 from browser.threads import append_agent_reply
-from leaf.agents import thread as thread_model
 from leaf.log import event_log
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL, PANEL_THREAD, text_field
@@ -308,16 +307,10 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "text": "Make the banner quieter",
+            "text": "Make the banner quieter against the status line and the logo",
             "anchor": {"element": "h-how"},
         },
     )["id"]
-    append_carried_log_record(
-        serve.page_dir,
-        thread_model.title_event(
-            root, "The banner's weight against the status line and the logo"
-        ),
-    )
     first = append_agent_reply(serve.page_dir, root, "Quieter how?")
     panel_comment(serve.page_dir, "Keep the logo where it is", {"element": "h-how"})
     page = open_page(browser, url)
@@ -349,7 +342,7 @@ def test_a_card_s_head_line_cuts_its_title_beside_a_whole_notice(browser, serve)
     assert notice.evaluate(NOTICE_WHOLE)
     title = preview.locator(".lf-margin-thread-title")
     expect(title).to_have_text(
-        "The banner's weight against the status line and the logo"
+        re.compile("^Make the banner quieter against the status line and the logo")
     )
     assert title.evaluate("node => node.scrollWidth > node.clientWidth")
     assert title.evaluate("node => getComputedStyle(node).textOverflow") == "ellipsis"

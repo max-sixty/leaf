@@ -22,10 +22,10 @@ entry declares `visual`, and `leaf page state <page> <visual-id>` lists its part
 under `widget.parts`. To name a thread in a later command, give the id of any message in
 it.
 
-Threads lists each thread by its title: the question it asks, or a few words naming its
-subject. Give one with `--title` when you open a thread with `leaf thread create`. When the user opens a
-thread, Leaf titles it automatically (falling back to the opening words or quote when
-needed).
+Threads lists each thread you open by its title: the question it asks, or a few words
+naming its subject. Give it with `--title` on `leaf thread create`. A thread the user
+opens goes by their opening words and the passage they are on, as does yours without a
+title.
 
 ```bash
 leaf thread create <page> --element <element-id> --title "Afternoon workshop" --text "…"

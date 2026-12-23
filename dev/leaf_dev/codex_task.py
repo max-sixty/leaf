@@ -145,7 +145,7 @@ def queue_to_server(root: Path, executable: str) -> str:
 
     The caller starts the task's server through the wrapper before anything else
     does, so the first server is the task's; a later one, such as the server that
-    infers a thread's title, leaves the route alone. The server's endpoint is kept
+    answers a widget's completion, leaves the route alone. The server's endpoint is kept
     in a file beside the wrapper rather than in the environment, since Codex starts
     a plugin's MCP server, through which a sandboxed task runs `leaf`, with only the
     variables the plugin names. A session resumed under the same `root` writes the

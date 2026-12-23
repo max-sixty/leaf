@@ -2475,9 +2475,6 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
             "Agent thread",
         ).output.splitlines()
     ]
-    [renamed] = json.loads(run("thread", "edit", "t-store", "--title", "Store").output)[
-        "records"
-    ]
     picked = append_command(
         page_dir,
         {
@@ -2494,7 +2491,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         page_dir,
         {"kind": "undo", "author": "user", "undoes": picked["id"], "answered": False},
     )
-    for name in ("t-store", opened["id"], renamed["id"], picked["id"], undone["id"]):
+    for name in ("t-store", opened["id"], picked["id"], undone["id"]):
         read = run("page", "state", name)
         assert read.exit_code == 0, read.output
         assert json.loads(read.output)["thread"]["id"] == opened["id"]

@@ -15,7 +15,6 @@ from interact_support import (
     activity_reading,
     handed_over,
     running_http_server,
-    wait_for,
 )
 from interact_support import append_carried_log_record as append_event
 from websockets.exceptions import ConnectionClosedError
@@ -279,60 +278,6 @@ def test_attach_leaves_an_uncertain_delivery_to_its_reconciliation_follower(
     assert harness.attach(page_dir, comment["id"]) == "hosted-thread"
     assert harness.attach(page_dir, comment["id"]) == "hosted-thread"
     assert len(dispatches) == 1
-
-
-def test_a_thread_opened_during_a_hosted_turn_is_named_as_it_is_dispatched(
-    page_dir, monkeypatch
-):
-    """A move dispatched while a turn runs waits for that turn to end before a turn
-    answers it, but its thread is named as it arrives, and asked about once: the
-    turn that later answers it finds it named."""
-    with website_server.PageTransaction(page_dir) as page:
-        page.take_claim(website_server.website_harness("hosted-thread", os.getpid()))
-    comment = append_event(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "Why is the export slow?"},
-    )
-    harness = website_server.WebsiteCodexHarness("codex")
-    harness.following_threads.add("hosted-thread")
-    monkeypatch.setattr(
-        harness, "_ensure_server", lambda: SimpleNamespace(pid=os.getpid())
-    )
-    requests = []
-
-    def app_server_generate(endpoint):
-        def generate(request, target, **_):
-            requests.append((endpoint, request))
-            return {"value": {"title": "Export speed"}, "usage": {}}
-
-        return generate
-
-    monkeypatch.setattr(website_server, "app_server_generate", app_server_generate)
-    try:
-        assert harness.attach(page_dir, comment["id"]) == "hosted-thread"
-        [title] = wait_for(
-            lambda: [e for e in read_events(page_dir) if e["kind"] == "thread_title"],
-            bool,
-            failure="the thread was never named",
-        )
-        assert (title["thread"], title["title"]) == (comment["id"], "Export speed")
-        [(endpoint, request)] = requests
-        assert endpoint == harness.endpoint
-        assert "Why is the export slow?" in request
-
-        def resume_and_start(target, thread_id, process, event_id):
-            harness.following_threads.add(thread_id)
-            return True
-
-        harness.following_threads.clear()
-        monkeypatch.setattr(harness, "_resume_and_start", resume_and_start)
-        assert harness.attach(page_dir, comment["id"]) == "hosted-thread"
-        for worker in threading.enumerate():
-            if worker.name == "leaf-thread-title":
-                worker.join(timeout=STATED_TIMEOUT)
-        assert len(requests) == 1
-    finally:
-        harness.close()
 
 
 def test_a_start_that_fails_on_its_connection_is_recorded_like_any_other(

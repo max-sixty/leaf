@@ -365,7 +365,9 @@ def markdown_markup(source: str) -> str:
 def message_words(text: str) -> str:
     """The words a user's message shows, collapsed. Cached, since every fold of the log
     names its threads by theirs (`log.events.thread_name`)."""
-    return collapse(_rendered_words(markdown_dialect(True).render(text), image_alt=True))
+    return collapse(
+        _rendered_words(markdown_dialect(True).render(text), image_alt=True)
+    )
 
 
 @lru_cache(maxsize=16)

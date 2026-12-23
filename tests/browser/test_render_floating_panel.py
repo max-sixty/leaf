@@ -145,8 +145,7 @@ def lead(page):
 
 
 def opening(page):
-    """The first message of the thread open in the panel. These threads are untitled,
-    so their views' heads read Untitled, and the first message tells them apart."""
+    """The first message of the thread open in the panel."""
     return page.locator(f"{panel_view('thread')} .lf-msg-text").first
 
 
@@ -523,7 +522,7 @@ def test_a_resolve_s_notice_stands_for_that_resolve_alone(browser, serve):
     thread = page.locator(panel_view("thread"))
     title = page.locator(".lf-fp-head .lf-fp-title")
     expect(thread).to_be_visible()
-    expect(title).to_have_text("Untitled")
+    expect(title).to_have_text(first)
     expect(opening(page)).to_have_text(first)
     said = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     undo = field_press(page)
@@ -614,7 +613,7 @@ def test_resolve_opens_the_next_thread_as_tall_as_it_holds(browser, serve):
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="Is the window long enough?").click()
     title = page.locator(".lf-fp-head .lf-fp-title")
-    expect(title).to_have_text("Untitled")
+    expect(title).to_have_text("Is the window long enough?")
     expect(opening(page)).to_have_text("Is the window long enough?")
     thread = page.locator(panel_view("thread"))
     settle = page.locator(".lf-fp-head .lf-resolve")
@@ -1165,7 +1164,7 @@ def press_on(page, press, by):
 
 
 def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
-    """A thread's controls each stand where they stood while the thread changes. Retitled
+    """A thread's controls each stand where they stood while the thread changes. Reworded
     long or short, the name over the view gives or takes room at its own end, and Back,
     Show on page, Resolve and Close stay put; detached by a revision, Show on page leaves
     the head; resolved by the agent, the thread holds the news, its Resolve and the
@@ -1177,9 +1176,8 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     open_threads(page)
     page.locator(".lf-fp-thread", has_text="About this bit.").click()
     title = page.locator(".lf-fp-head .lf-fp-title")
-    expect(title).to_have_text("Untitled")
+    expect(title).to_have_text("About this bit. · “Paragraph 3.”")
     settled(page)
-    untitled = page.evaluate(SEATS)
 
     def agent(event):
         append_carried_log_record(
@@ -1192,14 +1190,14 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
         "Whether the third paragraph's filler should stay in the published draft",
         "Filler",
     ]:
-        agent({"kind": "thread_title", "thread": root, "title": name})
-        expect(title).to_have_text(name)
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "edit", "author": "user", "message": root, "text": name},
+        )
+        told(page)
+        expect(title).to_contain_text(name)
         settled(page)
         now = page.evaluate(SEATS)
-        # A title showing for the first time moves none of the controls.
-        assert {k: v for k, v in now.items() if k != "name"} == {
-            k: v for k, v in untitled.items() if k != "name"
-        }
         seats = seats or now
         assert all(seats.values()), seats
         assert now == seats
@@ -1359,16 +1357,6 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
         {"element": "p0"},
         author="agent",
     )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "thread_title",
-            "author": "agent",
-            "agent": "Claude",
-            "thread": root,
-            "title": "Reasons for adding and reverting",
-        },
-    )
     agent_said(
         serve.page_dir, root, "The export first. " + "The reports read it. " * 120
     )
@@ -1377,7 +1365,7 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     )
     page = open_page(browser, url, context=context)
     open_threads(page)
-    page.locator(".lf-fp-thread", has_text="Reasons for adding and reverting").click()
+    page.locator(".lf-fp-thread", has_text="Which jobs should start first").click()
     unread = page.locator(".lf-fp-head .lf-next-unread")
     expect(unread).to_be_visible()
     expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_visible()
@@ -6865,17 +6853,6 @@ def test_a_thread_s_words_start_on_its_head_s_edge(browser, serve):
         serve.page_dir,
         "Is the window long enough?",
         anchor={"element": "p3", "quote": "Paragraph 3."},
-    )
-    # An untitled thread's head reads Untitled; measure an actual thread title.
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "thread_title",
-            "author": "agent",
-            "agent": "Claude",
-            "thread": root,
-            "title": "Window length",
-        },
     )
     page = floating(browser, url)
     page.locator("body").focus()

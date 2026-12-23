@@ -941,8 +941,8 @@ def write_refusal(page_dir: Path) -> Finding | None:
 def voiced(event: dict) -> dict:
     """`event` in its writer's voice: an agent's event that names none takes the
     posting session's (`harness.message_identity`), so no writer stamps it by hand.
-    A writer that speaks for another session, as the page server titling a thread
-    for its claimant does, names that voice itself, and it stands."""
+    A writer that speaks for another session names that voice itself, and it
+    stands."""
     if event["author"] != "agent" or "agent" in event or "session" in event:
         return event
     # The voice reads beside its author, where a writer stamping it put it.

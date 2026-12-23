@@ -1418,14 +1418,9 @@ WORKSHOP_THREAD_EVENTS = tuple(
             "kind": "comment",
             "revision": 1,
             "id": PHOTO_THREAD,
+            "title": "Workshop room photo",
             "anchor": {"element": "p-agenda"},
             "text": "I moved the practice exercise before lunch.",
-            "ts": "2026-09-02T00:12:33-07:00",
-        },
-        {
-            "kind": "thread_title",
-            "thread": PHOTO_THREAD,
-            "title": "Workshop room photo",
             "ts": "2026-09-02T00:12:33-07:00",
         },
         {
@@ -1451,14 +1446,9 @@ WORKSHOP_THREAD_EVENTS = tuple(
             "kind": "comment",
             "revision": 1,
             "id": PROJECTOR_THREAD,
+            "title": "Projector map",
             "anchor": {"element": "p-projector"},
             "text": "Can the facilitator show a map?",
-            "ts": "2026-09-02T00:12:33-07:00",
-        },
-        {
-            "kind": "thread_title",
-            "thread": PROJECTOR_THREAD,
-            "title": "Projector map",
             "ts": "2026-09-02T00:12:33-07:00",
         },
         {

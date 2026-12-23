@@ -16,7 +16,7 @@ def pi_generator(session_id: str) -> Callable[..., dict]:
     prompt beyond the one given.
 
     Told the schema in the system prompt (`base.answering`), Pi's model answers
-    with JSON matching it across widget-style requests and thread titles."""
+    with JSON matching it."""
 
     def generate(
         request: str,

@@ -7,7 +7,7 @@
  * turn-end check's
  * and the one that writes the agent's progress message on a thread's waiting messages,
  * and spawn forks, such as the one that repairs a page's stale passages, and
- * completions on the session's model, such as a thread's title. Leaf's Python decides
+ * completions on the session's model, such as a widget's (`/api/llm`). Leaf's Python decides
  * each one and what its result means, as instructions the module runs and reports on
  * (`src/leaf/agents/instructions.py`, whose header holds that contract), so a change to
  * Leaf's forks needs no change here. The module adds what only it sees: the tool calls

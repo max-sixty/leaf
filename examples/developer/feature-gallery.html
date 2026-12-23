@@ -182,16 +182,6 @@
         }
       ]
     </script>
-    <script id="bg-title-sheen-history" type="application/json">
-      [
-        {
-          "id": "bg-title-sheen-question",
-          "kind": "comment",
-          "author": "user",
-          "text": "Can we schedule the workshop lunch?"
-        }
-      ]
-    </script>
   </head>
   <body>
     <main class="layout-column">
@@ -1478,56 +1468,22 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               These passages have real threads in this gallery. Open Threads to compare
               each row's status and compact last-activity time, then open a row to
               inspect its messages. The title remains in the header when the card opens.
-              The first pair shows a title before and after naming.
+              The first pair shows a thread without a title and one with.
             </p>
             <section id="bg-thread-state-titles">
-              <h3>Thread title</h3>
-              <section id="bg-title-sheen">
-                <p id="bg-title-sheen-guide">
-                  Open the sample thread to see a pending title highlighted across its
-                  lettering. Reset starts a fresh untitled thread. Reduced motion shows
-                  solid muted text.
-                </p>
-                <button
-                  id="bg-title-sheen-show"
-                  type="button"
-                  commandfor="bg-title-sheen-sample"
-                  command="--show-thread"
-                  value="panel:bg-title-sheen-question"
-                >
-                  Open sample thread
-                </button>
-                <lf-sample
-                  id="bg-title-sheen-sample"
-                  label="Pending thread title"
-                  window
-                >
-                  <template
-                    id="bg-title-sheen-page"
-                    data-sample
-                    data-sample-events="bg-title-sheen-history"
-                  >
-                    <h1>Workshop schedule</h1>
-                    <p id="bg-title-sheen-copy">
-                      Lunch is the remaining question for the workshop.
-                    </p>
-                  </template>
-                </lf-sample>
-              </section>
+              <h3>Thread names</h3>
               <div id="bg-thread-title-pair">
                 <section id="bg-thread-title-before">
-                  <p>Before · untitled</p>
+                  <p>No title</p>
                   <p id="bg-thread-pending">
                     <strong>An untitled thread.</strong> The workshop schedule leaves
-                    lunch open. Open Threads to view it. The agent asked without naming
-                    the thread, so its row reads the question itself. A thread you open
-                    reads <code>Generating title</code> with a highlight sweeping across
-                    the lettering until the agent gives it a short name. With reduced
-                    motion, the text stays a solid muted color.
+                    lunch open. Open Threads to view it. Its row reads the question
+                    itself, then the passage it is on, as the row of a thread you open
+                    does.
                   </p>
                 </section>
                 <section id="bg-thread-title-after">
-                  <p>After · title assigned</p>
+                  <p>Title given by the agent</p>
                   <p id="bg-thread-text">
                     <strong>An existing thread.</strong> The sample agenda has room for
                     one more topic. Its speech-bubble control is green, and hovering it

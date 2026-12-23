@@ -912,17 +912,6 @@ def margin_reaction_mark(page: Page) -> None:
     settle(page)
 
 
-def floating_thread_retitled(page: Page) -> None:
-    """The same thread once the agent renames it short, so its title is far narrower
-    than the view it names."""
-    as_agent("thread", "edit", "7b3e0a41", "--title", "Ship it?", voiced=True)
-    wait_until_ready(
-        page, PageClient(served_page.get().address).state(), through="state"
-    )
-    floating_thread(page)
-    expect(page.locator(".lf-fp-head .lf-fp-title")).to_have_text("Ship it?")
-
-
 def playground_choice(page: Page) -> None:
     """Keyboard focus on the choice's whole labelled hit target."""
     page.keyboard.press("Tab")
@@ -4416,12 +4405,6 @@ STATES = (
         "threads-returning", "ship-review", threads_returning, region=".lf-fp-opened"
     ),
     State("threads-drafts", "ship-review", threads_drafts, region=".lf-fp-opened"),
-    State(
-        "floating-thread-retitled",
-        "ship-review",
-        floating_thread_retitled,
-        region=".lf-fp-opened",
-    ),
     State("panel-new-reply", "ship-review", panel_new_reply, region=".lf-fp-opened"),
     State("on-agent-plan", "ship-review", on_agent_plan, region=PANEL),
     State(

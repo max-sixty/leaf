@@ -66,7 +66,6 @@ from interact_support import (
     record_claim,
     refused_on,
     response_reference,
-    retire_test_services,
     revision_root,
     running_http_server,
     served_state_error,
@@ -82,8 +81,6 @@ from model_folds import served_page_listing
 from starlette.responses import FileResponse
 
 from leaf.agents import presence as presence_model
-from leaf.agents import thread_titles as thread_titles_model
-from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import claims as claims_model
 from leaf.base import detached as detached_model
 from leaf.base import files as files_model
@@ -5788,103 +5785,3 @@ def test_nested_sample_fixtures_resolve_in_the_immediate_parent_document(
         "Nested fixture"
     ]
     assert event_model.read_events(page_dir) == parent_before
-
-
-def test_teardown_joins_titles_before_restoring_the_environment(
-    claimed, tmp_path, isolated_session, monkeypatch
-):
-    """A pending title cannot escape the test that owns its page.
-
-    Hold the real title worker inside its generator. Teardown must wait for it
-    before the worker can see the developer’s own state directory.
-    """
-    comment = append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "Why here?"}
-    )
-    started = threading.Event()
-    answered = threading.Event()
-
-    def generate(request, page_dir):
-        started.set()
-        assert answered.wait(timeout=STATED_TIMEOUT), "the title was never released"
-        raise RuntimeError("the title stand-in failed")
-
-    thread_titles_model.name_admitted_thread(
-        generate, claimed, comment["id"], "s1", "claude-code"
-    )
-    assert started.wait(timeout=STATED_TIMEOUT), "the title generator did not start"
-    [worker] = [
-        thread for thread in threading.enumerate() if thread.name == "leaf-thread-title"
-    ]
-    joining = threading.Event()
-    native_join = worker.join
-
-    def observed_join(*args, **kwargs):
-        joining.set()
-        return native_join(*args, **kwargs)
-
-    monkeypatch.setattr(worker, "join", observed_join)
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        retirement = pool.submit(retire_test_services, tmp_path, isolated_session)
-        try:
-            wait_for(
-                lambda: joining.is_set() or retirement.done(),
-                bool,
-                failure="teardown neither joined the pending title nor finished",
-            )
-            assert joining.is_set(), (
-                "teardown returned while its title was still running"
-            )
-            assert not retirement.done(), "teardown did not wait for its title"
-        finally:
-            answered.set()
-            retirement.result(timeout=STATED_TIMEOUT)
-            native_join(timeout=STATED_TIMEOUT)
-    assert not worker.is_alive(), "the title outlived its page fixture"
-
-
-def test_test_teardown_answers_a_title_completion_asked_while_it_retires(
-    claimed, tmp_path, isolated_session, monkeypatch
-):
-    """A title worker that asks its Claude Code session for a completion only once
-    teardown has begun is still answered, rather than waiting out
-    `inference.base.TIMEOUT` for a hooks module no test runs.
-
-    Hold the real Claude Code generator just before it writes its request, and let
-    it go once teardown joins the worker."""
-    comment = append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "Why here?"}
-    )
-    started = threading.Event()
-    released = threading.Event()
-    ask = thread_titles_model.title_generator(
-        claude_code_inference.claude_code_generator("s1")
-    )
-
-    def generate(request, page_dir):
-        started.set()
-        assert released.wait(timeout=STATED_TIMEOUT), "the title was never released"
-        return ask(request, page_dir)
-
-    thread_titles_model.name_admitted_thread(
-        generate, claimed, comment["id"], "s1", "claude-code"
-    )
-    assert started.wait(timeout=STATED_TIMEOUT), "the title generator did not start"
-    [worker] = [
-        thread for thread in threading.enumerate() if thread.name == "leaf-thread-title"
-    ]
-    native_join = worker.join
-
-    def observed_join(*args, **kwargs):
-        released.set()
-        return native_join(*args, **kwargs)
-
-    monkeypatch.setattr(worker, "join", observed_join)
-    retire_test_services(tmp_path, isolated_session)
-    assert not worker.is_alive(), "the title outlived its page fixture"
-    [failed] = [
-        row
-        for row in observation_model.read_observations(claimed)
-        if row["source"] == "server" and row["type"] == "thread_title_failed"
-    ]
-    assert "test ended" in failed["detail"], failed

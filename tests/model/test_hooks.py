@@ -1246,7 +1246,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     id of its own (46 ms after the Escape at 2.1.316). That prompt's hook hands the
     input over again, and its watch takes over from the dropped prompt's. So the
     dropped prompt's watch wakes nobody, even when a write to the page, such as a
-    thread's new title, makes it look in the moment before that submission; its wake
+    message of the agent's, makes it look in the moment before that submission; its wake
     would open a second turn for input the first had taken. A typed prompt goes back
     to the composer, where nothing submits it, so that watch wakes the session once
     no successor has come within the hooks' time, and the woken prompt is handed the
@@ -1286,17 +1286,16 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
         [batch] = inlined(context)["batches"]
         return [event["id"] for event in batch["events"]]
 
-    def retitled(title: str) -> None:
-        """Write a thread title, which moves the log without adding input."""
+    def agent_posted(text: str) -> None:
+        """Post an agent's message, which moves the log without adding input."""
         append_carried_log_record(
             claimed,
             {
-                "kind": "thread_title",
+                "kind": "comment",
                 "author": "agent",
                 "agent": "Claude",
                 "session": "s1",
-                "thread": asked["id"],
-                "title": title,
+                "text": text,
             },
         )
 
@@ -1311,7 +1310,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     with transaction_model.PageTransaction(claimed) as page:
         assert [event["id"] for event in delivery_model.deliverable(page)] == updates
     passed.clear()
-    retitled("Which ships first")
+    agent_posted("Which ships first")
     wait_for(
         lambda: passed.is_set() or not watch.is_alive(),
         bool,
@@ -1332,7 +1331,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     else:
         # No grace left: the dropped prompt's successor is already overdue.
         monkeypatch.setattr(session_model, "SUCCESSOR_S", 0)
-        retitled("Which ships first, and when")
+        agent_posted("Which ships first, and when")
         watch.join(timeout=STATED_TIMEOUT)
         [woke] = outcome
         assert woke.startswith(f"{claimed} has new input")

@@ -9,6 +9,7 @@ import os
 import queue
 import subprocess
 import threading
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -19,20 +20,16 @@ from interact_support import (
     inlined,
     serving,
     stamp,
-    wait_for,
 )
 
-from leaf.agents import thread_titles as thread_titles_model
+from leaf.agents.inference import pi as pi_inference
 from leaf.base import harness as harness_model
 from leaf.base import service as service_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import pi as pi_model
 from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
-from leaf.log import event_log as events_model
-from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
-from leaf.serving import event_endpoint as endpoint_model
 
 DRIVER = Path(__file__).parents[1].joinpath("pi_driver.mjs")
 
@@ -243,21 +240,20 @@ def test_a_pi_session_without_the_leaf_extension_is_refused(
     assert service_model.page_claim(page_dir) is None
 
 
-def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
+def test_a_page_server_asks_a_pi_session_for_a_completion(
     page_dir, monkeypatch, spawn, sessionless
 ):
     """Once a Pi session claims a page through a `leaf` shell command, Leaf's
     extension starts the pages follower, runs each completion on the session's
     active model via `ctx.modelRegistry.streamSimple` and hands the reply back
-    through `--fork`. A 429 refusal reports its HTTP status so `thread_titles`
-    retries and names the thread."""
-    monkeypatch.setattr(thread_titles_model, "RETRY_INTERVAL", 0.1)
+    through `--fork`. A 429 refusal reports its HTTP status."""
     driven = Pi(
         spawn,
-        "pi-title",
+        "pi-completion",
         "tui",
-        {"completeReply": '{"title": " Export speed "}', "completeRefusals": 1},
+        {"completeReply": '{"choice": 7}', "completeRefusals": 1},
     )
+    schema = {"type": "object", "properties": {"choice": {"type": "integer"}}}
     try:
         # Session starts with no pages; claiming one during a bash tool call
         # starts the follower via `tool_result`.
@@ -272,55 +268,28 @@ def test_a_comment_on_a_pi_page_is_titled_by_a_completion_in_the_extension(
             tool_name="bash",
             input={"command": f"leaf server start {page_dir}"},
         )
-
-        status, body = endpoint_model.accept_event(
+        ask = partial(
+            pi_inference.pi_generator(driven.session),
+            "Pick an item",
             page_dir,
-            {
-                "kind": "comment",
-                "revision": 1,
-                "text": "Why does the export take a minute?",
-            },
+            schema=schema,
+            instructions="Choose one item",
         )
-        assert status == 200, body
-
+        with pytest.raises(RuntimeError, match="HTTP 429"):
+            ask()
         refused = driven.completions.get(timeout=STATED_TIMEOUT)
         assert refused["model"] == "openai-codex/gpt-6.1-sol"
         assert refused["disableContinuation"] is True
-        assert refused["systemPrompt"].startswith(
-            thread_titles_model.INSTRUCTIONS + "\n\n"
-        )
-        assert json_block(thread_titles_model.OUTPUT_SCHEMA) in refused["systemPrompt"]
-        assert "Why does the export take a minute?" in refused["messages"][0]["content"]
+        assert refused["systemPrompt"].startswith("Choose one item\n\n")
+        assert json_block(schema) in refused["systemPrompt"]
+        assert refused["messages"][0]["content"] == "Pick an item"
+
+        result = ask()
         retried = driven.completions.get(timeout=STATED_TIMEOUT)
         assert retried["systemPrompt"] == refused["systemPrompt"]
-
-        [title] = wait_for(
-            lambda: [
-                event
-                for event in events_model.read_events(page_dir)
-                if event["kind"] == "thread_title"
-            ],
-            bool,
-            failure=lambda: f"no title: {read_observations(page_dir)}",
-        )
-        assert (title["thread"], title["title"], title["agent"], title["session"]) == (
-            body["event"]["id"],
-            "Export speed",
-            "Pi",
-            "pi-title",
-        )
-        [logged] = wait_for(
-            lambda: read_observations(page_dir, types=("thread_title_generated",)),
-            bool,
-            failure="the title was never recorded",
-        )
-        assert (
-            logged["model"],
-            logged["costUsd"],
-            logged["inputTokens"],
-            logged["outputTokens"],
-            logged["refusals"],
-        ) == ("openai-codex/gpt-6.1-sol", 0.00048, 210, 7, 1)
-        assert logged["apiDurationMs"] >= 0
+        assert result["value"] == {"choice": 7}
+        assert result["model"] == "openai-codex/gpt-6.1-sol"
+        assert result["usage"] == {"inputTokens": 210, "outputTokens": 7}
+        assert result["costUsd"] == 0.00048
     finally:
         driven.quit()

@@ -114,8 +114,6 @@ def antigravity_generate(
     raw = completed.stdout.strip()
     if not raw:
         detail = _stderr_detail(completed.stderr)
-        if "429" in completed.stderr or "RESOURCE_EXHAUSTED" in completed.stderr:
-            raise base.RateLimited(detail)
         raise RuntimeError(
             f"agy exited {completed.returncode} without an answer: {detail}"
         )
@@ -125,13 +123,6 @@ def antigravity_generate(
         raise ValueError(f"Antigravity output is not JSON ({error.msg})") from None
     if completed.returncode != 0 or envelope.get("status") != "SUCCESS":
         detail = str(envelope.get("error") or _stderr_detail(completed.stderr))
-        if (
-            "429" in detail
-            or "RESOURCE_EXHAUSTED" in detail
-            or "429" in completed.stderr
-            or "RESOURCE_EXHAUSTED" in completed.stderr
-        ):
-            raise base.RateLimited(detail)
         raise RuntimeError(f"Antigravity inference failed: {detail}")
     usage = envelope.get("usage") or {}
     return {

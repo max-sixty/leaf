@@ -19,14 +19,11 @@ import click
 from PIL import Image
 from playwright.sync_api import Browser, Page
 
-from leaf.agents import thread_titles
 from leaf.agents.delivery import freeze_delivery, receive_held
-from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
-from leaf.log.observation_log import read_observations
 from leaf.pages.hosting import claim_and_start, cmd_stop
 from leaf.pages.render_check.scheme import rendered_revision
 from leaf.pages.vendoring import cmd_init
@@ -45,7 +42,6 @@ from leaf_dev.browser import (
     settle,
     tab,
 )
-from leaf_dev.claude_code_module import claude_code_module
 from leaf_dev.in_page import quotes
 from leaf_dev.page_fixtures import source_packages
 from leaf_dev.serving import PageClient
@@ -168,38 +164,6 @@ def wait_for_listening(page: Page, client: PageClient) -> dict:
     return state
 
 
-# The interaction rows a page server writes as its request for a thread's title ends.
-TITLE_ENDS = ("thread_title_generated", "thread_title_failed", "thread_title_skipped")
-# The title the demo's thread is given. The recording's session is its own, so no
-# hooks module answers its model requests; the recorder stands in for one, as it
-# stands in for the agent, and gives the scene the same title every run.
-DEMO_TITLE = "When the subscription ends"
-
-
-def wait_for_title(page_dir: Path) -> None:
-    """Wait until the page server has written the demo's one thread's title
-    (`thread_titles.name_admitted_thread`), or fail with what its request recorded. A
-    request ends by its last retry for rate limits plus one request's time."""
-    patience = thread_titles.RETRY_FOR + inference_base.TIMEOUT
-    deadline = time.monotonic() + patience
-    # The reader keeps its own gap rows under any type filter.
-    while not (
-        ended := [
-            row
-            for row in read_observations(page_dir, types=TITLE_ENDS)
-            if row["type"] in TITLE_ENDS
-        ]
-    ):
-        if time.monotonic() > deadline:
-            raise click.ClickException(
-                f"no request for the thread's title ended in {patience} s"
-            )
-        time.sleep(0.2)
-    # A generated title the server didn't write leaves the thread untitled.
-    if ended[0]["type"] != "thread_title_generated" or not ended[0]["written"]:
-        raise click.ClickException(f"the demo's thread got no title: {ended[0]}")
-
-
 def gif(frames: list[tuple[bytes, int]]) -> bytes:
     """The stills, each held for its time, as a looping GIF. They share one palette, so
     what two of them draw alike is stored once."""
@@ -285,12 +249,10 @@ def record(
     shot(2900)
 
     field.press("ControlOrMeta+Enter")
-    # The agent takes the comment and Leaf titles its thread before the frame.
+    # The agent takes the comment before the frame.
     comment_id = next(
         event["id"] for event in waiter.receive() if event["kind"] == "comment"
     )
-    wait_for_title(page_dir)
-    page.get_by_text(DEMO_TITLE).first.wait_for(state="visible")
     shot(1000)
     frames.append((time_card(browser, frames[-1][0], DEMO_WAIT), 1100))
 
@@ -378,9 +340,6 @@ def capture_demo() -> dict[str, bytes]:
     with (
         tempfile.TemporaryDirectory(prefix="leaf-demo-") as scratch,
         demo_session(Path(scratch)),
-        claude_code_module(
-            os.environ["CLAUDE_CODE_SESSION_ID"], json.dumps({"title": DEMO_TITLE})
-        ),
     ):
         page_dir = Path(scratch) / "page"
         cmd_init(page_dir, packages)

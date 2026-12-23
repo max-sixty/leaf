@@ -664,12 +664,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert (unnamed.code, unnamed.values["kind"]) == ("invalid-event", "comment")
     assert events_model.read_events(page_dir) == before
 
-    [refused] = command_findings(
-        "thread", "edit", str(page_dir), root, "--text", "y", "--title", " "
-    )
-    assert (refused.code, refused.values["kind"]) == ("invalid-event", "thread_title")
-    assert events_model.read_events(page_dir) == before
-
     # A long or multiline title is collapsed to one line and stored whole without truncation.
     words = "Which store the cache should use,\nweighed by its write amplification and its recovery time"
     expected = " ".join(words.split())
@@ -690,21 +684,10 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert heard_next() == []
     assert followed == logged(followed)
     assert followed["parent"] == root
-    assert [
-        event["title"]
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "thread_title"
-    ] == []
     later = followed["id"]
 
     # Every command naming a thread takes any message in it, as reply does.
-    [renamed] = written(["thread", "edit", str(page_dir), later, "--title", "Store"])[
-        "records"
-    ]
-    assert (renamed["thread"], renamed["title"]) == (root, "Store")
-    [edited] = written(["thread", "edit", str(page_dir), later, "--text", "and WAL"])[
-        "records"
-    ]
+    edited = written(["thread", "edit", str(page_dir), later, "--text", "and WAL"])
     assert (edited["kind"], edited["message"]) == ("edit", later)
     read = leaf("page", "state", page_dir, later)
     assert read.exit_code == 0, read.output

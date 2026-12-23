@@ -281,15 +281,6 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "thread_title",
-            "author": "agent",
-            "thread": comment,
-            "title": "Rollout safety",
-        },
-    )
     weeks_ago = datetime.now(UTC) - timedelta(days=21)
     append_carried_log_record(
         serve.page_dir,
@@ -369,15 +360,6 @@ def _old_resolve_below_the_fold(serve):
         for e in events_model.read_events(serve.page_dir)
         if e["kind"] == "comment"
     ]
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "thread_title",
-            "author": "agent",
-            "thread": comment,
-            "title": "Feeder",
-        },
-    )
     resolve = append_carried_log_record(
         serve.page_dir,
         {

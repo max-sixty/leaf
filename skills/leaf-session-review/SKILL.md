@@ -61,8 +61,8 @@ Focus on outcomes that tests and narrow evals cannot see:
   or `index.html` reads right after deliveries, ignored hooks or reminders, foreground
   commands blocking incoming updates, and slow pickups or unanswered comments.
 - **Background automation and harness quirks**: yield, errors, and uncached token cost
-  of the turn-end check (`turn_end_check`, and `page_repair` for the fork it starts), line/summary
-  forks, and thread titles; harness-specific delivery, wake, and sandbox behavior.
+  of the turn-end check (`turn_end_check`, and `page_repair` for the fork it starts), and line and
+  summary forks; harness-specific delivery, wake, and sandbox behavior.
 - **Authoring fit and user practice**: pages built where chat would have been faster
   (or vice versa), reading and decision load, harness config gaps, and personal
   instructions that collide with Leaf.

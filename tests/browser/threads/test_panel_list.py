@@ -14,16 +14,14 @@ from render_cases_interaction import (
 )
 from render_harness import (
     open_page,
-    panel_settled,
     resized,
     take_browser_errors,
     told,
 )
 
-from browser.threads import claim_for_codex, open_panel_thread, thread_row
+from browser.threads import thread_row
 from leaf.agents import thread as thread_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -119,76 +117,6 @@ def test_an_answer_without_a_title_leaves_the_opening_words(browser, serve):
     told(page)
     rendered(page)
     expect(label).to_have_text(opening)
-    assert not take_browser_errors(page)
-
-
-def test_a_title_on_its_way_reads_as_one(browser, serve, request):
-    """While an agent holds the page and owes an untitled thread its work, a title is
-    on its way (thread_titles.py), so every surface drawing the thread's name says so
-    rather than naming the thread with its opening words, until the title lands:
-    Threads' row, Page Map's row, the agent's card in On, and the heading over the
-    thread's view and on its margin card's head line. A page nobody holds is sent no
-    title, so there the thread's rows read its opening words, and the two head lines,
-    over the opening message those words would repeat, read Untitled."""
-    url = serve(PANEL_PAGE)
-    opening = "Is the workshop room accessible?"
-    pending = "Naming thread…"
-    root = panel_comment(serve.page_dir, opening, {"element": "h-how"})
-    page = open_page(browser, url)
-    marker = page.locator('[data-lf-margin-for="h-how"] .lf-margin-marker')
-    marker.click()
-    card = page.locator(".lf-margin-preview")
-    heading = card.locator(".lf-margin-thread-title")
-    expect(
-        card.get_by_role("button", name="Resolve thread", exact=True)
-    ).to_be_visible()
-    expect(heading).to_have_text("Untitled")
-    expect(heading.locator(".lf-thread-name-untitled")).to_be_visible()
-    card.get_by_role("button", name="Close thread card", exact=True).click()
-    expect(card).to_be_hidden()
-    label = thread_row(page, root).locator(".lf-fp-label")
-    expect(label).to_have_text(opening)
-
-    claim_for_codex(serve.page_dir, request)
-    told(page)
-    # A screen reader still hears the opening words, after the placeholder.
-    spoken = f"{pending} {opening}"
-    expect(label.locator(".lf-thread-name-pending")).to_have_text(pending)
-    expect(thread_row(page, root)).to_have_accessible_name(
-        re.compile(f"^{re.escape(spoken)} Queued for Codex$")
-    )
-    page.keyboard.press("Escape")
-    panel_settled(page, open=False)
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+p")
-    mapped = page.locator(".lf-page-map-dialog .lf-page-map-action-label-word")
-    expect(mapped.locator(".lf-thread-name-pending")).to_have_text(pending)
-    page.keyboard.press("Escape")
-    open_on_me(page)
-    panel_settled(page, view="on-list")
-    page.locator(".lf-fp-filters button").filter(has_text="On Codex").click()
-    owed = page.locator('.lf-fp-on-item[data-lf-list="agent"]')
-    expect(owed.locator(".lf-thread-name-pending")).to_have_text(pending)
-    marker.click()
-    expect(heading.locator(".lf-thread-name-pending")).to_be_visible()
-    expect(heading).to_have_text(spoken)
-    card.get_by_role("button", name="Close thread card", exact=True).click()
-    expect(card).to_be_hidden()
-    open_panel_thread(page, root)
-    title = page.locator(".lf-fp-head .lf-fp-title")
-    expect(title.locator(".lf-thread-name-pending")).to_have_text(pending)
-    expect(title.locator(".lf-thread-name-pending")).to_be_visible()
-    expect(title).not_to_have_class(re.compile(r"\blf-quiet\b"))
-    expect(title).to_have_text(spoken)
-
-    append_carried_log_record(
-        serve.page_dir,
-        thread_model.title_event(
-            root, "Workshop access", {"agent": "Codex", "session": "codex-thread"}
-        ),
-    )
-    told(page)
-    expect(title).to_have_text("Workshop access")
     assert not take_browser_errors(page)
 
 

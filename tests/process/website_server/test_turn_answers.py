@@ -231,7 +231,6 @@ class Provider:
         monkeypatch.setattr(harness, "_request", self.request)
         monkeypatch.setattr(harness, "_send", self.send)
         monkeypatch.setattr(harness, "_interrupt", lambda *args, **kwargs: None)
-        monkeypatch.setattr(website_server, "name_thread", lambda *args: None)
 
     def request(self, resources, method, params):
         status = {"type": self.thread}

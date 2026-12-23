@@ -24,14 +24,10 @@ from leaf.source.registry.schema import json_validator
 TIMEOUT = 60
 
 
-class RateLimited(RuntimeError):
-    """The provider refused the request for rate limits (HTTP 429)."""
-
-
 def ask_completion(session_id: str, request: dict) -> dict:
     """Ask `session_id`'s hooks module or extension for a completion (`completions.ask`),
-    giving it the model budget inside `TIMEOUT`, and raise `RateLimited` on HTTP 429
-    or `RuntimeError` when the reply holds no text."""
+    giving it the model budget inside `TIMEOUT`, and raise `RuntimeError` when the
+    reply holds no text."""
     reply = completions.ask(
         session_id,
         {
@@ -46,7 +42,7 @@ def ask_completion(session_id: str, request: dict) -> dict:
         detail = (
             f" (HTTP {status}: {error})" if status else f": {error}" if error else ""
         )
-        raise (RateLimited if status == 429 else RuntimeError)(
+        raise RuntimeError(
             f"the completion gave no answer: {reply.get('failed')}{detail}"
         )
     return reply

@@ -69,7 +69,6 @@ from leaf.base.leases import adapter_is_live
 from leaf.base.server import running_server
 from leaf.base.sessions import hooks_ran
 from leaf.commands.agent_state import cmd_page_state
-from leaf.log.event_log import read_events
 from leaf.log.events import logged_fragment
 from leaf_dev import ROOT
 from leaf_dev.arms import environment
@@ -79,7 +78,6 @@ from leaf_dev.commands.journey._journey import (
     Terminal,
     User,
     isolated,
-    title,
     user_at,
 )
 from leaf_dev.eval_codex import records_for
@@ -266,10 +264,6 @@ def steps(codex: Codex, user: User, page: Path, executable: str) -> None:
                 ),
                 "the question is not on the user in its thread",
             )
-        require(
-            title(read_events(page), posted) is not None,
-            "the rich thread was not titled",
-        )
         step(rich, started)
 
     started = time.monotonic()

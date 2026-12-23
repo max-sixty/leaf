@@ -108,17 +108,15 @@ def test_walking_the_threads_lands_each_on_its_latest_message(browser, serve):
     ), "the long thread fits its view, so landing its latest message proves nothing"
 
 
-def test_agent_titles_update_without_losing_the_users_draft(browser, serve):
+def test_a_thread_renamed_keeps_the_users_draft(browser, serve):
     url = serve(PANEL_PAGE)
     opening = "I was wondering which space would be easier for everyone to find."
     root = panel_comment(serve.page_dir, opening, {"element": "h-how"})
     other = panel_comment(serve.page_dir, "Keep the filter rows compact.")
     page = open_page(browser, url)
-    thread = open_panel_thread(page, root)
+    open_panel_thread(page, root)
     title = page.locator(".lf-fp-head .lf-fp-title")
-    # Untitled, the view's head reads Untitled rather than repeat the opening message
-    # right under it.
-    expect(title).to_have_text("Untitled")
+    expect(title).to_have_text(opening)
     editor = panel_field(page)
     write(editor, "Keep this unfinished reply")
     for name in ("Workshop venue", "Terrace accessibility"):
@@ -129,7 +127,7 @@ def test_agent_titles_update_without_losing_the_users_draft(browser, serve):
                 "edit",
                 str(serve.page_dir),
                 root,
-                "--title",
+                "--text",
                 name,
             ],
         )
@@ -137,7 +135,6 @@ def test_agent_titles_update_without_losing_the_users_draft(browser, serve):
         told(page)
         expect(title).to_have_text(name)
         expect(editor).to_have_js_property("value", "Keep this unfinished reply")
-        expect(thread.get_by_text(opening, exact=True)).to_be_visible()
     # Threads finds the thread by the title the agent gave it.
     page.locator(".lf-fp-back").click()
     panel_settled(page, view="threads")

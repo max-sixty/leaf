@@ -35,22 +35,18 @@ from render_harness import (
     scroll_settled,
     select_words,
     sending,
-    told,
     write,
 )
 
-from browser.margin import CARD_AT_REST, MARGIN_EDITOR_ROOTS
+from browser.margin import MARGIN_EDITOR_ROOTS
 from browser.threads import (
     LANDING_WORDS,
     _shadow_tree_widget,
     append_agent_reply,
-    claim_for_codex,
     long_diff_thread,
     open_panel_thread,
     paste_image,
 )
-from leaf.agents import thread as thread_model
-from leaf.log import event_log as events_model
 from leaf.source.render_probes import one_frame, rendered
 from leaf_dev.browser import PANEL_THREAD, chromium_alone
 
@@ -128,90 +124,6 @@ def test_thread_actions_share_consistently_sized_message_headers(
             geometry
         )
         assert geometry["bodyLeft"] == geometry["headLeft"], geometry
-
-
-FIRST_LINE = """root => {
-  const words = document.createRange();
-  words.selectNodeContents(root);
-  return words.getClientRects()[0].top;
-}"""
-
-
-def named_in_place(page, serve, request, root):
-    """Name the open card's thread as an agent holding the page does, through the
-    placeholder that shows while it names it, and assert neither step moves the card
-    or its first message's words."""
-    card = page.locator(".lf-margin-preview")
-    heading = card.locator(".lf-margin-thread-title")
-
-    def where():
-        return {
-            "card": card.evaluate("card => card.getBoundingClientRect().top"),
-            "words": card.locator(".lf-msg-text").first.evaluate(FIRST_LINE),
-        }
-
-    expect(heading.locator(".lf-thread-name-untitled")).to_be_visible()
-    rendered(page)
-    # A message just sent rises into place on a transition that `rendered` doesn't wait
-    # for, so the first read waits for the card's motion to end; read mid-rise, the
-    # words stand below where they settle.
-    page.wait_for_function(CARD_AT_REST)
-    before = where()
-    claim_for_codex(serve.page_dir, request)
-    told(page)
-    expect(heading.locator(".lf-thread-name-pending")).to_be_visible()
-    rendered(page)
-    assert where() == pytest.approx(before, abs=0.5), "the placeholder moved them"
-    append_carried_log_record(
-        serve.page_dir,
-        thread_model.title_event(
-            root, "Workshop access", {"agent": "Codex", "session": "codex-thread"}
-        ),
-    )
-    told(page)
-    expect(heading).to_have_text("Workshop access")
-    expect(heading).to_be_visible()
-    rendered(page)
-    assert where() == pytest.approx(before, abs=0.5), "the title moved them"
-
-
-def test_a_sent_comment_s_card_stays_put_until_its_title_comes(browser, serve, request):
-    """The card Send makes of a comment box stays where Send stood it while its head
-    line, which holds the card's presses from the start, takes the placeholder that
-    shows while an agent names the thread and then the title. Where Send stands the
-    words is `test_send_grows_thread_around_the_words`'s to read."""
-    page = open_page(browser, serve(PANEL_PAGE))
-    resized(page, 1440, 900)
-    page.locator("#how-store").click(modifiers=["Alt"], position={"x": 30, "y": 8})
-    expect(page.locator(".lf-response-control")).to_be_visible()
-    page.keyboard.insert_text("Is the workshop room accessible?")
-    rendered(page)
-    page.keyboard.press("Enter")
-    card = page.locator(".lf-margin-preview")
-    expect(card).to_have_attribute("data-lf-thread-placement", re.compile(".+"))
-    round_trip(page)
-    (root,) = [
-        event["id"]
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
-    ]
-    named_in_place(page, serve, request, root)
-
-
-def test_a_card_s_head_line_keeps_its_height_in_large_type(browser, serve, request):
-    """Where the reader's font size makes a line of the name face taller than a head's
-    28px, the card's head line takes that height before its title comes, as its
-    messages' heads do, so the placeholder and the title still move nothing."""
-    url = serve(PANEL_PAGE)
-    root = panel_comment(
-        serve.page_dir, "Is the workshop room accessible?", {"element": "h-how"}
-    )
-    page = open_page(browser, url)
-    resized(page, 1440, 900)
-    page.evaluate("() => { document.documentElement.style.fontSize = '28px'; }")
-    rendered(page)
-    page.locator('[data-lf-margin-for="h-how"] .lf-margin-marker').click()
-    named_in_place(page, serve, request, root)
 
 
 def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve):

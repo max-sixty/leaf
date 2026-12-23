@@ -35,8 +35,8 @@
    gutter has no room for it, as on a phone, leaving the top-right corner free for
    standing margin pins.
 
-   Where a control stands is measured as it is drawn and in the frame a window resize
-   draws, by the Mount on its stand (`MeasureBlock`): the anchor it stands by, the block's
+   Where a control stands is measured as it is drawn and in the frame after a window
+   resize or a widget's move (`LAYOUT`), by the Mount on its stand (`MeasureBlock`): the anchor it stands by, the block's
    colour scheme, the frames the page's sticky headers cut it in (dom/css-anchors.js,
    `headerLevels`), its anchor's insets, and a heading's line. Each control keeps its own
    measurement, and draws itself and its frames from it once it arrives. The control
@@ -80,6 +80,7 @@ import { layoutPx } from "../lib/keeps.js";
 import { hasArea, union } from "../lib/rect.js";
 import { drawn } from "../lib/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import { inChrome } from "../base/ui-marks.js";
 import { DATA_BODY } from "../readings/syntax.js";
@@ -259,7 +260,7 @@ function measure(block         , kind           )          {
 }
 
 /** The Mount on a control's stand, which measures where the control stands over its
- *  block: as it is drawn, in the frame a window resize draws, and as a revision draws
+ *  block: as it is drawn, after a window resize or a widget's move, and as a revision draws
  *  the block as no longer one, as code taken out of its `pre` while the user stays on
  *  it, and as one again. */
 const MeasureBlock = Mount.makeStream(
@@ -278,16 +279,17 @@ const MeasureBlock = Mount.makeStream(
       const redrawn = new MutationObserver(report);
       if (block) redrawn.observe(block, { attributes: true, attributeFilter: [BLOCK] });
       let frame = 0;
-      window.addEventListener(
-        "resize",
-        () => {
-          frame ||= nextRender(() => {
-            frame = 0;
-            report();
-          });
-        },
-        { passive: true, signal },
-      );
+      for (const type of ["resize", LAYOUT])
+        window.addEventListener(
+          type,
+          () => {
+            frame ||= nextRender(() => {
+              frame = 0;
+              report();
+            });
+          },
+          { passive: true, signal },
+        );
       return () => {
         cancelRender(frame);
         redrawn.disconnect();

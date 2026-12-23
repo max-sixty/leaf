@@ -119,12 +119,18 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 
 2. **Make the Leaf page.** Before you write, work out what you have been asked to do once the
    user has read the page. If that waits on their choice or approval, or they may change some
-   of what you propose, the page takes it. Otherwise it asks them nothing. On the first screen,
-   show the answer or state of things, what it rests on, and what you ask of the user;
-   background comes after. Check every sum, and mark a figure or an example you made up as made
-   up. Let size, weight and space say what matters most, not a coloured edge on a box. Choose
-   the type, colours and spacing that suit this subject, in the page's own CSS. Setting
-   `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to yours carries them to Leaf's
+   of what you propose, the page takes it. Otherwise it asks them nothing.
+
+   What would make this page exceptionally useful to the person opening it? Give that the best
+   space on the page. Give people the thing they came to judge. Let them try a proposed
+   interaction, see a change on a real example, or read the exact words in question. Let them
+   see the effect where they act. A control for exploring the page can stay local.
+
+   On the first screen, show the answer or state of things, what it rests on, and what you ask
+   of the user; background comes after. Check every sum, and mark a figure or an example you
+   made up as made up. Let size, weight and space say what matters most, not a coloured edge on
+   a box. Choose the type, colours and spacing that suit this subject, in the page's own CSS.
+   Setting `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to yours carries them to Leaf's
    controls. Write `<page>/index.html` with its style and script inside it, so that one save
    changes the whole page. A file it loads goes in `<page>/page/`. Give each section, table and
    figure an `id`: a link or a comment lands there. Where a tab or a script hides one, use

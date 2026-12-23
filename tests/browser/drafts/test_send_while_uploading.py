@@ -259,14 +259,10 @@ def test_a_send_goes_while_the_user_reads_on_beside_its_box(browser, serve, box,
     elif act == "tab back":
         page.keyboard.press("Shift+Tab")
     elif act == "scroll":
-        page.evaluate(
-            """() => { window.scrolled = new Promise((resolve) =>
-              addEventListener("scrollend", resolve, { once: true })); }"""
-        )
+        # The wheel scrolls in one frame, for which Firefox sends no `scrollend`.
         page.mouse.move(8, 300)
         page.mouse.wheel(0, 900)
-        page.evaluate("window.scrolled")
-        assert page.evaluate("scrollY") > 0
+        page.wait_for_function("scrollY > 0")
     else:
         page.locator("h1").first.click()
     if act != "scroll":

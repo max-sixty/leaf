@@ -4,37 +4,36 @@ log and the harness's record of the session.
 A reply runs from the comment's admission to the reply's, both on the page server's
 clock. `turn_phases` splits that span into:
 
-- `busy`: the harness was already in a turn, which lasts until none of that turn's calls
-  is out, or the turn ends;
+- `busy`: where a turn was already running at the admission, the time until that turn's
+  next tool result that leaves no call out, or until the turn ends;
 - `delivery`: Leaf handing the comment over, until its `opened` pickup in the page's
   log. Where the agent ran tools before that pickup, as with Codex's queue, the harness
-  had handed it a pointer to read. Delivery then ends when the harness took the pointer,
-  and the tools are the agent's work;
-- `model`, `tool` and `idle` in turn until the reply. A `tool` phase lasts until every
-  call out has returned, and `idle` is the time between turns.
+  had handed it a pointer to read. Delivery then ends at the end of `busy`, or at the
+  first turn to start after the admission, and the tools are the agent's work;
+- `tool`: from a tool call until every call out has returned;
+- `idle`: between turns, once `busy` or `delivery` is over;
+- `model`: the rest.
 
-`reply_breakdown` adds the phases up and takes out Leaf's share, which is delivery, its
-commands and its hooks. The hooks come out of the model and tool time, but the commands
-only out of the tool time, so a command that runs on while the model works counts in
-both.
+`reply_breakdown` adds the phases up and gives Leaf's share: delivery, its commands and
+its hooks. `otherToolsMs` leaves out both commands and hooks, `modelMs` leaves out only
+hooks, and `idleMs` leaves out neither. So a command that runs while the model works
+counts in both `leafMs` and `modelMs`, and the parts then add up to more than the reply.
 
 `pickup_wait` names what ended the wait before the pickup.
 
-All three read one form of record, which `claude_code_records` and
-`claude_code_debug_records` make from Claude Code's files and the journey's modules from
-the other harnesses' streams. Each record has a `received_at` and a `type`:
+All three read records in one form. `claude_code_records` and
+`claude_code_debug_records` make them from Claude Code's files, and the journey's
+modules make them from the other harnesses' streams. The records must be in order of
+`received_at`, since nothing here sorts them. Each has a `type`:
 
 - `assistant` and `user`, whose content holds `tool_use` and `tool_result` parts;
 - `turn_start`, with the `origin` of the turn where the harness names one, and
   `turn_end`;
-- `model_response`, where a response ended, at its last tool call or after its calls
-  returned, with its `outputTokens` where the harness reports them;
-- where the harness reports them, `request` as it sent the model a request,
-  `first_output` as the response began to arrive, and `leaf_hook` as one of Leaf's hooks
-  ended, with its `ms`.
-
-Without a `first_output`, a call's time is in `modelMs` but in neither `waitMs` nor
-`generationMs`.
+- `model_response`, where the harness reports that a response ended, with its
+  `outputTokens`. Some harnesses report it only once the response's calls have returned;
+- `request`, where the harness reports sending the model a request;
+- `first_output`, where the harness reports a response's first output;
+- `leaf_hook`, where the harness reports that one of Leaf's hooks ended, with its `ms`.
 """
 
 import json
@@ -48,7 +47,6 @@ from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.state import PLUGIN_ROOT
 
 CD_PREFIX = re.compile(r"^cd \S+ && ")
-# The summary of the task notification Leaf's watch wakes Claude Code with.
 LEAF_WAKE = next(
     hook["rewakeSummary"]
     for group in json.loads((PLUGIN_ROOT / "hooks" / "hooks.json").read_text())[
@@ -66,8 +64,8 @@ def instant(ts: str) -> float:
 
 
 def call_label(part: dict) -> str:
-    """What a `tool_use` part ran: its shell command, the `leaf` words a Leaf MCP tool
-    ran, or the tool's name."""
+    """What a `tool_use` part ran: its shell command after any leading directory change,
+    the `leaf` words a Leaf MCP tool ran, or the tool's name."""
     arguments = part["input"]
     if "command" in arguments:
         return CD_PREFIX.sub("", arguments["command"])
@@ -217,11 +215,8 @@ def turn_phases(
 def command_spans(
     commands: list[dict], start: float, end: float
 ) -> list[tuple[float, float]]:
-    """When Leaf's `commands` records ran on a reply. `start` is the comment's
-    admission, or where a working harness took it, and `end` is the reply's admission. A
-    command that started before `start`, such as a page server's, is no part of the
-    reply. The command that posts the reply exits after `end`, so its span stops
-    there."""
+    """When Leaf's `commands` records ran on a reply, from `start`, where the harness
+    took the comment, to `end`, the reply's admission."""
     return [
         (began, min(instant(command["ts"]), end))
         for command in commands
@@ -257,11 +252,15 @@ def reply_breakdown(
     up. `commands` are the `leaf_command` records of the session's `leaf` commands.
 
     `leafHooksMs` is the hooks' time beyond delivery and the commands. `harnessMs` is
-    the model phases' time before each request was sent, such as other plugins' hooks
-    take. `modelCalls` has one entry for each model response, or for each model phase
-    where the harness reports no responses. A response's tool calls can run while it
-    still streams, so one response may span several model phases. Where its first output
-    is timed, the phases after its first count as generation."""
+    the model phases' time before each request was sent, such as the time other plugins'
+    hooks take. `waitMs` runs from the request to the first output, and `generationMs`
+    from there. Where the harness reports no request, `waitMs` starts with the phase, so
+    it includes the harness's own time. Where it reports no first output, the time is in
+    `modelMs` but in neither of them.
+
+    A response's tool calls can run while it still streams. So consecutive model phases
+    that come before the same `model_response` share one entry of `modelCalls`, and the
+    later ones are generation."""
     if picked_up is None:
         return None
     phases = _phases(records, admitted, picked_up, replied)
@@ -445,9 +444,7 @@ def claude_code_transcript_path(session: str) -> Path | None:
 
 
 def transcript_records(path: Path) -> list[dict]:
-    """The records of the Claude Code transcript at `path`, one JSON object a line.
-    Claude Code's strings can hold U+2028 and U+2029 raw, which `splitlines` would split
-    on. The bytes after the last newline are a record it is still writing."""
+    """The records of the Claude Code transcript at `path`, one JSON object a line."""
     written, _, _ = path.read_bytes().rpartition(b"\n")
     return [json.loads(line) for line in written.decode().split("\n") if line]
 
@@ -462,14 +459,10 @@ def claude_code_records(native: list[dict]) -> list[dict]:
     """The transcript records `native` in the form the module's header describes.
 
     Claude Code writes each content block of a response as a record of its own, all with
-    the response's message id, and the last one holds the response's whole usage. The
-    input that starts a turn carries `turnPosition`, which a compaction's summary copies
-    without starting one.
+    the response's message id, and the last one holds the response's whole usage.
 
     `origin` is Claude Code's `turnOrigin`, except `leaf_wake` for the task notification
-    Leaf's watch wakes the session with and `leaf_nudge` for Leaf's nudge. A nudge that
-    resumes a background job arrives as the job's prompt, which Claude Code calls
-    `human`."""
+    Leaf's watch wakes the session with and `leaf_nudge` for Leaf's nudge."""
     records = []
     responses: dict[str, dict] = {}
     for record in native:
@@ -502,7 +495,6 @@ def claude_code_records(native: list[dict]) -> list[dict]:
     return sorted(records, key=lambda record: instant(record["received_at"]))
 
 
-# Lines of Claude Code's debug log (`--debug-file`).
 REQUEST_LINE = re.compile(r"^(\S+) \[DEBUG\] \[API REQUEST\] \S+ .*source=(\S+)")
 FIRST_BYTE_LINE = re.compile(
     r"^(\S+) \[DEBUG\] \[API:timing\] first byte after (\d+)ms"
@@ -518,9 +510,7 @@ SAME_REQUEST = 0.02
 
 def claude_code_debug_records(log: str) -> list[dict]:
     """The main thread's requests and their first outputs, and Leaf's hooks, from
-    Claude Code's debug log. Other sources' requests, such as a prompt suggestion's, run
-    beside the main thread's, and a first byte names no source, so it is matched to a
-    request by the time it says that request was sent."""
+    Claude Code's debug log (`--debug-file`)."""
     records, sent = [], []
     for line in log.splitlines():
         if match := REQUEST_LINE.match(line):

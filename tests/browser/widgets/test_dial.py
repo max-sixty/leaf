@@ -16,6 +16,7 @@ from render_harness import (
     open_page,
     press_visible,
     resized,
+    scroll_settled,
 )
 
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
@@ -59,6 +60,45 @@ def top(page, selector):
     """Where the node stands once the blocks have finished gliding into place."""
     page.wait_for_function("() => document.getAnimations().length === 0")
     return page.locator(selector).evaluate("node => node.getBoundingClientRect().top")
+
+
+def test_back_between_topics_returns_to_the_line(browser, serve):
+    """One topic has a dial's bar at the window's top and the other none. A link between
+    them lands its section clear of the bar, and Back returns the reader to the line they
+    left, however often they go."""
+    words = "".join(f"<p>Paragraph {n} of the overview.</p>" for n in range(60))
+    dial = "".join(section(name, 3) for name in SECTIONS)
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Topics",
+                '<h1>Topics</h1><lf-tabs id="topics" flow="page">'
+                f'<lf-tab id="overview" label="Overview">{words}'
+                '<p id="from">See <a id="to-cause" href="#cause">the cause</a>.</p>'
+                f'{words}</lf-tab><lf-tab id="detail" label="Detail">'
+                f'<lf-dial id="dial">{dial}</lf-dial></lf-tab></lf-tabs>',
+            )
+        ),
+    )
+    resized(page, 1440, 900)
+    link = page.locator("#to-cause")
+    page.locator("#from").evaluate(
+        "p => scrollBy({ top: p.getBoundingClientRect().top - 400, behavior: 'instant' })"
+    )
+    scroll_settled(page)
+    left = link.bounding_box()["y"]
+    for _ in range(3):
+        link.click()
+        heading = page.locator("#cause h2")
+        expect(heading).to_be_in_viewport()
+        scroll_settled(page)
+        bar = page.locator(".lf-dial-bar").bounding_box()
+        assert heading.bounding_box()["y"] >= bar["y"] + bar["height"]
+        page.go_back()
+        expect(link).to_be_in_viewport()
+        scroll_settled(page)
+        assert link.bounding_box()["y"] == pytest.approx(left, abs=2)
 
 
 def test_depths_fold_keep_the_place_and_restore(browser, serve):

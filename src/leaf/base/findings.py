@@ -1259,10 +1259,6 @@ _TEXT = {
             " automatically; omit manual `{name}()` scrolling"
         ),
     }[v["kind"]].format(**v),
-    "js-history-write": lambda at, v: (
-        f"{v['file']}:{v['line']}: do not call `history.{v['name']}()`; Leaf owns"
-        " document history traversal"
-    ),
     "js-rendering-global": lambda at, v: (
         f"{v['file']}:{v['line']}: use `nextRender`, `nextFrame`, `cancelRender`, or"
         f" `sizeObserver` (`/runtime/lib/frame-pass.js`) instead of `{v['name']}` so"
@@ -1280,17 +1276,6 @@ _TEXT = {
     "js-children-spread": lambda at, v: (
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
-    ),
-    "js-layout-isolation": lambda at, v: (
-        f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
-        " theme tokens and CSS `@container` queries instead"
-    ),
-    "js-controls-by-role": lambda at, v: (
-        f"{v['file']}:{v['line']}: control-faces header must describe every role in"
-        " `ACTION_FACES` in the table's exact order"
-        if v["kind"] == "doc-order"
-        else f"{v['file']}:{v['line']}: build controls by role with `pressAttributes`,"
-        f" `offerAction`, or `actionPress` instead of spelling `{v['name']}`"
     ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"

@@ -1210,6 +1210,7 @@ function renderPageRow(
     );
   const row = tooltip(h, active ? shownRow.scope(button) : button, {
     key: `row:${page.page_key}`,
+    side: "inline-end",
     name: page.title,
     detail: [meta && age ? h.span.children(meta, " · ", age) : meta || age, ...notes],
     disabled: exhibit || popoverOpen,
@@ -1313,6 +1314,7 @@ function renderSession(
     );
   const row = tooltip(h, button, {
     key: `row:${entry.key}`,
+    side: "inline-end",
     name: entry.title,
     detail: [
       meta.length > 0 && age
@@ -1479,7 +1481,13 @@ function renderRequest(
         .attr("disabled", exhibit ? "" : undefined)
         .on("click", FleetMessage.OpenAnswer({ thread }))
         .children(lines),
-      { key: `row:${id}`, name: title, detail: line ? [line] : [], disabled: exhibit },
+      {
+        key: `row:${id}`,
+        side: "inline-end",
+        name: title,
+        detail: line ? [line] : [],
+        disabled: exhibit,
+      },
     ),
   );
 }

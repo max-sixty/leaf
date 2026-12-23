@@ -1,13 +1,14 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
 reload or a copied address comes back to it; that page stays shown while it is off the
 list; a press on a row opens its page with focus in it, while `k` keeps focus on the row
-it opens; a Sweep steps through what waits on the user across pages, opening each at its
-question; a session holding several pages has a row of its own over a row for each,
-whose End session asks Fleet's agent to end the session, and each page's Close page to
-close that page alone, while a session holding one page ends from its page's row;
-Sessions without a page lists the running sessions holding no page Fleet lists, each of
-which Ask for a page asks Fleet's agent to get one; and each request leaves the list
-where the user pressed for it.
+it opens; a row's tooltip stands beside the sidebar, clear of the other rows; a Sweep
+steps through what waits on the user across pages, opening each at its question; a
+session holding several pages has a row of its own over a row for each, whose End
+session asks Fleet's agent to end the session, and each page's Close page to close that
+page alone, while a session holding one page ends from its page's row; Sessions without
+a page lists the running sessions holding no page Fleet lists, each of which Ask for a
+page asks Fleet's agent to get one; and each request leaves the list where the user
+pressed for it.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a document holding one text box, as one `pages` event
@@ -208,6 +209,43 @@ def test_rows_hold_still_under_the_pointer_through_a_press_on_one(browser, serve
     expect(page.locator('lf-fleet iframe[data-lf-active="1"]')).to_be_focused()
     rendered(page)
     expect(titles).to_have_text(held)
+
+
+def test_a_row_s_tooltip_stands_beside_the_sidebar(browser, serve):
+    """Resting the pointer on a row opens its tooltip beside the sidebar, level with the
+    row, so the rows above and below it stay in view. The pointer on the row's ···, or a
+    Tab onto it while the pointer rests on the row, leaves the ···'s own tooltip the only
+    one standing (runtime/lib/tooltip.js, one tooltip at a time)."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    titles = ("Cut the importer over", "Draft the minutes", "Survey notes")
+    page = _listing(
+        browser,
+        [_listed(origin, c * 32, t) for c, t in zip("abc", titles, strict=True)],
+    )
+    page.goto(fleet_url)
+    wait_until_ready(page)
+    shown = page.locator(".lf-preview-face:visible")
+    row = page.locator("lf-fleet .lf-fleet-row", has_text="Draft the minutes")
+    card = [re.compile(r"^Draft the minutes")]
+    row.hover()
+    expect(shown).to_have_text(card)
+    tip, at = shown.bounding_box(), row.bounding_box()
+    assert tip["x"] >= at["x"] + at["width"]
+    assert at["y"] < tip["y"] + tip["height"] / 2 < at["y"] + at["height"]
+
+    more = page.get_by_role("button", name="Details and actions for Draft the minutes")
+    more.hover()
+    expect(shown).to_have_text(["Details and actions for Draft the minutes"])
+
+    # The ···'s tooltip stands over the middle of the row, so the pointer comes back by
+    # the row's start.
+    row.hover(position={"x": 8, "y": 8})
+    expect(shown).to_have_text(card)
+    row.focus()
+    page.keyboard.press("Tab")
+    expect(more).to_be_focused()
+    expect(shown).to_have_text(["Details and actions for Draft the minutes"])
 
 
 def test_the_shown_page_stays_while_its_server_restarts(browser, serve):

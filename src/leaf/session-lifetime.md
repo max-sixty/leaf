@@ -18,7 +18,8 @@ that outlives one, such as a background job's record or a desktop chat
 owned, that session ends. A session whose owner outlives the process only has its turn
 closed, and it goes on holding its pages (`sessions.end_harness_instance`). Codex's word
 that a session ended can reach Leaf seconds late, after the user has resumed that
-session, so it ends nothing once a later turn has opened.
+session, so it ends nothing once a later turn has opened. In a session whose host starts
+the turns through Codex's App Server, only the host closes a turn.
 
 A turn is opened by a prompt, by a host that starts turns through Codex's App Server, or
 by what Leaf reads in Codex's transcript, and takes the harness's own id for it where

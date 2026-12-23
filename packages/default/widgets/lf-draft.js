@@ -64,6 +64,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { diffArrays } from "/vendor/array-diff.esm.js";
 import {
   aimedAt,
   nameOf,
@@ -102,7 +103,6 @@ import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
-import { mergeSentences } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -594,13 +594,46 @@ const keptEdit = (id        , saved        ) => {
   return null;
 };
 
+/** `own`, which began as `was`, with the paragraphs `now` changed, except those `own`
+ *  changed too, which stand as `own` has them. */
+export function mergeParagraphs(was        , own        , now        ) {
+  const parts = (text        ) => text.split(/(\n\s*\n)/);
+  const base = parts(was);
+  const editsIn = (text        ) => {
+    const edits                                                = [];
+    let at = 0;
+    for (const { added, removed, value } of diffArrays(base, parts(text))) {
+      let edit = edits.at(-1);
+      if ((added || removed) && edit?.to !== at)
+        edits.push((edit = { from: at, to: at, put: [] }));
+      if (added) edit .put = value;
+      else at += value.length;
+      if (removed) edit .to = at;
+    }
+    return edits;
+  };
+  const mine = editsIn(own);
+  const theirs = editsIn(now).filter((edit) =>
+    mine.every(
+      ({ from, to, put }) =>
+        (to <= edit.from || edit.to <= from) &&
+        !(from === edit.from && to === edit.to && put.join() === edit.put.join()),
+    ),
+  );
+  for (const { from, to, put } of [...mine, ...theirs].sort(
+    (a, b) => b.from - a.from || b.to - a.to,
+  ))
+    base.splice(from, to - from, ...put);
+  return base.join("");
+}
+
 // The words the open editor saves: those the user typed, with what changed in the saved
 // words since the ones the edit began from (`over`, kept beside it in the draft store).
 const wordsToSave = (id        , saved        ) => {
   const kept = draft(id, "edit").read();
   if (!kept) return saved;
   const { over = saved } = (kept.payload ?? {})                     ;
-  return mergeSentences(over, kept.text, saved);
+  return mergeParagraphs(over, kept.text, saved);
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.

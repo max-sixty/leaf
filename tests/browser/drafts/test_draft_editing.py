@@ -2394,10 +2394,12 @@ PRICE_EMAIL = """Hi all,
 
 Prices go up on 1 February.
 
-Wages are up 22%. We have put in a training board. We open late on Sundays.
+Wages are up 22%. We open late on Sundays.
+
+We have put in a training board.
 
 Jo"""
-BOARD = "We have put in a training board. "
+BOARD = "We have put in a training board.\n\n"
 
 
 def email_page(words):
@@ -2426,9 +2428,9 @@ def saved_edits(page_dir):
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_save_holds_the_user_s_words_and_a_version_s_changes(engine, request, serve):
-    """The agent takes a sentence out of the paragraph the user is typing in and adds a
-    line at the end. The user types on in the word they were in, the page reloads, and
-    the save holds both writers' changes."""
+    """The agent takes out one paragraph and adds another while the user types in a third.
+    The user types on in the word they were in, the page reloads, and the save holds
+    both writers' changes."""
     page = open_page(
         request.getfixturevalue(engine), live_url(serve(email_page(PRICE_EMAIL)))
     )
@@ -2451,8 +2453,8 @@ def test_a_save_holds_the_user_s_words_and_a_version_s_changes(engine, request, 
 
 
 def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
-    """The agent takes out a sentence the user has begun to change. They undo that and
-    save, and the sentence stays out."""
+    """The agent takes out a paragraph the user has begun to change. They undo that and
+    save, and the paragraph stays out."""
     page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
     editor = edit_email(page, "a training")
     page.keyboard.type("x")
@@ -2498,9 +2500,9 @@ def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(
     stamp_page(serve.page_dir, email_page("Open Wednesday."), "Wednesday")
     wait_for_revision(page, 3)
     page.locator("h1").click()
-    expect(shown).to_have_text("Open Wednesday. Bring a coat.")
+    expect(shown).to_have_text("Open Tuesday. Bring a coat.")
     round_trip(page)
-    assert saved_edits(serve.page_dir) == ["Open Wednesday. Bring a coat."]
+    assert saved_edits(serve.page_dir) == ["Open Tuesday. Bring a coat."]
 
 
 def test_a_save_the_agents_rewrite_overtakes_keeps_the_users_words(browser, serve):

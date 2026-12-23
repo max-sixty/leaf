@@ -13,6 +13,7 @@ import {
   Draft,
   DraftName,
   FocusDraft,
+  mergeParagraphs,
   RestTyping,
 } from "../../packages/default/widgets/lf-draft.js";
 
@@ -301,3 +302,39 @@ test("a toolbar press acts once, while its mark is live", () =>
     ]);
     s.resolve(s.pending[0].command, Component.noop);
   }));
+
+test("a save keeps each paragraph the user changed and takes the agent's others", () => {
+  const was = "Hi all,\n\nPrices go up. We put in a board.\n\nSee you soon.\n\nJo";
+  const change = (/** @type {string} */ from, /** @type {string} */ to) =>
+    was.replace(from, to);
+  for (const [name, own, now, merged] of [
+    ["the user changed nothing", was, change("Prices", "Rents"), change("Prices", "Rents")],
+    ["the agent changed nothing", change("Jo", "Jo B"), was, change("Jo", "Jo B")],
+    ["both made one change", `${was}\n\nBye.`, `${was}\n\nBye.`, `${was}\n\nBye.`],
+    [
+      "different paragraphs",
+      change("Jo", "Jo B"),
+      change("See you soon.\n\n", ""),
+      "Hi all,\n\nPrices go up. We put in a board.\n\nJo B",
+    ],
+    [
+      "one paragraph",
+      change("Prices", "All prices"),
+      change("a board", "two boards").replace("soon", "Friday"),
+      change("Prices", "All prices").replace("soon", "Friday"),
+    ],
+    [
+      "a paragraph each at the end",
+      `${was} Bloggs\n\nMine.`,
+      `${was}\n\nBye.`,
+      `${was} Bloggs\n\nMine.\n\nBye.`,
+    ],
+    [
+      "a blank line out beside a paragraph the agent joined",
+      change("board.\n\nSee", "board.\nSee"),
+      change("board.\n\nSee", "board. See"),
+      change("board.\n\nSee", "board.\nSee"),
+    ],
+  ])
+    assert.equal(mergeParagraphs(was, own, now), merged, name);
+});

@@ -330,8 +330,7 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
         events,
         4,
         {3, 4},
-        readings.__getitem__,
-        work_state(events, readings[4], 4, model.UNCLAIMED, model.NOW),
+        work_state(Path("page"), events, readings[4], 4, model.UNCLAIMED, model.NOW),
     )
     for revision in (3, 4):
         [item] = page_questions(state, revision)["all"]
@@ -400,8 +399,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         events,
         2,
         {1, 2},
-        readings.__getitem__,
-        work_state(events, readings[2], 2, model.UNCLAIMED, model.NOW),
+        work_state(Path("page"), events, readings[2], 2, model.UNCLAIMED, model.NOW),
     )
 
     def read(revision):
@@ -878,7 +876,7 @@ def test_a_page_listing_names_the_rows_on_me_holds():
 
 FRAMED = model.leaf_page(
     "Questions",
-    '<p id="intro">Context.</p><section id="case">'
+    '<p id="intro">Context.</p><section id="case"><p>Two weeks of work.</p>'
     '<lf-group id="frame" label="Two routes"><h2 id="head">Two routes</h2><div id="first">'
     + OPTIONS.format(attrs="")
     + "</div>"
@@ -896,9 +894,20 @@ FRAMED = model.leaf_page(
         ({"element": "shown-a", "quote": "A"}, ["widget:choice", "widget:y-choice"]),
         ({"element": "first"}, ["widget:choice"]),
         ({"element": "case"}, ["widget:choice", "widget:y-choice"]),
+        ({"element": "case", "quote": "Two weeks"}, []),
+        ({"element": "case", "datum": "row-1"}, []),
         ({"element": "intro", "quote": "Context"}, []),
     ],
-    ids=["option", "name", "display-only", "part", "section", "elsewhere"],
+    ids=[
+        "option",
+        "name",
+        "display-only",
+        "part",
+        "section",
+        "section-words",
+        "section-row",
+        "elsewhere",
+    ],
 )
 def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     anchor, held
@@ -909,7 +918,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     that reply opens a `--task`. A comment on one question, or on the part of
     the group holding it, leaves its sibling in the group with the user; one on the
     heading naming the group, on a widget there that asks nothing or on the section
-    holding the group is about both, and one elsewhere about none."""
+    holding the group is about both, and one elsewhere, on that section's own words or on
+    a row it draws about none."""
     comment = {
         "kind": "comment",
         "id": "c1",

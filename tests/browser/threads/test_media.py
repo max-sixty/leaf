@@ -21,10 +21,12 @@ from render_cases_layout import (
 from render_cases_navigation import go_to_address
 from render_harness import (
     LONG_PAGE,
+    command_reference_rows,
     example_media,
     leaf_page,
     open_page,
     page_comment,
+    page_path,
     panel_field,
     resized,
     sending,
@@ -226,7 +228,7 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
             leaf_page(
                 "Images",
                 f"""<h1>Images</h1>
-                <lf-shot id="pair" view="pair" before="{before}" after="{after}" alt="the rail"></lf-shot>
+                <lf-shot id="pair" before="{before}" after="{after}" alt="the rail"></lf-shot>
                 <figure>{image.format(before, "Figure")}<figcaption>The figure</figcaption></figure>
                 <table><thead><tr><td></td><th scope="col">Light</th><th scope="col">Dark</th></tr></thead>
                 <tbody><tr><th scope="row">Before</th>
@@ -468,7 +470,7 @@ def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
           const decode = HTMLImageElement.prototype.decode;
           HTMLImageElement.prototype.decode = function () {
             const decoded = decode.call(this);
-            if (!this.closest('.lf-media-viewer-probe') || new URL(this.src).pathname !== src)
+            if (!this.closest('.lf-media-viewer-probe') || !new URL(this.src).pathname.endsWith(src))
               return decoded;
             return decoded.then(() => {
               const pending = Promise.withResolvers();
@@ -664,7 +666,7 @@ def test_a_capture_in_a_reply_s_table_is_named_by_its_column_head(browser, serve
     expect(thread).to_be_visible()
     viewer = page.get_by_role("dialog", name="Image viewer")
     for index, caption in enumerate(("Light", "Dark")):
-        thread.locator('a[href="/media/051bee487bfb5d13.png"]').nth(index).click()
+        thread.locator('a[href$="/media/051bee487bfb5d13.png"]').nth(index).click()
         expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(caption)
         page.keyboard.press("Escape")
         expect(viewer).to_be_hidden()
@@ -916,8 +918,9 @@ def test_the_keyboard_moves_resizes_and_attaches_the_area(browser, serve):
         page.keyboard.press("Enter")
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
-    expect(attachment).to_be_visible()
-    image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
+    source = page_path(attachment.get_attribute("src")).lstrip("/")
+    image = Image.open(serve.page_dir / source)
     assert image.size == (round(moved["width"] * 2), round(moved["height"] * 2))
 
 
@@ -985,8 +988,9 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
         drag()
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
-    expect(attachment).to_be_visible()
-    image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
+    source = page_path(attachment.get_attribute("src")).lstrip("/")
+    image = Image.open(serve.page_dir / source)
     assert image.size == (400, 240)
 
 
@@ -1247,6 +1251,92 @@ def test_the_viewer_s_keys_stand_at_its_own_scope(request, serve, engine):
     expect(page.locator("#second")).to_be_focused()
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_c_in_the_viewer_comments_on_the_image_on_screen(request, serve, engine):
+    """`c` in the viewer closes it and does what `c` does on that image in the page: it
+    opens the box beside the image stepped to, brought into view, or the reply of the
+    thread the image stands in, even while the image is still being prepared. In a
+    page's own modal, where the page has no `c`, the viewer has none. The box has the
+    caret before the browser delivers another key, so every letter typed after `c` is
+    the comment's."""
+    shot, after = SHOT_SRC["before"], SHOT_SRC["after"]
+    url = serve(
+        leaf_page(
+            "Viewer comments",
+            f"""
+            <h1>Viewer comments</h1>
+            <p><img id="first" src="{shot}" width="120" height="60" alt="First"></p>
+            <div style="height: 2000px"></div>
+            <p><img id="second" src="{after}" width="120" height="60" alt="Second"></p>
+            <p id="discussed"><img id="third" src="{shot}" width="120" height="60" alt="Third"></p>
+            <dialog id="modal"><img id="fourth" src="{after}" width="120" height="60" alt="Fourth"></dialog>
+            """,
+        ),
+        media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+    )
+    thread = panel_comment(serve.page_dir, "Too dark", {"element": "discussed"})
+    page = open_page(request.getfixturevalue(engine), url)
+    viewer = page.get_by_role("dialog", name="Image viewer")
+    words = "only 1 of 2 looks right"
+    # Where focus stands in the first task after `c`, ahead of any later key's.
+    page.evaluate(
+        """() => {
+          const { port1, port2 } = new MessageChannel();
+          port1.onmessage = () => {
+            window.afterC = Boolean(document.activeElement?.matches('leaf-text'));
+          };
+          addEventListener('keydown', (event) => {
+            if (event.key === 'c') port2.postMessage(null);
+          }, true);
+        }"""
+    )
+
+    def comments():
+        page.keyboard.press("c")
+        page.wait_for_function("window.afterC !== undefined")
+        assert page.evaluate("window.afterC")
+        page.keyboard.type(words)
+        expect(viewer).to_be_hidden()
+        expect(page.locator("leaf-text:focus")).to_have_js_property("value", words)
+
+    page.locator("#first").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowRight")
+    expect(viewer.locator(".lf-media-viewer-place")).to_have_text("2/3")
+    comments()
+    assert stored_draft_text(page, 'comment:[["element","second"]]') == words
+
+    page.keyboard.press("Escape")
+    page.evaluate("document.querySelector('#modal').showModal()")
+    page.locator("#fourth").click()
+    expect(viewer).to_be_visible()
+    page.keyboard.press("c")
+    rendered(page)
+    expect(viewer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    page.evaluate(
+        """() => {
+          document.querySelector('#modal').close();
+          delete window.afterC;
+          HTMLImageElement.prototype.decode = () => new Promise(() => {});
+        }"""
+    )
+    page.locator("#third").focus()
+    page.keyboard.press("Enter")
+    expect(viewer).to_be_visible()
+    expect(viewer.locator("img.pswp__img")).to_have_count(0)
+    page.keyboard.press("?")
+    expect(
+        command_reference_rows(page, "Image viewer").filter(
+            has_text="comment on the image"
+        )
+    ).to_be_visible()
+    page.keyboard.press("Escape")
+    comments()
+    assert stored_draft_text(page, f"reply:{thread}") == words
+
+
 def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
     """Standalone authored `/media/…` images open the media viewer on click, Enter, and
     Go-to with `cursor: zoom-in` and native `img` role, keeping figure/table captions and
@@ -1289,7 +1379,7 @@ def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
                 </p>
                 <details id="det"><summary><img id="in-summary" src="{shot}" width="60" height="30" alt="Toggle details"></summary><p>Details body</p></details>
                 <label><input id="chk" type="checkbox"><img id="in-label" src="{shot}" width="60" height="30" alt="Toggle box"></label>
-                <lf-shot id="pair" before="{shot}" after="{after}" alt="Before and after"></lf-shot>
+                <lf-shot id="pair" view="slider" before="{shot}" after="{after}" alt="Before and after"></lf-shot>
                 """,
             ),
             media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
@@ -1303,7 +1393,7 @@ def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
     expect(page.locator("#opt-img")).to_have_css("cursor", "zoom-in")
     # Standalone zoomable images keep their screen-reader comment proxy button.
     expect(
-        page.locator(".lf-visual-action", has_text="Respond to img · After render")
+        page.locator(".lf-visual-action", has_text="Respond to image · After render")
     ).to_have_count(1)
 
     # Non-standalone / decorative / widget-internal images do not receive zoom-in or tabindex.

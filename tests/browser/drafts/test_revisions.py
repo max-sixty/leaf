@@ -3,7 +3,7 @@ focus and session, and the revision a draft aims at."""
 
 import pytest
 from in_page import drafts_revisions, tab_drafts, widget_preparation
-from interact_support import append_carried_log_record, append_command
+from interact_support import append_carried_log_record, append_command, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, open_seat_box, panel_comment
 from render_cases_navigation import JOURNEY_V1, NOTED_PAGE, _publish
@@ -254,7 +254,7 @@ def test_executable_revision_preserves_each_editor_identity(browser, serve, kind
         page.locator('#draft-root [data-lf-draft-action="edit"]').click()
         editor = page.locator("#draft-root leaf-text")
     elif kind == "option":
-        editor = page.locator("#options-root .lf-another leaf-text")
+        editor = page.locator("#options-root .lf-options-write leaf-text")
     else:
         page.locator("#passage").click(click_count=3)
         page.keyboard.press("c")
@@ -527,7 +527,7 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     words = "Keep this actual editing session through the executable replacement."
     write(editor, words)
     editor.evaluate("el=>el.setSelectionRange(5,12,'backward')")
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -568,7 +568,7 @@ def test_in_place_revision_restores_the_current_generated_editor(browser, serve,
         _seat, editor = open_seat_box(page, "#seat-root")
         revised = original.replace("What should we do?", "What should we do next?")
     else:
-        editor = page.locator("#options-root .lf-another leaf-text")
+        editor = page.locator("#options-root .lf-options-write leaf-text")
         revised = original.replace("Initial choice", "A revised initial choice")
     write(editor, "An unsent edit keeps its exact selection.")
     editor.evaluate("el=>el.setSelectionRange(4,9,'backward')")

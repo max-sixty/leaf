@@ -16,6 +16,8 @@ from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
 
+import tinycss2
+
 from leaf.base.page_memory import once
 from leaf.base.refusals import Refused
 from leaf.base.schema import (
@@ -255,8 +257,6 @@ def _imports(css: bytes, path: str, root: Path) -> list[str]:
 def _import(rule, source: Path) -> tuple[str, str | None]:
     """The relative path one `@import` in `source` names, and the cascade layer it asks
     for."""
-    import tinycss2
-
     target, *conditions = [t for t in rule.prelude if t.type != "whitespace"] or [None]
     if target is not None and target.type == "function" and target.lower_name == "url":
         target = next((t for t in target.arguments if t.type == "string"), None)

@@ -27,10 +27,8 @@ settled, and emits two readings of them, each the one home of its facts:
   `opened` into a turn, and `start` the start in force on it; `activity` reads them
   with the claim and serves where it stands (`standing`), which the margin, the Page
   Map and a thread's receipt show. `task` names the task it serves, or is
-  null for an update that owes nothing. `pickup_refs` maps each claim the update was
-  delivered under to the newest `answer.ref` a pickup recorded for it
-  (`delivery.record_pickup`); `activity` binds the ref the page's current claim can use
-  onto the answer it owes. An update no delivery has carried has no ref.
+  null for an update that owes nothing. `activity` gives the answer it owes a ref once
+  the page's owner has been handed it.
 
 A task exists only for an update an operation names: the newest input the agent owes
 an answer in a thread, the newest unsettled press the agent owes on a page widget, an
@@ -84,6 +82,7 @@ from leaf.log.events import (
     is_answer,
     settle,
     turn_message,
+    unsent,
 )
 from leaf.log.projection import PageReading
 from leaf.records.tasks import TaskReading, update_task
@@ -120,7 +119,7 @@ def attention_reading(readings) -> dict:
         for projection in ([page.projection] if page is not None else [])
         + [thread.projection]
         for source, spec in projection.actions.values()
-        if source["author"] == "user" and not spec.get("unsent")
+        if source["author"] == "user" and not unsent(source)
     ]
     return {
         "requests": [source["id"] for source, spec in inputs if spec.get("attention")],
@@ -270,9 +269,6 @@ def handed_over(
     # of each phase says which turn took it in (`delivery_*`); a later reminder of it
     # (`record_pickup`) moves that, and leaves a start on it standing.
     first: dict[str, dict] = {}
-    # The newest `answer.ref` the pickups recorded for each input (`record_pickup`)
-    # under each claim its deliveries were captured under.
-    refs: dict[str, dict[str | None, str]] = {}
     for event in events:
         if event["kind"] != "pickup":
             continue
@@ -280,8 +276,6 @@ def handed_over(
             deliveries.setdefault(event_id, {})[event["phase"]] = event
             if event["phase"] != "failed":
                 first.setdefault(event_id, event)
-        for event_id, ref in event.get("refs", {}).items():
-            refs.setdefault(event_id, {})[ref["claim"]] = ref["ref"]
 
     # If the latest start on a widget predates an update's delivery, all the
     # earlier starts do too.
@@ -358,7 +352,6 @@ def handed_over(
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
             "handed_seq": handed["seq"] if handed else None,
-            "pickup_refs": refs.get(source["id"], {}),
             "detail": start["text"] if start else None,
             "detail_seq": start["seq"] if start else None,
             "agent": author.get("agent"),
@@ -404,7 +397,7 @@ def handed_over(
         if document is None:
             continue
         for coordinate, (source, spec) in document.projection.actions.items():
-            if source["author"] != "user" or spec.get("unsent"):
+            if source["author"] != "user" or unsent(source):
                 continue
             key = coordinate[:2]
             if key not in actions or source["seq"] > actions[key][0]["seq"]:
@@ -436,9 +429,7 @@ def handed_over(
         assert page is not None
         unit = source["meaning"]["unit"]
         byid = page.document.by_id
-        if unit not in byid and (
-            spec.get("creates") or (not owed and spec.get("record"))
-        ):
+        if unit not in byid and not owed and spec.get("record"):
             continue
         if owed:
             if _page_action_unsettled(source, coord_seq, settled_widget_seq):

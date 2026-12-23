@@ -727,11 +727,6 @@ class SourceDocument:
         """Ids that trespass on the runtime's own namespace (see id_errors)."""
         return sorted({i for i in self.all_ids if i.startswith("lf-")})
 
-    @property
-    def spaced_ids(self) -> list:
-        """Ids holding ASCII whitespace, which HTML forbids in one (see id_errors)."""
-        return sorted({i for i in self.all_ids if not ASCII_WHITESPACE.isdisjoint(i)})
-
 
 def enclosing_widgets(rec: dict):
     """The lf-* elements standing around one, innermost first."""
@@ -774,8 +769,7 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     """Inside an element the registry marks `exhibit` where its condition holds, a
     widget is a mention rather than a use: it takes no input and asks nothing.
 
-    The holder chain answers it, which is the walk `projection.enclosing_slot` makes
-    and the one `quotedBy` makes over the DOM for a descriptor's own `quoted` flag.
+    The holder chain answers it, the walk `quotedBy` makes over the DOM for a descriptor's own `quoted` flag.
     Asked of `spoken` instead, containment became a question about the page's words:
     the reading that says what stands around one widget walks every character of the
     document to do it, so an action POST on a 90KB page spent forty milliseconds

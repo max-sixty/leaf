@@ -21,8 +21,8 @@ from render_harness import (
     compare_with,
     open_page,
     page_declarations,
-    round_trip,
     select,
+    sending,
     undo,
     write,
 )
@@ -54,17 +54,18 @@ def test_a_reconnected_settled_question_restores_its_comparison_reading(browser,
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     compare_with(page, 1)
     expect(page.locator("#transport .lf-settled-diff")).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="decision"] .lf-tabdiff')).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("")
+    decision = page.locator('[aria-controls="decision"]')
+    expect(decision).to_have_attribute("data-lf-tab-mark", "changed")
+    expect(decision).to_have_accessible_description(re.compile("^1 change"))
+    expect(page.locator('[aria-controls="notes"]')).not_to_have_attribute(
+        "data-lf-tab-mark", "changed"
+    )
     # Version-diff counts wear neutral chip ink/ground, never the user's green.
     chip_bg = token_colour(page, "--lf-chip")
     chip_ink = token_colour(page, "--lf-ink-2")
-    for chip in (
-        page.locator("#transport .lf-settled-diff"),
-        page.locator('[aria-controls="decision"] .lf-tabdiff'),
-    ):
-        expect(chip).to_have_css("background-color", chip_bg)
-        expect(chip).to_have_css("color", chip_ink)
+    chip = page.locator("#transport .lf-settled-diff")
+    expect(chip).to_have_css("background-color", chip_bg)
+    expect(chip).to_have_css("color", chip_ink)
 
     page.evaluate("""() => {
         window.detachedViews = document.getElementById('views');
@@ -76,7 +77,7 @@ def test_a_reconnected_settled_question_restores_its_comparison_reading(browser,
     page.evaluate("() => document.querySelector('main').append(window.detachedViews)")
     expect(page.locator("#transport .lf-settled")).to_have_count(1)
     expect(page.locator("#transport .lf-settled-diff")).to_have_count(0)
-    expect(page.locator('[aria-controls="decision"] .lf-tabdiff')).to_have_text("")
+    expect(decision).not_to_have_attribute("data-lf-tab-mark", "changed")
 
 
 def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
@@ -98,8 +99,8 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     reading rather than editing, so no version and no log has a word to say about
     it.
     """
-    # Hidden-until-found retains its own box. Custom card spacing must return on
-    # disclosure, without spending empty space while the decision is collapsed.
+    # Custom card spacing must return on disclosure, without spending empty space while
+    # the decision is collapsed.
     source = SETTLED_PAGE.replace(
         "</head>",
         "<style>#transport lf-option {padding: 11px; min-height: 80px}</style></head>",
@@ -214,65 +215,34 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     expect(page.locator("#opt-strict")).to_be_visible()
 
 
-def test_a_settled_question_reconciles_added_options_into_its_disclosure(
-    browser, serve
-):
-    """A replayed option stays inside the settled disclosure it belongs to.
-
-    The disclosure's controls describe the complete current option set,
-    including options reconstructed from their `add` in force, and follow the undo
-    that takes that `add` back.
-    """
+def test_a_settled_question_folds_an_answer_in_words_with_its_options(browser, serve):
+    """What the user answers in their own words in an opened settled question folds away
+    with its options, and the disclosure's line names it, on arrival too."""
     page = open_page(browser, serve(SETTLED_QUESTION_PAGE))
     group = page.locator("#jobs")
     row = group.locator(".lf-settled")
 
     row.click()
-    field = text_field(group, name="Another option", exact=True)
+    field = text_field(group, name="Something else", exact=True)
     write(field, "Insulate the camera battery")
-    group.get_by_role("button", name="Add and select option", exact=True).click()
-    round_trip(page)
-    added = group.locator("lf-option[data-lf-added]")
-    added_id = added.get_attribute("id")
-    expect(added).to_be_visible()
+    with sending(page, "the answer in words"):
+        page.keyboard.press("Enter")
+    own = group.locator("lf-option[data-lf-gen]")
+    expect(own).to_be_visible()
 
     row.click()
     page.reload(wait_until="load")
     page.wait_for_function(
         "() => document.body.getAttribute('data-lf-presented') === '1'"
     )
-    row = group.locator(".lf-settled")
     expect(row).to_have_attribute("aria-expanded", "false")
-    expect(group.locator("lf-option:visible")).to_have_count(0)
-    expect(group.locator("lf-option")).to_have_count(4)
-    assert row.evaluate(
-        "row => row.ariaControlsElements.map((option) => option.id)"
-    ) == [
-        "job-mounts",
-        "job-heater",
-        "job-camera",
-        added_id,
-    ]
-
     expect(row).to_have_text("Settled: Insulate the camera battery")
+    expect(group.locator("lf-option:visible")).to_have_count(0)
     row.click()
-    expect(added).to_be_visible()
+    expect(own).to_be_visible()
     row.click()
-
-    # The first undo takes back the pick; the option stays in the disclosure.
     undo(page)
-    expect(group.locator("lf-option[data-lf-added]")).to_have_count(1)
-    expect(group.locator("lf-option")).to_have_count(4)
-    undo(page)
-    expect(group.locator("lf-option[data-lf-added]")).to_have_count(0)
-    expect(group.locator("lf-option")).to_have_count(3)
-    assert row.evaluate(
-        "row => row.ariaControlsElements.map((option) => option.id)"
-    ) == [
-        "job-mounts",
-        "job-heater",
-        "job-camera",
-    ]
+    expect(own).to_have_count(0)
 
 
 def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):

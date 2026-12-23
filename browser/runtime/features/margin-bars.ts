@@ -26,7 +26,8 @@
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short
    one in the gap the blocks left, which the user asked for so that nothing breaks where
-   a change's new side reaches zero. A change's mark is an annotation, so hiding
+   a change's new side reaches zero. A change in a closed `details` puts its bar beside
+   the disclosure's own line until it opens. A change's mark is an annotation, so hiding
    annotations (`g H`) hides its bar. The bar marks the block, not its words: its change's
    Change entry opens which words went and came. The user chose the bar
    over a wash of the block's own background, which hid whatever the block shades
@@ -37,7 +38,7 @@
    describes its own.
 
    The change the user points at with its Change entry, under the pointer or focus
-   (margin-projection.js, `refreshHighlight`), wears the trace a comment's entry draws
+   (margin-projection.js, `trace`), wears the trace a comment's entry draws
    round its passage (`[data-lf-traced]`, element-marks.css), as 1.5px open brackets round
    all its blocks, or round its gap and clear of the words either side (`outlineChange`), which
    says how far the change reaches before the press. The user chose the trace over an
@@ -122,6 +123,7 @@ import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import type { Change, Comparing } from "./version.js";
 import type { Placement, StandRect } from "../readings/target-paint-geometry.js";
 import type { Box } from "../base/box.js";
+import { builtIn } from "../lib/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
@@ -148,19 +150,38 @@ const standInId = (key: string) => `lf-change-gap-${encodeURIComponent(key)}`;
 // as the marks it draws round itself do, so the paint beside an item stands clear of
 // its marker; or `rect`, its placement's reading, where no part of it shows.
 const inked = (target: Element, rect: Box): Box => inkedBox(target) ?? rect;
+const shownAs = (element: Element) => getComputedStyle(element).display;
+const wordsBeside = (target: Element, line: Element): boolean =>
+  [...line.childNodes].some((node) =>
+    node instanceof Element
+      ? node !== target && shownAs(node) === "inline" && wordsBeside(target, node)
+      : node instanceof Text && node.data.trim() !== "",
+  );
+// The block whose words share a line with `target`, as a slider's label does.
+function wordedLine(target: Element) {
+  let line = target.parentElement;
+  if (
+    !line ||
+    !(shownAs(target).startsWith("inline") || shownAs(line).endsWith("flex"))
+  )
+    return null;
+  while (shownAs(line) === "inline" && line.parentElement) line = line.parentElement;
+  return wordsBeside(target, line) ? line : null;
+}
 // The lane a target's bars stand in, which a pin's seat keeps clear of
 // (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
 // target draws and round each box about it whose marks reach the lane
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
-// right-to-left text, and outside its table's marks for a cell, so the bar stands in the
-// margin rather than in the cell before it. A target with no room before it, such as a
+// right-to-left text, and outside its table's marks for a cell or its line's for a
+// target among words, so the bar stands in the margin rather than on the cell or word
+// before it. A target with no room before it, such as a
 // site header standing at the window's edge beside `main`, keeps its bar inside the
 // window, over its own edge.
 export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
-  const table = target.closest("table");
-  const edge = (table && markedBox(table)) ?? { left: Infinity, right: -Infinity };
+  const around = target.closest("table") ?? wordedLine(target);
+  const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
   const left = target.matches(":dir(rtl)")
     ? Math.min(
         Math.max(box.right + room.right, edge.right) + CLEAR,
@@ -317,7 +338,7 @@ const bar = (
   face: {
     key: `${kind} ${elementKey(target)}`,
     className: kind === "change" ? "lf-change-bar" : "lf-at-work-bar",
-    for: target.id || null,
+    for: builtIn(target, "id") || null,
     gap: null,
     traced: false,
   },
@@ -328,13 +349,40 @@ const bar = (
   },
   watches: [target],
 });
+// The bar beside a closed disclosure's own line, for the changes it holds out of sight.
+const foldBar = (line: Element): Item => {
+  const own = bar("change", line);
+  const key = `fold ${elementKey(line)}`;
+  const fold = line.parentElement as HTMLDetailsElement;
+  return {
+    ...own,
+    key,
+    face: { ...own.face!, key },
+    rect: (placed) => {
+      const rect = own.rect(placed);
+      return fold.open ? { ...rect, bottom: rect.top } : rect;
+    },
+    watches: [fold],
+  };
+};
+// The line of each disclosure holding `change`.
+function foldLines(change: Change) {
+  const lines: Element[] = [];
+  for (let at: Element | null = change.blocks[0] ?? gapHolder(change); at;) {
+    const fold: Element | null = at.closest("details");
+    const line = fold?.querySelector(":scope > summary");
+    if (line && !line.contains(at)) lines.push(line);
+    at = fold?.parentElement ?? null;
+  }
+  return lines;
+}
 // The bar standing in a gap, centred in it.
 const gapBar = (change: Change): Item => ({
   key: `gap ${changeKey(change)}`,
   face: {
     key: `gap ${changeKey(change)}`,
     className: "lf-change-bar",
-    for: change.at.id || null,
+    for: builtIn(change.at, "id") || null,
     gap: change.gap ?? "",
     traced: false,
   },
@@ -387,6 +435,7 @@ const paintAtom = Atom.family((ringed: string | null) =>
         change.blocks.map((block) => bar("change", block, ownRange(block))),
       ),
       ...gaps.map(gapBar),
+      ...[...new Set(changes.flatMap(foldLines))].map(foldBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),
       ...(pointed ? [round("outline", pointed)] : []),
       ...(ringedChange && ringedChange !== card?.change

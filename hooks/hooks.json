@@ -11,6 +11,27 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
+            "async": true,
+            "timeout": 600
+          }
+        ]
+      },
+      {
+        "matcher": "fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qs '\"movedFromSessionId\"' \"$CLAUDE_JOB_DIR/state.json\" && cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code",
+            "timeout": 20
+          }
+        ]
       }
     ],
     "Stop": [

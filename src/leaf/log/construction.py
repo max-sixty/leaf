@@ -3,10 +3,10 @@ state fold.
 
 `leaf page state <page> <message>` prints it for each message that carries markup:
 semantic HTML and its effective inputs, not a second widget renderer. Exact event
-bodies, generated children and placement retain their event authority. Opaque widgets
-expose their source and declared data rather than invented screen text. A page's own
-document has no such reading: its HTML is the active revision file, read beside `page
-state`'s current `state`.
+bodies and placement retain their event authority. Opaque widgets expose their source
+and declared data rather than invented screen text. A page's own document has no such
+reading: its HTML is the active revision file, read beside `page state`'s current
+`state`.
 """
 
 from copy import deepcopy
@@ -17,7 +17,6 @@ from leaf.log.projection import (
     StateProjection,
     attribute_marks,
     folded_positions,
-    generated_children,
     markup_value,
     record_members,
 )
@@ -138,46 +137,6 @@ def constructed_content(
 
     prepare(roots)
     members = parser.by_id
-    # The owners whose children this message can hold: its own elements, and the
-    # children those create, transitively. No other owner is ever in `by_id`, so
-    # their coordinates list the same children in the same order as the whole fold.
-    authored = set(by_id)
-    owners: set = set()
-    reach = list(authored)
-    while reach:
-        owner = reach.pop()
-        if owner in owners:
-            continue
-        owners.add(owner)
-        reach.extend(
-            coordinate[1]
-            for coordinate, (_event, spec) in projection.desired_by_owner.get(owner, ())
-            if spec.get("creates") and coordinate[1] not in authored
-        )
-    desired = {
-        coordinate: entry
-        for owner in owners
-        for coordinate, entry in projection.desired_by_owner.get(owner, ())
-    }
-    # Created child id → its owner, so a record the owner states reaches the children
-    # other events created as well as the authored ones.
-    created_in = {}
-    for widget, children in generated_children(desired, authored).items():
-        owner = by_id.get(widget)
-        if owner is None:
-            continue
-        for generated in children:
-            identity = generated["id"]
-            created_in[identity] = widget
-            child = {
-                "tag": generated["tag"],
-                "attrs": {"id": identity},
-                "content": [generated["text"]],
-                "source": event_origin(generated["event"]),
-                "edit": {"kind": "thread", "thread": thread},
-            }
-            owner["content"].append(child)
-            by_id[identity] = child
     # Owner and verb → the position record a move in force places units by.
     placed = {}
     ordered = sorted(
@@ -241,10 +200,7 @@ def constructed_content(
                 node = by_id[identity]
                 if (record["attr"] in node["attrs"]) == (identity in value):
                     continue
-                if identity not in created_in:
-                    node.setdefault("authored", {}).setdefault(
-                        "attrs", dict(node["attrs"])
-                    )
+                node.setdefault("authored", {}).setdefault("attrs", dict(node["attrs"]))
                 if identity in value:
                     node["attrs"][record["attr"]] = None
                 else:

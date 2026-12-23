@@ -392,6 +392,40 @@ WORDY = {
 }
 
 
+def test_a_side_axis_s_title_stands_clear_of_its_top_number(browser, serve):
+    """Plot leaves room over the plot for 10px words. At Leaf's size the title of an
+    axis whose top number stands at the plot's edge would touch that number."""
+    body = """{
+  ariaLabel: "Checkout p99 by hour",
+  y: {label: "checkout p99 (ms)", domain: [0, 600]},
+  marks: [Plot.lineY([[13, 181], [14, 268], [15, 404]])],
+}"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("titled axis", '<h1 id="t">p99</h1>' + chart_markup("c", body))
+        ),
+    )
+    title = page.locator('#c [data-lf-plot="y-axis label"] text').bounding_box()
+    top = page.locator('#c [data-lf-plot="y-axis tick label"] text', has_text="600")
+    assert top.bounding_box()["y"] - (title["y"] + title["height"]) > 0
+
+
+def test_a_chart_with_no_side_title_keeps_plot_s_room(browser, serve):
+    """Plot draws no title over values it has no name for, so the plot gives up no room."""
+    body = '{ariaLabel: "Checkout p99", marks: [Plot.lineY([181, 268, 404])]}'
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("untitled axis", '<h1 id="t">p99</h1>' + chart_markup("c", body))
+        ),
+    )
+    expect(page.locator('#c [data-lf-plot="y-axis label"]')).to_have_count(0)
+    line = page.locator('#c [data-lf-plot="line"] path').bounding_box()
+    top = page.locator("#c svg").bounding_box()["y"]
+    assert line["y"] - top == pytest.approx(20, abs=2)
+
+
 def test_a_chart_makes_room_for_its_own_words(browser, serve):
     """A chart whose words don't fit Plot's margins gives them the room they take, at a
     desktop's width and a phone's. Words too long for a phone leave the bars a third of
@@ -537,6 +571,87 @@ def test_a_chart_draws_into_the_box_its_data_height_states(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_height_in_the_page_s_css_sets_the_chart_s(engine, request, serve):
+    """A chart draws at the height the page's CSS gives it, over its `data-height`, and
+    again as that height follows the window, with its legend inside the box."""
+    body = """{
+  ariaLabel: "Merged by team: backend 12, frontend 19",
+  color: {legend: true},
+  marks: [Plot.barY([{team: "backend", n: 12}, {team: "frontend", n: 19}],
+                    {x: "team", y: "n", fill: "team"})],
+}"""
+    source = leaf_page(
+        "a chart half the window high",
+        '<h1 id="t">Merged</h1>\n'
+        + chart_markup("c", body).replace(
+            '<lf-chart id="c">', '<lf-chart id="c" data-height="240">'
+        ),
+        head="<style>#c { height: 50vh; }</style>",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    drawn = """high => {
+        const el = document.getElementById('c');
+        const svg = el.querySelector('svg[role=img]');
+        const box = el.getBoundingClientRect();
+        const drawing = svg.getBoundingClientRect();
+        return box.height === high && drawing.bottom === box.bottom
+            && Number(svg.getAttribute('height')) === Math.round(drawing.height)
+            && drawing.height > high * 0.8;
+    }"""
+    for window in (900, 600):
+        resized(page, 1200, window)
+        page.wait_for_function(drawn, arg=window / 2)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_chart_s_drawing_never_sizes_its_box(engine, request, serve):
+    """A height that comes from what a box holds, `auto` or a share of a row its content
+    sizes, takes the chart's 400px once, whatever its legend and margins add."""
+    body = """{
+  ariaLabel: "Merged by team: backend 12, frontend 19",
+  color: {legend: true},
+  marks: [Plot.barY([{team: "backend", n: 12}, {team: "frontend", n: 19}],
+                    {x: "team", y: "n", fill: "team"})],
+}"""
+    charts = {
+        "c-auto": "height: auto",
+        "c-share": "height: 100%",
+        "c-row": "height: 100%",
+    }
+    source = leaf_page(
+        "charts with no height of their own",
+        '<h1 id="t">Merged</h1>\n'
+        + "\n".join(
+            f'<div class="{name}">{chart_markup(name, body)}</div>' for name in charts
+        ),
+        head="<style>.c-row { display: grid; grid-template-rows: 1fr; height: 300px; }\n"
+        + "\n".join(f"#{name} {{ {css}; }}" for name, css in charts.items())
+        + "</style>",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    draws = page.evaluate_handle("""() => {
+        const seen = { count: 0 };
+        for (const chart of document.querySelectorAll('.lf-chart-drawing'))
+            new MutationObserver(() => seen.count++).observe(chart, { childList: true });
+        return seen;
+    }""")
+    for _ in range(2):
+        render_probes_model.rendered(page)
+    assert draws.evaluate("seen => seen.count") == 0
+    boxes = page.evaluate(
+        """names => Object.fromEntries(names.map(name => {
+            const el = document.getElementById(name);
+            const box = el.getBoundingClientRect();
+            const drawing = el.querySelector('svg[role=img]').getBoundingClientRect();
+            return [name, [box.height, drawing.bottom - box.bottom]];
+        }))""",
+        list(charts),
+    )
+    assert [over for _, over in boxes.values()] == [0, 0, 0]
+    assert boxes["c-auto"][0] == boxes["c-share"][0] == 400
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_chart_gives_its_legend_the_room_a_late_font_takes(engine, request, serve):
     """A legend's height comes from its type as well as its width: a font that arrives
     after the chart has drawn, as the wider spacing set here does, wraps the swatches
@@ -579,11 +694,8 @@ def test_a_chart_gives_its_legend_the_room_a_late_font_takes(engine, request, se
 
 
 def test_a_chart_keeps_its_stated_height_beside_a_taller_one(browser, serve):
-    """A row of tiles stretches each cell to the row's tallest, and once a chart is drawn
-    its box is the drawing's, so a short chart's box stands as tall as its neighbour.
-    Drawn again for a new width, it keeps the height it states. Drawn to the stretched
-    box, it would take the neighbour's height, and each width change after would keep it
-    there.
+    """A row of tiles stretches each cell to the row's tallest, but not a chart, whose box
+    holds the height it states, drawn at first and again for a new width.
 
     Plot loads here before the charts' module does, so their room is delivered after
     the bundle is in, the order a CPU-starved machine can give them. A first drawing run
@@ -1591,7 +1703,7 @@ DATUM_AT = """([chart, shapes, index]) => {
     const [, frontend] = svg.querySelectorAll('[data-lf-plot=line] path');
     at = frontend.getAttribute('d').match(/-?[\\d.]+,-?[\\d.]+/g)[1].split(',').map(Number);
   }
-  const marks = [...el.querySelectorAll('.lf-chart-marks > circle:not(.lf-chart-aim)')];
+  const marks = [...el.querySelectorAll('.lf-chart-marks > circle')];
   return {at, size, marks: marks.map((mark) => {
     const box = mark.getBBox();
     return {at: middle(box), size: [box.width, box.height]};
@@ -1635,13 +1747,13 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
         if not escaped:
             render_probes_model.rendered(page)
             assert said(page) == words.split(", "), chart
-        # The aim stands on the ring round a dot, and on the bar Plot drew for a bin.
+        # The aim stands on the mark round a dot, and on the bar Plot drew for a bin.
         aimed = page.locator("[data-lf-aimed]")
         expect(aimed).to_have_count(1)
         expected = (
             page.locator(f"#{chart} svg[role=img] {POINT_SHAPES[chart]}").nth(index)
             if chart == "p-bins"
-            else page.locator(f"#{chart} .lf-chart-aim")
+            else page.locator(f"#{chart} .lf-chart-marks > [data-lf-aimed]")
         )
         assert aimed.evaluate(
             "(node, other) => node === other", expected.element_handle()
@@ -1712,8 +1824,8 @@ def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
     browser, serve, chart, keys, ringed, words
 ):
     """With the pointer resting on a dot or a line's vertex and the keys' ring on
-    another point, on a line another vertex of the same line, Alt aims at the point
-    under the pointer, and Alt and a click comment on it."""
+    another point, on a line another vertex of the same line, Alt pressed right after
+    the keys aims at the point under the pointer, and Alt and a click comment on it."""
     page = open_page(clocked(browser), serve(POINTS_PAGE))
     drawing = page.locator(f"#{chart} svg[role=img]")
     expect(drawing).to_be_visible()
@@ -1723,13 +1835,12 @@ def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
     page.mouse.move(x - 2, y - 2)
     page.mouse.move(x, y)
     page.mouse.click(x, y)
-    expect(page.locator(f"#{chart}")).to_be_focused()
     for key in keys:
         page.keyboard.press(key)
-    assert ringed in said(page)
     page.keyboard.down("Alt")
-    aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
+    aim = page.locator(f"#{chart} .lf-chart-marks > [data-lf-aimed]")
     expect(aim).to_have_count(1)
+    assert ringed in said(page)
     box = aim.bounding_box()
     assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1.5)
     page.mouse.click(x, y)
@@ -1777,7 +1888,7 @@ def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
     page.mouse.move(x, y)
     waited_out(page)
     page.keyboard.down("Alt")
-    expect(chart.locator(".lf-chart-aim[data-lf-aimed]")).to_have_count(1)
+    expect(chart.locator(".lf-chart-marks > [data-lf-aimed]")).to_have_count(1)
     # Within the 40px a dot's reading reaches, and clear of its mark.
     page.mouse.move(x, y + 25)
     waited_out(page)
@@ -1936,6 +2047,25 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     ]
 
 
+@pytest.mark.parametrize("chart", ["p-dots", "p-bins"])
+def test_c_after_a_click_on_a_point_takes_that_point(browser, serve, chart):
+    """The pointer reads one point and moves on to another before the click, as a hand
+    does crossing the chart."""
+    page = open_page(browser, serve(POINTS_PAGE))
+    quote = page.locator("#lf-anchored-comment-box-quote")
+    expect(page.locator(f"#{chart} svg[role=img]")).to_be_visible()
+    page.mouse.move(*_shape_middle(page, chart, 0))
+    x, y = _shape_middle(page, chart, 1)
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    expect(page.locator(PREVIEW)).to_be_visible()
+    words = ", ".join(said(page))
+    page.mouse.click(x, y)
+    expect(page.locator(PREVIEW)).to_be_hidden()
+    page.keyboard.press("c")
+    expect(quote).to_have_text(f"\u00a7 chart \u00b7 {words}")
+
+
 def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, serve):
     """With the pointer resting on one dot, `c` takes the whole chart once Escape has
     put away the reading of the point the keys reached, rather than the dot."""
@@ -1958,6 +2088,20 @@ def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, s
     page.keyboard.press("c")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(quote).not_to_have_text(re.compile("week"))
+
+
+def test_c_after_a_click_the_keys_and_escape_takes_the_whole_chart(browser, serve):
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    chart = page.locator("#p-bins")
+    expect(chart.locator("svg[role=img]")).to_be_visible()
+    page.mouse.click(*_shape_middle(page, "p-bins", 0))
+    page.keyboard.press("ArrowRight")
+    expect(chart.locator(".lf-chart-at")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(chart.locator(".lf-chart-at")).to_be_hidden()
+    page.keyboard.press("c")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).not_to_contain_text("ms")
 
 
 def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
@@ -2013,9 +2157,9 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
     page.locator(
         '[data-lf-margin-for="p-dots"] .lf-margin-marker[aria-label$="week 3, sessions 8,412"]'
     ).click()
-    expect(
-        page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
-    ).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    expect(page.locator("#p-dots .lf-chart-marks > circle")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bhere\b")
+    )
     page.locator('[data-lf-margin-for="p-bins"] .lf-margin-marker').click()
     expect(
         page.locator(f"#p-bins svg[role=img] {POINT_SHAPES['p-bins']}").nth(1)
@@ -2052,7 +2196,7 @@ def test_a_comment_on_a_point_in_a_shut_tab_stands_on_its_chart_until_it_draws(
     expect(page.locator('[data-lf-margin-for="p-dots"]')).to_be_attached()
     expect(page.locator("#p-dots svg[role=img]")).to_have_count(0)
     page.keyboard.press("t")
-    mark = page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
+    mark = page.locator("#p-dots .lf-chart-marks > circle")
     expect(mark).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     drawn = page.evaluate(DATUM_AT, ["p-dots", POINT_SHAPES["p-dots"], 2])
     assert [mark["at"] for mark in drawn["marks"]] == [
@@ -2104,7 +2248,7 @@ def test_going_to_a_point_in_a_shut_tab_lands_there_at_once(browser, serve):
         {capture: true, once: true});
     }""")
     page.keyboard.press("t")
-    mark = page.locator("#p-dots .lf-chart-marks > circle:not(.lf-chart-aim)")
+    mark = page.locator("#p-dots .lf-chart-marks > circle")
     expect(mark).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     scroll_settled(page)
     landed = page.evaluate("scrollY")

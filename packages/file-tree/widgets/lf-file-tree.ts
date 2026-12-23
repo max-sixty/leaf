@@ -33,8 +33,9 @@
  * reads no folds while search is open, whose matches open folders of their own.
  *
  * A route to the navigator, such as a link to its id, lands focus on `<lf-file-tree>`,
- * and the reader goes on to Trees' search: the root's focus asks `update`, which runs
- * `FocusSearch` on the container Trees stages its search in.
+ * and the reader goes on to Trees' search, or to its first row where the list is all in
+ * view and shows no search: the root's focus asks `update`, which runs `FocusSearch` on
+ * the container Trees stages both in.
  *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
  * Escape or as the field loses focus. Enter in search selects the focused match and
@@ -86,8 +87,11 @@ const Files = Schema.Array(
     path: Schema.String,
     key: Schema.optional(Schema.String),
     status: Schema.optional(Status),
+    additions: Schema.optional(Schema.Number),
+    deletions: Schema.optional(Schema.Number),
   }),
 );
+type File = (typeof Files.Type)[number];
 
 const FileList = Schema.Struct({
   files: Files,
@@ -135,6 +139,32 @@ const selectOnly = (tree: Trees, path: string) => {
     if (selected !== path) tree.getItem(selected)?.deselect();
   tree.getItem(path)?.select();
 };
+// What happened to a file, said where its counts leave it open.
+const SAID = {
+  added: "new",
+  modified: "changed",
+  deleted: "deleted",
+  renamed: "renamed",
+};
+const changeOf = ({ status, additions, deletions }: File) => {
+  const parts = [
+    {
+      text:
+        status && !(status === "modified" && (additions || deletions))
+          ? SAID[status]
+          : "",
+      color: "var(--lf-muted)",
+    },
+    { text: additions ? `+${additions}` : "", color: "var(--lf-ok-ink)" },
+    { text: deletions ? `−${deletions}` : "", color: "var(--lf-danger-ink)" },
+  ].filter(({ text }) => text);
+  return { text: parts.map(({ text }) => text).join(" "), parts };
+};
+// A row's height, which holds a long name's two lines, or a finger.
+const ROW = matchMedia("(pointer: coarse)").matches ? 44 : 32;
+// How far past its room a list may run and still show whole: cutting one there would hide
+// a file or two to make room for the search.
+const OVER = 1.25;
 const isRow = (target: EventTarget | null | undefined): target is Element =>
   target instanceof Element && target.getAttribute("role") === "treeitem";
 
@@ -149,13 +179,16 @@ const DrawTreesArgs = Schema.Struct({
 // The container Trees draws in, whose shadow stage holds Trees' search.
 const TreeBox = Html.ref("FileTree.box", "div");
 
-// Puts the reader in Trees' search, as a route to the navigator does.
+// Puts the reader in Trees' search or on its first row, as a route to the navigator does.
 const FocusSearch = Command.make("FocusFileTreeSearch", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
     const box = Option.getOrNull(yield* refs.lookup(TreeBox));
     const search = box?.shadowRoot?.querySelector("input");
-    if (search) focusDestination(search, "return");
+    const at = search?.checkVisibility()
+      ? search
+      : box?.shadowRoot?.querySelector('[role="treeitem"][tabindex="0"]');
+    if (at) focusDestination(at, "return");
     return Component.noop;
   }),
 );
@@ -170,15 +203,22 @@ const DrawTrees = Mount.makeStream(
       Effect.gen(function* () {
         const send = (message: FileTreeMessage) => Queue.offerUnsafe(queue, message);
         const stage = shadowStage(node, []);
+        let listed = new Map<string, File>();
+        // How many rows Trees shows with every folder open.
+        let unfolded = 0;
         const tree = yield* Effect.acquireRelease(
           Effect.sync(() => {
             const made = new Trees({
               paths: args.files.map((file) => file.path),
               initialExpansion: "open",
               search: true,
-              // The virtualizer and the drawn rows use the same hit-target height.
-              itemHeight: matchMedia("(pointer: coarse)").matches ? 44 : 30,
+              renderRowDecoration: ({ item }) => {
+                const file = listed.get(item.path);
+                return file ? changeOf(file) : null;
+              },
+              itemHeight: ROW,
             });
+            unfolded = made.getVisibleCount();
             for (const folder of args.closed) directory(made, folder)?.collapse();
             return made;
           }),
@@ -211,14 +251,17 @@ const DrawTrees = Mount.makeStream(
           )
             return;
           const paths = next.files.map((file) => file.path);
+          listed = new Map(next.files.map((file) => [file.path, file]));
           if (!paths.length) {
             if (tree.getFileTreeContainer()) {
               tree.unmount();
               shadowStage(node, []);
+              node.removeAttribute("data-lf-all-in-view");
             }
             return;
           }
-          if (!tree.getFileTreeContainer()) draw();
+          const first = !tree.getFileTreeContainer();
+          if (first) draw();
           if (
             last &&
             (last.files.length !== paths.length ||
@@ -233,13 +276,18 @@ const DrawTrees = Mount.makeStream(
               return standing ? !standing.isExpanded() : held.has(folder);
             });
             tree.resetPaths(paths);
+            unfolded = tree.getVisibleCount();
             for (const folder of closing) directory(tree, folder)?.collapse();
           }
-          tree.setGitStatus(
-            next.files.flatMap(({ path, status }) =>
-              status ? [{ path, status }] : [],
-            ),
-          );
+          // Whether the list shows whole, and so needs no search, is settled as it is
+          // first drawn, so no later news moves the rows by bringing the field.
+          if (first)
+            node.toggleAttribute(
+              "data-lf-all-in-view",
+              unfolded * ROW <= OVER * node.clientHeight,
+            );
+          // Trees draws its rows again, whose counts and words this list changes.
+          tree.setIcons({ set: "none" });
           if (next.current) selectOnly(tree, next.current);
           const search = stage.querySelector("input");
           keeps(
@@ -258,6 +306,8 @@ const DrawTrees = Mount.makeStream(
           apply(last, next);
           const named = stage.querySelector('[role="tree"]');
           keeps(named, "aria-label", next.label || "Files");
+          // Firefox makes a box that scrolls a Tab stop, ahead of the row it holds.
+          keeps(named, "tabindex", "-1");
           keepsAttributes(named, last?.keys ?? {}, next.keys);
         };
         // Trees starts from the args the mount started with, and `changes` starts with
@@ -451,31 +501,37 @@ export const FileTree = Html.component({
       : !files.length
         ? "No files."
         : model.rows === 0
-          ? "No matching files."
+          ? "Nothing matches."
           : null;
     return drawRoot(h, (root) =>
       root.on("focus", FileTreeMessage.ReachedNavigator()).children(
         withKeys(h, FILE_KEYS, (keys) =>
-          h.div.class("lf-file-tree lf-ui").children(
-            h.div
-              .ref(TreeBox)
-              .class("lf-file-tree-rows")
-              .attr("hidden", files.length ? undefined : "")
-              .onMount(
-                DrawTrees({
-                  files,
-                  ...(value?.current ? { current: value.current } : {}),
-                  label,
-                  closed: model.closed,
-                  keys: keys.field,
-                }),
-              ),
-            // The tree's box is chrome, but its message that it holds no files is the
-            // page's words, so a comment can point at it.
-            empty
-              ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
-              : null,
-          ),
+          h.div
+            .class("lf-file-tree lf-ui")
+            .style({
+              "--lf-file-tree-over": `${OVER}`,
+              "--lf-file-tree-list": `${(model.rows < 0 ? files.length : model.rows) * ROW}px`,
+            })
+            .children(
+              h.div
+                .ref(TreeBox)
+                .class("lf-file-tree-rows")
+                .attr("hidden", files.length ? undefined : "")
+                .onMount(
+                  DrawTrees({
+                    files,
+                    ...(value?.current ? { current: value.current } : {}),
+                    label,
+                    closed: model.closed,
+                    keys: keys.field,
+                  }),
+                ),
+              // The tree's box is chrome, but its message that it holds no files is the
+              // page's words, so a comment can point at it.
+              empty
+                ? h.p.class("lf-rows-empty").attr("data-lf-said", "").children(empty)
+                : null,
+            ),
         ),
       ),
     );

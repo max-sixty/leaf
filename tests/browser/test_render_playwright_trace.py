@@ -482,7 +482,7 @@ def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):
     user = open_page(browser, trace_page(serve, body, early=record))
     before, after = user.locator("#before"), user.locator("#after")
     before.locator(".lf-trace-bookmark").click()
-    press(before, "Actual size")
+    press(before, "Image at 100%")
     before.locator(".lf-trace-image-viewport").press("ArrowLeft")
     inspected = image_view(before)
     switch(user, "After")
@@ -569,7 +569,7 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
         "aria-current", "true"
     )
     expect(widget.locator(".lf-trace-tree .lf-trace-note")).to_have_text(
-        "No accessibility tree was saved at this point."
+        "Nothing saved here."
     )
     switch(widget, "Stream 1")
     expect(widget.locator(".lf-trace-position")).to_have_text("No recorded points")
@@ -583,6 +583,20 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
         min(record["actions"], key=lambda action: action["startTime"])["title"]
     )
     expect(widget.locator(".lf-trace-phase")).to_have_text("Start")
+
+
+HOLD_DECODE = """() => {
+  const decode = HTMLImageElement.prototype.decode;
+  HTMLImageElement.prototype.decode = function () {
+    if (!this.src.includes('/media/')) return decode.call(this);
+    const decoded = Promise.withResolvers();
+    window.finishDecode = () => {
+      HTMLImageElement.prototype.decode = decode;
+      decode.call(this).then(decoded.resolve, decoded.reject);
+    };
+    return decoded.promise;
+  };
+}"""
 
 
 @pytest.mark.parametrize("hides", ["once-drawn", "while-decoding"])
@@ -602,18 +616,7 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
     expect(widget).to_be_hidden()
     expect(picture).to_have_count(0)
     if hides == "while-decoding":
-        user.evaluate("""() => {
-          const decode = HTMLImageElement.prototype.decode;
-          HTMLImageElement.prototype.decode = function () {
-            if (!this.src.includes('/media/')) return decode.call(this);
-            const decoded = Promise.withResolvers();
-            window.finishDecode = () => {
-              HTMLImageElement.prototype.decode = decode;
-              decode.call(this).then(decoded.resolve, decoded.reject);
-            };
-            return decoded.promise;
-          };
-        }""")
+        user.evaluate(HOLD_DECODE)
         toggle.check()
         user.wait_for_function("Boolean(window.finishDecode)")
         toggle.uncheck()
@@ -634,6 +637,28 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
         expect(picture).to_have_attribute("data-lf-datum", capture)
     expect_fitted(widget)
     assert user.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_decoding_picture_moves_nothing_under_it_on_a_phone(browser, serve):
+    url = trace_page(
+        serve,
+        '<input type="checkbox" id="show"><label for="show">Show recording</label>'
+        f'<div id="tab">{trace("journey")}</div><p id="after">Below</p>',
+        head="<style>#tab { display: none; } #show:checked ~ #tab { display: block; }"
+        "</style>",
+        recording=recorded(),
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    user = open_page(browser, url, context=context)
+    user.evaluate(HOLD_DECODE)
+    user.get_by_role("checkbox", name="Show recording", exact=True).check()
+    user.wait_for_function("Boolean(window.finishDecode)")
+    below = user.locator("#after")
+    top = below.evaluate("node => node.getBoundingClientRect().top + scrollY")
+    user.evaluate("window.finishDecode()")
+    expect(user.locator("#journey .lf-trace-picture")).to_be_visible()
+    wait_until_ready(user)
+    assert below.evaluate("node => node.getBoundingClientRect().top + scrollY") == top
 
 
 def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, serve):
@@ -662,7 +687,7 @@ def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, s
       return {seen: document.elementFromPoint(x, y) === node, out: r.bottom < top && y >= 0};
     }"""
     assert point.evaluate(hit) == {"seen": True, "out": False}
-    actual = widget.get_by_role("button", name="Actual size", exact=True)
+    actual = widget.get_by_role("button", name="Image at 100%", exact=True)
     fit = widget.get_by_role("button", name="Fit image", exact=True)
     expect(fit).to_have_attribute("aria-pressed", "true")
     actual.click()
@@ -846,7 +871,7 @@ def test_a_capture_replaces_the_last_without_a_blank_frame(browser, serve):
     picture = widget.locator(".lf-trace-picture")
     images = widget.locator(".lf-trace-images")
     position = widget.locator(".lf-trace-position")
-    press(widget, "Actual size")
+    press(widget, "Image at 100%")
     widget.locator(".lf-trace-image-viewport").press("ArrowUp")
     before, view = picture.get_attribute("data-lf-datum"), image_view(widget)
     user.evaluate("""() => {

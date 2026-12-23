@@ -2,7 +2,7 @@
 
 `carry_turn` builds what the prompt hook (`UserPromptSubmit`), tool-boundary hooks
 (`PostToolBatch` / `PostToolUse`), and Stop add to a turn, across every harness
-delivery ack mode (`Harness.delivery_ack`). They freeze pending input into a delivery
+delivery ack mode (`Harness.delivery_ack`). They record pending input as a delivery
 and hand it over inline or as a pointer. `hooks`
 calls in here for pages the session owns and for a prompt that could not serve one
 of its pages again (`reconnect`).
@@ -38,28 +38,28 @@ adapter would open one on a pointer Codex shows as the user's own message, which
 noisier than the extra message, so Stop hands the input in there too.
 
 For an update already picked up and still owed an answer, the hook reminds the
-agent by naming the delivery that holds its answer reference. An update the page's
-current owner holds no usable reference for, as when another session received it
+agent with the command that answers it and the one that reads its thread. An update the
+page's current owner has not been handed, as when another session received it
 before the page changed hands, is deliverable again (`delivery.deliverable`), so
 it is input rather than a reminder: the hook hands it over with the owner's other
 input, or leaves it to the later turn that takes them.
 
 The hook records an inline delivery as opened in the turn itself (`receive_held`),
-so the updates read Delivered without waiting for the model, and the envelope's
+so the updates read Delivered without waiting for the model, and its
 `ack` is `"confirmed"` (`acknowledge` is null). It hands inline only the batches it
 recorded: an inline batch left unrecorded would stay pending, and every later hook would
 offer it again as new. A batch can still be refused, as when the page changed hands after
 `read_plans` read it, and its input stays pending for whoever holds the page. A
 delivery whose context the harness wouldn't show the model whole goes as a pointer
-(`Harness.fits_hook_context`), as does one the hook recorded none of; reading the final
-part of `leaf delivery read` confirms it. A pointer never follows a recorded batch, whose
+(`Harness.fits_hook_context`), as does one the hook recorded none of; `leaf delivery
+read` confirms it. A pointer never follows a recorded batch, whose
 opened pickup would read as handed into the turn, and under Pi as received, though
 the model read none of it. Only a delivery is measured, with the lines that go beside
 it. The lines a hook prints without one, or beside a pointer, such as what the agent
 owes and what Leaf queued, can pass the harness's limit.
 
 A pointer's input stays unconfirmed until its reader confirms it via `leaf delivery
-read` (or `leaf delivery ack`), so a later tool boundary of the same turn would freeze
+read` (or `leaf delivery ack`), so a later tool boundary of the same turn would record
 it again and point at it under a new id, and the model would read the same input two or
 more times. A tool boundary carries only new input, so the hook notes each page it
 points at since the turn last opened (`sessions.SESSION_RUNTIME`), and a later boundary
@@ -76,8 +76,8 @@ folds its pages only for input past a cursor (`new_input`), a status check comin
 due or a line Leaf queued for the agent (`step_waits`). Under Claude Code the session's
 pages follower asks that as its pages change, and the module runs the hook only on a
 yes (`hooks.cmd_pages`). This module imports the page
-model only where a hook folds a page. An update the cursor has passed that its owner holds no usable
-reference for (`delivery.unreferenced`) reaches the turn only where a hook folds
+model only where a hook folds a page. An update the cursor has passed that its owner
+has not been handed (`delivery.deliverable`) reaches the turn only where a hook folds
 the pages:
 
 - a boundary with new input or a queued line beside it;
@@ -96,8 +96,10 @@ Escape before then drops a prompt with its context, though not a tool boundary's
 So a Claude Code hook leaves the ack to the transcript's record of the model's
 context, which every later hook reads first (`delivery.confirm_entered`), and so does
 a Codex hook, whose adapter, or the website's host, reads it too once the turn has
-ended. Until then the handed input is not offered again. Once its turn reads ended, it may not
-have reached the model, so it is input again (`delivery.deliverable`): Claude Code
+ended. Until then the handed input is not offered again. Once its turn reads ended,
+input that the transcript doesn't show reached no model and is input again, and input
+that it shows waits for the user's next prompt, since they may have stopped its turn on
+purpose (`delivery.awaiting_ack`). Claude Code
 submits a wake Escape interrupted again at once as a new prompt, and the watch
 its turn's prompt started wakes for it (`hooks.cmd_watch`), or where none runs, as
 after the turn that first claimed the page, the page's server nudges the session
@@ -148,15 +150,12 @@ from pathlib import Path
 from leaf.agents.agent_queue import heard, queued
 from leaf.agents.delivery import (
     batch_data,
-    confirmed_envelope,
     deliverable,
-    delivery_pointer_xml,
-    freeze_delivery,
     inline_context,
     pointed_delivery,
     pointer_context,
-    reads_reference,
     receive_held,
+    record_delivery,
     record_pickup,
     reminded,
 )
@@ -334,26 +333,14 @@ def read_plans(
                 assert lifecycle is not None
                 pending = deliverable(page, work)
                 watched = harness.watcher_live(listening=state["listening"])
-                # An update owed an answer that this owner holds no usable reference for, as when
+                # An update owed an answer that this owner has not been handed, as when
                 # another session received it before the page changed hands, is
-                # deliverable again (`delivery.unreferenced`): input the hook hands
-                # over or leaves to a later turn, not a debt to name. A reference
-                # into a delivery an earlier Leaf wrote is no use to this one, which
-                # cannot read it.
+                # deliverable again (`delivery.deliverable`): input the hook hands
+                # over or leaves to a later turn, not a debt to name.
                 redelivered = {event["id"] for event in pending}
                 running = marked_running(state)
                 owed = [
-                    {
-                        **item,
-                        "answer": {
-                            key: value
-                            for key, value in item["answer"].items()
-                            if key != "ref"
-                        },
-                    }
-                    if "ref" in item["answer"]
-                    and not reads_reference(item["answer"]["ref"])
-                    else item
+                    item
                     for item in turn_answers(state)
                     if item["input"] not in redelivered
                 ]
@@ -575,8 +562,8 @@ def pick_up_acknowledged(
             continue
 
 
-# How long after it starts a hook may still start its session's servers again
-# (`reconnect.serve_again`), hand a delivery over inline and wait for the locks
+# How long after it starts a hook may still wait for its session's servers to start
+# again (`reconnect.serve_again`), hand a delivery over inline and wait for the locks
 # that record it; the hook itself takes about 0.4 s, and a server's start about a
 # second. The other half of its timeout covers what this clock does not see: uv's
 # start and the interpreter's imports before it, and the ack's writes and exit
@@ -595,7 +582,7 @@ def _note_pointed(sid: str, expected: dict, delivery: dict, deadline: float) -> 
         sid,
         expected["turn"],
         expected["turn_opened"],
-        {batch["page"]: batch["through_seq"] for batch in delivery["batches"]},
+        {batch["page"]: batch["events"][-1]["seq"] for batch in delivery["batches"]},
         deadline=deadline,
     )
 
@@ -616,7 +603,7 @@ def _delivery_message(
     includes all trailing lines the cap applies to. Its size and the actual route
     belong to this attempt, even if the harness later drops the hook output."""
     batches = delivery["batches"]
-    candidate = "\n".join([inline_context(confirmed_envelope(delivery)), *trailing])
+    candidate = "\n".join([inline_context(delivery), *trailing])
     message = candidate
     reason = None
     omitted: list[str] = []
@@ -642,9 +629,7 @@ def _delivery_message(
             ]
             message = "\n".join(
                 [
-                    inline_context(
-                        confirmed_envelope({**delivery, "batches": recorded})
-                    ),
+                    inline_context({**delivery, "batches": recorded}),
                     *trailing,
                 ]
             )
@@ -765,23 +750,6 @@ def carry_turn(
         if reasons
         else []
     )
-    reminders = list(
-        dict.fromkeys(
-            item["answer"]["ref"].partition(":")[0]
-            for plan in reminding
-            for item in plan.owed
-            if "ref" in item["answer"]
-        )
-    )
-    if reminders:
-        attention.extend(
-            [
-                "Read these unanswered updates and their exact answer references "
-                "(run `leaf delivery read <id>` for each and follow any `next` "
-                "command):",
-                *(f"\n{delivery_pointer_xml(identity)}" for identity in reminders),
-            ]
-        )
     attention = [*attention, *renewals, *told]
     if batches:
         assert event is not None and expected is not None
@@ -789,7 +757,7 @@ def carry_turn(
             harness,
             event,
             sid,
-            freeze_delivery(batches),
+            record_delivery(batches),
             attention,
             expected=expected,
             deadline=deadline,

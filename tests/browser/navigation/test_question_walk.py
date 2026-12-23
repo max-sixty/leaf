@@ -29,6 +29,7 @@ from render_cases_navigation import (
 )
 from render_harness import (
     LONG_PAGE,
+    expect_key_faces,
     expect_questions_answered,
     gesture_writes,
     held_frames,
@@ -311,19 +312,19 @@ def test_keys_answer_a_question_from_its_marks(browser, serve):
     marks = page.locator("#live-question .lf-pick")
     # The arrival stands on the question, which wears its options' digits; the marks
     # are the next Tab stops.
-    expect(nums).to_have_text(["1", "2"])
+    expect_key_faces(nums, "1", "2")
     notices.say(page, "Saved")
     page.evaluate("() => dispatchEvent(new Event('resize'))")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
         "data-lf-says", "notice"
     )
-    expect(nums).to_have_text(["1", "2"])
+    expect_key_faces(nums, "1", "2")
     page.keyboard.press("Tab")
     expect(marks.first).to_be_focused()
     expect_walk_position(page, "1 of 4 waiting on me")
-    expect(nums).to_have_text(["1", "2"])
+    expect_key_faces(nums, "1", "2")
     expect(nums.first).to_be_visible()
-    expect(nums.nth(1)).to_have_text("2")
+    expect_key_faces(nums.nth(1), "2")
     expect(marks.first).to_have_attribute(
         "aria-keyshortcuts", "ArrowUp ArrowDown Home End Space 1"
     )
@@ -473,13 +474,13 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
     # and `m` then moves on to the next unanswered question.
     tab("one").click()
     expect(tab("one")).to_be_focused()
-    expect(one_badges).to_have_text(["1", "2"])
+    expect_key_faces(one_badges, "1", "2")
     expect(one_badges.first).to_be_visible()
     with sending(page, "first pick from tab"):
         page.keyboard.press("1")
     expect(page.locator("#q-one-a")).to_have_attribute("selected", "")
     expect(tab("one")).to_be_focused()
-    expect(one_badges).to_have_text(["1", "2"])
+    expect_key_faces(one_badges, "1", "2")
     with sending(page, "revised pick from tab"):
         page.keyboard.press("2")
     expect(page.locator("#q-one-b")).to_have_attribute("selected", "")
@@ -498,9 +499,11 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
     expect(
         page.locator('[data-lf-key-for="suggestion.accept"]:not(:empty)')
     ).to_have_count(0)
-    expect(page.locator("#views lf-option .lf-key-badge:not(:empty)")).to_have_count(0)
+    expect(
+        page.locator("#views lf-option .lf-key-badge[data-lf-key-face]")
+    ).to_have_count(0)
     tab("pair").click()
-    expect(page.locator("#pair lf-option .lf-key-badge")).to_have_text(["", "", "", ""])
+    expect_key_faces(page.locator("#pair lf-option .lf-key-badge"), "", "", "", "")
     page.keyboard.press("1")
     round_trip(page)
     expect(page.locator("#q-three-a")).not_to_have_attribute("selected", "")
@@ -508,12 +511,12 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
     # Narrow-screen popover drawer: tab sits in a popover layer above its panel, so digits
     # for the obscured panel do not activate.
     tab("two").click()
-    expect(two_badges).to_have_text(["1", "2"])
+    expect_key_faces(two_badges, "1", "2")
     resized(page, 543, 996)
     page.locator("#views > .lf-tabbar .lf-tabbar-toggle").click()
     expect(tab("two")).to_be_focused()
     assert strip.evaluate("el => el.matches(':popover-open')")
-    expect(two_badges).to_have_text(["", ""])
+    expect_key_faces(two_badges, "", "")
     page.keyboard.press("1")
     round_trip(page)
     expect(page.locator("#q-two-a")).not_to_have_attribute("selected", "")
@@ -1459,11 +1462,7 @@ def test_a_question_and_its_thread_are_one_current_target(browser, serve):
     about_question = answered_comment(
         d, "The disk cache costs more.", {"element": "cache-ask"}
     )
-    about_task = panel_comment(
-        d,
-        "Doubling is a lot.",
-        {"element": "retry", "quote": "The retry budget doubles under load."},
-    )
+    about_task = panel_comment(d, "Doubling is a lot.", {"element": "retry"})
     page = open_page(browser, url)
     card = page.locator(".lf-margin-preview")
     item = page.locator("#cache-ask")
@@ -1549,7 +1548,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
     was answered every press would name the shot. The control is the same press on a shot
     outside any question, where `c` names the shot."""
     shot = (
-        f'alt="the board before and after" before="{SHOT_SRC["before"]}" '
+        f'view="slider" alt="the board before and after" before="{SHOT_SRC["before"]}" '
         f'after="{SHOT_SRC["after"]}"></lf-shot>'
     )
     url = serve(
@@ -1741,7 +1740,7 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
     thread = page.locator(f'{CARD} .lf-page-thread[data-lf-thread="ask"]')
     expect(thread).to_be_focused()
     expect(page.locator("#second")).to_have_attribute("data-lf-question", "1")
-    expect(page.locator("#second-here .lf-key-badge")).to_have_text("2")
+    expect_key_faces(page.locator("#second-here .lf-key-badge"), "2")
     page.keyboard.press("2")
     expect(page.locator("#second-here")).to_have_attribute("selected", "")
     round_trip(page)

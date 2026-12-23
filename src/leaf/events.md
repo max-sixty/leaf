@@ -51,7 +51,9 @@ Done by the agent:
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
   its thread, under the reply's id. `gates` lists the widget questions to keep off On
-  Me, the list of what waits on the user, until the task ends.
+  Me, the list of what waits on the user, until the task ends. `parent_task`, here or on
+  a message of the agent's, names the task that the record it opens is a step of
+  (`goals.py`).
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
   agent opened itself, or ends the task, and either way ends the start on it. With
   `state: "done"` it can instead settle the user's answer on a page widget, which no
@@ -63,27 +65,21 @@ Done by the agent:
   source it saved so far, so that Leaf may check it and show the user what is wrong with
   it. It also ends every earlier start. `leaf wait` writes it as a session starts to
   wait, and the website's host as a turn ends.
-- <a id="kind-plan"></a>**`plan`** replaces the outline that arranges the page's tasks
-  and questions under headings. It owns none of them, so leaving a task out ends nothing
-  (`plans.py`).
 - <a id="kind-version"></a>**`version`** stamps a revision with a version number and
   note, and settles the reports it lists.
 
 Recorded by Leaf itself, as author `page`:
 
-- <a id="kind-activation"></a>**`activation`** and
-  <a id="kind-reanchor"></a>**`reanchor`** record a new revision and the threads it
-  moved ("Revisions").
+- <a id="kind-activation"></a>**`activation`** puts a saved source live as the page's
+  next revision ("Revisions").
 - <a id="kind-pickup"></a>**`pickup`** names events and says how far a delivery, one
   batch of input for the agent, carried them. `queued` means Codex's queue took them,
   or the website's host did, and they wait there for a turn to read them,
   `opened` that they were handed into the context of the turn it names, and `failed`
-  that the harness gave up on them. `refs` holds, for each input owed an answer, the
-  reference the delivery gave it (`answer.ref`), under which the agent answers it. An
-  `opened` pickup that names owed work without a ref for it is a reminder of that work,
-  which may be a task of the agent's own (`delivery.reminded`). Recording the same phase
-  again for the same event, session and turn appends nothing, except a reminder or a ref
-  the input lacked, so recovery may repeat a pickup. A pickup never means that work has
+  that the harness gave up on them. An `opened` pickup with `reminder` reminds the
+  session of work it owes, which may be a task of the agent's own
+  (`delivery.reminded`). Recording the pickup an event already has appends nothing,
+  except a reminder, so recovery may repeat a pickup. A pickup never means that work has
   begun.
 - <a id="kind-ack"></a>**`ack`** confirms that the agent's side has everything in the
   log through seq `through`. The greatest `through` is the acknowledgement cursor, which
@@ -133,11 +129,9 @@ that a named part or held widget exists, and that the element binds `source`. An
 
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
-of the latest `reanchor`, whichever came last (`events.build_threads`). Admission also
-writes an `element` field beside the anchor of each message anchored to an element and
-no datum. It holds the element's tag, name and words, cut to fit, as they stood in the
-revision the message was made on, so a thread can still name an element that a later
-revision removed.
+where the latest revision to move it left it ("Revisions"), whichever came last
+(`events.build_threads`). A thread can still name an element that a later revision
+removed, since each message records what its anchor's element was ("Admission").
 
 A comment with nothing selected is about the whole page and has no anchor. It carries
 `viewing`, the ids of the elements around the words and pictures on the user's screen in
@@ -151,14 +145,16 @@ drawing rather than moving it to another (`annotations/composing/drawing-record.
 
 ## Revisions
 
-The event that activates a revision names the revision's immutable bundle in its
-`activation` field, and that event's seq is the revision's place in the log. It is the
-`version` or reply that activated the revision, or else an `activation` event, which
-Leaf writes when it activates a saved source because someone opened or read the page.
-When it is a page's first revision that Leaf activates that way, no event records it.
-Only `revision_activation.py` writes the field.
+A revision is live from the moment the log holds the event that names it in its
+`activation` field, and the last such event is the live page: no file says so as well.
+The event is the `version` or reply that brought the revision, or else an `activation`,
+which Leaf writes when it finds the saved source changed because someone opened or read
+the page. Its `revision` is the revision's number, one more than the last, and its `ts`
+the date the revision went live. The revision's files are on disk before the event is
+([page-storage.md](page-storage.md)). Only `revision_activation.py` writes the field.
 
-When the revision replaces another, the same event carries:
+The same event carries what the revision changes, so no reader sees the revision without
+it:
 
 - **`replaced`**, what the old revision held that the new one lacks and, where the new
   one reorders a container, the new rank of each move into it ("Position moves"). The
@@ -166,12 +162,12 @@ When the revision replaces another, the same event carries:
   held, so no reader has to parse an earlier revision (`replaced_revisions.py`).
 - **`restated`**, the ids the new revision marks `restated` and the old one didn't, which
   take back the user's decisions resting on them ("Widget answers").
-
-A revision that drops the words or part an open thread stands on is followed by a
-`reanchor`, which moves the thread to its element where that survives, and otherwise
-detaches it. It never picks other words: only the agent knows what its rewrite did with
-them, so only a reply places the thread on a new passage. A change to data makes no
-revision and moves no thread.
+- **`moved`**, where the revision leaves each open thread whose words or part it dropped:
+  on the thread's element where that survives, and otherwise nowhere, which detaches the
+  thread. It never picks other words: only the agent knows what its rewrite did with
+  them, so only a reply places the thread on a new passage, and one that brings the
+  revision and places its own thread wins. A change to data makes no revision and moves
+  no thread.
 
 ## Undo
 
@@ -231,8 +227,8 @@ from its thread says whether the thread is closed.
 
 ## Admission
 
-`event_contracts.append_admitted` is the one door to the log, under the page
-transaction's lease. A transport decides only which kinds and fields it accepts.
+Every event is admitted by `event_contracts.admitted_events` before it is written, under
+the page transaction's lease. A transport decides only which kinds and fields it accepts.
 
 A browser retries a post whose answer it lost, so each carries an `attempt`. An attempt
 the log already holds returns the stored record and appends nothing, and the same
@@ -255,7 +251,9 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   affect each other.
 - **`depends`** lists the ids the event rests on. An id counts only while the current
   document holds it inside the widget, so restating an element that has moved out of the
-  widget doesn't affect the event.
+  widget doesn't affect the event. An action that sends what the user set across the
+  widget, as Done on a multiple choice or a table and a form's send do, rests on every
+  element inside it.
 - **`state`** is what the verb set and the values it accepted, as the event's revision
   declared them (`contract.state_definition`). When a later layer has the verb set
   something else, or no longer accepts the event's value, the event stays in the log but
@@ -264,8 +262,23 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
 - **`answer`** is present on the action that answers its widget's question. It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed.
-- **`creates`** is the tag of a child the action added, which lasts as long as the
-  action is in force, whether or not a revision holds it.
+
+Admission also records in `facts` what the page said as an event was made: the event's
+revision, or the message holding the widget, with the drafts the user rewrote and the
+suggestions they decided as they then stood. Every description of an event takes its
+words from there, so rewording or removing an element later, or taking the version's
+files away, changes nothing the event says. `$events.kinds.comment`
+declares the fields, and `log/action_words.py` says what the words of an action are.
+Nothing a tab is sent carries `facts`; only the raw log (`GET /api/events`) does.
+
+- An `action` or `report` records the whole words and the names of the elements it names
+  (`says`, `names`). A Done on a multiple choice records the options picked at that
+  moment (`picked`), in the words of the pick it confirms, and what the user had written
+  in their own words beside them (`words`). An action whose verb declares `unsent` records
+  that it isn't `sent`.
+- A message records the element its anchor names (`element`), or the names of the
+  elements in its `viewing` (`names`). The user's message or rewrite also records their
+  unsent work on the widgets it is about (`unsent`).
 
 ### Position moves
 
@@ -295,12 +308,14 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`events.restated_reading`). A pick, which records a set, loses that member
-   and keeps the rest, and restating the whole widget leaves the pick whole, along with
-   each child the user added to it (`creates`). Any other decision resting on it stops
-   applying. No decision the user had already replaced comes back. An action from a tab
-   still showing the old revision is read the same way when it arrives, and one that
-   would stop applying at once is refused (`event_contracts.stale_decision_error`), so
-   the tab gives the user back what they did.
+   and keeps the rest, the user's own words beside it (`$verbs.words`) included.
+   Restating the whole widget leaves the pick whole, along with whatever they have
+   changed on it since they last sent it (`unsent`), which the revision's author was
+   never told of. Any other decision resting on it stops applying. No decision the user
+   had already replaced comes back. An action from a tab still showing the old revision
+   is read the same way when it arrives, and one that would stop applying at once is
+   refused (`event_contracts.stale_decision_error`), so the tab gives the user back what
+   they did.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
@@ -308,8 +323,8 @@ the user's decisions:
    where an older decision stands again. Editing the markup without `restated` asks
    nothing again.
 
-The server serves each decision as it now stands (`value`), and the browser folds that
-rather than the event's own detail.
+The server serves each decision as it now stands (`detail`, and the `value` recorded in
+it), and the browser folds that rather than the detail the event was logged with.
 
 ## Following the log
 

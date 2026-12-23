@@ -27,8 +27,8 @@ on the same page or linked it.
 Other wordings, on the same requests:
 
 - **"Use for findings, options or reviews instead of a chat write-up"**, the description before, got
-  a page for 7 of 12 requests for designs, and neither a page nor an offer after any of 24 reviews,
-  plans, comparisons and audits.
+  a page for 14 of 23 requests to see designs, counting a second set of requests in other small
+  projects. Of 42 reviews, audits, plans and comparisons, 3 got a page and 1 an offer.
 - **The offer without "first" and "once"** came after 23 of 24. When ignored, it came back in 8 of
   12 later answers.
 - **"unless you have already offered one in this conversation"** in place of "always" didn't repeat,
@@ -37,8 +37,9 @@ Other wordings, on the same requests:
   of 16. Naming a plan and a comparison there made it 6 of 8, with 2 pages for 4 designs.
 - **With six more plugins installed**, 49 skills in all, the wording without "first" and "once" got
   its offer in 4 of 6 Sonnet sessions.
-- **With “Only open a Leaf page when I ask for one.” in `CLAUDE.md`**, no session opened a page: 8
-  scripted ones on Opus with an earlier wording, 6 of them asking for designs.
+- **With “Only open a Leaf page when I ask for one.” in `CLAUDE.md`**, no session opened a page: 34
+  under the description before, half on each model, and 8 scripted ones on Opus with an earlier
+  wording of this one. Those 8 still ended with an offer.
 - **Codex** opened no page and offered none in 6 scripted sessions with an earlier wording.
 
 ## Why it offers

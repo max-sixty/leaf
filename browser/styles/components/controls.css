@@ -394,7 +394,7 @@ span[data-lf-voice="leaf"] {
   font-style: italic;
 }
 /* An empty box's words are Leaf's when Leaf says them all (base/voice.js): a comment box's
-   Reply… or Comment…, the new-line hint with them, and a search's prompt. Each box
+   Reply… or Comment…, and a search's prompt. Each box
    names its voice as a span does, and the face reaches the box's placeholder, whichever
    tree draws it; a key keeps its own face. */
 leaf-text[data-lf-voice="leaf"]::part(placeholder),
@@ -2533,6 +2533,19 @@ input[data-lf-voice="leaf"]::placeholder {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* A thread's status can be a sentence, as what a task on hold waits on is, so a thread's
+   row in Threads and Page Map gives its end at most half the list, and cuts it there. */
+.lf-fp-list > .lf-rows,
+.lf-page-map-actions {
+  grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] fit-content(50%);
+}
+.lf-fp-thread > .lf-row-end,
+.lf-page-map-action > .lf-row-end {
+  justify-self: stretch;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+}
 /* A list's group heading (`.lf-rows-head`) names the rows under it, and can say at its
    end how many they are (`.lf-row-end`). It is the sans at weight 600 in the muted
    ink, a step smaller than the rows so it never reads as one of them, in its author's
@@ -2685,8 +2698,7 @@ input[data-lf-voice="leaf"]::placeholder {
 /* What a list says in its rows' place when it has none, such as that nothing matches
    a search or that its rows are still to come (`.lf-rows-empty`): a muted line where
    the first row would stand, starting where the rows' marks do, so it reads as the
-   list's one line rather than a notice about it, in every list that takes the height
-   of its rows; a box of fixed height, as a file tree's is, centres it instead. */
+   list's one line rather than a notice about it. */
 .lf-rows-empty {
   margin: 0;
   padding: 5px 8px;

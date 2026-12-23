@@ -14,11 +14,19 @@ relative files inside `page/`. Every non-hidden file under `page/` is captured w
 revision. Any script fetches a data file there by the path the page would name it by, as
 in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
-Content- and style-only revisions update the open page in place. A JavaScript or registry
-change reloads it, which clears script variables but keeps reading position, drafts, focus,
+Content- and style-only revisions update the open page in place. When you change a file
+under `page/`, it shows wherever your markup names it, and each `<iframe>` loads again whose
+page names it, itself or through the files it names. A preview that loads again starts over,
+without what the reader typed in it, and any other keeps its words and scroll. A file whose
+name a preview's script puts together, as in `` `row-${n}.svg` ``, stays old there until the
+preview's own HTML changes. A picture your page's script drew stays old until the script asks
+for it by another URL, such as one with a new query. Data it fetched stays old until it
+fetches again.
+A change to the registry or to any JavaScript file under `page/`, a preview's included,
+reloads the page, which clears script variables but keeps reading position, drafts, focus,
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
-`id` in your markup. That state is back before your script runs, so keep what the reader
-sets in those elements and draw from them.
+`id` in your markup. That state is back before your script runs, and each control the
+reader set then sends `input`, so draw from them.
 
 ## A page script
 
@@ -57,11 +65,9 @@ Leaf asks five things of page code:
   and stays through redraws. On a canvas or a photo that can be an empty box over the part
   that takes the pointer. Where the parts are too many to cover, or are places the user can
   zoom to, see `picture-parts.md`.
-- **Persist user answers through widgets**: send anything the agent must receive through
-  a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
-  page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,
-  questions, and bound data"). State kept in memory or `localStorage` never reaches the
-  log.
+- **Persist user answers through widgets**: send every answer through a widget that
+  declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
+  calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`, questions, and bound data").
 - **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
   `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters

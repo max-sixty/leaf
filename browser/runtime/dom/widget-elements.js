@@ -187,7 +187,7 @@ export function reveal(el                , mayReveal               ) {
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //
 // Holding while a pointer is down anywhere would need no declaration, and is done only
-// for a reload, which would lose the press (dom/focus.js, `typingOrPressing`). A grab
+// for a reload, which would lose the press (dom/focus.js, `midUse`). A grab
 // by keyboard has no pointer; a press whose release the window never hears stays down
 // until the next press (dom/press.js, `pressing`), which would hold every revision on a
 // page the user is only reading; and Undo's availability follows these hands as a
@@ -282,8 +282,10 @@ export function worksInside(node         , container         ) {
 // below has already asked whether the click ended a selection. A click elsewhere
 // in the container that ended a selection of its words is the selection's, and the
 // answer is null (`reachedForWords`); a click made with Enter or Space never ends one.
-// Any other click is the container's. Asking about the selection first would deaden an
-// option's own pick mark whenever words in the option were selected.
+// Any other click is the container's, a double-click on its empty ground included: the
+// browser selects the nearest word there, which the user didn't point at. Asking about
+// the selection first would deaden an option's own pick mark whenever words in the
+// option were selected.
 export function aimedAt(event            , container         )                 {
   const { target } = event;
   if (!isElement(target)) return null;
@@ -291,7 +293,7 @@ export function aimedAt(event            , container         )                 {
   if (pointed && endedDrag(event)) return null;
   const inner = worksInside(target, container);
   if (inner) return inner;
-  if (pointed && reachedForWords(container)) return null;
+  if (pointed && reachedForWords(container) && !besideWords(event)) return null;
   return container;
 }
 
@@ -447,6 +449,16 @@ function onSelectedWords(range       , x        , y        ) {
       range.isPointInRange(node, at) &&
       range.isPointInRange(node, at + 1) &&
       overCharacter(node, at, x, y),
+  );
+}
+
+// Whether this is a later click of a double-click that fell on no word it selected.
+function besideWords(event            ) {
+  const sel = getSelection();
+  return (
+    event.detail > 1 &&
+    !!sel?.rangeCount &&
+    !onSelectedWords(pageRange(sel), event.clientX, event.clientY)
   );
 }
 

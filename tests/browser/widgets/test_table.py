@@ -12,6 +12,7 @@ from render_cases_interaction import live_url
 from render_harness import (
     expect_on_me,
     leaf_page,
+    next_control,
     open_page,
     resized,
     sending,
@@ -164,7 +165,7 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
 
     # The agent rewrites one row and puts a new one in another's place, and marks both.
     revised = branches(*FOUR[:3], ("late", "Delete"))
-    for row in ("csv", "late"):
+    for row in ("nav", "late"):
         revised = revised.replace(f'<tr id="{row}"', f'<tr id="{row}" restated')
     page.close()
     stamp_page(serve.page_dir, revised, "two to look at")
@@ -172,17 +173,56 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
     expect_on_me(page, 1)
     stands(
         page,
-        csv=("left", "Delete"),
-        nav=("changed", "Keep"),
+        csv=("changed", "Keep"),
+        nav=("left", "Delete"),
         tax=("answered", "Keep"),
         late=("left", "Delete"),
     )
 
-    for row in ("csv", "late"):
+    # The keys go from the question to the first row it asks about, past the answered one.
+    page.keyboard.press("m")
+    expect(page.locator("#ask")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#nav")).to_be_focused()
+
+    for row in ("nav", "late"):
         with sending(page, f"{row} answered"):
             page.locator(f"#{row} [data-lf-answer=Delete]").click()
     with sending(page, "Done again"):
         page.get_by_role("button", name="Done").click()
+    expect_on_me(page, 0)
+
+
+def test_a_row_asked_again_and_answered_as_before_waits_for_done(browser, serve):
+    """The answer the user gave before is still one they haven't sent since the agent
+    asked again: Done stands open, the question stays on them, and one press sends it."""
+    url = live_url(serve(branches(*FOUR), packages=("table",)))
+    page = open_page(browser, url)
+    for row in ("csv", "nav", "tax", "pdf"):
+        with sending(page, f"{row} kept"):
+            page.locator(f"#{row} [data-lf-answer=Keep]").click()
+    with sending(page, "Done with every row answered"):
+        page.get_by_role("button", name="Done").click()
+    expect_on_me(page, 0)
+
+    page.close()
+    stamp_page(
+        serve.page_dir,
+        branches(*FOUR).replace('<tr id="csv"', '<tr id="csv" restated'),
+        "one to look at again",
+    )
+    page = open_page(browser, url)
+    done = page.get_by_role("button", name="Done")
+    expect(done).to_have_attribute("aria-pressed", "false")
+    with sending(page, "the same answer"):
+        page.locator("#csv [data-lf-answer=Keep]").click()
+    expect(page.locator(".lf-table-sum")).to_contain_text("4 answered: 4 Keep")
+    expect(done).to_have_attribute("aria-pressed", "false")
+    expect_on_me(page, 1)
+
+    with sending(page, "Done again"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
     expect_on_me(page, 0)
 
 
@@ -225,6 +265,54 @@ def test_a_hidden_row_counts_as_it_stands(browser, serve):
         "changed": ["csv"],
         "left": {"nav": "Delete", "tax": None},
     }
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_done_opens_the_foot_clear_of_the_leaf_icon(engine, request, serve):
+    """On a left-to-right page that ends in a full-width table, a press reaches Done with
+    the panel folded to the Leaf icon at the window's bottom right. Counts that gain a
+    line beside Done don't move it, and Tab goes from it to their links."""
+    source = branches(*FOUR).replace(
+        "</head>",
+        "<style>body, main, lf-group { margin: 0; padding: 0; max-width: none }"
+        " lf-table, table { width: 100%; max-width: none }"
+        " h1 { margin-block-start: 1200px }</style></head>",
+    )
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source, packages=("table",)))
+    )
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    done = page.get_by_role("button", name="Done", exact=True)
+    with sending(page, "a first answer"):
+        page.locator("#csv [data-lf-answer=Delete]").click()
+    for width in (1280, 700, 390):
+        resized(page, width, 900)
+        page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        box = done.bounding_box()
+        middle = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+        assert done.evaluate(
+            "(done, at) => done.contains(document.elementFromPoint(...at))", middle
+        ), width
+    # The narrowest window whose counts still take one line, in this machine's font.
+    counts = page.locator("#branches tfoot").get_by_role("status")
+    width = 700
+    resized(page, width, 900)
+    line = counts.bounding_box()["height"]
+    while counts.bounding_box()["height"] == line:
+        width -= 20
+        resized(page, width, 900)
+    resized(page, width + 20, 900)
+    box = done.bounding_box()
+    with sending(page, "an answer"):
+        page.locator("#nav [data-lf-answer=Keep]").click()
+    expect(counts).to_contain_text("1 changed")
+    assert counts.bounding_box()["height"] > line
+    assert done.bounding_box() == box
+    done.focus()
+    for link in ("1 changed", "2 left"):
+        page.keyboard.press(next_control(engine))
+        expect(page.get_by_role("link", name=link)).to_be_focused()
 
 
 def test_every_answer_stays_in_the_window(browser, serve):

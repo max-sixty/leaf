@@ -840,9 +840,7 @@ def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
         field(page).hover()
         return field(page).get_attribute("title")
 
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^No agent; answers saved\b")
-    )
+    expect(field(page)).to_have_attribute("placeholder", re.compile(r"^No agent\b"))
     assert titled() is None
     record_claim(serve.page_dir)
     for status, says in ((CUT_STATUS, True), ("Drafting the rollout", False)):
@@ -880,7 +878,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "")
-    expect(page.locator(".lf-live")).to_have_text("No saved draft of a page comment")
+    expect(page.locator(".lf-live")).to_have_text("No saved page comment")
 
     # Mod+Shift+s with text parks the draft, clears and leaves the box so "Draft kept",
     # Resume writing, and the Leaf icon's draft dot show at once.

@@ -285,7 +285,7 @@ def test_a_composed_vocabulary_carries_each_verbs_writer_and_definition(page_dir
     ("declarations", "code", "at"),
     [
         ("{broken", "registry-json", ""),
-        ("[]", "registry-not-object", ""),
+        ("[]", "registry-json", ""),
         ('{"lf-local": null}', "declaration-not-object", ""),
         ('{"$layer": {"identity": "authored"}}', "page-layer", ""),
         (
@@ -324,37 +324,6 @@ def _faulty(tag: str, *, upgrade: bool = False, **keys) -> dict:
     return {**element_declaration(tag, upgrade=upgrade), **keys}
 
 
-def test_one_check_advises_on_each_example_a_page_could_not_hold(page_dir):
-    """An example is documentation no reader the user relies on needs valid, so
-    `page check` passes a page whose declarations' examples break and names each, by
-    the first refusal a page holding it would meet."""
-    (page_dir / "page").mkdir(exist_ok=True)
-    (page_dir / "page" / "registry.json").write_text(
-        json.dumps(
-            {
-                "lf-gamma": _faulty(
-                    "lf-gamma", example='<lf-gamma id="g" tone="x">G</lf-gamma>'
-                ),
-                "lf-delta": _faulty(
-                    "lf-delta", example='<lf-delta id="d" tone="x">D</lf-delta>'
-                ),
-            }
-        )
-    )
-
-    status, findings = check_findings(page_dir)
-
-    assert status == 0
-    assert [
-        (finding.code, finding.at, finding.values["registry"])
-        for finding in findings
-        if "registry" in finding.values
-    ] == [
-        ("invalid-example", "<lf-gamma>", str(page_dir / "page" / "registry.json")),
-        ("invalid-example", "<lf-delta>", str(page_dir / "page" / "registry.json")),
-    ]
-
-
 @pytest.mark.parametrize(
     ("declarations", "expected"),
     [
@@ -390,7 +359,6 @@ def test_one_check_advises_on_each_example_a_page_could_not_hold(page_dir):
                 "lf-eps": _faulty(
                     "lf-eps",
                     **{
-                        "content": "empty",
                         "reading-role": "pane",
                     },
                 ),
@@ -399,7 +367,7 @@ def test_one_check_advises_on_each_example_a_page_could_not_hold(page_dir):
             },
             [
                 ("undeclared-attributes", "<lf-beta>"),
-                ("requires", "<lf-eps>"),
+                ("reading-role-attr", "<lf-eps>"),
                 ("needs-module", "<lf-delta>"),
             ],
         ),

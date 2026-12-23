@@ -3,13 +3,13 @@ task between turns through `codex queue` or the desktop app, how each is confirm
 page, the website's App Server turns, and the adapter process's lifetime."""
 
 import html
-import itertools
 import json
 import os
 import re
 import select
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -31,6 +31,7 @@ from interact_support import (
     acknowledged_through,
     activity_reading,
     adapter_lease,
+    answer_refs,
     append_carried_log_record,
     append_command,
     declare_work,
@@ -44,6 +45,7 @@ from interact_support import (
     record_claim,
     serving,
     stamp_version,
+    starting_sockets,
     unlisted_dependencies,
     wait_for,
 )
@@ -69,11 +71,13 @@ from leaf.commands import codex_run as codex_run_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
+from leaf.commands import reconnect as reconnect_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
+from leaf.source import layer as layer_model
 
 # The task whose adapter a test runs in its own process.
 CODEX_TASK = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
@@ -438,12 +442,12 @@ def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
     }
     hooks_model.cmd_hook("codex", tool_hook)
     offered = inlined(hook_context(capsys.readouterr().out))
-    [address] = [
-        address
-        for address in delivery_model.answer_addresses(offered)
-        if address["input"]["id"] == answered["id"]
+    [ref] = [
+        event["answer"]["ref"]
+        for event in offered["batches"][0]["events"]
+        if event["id"] == answered["id"]
     ]
-    thread_model.post_answer(address["ref"], "Done.")
+    thread_model.post_answer(ref, "Done.")
     sessions_model.close_session_turn("hosted-thread")
     newest = comment(page_dir, "and the header")
 
@@ -518,14 +522,7 @@ def test_embedded_codex_delivery_is_durable(page_dir, monkeypatch):
         ) == [page_dir]
 
     [batch] = prompt.payload["batches"]
-    assert set(batch) == {
-        "page",
-        "claim",
-        "through_seq",
-        "threads",
-        "handling",
-        "events",
-    }
+    assert set(batch) == {"page", "threads", "handling", "events"}
     assert batch["events"][0]["id"] == asked["id"]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
@@ -690,7 +687,6 @@ def test_embedded_codex_delivery_keeps_the_pages_complete_batch_in_log_order(pag
         fresh["id"],
         resolved["id"],
     ]
-    assert batch["through_seq"] == resolved["seq"]
     assert "answer" not in delivered_events[settled["id"]]
     assert delivered_events[fresh["id"]]["answer"]["responds"] == fresh["id"]
 
@@ -710,14 +706,6 @@ def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
         return path.with_name(f"{path.stem}@999{path.suffix}")
 
     def envelope(delivery_id, page, file=delivery_model.DELIVERY.file):
-        batch = {
-            "page": str(page),
-            "claim": None,
-            "through_seq": 1,
-            "threads": [],
-            "handling": {},
-            "events": [],
-        }
         return record(
             file(delivery_model.delivery_path(delivery_id)),
             {
@@ -725,9 +713,7 @@ def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
                 if file == delivery_model.DELIVERY.file
                 else "leaf-delivery/999",
                 "id": delivery_id,
-                "created_at": 0,
-                "acknowledge": None,
-                "batches": [batch],
+                "batches": [{"page": str(page), "events": []}],
             },
         )
 
@@ -768,19 +754,7 @@ def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
 def freeze_for(page_dir, *events) -> dict:
     with transaction_model.PageTransaction(page_dir) as transaction:
         batch = delivery_model.batch_data(page_dir, transaction, list(events))
-    return delivery_model.freeze_delivery([batch])
-
-
-def test_a_delivery_another_version_froze_is_refused_by_name(page_dir):
-    payload = freeze_for(page_dir, comment(page_dir))
-    envelope = delivery_model.delivery_path(payload["id"])
-    delivery_model.DELIVERY.remove(envelope)
-    cleanup_model.write_json(
-        envelope.with_name(f"{envelope.stem}@999{envelope.suffix}"),
-        {**payload, "format": "leaf-delivery/999"},
-    )
-    with pytest.raises(Refused, match="another Leaf version as leaf-delivery/999"):
-        delivery_model.read_delivery(payload["id"])
+    return delivery_model.record_delivery([batch])
 
 
 @pytest.mark.parametrize(
@@ -828,7 +802,7 @@ def test_a_replaced_page_does_not_keep_other_pages_from_being_recorded(
         asked = comment(page)
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     shutil.rmtree(replaced)
     vendoring_model.cmd_init(replaced)
     comment(replaced, "new page")
@@ -873,69 +847,6 @@ def test_an_adapter_that_cannot_reach_its_queue_releases_its_leases(monkeypatch)
         codex_run_model.run_adapter(CODEX_TASK, "codex")
     assert not leases_model.adapter_is_live(CODEX_TASK.session)
     assert not leases_model.wait_is_live(None, CODEX_TASK.session)
-
-
-class _NextPass(BaseException):
-    """Ends an adapter's loop from inside its retry boundary, which catches only
-    `Exception`."""
-
-
-@pytest.mark.parametrize("replaced", [True, False], ids=["replaced", "unchanged"])
-def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
-    monkeypatch, tmp_path, installed_copy, replaced
-):
-    """Codex replaces its copy by moving it aside and renaming a new one into its
-    path. The adapter the old copy started reads no page after that: it starts its
-    successor through the new copy's launcher once its own leases are gone, while it
-    holds the start lock that keeps a claim from starting another adapter meanwhile,
-    and tries again when the successor refuses. An unreplaced copy goes on."""
-    root = tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "local"
-    for directory in (".git", ".venv"):
-        (root / directory).mkdir(parents=True)
-    installed_copy(root)
-    monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
-    monkeypatch.setattr(
-        codex_run_model, "held_pages", lambda _session: [tmp_path / "page"]
-    )
-    monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
-    passes = itertools.count()
-
-    def maybe_replace(_watch, _offers):
-        if next(passes):
-            if replaced:
-                pytest.fail("the adapter went on after Codex replaced its copy")
-            raise _NextPass
-        if replaced:
-            root.rename(tmp_path / "replaced")
-            (root / ".git").mkdir(parents=True)
-        return True
-
-    monkeypatch.setattr(codex_run_model, "adapter_pass", maybe_replace)
-    refusals = iter([Refused("the new copy's adapter could not reach Codex")])
-    started = []
-
-    @contextmanager
-    def starting(arguments, *, harness, launcher, **_options):
-        start_lock = codex_adapter_model.adapter_start_lock_path(harness.session)
-        assert leases_model.lock_is_held(start_lock)
-        assert not leases_model.adapter_is_live(harness.session)
-        assert not leases_model.wait_is_live(None, harness.session)
-        started.append((arguments, launcher))
-        if refusal := next(refusals, None):
-            raise refusal
-        yield {}
-
-    monkeypatch.setattr(codex_adapter_model, "starting_detached", starting)
-    if not replaced:
-        with pytest.raises(_NextPass):
-            codex_run_model.run_adapter(CODEX_TASK, "codex")
-        assert started == []
-        return
-    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
-    launcher = (root / "bin" / "leaf").resolve()
-    task = harness_model.harness_argument(CODEX_TASK)
-    arguments = ["codex", "run", "--codex-path", "codex", "--harness", task]
-    assert started == [(arguments, launcher)] * 2
 
 
 @pytest.mark.parametrize("answered", [True, False])
@@ -1109,7 +1020,7 @@ def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
 @pytest.mark.parametrize(
     "text", ["Keep the layout", LONG_INPUT], ids=["inline", "pointer"]
 )
-@pytest.mark.parametrize("beside", ["read_plans", "freeze_delivery"])
+@pytest.mark.parametrize("beside", ["read_plans", "record_delivery"])
 def test_two_codex_hooks_at_once_hand_a_comment_over_once(
     page_dir, task, capsys, monkeypatch, text, beside
 ):
@@ -1152,16 +1063,16 @@ def test_a_stop_a_later_step_overtakes_leaves_its_running_check_for_the_next(
         page_dir, "reading the traces", session="codex-thread", turn="user-turn"
     )
     comment(page_dir)
-    freeze = hook_transport_model.freeze_delivery
+    freeze = hook_transport_model.record_delivery
     overtaking = []
 
     def overtaken(batches):
-        monkeypatch.setattr(hook_transport_model, "freeze_delivery", freeze)
+        monkeypatch.setattr(hook_transport_model, "record_delivery", freeze)
         hook("PostToolUse")
         overtaking.append(capsys.readouterr().out)
         return freeze(batches)
 
-    monkeypatch.setattr(hook_transport_model, "freeze_delivery", overtaken)
+    monkeypatch.setattr(hook_transport_model, "record_delivery", overtaken)
     hook("Stop")
     assert not capsys.readouterr().out
     [handed] = overtaking
@@ -1875,13 +1786,13 @@ def test_reading_a_pointer_one_page_refuses_still_shows_the_other_pages_input(
         asked = comment(page)
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     record_claim(page_dir, id="another-session", harness="codex", agent="Codex")
     capsys.readouterr()
 
     reading = delivery_ack_model.cmd_delivery_read(payload["id"])
 
-    assert reading["batches"] == payload["batches"]
+    assert reading["batches"] == payload["batches"][1:]
     [noted] = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     assert noted["code"] == "delivery-partly-acknowledged"
     assert str(page_dir) in noted["text"]
@@ -2185,7 +2096,7 @@ def test_an_adapter_restarted_after_an_unconfirmed_start_reads_the_transcript_fi
     asked = desktop_chat.asked["id"]
     assert desktop_chat.adapter.queued == []
     assert pickups(page_dir) == [("opened", "desktop-turn", [asked])]
-    assert delivered_ref(page_dir, asked).startswith(inlined(output)["id"])
+    assert [delivered_ref(page_dir, asked)] == answer_refs(inlined(output))
 
 
 @pytest.mark.parametrize(
@@ -2517,7 +2428,7 @@ def test_a_comment_behind_a_codex_approval_says_where_it_waits(
 def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
     """Run `leaf codex run` as `leaf page claim` does, accepting its announcement,
     so the adapter returns holding its leases with its start committed."""
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     adapter = spawn(
         [
             *LEAF_COMMAND,
@@ -2527,7 +2438,7 @@ def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
             str(program),
             "--harness",
             harness_model.harness_argument(CODEX_TASK),
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -2611,23 +2522,18 @@ def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
             delivery_owner=tx.delivery_owner,
         )
         batch = delivery_model.batch_data(page_dir, snapshot, [probe])
-    delivery = delivery_model.envelope(
-        "0" * 16,
-        1_700_000_000.123456,
-        [batch],
-    )
+    delivery = {"id": "0" * 16, "batches": [batch]}
     return "x" * (limit - inline_bytes(delivery) - headroom)
 
 
 def inline_bytes(delivery: dict) -> int:
-    envelope = delivery_model.confirmed_envelope(delivery)
-    return len(delivery_model.inline_context(envelope).encode())
+    return len(delivery_model.inline_context(delivery).encode())
 
 
 def fits_alone(delivery: dict) -> bool:
     """Whether Codex would show the delivery whole with nothing beside it."""
     return codex_harness_model.CodexHarness.fits_hook_context(
-        delivery_model.inline_context(delivery_model.confirmed_envelope(delivery))
+        delivery_model.inline_context(delivery)
     )
 
 
@@ -2649,13 +2555,14 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
     fits = codex_harness_model.CodexHarness.fits_hook_context
     assert fits(reason)
     assert "Leaf needs attention:" in reason
-    assert older_delivery["id"] in reason
+    [older] = answer_refs(older_delivery)
+    assert f"`leaf thread reply {older}`" in reason
     if mode == "inline":
         inline = delivery_model.inline_delivery(reason)
         assert inline is not None
         envelope, after = inline
         assert envelope["batches"][0]["events"][0]["text"] == new_text
-        assert older_delivery["id"] in after
+        assert older in after
     else:
         # The inline envelope fits on its own; only combining it with
         # the owed reminder pushes it past Codex's spill limit.
@@ -2706,3 +2613,60 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
         == len(context.encode())
     )
     assert "working on thing" in context
+
+
+def test_a_prompt_under_another_copy_replaces_the_tasks_adapter(
+    codex_claimed_page, codex_env, tmp_path, spawn, monkeypatch
+):
+    """After an update in place, the adapter the old copy started goes on carrying
+    input until the task's next prompt, whose hook starts this copy's. The prompt waits
+    neither for the new one to start nor for an old one still in a pass, and the new one
+    holds the adapter's lease, without which it offers nothing, only once the old one has
+    ended. A prompt under the same copy keeps its adapter."""
+    program, log = fake_codex_cli(tmp_path)
+    environment = codex_env | {
+        "CODEX_THREAD_ID": "codex-thread",
+        "FAKE_CODEX_LOG": str(log),
+    }
+    old = spawn_codex_adapter(spawn, program, env=environment)
+    monkeypatch.setenv("PATH", f"{program.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_CODEX_LOG", str(log))
+
+    reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
+    assert old.poll() is None
+
+    running = leases_model.adapter_leaf("codex-thread")
+    assert running is not None
+    updated = {**running, "commit": "0a0a0a0a0a0a"}
+    leases_model.adapter_lease_path("codex-thread").write_text(json.dumps(updated))
+    waits = []
+    starting = codex_adapter_model.starting_detached
+
+    def recorded(*arguments, deadline, **options):
+        waits.append(deadline > time.monotonic())
+        return starting(*arguments, deadline=deadline, **options)
+
+    monkeypatch.setattr(codex_adapter_model, "starting_detached", recorded)
+    # Stopped between its passes, since each holds the start lock for a moment.
+    with cleanup_model.flocked(
+        codex_adapter_model.adapter_start_lock_path("codex-thread")
+    ):
+        old.send_signal(signal.SIGSTOP)
+    try:
+        reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
+        assert waits == [False]
+        assert leases_model.adapter_leaf("codex-thread") == updated
+    finally:
+        old.send_signal(signal.SIGCONT)
+    assert old.wait(timeout=STATED_TIMEOUT) == 0
+    wait_for(
+        lambda: leases_model.adapter_leaf("codex-thread"),
+        lambda leaf: leaf is not None and layer_model.is_running_leaf(leaf),
+        failure="this copy's adapter did not take over",
+    )
+    sessions_model.end_session("codex-thread")
+    wait_for(
+        lambda: leases_model.adapter_is_live("codex-thread"),
+        lambda live: not live,
+        failure="the new adapter outlived its session",
+    )

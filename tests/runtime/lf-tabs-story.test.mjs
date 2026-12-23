@@ -302,7 +302,7 @@ function pick({ answer, icon, description }) {
   return { answer, icon, description };
 }
 
-test("Tabs badges matching and active-match panels in a Scene, grouped side lists included", () =>
+test("Tabs marks matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({
       side: true,
@@ -358,57 +358,19 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
       "1 / 3",
     );
 
-    // Chips stay mounted with no children so updates touch only attributes (never
-    // changing the page's words via childList/characterData mutations).
-    const chips = () =>
-      scene.all(Locator.className("lf-tab-matches")).map((chip) => ({
-        hidden: chip.attrs["aria-hidden"],
-        count: chip.attrs["data-lf-tab-matches"],
-        tone: chip.attrs["data-lf-tone"],
-        match: chip.attrs["data-lf-tab-match"],
-        children: chip.children,
-      }));
+    const marks = () =>
+      scene
+        .all(Locator.attr("role", "tab"))
+        .map((tab) => tab.attrs["data-lf-tab-mark"]);
     const descriptions = () =>
       scene
         .all(Locator.attr("role", "tab"))
         .map((tab) => tab.attrs["aria-description"]);
 
-    assert.deepEqual(chips(), [
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-    ]);
+    assert.deepEqual(marks(), [undefined, undefined, undefined]);
 
     scene.props({ ...viewProps, search: { open: true, counts: [2, 0, 1], active: 2 } });
-    assert.deepEqual(chips(), [
-      { hidden: "true", count: "2", tone: "warn", match: "match", children: [] },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      { hidden: "true", count: "1", tone: "ok", match: "active", children: [] },
-    ]);
+    assert.deepEqual(marks(), ["match", undefined, "active"]);
     assert.deepEqual(descriptions(), [
       "Alpha group. 2 matches. Answered",
       "Alpha group",
@@ -416,29 +378,7 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     ]);
 
     scene.props({ ...viewProps, search: EMPTY_TAB_SEARCH });
-    assert.deepEqual(chips(), [
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-    ]);
+    assert.deepEqual(marks(), [undefined, undefined, undefined]);
     assert.deepEqual(descriptions(), [
       "Alpha group. Answered",
       "Alpha group",

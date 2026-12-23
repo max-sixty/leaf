@@ -1557,7 +1557,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                       Open this screenshot, zoom to 100%, and pan by dragging or with
                       arrow keys. Fit or z returns to the whole image, where
                       <kbd>←</kbd> and <kbd>→</kbd> step to the page's other images;
-                      Escape or Close returns to the image shown last.
+                      Escape or Close returns to the image shown last, and
+                      <kbd>c</kbd> comments on it.
                     </figcaption>
                   </figure>
                 </section>
@@ -3206,17 +3207,17 @@ gallery/
                 </audio>
               </section>
               <p id="bg-shot-guide">
-                Sample labels invented content. Slider starts the comparison; drag its
-                divider to compare the same location. Choose Pair to see both run lists
-                at the same scale, and click either image to open its original. Resize
-                the window to inspect the paired layout. Pixels shows the changed
-                pixels; the … menu holds its color key, the scale choices and Outline
-                changes, which marks regions in Pair and Slider. Compare Fit with 100%:
-                scrolling either image in Pair at 100% moves both to the same location.
-                In Slider, a fully hidden image's label loses its shading. An outline
-                preserves the image's colors inside each border. The controls stay in
-                place across views and scales. Tab reaches the chosen view and each
-                other control, and the arrow keys choose the next view.
+                Sample labels invented content. Pair starts the comparison, with both
+                run lists whole at the same scale; click either image to open its
+                original. Resize the window to inspect the paired layout. Choose Slider
+                and drag its divider to compare the same location. Pixels shows the
+                changed pixels; the … menu holds its color key, the scale choices and
+                Outline changes, which marks regions in Pair and Slider. Compare Fit
+                with 100%: scrolling either image in Pair at 100% moves both to the same
+                location. In Slider, a fully hidden image's label loses its shading. An
+                outline preserves the image's colors inside each border. The controls
+                stay in place across views and scales. Tab reaches the chosen view and
+                each other control, and the arrow keys choose the next view.
               </p>
               <lf-shot
                 id="bg-shot"
@@ -3225,16 +3226,16 @@ gallery/
                 after="/media/a99a1b63048502d0.png"
               ></lf-shot>
               <p id="bg-shot-pair-guide">
-                This pair opens in Pair, which its author chose with
-                <code>view="pair"</code>: the status column sits left of the middle,
-                where Slider's divider would show only the current frame until a click.
-                <code>before-label="Current"</code> and
+                This pair opens with its changes outlined, which its author chose with
+                <code>outlines</code>: amber where a picture changed, and the accent
+                color where content only moved. Outline changes in the … menu turns the
+                outlines off. <code>before-label="Current"</code> and
                 <code>after-label="Proposed"</code> name the two states over their
                 frames.
               </p>
               <lf-shot
                 id="bg-shot-pair"
-                view="pair"
+                outlines
                 before-label="Current"
                 after-label="Proposed"
                 alt="a sample run list with and without a status column"
@@ -3254,13 +3255,15 @@ gallery/
               ></lf-shot>
               <p id="bg-shot-focus-guide">
                 This pair opens on the run list's first columns at the size they had in
-                the browser, its divider where the Status column begins:
+                the browser, in Slider, which its author chose with
+                <code>view="slider"</code>, its divider where the Status column begins:
                 <code>density="2"</code> says the captures were taken at 2×, and
                 <code>focus="0 92 264 168"</code> gives the region in CSS pixels. Turn
                 on Full frame in the … menu to see the rest of the run list.
               </p>
               <lf-shot
                 id="bg-shot-focus"
+                view="slider"
                 alt="the sample run list's Status column, without and with it"
                 before="/media/051bee487bfb5d13.png"
                 after="/media/a99a1b63048502d0.png"
@@ -3662,7 +3665,7 @@ flag or command it touches, such as `--config`.
             <details id="bg-construction-reading">
               <summary>Inspect the page and find what to edit</summary>
               <p id="bg-construction-guide">
-                Move the card, submit a draft, or add an option above. Run
+                Move the card, submit a draft, or answer a question above. Run
                 <code>leaf page state PAGE</code> against this preview's page directory.
                 Its content keeps your exact words, selected options, and card order;
                 source locations and edit routes distinguish authored content from user

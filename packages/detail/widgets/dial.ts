@@ -17,11 +17,11 @@
  *   authored-closed `<details>` receive `open=""`. While the reader points at another
  *   depth, the view marks what turning to it would hide (`data-lf-dial-ghost="goes"`)
  *   and where it would open more (`"comes"`).
- * - Depth persists via `Kept` (`kept: ["depth"]`). A turn or a gap's press is a target
- *   in the Model (`turn`) that `DialPage` follows: it reads the place being read and
- *   where each drawn block stands, and tells `update` to make the turn, which records
- *   it as `turned`. Once its args show the turn made, which the draw that commits it
- *   delivers, the Mount puts the place back (`holdPlace`) and glides the blocks.
+ * - The depth and the gaps opened at Skim persist via `Kept`. A turn or a gap's press is
+ *   a target in the Model (`turn`) that `DialPage` follows: it reads the place being
+ *   read and where each drawn block stands, and tells `update` to make the turn, which
+ *   records it as `turned`. Once its args show the turn made, which the draw that commits
+ *   it delivers, the Mount puts the place back (`holdPlace`) and glides the blocks.
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Replacing the hanging miniature wireframe sheets with plain buttons, or dropping the
@@ -70,11 +70,6 @@ const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
 const DEPTHS = Depth.literals;
 const LABELS = { skim: "Skim", read: "Read", all: "Everything" };
-const PREVIEWS = {
-  skim: "The page's argument and what it asks of me",
-  read: "The page as written",
-  all: "With every closed detail open",
-};
 
 const FOLDED = "data-lf-dial-folded";
 const PARTIAL = "data-lf-partial";
@@ -298,6 +293,8 @@ const outermostSourceHeadingNames = (
   return names;
 };
 
+/** A run is named by the first authored `id` among its blocks, so that the gap a reader
+ *  opened is known again on a reload; its place among the runs names one with none. */
 type SourceFoldRun = Readonly<{
   token: string;
   after: SourceElement | null;
@@ -399,11 +396,13 @@ export function planSkim(
     let foundSummary = false;
     for (let j = startAfter; j < preorderOpen.length; j++) {
       const candidate = preorderOpen[j]!;
-      if (openSummary.has(candidate)) {
-        foundSummary = true;
+      const summary = openSummary.has(candidate);
+      const within = preorderOpen.slice(j, summary ? endIndex.get(candidate) : j + 1);
+      if (within.some((at) => SOURCE_RANKED.has(at.tag) && sourceRank(at) <= own)) {
         break;
       }
-      if (SOURCE_RANKED.has(candidate.tag) && sourceRank(candidate) <= own) {
+      if (summary) {
+        foundSummary = true;
         break;
       }
     }
@@ -447,8 +446,9 @@ export function planSkim(
     const lastInFirstBox =
       current.blocks.findLast((b) => (parentOf.get(b) ?? null) === firstBox) ??
       current.blocks[0]!;
+    const id = current.blocks.find((block) => block.attrs.id)?.attrs.id;
     runs.push({
-      token: `${prefix}${runs.length}`,
+      token: `${prefix}${id ?? runs.length}`,
       after: current.after,
       lastInFirstBox,
       blocks: current.blocks,
@@ -636,8 +636,9 @@ function drawnBlocks(host: Element, layout: DialLayout): Map<string, Element> {
 
 // Reads what a turn moves while the page still stands as it was, and returns what puts
 // it back once the turn has drawn: the place being read, held with each folded block's
-// run standing for it (the kept block before the run, else the dial), and each block
-// gliding from where it stood. A gap's press moves focus to the gap's first block.
+// run standing for it (the kept block before the run, else the dial) and a `<details>`
+// that began above the window for the words it closes over, and each block gliding from
+// where it stood. A gap's press moves focus to the gap's first block.
 function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => void {
   const drawn = drawnBlocks(host, layout);
   const blocks = [...drawn.values()];
@@ -653,9 +654,15 @@ function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => v
   const standIns = new Map<string, Element>();
   for (const run of layout.runs)
     standIns.set(run.token, (run.after && drawn.get(run.after)) || host);
+  const { top } = shownWindow();
+  const cut = [...host.querySelectorAll("details")].filter(
+    (details) => details.getBoundingClientRect().top < top,
+  );
   const hold = holdPlace(host, (node) => {
     const token = node.closest(`[${FOLDED}]`)?.getAttribute(FOLDED);
-    return token ? standIns.get(token) : null;
+    return token
+      ? standIns.get(token)
+      : cut.find((details) => !details.open && details.contains(node));
   });
   return () => {
     hold();
@@ -703,6 +710,13 @@ const Hang = Command.make(
 );
 
 const isDepth = Schema.is(Depth);
+const isGaps = Schema.is(Schema.Array(Schema.String));
+
+const keep = (
+  { id, attrs, scope }: typeof Props.Type,
+  name: "depth" | "openGaps",
+  value: unknown,
+) => Kept.set({ id: id ?? attrs?.id ?? "", name, scope }, value);
 
 // ---------------------------------------------------------------------------
 // Mount: a turn's held place and glide, and a found fold opening its gap
@@ -925,10 +939,11 @@ const Dial = Html.component({
   },
 }).make({
   init: ($) => {
-    const depth = isDepth($.props.kept?.depth) ? $.props.kept.depth : "read";
+    const { kept } = $.props;
+    const depth = isDepth(kept?.depth) ? kept.depth : "read";
     return {
       depth,
-      openGaps: [],
+      openGaps: isGaps(kept?.openGaps) ? kept.openGaps : [],
       skimAwaiting: null,
       settledReady: false,
       turn: { _tag: "Depth", seq: 0, depth },
@@ -951,7 +966,7 @@ const Dial = Html.component({
         openGaps: [],
         skimAwaiting: null,
         settledReady: $.reads.reading.phase === "ready",
-      }),
+      }).run(keep($.props, "openGaps", [])),
     ReadingChanged: ($) => {
       const reading = $.reads.reading;
       // When the first server reading arrives on a page restored at Skim, settle folds
@@ -961,7 +976,6 @@ const Dial = Html.component({
       return $.evolve({
         settledReady: true,
         skimAwaiting: $.model.depth === "skim" ? [...reading.awaiting] : null,
-        openGaps: [],
       });
     },
     Chosen: ($, { depth }) =>
@@ -970,34 +984,30 @@ const Dial = Html.component({
         : $.evolve({ turn: { _tag: "Depth", seq: $.model.turn.seq + 1, depth } }),
     Turned: ($, { seq, depth }) => {
       const reading = $.reads.reading;
-      const id = $.props.id ?? $.props.attrs?.id ?? "";
       const { preview } = $.model;
       // The sheets follow the choice while they hang, as an arrow key moves it.
-      const next = $.evolve({
+      return $.evolve({
         depth,
         openGaps: [],
         skimAwaiting: depth === "skim" ? [...reading.awaiting] : null,
         settledReady: reading.phase === "ready",
         turned: seq,
         preview: preview ? depth : null,
-      });
-      return id
-        ? next.run(Kept.set({ id, name: "depth", scope: $.props.scope }, depth))
-        : next;
+      }).run(keep($.props, "depth", depth), keep($.props, "openGaps", []));
     },
     GapPressed: ($, { gap }) =>
       $.evolve({ turn: { _tag: "Gap", seq: $.model.turn.seq + 1, gap } }),
-    GapFound: ($, { gap }) =>
-      $.model.openGaps.includes(gap)
-        ? $
-        : $.evolve({ openGaps: [...$.model.openGaps, gap] }),
-    GapOpened: ($, { seq, gap }) =>
-      $.evolve({
-        turned: seq,
-        ...(!$.model.openGaps.includes(gap) && {
-          openGaps: [...$.model.openGaps, gap],
-        }),
-      }),
+    GapFound: ($, { gap }) => {
+      if ($.model.openGaps.includes(gap)) return $;
+      const openGaps = [...$.model.openGaps, gap];
+      return $.evolve({ openGaps }).run(keep($.props, "openGaps", openGaps));
+    },
+    GapOpened: ($, { seq, gap }) => {
+      const openGaps = [...new Set([...$.model.openGaps, gap])];
+      return $.evolve({ turned: seq, openGaps }).run(
+        keep($.props, "openGaps", openGaps),
+      );
+    },
     // Once the sheets hang, the next depth's hang at once.
     Pointed: ($, { depth }) =>
       depth === $.model.preview
@@ -1064,7 +1074,6 @@ const Dial = Html.component({
             button
               .attr("data-lf-dial", name)
               .attr(PARTIAL, checked && partial ? "" : undefined)
-              .attr("aria-description", PREVIEWS[name])
               .on("pointermove", ({ pointerType }) =>
                 pointerType === "touch" ? undefined : Message.Pointed({ depth: name }),
               )

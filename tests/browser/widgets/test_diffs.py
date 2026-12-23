@@ -58,7 +58,7 @@ from leaf.log import event_log as events_model
 from leaf.pages.render_check.readings import undeclared_attributes
 from leaf.records import page_data as page_data_model
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import patch_manifest
 
@@ -2381,6 +2381,153 @@ def test_a_file_closed_from_its_middle_leaves_its_row_where_it_was_pressed(
         assert tops()[0] == pytest.approx(closed[0], abs=1), by
 
 
+LONG_ADDED_FILE = (
+    "diff --git a/long.py b/long.py\nnew file mode 100644\n--- /dev/null\n"
+    "+++ b/long.py\n@@ -0,0 +1,300 @@\n"
+    + "".join(f"+value_{n} = {n}\n" for n in range(1, 301))
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("size", [(1728, 999), (390, 844)], ids=["desk", "phone"])
+def test_commenting_from_a_pinned_file_row_leaves_the_reader_at_their_lines(
+    request, serve, engine, size
+):
+    """A long file's conversation hangs under its last line, far below the lines a
+    reader presses its pinned row from. The box shows with the row and those lines, and
+    writing in it, sending and leaving it keep them where they were."""
+    width, height = size
+    url = serve(LONG_LINE_DIFF_PAGE)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_ADDED_FILE)
+    page = open_page(request.getfixturevalue(engine), url)
+    page.set_viewport_size({"width": width, "height": height})
+    rendered(page)
+    row = page.locator("lf-diff summary.lf-diff-head")
+    line = page.locator("lf-diff [data-line]", has_text="value_150 ")
+    line.evaluate("line => line.scrollIntoView({ block: 'center' })")
+    scroll_settled(page)
+    rendered(page)
+
+    def tops():
+        return [
+            at.evaluate("at => at.getBoundingClientRect().top") for at in (row, line)
+        ]
+
+    def comment():
+        # A click by locator would scroll the pinned press before it lands.
+        press = page.locator("lf-diff .lf-diff-file-comment").bounding_box()
+        page.mouse.click(
+            press["x"] + press["width"] / 2, press["y"] + press["height"] / 2
+        )
+        expect(field).to_be_focused()
+        expect(field).to_be_in_viewport(ratio=1)
+
+    field = page.locator("lf-diff .lf-diff-file-thread-outlet leaf-text")
+    before = tops()
+    comment()
+    assert tops() == pytest.approx(before, abs=1)
+    page.keyboard.press("Escape")
+    expect(field).to_have_count(0)
+    assert tops() == pytest.approx(before, abs=1)
+    comment()
+    page.keyboard.insert_text("Why so long?")
+    with sending(page, "the file comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    sent = page.locator("lf-diff .lf-diff-file-thread-outlet").get_by_text(
+        "Why so long?"
+    )
+    expect(sent).to_be_in_viewport(ratio=1)
+    rendered(page)
+    assert tops() == pytest.approx(before, abs=1)
+
+
+def test_a_press_in_a_file_conversation_lands_where_it_aims(browser, serve):
+    """A conversation read under its file stays there when pressed, though its foot is
+    below the window, also after a comment written from the file's pinned row."""
+    datum = json.dumps(["long.py", "file"], separators=(",", ":"))
+    url = serve(
+        LONG_LINE_DIFF_PAGE,
+        events=[
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": f"Earlier point {n}",
+                "anchor": {"element": "patch", "datum": datum},
+            }
+            for n in range(6)
+        ],
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_ADDED_FILE)
+    page = open_page(browser, url)
+    page.set_viewport_size({"width": 1024, "height": 560})
+    rendered(page)
+    outlet = page.locator("lf-diff .lf-diff-file-thread-outlet")
+    threads = outlet.locator(".lf-page-thread")
+    line = page.locator("lf-diff [data-line]", has_text="value_150 ")
+
+    def press_resolve():
+        thread = threads.first
+        thread.evaluate("at => at.scrollIntoView({ block: 'center' })")
+        scroll_settled(page)
+        rendered(page)
+        assert outlet.evaluate("at => at.getBoundingClientRect().bottom") > 560
+        button = thread.get_by_role("button", name="Resolve thread", exact=True)
+        box = button.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        one_frame(page)
+        assert button.bounding_box() == pytest.approx(box, abs=1)
+        with sending(page, "the resolution"):
+            page.mouse.up()
+
+    expect(threads).to_have_count(6)
+    press_resolve()
+    line.evaluate("line => line.scrollIntoView({ block: 'center' })")
+    scroll_settled(page)
+    rendered(page)
+    press = page.locator("lf-diff .lf-diff-file-comment").bounding_box()
+    page.mouse.click(press["x"] + press["width"] / 2, press["y"] + press["height"] / 2)
+    page.keyboard.insert_text("One more")
+    with sending(page, "the file comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    expect(outlet.get_by_text("One more")).to_be_in_viewport(ratio=1)
+    page.evaluate("document.activeElement.blur()")
+    press_resolve()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_line_a_link_named_stays_marked_until_the_reader_acts(request, serve, engine):
+    """A link to a line leaves that line alone in the mark's colour once its arrival has
+    faded, through scrolling, until the reader presses elsewhere."""
+    url = serve(
+        LONG_LINE_DIFF_PAGE.replace(
+            "<h1 id='t'>Review</h1>",
+            "<h1 id='t'>Review</h1><p id='p'><a id='go' "
+            """href='#patch:["long.py","source","new",42]'>line 42</a></p>""",
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_ADDED_FILE)
+    page = open_page(request.getfixturevalue(engine), url)
+    line = page.locator("lf-diff [data-line]", has_text="value_42 ")
+    ground = "line => getComputedStyle(line).backgroundColor"
+    plain = line.evaluate(ground)
+    page.locator("#go").click()
+    expect(line).to_be_focused()
+    expect(line).to_be_in_viewport(ratio=1)
+    page.wait_for_function(
+        "line => line.getAnimations().length === 0", arg=line.element_handle()
+    )
+    assert line.evaluate(ground) != plain
+    page.mouse.wheel(0, 60)
+    scroll_settled(page)
+    assert line.evaluate(ground) != plain
+    other = page.locator("lf-diff [data-line]", has_text="value_50 ")
+    assert other.evaluate(ground) == plain
+    other.click()
+    expect(line).to_have_css("background-color", plain)
+
+
 def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(
     browser, serve
 ):
@@ -3139,3 +3286,41 @@ def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
         assert metrics["datum"] == f'["{path}","new",48]', (link_id, metrics)
         assert metrics["focused"], (link_id, metrics)
         expect(note).to_be_in_viewport()
+
+
+def test_a_reader_on_a_file_keeps_their_line_as_a_file_above_leaves(browser, serve):
+    """A user who stepped to a file with `}` stands on its header, which sticks to the
+    window's top. When a refresh of the patch leaves out the file above, the lines they
+    read stay where they were."""
+
+    def patch(*names):
+        return "".join(
+            f"diff --git a/{name}.py b/{name}.py\nnew file mode 100644\n"
+            f"--- /dev/null\n+++ b/{name}.py\n@@ -0,0 +1,60 @@\n"
+            + "".join(f"+{name}_{line} = {line}\n" for line in range(60))
+            for name in names
+        )
+
+    url = serve(
+        leaf_page(
+            "Three files",
+            '<h1>Three files</h1><lf-diff id="patch" source="patch"></lf-diff>',
+        ),
+        packages=("diff",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "patch", patch("alpha", "beta", "gamma")
+    )
+    page = open_page(browser, url)
+    files = page.locator("#patch .lf-diff-file")
+    expect(files).to_have_count(3)
+    files.first.locator("div[data-lf-line]").first.click()
+    page.keyboard.press("}")
+    expect(files.nth(1).locator("summary")).to_be_focused()
+    rendered(page)
+    line = page.locator("#patch div[data-lf-line]").filter(has_text="beta_9 = 9")
+    before = line.bounding_box()["y"]
+    page_data_model.cmd_data_set(serve.page_dir, "patch", patch("beta", "gamma"))
+    expect(files).to_have_count(2)
+    rendered(page)
+    assert line.bounding_box()["y"] == pytest.approx(before, abs=1)

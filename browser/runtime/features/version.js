@@ -36,8 +36,8 @@
  * native editor, or a selected passage or open comment whose complete authored anchor
  * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
  * would replace is read from the plan its install draws (records/leaf-root.js,
- * `planRevision`). A fresh document also waits while the user types or presses anywhere
- * (`dom/focus.js`, `typingOrPressing`). Runtime chrome stands through a revision and follows its
+ * `planRevision`). A fresh document also waits while the user types or presses anywhere,
+ * or has only just stopped (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
  * own editor continuation. Unresolved delivery holds either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
@@ -67,11 +67,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { decoded } from "../base/anchor-coordinate.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { typingOrPressing } from "../dom/focus.js";
+import { focusDestination, midUse } from "../dom/focus.js";
+import { deepFocus } from "../dom/focus-targets.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -241,11 +243,8 @@ function rawSourceTemplate(html        )                {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-async function authoredDocument(url        , signal              ) {
-  const response = await pageFetch(
-    pageUrl(url.slice(1)),
-    signal ? { signal } : undefined,
-  );
+async function authoredDocument(url        , init             ) {
+  const response = await pageFetch(pageUrl(url.slice(1)), init);
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -270,7 +269,7 @@ const authoredDocumentEffect = (
   url        ,
 )                                            =>
   Effect.tryPromise({
-    try: (signal) => authoredDocument(url, signal),
+    try: (signal) => authoredDocument(url, { signal }),
     catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
   });
 
@@ -344,6 +343,33 @@ function activateHead(
   }
   marker.content = String(revision.revision);
   return new Set(next);
+}
+
+/** The page files that the server says draw differently in the revision arriving
+ *  (`changed_files`), each preview whose own files changed among them. */
+const changedFiles = (doc          )                    =>
+  doc.documentElement.dataset.lfChanged?.match(/\S+/g) ?? [];
+
+/** Load each frame again whose page draws differently in the revision arriving. */
+function reloadFrames(doc          ) {
+  const changed = changedFiles(doc).map(decoded);
+  if (!changed.length) return;
+  document.querySelectorAll("iframe").forEach((frame) => {
+    // What a script or a link has put here since, unless the frame is sandboxed or lazy.
+    const inside = frame.contentDocument?.URL;
+    const address = inside?.includes("/page/") ? inside : frame.src;
+    const file = decoded(address);
+    if (!changed.some((path) => file.includes(path))) return;
+    const focused = deepFocus() === frame;
+    // Firefox reports focus lost as the frame goes, and a listener that reads the layout
+    // then finds the page a frame shorter and scrolled up to match.
+    if (focused) frame.blur();
+    const src = address.replace(/^.*?\/revisions\/[^/]+\//, layerRoot(doc) );
+    if (frame.src !== src) frame.src = src;
+    // A frame sent to the new file where it stands would leave the old one to Back.
+    frame.replaceWith(frame);
+    if (focused) focusDestination(frame, "return");
+  });
 }
 
 // The version the user last saw, or the draft they left where no version is that old, as
@@ -753,10 +779,10 @@ export function showVersion(
 /** What a revision asks of the chrome above this module, which the root provides
  *  (application.js): whether the user is mid-gesture in what an install would replace
  *  (annotations/composing/engagement.js, `midComposition`), laying the floating chrome
- *  out again once a revision has drawn (panel/page-geometry.js), and the page question
- *  the user works in, to return them to where a revision replaced the control they held
- *  (records/questions/view.js). The open thread and the reply in it are the thread
- *  opening's, which outlives the revision (records/thread/destination.js). */
+ *  out again once a revision has drawn (annotations/page-geometry.js), and the page
+ *  question the user works in, to return them to where a revision replaced the control
+ *  they held (records/questions/view.js). The open thread and the reply in it are the
+ *  thread opening's, which outlives the revision (records/thread/destination.js). */
 
 
 
@@ -873,7 +899,12 @@ export class Versions extends Context.Service                           ()(
           return [link, sheet]         ;
         });
         const loadRevision = Effect.fn(function* (url        ) {
-          const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
+          const doc = yield* Effect.promise((signal) =>
+            authoredDocument(url, {
+              signal,
+              headers: { "Leaf-View-Revision": String(runtime.currentRevision) },
+            }),
+          );
           const source = pageDocument(doc);
           warmWidgetModules(source);
           const nodes = buildPageSource(source);
@@ -1013,6 +1044,7 @@ export class Versions extends Context.Service                           ()(
                 Effect.provideService(Scheduler.Scheduler, syncScheduler),
                 Effect.provideService(AtomRegistry.AtomRegistry, registry),
               );
+              reloadFrames(doc);
               restoreSelection();
               restoreCarryScroll = restoreCarry(
                 carry.records,
@@ -1111,7 +1143,7 @@ export class Versions extends Context.Service                           ()(
             };
           if (!servedExecutable || target.executable !== servedExecutable)
             return admitted(
-              (get) => host.midComposition(get) || typingOrPressing(get),
+              (get) => host.midComposition(get) || midUse(get),
               () => reloadInto(target),
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
@@ -1150,6 +1182,7 @@ export class Versions extends Context.Service                           ()(
               arriving: layerRoot(doc),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
+              changed: changedFiles(doc).map((path) => layerRoot(doc) + path.slice(1)),
             });
             return admitted(
               (get) => host.midComposition(get, plan.intact),

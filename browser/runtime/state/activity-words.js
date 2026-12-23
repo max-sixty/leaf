@@ -8,6 +8,7 @@ import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./clock.js";
 
 import { itemNoun } from "./on-lists.js";
+import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
 
 
@@ -112,12 +113,10 @@ const after = (head        , words        , step = false) =>
 // The page's status for an unreachable server or a state the page cannot apply, in
 // Leaf's voice like every sentence the agent didn't write (glossary.md,
 // "Reader-facing words").
-const KEEP_OPEN = "Keep this tab open so changes made here go through.";
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
-const KEY_REFUSED_LINE =
-  "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.";
+const KEY_REFUSED_LINE = "This tab lost access — open its link in a new tab";
 const BROKEN_LINE = "Latest changes not shown — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
@@ -144,13 +143,12 @@ const appendParts = (parts        , more                 ) => {
 };
 
 // Both levels of wording follow server-owned activity. Short summaries retain the
-// actionable distinction: at work, there, away, or no agent, where the summary also says
-// that answers are saved, since no one is there to take them. Otherwise whether updates
-// are queued or saved is the disclosure's; the row counts what waits on each side
-// instead (`onListWords`). The third wording is what the sentence says that the
-// summary does not, for a seat that shows both (`pageStatus`, `adds`), and the fourth
-// whether the words ask the user to act (`pageStatus`, `asks`), which only a wording
-// that asks sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
+// actionable distinction: at work, there, away, or no agent. Whether updates are
+// queued or saved is the disclosure's; the row counts what waits on each side instead
+// (`onListWords`). The third wording is what the sentence says that the summary does
+// not, for a seat that shows both (`pageStatus`, `adds`), and the fourth whether the
+// words ask the user to act (`pageStatus`, `asks`), which only a wording that asks
+// sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
 function statusWords({
   dated,
   detail,
@@ -161,7 +159,6 @@ function statusWords({
   nudge,
   relay,
   saved,
-  sending,
   working,
   waits,
   work,
@@ -178,15 +175,14 @@ function statusWords({
 
 
 
-
  )                                  {
   if (presence === "gone") {
-    const advice =
-      "Go back to the agent's session, or start a new one, and ask it to take over this page.";
-    const explanation = `No agent is on this page. ${saved} ${advice}`;
-    return sending
-      ? ["No agent", explanation, `${saved} ${advice}`]
-      : ["No agent; answers saved", explanation, advice];
+    if (inSample) {
+      const kept = "A reload starts this sample over.";
+      return ["No agent", `No agent is on this page. ${kept}`, kept];
+    }
+    const rest = `${saved} Ask any session to take over this page.`;
+    return ["No agent", `No agent. ${rest}`, rest];
   }
   // While it works, its own sentence is the reason to look at the row, so the row keeps
   // it and the ellipsis fits it to the room the controls leave. The row carries no date:
@@ -240,15 +236,11 @@ function statusWords({
   return nudge
     ? [
         "Not answering — comment again or ask in the terminal",
-        `${dated}. ${saved} Nothing is answering them. Send another comment, or ask the agent in its own window to read your comments.`,
-        `${dated}. ${saved} Nothing is answering them.`,
+        `${dated}. ${saved} Comment again or ask in the terminal.`,
+        `${dated}. ${saved}`,
         true,
       ]
-    : [
-        "Away",
-        `Away right now. ${saved} They're picked up next turn.`,
-        `${saved} They're picked up next turn.`,
-      ];
+    : ["Away", `Away. ${saved}`, saved];
 }
 
 // The page's status from the server's latest answer: `state` is the reading the page
@@ -288,9 +280,9 @@ export function pageStatus(
     return {
       kind: "refused",
       tone: "blocked",
-      summary: "This tab lost access — open the link again",
+      summary: KEY_REFUSED_LINE,
       explanation: KEY_REFUSED_LINE,
-      adds: KEEP_OPEN,
+      adds: "",
       asks: true,
     };
   // A server answering with an error of its own is up and failing, which nothing the
@@ -319,14 +311,12 @@ export function pageStatus(
     const summary = local
       ? `Page offline — ask ${agent} for it`
       : "Lost the connection — reconnecting";
-    const adds = local
-      ? `This tab reconnects once the page is back. If ${agent} has quit, start it and ask for this page. ${KEEP_OPEN}`
-      : "";
+    const adds = local ? `If ${agent} has quit, start it and ask for this page.` : "";
     return {
       kind: "unreachable",
       tone: isUnheld(state) ? "" : "blocked",
       summary,
-      explanation: `${summary}. ${adds || KEEP_OPEN}`,
+      explanation: adds ? after(summary, adds) : summary,
       adds,
     };
   }
@@ -366,7 +356,6 @@ export function pageStatus(
     nudge: activity.intervention === "nudge",
     relay: activity.intervention === "relay" ? agent : "",
     saved,
-    sending,
     working: facts.working,
     waits: facts.waits,
     work: facts.work,

@@ -52,14 +52,14 @@ def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve
     )
     page.keyboard.press("Escape")
     # A box names the keys it answers while the user is in it, where they run.
-    another = page.locator("#live-question .lf-another leaf-text")
-    expect(another).not_to_have_attribute("aria-keyshortcuts", re.compile(""))
-    another.focus()
-    expect(another).to_have_attribute(
+    field = page.locator("#live-question .lf-options-write leaf-text")
+    expect(field).not_to_have_attribute("aria-keyshortcuts", re.compile(""))
+    field.focus()
+    expect(field).to_have_attribute(
         "aria-keyshortcuts", "Enter Meta+Enter Control+Enter"
     )
     page.keyboard.press("Escape")
-    expect(another).not_to_be_focused()
+    expect(field).not_to_be_focused()
 
     # On an option's mark, its walk, its press and the digit that picks it. In the
     # command reference the user is on none of them, so the mark names none.

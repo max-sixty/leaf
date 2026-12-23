@@ -18,9 +18,12 @@ from interact_support import (
     styled,
 )
 
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
+from leaf.records.revisioning import activate_source
 from leaf.source import passages as passages_model
 from leaf.source import structure as structure_model
+from leaf.source.revision_artifact import read_artifact
 
 
 def test_check_refuses_the_runtimes_own_markers_in_authored_markup(page_dir):
@@ -702,6 +705,7 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
             "verb": "decide",
             "detail": {"outcome": "defer"},
             "meaning": {"unit": "sug-a", "depends": [], "answer": None},
+            "facts": {},
         },
         {
             "kind": "action",
@@ -714,6 +718,7 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
             "verb": "decide",
             "detail": {"outcome": "accept"},
             "meaning": {"unit": "sug-a", "depends": ["sug-note"], "answer": "c1"},
+            "facts": {},
         },
         {
             "kind": "version",
@@ -732,55 +737,95 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
     assert build_threads(copied, within)["c1"]["resolved"] is None
 
 
+@pytest.mark.parametrize("brought_by", ["a read", "a stamp", "another thread's reply"])
+def test_a_sampled_thread_stands_where_a_later_revision_left_it(page_dir, brought_by):
+    """A copied thread keeps its place on the element that held its reworded passage,
+    whichever event brought the revision, and still says what it was about. Of a stamp
+    or another thread's reply, the sample holds nothing else."""
+    from leaf.log.events import build_threads
+    from leaf.serving.samples import Samples
+
+    def comment(identity, text, **anchor):
+        return {
+            "kind": "comment",
+            "id": identity,
+            "seq": 1,
+            "revision": 1,
+            "author": "user",
+            "attention": True,
+            "ts": "t",
+            "text": text,
+            "anchor": anchor,
+        }
+
+    put_live = {
+        "id": "aabb0033",
+        "seq": 3,
+        "ts": "t",
+        "revision": 2,
+        "attention": False,
+        "activation": "r2-0123456789abcdef",
+        "moved": {"aabb0011": {"element": "rule"}},
+        **{
+            "a read": {"kind": "activation", "author": "page"},
+            "a stamp": {
+                "kind": "version",
+                "author": "agent",
+                "version": 2,
+                "text": "Reworded",
+            },
+            "another thread's reply": {
+                "kind": "reply",
+                "author": "agent",
+                "parent": "aabb0022",
+                "text": "Reworded",
+            },
+        }[brought_by],
+    }
+    about = {"element": "rule", "quote": "half-empty"}
+    events = [
+        comment("aabb0011", "Less often?", **about),
+        {**comment("aabb0022", "Elsewhere", element="rule"), "seq": 2},
+        put_live,
+    ]
+    rule = '<p id="rule">Refill when nearly empty.</p>'
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            f'{rule}<template id="practice" data-sample data-sample-threads="aabb0011">'
+            f"<h1>Practice</h1>{rule}</template></main>",
+        )
+    )
+    activate_source(page_dir)
+    document = structure_model.SourceDocument((page_dir / "index.html").read_text())
+    samples = Samples()
+    child = samples.create(
+        page_dir,
+        read_artifact(page_dir, 1),
+        document,
+        events,
+        {"sources": {}},
+        "practice",
+        None,
+        None,
+    )
+    log = read_events(samples.pages[child].directory)
+    thread = build_threads(log, {})["aabb0011"]
+    assert (thread["anchor"], thread["root"]["anchor"]) == ({"element": "rule"}, about)
+    assert "Reworded" not in str(log) and "Elsewhere" not in str(log)
+
+
 SAMPLE_FIXTURE_REFUSALS = [
-    (
-        "[]",
-        'type="application/json"',
-        'data-sample-events="missing"',
-        "sample-script",
-        {"reference": "missing"},
-    ),
-    (
-        "[]",
-        'type="text/plain"',
-        'data-sample-events="fixture"',
-        "sample-script-type",
-        {},
-    ),
-    (
-        "[]",
-        'type="application/json" src="/page/history.json"',
-        'data-sample-events="fixture"',
-        "sample-script-type",
-        {},
-    ),
-    (
-        '[{"kind":"comment","text":NaN}]',
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-json",
-        {"error": "NaN is not a JSON number"},
-    ),
-    (
-        "{",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-json",
-        {},
-    ),
-    (
-        "{}",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-array",
-        {},
-    ),
-    (
-        "[1]",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-array",
-        {},
+    *(
+        (history, attrs, f'data-sample-events="{named}"', "sample-history", {})
+        for history, attrs, named in (
+            ("[]", 'type="application/json"', "missing"),
+            ("[]", 'type="application/json" src="/page/history.json"', "fixture"),
+            ('[{"kind":"comment","text":NaN}]', 'type="application/json"', "fixture"),
+            ("{", 'type="application/json"', "fixture"),
+            ("{}", 'type="application/json"', "fixture"),
+            ("[1]", 'type="application/json"', "fixture"),
+        )
     ),
     (
         '[{"kind": []}]',
@@ -803,12 +848,20 @@ SAMPLE_FIXTURE_REFUSALS = [
         "fixture-id-repeated",
         {"event": 2, "id": "aabb0011"},
     ),
+    # A picture would be missing, and a link would replace the sample with an error.
+    (
+        '[{"kind":"comment","text":"![shot](/media/0000000000000009.png)"}]',
+        'type="application/json"',
+        'data-sample-events="fixture"',
+        "fixture-media",
+        {"event": 1},
+    ),
     (
         '[{"kind":"comment","id":"child","text":"Collision"}]',
         'type="application/json"',
         'data-sample-events="fixture"',
-        "fixture-id-taken",
-        {"event": 1, "id": "child"},
+        "ids-taken-by-events",
+        {"ids": ["child"]},
     ),
     (
         '[{"kind":"action","widget":"absent","verb":"choose","detail":{"value":[]}}]',
@@ -831,13 +884,6 @@ SAMPLE_FIXTURE_REFUSALS = [
         "fixture-ts",
         {"event": 1},
     ),
-    (
-        "[]",
-        'type="application/json"',
-        'data-sample-events="fixture" data-sample-threads="aabb0011"',
-        "sample-source-both",
-        {},
-    ),
 ]
 
 
@@ -851,7 +897,7 @@ SAMPLE_FIXTURE_REFUSALS = [
             *next(
                 case
                 for case in SAMPLE_FIXTURE_REFUSALS
-                if case[3] == "fixture-id-taken"
+                if case[3] == "ids-taken-by-events"
             ),
             "message",
         ),

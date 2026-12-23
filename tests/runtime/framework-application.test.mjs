@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AtomRegistry } from "/vendor/effect-ui.js";
-import { COPY } from "../../browser/runtime/lib/copied-forms.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
 
 // The registry every application here publishes in, which a test reads a selection of
@@ -22,7 +21,7 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  creates: spec.creates ?? null,
+  creates: null,
   decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
@@ -426,7 +425,6 @@ test("an offline document publishes every host command as unavailable", () => {
   app.setHostAvailable(false);
   const reading = registry.get(app.selectWidget(descriptor).atom);
   assert.equal(reading.actions.decide.available, false);
-  assert.equal(reading.actions.decide.unavailable, COPY);
   assert.deepEqual(reading.actions.decide.undo, []);
   assert.equal(outcomeOf(reading.state), "accept");
 });
@@ -2077,59 +2075,4 @@ test("unchanged selection republishes when a move changes its members", () => {
   assert.equal(paints, 3);
   assert.deepEqual(registry.get(destination.atom).memberships, { selected: [] });
   stop();
-});
-
-test("parent memberships include flat creations until undone", () => {
-  const sow = {
-    unit: "seed",
-    writer: "user",
-    creates: { child: "lf-seedling", words: "label" },
-  };
-  const choose = {
-    unit: "widget",
-    writer: "user",
-    record: { kind: "attribute", attr: "selected" },
-  };
-  const tray = {
-    ...descriptor,
-    id: "tray",
-    tag: "lf-tray",
-    declaration: {
-      verbs: { sow, choose },
-    },
-  };
-  const app = setup(
-    [[tray.id, tray]],
-    [
-      [
-        tray.id,
-        {
-          tag: tray.tag,
-          specs: new Map([
-            ["sow", sow],
-            ["choose", choose],
-          ]),
-          state: {
-            sow: { value: {}, units: {} },
-            choose: { action: null, value: [], detail: { value: [] } },
-          },
-        },
-      ],
-    ],
-  );
-  const selected = app.selectWidget(tray);
-  const created = app.enqueue(
-    {
-      kind: "action",
-      revision: 1,
-      widget: "tray",
-      verb: "sow",
-      detail: { seed: "elm", label: "Elm" },
-      attempt: "sow-elm",
-    },
-    "now",
-  );
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, ["elm"]);
-  app.enqueue({ kind: "undo", undoes: created.localId, attempt: "undo-sow" }, "now");
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, []);
 });

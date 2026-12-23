@@ -30,7 +30,7 @@ from email.utils import formatdate
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 import anyio
 import anyio.from_thread
@@ -38,12 +38,14 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
+from leaf.base.event_reader import read_events
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
-from leaf.base.server import is_loopback, preview_metadata
+from leaf.base.server import is_loopback, page_root, preview_metadata
 from leaf.log.observation_log import append_observations
+from leaf.records.transaction import reading_page
 from leaf.serving.event_endpoint import event_fault, event_rejection
 from leaf.serving.http_assets import (
     assets_root,
@@ -87,8 +89,7 @@ _NO_KEY_HTML = (
     "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
     "margin:18vh auto;padding:0 1.25rem}</style>"
     f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
-    "One visit saves a cookie covering every page on this host, "
-    "so bare links work afterward.</p>\n"
+    "No link? Ask your agent, or run <code>leaf page list</code>.</p>\n"
 ).encode()
 
 
@@ -126,7 +127,11 @@ class PageEndpoint:
         # transport strips its own prefix there and every route below reads the page's
         # own address, while the query it arrived with is untouched either way.
         # ASGI already decoded the path; rebuilding a URL encodes literal ?/# again.
-        self.path = request.scope["path"]
+        # A local page's own root goes first (`server.page_root`), whichever page's it is:
+        # an address may be the one this page had before its directory moved, or may name
+        # the page this port served before. The tab goes on to this page's own once it has
+        # the document (`bootstrap.js`).
+        self.path = re.sub(r"^/[0-9a-f]{16}(?=/|$)", "", request.scope["path"]) or "/"
         self.query = parse_qs(request.url.query)
         # The page this request is against. A one-page server binds it here for the
         # life of the server, through `page_endpoint`; a multiplexed transport binds
@@ -142,9 +147,14 @@ class PageEndpoint:
         # A website release spans its document, static layer and container image.
         # Ordinary page servers have no release boundary beyond their layer identity.
         self.release = release
-        # Empty on the ordinary one-page server. A published site and a sample's child
-        # serve beneath a prefix, and only Leaf-owned routes are rewritten under it.
+        # The path the page is served under, which `path` leaves out: a local page's
+        # own (`server.page_root`), a published page's or a sample's child's. Only
+        # Leaf-owned routes are rewritten under it.
         self.page_root = page_root
+        # Whether the request is at that path, or a page at it sent the tab: another site
+        # can't know the one, and its browser names the other in `Referer`.
+        self.addressed = f"{request.scope['path']}/".startswith(f"{page_root}/")
+        self.sent_by_page = f"{page_root}/" in self.headers.get("Referer", "")
         # The layer identity this answer speaks: none until `_get` or `_answer` names
         # the layer of the revision the tab reads, narrowed by a route to the revision
         # it actually served.
@@ -369,15 +379,18 @@ class PageEndpoint:
     def authorized(self) -> bool:
         """The key, from the handover URL or from the cookie an earlier request
         set out of it. One arrival is enough: the runtime's own fetches are
-        relative and carry no query, and the bootstrap leaves only the bare
+        relative and carry no query, and the bootstrap leaves only the page's own
         address in the tab, which the cookie authorizes on reload or from a
-        bookmark. A bare `GET /` renews the cookie so an actively used browser
+        bookmark. Loading the page renews the cookie so an actively used browser
         stays authorized without re-opening a keyed link. Delivery also declares
         the key for the explicit Share control; ordinary page requests continue
         to use the cookie."""
         assert self.token is not None
         ok, set_cookie = check_key_authorization(
-            self.token, self.query.get("t", [""])[0], self.request.cookies
+            self.token,
+            self.query.get("t", [""])[0],
+            self.request.cookies,
+            sent_by_user=self.addressed or self.sent_by_page or not self._opens_a_tab(),
         )
         if not ok:
             return False
@@ -385,6 +398,12 @@ class PageEndpoint:
             self.set_cookie = True
         self.keyed = True
         return True
+
+    def _opens_a_tab(self) -> bool:
+        """Whether a browser asks for something to show in a tab, window or frame."""
+        return self.method in {"GET", "HEAD"} and "text/html" in self.headers.get(
+            "Accept", ""
+        )
 
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
@@ -515,19 +534,21 @@ class PageEndpoint:
             if not self.authorized():
                 if prepare:
                     self.body_unread = True
-                if (
-                    self.method in {"GET", "HEAD"}
-                    and not self.path.startswith("/api/")
-                    and "text/html" in self.headers.get("Accept", "")
-                ):
+                if self._opens_a_tab() and not self.path.startswith("/api/"):
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
+            if self._opens_a_tab() and self.sent_by_page and not self.addressed:
+                # A page's script can spell an address from the server's root.
+                query = self.request.url.query
+                return RedirectResponse(
+                    self.page_root + quote(self.path) + (query and f"?{query}")
+                )
             named = self.headers.get("Leaf-Page")
             if (
                 named is not None
                 and self.release is None
                 and self.parent is None
-                and named != page_scope(self.page_dir, self.page_root)
+                and named != page_scope(self.page_dir)
             ):
                 if prepare:
                     self.body_unread = True
@@ -600,8 +621,8 @@ class PageEndpoint:
     def _named_layer(self) -> str:
         """The layer identity an answer speaks unless its route serves another
         revision. It is the one the tab reading `named_revision` speaks
-        (`revision_layer`), or the page's own layer's when the tab names a revision
-        the page lacks."""
+        (`revision_layer`), or the page's own layer's when the tab names a malformed
+        revision."""
         try:
             revision = named_revision(self.query, self.headers, self.source)
         except ValueError:
@@ -630,7 +651,7 @@ class PageEndpoint:
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""
-        return document_delivery(
+        delivery = document_delivery(
             artifact,
             page_dir=self.page_dir,
             source=self.source,
@@ -641,6 +662,14 @@ class PageEndpoint:
             token=self.token,
             request_url=self.request.url,
         )
+        if held := self.headers.get("Leaf-View-Revision"):
+            # What the tab showing `held` loads again (`features/version.js`).
+            changed = artifact.changed_files(self.source.artifact(int(held)))
+            attributes = {"data-lf-changed": " ".join(map(quote, changed))}
+            delivery = replace(
+                delivery, html_attributes={**delivery.html_attributes, **attributes}
+            )
+        return delivery
 
     def revision_resource(
         self, artifact: RevisionArtifact, logical: str, root: str
@@ -750,7 +779,8 @@ def page_endpoint(
     about the page this server was started over. So is whether this Leaf can serve
     that page at all: every one-page server, durable or temporary, passes here before
     it binds, and refuses, naming the repair, when the page has no layer record, or
-    one this Leaf cannot serve (`registry.storage.layer_record`) or compose. The
+    one this Leaf cannot serve (`registry.storage.layer_record`) or compose, or a log
+    it can't read. The
     layer's identity is read with each answer instead (`http_routes.revision_layer`),
     so a package installed under the server reaches its tabs. Reading the page needs
     only its vocabulary (`layer.LayerVocabulary`), so this is where `server start`
@@ -762,9 +792,12 @@ def page_endpoint(
     without one."""
     if page_snapshot is None:
         selected_layer(require_layer(page_dir), page_dir)
+        with reading_page(page_dir):
+            read_events(page_dir)
     return partial(
         endpoint,
         page_dir=page_dir,
+        page_root=page_root(page_dir, token),
         token=token,
         preview=preview_metadata(page_dir),
         page_snapshot=page_snapshot,
@@ -794,7 +827,7 @@ def page_app(endpoint, server):
         scope, forwarded_prefix = apply_loopback_proxy_headers(scope)
         answering = endpoint(Request(scope, receive), server)
         if forwarded_prefix:
-            answering.page_root = forwarded_prefix
+            answering.page_root = forwarded_prefix + answering.page_root
         await answering(scope, receive, send)
 
     return app

@@ -13,7 +13,6 @@ import shutil
 import signal
 import subprocess
 import threading
-import traceback
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -74,8 +73,10 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import agent_state as agent_state_model
+from leaf.log import action_words as action_words_model
 from leaf.log import event_log as events_model
 from leaf.log import projection as projection_model
+from leaf.records import event_contracts as event_contracts_model
 from leaf.records import page_data as page_data_model
 from leaf.records import reports as reports_model
 from leaf.records import revisioning as revisioning_model
@@ -83,13 +84,11 @@ from leaf.records import stamping as stamping_model
 from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.documents import message_markup_findings
 from leaf.records.authored_checks.source import check_source
-from leaf.records.authored_checks.source_history import predecessor_reading
+from leaf.records.authored_checks.source_history import transition
 from leaf.serving import revision_delivery as revision_delivery_model
-from leaf.serving import samples as samples_model
 from leaf.serving.http_assets import resource_response
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
-from leaf.source import capture_refusals as capture_refusals_model
 from leaf.source import data as data_model
 from leaf.source import data_contracts as data_contracts_model
 from leaf.source import passages as passages_model
@@ -343,44 +342,6 @@ def test_a_revision_captures_the_complete_dependency_graph(page_dir):
     assert historical.resources["/page/value.js"].data == b"export const value = 1;"
 
 
-def test_a_sample_child_stages_its_revision_without_fsync(page_dir, monkeypatch):
-    """A sample's child lives only in this server, so nothing reads its revision
-    after a crash and staging it pays for no fsync, while a page's own revision
-    is still made durable."""
-    template = (
-        '<template id="practice" data-sample><h1>Practice</h1>'
-        "<p>Child text.</p></template>"
-    )
-    (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
-    synced = []
-    fsync = os.fsync
-
-    def recording(descriptor):
-        if any(
-            frame.filename.endswith("revision_artifact.py")
-            for frame in traceback.extract_stack()
-        ):
-            synced.append(descriptor)
-        return fsync(descriptor)
-
-    monkeypatch.setattr(os, "fsync", recording)
-    parent = revisioning_model.activate_source(page_dir)
-    assert parent.error is None, parent.error
-    assert synced, "a page's own revision is made durable"
-
-    synced.clear()
-    assert parent.revision is not None
-    artifact = artifact_model.read_artifact(page_dir, parent.revision)
-    document = artifact_model.read_revision(page_dir, parent.revision).document
-    samples = samples_model.Samples()
-    identity = samples.create(
-        page_dir, artifact, document, [], {"sources": {}}, "practice", None, None
-    )
-    child = samples.pages[identity].directory
-    assert files_model.latest_revision(child) == 1
-    assert synced == []
-
-
 def test_a_revision_holds_every_page_file_with_its_served_type(page_dir):
     """Page code fetches files by URLs it computes, which no capture can read, so a
     revision holds all of `page/`, each typed as an ordinary site would serve it.
@@ -520,73 +481,6 @@ def test_invalid_dependencies_leave_the_previous_revision_active(page_dir, tmp_p
         assert files_model.latest_revision(page_dir) == previous
         _, findings = check_findings(page_dir)
         assert [finding.code for finding in findings] == [code], source
-
-
-def test_an_interrupted_capture_never_publishes_a_partial_revision(
-    page_dir, monkeypatch
-):
-    initial = revisioning_model.activate_source(page_dir)
-    assert initial.error is None and initial.revision == 1
-    previous = files_model.latest_revision(page_dir)
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
-    )
-    replace = artifact_model.os.replace
-
-    def interrupt_commit(source, destination):
-        raise OSError("interrupted before the activation marker")
-
-    monkeypatch.setattr(artifact_model.os, "replace", interrupt_commit)
-    with pytest.raises(OSError, match="activation marker"):
-        revisioning_model.activate_source(page_dir)
-    assert files_model.latest_revision(page_dir) == previous
-    assert previous is not None
-    assert artifact_model.read_artifact(page_dir, previous).html == PAGE.encode()
-
-    monkeypatch.setattr(artifact_model.os, "replace", replace)
-    recovered = revisioning_model.activate_source(page_dir)
-    assert recovered.error is None and recovered.revision == previous + 1
-    assert recovered.revision is not None
-    assert (
-        artifact_model.read_artifact(page_dir, recovered.revision).html
-        == (page_dir / "index.html").read_bytes()
-    )
-
-
-def _replace_manifest(page_dir, revision):
-    manifest_path = (
-        files_model.revision_path(page_dir, revision).with_suffix("") / "manifest.json"
-    )
-    manifest = json.loads(manifest_path.read_text())
-    manifest["executable"] = "Replaced"
-    files_model.replace_files(
-        [(manifest_path, json.dumps(manifest, sort_keys=True).encode(), False)]
-    )
-
-
-def test_artifact_read_refuses_a_replaced_immutable_manifest(page_dir):
-    activated = revisioning_model.activate_source(page_dir)
-    assert activated.error is None and activated.revision == 1
-    revision = files_model.latest_revision(page_dir)
-    _replace_manifest(page_dir, revision)
-
-    with pytest.raises(capture_refusals_model.ArtifactError) as refused:
-        assert revision is not None
-        artifact_model.read_artifact(page_dir, revision)
-    assert [finding.code for finding in refused.value.findings] == ["manifest-digest"]
-
-
-def test_artifact_cache_holds_a_bundle_by_its_content_addressed_path(page_dir):
-    """A revision's name carries its manifest's digest, so a held bundle is read
-    once; a later change to its files is not reread."""
-    activated = revisioning_model.activate_source(page_dir)
-    assert activated.error is None and activated.revision == 1
-    revision = files_model.latest_revision(page_dir)
-    assert revision is not None
-    first = artifact_model.read_artifact(page_dir, revision)
-    _replace_manifest(page_dir, revision)
-
-    assert artifact_model.read_artifact(page_dir, revision) is first
 
 
 def test_stylesheet_dependencies_obey_the_same_capture_boundary(page_dir):
@@ -814,26 +708,6 @@ def test_example_fragments_retain_context_sensitive_elements(fragment, tags, ids
     assert [node["tag"] for node in parsed.authoring.nodes] == tags
     assert parsed.ids == ids
     assert parsed.authoring.errors == [] and parsed.authoring.unclosed == []
-
-
-@pytest.mark.parametrize(
-    "case",
-    json.loads((Path(__file__).parents[1] / "option_markdown_cases.json").read_text()),
-)
-def test_added_option_file_words_match_browser_cases(case):
-    """An option the user added reads its typed words as the browser draws them, as
-    inline Markdown (body-text.test.mjs reads the same cases), while an authored
-    option's words are its HTML's."""
-    source = structure_model.SourceDocument(
-        '<main><lf-options id="choices"><lf-option id="authored">'
-        "Leave it to the _widget_</lf-option></lf-options></main>"
-    )
-    registry = json.loads((schema_model.DEFAULT_PACKAGE / "registry.json").read_text())
-    added = {"tag": "lf-option", "id": "added", "text": case["source"]}
-    passages = passages_model.page_passages(
-        source, registry, additions={"choices": [added]}
-    )
-    assert passages.text == f"Leave it to the _widget_ {case['words']}"
 
 
 def test_markdown_body_passages_preserve_source_state_and_read_visible_words():
@@ -1371,8 +1245,7 @@ def test_page_state_lists_each_user_move_over_the_active_html(page_dir):
     (page_dir / "index.html").write_text(markup)
     stamp_version(page_dir)
     actions = [
-        ("g1", "add", {"option": "o-user", "text": "Try a canary."}),
-        ("g1", "choose", {"value": ["o-user"]}),
+        ("g1", "choose", {"value": [], "words": ["Try a canary."]}),
         (
             "summary",
             "edit",
@@ -1383,7 +1256,7 @@ def test_page_state_lists_each_user_move_over_the_active_html(page_dir):
     ]
     # The group and the draft ask, so their gestures say whether they are answered;
     # the board asks nothing.
-    words = {("g1", "add"): False, ("g1", "choose"): True, ("summary", "edit"): True}
+    words = {("g1", "choose"): True, ("summary", "edit"): True}
     for widget, action, detail in actions:
         word = words.get((widget, action))
         append_command(
@@ -1606,22 +1479,6 @@ def test_thread_read_reads_message_construction(page_dir):
     assert refused.exit_code != 0 and "names no thread or widget" in refused.output
 
 
-def test_version_descriptors_select_only_available_stamped_revisions():
-    """Public history orders stamps and excludes a note whose revision is absent."""
-    events = [
-        {"kind": "version", "version": revision, "revision": revision}
-        for revision in (4, 2, 3, 1)
-    ]
-    assert files_model.version_descriptors(events, {1, 2, 3}) == [
-        {
-            "version": revision,
-            "revision": revision,
-            "url": f"/versions/v{revision}.html",
-        }
-        for revision in range(1, 4)
-    ]
-
-
 def test_check_admits_noscript_while_keeping_its_words_unquotable(page_dir):
     """In a scripting browser noscript is hidden, so `page check` accepts it without
     advice and the file reader, like the browser, keeps its words out of the page's
@@ -1685,7 +1542,7 @@ def test_check_rejects_widget_violations(page_dir):
             "<lf-bogus></lf-bogus>"
             '<lf-column id="bad-tone" label="S" tone="medium"></lf-column>'
             '<lf-option id="stray" label="S"><strong>S</strong></lf-option>'
-            '<lf-diagram id="Bad_ID"><pre>graph LR</pre><em>x</em></lf-diagram>'
+            '<lf-diagram id="bad:id"><pre>graph LR</pre><em>x</em></lf-diagram>'
             '<lf-diagram id="bare-body">graph LR</lf-diagram></main>',
         ).replace('<lf-option id="flag-first"', "<lf-option")
     )
@@ -1866,7 +1723,7 @@ def test_every_declared_attribute_and_enum_stands_in_an_example():
         if not tag.startswith("lf-"):
             continue
         for attr, spec in entry["attributes"].get("properties", {}).items():
-            if attr in {"id", "restated", "overruled", "resolves"}:
+            if attr in {"id", "restated", "overruled", "resolves", "goal"}:
                 continue
             seen = used.get(tag, {}).get(attr)
             # A declared word's enum is the layer's list, stamped in
@@ -1965,26 +1822,26 @@ def test_tabs_reject_structural_violations(page_dir):
     assert found(findings, "loose-text", "<lf-tabs>")
 
 
+def test_check_refuses_a_self_closed_script_a_later_end_tag_closes(page_dir):
+    """The slash is ignored, so the next script's end tag closes it: every tag has its
+    end, and the words between them never show."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            '<script type="module" src="/page/a.js"/><p>Words</p>'
+            '<script type="module" src="/page/b.js"></script></main>',
+        )
+    )
+    _, findings = check_findings(page_dir)
+    assert not found(findings, "unclosed")
+    assert [f.at for f in found(findings, "self-closing")] == ["<script>"]
+
+
 def test_suggestion_rejects_malformed_shapes(page_dir):
     for markup, expected in [
         (
             '<lf-suggestion id="sug-a"></lf-suggestion>' + PAGE_GROUP,
             ("empty-suggestion", "<lf-suggestion id=sug-a>"),
-        ),
-        (
-            (
-                '<lf-suggestion id="sug-a"><lf-new><p>x</p></lf-new>'
-                "<lf-new><p>y</p></lf-new></lf-suggestion>" + PAGE_GROUP
-            ),
-            ("repeated-slot", "<lf-suggestion id=sug-a>"),
-        ),
-        (
-            (
-                '<lf-suggestion id="sug-a"><lf-new>'
-                '<lf-suggestion id="sug-b"><lf-new>x</lf-new></lf-suggestion>'
-                "</lf-new></lf-suggestion>" + PAGE_GROUP
-            ),
-            ("nested-suggestion", "<lf-suggestion id=sug-b>"),
         ),
         (
             "<lf-old><p>orphan</p></lf-old>" + PAGE_GROUP,
@@ -2156,26 +2013,6 @@ def test_a_message_names_only_its_own_document_and_the_page(page_dir):
         attr="for",
         target="earlier",
     )
-
-
-def test_a_reply_carrying_a_suggestion_posts_and_says_what_deciding_it_changes(
-    page_dir,
-):
-    """A suggestion in a message decides only the message's words, since no version
-    settles a message, so the reply posts and the agent hears that beside it."""
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
-    )
-    result = leaf(
-        "thread",
-        "reply",
-        "--done",
-        response_reference(page_dir, "c1"),
-        "--text",
-        'Fixed: read <lf-suggestion id="sug-x"><lf-old>daily</lf-old><lf-new>weekly</lf-new></lf-suggestion>.',
-    )
-    assert result.exit_code == 0, result.output
-    assert "proposes a change inside a message" in result.output
 
 
 @pytest.mark.parametrize("invalid", ["html", "dependency"])
@@ -2440,23 +2277,6 @@ def test_check_rejects_an_extra_head_that_html_recovery_ignores(page_dir):
     assert found(findings, "head-count", tags=2)
 
 
-def test_check_advises_on_an_id_containing_whitespace(page_dir):
-    """An id generated from a label (`f"layout-{label}"`) can carry a space. The browser
-    still resolves it, so a comment anchors on it and nothing looks wrong until the id
-    has a thread to move; `page check` says so while renaming it costs nothing."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            '<section id="plan">',
-            '<section id="plan"><svg viewBox="0 0 10 10">'
-            '<g id="layout-no class"><rect width="4" height="4"/></g></svg>',
-        )
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [advice] = found(findings, "spaced-ids", ids=["layout-no class"])
-    assert advice.severity == "advice"
-
-
 def test_any_id_names_one_subject_for_every_command(page_dir):
     """A page widget names itself, and a message, a widget in one, or any
     other event a thread holds names that thread, for `page state`, `status --on`
@@ -2643,18 +2463,18 @@ def test_stamp_and_report_choose_one_log_order(page_dir, monkeypatch):
     _tasks_version(page_dir, "review")
     at_commit = threading.Event()
     resume = threading.Event()
-    original_append_record = transaction_model.PageTransaction._append_record
+    original_append_records = transaction_model.PageTransaction._append_records
 
-    def held_append_record(page, event):
-        if event.get("kind") == "version" and event.get("version") == 2:
+    def held_append_records(page, records):
+        if records[0].get("version") == 2:
             at_commit.set()
             assert resume.wait(timeout=STATED_TIMEOUT), (
                 "the report did not enter the publish gap"
             )
-        return original_append_record(page, event)
+        return original_append_records(page, records)
 
     monkeypatch.setattr(
-        transaction_model.PageTransaction, "_append_record", held_append_record
+        transaction_model.PageTransaction, "_append_records", held_append_records
     )
     with ThreadPoolExecutor(max_workers=2) as executor:
         publishing = executor.submit(stamping_model.cmd_stamp, page_dir, "absorb")
@@ -2705,7 +2525,7 @@ def test_a_save_goes_live_during_a_stamps_check_and_the_stamp_names_it(
     )
     entered = threading.Event()
     release = threading.Event()
-    original = stamping_model.check_source
+    original = revisioning_model.check_source
 
     def paused_check(*args, **kwargs):
         checked = original(*args, **kwargs)
@@ -2714,7 +2534,7 @@ def test_a_save_goes_live_during_a_stamps_check_and_the_stamp_names_it(
             assert release.wait(STATED_TIMEOUT), "the stamp's check was never released"
         return checked
 
-    monkeypatch.setattr(stamping_model, "check_source", paused_check)
+    monkeypatch.setattr(revisioning_model, "check_source", paused_check)
     failures = []
 
     def run_stamp():
@@ -2772,7 +2592,7 @@ def test_stamp_checks_events_that_arrive_as_it_reads_the_log(monkeypatch, page_d
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", '<p id="arriving-message">New paragraph.</p></main>')
     )
-    original = stamping_model.read_events
+    original = revisioning_model.read_events
     arrived = False
 
     def read_then_append(path):
@@ -2791,7 +2611,7 @@ def test_stamp_checks_events_that_arrive_as_it_reads_the_log(monkeypatch, page_d
             )
         return events
 
-    monkeypatch.setattr(stamping_model, "read_events", read_then_append)
+    monkeypatch.setattr(revisioning_model, "read_events", read_then_append)
     with pytest.raises(Refused, match="arriving-message"):
         stamping_model.cmd_stamp(page_dir, "next")
     assert (
@@ -2808,12 +2628,12 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
     (page_dir / "index.html").write_text(
         html.replace("<title>t</title>", "<title>next</title>")
     )
-    original = stamping_model.check_source
+    original = revisioning_model.check_source
     moved = []
 
     def moving_check(*args, **kwargs):
         checked = original(*args, **kwargs)
-        if len(moved) < stamping_model.UNLOCKED_CHECKS:
+        if len(moved) < revisioning_model.CHECKS_AHEAD:
             moved.append(
                 append_command(
                     page_dir,
@@ -2830,7 +2650,7 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
             )
         return checked
 
-    monkeypatch.setattr(stamping_model, "check_source", moving_check)
+    monkeypatch.setattr(revisioning_model, "check_source", moving_check)
     note = stamping_model.cmd_stamp(page_dir, "next")
 
     assert (note["version"], note["revision"]) == (2, 2)
@@ -2849,10 +2669,12 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
     stamp_version(page_dir)
     state = state_json(page_dir)
     assert state["versions"] == [
-        {"version": 1, "revision": 1, "url": "/versions/v1.html"}
+        {"version": 1, "revision": 1, "url": "versions/v1.html"}
     ]
     assert state["active"]["revision"] == 1 and state["active"]["version"] == 1
-    assert state["active"]["file"].startswith("revisions/r1-")
+    assert (
+        page_dir / state["active"]["file"]
+    ).read_bytes() == artifact_model.read_artifact(page_dir, 1).html
     assert {
         "file": "index.html",
         "live": True,
@@ -3226,7 +3048,7 @@ def test_a_source_can_change_contract_without_an_immutable_document(page_dir):
     page_data_model.cmd_data_set(page_dir, "project-feed", [])
     page_data_model.cmd_data_clear(page_dir, "project-feed")
     for revision in files_model.list_revisions(page_dir):
-        files_model.revision_path(page_dir, revision).unlink()
+        artifact_model.revision_path(page_dir, revision).unlink()
 
     def declare(registry):
         registry["$data"]["contracts"]["other-rows"] = {
@@ -3905,7 +3727,7 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
     )
     stamp_version(page_dir)
     tied = "2026-08-24T12:00:00-07:00"
-    monkeypatch.setattr(events_model, "now_iso", lambda: tied)
+    monkeypatch.setattr(event_contracts_model, "now_iso", lambda: tied)
     first = append_command(
         page_dir,
         {
@@ -3937,8 +3759,12 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
 
 
 def test_page_state_before_first_stamp(page_dir):
-    """An unstamped draft is still the live reading and has no stamped version."""
+    """An unstamped draft is still the live reading and has no stamped version. The log
+    records the page's first revision as it does any other, dated as it went live."""
     state = state_json(page_dir)
+    [first] = events_model.read_events(page_dir)
+    assert (first["kind"], first["revision"]) == ("activation", 1)
+    assert first["ts"] == state["active"]["activated_at"]
     assert state["versions"] == []
     assert state["active"]["revision"] == 1
     assert state["active"]["version"] is None
@@ -4266,58 +4092,107 @@ def test_a_state_read_walks_an_unchanged_revision_once(page_dir, monkeypatch):
     assert walks == []
 
 
-def test_page_state_skips_historical_revision_reads_for_history(page_dir, monkeypatch):
-    """`leaf page state` drops `browser.history`, so cold reads do not parse
-    superseded revisions solely to word past actions for `browser.history`."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">')
+def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
+    """What an act names is recorded as it is admitted, so history, a delivery, `leaf
+    page state` and the undo offer describe it in the words the user acted on, a long
+    option by an excerpt and what they typed whole, without the version they acted on:
+    taking its files away changes none of them."""
+    long = " ".join(f"reason{n}" for n in range(200))
+    asked = (
+        '<lf-group id="q" label="Which steps?"><h2>Which steps?</h2>'
+        '<lf-options id="steps" multiple>'
+        '<lf-option id="flag" label="Flag first">Ship dark.</lf-option>'
+        f'<lf-option id="long">{long}</lf-option></lf-options></lf-group>'
     )
+    source = page_dir / "index.html"
+    source.write_text(leaf_page("First", asked))
     first = revisioning_model.activate_source(page_dir)
     assert first.error is None and first.revision == 1
-    append_command(
+
+    def act(verb, detail, answered):
+        return append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "widget": "steps",
+                "verb": verb,
+                "detail": detail,
+                "answered": answered,
+                "revision": 1,
+            },
+        )
+
+    own = "My *own* step, " + long
+    act("choose", {"value": ["flag", "long"], "words": [own]}, False)
+    comment = append_command(
         page_dir,
         {
-            "kind": "action",
+            "kind": "comment",
             "author": "user",
-            "widget": "plan-choice",
-            "verb": "choose",
-            "detail": {"value": ["flag-first"]},
-            "answered": True,
             "revision": 1,
+            "text": "Why this one?",
+            "anchor": {"element": "flag"},
         },
     )
-    # Revision 2 removes the widget, so the old action is no longer in force on
-    # the active document — only `browser.history` would need revision 1's words.
-    (page_dir / "index.html").write_text(
-        leaf_page("Updated", "<h1>Done</h1><p>Retired.</p>")
+    done = act("answer", {}, True)
+    source.write_text(
+        leaf_page(
+            "Second",
+            asked.replace("Flag first", "Reworded")
+            .replace("Ship dark.", "Changed.")
+            .replace(long, "Cut."),
+        )
     )
     second = revisioning_model.activate_source(page_dir)
     assert second.error is None and second.revision == 2
 
-    read_revs: list[int] = []
-    real_read_revision = artifact_model.read_revision
+    def readings():
+        with fresh_process():
+            with transaction_model.PageTransaction(page_dir) as page:
+                events = list(page.events)
+                batch = delivery_model.batch_data(
+                    page_dir, page, [e for e in events if e["author"] == "user"]
+                )
+            served = read_served_page(
+                read_page(page_dir, events), include_history=True
+            ).state
+            state = agent_state_model.page_state(page_dir, events)
+            thread = agent_state_model.page_state(
+                page_dir, events, target=comment["id"]
+            )
+        assert '"facts"' not in json.dumps(served)
+        browser = served["browser"]
+        return {
+            "history": browser["history"],
+            "undo": browser["views"]["2"]["undo"],
+            "delivered": batch,
+            "state": state["state"],
+            "thread": thread["thread"],
+        }
 
-    def tracking(directory, revision):
-        read_revs.append(revision)
-        return real_read_revision(directory, revision)
+    before = readings()
+    excerpt = passages_model.fitted(long, action_words_model.SECTION_EXCERPT_CHARS)
+    words = {"flag": "Ship dark.", "long": excerpt}
+    [delivered] = [e for e in before["delivered"]["events"] if e["id"] == done["id"]]
+    assert delivered["says"] == words
+    assert delivered["names"] == {**words, "flag": "Flag first"}
+    assert delivered["words"] == [own]
+    answer = {"form": "answer", "chosen": ["Flag first", excerpt, own]}
+    assert before["undo"][0]["action"] == answer
+    assert before["history"][0]["action"] == answer
+    assert {
+        e["verb"]: (e["says"], e.get("words"), e["detail"]) for e in before["state"]
+    } == {
+        "choose": (words, None, {"value": ["flag", "long"], "words": [own]}),
+        "answer": (words, [own], {}),
+    }
 
-    monkeypatch.setattr(artifact_model, "read_revision", tracking)
-    monkeypatch.setattr("leaf.serving.served_state.context.read_revision", tracking)
-    monkeypatch.setattr(agent_state_model, "read_revision", tracking)
-
-    events = events_model.read_events(page_dir)
-    with fresh_process():
-        state = agent_state_model.page_state(page_dir, events, include_finished=False)
-        assert state["active"]["revision"] == 2
-        assert 1 not in read_revs
-
-    read_revs.clear()
-    with fresh_process():
-        served = read_served_page(
-            read_page(page_dir, events), include_history=True
-        ).state
-        assert any(row["kind"] == "action" for row in served["browser"]["history"])
-        assert 1 in read_revs
+    kept = artifact_model.revision_path(page_dir, 2)
+    old = artifact_model.revision_path(page_dir, 1)
+    assert old != kept
+    old.unlink()
+    assert readings() == before
 
 
 def test_a_crlf_source_rechecked_unchanged_is_the_active_revision(page_dir):
@@ -4335,7 +4210,7 @@ def test_a_crlf_source_rechecked_unchanged_is_the_active_revision(page_dir):
         assert activated.revision is not None
         reading = artifact_model.read_revision(page_dir, activated.revision)
         assert reading.document.data == data
-        assert predecessor_reading(page_dir, data, events, checked.artifact).unchanged
+        assert transition(page_dir, checked.artifact).unchanged
 
 
 def test_an_activated_revision_adopts_the_reading_its_check_took(page_dir, monkeypatch):
@@ -4362,8 +4237,8 @@ def test_an_activated_revision_adopts_the_reading_its_check_took(page_dir, monke
     monkeypatch.setattr(reading_model, "page_passages", counted)
     assert activated.revision is not None
     reading = artifact_model.read_revision(page_dir, activated.revision)
-    marker = files_model.revision_path(page_dir, activated.revision)
-    assert reading.document.data == marker.read_bytes()
+    stored = artifact_model.revision_path(page_dir, activated.revision)
+    assert reading.document.data == stored.read_bytes()
     assert b"\r\n" in reading.document.data
     assert reading.spoken
     assert len(walks) == 1
@@ -4381,7 +4256,7 @@ def test_held_revision_readings_stay_within_their_source_budget(page_dir, monkey
         )
         assert revisioning_model.activate_source(page_dir).error is None
     revisions = files_model.list_revisions(page_dir)
-    size = files_model.revision_path(page_dir, revisions[-1]).stat().st_size
+    size = artifact_model.revision_path(page_dir, revisions[-1]).stat().st_size
     monkeypatch.setattr(artifact_model._Readings, "BUDGET", 2 * size + size // 2)
     with fresh_process():
         readings = [artifact_model.read_revision(page_dir, r) for r in revisions]
@@ -4389,7 +4264,7 @@ def test_held_revision_readings_stay_within_their_source_budget(page_dir, monkey
         assert kept.size == 0
         for reading in readings:
             assert reading.document
-        assert [held[1] for held in kept.held.values()] == readings[-2:]
+        assert [held[0] for held in kept.held.values()] == readings[-2:]
         assert kept.size <= kept.BUDGET
         # Reading an evicted revision again takes a fresh reading, and one still
         # held answers with the same object.
@@ -4398,19 +4273,14 @@ def test_held_revision_readings_stay_within_their_source_budget(page_dir, monkey
 
 
 def test_a_cold_source_check_reads_no_revision_history(page_dir, monkeypatch):
-    """Every new process checks the source before it reads state, and reading
-    each earlier revision for data bindings was most of what that check cost on a
-    long page. A conflicting binding lies within one document, and every revision
-    and logged fragment was refused for one as it entered, so the check reads the
-    candidate's bindings alone."""
+    """Every new process checks the source before it reads state. An unchanged save
+    names the live revision by its digest, so the check parses no revision, however
+    many the page has."""
     for edit in range(4):
         (page_dir / "index.html").write_text(
             PAGE.replace("</main>", f"<p>edit {edit}</p></main>")
         )
         assert revisioning_model.activate_source(page_dir).error is None
-    revision_2 = files_model.latest_revision(page_dir)
-    assert revision_2 is not None
-    active = files_model.revision_path(page_dir, revision_2)
     parsed = []
     native = artifact_model.SourceDocument
     monkeypatch.setattr(
@@ -4421,7 +4291,7 @@ def test_a_cold_source_check_reads_no_revision_history(page_dir, monkeypatch):
     with fresh_process():
         activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None and not activated.created, activated
-    assert parsed == [active.read_text()]
+    assert parsed == []
 
 
 def withdrawn_after_three_versions(page_dir) -> Path:
@@ -4439,7 +4309,7 @@ def withdrawn_after_three_versions(page_dir) -> Path:
         assert activated.error is None, activated.error
     revision = files_model.latest_revision(page_dir)
     assert revision is not None
-    return files_model.revision_path(page_dir, revision)
+    return artifact_model.revision_path(page_dir, revision)
 
 
 def test_a_stamp_that_publishes_a_version_records_what_it_replaced(page_dir):
@@ -4639,7 +4509,7 @@ def test_a_unified_diff_capture_refuses_a_line_range(tmp_path):
     "case",
     json.loads((Path(__file__).parents[1] / "markdown_body_cases.json").read_text()),
 )
-def test_markdown_body_file_words_match_the_shared_browser_dialect(case):
+def test_markdown_body_words_match_the_shared_browser_dialect(case):
     from html import escape
 
     import turbohtml
@@ -4663,21 +4533,6 @@ def test_markdown_body_file_words_match_the_shared_browser_dialect(case):
     assert [
         {"text": link.text, "href": link.attrs["href"]} for link in rendered.select("a")
     ] == case["links"]
-    # The lines each block stands below what it follows, and after the last one, as
-    # the browser counts them, so the first paint stands a draft where its module will.
-    if "gaps" in case:
-        assert (
-            " ".join(
-                f"{block.tag}:{block.attrs['data-lf-gap']}"
-                + (
-                    f"/{block.attrs['data-lf-trail']}"
-                    if "data-lf-trail" in block.attrs
-                    else ""
-                )
-                for block in rendered.select("[data-lf-gap]")
-            )
-            == case["gaps"]
-        )
 
 
 def test_markdown_bodied_element_without_a_pre_reads_as_written():
@@ -4857,6 +4712,75 @@ def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir)
     assert item["answer"]["event"]["id"] == picked["id"]
 
 
+def test_a_pick_of_an_option_the_user_added_reads_as_their_words(page_dir):
+    """An earlier Leaf recorded an answer in the user's own words as an option they added
+    and a pick of its id. The pick still says what they typed, to the agent and in
+    history, and the option it added is no state of the page's."""
+    source = page_dir / "index.html"
+    source.write_text(
+        PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>" + OPTIONS.format(a="", b="", shim="Fast.", stage="Two."),
+        )
+    )
+    stamp_version(page_dir)
+    picked = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "g1",
+            "verb": "choose",
+            "detail": {"value": ["o-shim"]},
+            "answered": True,
+        },
+    )
+    log = page_dir / "events.jsonl"
+    *before, line = log.read_text().splitlines()
+    assert json.loads(line)["id"] == picked["id"]
+    own, said = "g1-option-1", {"says": {"g1-option-1": "Ask Ana"}, "names": {}}
+    meaning = {**picked["meaning"], "depends": ["g1", own]}
+    add = {
+        **picked,
+        "id": "0add0add",
+        "verb": "add",
+        "detail": {"option": own, "text": "Ask Ana"},
+        "answered": False,
+        "attention": False,
+        "facts": said,
+        "meaning": {
+            **{key: field for key, field in meaning.items() if key != "answer"},
+            "unit": own,
+            "creates": "lf-option",
+            "state": {**picked["meaning"]["state"], "unit": "option", "record": None},
+        },
+    }
+    pick = {
+        **picked,
+        "seq": picked["seq"] + 1,
+        "detail": {"value": [own]},
+        "facts": said,
+        "meaning": meaning,
+    }
+    log.write_text("\n".join([*before, json.dumps(add), json.dumps(pick)]) + "\n")
+
+    reading = state_json(page_dir, "--all")
+    [current] = reading["state"]
+    assert (current["verb"], current["says"]) == ("choose", said["says"])
+    [item] = [q for q in reading["questions"] if q["source"]["kind"] == "widget"]
+    assert item["answer"]["event"]["id"] == picked["id"]
+    with fresh_process():
+        served = read_served_page(
+            read_page(page_dir, events_model.read_events(page_dir)),
+            include_history=True,
+        ).state
+    assert served["browser"]["history"][0]["action"] == {
+        "form": "choice",
+        "chosen": ["Ask Ana"],
+    }
+
+
 def test_revisions_change_edited_drafts_without_retracting_the_user_edit(page_dir):
     v2 = _decided(page_dir, "Ship the flag dark, then backfill.")
     v2("A new authored draft.")
@@ -4907,37 +4831,68 @@ def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
         assert edits() == standing
 
 
-def test_revisions_can_move_rewrite_or_remove_authored_generated_children(page_dir):
-    added = "g1-option-user-route"
-    live = OPTIONS.format(a="", b="", shim="Fastest to ship.", stage="Two.")
-    source = page_dir / "index.html"
-    source.write_text(PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live))
-    stamp_version(page_dir)
-    event: dict = append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "g1",
-            "verb": "add",
-            "detail": {"option": added, "text": "My route."},
-            "answered": False,
-        },
-    )
-    for authored in (
-        live.replace(
-            "</lf-options>",
-            f'<lf-option id="{added}">Revised route.</lf-option></lf-options>',
-        ),
-        live + f'<p id="{added}">Relocated explanation.</p>',
-        live,
-    ):
-        source.write_text(PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + authored))
-        checked = check_source(page_dir, events_model.read_events(page_dir))
-        assert checked.errors == []
-        assert stamp(page_dir, "revise generated child").exit_code == 0
-        assert event in events_model.read_events(page_dir)
+def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
+    """`page check` and the first reply on a revision both say so, formatting alone
+    included, until a fresh `restated` or the user's own text makes the page and the
+    source say the same."""
+
+    def edit(text):
+        state_json(page_dir)
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": files_model.latest_revision(page_dir),
+                "widget": "d1",
+                "verb": "edit",
+                "detail": {"value": text},
+                "answered": True,
+            },
+        )
+
+    def heard():
+        """Whether each covered draft carries an old mark, by a reply that puts the save
+        live and by the check after it, and the lines the reply says the page gained."""
+        asked = append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": files_model.latest_revision(page_dir),
+                "text": "Reword the draft.",
+            },
+        )
+        noted = command_notes(
+            *("thread", "reply", response_reference(page_dir, asked)),
+            *("--done", "--text", "Reworded."),
+        )
+        covered, checked = (
+            [f.values["marked"] for f in findings if f.code == "covered-rewrite"]
+            for findings in (noted, check_findings(page_dir)[1])
+        )
+        assert covered == checked
+        gained = [f.values["lines"] for f in noted if f.code == "new-words"]
+        return covered, [line for lines in gained for line in lines]
+
+    write = _decided(page_dir, "Ship the flag dark.")
+    write("Ship it to everyone.")
+    assert heard() == ([False], [])
+    write("Ship it to **everyone**.")
+    assert heard() == ([False], [])
+    write("Ship it to a tenth.", attrs=" restated")
+    assert heard() == ([], ["Ship it to a tenth."])
+
+    edit("Ship it on Monday.")
+    write("Ship it to a half.", attrs=" restated")
+    edit("Ship it on Tuesday.")
+    assert heard() == ([True], [])
+    write("Ship it on Tuesday.")
+    assert heard() == ([], [])
+
+    write("Ship it next year.", attrs=" restated")
+    edit("Ship it next May.")
+    assert heard() == ([], [])
 
 
 def test_transition_attributes_do_not_require_earned_or_first_version_retractions(

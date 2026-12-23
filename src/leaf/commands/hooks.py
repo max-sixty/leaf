@@ -4,14 +4,14 @@ Every hook marks that it ran for its session and records the Leaf it runs in
 `sessions.SESSION_RUNTIME` (`sessions.record_hook_seen`), evidence that its harness
 supports hook delivery (`Harness.hooks_carry`). The first hook to run another Leaf
 than the session's last hook did moves the session's page servers to it, as each
-prompt does (`reconnect.follow_session_copy`). The skill the agent read stays
+prompt does (`reconnect.move_servers`). The skill the agent read stays
 in its conversation as the harness keeps it: when an update or a merge changes
 the skill under a running session, Leaf tells the agent nothing, and the
 harness's own means, such as Claude Code's `/reload-skills`, pick the change up.
 The maintainer chose that over a notice each hook queued once the skill it ships
 differed from the previous hook's: the skill changes often, so the notice fired
 on most updates, and it needed a change for each way a copy of Leaf can change.
-An explicit `leaf wait` always prints the envelope; it does not depend on
+An explicit `leaf wait` always prints the delivery; it does not depend on
 another hook running after it. SessionEnd retires the harness instance without
 reading pages; persisted desktop chats retain their generation across instance
 unloads.
@@ -56,7 +56,7 @@ hook` (`cli.hook`) dispatches here.
 
 Leaf's Claude Code module runs PostToolBatch after a tool call, successful or
 failed, where something waits for the model's next request (`hook_transport.step_waits`),
-and it carries that with the same envelope and ack as the prompt hook. A boundary adds
+and it carries that with the same delivery and ack as the prompt hook. A boundary adds
 no response-debt reminders. Stop closes the turn and carries nothing, since no event
 Claude Code raises for every user's plugins continues a turn; the watch opens the next
 for what waits, and a plain `claude --print` run ends with it unsaid.
@@ -68,10 +68,12 @@ records the ack of what its transcript shows entered the model's context
 Before it opens its turn, the prompt hook serves again each page the session still
 means to serve whose ownership or server is down, as a resumed session's are. The
 turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
-turn and claims nothing; after a compaction it tells an agent holding a page which of
-Leaf's instructions the compaction removed (`reload_skill`). Claude Code runs
-Leaf's start hook only then (`hooks/hooks.json`), since a resumed session's
-first reply waits for its start hooks.
+turn. After a compaction it tells an agent holding a page which of Leaf's instructions
+the compaction removed (`reload_skill`), as a session is resumed it serves the session's
+pages again (`reconnect.serve_resumed`), and as one starts on a conversation moved there
+it takes that one's pages first (`reconnect.take_moved`). Claude Code runs Leaf's start
+hook only for those three (`hooks/hooks.json`), and the one for a resume in the
+background (`async`), since a session's first reply waits for its other start hooks.
 
 Each harness's registrations name it (`--harness`) and its payload names the
 session; `harness.hook_harness` says why neither comes from the environment. Every
@@ -81,19 +83,16 @@ session")."""
 import json
 import os
 import sys
-import tempfile
 import time
-from typing import NoReturn
 
 from leaf.base.claims import held_claims, pages_at_another_shape
 from leaf.base.leases import (
-    end_if_terminated,
     lane_path,
     release_lease,
     release_on_termination,
     take_lane,
 )
-from leaf.base.loaded_copy import CopyReplaced
+from leaf.base.loaded_copy import load_copy
 from leaf.base.machine import settings_path, user_instructions
 from leaf.base.page_memory import memory_of
 from leaf.base.refusals import PageUnreadable, Refused
@@ -149,9 +148,9 @@ def cmd_hook(
     assert isinstance(event, str)
     if moved and event != "UserPromptSubmit":
         # A prompt moves them after serving the session's pages again.
-        from leaf.commands.reconnect import follow_session_copy
+        from leaf.commands.reconnect import move_servers
 
-        follow_session_copy(hooked, started)
+        move_servers(hooked, started)
     if event == "PreToolUse":
         if not held_claims(sid):
             # This turn's `--if-claimed` prompt hook skipped opening a turn,
@@ -182,6 +181,20 @@ def cmd_hook(
     if event == "SessionStart":
         if payload.get("source") == "compact" and (context := reload_skill(sid)):
             print(json.dumps(hooked.hook_context(event, context)), flush=True)
+        # Codex runs its start hook only once the first input arrives, just before the
+        # prompt hook, which serves the pages and starts the adapter they need.
+        elif payload.get("source") == "resume" and not hooked.adapter:
+            from leaf.commands.reconnect import serve_resumed
+
+            serve_resumed(hooked)
+        elif payload.get("source") == "fork" and not hooked.adapter:
+            from leaf.commands.reconnect import serve_resumed, take_moved
+
+            untaken = take_moved(hooked, started, payload.get("cwd"))
+            serve_resumed(hooked, started=started)
+            if untaken:
+                context = "\n".join(map(str, untaken))
+                print(json.dumps(hooked.hook_context(event, context)), flush=True)
         return
     if turn_id and event != "UserPromptSubmit":
         # A first trusted step can identify an unknown session-scoped turn.
@@ -311,6 +324,8 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     watching = hook_harness(harness, sid)
     if not watching.watches_between_turns():
         return None
+    if watching.updates_in_place:
+        load_copy()
     from leaf.commands.session import watch_between_turns
 
     return watch_between_turns(watching, payload)
@@ -377,6 +392,10 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     if not held_pages(sid):
         print(json.dumps(_listing(sid, claude, [], [])), flush=True)
         return
+    from leaf.base.harness import hook_harness
+
+    if hook_harness(harness, sid).updates_in_place:
+        load_copy()
     if claude:
         from leaf.commands.hook_transport import step_waits
 
@@ -605,18 +624,6 @@ def main(
 
     The Click hook command is the caller.
     A watch owns leases, so it releases them when the harness terminates it.
-
-    A watch whose harness replaced the copy it loaded (`loaded_copy.CopyReplaced`) goes on
-    as the watch of the copy now at that path, which this process becomes through
-    that copy's launcher, with the payload it started with; an Interrupt it answers again leaves the turn its predecessor closed as it
-    was (`sessions.close_session_turn`). The harness started this process and waits on
-    it: Pi's extension reads the line it prints and stops it by its pid, so the
-    watch carries on under the new copy with no change to the extension. Exiting
-    for the extension to start the watch again would need the extension to tell
-    that exit from a watch with nothing to say. A new copy that can't start, as one whose environment can't be
-    built, leaves the session unwatched until the extension starts the watch again
-    after the next run, as any failed watch does; the session's hooks can't run
-    until that copy can start either.
     """
     payload = read_payload()
     from leaf.base.harness import HOOK_HARNESSES, hook_harness
@@ -648,32 +655,7 @@ def main(
         return
     if watch:
         release_on_termination()
-        try:
-            woke = cmd_watch(harness, payload)
-        except CopyReplaced:
-            # A stop that arrived as the watch let go, whose raise a finalizer
-            # discarded, ends it here rather than the successor never hearing it.
-            end_if_terminated()
-            _watch_from_new_copy(harness, payload)
-        if woke:
+        if woke := cmd_watch(harness, payload):
             print(woke, flush=True)
         return
     cmd_hook(harness, normalized, _normalized=True, unclaimed=unclaimed)
-
-
-def _watch_from_new_copy(harness: str, payload: dict) -> NoReturn:
-    """Replace this process with the watch for `harness` of the copy now at this
-    one's path, through its launcher, given `payload` on its stdin. The harness's
-    process handle then reaches the new watch, so cancellation and the watch's
-    lifetime hold. The stdin is a file rather than a pipe, which a large payload
-    would fill."""
-    with tempfile.TemporaryFile() as incoming:
-        incoming.write(json.dumps(payload).encode())
-        incoming.seek(0)
-        os.dup2(incoming.fileno(), 0)
-    exe = launcher()
-    os.execve(
-        exe,
-        [str(exe), "hook", "--harness", harness, "--watch"],
-        os.environ,
-    )

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { currentLocationReadsRule } from "../../eslint.config.mjs";
+import { currentLocationReadsRule } from "../../.config/eslint.config.mjs";
 import { ruleReports } from "./lint-rule.mjs";
 
 const runtime = (name) =>

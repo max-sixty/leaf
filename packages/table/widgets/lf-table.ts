@@ -322,7 +322,7 @@ const Table = Html.component({
     const columns = head ? cellsOf(head).map(words) : [];
     const facts = Math.max(0, ...[...rows.keys()].map((row) => cellsOf(row).length));
     const takes = live(h.props);
-    const stop = list.find(({ id }) => id === at) ?? list[0];
+    const stop = list.find(({ id }) => id === at) ?? left[0] ?? list[0];
 
     // One answer's cell on one row, the whole of which takes the press.
     const mark = (row: Row, answer: string) => {
@@ -410,15 +410,14 @@ const Table = Html.component({
     };
 
     // How many rows stand one way, with a way to the first of them.
-    const counted = (rows: readonly Row[], says: string, then = "") =>
+    const counted = (rows: readonly Row[], says: string) =>
       rows[0] &&
       h.span
         .key(says)
         .children(
           h.a.attr("href", `#${rows[0].id}`).children(`${rows.length} ${says}`),
-          then,
         );
-    // A row of the table's own foot, so it ends where the marks do at any width.
+    // Done opens it, clear of Leaf's own button at the window's bottom right.
     const foot = h.tfoot
       .key("lf-table-foot")
       .class("lf-table-foot")
@@ -427,24 +426,6 @@ const Table = Html.component({
         h.tr.children(
           h.td.attr("colspan", String(facts + answers.length)).children(
             h.div.class("lf-table-end").children(
-              // What Done sends and leaves, or once pressed what it sent.
-              h.div
-                .class("lf-table-sum")
-                .attr("role", "status")
-                .children(
-                  answered.length > 0 &&
-                    h.span
-                      .key("answered")
-                      .children(
-                        `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
-                      ),
-                  counted(changed, "changed"),
-                  counted(
-                    left,
-                    "left",
-                    answered.length > 0 && !done ? ", which Done leaves alone" : "",
-                  ),
-                ),
               actionPress(
                 h,
                 "commit",
@@ -461,6 +442,20 @@ const Table = Html.component({
                     .on("click", TableMessage.PressedDone())
                     .children("Done"),
               ),
+              // What Done sends and leaves, or once pressed what it sent.
+              h.div
+                .class("lf-table-sum")
+                .attr("role", "status")
+                .children(
+                  answered.length > 0 &&
+                    h.span
+                      .key("answered")
+                      .children(
+                        `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
+                      ),
+                  counted(changed, "changed"),
+                  counted(left, "left"),
+                ),
             ),
           ),
         ),

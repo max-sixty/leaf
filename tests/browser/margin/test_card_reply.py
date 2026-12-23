@@ -55,7 +55,7 @@ from browser.margin import (
     open_long_thread,
     send_anchored_comment,
 )
-from browser.threads import append_agent_reply
+from browser.threads import THREAD_BARS_TAKE_ROOM, append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, devtools, text_field
@@ -332,7 +332,7 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     reply.focus()
     expect(reply).to_be_focused()
-    margin_card.fail_draft(reply, "Unsent words are kept, but can't be edited here")
+    margin_card.fail_draft(reply, "Draft kept; can't be edited here")
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -1509,7 +1509,7 @@ def test_a_card_at_its_end_follows_its_last_turn_as_it_grows(browser, serve):
     holding(page, held, 1, "the answer's picture")
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
-    picture = transcript.locator('img[src="/media/051bee487bfb5d13.png"]')
+    picture = transcript.locator('img[src$="/media/051bee487bfb5d13.png"]')
     before = picture.evaluate("image => image.getBoundingClientRect().height")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     held[0].fulfill(body=pixels, content_type="image/png")
@@ -1822,23 +1822,6 @@ def test_the_thread_card_s_transcript_is_its_scroller_when_it_opens(browser, ser
     assert page.evaluate("() => document.scrollingElement.scrollTop") == before
 
 
-# macOS draws the transcript's scrollbar as an overlay, which takes no room; a styled
-# one takes room on every host, as Linux and Windows, or macOS with a mouse, draw it.
-# Chromium styles a bar with `::-webkit-scrollbar` only once the standard properties
-# are unset. The sheet unsets them a type selector's weight above Leaf's thin bar, so a
-# rule Leaf states on the transcript's own state, such as hiding its bar, still wins.
-TRANSCRIPT_BAR_TAKES_ROOM = """(() => {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`
-    .lf-margin-thread .lf-thread-transcript:not(a) {
-      scrollbar-width: auto;
-      scrollbar-color: auto;
-    }
-    .lf-margin-thread .lf-thread-transcript::-webkit-scrollbar { width: 11px; }`);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-})()"""
-
-
 # Where the transcript's words stand against its scrollbar, and how far it scrolls
 # sideways.
 CLEARANCE = """list => {
@@ -1862,7 +1845,7 @@ def opened_transcript(browser, serve, events):
     page = open_page(
         browser,
         serve(LONG_THREAD_PAGE, events=events),
-        init_script=TRANSCRIPT_BAR_TAKES_ROOM,
+        init_script=THREAD_BARS_TAKE_ROOM,
     )
     resized(page, 1440, 900)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
@@ -3348,7 +3331,7 @@ def test_an_edit_landing_as_a_card_s_last_turn_grows_shows_at_its_end(browser, s
     # loads.
     page.evaluate(
         """picture => {
-          const image = document.querySelector(`.lf-margin-preview img[src="${picture}"]`);
+          const image = document.querySelector(`.lf-margin-preview img[src$="${picture}"]`);
           const loaded = new Promise(resolve =>
             image.addEventListener('load', resolve, {once: true}));
           const own = Response.prototype.text;
@@ -3508,9 +3491,10 @@ def test_an_above_card_reply_grows_upward_without_clipping_its_header(browser, s
             leaf_page(
                 "Above card reply",
                 '<div style="height: 1000px"></div>'
-                '<section id="low"><h2>Near the foot</h2>'
+                '<section id="low" style="scroll-margin-bottom: 90px">'
+                "<h2>Near the foot</h2>"
                 "<p>A card on this block stands above it so it stays in view.</p>"
-                "</section>",
+                '</section><div style="height: 300px"></div>',
             ),
         ),
     )

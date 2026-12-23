@@ -54,6 +54,7 @@ import {
 } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
+import { builtIn } from "../lib/shadow-tree.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
@@ -130,7 +131,7 @@ const elementAttrs = (element         )                         => {
   // as `xlink:href`, so an authored `xlink:href` draws as `href` unless an explicit
   // `href` is also present. Removed by Effect UI writing `xlink:` attributes with
   // `setAttributeNS` (Effect-TS/effect#11760).
-  for (const { name, value } of element.attributes) {
+  for (const { name, value } of builtIn(element, "attributes")) {
     if (name === "xlink:href" && element.hasAttribute("href")) continue;
     attrs[name === "xlink:href" ? "href" : name] = value;
   }
@@ -211,7 +212,7 @@ const extractShadow = (
       consumedTemplate: null,
     };
   }
-  for (const child of element.children) {
+  for (const child of builtIn(element, "children")) {
     if (child.localName !== "template") continue;
     const mode = child.getAttribute("shadowrootmode")?.toLowerCase();
     if (mode !== "open" && mode !== "closed") continue;

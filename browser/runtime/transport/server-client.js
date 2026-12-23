@@ -7,24 +7,25 @@
    metadata of every answer from the page's server and checks every successful payload
    against the document's layer, runtime and website release, including a freshness
    token whose body has not changed: a server restarted under another runtime serves
-   state this code may not read. The state, drafts or data in a foreign answer are always
-   refused. A file under a revision's assets path is no such answer: the path is named
-   by the file's bytes (`http_assets.py`, `assets_path`), so the browser keeps the file for a
-   year, across leaf.page deploys that leave those bytes alone, with the headers of the
-   release it cached it from. Only leaf.page's
+   state this code may not read. What a foreign answer says of the page's state, its data
+   or another tab's draft is refused. A file under a revision's assets path is no such
+   answer: the path is named by the file's bytes (`http_assets.py`, `assets_path`), so the
+   browser keeps the file for a year, across leaf.page deploys that leave those bytes
+   alone, with the headers of the release it cached it from. Only leaf.page's
    edge names a release (`worker/src/index.ts`), so another release means the edge has
    moved on and has a newer document to give. Whether a foreign layer or runtime reloads
    the page is the document source's to answer, through the same probe startup recovery
    uses, because only a source that has moved on has a different document to give and a
    page that reloads without one never stops. A forced
-   delivery reload waits while the user types or presses (`dom/focus.js`,
-   `typingOrPressing`), unless they take it from the floating panel, which says it waits
+   delivery reload waits while the user types or presses, or has only just
+   stopped (`dom/focus.js`, `midUse`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
    and runs once neither holds (`onceIdle`). A server updated under the page, or a package
-   installed under its server, still takes the page's gestures and pasted images. Its
-   answer still says what became of each, so that much is read whichever delivery it comes
-   from, and only the state beside a gesture's outcome is refused (`EventAnswer`). A
+   installed under its server, still takes the page's gestures, draft writes and pasted
+   images. Its answer still says what became of each, so that much is read whichever
+   delivery it comes from, and the state beside a gesture's outcome (`EventAnswer`) and
+   the words another tab wrote are refused. A
    page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
@@ -77,7 +78,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
-import { typingOrPressing } from "../dom/focus.js";
+import { midUse } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic,                     } from "./traffic.js";
 import { InteractionLog,                            } from "./interaction-log.js";
@@ -334,10 +335,12 @@ const ANSWER_TIMEOUT_MS = 120_000;
 
 
 // The reload a forced delivery owes, or null where the page owes none: `waiting` for the
-// user to stop typing or pressing, until Open latest makes it `taken` (`takeReload`, which says
-// whether there was one to take), and either way for what they did to be answered
-// (`onceIdle`). The floating panel says that it waits (`reloadOwedAtom`).
+// user to be done (`midUse`), and while it is too soon after the last reload, until
+// Open latest makes it `taken` (`takeReload`, which says whether there was one to take),
+// and either way for what they did to be answered (`onceIdle`). The floating panel says
+// that it waits (`reloadOwedAtom`).
 const owedReload = createStateAtom                            (null);
+const tooSoon = createStateAtom(false);
 export const reloadOwedAtom                     = Atom.make(
   (get) => get(owedReload.atom) !== null,
 );
@@ -439,15 +442,27 @@ function createServerClient({
   // Say what is about to happen before it happens. The user is looking at a page whose
   // Leaf or packages have moved out from under it, and a tab that reloads itself with
   // nothing said is a page that appears to have lost their place for no reason.
-  function reloadNow() {
+  function reloadNow(wait = 0) {
     if (layerReloading) return;
     layerReloading = true;
     owedReload.set("waiting");
+    tooSoon.set(wait > 0);
+    if (wait > 0) setTimeout(() => tooSoon.set(false), wait);
     onceIdle(() => {
       owedReload.set(null);
-      notify("Leaf has been updated — reloading this page.");
+      notify("Leaf updated — reloading");
       reloadDocumentFn();
     });
+  }
+
+  // How long before a document that came by a reload may reload onto another release.
+  // For up to a minute as leaf.page moves on, its old and new versions both answer, so
+  // each reload can meet the other one at once: a page reloaded 15 times in 7 seconds.
+  function sinceReload() {
+    const [arrival] = performance.getEntriesByType(
+      "navigation",
+    )                                 ;
+    return arrival?.type === "reload" ? 10_000 - performance.now() : 0;
   }
 
   function reloadDelivery() {
@@ -460,7 +475,7 @@ function createServerClient({
           // The answers stay refused, which is the offline reading this page already knows
           // how to hold: authored content stays readable and the feed keeps asking, so
           // the page rejoins the log by itself once the server is back on this delivery.
-          holdWaiting("Waiting for Leaf to finish updating.");
+          holdWaiting("Leaf is updating");
           return;
         }
         reloadNow();
@@ -513,7 +528,7 @@ function createServerClient({
     // probe that would settle a layer is this release's own asset, gone once the edge
     // has moved on.
     if (!sameRelease(response)) {
-      reloadNow();
+      reloadNow(sinceReload());
       return false;
     }
     const identity = response.headers.get("Leaf-Layer");
@@ -815,7 +830,7 @@ export class ServerClient extends Context.Service                               
       );
       const busy = Atom.make(
         (get) =>
-          (typingOrPressing(get) && get(owedReload.atom) !== "taken") ||
+          ((midUse(get) || get(tooSoon.atom)) && get(owedReload.atom) !== "taken") ||
           get(sendingAtom).length > 0,
       );
       const runPromise = yield* FiberSet.makeRuntimePromise();
@@ -841,10 +856,11 @@ export class ServerClient extends Context.Service                               
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing or pressing, or has taken the reload, and nothing they did is still being sent, or
-        // at once where neither holds, read as each move is delivered, once the script
-        // that made it has ended, so focus a script passes through on its way to another
-        // editor ends nothing.
+        // Acts once the user is done (`midUse`) and the last reload wasn't too
+        // recent, or they have taken the reload, and nothing they did is still being
+        // sent, or at once where none of these holds, read as each move is delivered,
+        // once the script that made it has ended, so focus a script passes through on
+        // its way to another editor ends nothing.
         onceIdle: (act) =>
           runOnceIdle(
             Atom.toStream(busy).pipe(
@@ -883,8 +899,7 @@ export class ServerClient extends Context.Service                               
         // Chrome also puts ResizeObserver loop notices on window.error without an
         // exception. This one live page cannot tell an occasional scheduling notice
         // from a layout feedback loop, so it persists neither in the user's log. The
-        // render check and test navigation take one complete confirming reading and
-        // report a notice that recurs there.
+        // render check names a loop by what keeps moving.
         if (e.message?.startsWith("ResizeObserver loop")) return;
         // A parse error can have a stack containing only its name and message. The
         // browser's event still names its source, independently of those stack frames.

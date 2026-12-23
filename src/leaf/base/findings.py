@@ -274,7 +274,6 @@ _SERVES = "every page Leaf activates can be served and loads its runtime"
 _ONE_ID = "each id names one element for comments and commands to reach"
 _RUNTIME_NAMES = "the runtime's own ids and markers name only what it wrote"
 _DECIDES = "each decision the user makes is recorded and reads back as made"
-_SUGGESTS = "a suggestion the user decides changes exactly the words it shows"
 _REFERS = "each reference a widget makes reaches the element it names"
 _DATA = "each widget reads the data its markup names, in its declared contract"
 _UNSTYLED = "the page looks as its source says, whatever its threads hold"
@@ -527,7 +526,7 @@ def _size(box: dict) -> str:
     return f"{round(box['width'])}x{round(box['height'])}"
 
 
-def _declared(words, sep: str = ": ", keeps: str | None = _DECLARED):
+def _declared(words, keeps: str | None = _DECLARED):
     """A registry finding's words: the file it read (`registry`), the element
     declaration `at` names, then `words`; refusing to keep `keeps`, the family's
     guarantee unless a member names its own, or advice where it is None."""
@@ -535,7 +534,7 @@ def _declared(words, sep: str = ": ", keeps: str | None = _DECLARED):
     def said(at: str, v: dict) -> str:
         text = f"{at} {words(v)}" if at else words(v)
         if "registry" in v:
-            text = f"{v['registry']}{sep}{text}"
+            text = f"{v['registry']}: {text}"
         return text
 
     return said if keeps is None else _refuses(keeps, said)
@@ -547,19 +546,6 @@ def _json_path(path: list) -> str:
         f"[{step}]" if isinstance(step, int) else f".{step}" for step in path
     )
     return where.lstrip(".") or "registry"
-
-
-def _plain(value) -> str:
-    """A declared value as the registry's words quote it: a word bare, else JSON."""
-    return value if isinstance(value, str) else json_value(value)
-
-
-def _predicate(v: dict, says: str) -> str:
-    return f"`{v['key']}` tests `{v['attr']}` {says}"
-
-
-def _created(v: dict, says: str) -> str:
-    return f"verb `{v['verb']}` (`verbs`) creates <{v['child']}>, {says}"
 
 
 def _box(box: dict) -> str:
@@ -665,18 +651,13 @@ _TEXT = {
     ),
     "console-warning": lambda at, v: f"warning: {v['text']}",
     "page-exception": _fails(_WORKS, lambda at, v: v["text"]),
-    "window-error": _fails(_WORKS, lambda at, v: f"window error: {v['text']}"),
-    # A ResizeObserver loop the window reported, which fails the check where a
-    # complete second attempt repeats it (`render_check.version.render_revision`).
+    # A ResizeObserver loop the window reported, which the suite judges over a second
+    # load, since Chrome can report one once under load (`tests/render_harness.py`).
     "resize-loop": _fails(
         _WORKS,
         lambda at, v: (
             f"window error: {v['text']}"
-            + (
-                " (recurred on the confirming render attempt)"
-                if v.get("confirmation")
-                else ""
-            )
+            + (" (recurred on the confirming load)" if v.get("confirmation") else "")
         ),
     ),
     # The suite's health sensors (`tests/*_watch.js`), each placing a node by its
@@ -729,27 +710,13 @@ _TEXT = {
         f" {', '.join(map(placed, v['arrived']))}"
         + (f" after a {v['input']}" if v["input"] else " without input")
     ),
-    # The gate's own run, where it could not read the page.
-    "gate-failed": _Unread(
-        lambda at, v: (
-            f"the browser gate failed while running its probe module, before it"
-            f" finished reading the page: {v['error']}"
-        )
-    ),
     # A thread holding a message's HTML that the page couldn't open, read after the rest
-    # of the page: the page's defect, where `gate-failed` is the gate's own.
+    # of the page.
     "thread-not-drawn": _fails(
         _REACHES,
         lambda at, v: (
             f"thread {v['thread']} did not open to show its messages: {v['error']}"
         ),
-    ),
-    "probe-failed": _Unread(
-        lambda at, v: (
-            f"the browser probe module failed before it finished reading the page:"
-            f" {v['error']}"
-            + (" — " + _explained(v["console"]) if v.get("console") else "")
-        )
     ),
     "reading-overran": _fails(
         _SERVES,
@@ -759,44 +726,17 @@ _TEXT = {
             " a loop that starts after load, keeps a reading running"
         ),
     ),
-    "no-runtime": _fails(
-        _SERVES,
-        lambda at, v: (
-            "the runtime never started — "
-            + (_explained(v["console"]) or "and no console message explains why")
-        ),
-    ),
-    "never-upgraded": _fails(
-        _SERVES,
-        lambda at, v: (
-            "the widget layer never finished upgrading — "
-            + (_explained(v["console"]) or "and no console message explains why")
-        ),
-    ),
     "no-browser": _Unread(
         lambda at, v: (
             f"{v['error']} The browser checks did not run, so a failure only they"
             " would find shows when a browser first draws the page"
         )
     ),
-    "server-stopped": _Unread(
+    "not-ready": _fails(
+        _SERVES,
         lambda at, v: (
-            f"the preview server stopped answering before the browser finished"
-            f" reading the page: {v['error']}"
-        )
-    ),
-    "not-ready": _fails(_SERVES, lambda at, v: v["error"]),
-    "never-settled": lambda at, v: (
-        "the page never came to rest ("
-        + "; ".join(
-            part
-            for part in (
-                v["moving"] and f"moving: {', '.join(v['moving'])}",
-                v.get("busy") and f"still drawing: {', '.join(v['busy'])}",
-            )
-            if part
-        )
-        + "), so the check read it unfinished"
+            v["error"] + (" — " + _explained(v["console"]) if v.get("console") else "")
+        ),
     ),
     "still-drawing": lambda at, v: (
         f"the page changed between two looks a frame apart ({', '.join(v['changed'])}),"
@@ -818,9 +758,6 @@ _TEXT = {
             + f", but that value does not resolve to valid {v['property']}"
         ),
     ),
-    "tiny-boxes": lambda at, v: (
-        f"widgets rendered with no usable size: {json_value(v['boxes'])}"
-    ),
     "unmarkable": _fails(
         _MARKS,
         lambda at, v: (
@@ -835,23 +772,6 @@ _TEXT = {
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
         " declare it as a verb's record form (`verbs`) if a revision is meant to carry"
         " it, or write the state on the chrome the module built"
-    ),
-    "settlement-mark": _fails(
-        _STATE,
-        lambda at, v: (
-            f"{at} has data-lf-state={json_value(v['mark'])} where the log records "
-            + (f"`{v['outcome']}`" if v["outcome"] else "no decision")
-            + "; leave data-lf-state to Leaf, which sets it from the decision in the"
-            " log"
-        ),
-    ),
-    "retired-slot": _fails(
-        _STATE,
-        lambda at, v: (
-            f"{at} is settled `{v['outcome']}`, but its <{v['slot']}> still shows"
-            f" {json_value(v['words'])}. Leaf hides a retired slot by default, so this"
-            " widget's own styles or module must be showing it"
-        ),
     ),
     "relative-render": _fails(
         _STATE,
@@ -876,12 +796,6 @@ _TEXT = {
         f"{at} stands {v['past']}px outside the {v['host']} it is part of"
     ),
     "past-column": _past_column,
-    "outside-frame": lambda at, v: (
-        f"{at} stands {v['past']}px outside the {v['frame']} that frames it — to widen"
-        " the frame with it, put data-width on the frame; to hold it inside, draw the"
-        " frame on a div, since a section, article, details or figure hands the page's room on"
-        " to what it holds"
-    ),
     "past-room": lambda at, v: (
         f"{at} stands {v['past']}px past the room the page has for a wide widget"
     ),
@@ -928,10 +842,6 @@ _TEXT = {
         " content), which this check doesn't read"
     ),
     # What the author decides.
-    "unreduced-motion": lambda at, v: (
-        f"{at} keeps moving for a reader who asked for less motion; stop or shorten it"
-        " under @media (prefers-reduced-motion: reduce)"
-    ),
     "contained-space": lambda at, v: (
         f"{at} declares {v['space']} space but stays inside "
         + ", ".join(v["holders"])
@@ -963,14 +873,6 @@ _TEXT = {
             f"the browser failed before it finished reading the page: {v['error']}"
         )
     ),
-    "request-failed": lambda at, v: (
-        f"Browser request failed ({v['kind']}, {v['error']}) in {v['frame']}:"
-        f" {v['url']}"
-    ),
-    "request-status": lambda at, v: (
-        f"Browser request returned HTTP {v['status']} ({v['kind']}) in {v['frame']}:"
-        f" {v['url']}"
-    ),
     # The markup checks, of a page's source, its samples' documents and message
     # markup. The source as a whole:
     "no-source": _refuses(
@@ -980,31 +882,19 @@ _TEXT = {
         _SERVES, lambda at, v: f"{v['path']} is not UTF-8: {v['error']}"
     ),
     # A sample's initial history, read from the JSON script its template names.
-    "sample-source-both": _refuses(
-        _SAMPLED,
-        lambda at, v: "use either data-sample-events or data-sample-threads, not both",
+    "sample-history": _fixture(
+        lambda v: (
+            " must name one inline script here holding a JSON array of events:"
+            f" {v['error']}"
+        )
     ),
-    "sample-script": _fixture(
-        lambda v: " must name one script in the markup declaring its template"
-    ),
-    "sample-script-type": _fixture(
-        lambda v: " needs an inline application/json script"
-    ),
-    "sample-json": _fixture(lambda v: f": invalid JSON: {v['error']}"),
-    "sample-array": _fixture(lambda v: " must contain an array of event objects"),
     "fixture-ts": _fixture(lambda v: "ts must be an ISO timestamp with a time zone"),
     "fixture-id-repeated": _fixture(lambda v: f"event id {v['id']!r} already exists"),
-    "fixture-id-taken": _fixture(
-        lambda v: f"event id {v['id']!r} is already a document or message widget id"
-    ),
     "fixture-media": _fixture(
         lambda v: "; ".join(Finding.loads(found).said for found in v["findings"])
     ),
     "fixture-markup": _fixture(
         lambda v: f"{v['kind']} markup doesn't validate:\n{_listed(v['findings'])}"
-    ),
-    "fixture-ids-taken": _fixture(
-        lambda v: f"message widget ids already taken by events: {json_value(v['ids'])}"
     ),
     "fixture-event": _fixture(
         lambda v: "; ".join(Finding.loads(found).said for found in v["findings"])
@@ -1154,6 +1044,11 @@ _TEXT = {
             "{sheet}:{line}: name an element in the subject after `:has()` in"
             " `{selector}` so Chromium does not restyle the whole `:has()` subtree on"
             " attribute writes"
+        ),
+        "any-argument": (
+            "{sheet}:{line}: name what `:has()` looks for instead of `*` in `{selector}`, or"
+            " Firefox searches the whole box for the subject each time any element joins"
+            " or leaves it"
         ),
         "scope-bare-has": (
             "{sheet}:{line}: name an element in `@scope ({selector})` instead of a"
@@ -1319,10 +1214,6 @@ _TEXT = {
     "duplicate-ids": _refuses(
         _ONE_ID, lambda at, v: f"duplicate ids: {json_value(v['ids'])}"
     ),
-    "spaced-ids": lambda at, v: (
-        f"ids containing whitespace, which HTML forbids in an id: {json_value(v['ids'])};"
-        " a comment anchors on the whole id, so rename it before a thread holds it"
-    ),
     "reserved-ids": _refuses(
         _RUNTIME_NAMES,
         lambda at, v: f"ids in the runtime's own lf- namespace: {json_value(v['ids'])}",
@@ -1444,12 +1335,6 @@ _TEXT = {
             f'{_line(at, v)}: {v["attr"]}="{v["target"]}" names no element on this page'
         ),
     ),
-    "ambiguous-data-binding": _refuses(
-        _DATA,
-        lambda at, v: (
-            f"{_line(at, v)}: input {v['input']!r} binds both an external source and widget output"
-        ),
-    ),
     "output-contract": _refuses(
         _DATA,
         lambda at, v: (
@@ -1466,9 +1351,6 @@ _TEXT = {
             " would do nothing"
         ),
     ),
-    "nested-suggestion": _refuses(
-        _SUGGESTS, lambda at, v: f"{_line(at, v)}: suggestions don't nest"
-    ),
     "empty-suggestion": _refuses(
         _ANSWERABLE,
         lambda at, v: (
@@ -1476,15 +1358,14 @@ _TEXT = {
             " proposes), or both"
         ),
     ),
-    "repeated-slot": _refuses(
-        _SUGGESTS,
-        lambda at, v: (
-            f"{_line(at, v)}: carries {v['count']} <{v['slot']}> children, one at most"
-        ),
-    ),
     "unknown-thread": lambda at, v: (
         f"{_line(at, v)}: resolves={v['resolves']!r} names no thread in this"
         " document, so deciding it closes no thread"
+    ),
+    "unknown-goal": lambda at, v: (
+        f"{_line(at, v)}: goal={v['goal']!r} names no task you opened on this page, so"
+        " its question stands under no goal; `goal` takes the `id` that `leaf task"
+        " create` or `leaf thread reply --task` printed"
     ),
     "contract-conflict": _refuses(
         _DATA,
@@ -1494,21 +1375,7 @@ _TEXT = {
             f" {_seat(v['then'])}; use a new source id for the new meaning"
         ),
     ),
-    "file-contract": _refuses(
-        _DATA,
-        lambda at, v: (
-            f"source {v['source']!r} is a file the page binds, a 'text-document', but"
-            f" {_seat(v['seat'])} reads it as {v['seat']['contract']!r}; bind that"
-            " input to another source, or show the file in an input that reads"
-            " 'text-document'"
-        ),
-    ),
     # Message markup, which no revision settles.
-    "message-settlement": lambda at, v: (
-        f"{at} proposes a change inside a message, where deciding it changes only the"
-        " message's own words and no revision writes it into the page; to propose a"
-        " change to the page, put it in the page's next revision"
-    ),
     "message-style": _refuses(
         _UNSTYLED,
         lambda at, v: (
@@ -1569,14 +1436,21 @@ _TEXT = {
         f" rewrote or cut those words, place the thread with a reply in it:"
         f" {_PLACEMENTS}"
     ),
+    "covered-rewrite": lambda at, v: (
+        f"the page doesn't show your new words in #{v['element']}, because the user's own"
+        " edit of it stands; if they asked for these words, write them into the user's"
+        " text and "
+        + (
+            "mark it `restated` afresh: it still carries the mark of an earlier"
+            f" revision, so take that off, run `leaf page state {v['page']}`, then add"
+            " it back"
+            if v["marked"]
+            else "mark it `restated`"
+        )
+    ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:
-    "registry-not-file": _declared(lambda v: "registry.json must be a file"),
-    "registry-json": _declared(
-        lambda v: f"invalid JSON ({v['error']}, line {v['line']})"
-    ),
-    "registry-not-utf8": _declared(lambda v: "must be UTF-8", sep=" "),
-    "registry-not-object": _declared(lambda v: "registry must be a JSON object"),
+    "registry-json": _declared(lambda v: f"must be a JSON object: {v['error']}"),
     "declaration-not-object": _declared(
         lambda v: f"registry declarations must be objects: {json_value(v['names'])}"
     ),
@@ -1600,20 +1474,6 @@ _TEXT = {
     ),
     # Its shared layer facts.
     "layer-facts": _declared(lambda v: f"{_json_path(v['path'])}: {v['reason']}"),
-    "fixed-events": _declared(
-        lambda v: (
-            f"$events.{v['key']} is Leaf's fixed transport contract, so Leaf keeps"
-            " its own and ignores this layer's"
-        ),
-        keeps=None,
-    ),
-    "fixed-kernel-fact": _declared(
-        lambda v: (
-            f"{v['name']} is Leaf's own, so Leaf keeps its value and ignores"
-            " this layer's"
-        ),
-        keeps=None,
-    ),
     "undeclared-event-kind": _declared(
         lambda v: (
             f"$events.{v['key']} names {v['kind']!r}, which is none of"
@@ -1635,18 +1495,6 @@ _TEXT = {
             else f"{v['selector']!r} names no widget (`lf-` and lowercase words), and"
             " only Leaf declares a selector idiom: describe a package's own classes"
             " in its `instructions/author.md`"
-        )
-    ),
-    "undeclared-language": _declared(
-        lambda v: (
-            f"$languages.paths maps {json_value(v['extensions'])} to languages"
-            " $languages.names does not declare"
-        )
-    ),
-    "contract-resource": _declared(
-        lambda v: (
-            f"$data contract {v['contract']!r} resource expression"
-            f" {v['expression']!r} is invalid: {v['error']}"
         )
     ),
     "contract-schema": _declared(
@@ -1673,10 +1521,6 @@ _TEXT = {
     "attributes-schema": _declared(
         lambda v: f"attributes are not a valid JSON Schema: {v['reason']}"
     ),
-    "invalid-example": _declared(
-        lambda v: f"`example` is invalid: {Finding.loads(v['finding']).said}",
-        keeps=None,
-    ),
     "data-input": _declared(
         lambda v: {
             "inputs": "its body is the text of its `value` input when the markup"
@@ -1687,9 +1531,6 @@ _TEXT = {
             " binds none, so content: data takes no `value` input with a body"
             " record, whose body is its state",
         }[v["reason"]]
-    ),
-    "requires": _declared(
-        lambda v: f"`{v['key']}` requires {v['needs']}: {_plain(v['value'])}"
     ),
     "unnamed-module": _declared(
         lambda v: (
@@ -1706,42 +1547,17 @@ _TEXT = {
             f" none at {v['module']}"
         )
     ),
-    "unknown-declarations": _declared(
-        lambda v: (
-            f"`{v['key']}` names unknown element declarations {json_value(v['names'])}"
-        )
-    ),
     "undeclared-attributes": _declared(
         lambda v: f"`{v['key']}` names undeclared attributes {json_value(v['names'])}"
     ),
     "reading-role-attr": _declared(
         lambda v: f"`reading-role` {v['role']} instances require a string {v['attr']}"
     ),
-    "data-contract": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) names unknown contract {v['contract']!r}"
-        )
-    ),
-    "unknown-output-contract": _declared(
-        lambda v: f"`outputs` `{v['output']}` names unknown contract {v['contract']!r}"
-    ),
-    "data-source": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) source attribute `{v['attr']}` is"
-            " not declared a string, so only `leaf data`'s own grammar checks the"
-            " names it holds"
-        ),
-        keeps=None,
-    ),
     # Its conditions, read against its own attributes.
-    "predicate-attribute": _declared(
-        lambda v: f"`{v['key']}` names undeclared attribute `{v['attr']}`"
-    ),
     "predicate-schema": _declared(
-        lambda v: _predicate(
-            v,
-            f"at {json_value(v['value'])}, which its own schema does not admit:"
-            f" {v['reason']}",
+        lambda v: (
+            f"`{v['key']}` tests `{v['attr']}` at {json_value(v['value'])}, which its"
+            f" own schema does not admit: {v['reason']}"
         )
     ),
     "binding-written": _declared(
@@ -1763,39 +1579,6 @@ _TEXT = {
     "verb-detail-schema": _declared(
         lambda v: (
             f"verb `{v['verb']}` (`verbs`) has an invalid detail schema: {v['reason']}"
-        )
-    ),
-    "creates-unit": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates a child, so its fold unit must"
-            " name the detail field carrying the child's id and it declares no record"
-            " form"
-        )
-    ),
-    "creates-detail": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) creates a child, so its detail must be"
-            f" exactly the required id string `{v['unit']}` and the required non-empty"
-            f" words `{v['words']}`"
-        )
-    ),
-    "creates-unknown": _declared(
-        lambda v: f"verb `{v['verb']}` (`verbs`) creates unknown child <{v['child']}>"
-    ),
-    "creates-owner": _declared(
-        lambda v: _created(v, "whose `owners` does not admit the sender")
-    ),
-    "creates-content": _declared(
-        lambda v: _created(v, "which must declare content markup")
-    ),
-    "creates-required": _declared(
-        lambda v: _created(v, "which must require id and no other authored attributes")
-    ),
-    "creates-semantic-owner": _declared(
-        lambda v: _created(
-            v,
-            "which must be a parent-owned member without independent owner capabilities: "
-            + ", ".join(v["keys"]),
         )
     ),
     "shared-slot": _declared(
@@ -1821,12 +1604,6 @@ _TEXT = {
         lambda v: (
             f"verb `{v['verb']}` (`verbs`) names a `unit` its `{v['kind']}` record"
             f" already decides ({v['unit']!r}); leave `unit` out"
-        )
-    ),
-    "record-within": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) records a position within"
-            f" <{v['within']}>, which no package in the layer declares"
         )
     ),
     "position-container": _declared(
@@ -1859,22 +1636,11 @@ _TEXT = {
             " data or markdown; projection states text rather than a prose subtree"
         )
     ),
-    "body-nested": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) records its body but admits nested"
-            f" widgets {json_value(v['widgets'])}; a text statement cannot reconstruct"
-            " their state"
-        )
-    ),
-    "record-undeclared": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) records undeclared attribute `{v['attr']}`"
-        )
-    ),
     "record-type": _declared(
         lambda v: (
             f"verb `{v['verb']}` (`verbs`) record attribute `{v['attr']}` must be"
-            " a string or string enum; HTML attributes cannot restore another JSON type"
+            " declared a string or string enum; HTML attributes cannot restore another"
+            " JSON type"
         )
     ),
     "deciding-verbs": _declared(
@@ -1961,10 +1727,6 @@ _TEXT = {
         lambda v: "a stylesheet dependency must have CSS MIME type"
     ),
     "css-not-utf8": _captured(lambda v: "CSS is not UTF-8"),
-    "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "manifest-digest": _captured(
-        lambda v: "captured manifest digest does not match revision"
-    ),
     "layer-import-remote": lambda at, v: (
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"
@@ -1979,18 +1741,6 @@ _TEXT = {
     "press-threw": _fails(
         _WORKS,
         lambda at, v: f"{at}: pressing {json_value(v['control'])} threw: {v['text']}",
-    ),
-    "shows-context-keys": lambda at, v: (
-        f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
-        " context keys and the widget draws no key for it, so its key works with"
-        " nothing on the page showing it; draw it with the badge part withKeys gives"
-        " the view (keys.badge)"
-    ),
-    "grows-with-content": lambda at, v: (
-        f"{at} grows-with-content: in a {v['layout']} page, {v['box']} holds"
-        f" {v['height']}px and scrolls"
-        " inside it; let it grow with its content, or declare --lf-holds-height: 1"
-        " where the task needs its own scroll"
     ),
     # The append door's refusals of one event (`event_contracts.admitted_event`). The
     # door adds the refused event's `kind` to every one; the other values name what it
@@ -2086,13 +1836,6 @@ _TEXT = {
         lambda at, v: (
             f"<{v['tag']}> declares no `awaits`, so its actions say nothing of an"
             " answer; send no `answered`"
-        ),
-    ),
-    "created-exists": _refuses(
-        _ONE_ID,
-        lambda at, v: (
-            f"<{v['tag']}> action {v['verb']!r} creates {v['created']!r}, which already"
-            " names an authored element"
         ),
     ),
     "foreign-destination": _refuses(
@@ -2260,11 +2003,11 @@ _TEXT = {
         ),
     ),
     # A task, a start and an ending (`work.task_error`).
-    "unknown-plan-item": _refuses(
+    "unknown-parent-task": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} names no task or question on this page; name an id from"
-            " `leaf page state`, or write a new step as a `task` with its title"
+            f"{v['parent']!r} is not a task you opened on this page; --parent takes the"
+            " `id` that `leaf task create` or `leaf thread reply --task` printed"
         ),
     ),
     "unowed-start": _refuses(
@@ -2365,7 +2108,7 @@ _TEXT = {
         )
         + f" still on it; run `leaf page claim {v['page']}` to take it back"
     ),
-    # `delivery read` acknowledging a delivery's single or final part
+    # `delivery read` acknowledging the delivery it printed
     # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
@@ -2374,6 +2117,10 @@ _TEXT = {
     "delivery-partly-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged except on a page that refused it:"
         f" {v['refusal']}"
+    ),
+    # `delivery read` leaving out a page (`delivery.read_delivery`):
+    "delivery-page-unread": lambda at, v: (
+        f"left out and not acknowledged, {v['page']}: {v['error']}"
     ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
@@ -2401,14 +2148,12 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    # A page a background follow refused (`vendoring.follow_copy`), with why.
-    "page-unreadable": lambda at, v: f"{v['page']}: {v['error']}",
     "server-stays-stopped": lambda at, v: (
         f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
         " it again."
     ),
     "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays stopped;"
+        f"{v['page']}'s server has no live session owner, so it stays down;"
         f" `leaf server start {v['page']}` serves it for this one."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf
@@ -2685,6 +2430,7 @@ _USER = {
     "stale-decision": "The agent has rewritten this; try again on the latest version",
     "stale-edit": "The message changed while I edited it; edit it again",
     "withdrawn-event": "This has already been undone",
+    "unknown-parent": "Thread gone",
     "withdrawn-parent": "The message this answers was deleted",
     "withdrawn-message": "The message was deleted",
     "missing-thread": "The comment that started this thread was deleted",

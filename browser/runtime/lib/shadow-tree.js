@@ -6,6 +6,11 @@
    node stands in content the browser skips (`skipper`), which Leaf's suite bundles into
    an init script and so takes from a module that imports nothing. Whether a node stands
    in Leaf's own chrome is the runtime's question (base/ui-marks.js). */
+// What `node[name]` answers, read past the fields of a `<form>`, which answer in place of
+// the DOM properties they are named like: a form's `children` is its
+// `<input name="children">`.
+export const builtIn =                                    (node   , name   )       =>
+  Reflect.get(Object.getPrototypeOf(node), name, node);
 // The host of `root` when it is a shadow root, else null: the one test of whether a climb
 // crosses to a host. It asks the root's kind, since other roots answer `host` too — a
 // document names its `<form name="host">` there, and a detached subtree's root is an
@@ -489,13 +494,12 @@ export const skipped = (element         ) => Boolean(skipper(element));
 // out), and a member of a widget's views it doesn't show (an unchosen tab's panel,
 // which its holder marks `data-lf-view` and hides). The
 // browser's find opens only the disclosure and the fold. Each is read from the markup,
-// whatever a stylesheet draws in its place: a package may keep a hidden fold's layout
-// and only make it invisible. A popover alone is also asked its style, since a page may
-// draw one in flow where it stands as no popover, as a tab list's rail does from 41.5rem
-// up (tabs.css): it is closed while the UA sheet's `display: none` hides it or it fades
-// out of the top layer (`overlay`), as dom/focus.js reads a layer the user left. An
-// off-screen `content-visibility: auto` box is none of them: it draws what it holds as
-// the window nears it.
+// whatever a stylesheet draws in its place. A popover alone is also asked its style,
+// since a page may draw one in flow where it stands as no popover, as a tab list's rail
+// does from 41.5rem up (tabs.css): it is closed while the UA sheet's `display: none`
+// hides it or it fades out of the top layer (`overlay`), as dom/focus.js reads a layer
+// the user left. An off-screen `content-visibility: auto` box is none of them: it draws
+// what it holds as the window nears it.
 
 // The style each closing that hides its own box gives it, which opening the box lifts: a
 // closed popover's and an unchosen view's `display: none`, and a fold's

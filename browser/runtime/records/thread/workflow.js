@@ -70,7 +70,7 @@ const REASON_WORDS                                                  = Object.fre
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
-const UNHELD_RECEIPT = leafSays("No agent; saved");
+const UNHELD = leafSays("No agent");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
@@ -78,17 +78,17 @@ export const RESOLVED = leafSays("Resolved");
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a
 // harness gave up on says it wasn't answered, and an unpicked update on an unheld local
-// page says the page has no agent, and that the update is saved once the log has it. A
-// send the server hasn't taken says the tab keeps it while the server can't be reached.
+// page says the page has no agent. A send the server hasn't taken says so while the
+// server can't be reached.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafSays("Kept in this tab until the page is back");
+  if (workflow.unsent) return leafSays("Not sent yet");
   const { state, reason } = workflow;
   if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
   if (state === "stalled")
     return reason === "undelivered"
       ? workflow.unheld
-        ? UNHELD_RECEIPT
+        ? UNHELD
         : leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
       : leafSays(REASON_WORDS[reason ?? "quiet"]);
   if (state === "running") return agentSays("On it");
@@ -98,9 +98,7 @@ export const workflowWord = (workflow                             , agent       
     : workflow.launching
       ? leafSays("Starting the agent")
       : workflow.unheld
-        ? workflow.local
-          ? leafSays("No agent")
-          : UNHELD_RECEIPT
+        ? UNHELD
         : leafSays(`Queued for ${agent}`);
 };
 

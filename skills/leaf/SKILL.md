@@ -46,6 +46,7 @@ allowed-tools:
   - Bash(jq:*)
   - Bash(mktemp:*)
   - Read(~/.local/state/leaf/screens/**)
+  - Read(/${CLAUDE_SKILL_DIR}/**)
 ---
 
 Develop the work with the user on a live web page.
@@ -80,8 +81,9 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   package if later pages would use it.
 - **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
   arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
-  page script"). Leaf records what the user enters in an ordinary field, as in a form
-  or a quiz, only inside a widget such as `lf-playground`.
+  page script"). A form or quiz of your own sends you nothing and keeps nothing for the
+  user until it stands inside a widget, such as `lf-playground`, even where they ask for a
+  page that needs no server.
 
 Choose the level for each part by what it gives the user and what it takes to build. Look
 first for a widget that does the job. Where none fits the design, your own HTML is better
@@ -100,7 +102,7 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 ## Author the page
 
 For work that runs past the current turn (background work, external waits, or multi-step
-work that continues after the user answers), record it with tasks or a plan
+work that continues after the user answers), record it with tasks
 (`references/conversation-loop.md`, "When to write").
 
 Keep the page's directory where it lasts, since it holds the user's comments and
@@ -134,8 +136,8 @@ page is for and what it has to hold, and leave its design to the author. Keep th
 page with you and integrate the returned files.
 
 Follow `references/authoring-revisions.md` when changing an existing page, then
-write `<page>/index.html`. Each valid save that changes the page becomes a live
-immutable revision. An invalid save leaves the last valid one live and reports the
+write `<page>/index.html`. Each valid save of it, or of a file under `page/`, becomes a
+live immutable revision. An invalid save leaves the last valid one live and reports the
 error in page state and the browser.
 You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
 Widget actions and resolutions can be undone; sent words stay in the log.
@@ -275,7 +277,7 @@ summary from before a compaction, doesn't carry its rules.
 
 - `references/conversation-loop.md`: when starting work that runs past the current turn
   (background work, external waits, or multi-step work that continues after the user
-  answers), updating an existing task or plan, delegating work, asking the user to do
+  answers), updating an existing task, delegating work, asking the user to do
   something no widget answers, or showing several contributors' activity.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
   message or page work to a subagent.

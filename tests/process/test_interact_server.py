@@ -47,6 +47,7 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     append_command,
+    append_event,
     claim_page,
     declare,
     declare_data_input,
@@ -72,6 +73,7 @@ from interact_support import (
     served_state_error,
     serving,
     stamp_version,
+    starting_sockets,
     state_json,
     stored_file,
     wait_for,
@@ -86,6 +88,7 @@ from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import claims as claims_model
 from leaf.base import detached as detached_model
+from leaf.base import event_reader as event_reader_model
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
@@ -96,7 +99,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
-from leaf.log import action_words as action_words_model
 from leaf.log import event_log as event_model
 from leaf.log import events as event_folds_model
 from leaf.log import observation_log as observation_model
@@ -405,6 +407,13 @@ def test_a_served_page_keeps_browser_state_under_its_directory(server, page_dir)
     )
 
 
+def sample_log(child):
+    """What a sample's log holds beside the event that put its one revision live."""
+    status, raw = fetch(child.rstrip("/") + "/api/events")
+    assert status == 200, raw
+    return [event for event in json.loads(raw) if event["kind"] != "activation"]
+
+
 @pytest.mark.parametrize("generated", [False, True])
 def test_samples_use_captured_resources_and_independent_event_logs(
     server, page_dir, monkeypatch, generated
@@ -469,7 +478,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert trace.read_bytes() == before_housekeeping
     status, raw = fetch(child + "/api/state")
     assert status == 200, raw
-    assert json.loads(fetch(child + "/api/events")[1]) == []
+    assert sample_log(child) == []
     assert fetch(
         child + "/api/interaction",
         data=json.dumps(
@@ -493,8 +502,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
         ).encode(),
     )
     assert status == 200, answer
-    _, raw = fetch(child + "/api/events")
-    assert len(json.loads(raw)) == 1
+    assert len(sample_log(child)) == 1
     assert event_model.read_events(page_dir) == parent_before
     if generated:
         # Invalid new output cannot replace an already working child, and receives
@@ -518,7 +526,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     serve_file = FileResponse.__call__
 
     async def release_before_file_read(response, *args):
-        if Path(response.path).name == "pixel.png":
+        if Path(response.path).suffix == ".png":
             released = await anyio.to_thread.run_sync(
                 lambda: fetch(child + "/api/release", data=b"{}")
             )
@@ -577,14 +585,18 @@ def test_sample_allocations_share_no_parent_lock_and_keep_one_log_reading(
             # parent's lease. A parent update can commit before they finish.
             allocating.wait(timeout=STATED_TIMEOUT)
             with transaction_model.PageTransaction(page_dir) as page:
-                page._append_record(
-                    {
-                        "kind": "reply",
-                        "author": "user",
-                        "revision": 1,
-                        "parent": "aabb0011",
-                        "text": "After capture",
-                    }
+                page._append_records(
+                    [
+                        {
+                            "id": "aabb0012",
+                            "ts": "2026-12-21T00:00:00Z",
+                            "kind": "reply",
+                            "author": "user",
+                            "revision": 1,
+                            "parent": "aabb0011",
+                            "text": "After capture",
+                        }
+                    ]
                 )
         finally:
             release.set()
@@ -595,8 +607,26 @@ def test_sample_allocations_share_no_parent_lock_and_keep_one_log_reading(
             children.append(server + json.loads(raw)["url"])
     assert children[0] != children[1]
     for child in children:
-        log = json.loads(fetch(child + "api/events")[1])
-        assert [event["text"] for event in log] == ["Before allocation"]
+        assert [event["text"] for event in sample_log(child)] == ["Before allocation"]
+
+
+def test_a_sample_opens_beneath_a_proxy_s_prefix(server, page_dir):
+    template = '<template id="practice" data-sample><h1>Practice</h1></template>'
+    (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
+    stamp_version(page_dir)
+    proxied = {"X-Forwarded-Prefix": "/triage"}
+    status, raw = fetch(
+        f"{server}/api/samples", data=b'{"template":"practice"}', headers=proxied
+    )
+    assert status == 200, raw
+    child = json.loads(raw)["url"]
+    assert child.startswith("/triage/")
+    status, body = fetch(
+        server + child.removeprefix("/triage"),
+        headers=proxied | {"Accept": "text/html"},
+    )
+    assert status == 200
+    assert "Practice" in body.decode()
 
 
 def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
@@ -617,8 +647,7 @@ def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
             f"{server}/api/samples", data=b'{"template":"' + template + b'"}'
         )
         assert status == 200, raw
-        log = fetch(server + json.loads(raw)["url"] + "api/events")[1]
-        assert json.loads(log) == []
+        assert sample_log(server + json.loads(raw)["url"]) == []
     for identity, text in (
         ("aabb0011", "Selected thread"),
         ("aabb0022", "Outside thread"),
@@ -652,9 +681,7 @@ def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
         assert status == 200, raw
         child = server + json.loads(raw)["url"].rstrip("/")
         children.append(child)
-        status, raw = fetch(child + "/api/events")
-        assert status == 200, raw
-        assert [event["text"] for event in json.loads(raw)] == [
+        assert [event["text"] for event in sample_log(child)] == [
             "Selected thread",
             'Seeded reply\n\n<lf-code id="seed-code">\n<pre><code class="language-python">print("seed")</code></pre></lf-code>',
         ]
@@ -716,8 +743,7 @@ def test_a_message_sample_starts_from_its_message_html(server, page_dir):
         assert status == 200, body
         child = server + body["url"]
         assert heading in fetch(child)[1]
-        log = json.loads(fetch(child + "api/events")[1])
-        assert [event["text"] for event in log] == texts
+        assert [event["text"] for event in sample_log(child)] == texts
     status, body = allocate({"template": "fixture-practice"})
     assert status == 400 and "unknown sample template" in body["error"]
     status, body = allocate({"template": "fixture-practice", "message": "aabb0011"})
@@ -818,8 +844,7 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
             == snapshot.context.stored_data()["sources"]["builds"]
         )
         assert state["data"]["sources"]["builds"]["value"] == ["checked"]
-        log = json.loads(fetch(child + "api/events")[1])
-        assert [event["text"] for event in log] == ["Frozen seed"]
+        assert [event["text"] for event in sample_log(child)] == ["Frozen seed"]
         for path in ("/api/event", "/api/media"):
             assert fetch(preview.origin + path, data=b"{}")[0] == 403
         assert (
@@ -1506,6 +1531,7 @@ def test_a_bad_source_save_keeps_the_last_revision_live_and_reports_the_error(
 ):
     before = json.loads(fetch(f"{server}/api/state")[1])
     assert before["active"]["revision"] == 1
+    logged = event_model.read_events(page_dir)
 
     (page_dir / "index.html").write_text(PAGE.replace("</section>", ""))
     rejected = json.loads(fetch(f"{server}/api/state")[1])
@@ -1521,7 +1547,7 @@ def test_a_bad_source_save_keeps_the_last_revision_live_and_reports_the_error(
     assert "refusing to stamp" in stamp.output
     assert files_model.list_revisions(page_dir) == [1]
     assert live_versions(page_dir) == []
-    assert event_model.read_events(page_dir) == []
+    assert event_model.read_events(page_dir) == logged
 
     (page_dir / "index.html").write_text(
         PAGE.replace("<title>t</title>", "<title>Recovered</title>")
@@ -1750,15 +1776,17 @@ def test_a_page_serves_one_document_at_each_of_its_three_addresses(server, page_
     revision = files_model.latest_revision(page_dir)
     marker = f'<meta name="lf-revision" content="{revision}" data-lf-runtime>'
     assert revision is not None
-    artifact_root = revision_root(page_dir, revision)
+    own = server_model.page_root(page_dir, TOKEN)
+    artifact_root = own + revision_root(page_dir, revision)
     for address in (
         "/",
         "/versions/v1.html",
-        f"/revisions/{files_model.revision_path(page_dir, revision).name}",
+        f"/revisions/{files_model.revision_name(page_dir, revision)}.html",
     ):
         status, body = fetch(server + address)
         assert status == 200, address
-        assert b'<link rel="canonical" href="/" data-lf-runtime>' in body, address
+        canonical = f'<link rel="canonical" href="{own}/" data-lf-runtime>'
+        assert canonical.encode() in body, address
         assert marker.encode() in body, address
         assert f'data-lf-entry="{artifact_root}/leaf.js"'.encode() in body, address
         assert fetch(server + artifact_root + "/leaf.js")[0] == 200, address
@@ -1787,7 +1815,7 @@ def test_state_and_delivery_agree_on_a_revisions_executable_identity(server, pag
     captured = artifact_model.read_artifact(page_dir, active["revision"])
     assert active["executable"] == captured.executable
     revision_address = (
-        f"/revisions/{files_model.revision_path(page_dir, active['revision']).name}"
+        f"/revisions/{files_model.revision_name(page_dir, active['revision'])}.html"
     )
     for address in ("/", "/versions/v1.html", revision_address):
         assert meta(captured.executable) in delivered(address), address
@@ -1847,7 +1875,7 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
     it holds from the one time each answer carries."""
     media = media_model.cmd_media(page_dir, [example_media() / "051bee487bfb5d13.png"])
     stamp_version(page_dir)
-    revision = "/revisions/" + files_model.revision_path(page_dir, 1).stem
+    revision = "/revisions/" + files_model.revision_name(page_dir, 1)
     root = revision_root(page_dir, 1)
 
     def cache_control(path):
@@ -1931,7 +1959,7 @@ def test_a_script_reads_the_page_files_of_the_revision_its_document_shows(
     def read(document, path="/page/data.json"):
         return fetch(server + path, headers={"Referer": server + document})
 
-    revision = f"/revisions/{files_model.revision_path(page_dir, 1).name}"
+    revision = f"/revisions/{files_model.revision_name(page_dir, 1)}.html"
     assert files_model.latest_revision(page_dir) == 2
     assert read("/") == (200, b'"second"')
     assert read("/versions/v1.html") == (200, b'"first"')
@@ -2016,8 +2044,6 @@ def test_server_makes_attempt_identity_atomic_without_deduplicating_content(
     )
     activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None and activated.revision == 2
-    files_model.revision_path(page_dir, 1).unlink()
-    assert live_versions(page_dir) == []
     status, body = fetch(f"{server}/api/event", data=json.dumps(first).encode())
     assert status == 200
     assert (
@@ -2035,28 +2061,20 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
 ):
     """A draft's attempt is stored with its words and reminted only on a keystroke,
     so the same attempt is what a user's second press sends. A refusal the server
-    remembered therefore outlived the state that produced it: the draft was refused
-    for naming a revision the page had not activated yet, and after activation the
-    identical payload read back the stale verdict. The user's words were unsendable
-    until they typed.
-
-    The door refuses a revision in that direction only. Activated revisions grow and
-    never shrink, so no revision a tab was served is later refused for liveness, and
-    this gate is the mirror of the one a user meets — cheapest to walk the door
-    through, standing in for the refusals whose ground really does move under them
-    (`unknown parent`, `undo_error`, `action_contract_error` behind a re-vendor)."""
+    remembered would outlive the state that produced it, and leave the user's words
+    unsendable until they typed. An edit of a message the log doesn't hold yet stands in
+    for the refusals whose ground moves under them."""
     stamp_version(page_dir)
     draft = {
-        "kind": "comment",
-        "revision": 2,
-        "anchor": {"element": "plan", "quote": "The cutoff lives in"},
-        "text": "The words a user typed before the version moved.",
+        "kind": "edit",
+        "message": "note",
+        "text": "The words a user typed before the message arrived.",
+        "base": "note",
         "attempt": "attempt-draft-0001",
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(draft).encode())
     assert status == 400
-    stale = refused_on(body)
-    assert (stale.code, stale.values["revisions"]) == ("unknown-revision", [1])
+    assert refused_on(body).code == "unknown-message"
     refused_requests = [
         row["findingCodes"]
         for row in observation_model.read_observations(
@@ -2064,15 +2082,14 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
         )
         if "findingCodes" in row
     ]
-    assert refused_requests == [["unknown-revision"]]
+    assert refused_requests == [["unknown-message"]]
 
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<title>t</title>", "<title>Moved</title>")
+    append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "id": "note", "text": "First words."},
     )
-    stamp_version(page_dir)
 
-    # The same press, once r2 is live: the refusal was about the page, and the page
-    # has moved.
+    # The same press, once the log holds the message.
     status, body = fetch(f"{server}/api/event", data=json.dumps(draft).encode())
     assert status == 200, body
     accepted = next(
@@ -2082,12 +2099,10 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     )
     assert accepted["text"] == draft["text"]
 
-    comments = [
-        event
-        for event in event_model.read_events(page_dir)
-        if event["kind"] == "comment"
+    edits = [
+        event for event in event_model.read_events(page_dir) if event["kind"] == "edit"
     ]
-    assert [event["id"] for event in comments] == [accepted["id"]]
+    assert [event["id"] for event in edits] == [accepted["id"]]
 
 
 def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
@@ -2156,7 +2171,7 @@ def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
     assert event_model.read_events(page_dir) == logged
 
 
-def test_action_door_owns_created_child_meaning(server, page_dir):
+def test_action_door_stamps_an_answer_in_the_users_own_words(server, page_dir):
     version = page_dir / "index.html"
     version.write_text(
         version.read_text().replace(
@@ -2168,28 +2183,27 @@ def test_action_door_owns_created_child_meaning(server, page_dir):
         )
     )
     stamp_version(page_dir)
-    base = {
+    command = {
         "kind": "action",
         "revision": 1,
         "widget": "delivery",
-        "verb": "add",
-        "detail": {"option": "delivery-user", "text": "After the health check"},
-        "answered": False,
+        "verb": "choose",
+        "detail": {"value": [], "words": ["After the health check"]},
+        "answered": True,
+        "attempt": "attempt-in-own-words",
     }
 
-    command = {**base, "attempt": "attempt-generated-good"}
     status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
     assert status == 200, body
     accepted = json.loads(body)["event"]
-    # The created option is the action's own unit, and the stamp names its tag.
-    assert accepted["meaning"]["unit"] == "delivery-user"
-    assert accepted["meaning"]["creates"] == "lf-option"
+    assert accepted["detail"] == command["detail"]
+    assert accepted["meaning"]["depends"] == ["delivery"]
     # The server's enrichment does not alter retry identity.
     status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
     assert status == 200, body
     assert json.loads(body)["event"]["id"] == accepted["id"]
     forged = {
-        **base,
+        **command,
         "meaning": accepted["meaning"],
         "attempt": "attempt-forged-meaning",
     }
@@ -2197,11 +2211,6 @@ def test_action_door_owns_created_child_meaning(server, page_dir):
     assert status == 400, body
     forging = refused_on(body)
     assert forging.code == "invalid-event" and "meaning" in forging.values["error"]
-    # An authored option is not the user's to write into being.
-    authored = {**base, "detail": {"option": "delivery-now", "text": "Now again"}}
-    status, body = fetch(f"{server}/api/event", data=json.dumps(authored).encode())
-    assert status == 400, body
-    assert refused_on(body).code == "created-exists"
 
 
 def test_browser_state_is_the_same_snapshot_as_an_accepted_action(server, page_dir):
@@ -2350,7 +2359,6 @@ def test_undo_candidates_keep_only_user_gestures_in_force():
         document,
         empty,
         undo_reading=undo_reading,
-        words=action_words_model.ActionWords(events, {}, {}.__getitem__),
     )
 
     # An answered reaction is the user's to take back as an unanswered one is, so the
@@ -2392,7 +2400,6 @@ def test_undo_walk_ends_at_the_users_newest_gesture():
             document,
             empty,
             undo_reading=event_folds_model.UndoReading(log),
-            words=action_words_model.ActionWords(log, {}, {}.__getitem__),
         )
         return [(item["event"]["id"], item.get("newest", False)) for item in candidates]
 
@@ -2469,15 +2476,14 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
         for revision, document in documents.items()
     }
     work = work_model.work_state(
+        page_dir,
         events,
         readings[2],
         2,
         presence_model.presence(page_dir, events),
         cleanup_model.now_iso(),
     )
-    views = served_browser.browser_state(
-        readings, events, 2, {1, 2}, readings.__getitem__, work
-    )[0]["views"]
+    views = served_browser.browser_state(readings, events, 2, {1, 2}, work)[0]["views"]
 
     def offered(revision):
         return [item["event"]["id"] for item in views[str(revision)]["undo"]]
@@ -2487,8 +2493,6 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
 
 
 def test_a_comparison_view_explains_an_unpublished_page(server, page_dir):
-    for path in (page_dir / "revisions").glob("*.html"):
-        path.unlink()
     (page_dir / "index.html").unlink()
 
     status, body = fetch(f"{server}/api/view?revision=1&through_seq=0")
@@ -2499,44 +2503,87 @@ def test_a_comparison_view_explains_an_unpublished_page(server, page_dir):
     }
 
 
-def test_state_refuses_a_view_revision_the_page_does_not_have(server, page_dir):
+def test_a_tab_of_a_page_since_made_again_reads_this_one(server, page_dir):
+    """A tab names the revision it shows, and one still open on the page that stood here
+    before names one this page never had. It reads the page as it now stands."""
     stamp_version(page_dir)
 
     status, body = fetch(f"{server}/api/state?revision=999")
 
-    assert status == 400
-    assert json.loads(body) == {"error": "unknown view revision r999"}
+    assert status == 200
+    assert list(json.loads(body)["browser"]["views"]) == ["1"]
 
 
-def test_an_event_with_an_unknown_view_revision_is_not_appended(server, page_dir):
-    stamp_version(page_dir)
-    before = event_model.read_events(page_dir)
-    address = urllib.parse.urlsplit(server)
-    connection = http.client.HTTPConnection(address.hostname, address.port)
-    event = {
-        "kind": "comment",
-        "revision": 1,
-        "text": "This request cannot receive a view for its claimed revision.",
-        "attempt": "attempt-unknown-view",
-    }
-
-    connection.request(
-        "POST",
-        f"/api/event?t={TOKEN}",
-        body=json.dumps(event),
-        headers={
-            "Content-Type": "application/json",
-            "Leaf-View-Revision": "999",
-        },
+def test_words_from_a_page_since_made_again_stand_on_this_one(server, page_dir):
+    """What the user sends from a tab of the page that stood here before is theirs
+    whichever page they wrote it on, so a comment is taken, and a retry finds the event
+    its attempt already made. A reply whose thread was in the log left behind is refused,
+    since it would say nothing without what it answers, and so is a pick, since its
+    option may say something else here."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-group id="ship" label="When?"><h3>When?</h3><lf-options id="when">'
+            '<lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option>'
+            "</lf-options></lf-group></section>",
+            1,
+        )
     )
-    response = connection.getresponse()
-    body = json.loads(response.read())
-    connection.close()
+    stamp_version(page_dir)
+    address = urllib.parse.urlsplit(server)
 
-    assert response.status == 400
-    assert body["error"] == "unknown view revision r999"
-    assert body["final"] is True
-    assert event_model.read_events(page_dir) == before
+    def send(event):
+        connection = http.client.HTTPConnection(address.hostname, address.port)
+        connection.request(
+            "POST",
+            f"/api/event?t={TOKEN}",
+            body=json.dumps({"revision": 7, **event}),
+            headers={"Content-Type": "application/json", "Leaf-View-Revision": "7"},
+        )
+        response = connection.getresponse()
+        answer = json.loads(response.read())
+        connection.close()
+        return response.status, answer
+
+    comment = {
+        "kind": "comment",
+        "anchor": {"element": "before", "quote": "Words only the last page had"},
+        "text": "Is this still right?",
+        "attempt": "comment-from-before",
+    }
+    reply = {
+        "kind": "reply",
+        "parent": "0a1b2c3d",
+        "text": "Yes, go on.",
+        "attempt": "reply-from-before",
+    }
+    answers = [send(event) for event in (comment, comment)]
+    assert [status for status, _ in answers] == [200, 200]
+    assert answers[0][1]["event"]["id"] == answers[1][1]["event"]["id"]
+
+    status, refused = send(reply)
+    assert (status, refused["final"]) == (400, True)
+    assert refused["findings"][0]["code"] == "unknown-parent"
+
+    status, refused = send(
+        {
+            "kind": "action",
+            "widget": "when",
+            "verb": "pick",
+            "detail": {"value": ["now"]},
+            "answered": True,
+            "attempt": "pick-from-before",
+        }
+    )
+    assert (status, refused["final"]) == (400, True)
+    assert refused["findings"][0]["code"] == "unknown-revision"
+
+    said = [
+        (event["kind"], event["revision"], event.get("parent"), event["text"])
+        for event in event_model.read_events(page_dir)
+        if event["author"] == "user"
+    ]
+    assert said == [("comment", 1, None, comment["text"])]
 
 
 def test_a_comparison_view_uses_the_requested_log_boundary(server, page_dir):
@@ -2711,16 +2758,12 @@ def test_a_refusal_from_corrupt_page_state_is_an_answered_fault(server, page_dir
     """A helper the server shares with the command line refuses corrupt state
     rather than exiting, so the request boundary answers it like any fault."""
     stamp_version(page_dir)
-    revisions = page_dir / "revisions"
-    [marker] = revisions.glob("r1-*.html")
-    duplicate = revisions / "r1-0000000000000000"
-    shutil.copytree(marker.with_suffix(""), duplicate)
-    duplicate.with_suffix(".html").write_bytes(marker.read_bytes())
-    status, body = fetch(f"{server}/api/state")
+    name = files_model.revision_name(page_dir, 1)
+    shutil.rmtree(page_dir / "revisions")
+    with fresh_process():
+        status, body = fetch(f"{server}/api/state")
     assert status == 500
-    assert json.loads(body) == {
-        "error": "Refused: more than one immutable revision has the same order"
-    }
+    assert f"it lacks the files of {name}" in json.loads(body)["error"]
 
 
 def test_server_validates_an_action_against_its_version_and_widget(server, page_dir):
@@ -2796,7 +2839,7 @@ def test_server_validates_an_action_against_its_version_and_widget(server, page_
 @pytest.mark.parametrize(
     ("declarations", "message"),
     [
-        ("{broken", "invalid JSON"),
+        ("{broken", "must be a JSON object"),
         (
             json.dumps(
                 {
@@ -2988,7 +3031,7 @@ def test_event_ids_are_unique_within_the_log_whatever_the_mint_returns(
 
     assert widths == [4, 4, 4]
     assert (first["id"], second["id"]) == ("aaaaaaaa", "bbbbbbbb")
-    with pytest.raises(ValueError, match=r"event id .* already exists"):
+    with pytest.raises(ValueError, match=r"event ids already exist"):
         append_carried_log_record(
             page_dir,
             {"id": first["id"], "kind": "comment", "author": "user", "text": "third"},
@@ -3798,35 +3841,41 @@ def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
     ]
 
 
-def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
-    """A full disk takes part of an append and refuses the rest. The page still opens
-    while the disk is full, since reading it writes nothing, and the same words sent
-    again once there is room land once. A limit on the file's size stands for the
+def test_a_page_opens_on_the_full_disk_that_refused_an_append(page_dir):
+    """A full disk takes part of an append and refuses the rest, which leaves the log as
+    it was. The page still opens while the disk is full, since reading it writes
+    nothing, and the same words sent again once there is room land once. A limit on the file's size stands for the
     disk: it cuts a write short the same way."""
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
     )
     log = page_dir / "events.jsonl"
-    sent = {"kind": "comment", "author": "user", "text": "words " * 40}
+    sent = {
+        "id": "aabb0011",
+        "ts": "2026-12-21T00:00:00Z",
+        "kind": "comment",
+        "author": "user",
+        "text": "words " * 40,
+    }
 
     def send():
         with transaction_model.PageTransaction(page_dir) as page:
-            page._append_record(dict(sent))
+            page._append_records([sent])
 
     def texts():
         with transaction_model.PageTransaction(page_dir) as page:
             return [event["text"] for event in page.events]
 
     unlimited = resource.getrlimit(resource.RLIMIT_FSIZE)
-    full = log.stat().st_size + 50
+    before = log.read_bytes()
+    full = len(before) + 50
     resource.setrlimit(resource.RLIMIT_FSIZE, (full, unlimited[1]))
     try:
         with pytest.raises(OSError):
             send()
-        torn = log.read_bytes()
-        assert len(torn) == full, "the disk took part of the append"
+        assert log.read_bytes() == before
         assert texts() == ["before"]
-        assert log.read_bytes() == torn
+        assert log.read_bytes() == before
     finally:
         resource.setrlimit(resource.RLIMIT_FSIZE, unlimited)
     send()
@@ -3855,27 +3904,45 @@ def test_a_record_torn_before_its_newline_still_answers_its_retry(page_dir):
         assert event_model.matching_attempt(page.events, torn) == {**torn, "seq": 2}
 
 
-def test_a_transaction_reloads_after_an_append_fault_that_may_have_landed(
+def test_an_append_that_fails_as_it_syncs_leaves_nothing_in_the_log(
     page_dir, monkeypatch
 ):
-    """A writer can fail after durable bytes land; the transaction must read them."""
+    """The writer is told its records didn't land, so none stands for a retry to
+    repeat, though the disk took every byte. Another process that read them before they
+    were taken back reads the log as it then stands, however long the next event is."""
+    append_event(page_dir, {"kind": "comment", "author": "user", "text": "first"})
+    log = page_dir / "events.jsonl"
+    before = log.read_bytes()
+    reader = event_reader_model.Tail(log)
+    reader.read_on()
     real_fsync = event_model.os.fsync
 
     def sync_then_fail(fd):
         real_fsync(fd)
+        assert [event["text"] for event in reader.read_on()] == ["landed"]
         raise OSError("failed after syncing")
 
     with transaction_model.PageTransaction(page_dir) as page:
-        assert page.events == []
+        assert len(page.events) == 1
         with monkeypatch.context() as patch:
             patch.setattr(event_model.os, "fsync", sync_then_fail)
             with pytest.raises(OSError, match="failed after syncing"):
-                page._append_record(
-                    {"kind": "comment", "author": "user", "text": "landed"}
+                page._append_records(
+                    [
+                        {
+                            "id": "aabb0011",
+                            "ts": "2026-12-21T00:00:00Z",
+                            "kind": "comment",
+                            "author": "user",
+                            "text": "landed",
+                        }
+                    ]
                 )
-        assert [(event["text"], event["seq"]) for event in page.events] == [
-            ("landed", 1)
-        ]
+        assert len(page.events) == 1
+    assert log.read_bytes() == before
+    append_event(page_dir, {"kind": "comment", "author": "user", "text": "next " * 99})
+    with pytest.raises(FileNotFoundError):
+        reader.read_on()
 
 
 def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):
@@ -4032,7 +4099,13 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
             ),
             # The one refusal that was always in this shape, here so the loop below is
             # read against a case that could never have failed it.
-            ("an unlive version", 400, {**comment, "revision": 9}, TOKEN, server),
+            (
+                "a message the log lacks",
+                400,
+                {"kind": "resolve", "thread": "gone", "attempt": "resolve-gone"},
+                TOKEN,
+                server,
+            ),
         ]
         for name, wanted, event, token, url in refusals:
             status, body = fetch(
@@ -4292,7 +4365,7 @@ def test_a_page_snapshot_stays_on_one_page_reading(page_dir, monkeypatch):
             "files": [{"key": "a.py", "patch": "old"}]
         }
         assert fetch(f"{server.origin}/")[0] == 200
-        assert fetch(f"{server.origin}{snapshot.context.versions[0]['url']}")[0] == 200
+        assert fetch(f"{server.origin}/versions/v1.html")[0] == 200
         assert active is not None
         revision_url = "/revisions/" + snapshot.revision_names[active["revision"]]
         assert fetch(f"{server.origin}{revision_url}")[0] == 200
@@ -4373,7 +4446,7 @@ def test_a_snapshot_tells_history_in_the_words_of_the_revision_it_names(page_dir
     # and the versions stamped by then.
     then = snapshot.through(picked["seq"]).context
     assert then.events[-1]["id"] == picked["id"]
-    assert [version["version"] for version in then.versions] == [1]
+    assert list(files_model.version_revisions(then.events)) == [1]
     assert then.active is not None
     assert then.active["version"] is None
     assert then.active is not None
@@ -4610,7 +4683,9 @@ def test_a_preview_uses_the_validated_module_graph_after_a_later_edit(page_dir):
         page_dir, token=TOKEN, page_options={"page_snapshot": snapshot}
     ) as preview:
         assert checked.artifact is not None
-        root = http_assets_model.assets_path(execution_identity(checked.artifact))
+        root = server_model.page_root(page_dir, TOKEN) + http_assets_model.assets_path(
+            execution_identity(checked.artifact)
+        )
         status, document = fetch(preview.origin + "/")
         assert status == 200
         assert f'src="{root}/page/app.js"'.encode() in document
@@ -4668,7 +4743,7 @@ def test_a_media_drawing_opens_as_a_picture_and_a_recording_plays(
 def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
     """What makes the key invisible: it is in the link once, and the cookie carries
     it from there. The runtime's own fetches are relative and hold no query, and a
-    user who reloads the bare address is the same user — so nothing has to
+    user who reloads the page is the same user — so nothing has to
     thread it through the page, and `leaf.js` never learns there is one."""
     stamp_version(page_dir)
     jar = http.cookiejar.CookieJar()
@@ -4685,8 +4760,8 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         assert identity["httponly"] and identity["samesite"] == "Lax"
         assert identity["path"] == "/"
         assert int(identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
-    # Persistent rather than a session cookie: the tab holds only the bare address,
-    # which has to open again after the browser restarts.
+    # Persistent rather than a session cookie: the tab holds the page's address without
+    # the key, which has to open again after the browser restarts.
     assert [(c.value, c.discard) for c in jar] == [(TOKEN, False)]
 
     # An old global cookie is not another way through the current admission door.
@@ -4698,7 +4773,7 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
     )
 
     # No query this time: API polls carry the cookie without re-emitting Set-Cookie,
-    # while a bare document load renews it so active browsers stay authorized.
+    # while loading the page renews it so active browsers stay authorized.
     with opener.open(f"{server}/api/state") as polled:
         assert polled.status == 200
         assert "Set-Cookie" not in polled.headers
@@ -4709,16 +4784,71 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         assert int(refreshed_identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
 
 
+def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
+    """A browser sends the key's cookie with a tab another site sends here, so the
+    cookie opens a page only at the address made from the key, which that site can't
+    know. A link that carries the key opens the page at any address, and the tab takes
+    the page's own. What a page asks for itself is answered where it asked, and a tab
+    of the page this port served before hears that another is served here now."""
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page/a b.html").write_text("<!doctype html><p>beside</p>")
+    stamp_version(page_dir)
+    own = server_model.page_root(page_dir, TOKEN)
+    another = server_model.page_root(page_dir.parent, TOKEN)
+    held = {"Cookie": f"{http_security_model.key_cookie_name(TOKEN)}={TOKEN}"}
+    tab = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+    canonical = f'<link rel="canonical" href="{own}/" data-lf-runtime>'.encode()
+
+    def answer(path, headers):
+        status, document = fetch(f"{server}{path}", token=None, headers=headers)
+        assert (canonical in document) == (status == 200)
+        return status
+
+    # A chat or a terminal can drop the last slash from a link.
+    for page in ("", "/", "/versions/v1.html?pin", "/?view=reading&thread=a1"):
+        assert answer(own + page, held | tab) == 200
+        assert answer(own + page, tab) == 401
+        for elsewhere in (another, own[:-1]) if page == "" else ("", another, own[:-1]):
+            assert answer(elsewhere + page, held | tab) == 401
+    for page in (f"/?t={TOKEN}&thread=a1", f"/versions/v1.html?t={TOKEN}"):
+        for elsewhere in ("", another):
+            assert answer(elsewhere + page, tab) == 200
+    # The page's own script can open one of its files by an address from the root.
+    beside = "/page/a%20b.html?row=1"
+    opened = urllib.request.Request(
+        server + beside, headers=held | tab | {"Referer": f"{server}{own}/"}
+    )
+    with urllib.request.urlopen(opened) as shown:
+        assert shown.url == server + own + beside
+        assert b"beside" in shown.read()
+    for sender in (f"{server}/", "http://another.example/"):
+        assert (
+            fetch(
+                server + beside, token=None, headers=held | tab | {"Referer": sender}
+            )[0]
+            == 401
+        )
+    for root in (own, "", another):
+        assert fetch(f"{server}{root}/api/state", token=None, headers=held)[0] == 200
+        assert (
+            fetch(
+                f"{server}{root}/api/state",
+                token=None,
+                headers=held | {"Leaf-Page": "another/"},
+            )[0]
+            == 409
+        )
+
+
 def test_non_ascii_handover_key_refuses_with_401(server):
     """Non-ASCII query or cookie key values are refused as 401 rather than 500."""
     status, _ = fetch(f"{server}/api/state?t=%C3%A9", token=None)
     assert status == 401
     cookie = http_security_model.key_cookie_name(TOKEN)
-    assert http_security_model.check_key_authorization(TOKEN, "é", {}) == (False, False)
-    assert http_security_model.check_key_authorization(TOKEN, "", {cookie: "é"}) == (
-        False,
-        False,
-    )
+    for query_token, cookies in (("é", {}), ("", {cookie: "é"})):
+        assert http_security_model.check_key_authorization(
+            TOKEN, query_token, cookies, sent_by_user=True
+        ) == (False, False)
 
 
 def test_a_page_is_reached_where_the_ssh_session_reached_this_machine(
@@ -4883,7 +5013,7 @@ def test_a_private_lease_is_not_reported_as_a_serving_server(page_dir, monkeypat
 
 
 def test_a_stop_waits_for_private_preparation_before_disabling(page_dir, spawn):
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -4894,7 +5024,7 @@ def test_a_stop_waits_for_private_preparation_before_disabling(page_dir, spawn):
             "persistent",
             "--harness",
             "null",
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -5060,8 +5190,12 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         status, headers, body = request("GET", f"/?t={TOKEN}", headers=proxied)
         assert status == 200
         text = body.decode("utf-8")
-        assert '<link rel="canonical" href="/triage/" data-lf-runtime>' in text
-        assert f'data-lf-share-url="https://leaf.maxroos.com/triage/?t={TOKEN}"' in text
+        own = server_model.page_root(page_dir, TOKEN)
+        assert f'<link rel="canonical" href="/triage{own}/" data-lf-runtime>' in text
+        assert (
+            f'data-lf-share-url="https://leaf.maxroos.com/triage{own}/?t={TOKEN}"'
+            in text
+        )
         https_cookie = headers.get("set-cookie", "")
         base_name = http_security_model.key_cookie_name(TOKEN)
         secure_name = f"__Secure-{base_name}"
@@ -5082,9 +5216,8 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.
         status, direct_headers, direct_body = request("GET", f"/?t={TOKEN}")
         assert status == 200
-        assert '<link rel="canonical" href="/" data-lf-runtime>' in direct_body.decode(
-            "utf-8"
-        )
+        direct = f'<link rel="canonical" href="{own}/" data-lf-runtime>'
+        assert direct in direct_body.decode("utf-8")
         http_cookie = direct_headers.get("set-cookie", "")
         assert http_cookie.startswith(f"{base_name}={TOKEN};")
         assert "Secure" not in http_cookie
@@ -5100,9 +5233,7 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
             headers={"X-Forwarded-Prefix": "//evil.com"},
         )
         assert status == 200
-        assert '<link rel="canonical" href="/" data-lf-runtime>' in (
-            proto_rel_body.decode("utf-8")
-        )
+        assert direct in proto_rel_body.decode("utf-8")
 
     # Non-loopback TCP peers cannot spoof forwarded scheme, host, or prefix.
     app = http_model.page_app(
@@ -5143,8 +5274,9 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
     remote_html = b"".join(
         msg.get("body", b"") for msg in sent if msg["type"] == "http.response.body"
     ).decode("utf-8")
-    assert '<link rel="canonical" href="/" data-lf-runtime>' in remote_html
-    assert f'data-lf-share-url="http://127.0.0.1:8000/?t={TOKEN}"' in remote_html
+    assert direct in remote_html
+    share = f"http://127.0.0.1:8000{own}/?t={TOKEN}"
+    assert f'data-lf-share-url="{share}"' in remote_html
     assert "Secure" not in response_headers.get("set-cookie", "")
 
 
@@ -5501,7 +5633,7 @@ def test_one_key_reads_every_page_this_machine_serves(page_dir, tmp_path):
 
 
 def test_a_different_key_does_not_replace_a_page_cookie(page_dir):
-    """A preview with its own key leaves a machine page's bare URL authorized."""
+    """A preview with its own key leaves a machine page's requests authorized."""
     servers = [
         hosting_model.LeafHTTPServer(
             ("127.0.0.1", 0), http_model.page_endpoint(page_dir, key)
@@ -5569,7 +5701,7 @@ def test_the_live_document_keeps_its_revision_and_version_in_one_transaction(
                 stamping_model.cmd_stamp(page_dir, "Concurrent publication")
             return answer
 
-    monkeypatch.setattr(served_service, "PageTransaction", ConcurrentPublication)
+    monkeypatch.setattr(revisioning_model, "PageTransaction", ConcurrentPublication)
     status, body = fetch(f"{server}/")
     assert status == 200
     document = body.decode()
@@ -5586,13 +5718,17 @@ def test_the_live_document_keeps_its_revision_and_version_in_one_transaction(
     assert "<title>New title</title>" in document
 
 
-def test_a_bare_ipv6_address_is_bracketed_in_the_url():
+def test_a_bare_ipv6_address_is_bracketed_in_the_url(page_dir):
     """A v6 address is colons all the way down, and the authority separates its port
     with one too."""
-    assert server_model.page_url("fd00::1", 41999, "k") == "http://[fd00::1]:41999/?t=k"
+    own = server_model.page_root(page_dir, "k")
     assert (
-        server_model.page_url("10.20.30.40", 41999, "k")
-        == "http://10.20.30.40:41999/?t=k"
+        server_model.page_url(page_dir, "fd00::1", 41999, "k")
+        == f"http://[fd00::1]:41999{own}/?t=k"
+    )
+    assert (
+        server_model.page_url(page_dir, "10.20.30.40", 41999, "k")
+        == f"http://10.20.30.40:41999{own}/?t=k"
     )
 
 
@@ -5726,7 +5862,7 @@ def test_sample_fixtures_share_captured_history_but_isolate_child_gestures(
         # Each fresh practice page stamps its omitted fixture times at setup.
         return [
             {key: value for key, value in event.items() if key != "ts"}
-            for event in json.loads(fetch(child + "api/events")[1])
+            for event in sample_log(child)
         ]
 
     first = allocate("first")
@@ -5781,12 +5917,8 @@ def test_nested_sample_fixtures_resolve_in_the_immediate_parent_document(
 
     outer = allocate(server + "/", "outer")
     inner = allocate(outer, "inner")
-    assert [event["text"] for event in json.loads(fetch(outer + "api/events")[1])] == [
-        "Outer fixture"
-    ]
-    assert [event["text"] for event in json.loads(fetch(inner + "api/events")[1])] == [
-        "Nested fixture"
-    ]
+    assert [event["text"] for event in sample_log(outer)] == ["Outer fixture"]
+    assert [event["text"] for event in sample_log(inner)] == ["Nested fixture"]
     assert event_model.read_events(page_dir) == parent_before
 
 

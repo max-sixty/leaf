@@ -7,7 +7,7 @@ import pytest
 from interact_support import PAGE
 from interact_support import append_carried_log_record as append_event
 
-from leaf.base.files import revision_path
+from leaf.base.files import revision_name
 from leaf.records.revisioning import activate_source
 from leaf.serving.revision_delivery import json_script, layer_import_map
 from leaf.source.registry.contract import browser_registry
@@ -97,7 +97,7 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         (1, first, first_artifact),
         (2, second, second_artifact),
     ]:
-        marker = revision_path(page_dir, revision).name
+        marker = revision_name(page_dir, revision) + ".html"
         relative = f"revisions/{marker.removesuffix('.html')}"
         root = (asset_root if asset_root is not None else page_root) + "/" + relative
         resources = destination / relative

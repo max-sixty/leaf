@@ -19,6 +19,7 @@ from leaf.source.layer import selectable_packages
 from leaf.source.passages import element_name
 from leaf.source.question_sources import asks, group_tags, widget_groups
 from leaf.source.registry.contract import (
+    GOAL_ATTRIBUTE,
     RegistryError,
     authored_inert,
     body_is_data,
@@ -33,7 +34,6 @@ from leaf.source.structure import (
     AUTHORED_ALLOCATIONS,
     GLOBAL_ATTRIBUTES,
     SourceDocument,
-    enclosing_widgets,
     shown_in,
 )
 
@@ -64,17 +64,6 @@ def _outside_schema(name: str) -> bool:
         and name not in ("hidden", "inert")
         and not name.startswith("data-lf-")
     )
-
-
-def message_settlement_advice(parser, registry: dict) -> list[Finding]:
-    """Each widget in a message's markup whose decision retires part of it, as a
-    suggestion's does, which no revision writes into the page (`message-settlement`)."""
-    settled = retirement_slots(registry)
-    return [
-        found_at("message-settlement", rec)
-        for rec in parser.lf_elements
-        if rec["tag"] in settled
-    ]
 
 
 _EXAMPLE_LIMIT = 280
@@ -188,10 +177,6 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
                         "instance-contract", rec, verb=verb, contract=name, **binding
                     )
                 )
-        for input_name, spec in entry.get("inputs", {}).items():
-            bound_by = [k for k in INPUT_BINDINGS if rec["attrs"].get(spec.get(k))]
-            if len(bound_by) > 1:
-                errors.append(found_at("ambiguous-data-binding", rec, input=input_name))
         # A member stands directly in an owner.
         want_owners = entry.get("owners", [])
         if want_owners and rec["parent"] not in want_owners:
@@ -338,15 +323,23 @@ def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
 
 
 def reference_errors(
-    lf_elements: list, registry: dict, ids: set, by_id: dict, *, thread_ids: set[str]
+    lf_elements: list,
+    registry: dict,
+    ids: set,
+    by_id: dict,
+    *,
+    thread_ids: set[str],
+    task_ids: set[str],
 ) -> list[Finding]:
-    """Validate declared references against the supplied element and thread namespaces.
+    """Validate declared references against the supplied element, thread and own task
+    namespaces.
 
     A message widget may point into the page beside it, so its caller supplies the
     page's ids alongside the fragment's own.
 
-    The reserved `resolves` attribute names a thread in the document's history,
-    rather than a markup id, on any widget that declares the capability."""
+    Two attributes name something in the document's history rather than a markup id:
+    `resolves` a thread, on any widget that declares the capability, and `goal` a task
+    of the agent's, on any that asks (`records.goals`)."""
     errors = []
     for rec in lf_elements:
         # An undeclared tag is `widget_errors`' to report.
@@ -362,6 +355,11 @@ def reference_errors(
                 found_at(
                     "unknown-thread", rec, rec["attrs"].get("id", ""), resolves=resolves
                 )
+            )
+        goal = rec["attrs"].get(GOAL_ATTRIBUTE)
+        if "awaits" in entry and goal is not None and goal not in task_ids:
+            errors.append(
+                found_at("unknown-goal", rec, rec["attrs"].get("id", ""), goal=goal)
             )
         for attr in entry.get("refers", {}):
             target = rec["attrs"].get(attr)
@@ -422,33 +420,18 @@ def invoker_errors(parser: SourceDocument, ids: set) -> list[Finding]:
 
 
 def suggestion_errors(lf_elements: list, registry: dict) -> list[Finding]:
-    """What the registry's schema can't say about a suggestion: it holds at most
-    one of each slot and at least one of them, and it doesn't nest. A family lint, named
-    for its family — and it reads even its own slots out of the merged registry,
-    so a layer that adds one to the family is linted for it rather than around it."""
-    tags = {
+    """Each suggestion holding none of its slots, which draws nothing and so stands on
+    the user's On Me list with nothing to answer it by."""
+    slots = {
         tag
-        for slot_tags in retirement_slots(registry).get("lf-suggestion", {}).values()
-        for tag in slot_tags
+        for tags in retirement_slots(registry).get("lf-suggestion", {}).values()
+        for tag in tags
     }
-    errors = []
-    for rec in lf_elements:
-        if rec["tag"] != "lf-suggestion":
-            continue
-        own = rec["attrs"].get("id", "")
-        if any(w["tag"] == "lf-suggestion" for w in enclosing_widgets(rec)):
-            errors.append(found_at("nested-suggestion", rec, own))
-        carried = [tag for tag in rec["children"] if tag in tags]
-        if not carried:
-            errors.append(found_at("empty-suggestion", rec, own))
-        for tag in sorted(tags):
-            if carried.count(tag) > 1:
-                errors.append(
-                    found_at(
-                        "repeated-slot", rec, own, slot=tag, count=carried.count(tag)
-                    )
-                )
-    return errors
+    return [
+        found_at("empty-suggestion", rec, rec["attrs"].get("id", ""))
+        for rec in lf_elements
+        if rec["tag"] == "lf-suggestion" and slots.isdisjoint(rec["children"])
+    ]
 
 
 def inert_allocation_advice(document: SourceDocument, registry: dict) -> list[Finding]:
@@ -505,10 +488,10 @@ def markup_findings(
     own: Callable[[], Iterable[Finding]] = tuple,
 ) -> list[Finding]:
     """What every gate finds in one authored document, a page's source, a sample's
-    child, a message's HTML or a registry example alike, reading only its markup and
-    the registry it is checked under (None where none composes): what refuses it and
-    what it advises, so a new check of that kind reaches each. `own` gives the gate's
-    own checks of the document, such as its id namespace and the references into it.
+    child or a message's HTML alike, reading only its markup and the registry it is
+    checked under (None where none composes): what refuses it and what it advises, so a
+    new check of that kind reaches each. `own` gives the gate's own checks of the
+    document, such as its id namespace and the references into it.
 
     A document the HTML parser had to repair gets only the parser's findings, and
     neither these checks nor the gate's run, since each would read the repaired tree:

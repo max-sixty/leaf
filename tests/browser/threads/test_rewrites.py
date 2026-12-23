@@ -23,6 +23,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    panel_control,
     resized,
     rgb_pixel,
     round_trip,
@@ -351,12 +352,14 @@ def _rewrite_surface(
     text="Fit the north bracket.",
     init_script=None,
     context=None,
+    sent=None,
 ):
     """A thread holding the user's message and the agent's answer, drawn on `surface`:
     the floating panel's view of a thread about the whole page, the seat in the
     page's flow, the margin card, or a package reader's Feed mode; `resolved`, resolved;
-    `thanks`, with the user's own reply after the answer. Returns the page, the thread,
-    and the message as that surface draws it."""
+    `thanks`, with the user's own reply after the answer; the user's message as of
+    `sent`, or now. Returns the page, the thread, and the message as that surface draws
+    it."""
     url = (
         serve(PANEL_PAGE)
         if surface == "card"
@@ -377,6 +380,7 @@ def _rewrite_surface(
             "revision": 1,
             "text": text,
             **({} if surface == "panel" else {"anchor": {"element": anchor}}),
+            **({} if sent is None else {"ts": sent}),
         },
     )
     answer = append_carried_log_record(
@@ -1146,10 +1150,15 @@ def test_a_cards_message_controls_cover_its_head(browser, serve):
     measure, where the labels end clear of the pair."""
     context = browser.new_context(has_touch=True, is_mobile=True)
     page, card, message = _rewrite_surface(
-        browser, serve, "card", size=(1440, 844), context=context
+        browser,
+        serve,
+        "card",
+        size=(1440, 844),
+        context=context,
+        sent="2025-09-24T10:44:00+00:00",
     )
-    # A saved rewrite marks the message edited, and the agent owes it an answer, so
-    # the head carries its labels out to its end.
+    # A saved rewrite marks the message edited, and the agent owes it an answer. With
+    # an old message's date, the head carries its labels out to its end.
     message.locator(".lf-msg-edit").tap()
     page.keyboard.type(" Then the south one.")
     with sending(page, "the first rewrite"):
@@ -2028,10 +2037,9 @@ def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
 def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     browser, serve
 ):
-    """A picture attached to a rewrite comes into view as it arrives, unless the user
-    has moved on since attaching it: one whose upload ends after they scrolled the
-    transcript elsewhere arrives under its message and leaves the transcript where they
-    put it, as every reveal yields to the user's own scroll."""
+    """A picture pasted into a rewrite comes into view at the paste, and once only: its
+    upload ending after the user scrolled the transcript elsewhere leaves the transcript
+    where they put it."""
     page, card, transcript = open_long_thread(browser, serve)
     held = []
     page.route("**/api/media", lambda route: held.append(route))
@@ -2050,16 +2058,16 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     )
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
     held[0].continue_()
+    expect(editor).not_to_have_attribute("aria-busy", "true")
     expect(root.locator(".lf-msg-editor .lf-compose-media-item")).to_have_count(1)
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
 
 
 def test_a_rewrite_s_picture_comes_into_view_as_it_arrives(browser, serve):
-    """A rewrite's pictures stand under its words, where the newest of those an upload
-    brings can arrive past the transcript's foot: it is the paste's result, so it comes
-    into view in the draw that holds it, though the draft holds it only once the
-    rewrite saves what landed."""
+    """A rewrite's pictures stand under its words, where the newest of those pasted can
+    stand past the transcript's foot: it is the paste's result, so it comes into view as
+    it draws."""
     page, card, transcript = open_long_thread(browser, serve, height=480)
     root = card.locator(".lf-msg").first
     root.locator(".lf-msg-edit").click()
@@ -2178,3 +2186,26 @@ def test_mod_s_saves_a_message_edit(browser, serve):
     expect(message.locator(".lf-msg-text")).to_have_text(
         "Fit the south bracket instead."
     )
+
+
+def test_undo_on_a_phone_reopens_a_thread_resolved_after_a_discarded_rewrite(
+    webkit_browser, iphone, serve
+):
+    """WebKit keeps the removed rewrite's caret at an offset its emptied container no
+    longer has, and reading that caret as a range throws."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Is seven years right?")
+    page = open_page(webkit_browser, url, context=iphone)
+    thread = open_panel_thread(page, root, touch=True)
+    message = thread.locator(".lf-msg").first
+    message.get_by_role("button", name="Edit message").tap()
+    expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    page.keyboard.type("Or eight? ")
+    message.get_by_role("button", name="Discard").tap()
+    expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    with sending(page, "the resolution"):
+        page.get_by_role("button", name="Resolve thread").tap()
+    with sending(page, "the withdrawal"):
+        panel_control(page, "command:history.undo").tap()
+    expect(thread).to_be_visible()
+    expect(page.get_by_role("button", name="Resolve thread")).to_be_visible()

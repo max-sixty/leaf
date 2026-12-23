@@ -107,7 +107,11 @@
     const readAt = (node, boundary) => {
       const children = [...node.childNodes];
       const attributes = new Map(
-        [...(node.attributes ?? [])].map((attribute) => [
+        [
+          ...(node instanceof Element
+            ? Reflect.get(Element.prototype, "attributes", node)
+            : []),
+        ].map((attribute) => [
           JSON.stringify([attribute.namespaceURI, attribute.localName]),
           attribute.value,
         ]),
@@ -349,7 +353,7 @@
       is(node, "lf-file-tree div.lf-file-tree-rows"),
     // The contents map decides which face it needs, roomy or compact, by measuring its
     // labels in each; a label's height is where it wraps in that face.
-    (what, node) => what === "data-lf-compact" && is(node, "nav.lf-toc-nav"),
+    (what, node) => what === "data-lf-compact" && is(node, "div.lf-toc-rows"),
     // PhotoSwipe reasserts its root's zoom and pointer classes while handling
     // gestures and viewport changes, including when those classes already stand.
     (what, node) => what === "class" && is(node, "div.pswp"),

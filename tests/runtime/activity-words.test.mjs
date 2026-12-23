@@ -224,18 +224,18 @@ test("nothing the user did is called saved while any of it is still being sent",
 test("away asks for a nudge only once an update is stranded", () => {
   assert.deepEqual(said({ ...AWAY, detail: "" }), [
     "Away",
-    "Away right now. Answers and comments are saved. They're picked up next turn.",
+    "Away. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
     "Not answering — comment again or ask in the terminal",
-    "Stopped 5m ago. Answers and comments are saved. Nothing is answering them. Send another comment, or ask the agent in its own window to read your comments.",
+    "Stopped 5m ago. Answers and comments are saved. Comment again or ask in the terminal.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
       "Not answering — comment again or ask in the terminal",
-      "Last checked in 20m ago. Answers and comments are saved. Nothing is answering them. Send another comment, or ask the agent in its own window to read your comments.",
+      "Last checked in 20m ago. Answers and comments are saved. Comment again or ask in the terminal.",
     ],
   );
 });
@@ -264,9 +264,9 @@ test("a page nobody holds says so without the agent", () => {
   assert.deepEqual(
     [idle.summary, idle.explanation, idle.adds],
     [
-      "No agent; answers saved",
-      "No agent is on this page. Answers and comments are saved. Go back to the agent's session, or start a new one, and ask it to take over this page.",
-      "Go back to the agent's session, or start a new one, and ask it to take over this page.",
+      "No agent",
+      "No agent. Answers and comments are saved. Ask any session to take over this page.",
+      "Answers and comments are saved. Ask any session to take over this page.",
     ],
   );
   assert.equal(idle.tone, "");
@@ -283,7 +283,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(waiting.asks, true);
   assert.equal(
     waiting.explanation,
-    "No agent is on this page. Answers and comments are saved. Go back to the agent's session, or start a new one, and ask it to take over this page.",
+    "No agent. Answers and comments are saved. Ask any session to take over this page.",
   );
   const hosted = pageStatus(readAtom, {
     ...state(RECLAIM),
@@ -357,17 +357,15 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     kind: "unreachable",
     tone: "blocked",
     summary: "Lost the connection — reconnecting",
-    explanation:
-      "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
+    explanation: "Lost the connection — reconnecting",
     adds: "",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
     tone: "blocked",
-    summary: "This tab lost access — open the link again",
-    explanation:
-      "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.",
-    adds: "Keep this tab open so changes made here go through.",
+    summary: "This tab lost access — open its link in a new tab",
+    explanation: "This tab lost access — open its link in a new tab",
+    adds: "",
     asks: true,
   });
   assert.deepEqual(
@@ -395,8 +393,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 test("an unreachable local page says how to get it back, without On lists", () => {
   const unreachable = (reading) =>
     pageStatus(readAtom, reading, { reach: "unreachable" });
-  const adds =
-    "This tab reconnects once the page is back. If Claude has quit, start it and ask for this page. Keep this tab open so changes made here go through.";
+  const adds = "If Claude has quit, start it and ask for this page.";
   const offline = {
     kind: "unreachable",
     summary: "Page offline — ask Claude for it",
@@ -546,10 +543,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
     adds({ ...READY, detail: "", counts: { undelivered: 1 } }),
     "Answers and comments are queued for Claude.",
   );
-  assert.equal(
-    adds({ ...AWAY, detail: "" }),
-    "Answers and comments are saved. They're picked up next turn.",
-  );
+  assert.equal(adds({ ...AWAY, detail: "" }), "Answers and comments are saved.");
   assert.equal(pageStatus(readAtom, null, { reach: "unreachable" }).adds, "");
 });
 

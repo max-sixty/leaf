@@ -1052,14 +1052,13 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 ANSWERED = {"answered": True}
 OPEN = {"answered": False}
 ACTIONS_IN_FORCE = [
-    ("ab-pick", "choose", {"value": ["ab-stage"]}, ANSWERED),
-    ("ab-pick", "answer", {}, ANSWERED),
     (
         "ab-pick",
-        "add",
-        {"option": "ab-rewrite", "text": "Rewrite the callers first"},
+        "choose",
+        {"value": ["ab-stage"], "words": ["Rewrite the callers first"]},
         ANSWERED,
     ),
+    ("ab-pick", "answer", {}, ANSWERED),
     ("ab-work", "move", {"unit": "ab-importer", "value": "ab-done", "rank": "0i"}, {}),
     ("ab-work", "move", {"unit": "ab-notes", "value": "ab-done", "rank": "09"}, {}),
     ("ab-email", "edit", {"value": "The words as the user rewrote them."}, ANSWERED),
@@ -1105,6 +1104,17 @@ ACTIONS_IN_FORCE = [
             "asked": "2026-06-01T09:05:00Z",
             "page_key": "aviary-baffles",
             "title": "Fit the baffles",
+        },
+        {},
+    ),
+    (
+        "ab-fleet",
+        "close",
+        {
+            "request": "ab-close",
+            "asked": "2026-06-01T09:07:00Z",
+            "page_key": "aviary-poles",
+            "title": "Mount the poles",
         },
         {},
     ),
@@ -1234,17 +1244,6 @@ TWO_HOLDER_PAGE = leaf_page(
 )
 
 
-# The two-holder page with a second, undecided trial beside the first: the instance a
-# module that invents settlement gets caught on, since on the decided one its mark
-# only repeats the log.
-TWO_HOLDER_SPARE_PAGE = TWO_HOLDER_PAGE.replace(
-    "</main>",
-    """<lf-trial id="th-spare">
-  <lf-current><p id="sp-now">The spare stands as it is.</p></lf-current>
-  <lf-proposed><p id="sp-next">The spare would move.</p></lf-proposed>
-</lf-trial>
-</main>""",
-)
 MARKDOWN_REPLY = """Two things, then the fix — details in https://example.com/notes.
 
 - the poll drops a response **behind** the one already rendered

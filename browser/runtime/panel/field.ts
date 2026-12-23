@@ -10,7 +10,7 @@
 import { leavePageModes } from "../dom/page-modes.js";
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
 import { currentLocationIn } from "../dom/focus.js";
-import { clearPanelRow } from "./panel-nav.js";
+import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
@@ -26,7 +26,7 @@ import {
   registerPageControl,
 } from "../base/page-controls.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
   leafSays,
@@ -57,18 +57,19 @@ import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint, HintView } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
 import {
+  atEnd,
   latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
   PAGE_DRAFT,
   replyContext,
+  saveDraft,
 } from "../records/drafts.js";
 import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, tellView } from "./panel-events.js";
-import { until } from "./panel-nodes.js";
 import {
   clearFieldExpanded,
   hasFieldDraft,
@@ -730,7 +731,7 @@ export function createField({
     }
     const saved = latestSavedPageDraft();
     if (!saved) {
-      getService(Notifications).notice("No saved draft of a page comment");
+      getService(Notifications).notice("No saved page comment");
       return;
     }
     void resumeDraft(saved, { travel: false });
@@ -739,8 +740,7 @@ export function createField({
   // A press on the page's editor while words stand selected on the page comments on
   // them, as its placeholder says, rather than writing on the page (`offeredWords`).
   // The words are the ones the field quotes as the press begins, so the press does what
-  // the field says (an error the field says instead hides the words, and the press
-  // writes on the page). The press's mousedown is cancelled, so the editor never takes
+  // the field says. The press's mousedown is cancelled, so the editor never takes
   // focus and the page's selection stands until the comment takes it. The comment opens
   // on the press's click, by when a box standing open on the page has gone with the
   // press away from it (annotations/composing/page-selection.js). The click is the one
@@ -855,6 +855,15 @@ export function createField({
     focusPageField();
   }
 
+  const askAgent = (words: string) =>
+    putAwayThen(() => {
+      if (loadDraft(PAGE_DRAFT)?.text !== words) {
+        if (parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) noticeDraftKept();
+        saveDraft(PAGE_DRAFT, words);
+      }
+      void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
+    });
+
   // The press at the field's end, as the field reads it now.
   function pressEnd() {
     const { end } = readAtom(reading);
@@ -872,6 +881,7 @@ export function createField({
     savePage,
     pressEnd,
     writeOnPage,
+    askAgent,
     bind,
     leavesReply,
   };

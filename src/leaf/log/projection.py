@@ -18,7 +18,6 @@ from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     decides,
     event_spec,
-    retirement_slots,
     same_state_definition,
     same_state_operation,
     state_definition,
@@ -26,7 +25,7 @@ from leaf.source.registry.contract import (
 )
 from leaf.source.registry.kernel import verb_writers
 from leaf.source.registry.schema import schema_error
-from leaf.source.structure import SourceDocument, enclosing_widgets
+from leaf.source.structure import SourceDocument
 
 
 def _reports(projection) -> list[dict]:
@@ -74,50 +73,6 @@ def _reports(projection) -> list[dict]:
 def canonical_reports(projection) -> list[dict]:
     """Normalize projected reports into the one report feed, in log order."""
     return sorted(_reports(projection), key=lambda report: report["seq"])
-
-
-def enclosing_slot(rec: dict, registry: dict):
-    """The innermost slot an element stands in and the widget whose decision
-    retires it, or None where it stands in neither. The element itself counts:
-    a slot's own id is the slot's, not the widget's around it."""
-    for node in (rec, *enclosing_widgets(rec)):
-        entry = registry.get(node["tag"]) or {}
-        holder = node["holder"]
-        if entry.get("retired-when") and holder and holder["tag"] in entry["owners"]:
-            return node, holder
-    return None
-
-
-def retirement_holders(parser: SourceDocument, registry: dict) -> list:
-    """Every widget the page carries that a decision can settle, and what each
-    outcome would retire: {"id", "tag", "retires": {outcome → ids}}. An id
-    belongs to a slot when the slot stands anywhere around it, found by walking
-    out of the id rather than down from the widget, so a paragraph three
-    elements deep in a slot is read like the slot's own.
-
-    Every outcome the registry declares gets a set, carried in the markup or
-    not: a suggestion that only inserts still retires its wrapper when accepted,
-    and a structure built from the slots the page happens to hold would have
-    nothing to license that with."""
-    declared = retirement_slots(registry)
-    holders = {}
-    for rec in parser.lf_elements:
-        wid = rec["attrs"].get("id")
-        if wid and rec["tag"] in declared:
-            holders[wid] = {
-                "id": wid,
-                "tag": rec["tag"],
-                "retires": {outcome: set() for outcome in declared[rec["tag"]]},
-            }
-    for wid, rec in parser.holders.items():
-        pair = enclosing_slot(rec, registry) if rec else None
-        if pair is None:
-            continue
-        slot, holder = pair
-        held = holders.get(holder["attrs"].get("id"))
-        if held is not None:
-            held["retires"][registry[slot["tag"]]["retired-when"]].add(wid)
-    return list(holders.values())
 
 
 NO_RECORD = object()
@@ -218,7 +173,7 @@ class PageReading(NamedTuple):
     @property
     def logged_words(self) -> dict:
         """What the log in force changes in this page's words (`logged_words`)."""
-        return logged_words(self.projection, self.document.ids)
+        return logged_words(self.projection)
 
     def passages(self) -> Passages:
         """The page's words as the user reads them, each popover's in place as the
@@ -542,12 +497,8 @@ class AuthoredOrders:
     def read(cls, reading: SourceReading) -> "AuthoredOrders":
         """The orders one document states under its own vocabulary. A revision's
         markup is read with the registry it was captured with, since a later one
-        can declare positions on a tag that revision only used as a wrapper. The
-        reading keeps them (`SourceReading.kept`), so a move made on an earlier
-        revision doesn't parse that revision again on every read."""
-        return reading.kept(
-            "orders", lambda: cls(reading.document.by_id, reading.registry)
-        )
+        can declare positions on a tag that revision only used as a wrapper."""
+        return cls(reading.document.by_id, reading.registry)
 
     def of(self, owner: str, record: dict) -> dict[str, list[str]]:
         """Container id → the ids of its units in markup order, for each
@@ -760,39 +711,14 @@ def rewritten_bodies(actions: dict) -> dict:
     }
 
 
-def logged_words(projection: StateProjection, authored_ids: set) -> dict:
+def logged_words(projection: StateProjection) -> dict:
     """What the log in force changes in a page's words, as `page_passages` takes it:
-    the outcome each decided suggestion stands under, each body the user rewrote,
-    and the children their actions created beside the `authored_ids`."""
+    the outcome each decided suggestion stands under, and each body the user
+    rewrote."""
     return {
         "decided": retirement_outcomes(projection.actions),
         "rewrites": rewritten_bodies(projection.actions),
-        "additions": generated_children(projection.desired, authored_ids),
     }
-
-
-def generated_children(desired: dict, authored_ids: set) -> dict:
-    """Owner id → the children that creating actions in force supply, in log order.
-
-    Each created child is its action's fold unit, so it stands on a coordinate of its
-    own: a later action of another verb leaves it in force, and only an undo or a
-    retraction of that action takes it away. An authored element with the same id
-    already supplies that construction and keeps its authored content.
-    """
-    children = {}
-    for (widget, unit, _verb), (event, spec) in sorted(
-        desired.items(), key=lambda item: item[1][0]["seq"]
-    ):
-        if (creates := spec.get("creates")) and unit not in authored_ids:
-            children.setdefault(widget, []).append(
-                {
-                    "id": unit,
-                    "tag": creates["child"],
-                    "text": event["detail"][creates["words"]],
-                    "event": event,
-                }
-            )
-    return children
 
 
 def record_members(
@@ -802,8 +728,7 @@ def record_members(
     registry: dict,
 ) -> dict[str, set]:
     """Owner id → the current members the attribute `record` lets it name,
-    including created children, for every owner `byid` holds, read in one pass over
-    the document and its owners' coordinates.
+    for every owner `byid` holds, read in one pass over the document.
 
     Position records in force determine membership, so moving a member changes the
     container that can select it in the same authoritative reading.
@@ -813,14 +738,6 @@ def record_members(
     for oid in byid:
         if owner := recorded_owner(oid, record, byid, registry, holders=holders):
             members.setdefault(owner, set()).add(oid)
-    for owner in byid:
-        created = {
-            coordinate[1]
-            for coordinate, (_event, spec) in projection.desired_by_owner.get(owner, ())
-            if spec.get("creates") and coordinate[1] not in byid
-        }
-        if created:
-            members.setdefault(owner, set()).update(created)
     return members
 
 

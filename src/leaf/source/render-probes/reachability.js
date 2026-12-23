@@ -1,6 +1,6 @@
 import { inPage, shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
-import { closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
+import { builtIn, closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
 import { at, place, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
@@ -24,11 +24,8 @@ export function sealedAxes(style) {
   return { across: sealed(style.overflowX), down: sealed(style.overflowY) };
 }
 
-// A control drawn where no user can reach it. `tinyBoxes` asks whether a widget got a
-// box at all; this asks the question one level down, of the chrome inside it, and the
-// difference is which failure each catches: a widget with no box is a widget that didn't
-// render, and a control with a box its own container clips away is a widget that rendered
-// and then hid its offer behind the frame it drew.
+// A control drawn where no user can reach it: a widget that rendered and then hid its
+// offer behind the frame it drew.
 //
 // It is the failure with no witness. Nothing overflows the page, so the sideways-scroll
 // check is quiet; nothing is past the column, so that gate is quiet; the words are in a
@@ -90,8 +87,8 @@ export function clippedControls() {
             at: at(el),
             place: place(el),
             control: el.className,
-            id: el.id,
-            by: `<${a.tagName.toLowerCase()}${a.id ? " id=" + a.id : ""}>`,
+            id: builtIn(el, "id"),
+            by: `<${a.tagName.toLowerCase()}${builtIn(a, "id") ? " id=" + builtIn(a, "id") : ""}>`,
             lost,
           });
           break;
@@ -111,49 +108,6 @@ export function clippedControls() {
   return out;
 }
 
-// A widget that upgraded into no room to be read in. The floor is two numbers, and
-// which of them a widget is held to is the widget's to declare (`inline`), because
-// the two kinds are laid out by different rules: one reserves a region and the other is
-// set among the words around it, where the box is the words and there is no width it
-// was supposed to reach. Held to the region's floor, an inline widget fails for being
-// short — a chip reading a price is 31px wide and correct, and the gate would report
-// the author's own words as a collapse. The height floor is both kinds': a line of
-// words is a line tall wherever it is laid out, which leaves a flattened chip caught.
-//
-// Declared, not read off the computed display, because a custom element with no rule
-// left computes as inline: a theme that lost the chip block would silence the
-// check that exists to catch it.
-//
-// A widget in a closed box (`closedOver`) needs its own exclusion: hidden="until-found"
-// (what a fold wears) resolves to content-visibility, which checkVisibility reports as
-// visible on the fold itself while it measures zero, and a package may lay a fold out
-// unseen. That collapse is the point of the box; the collapse being hunted here is the
-// one nothing asked for.
-/** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
-export function tinyBoxes(declarations) {
-  const declared = new Set(Object.keys(declarations));
-  const inline = new Set(
-    Object.entries(declarations)
-      .filter(([, entry]) => entry.inline)
-      .map(([tag]) => tag),
-  );
-  return [...document.querySelectorAll("*")]
-    .filter(
-      (el) =>
-        declared.has(el.tagName.toLowerCase()) &&
-        el.textContent.trim() &&
-        el.checkVisibility() &&
-        !closedOver(el),
-    )
-    .flatMap((el) => {
-      const tag = el.tagName.toLowerCase();
-      const w = Math.round(el.getBoundingClientRect().width);
-      const h = Math.round(el.getBoundingClientRect().height);
-      const narrow = !inline.has(tag) && w < 40;
-      return h < 10 || narrow ? [{ tag, id: el.id, w, h }] : [];
-    });
-}
-
 // An element the user can see and no mark can be shown on. The gate presses no keys, so
 // it never watches the On Me walk paint a ring or a comment paint an outline. It can still
 // read whether either would have had anywhere to land, which is the same fault one step
@@ -168,9 +122,8 @@ export function tinyBoxes(declarations) {
 // cannot reach, an element whose words are in no child element at all, where there is
 // nothing to hang anything on.
 //
-// `tinyBoxes` is next door and cannot see this: `checkVisibility()` is false for an element
-// with no box, so the very elements at issue are the ones it filters out. Both readings are
-// imported rather than restated, so what the gate refuses a handover for and what the page
+// `checkVisibility()` is false for an element with no box, so it can't ask this. Both
+// readings are imported rather than restated, so what the gate refuses a handover for and what the page
 // actually paints cannot come apart — the whole point of the pair being that there is one
 // answer to where an element is.
 export function unmarkableElements() {
@@ -272,6 +225,7 @@ export function unreachableWords() {
     // Only a control inside the widget labels its words: a message the runtime draws
     // as an offer around a widget riding it labels nothing inside that widget.
     if (speaks(el) || owner.contains(el.closest(CONTROL))) continue;
+    if (el.closest("[data-lf-echo]")) continue;
     // A message workflow line is runtime chrome about its owning widget, not authored
     // words of that widget. Its subject is the anchor; the provisional sentence
     // deliberately is not another passage the user can thread.

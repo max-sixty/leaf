@@ -363,7 +363,7 @@ def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
         expect(row).to_have_attribute("data-lf-place", "pin")
     before = [pin_reading(page, target)["entries"] for target in targets]
     page.locator("#c-1 .lf-pick").focus()
-    keys = page.locator("#c .lf-key-badge:not(:empty)")
+    keys = page.locator("#c .lf-key-badge[data-lf-key-face]")
     expect(keys.first).to_be_visible()
     margins_laid_out(page)
     after = [pin_reading(page, target)["entries"] for target in targets]
@@ -552,6 +552,34 @@ def test_a_pin_in_a_scrolling_box_moves_with_it_when_a_save_pushes_it_far_down(
     after, *still_beside = row.evaluate(stands)
     assert after == pytest.approx(before + 1200, abs=1)
     assert still_beside == pytest.approx(beside, abs=1)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_pin_on_a_heading_that_sticks_stays_in_the_window(request, serve, engine):
+    source = leaf_page(
+        "Plan",
+        f"""<h1>Plan</h1>{"<p>Words.</p>" * 40}<section>
+        <h2 id="stuck" style="position: sticky; top: 0">A sticky heading that goes on</h2>
+        {"<p>More words.</p>" * 80}</section>""",
+        layout=None,
+    )
+    comment = _comment_on("stuck", quote="sticky heading")
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source, events=[comment]))
+    )
+    margins_laid_out(page)
+    heading = page.locator("#stuck")
+    row = page.locator('[data-lf-margin-for="stuck"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
+    start = heading.bounding_box()["y"]
+    beside = row.bounding_box()["y"] - start
+    for past in (-60, -30, 0, 30, 60, 400):
+        page.evaluate("top => scrollTo({top, behavior: 'instant'})", start + past)
+        margins_laid_out(page)
+        at = heading.bounding_box()["y"]
+        assert at == pytest.approx(max(-past, 0), abs=1)
+        assert row.bounding_box()["y"] == pytest.approx(at + beside, abs=1), past
+    assert row.bounding_box()["y"] >= 0
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -765,7 +793,8 @@ def test_a_pin_on_a_contents_target_stands_at_its_last_part(browser, serve):
     """A `display: contents` target anchors through its first shown part, but its pin
     stands at the top-right corner of every part together, and shows while they do. The
     card it opens follows descendant visibility alone, without a resize or render
-    request to wake it, and keeps the reply being written."""
+    request to wake it: the panel takes the thread as they hide, offers Show on page as
+    they return, and that press brings back the card with the reply being written."""
     source = leaf_page(
         "a contents target",
         '<div><h1 id="t">Pair</h1>'
@@ -801,6 +830,7 @@ def test_a_pin_on_a_contents_target_stands_at_its_last_part(browser, serve):
     page.locator("#pair").evaluate("el => el.style.visibility='hidden'")
     expect(preview).to_be_hidden()
     page.locator("#pair").evaluate("el => el.style.visibility='visible'")
+    page.get_by_role("button", name="Show on page", exact=True).click()
     expect(preview).to_be_visible()
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", words)
@@ -988,9 +1018,12 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     )
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-pane"), "bounded")
-    # Scroll the body until its question's last control, Add's submit at the question's right
-    # edge where a pin stands, is behind the footer question's heading, with the body question's heading in
-    # view.
+    # Words left in the body question's field keep its Send, at the question's right edge
+    # where a pin stands.
+    write(page.locator("#body-choice leaf-text"), "Later")
+    page.keyboard.press("Escape")
+    # Scroll the body until that Send is behind the footer question's heading, with the
+    # body question's heading in view.
     page.evaluate(
         """() => {
           const body = document.getElementById('ask-body');
@@ -1282,3 +1315,60 @@ SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row
     width: Math.round(box.width),
   };
 })"""
+
+
+# A line of controls as wide as the row that holds it.
+CHIPS = """<div style="display: flex; height: 40px; padding-top: 2px">
+  <button style="flex: 1; margin: 0">Size</button>
+  <button style="flex: 1; margin: 0">Clear</button></div>"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+@pytest.mark.parametrize("second", ["", CHIPS], ids=["one line", "two lines"])
+def test_a_pin_on_a_stuck_row_stays_off_its_button_as_controls_scroll_beneath(
+    request, serve, engine, second
+):
+    """A control scrolled out of sight beneath a row stuck at the window's top is not in
+    the way of the row's pin, which keeps its place there, off the row's own button. A
+    second line of controls in the row leaves the pin the first line's height."""
+    source = leaf_page(
+        "Planets",
+        f"""<h1>Planets</h1>{"<p>Words.</p>" * 20}<section>
+<div id="row" style="position: sticky; top: 0; z-index: 1; background: var(--lf-paper)">
+  <div style="display: flex; height: 46px; align-items: center;
+    justify-content: space-between"><span>Twelve</span><button id="ask">Ask</button>
+  </div>{second}</div>
+<button style="width: 100%; height: 160px">Filter</button>
+{"<p>More words.</p>" * 60}</section>""",
+        layout=None,
+    )
+    engine_browser = request.getfixturevalue(engine)
+    page = open_page(
+        engine_browser,
+        serve(source, events=[_comment_on("row")]),
+        context=engine_browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    margins_laid_out(page)
+    row = page.locator("#row")
+    marker = page.locator('[data-lf-margin-for="row"]')
+    expect(marker).to_have_attribute("data-lf-place", "pin")
+    start = row.bounding_box()["y"]
+
+    def seat():
+        pin, held = marker.bounding_box(), row.bounding_box()
+        return [pin["x"] - held["x"], pin["y"] - held["y"]]
+
+    beside = seat()
+    for past in (0, 10, 60, 100, 170, 400):
+        page.evaluate("top => scrollTo({top, behavior: 'instant'})", start + past)
+        margins_laid_out(page)
+        assert row.bounding_box()["y"] == pytest.approx(0, abs=1)
+        assert seat() == pytest.approx(beside, abs=1), past
+        assert not _meets(
+            *(
+                box.evaluate("node => node.getBoundingClientRect().toJSON()")
+                for box in (marker, page.locator("#ask"))
+            )
+        ), past

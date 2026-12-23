@@ -431,8 +431,8 @@
             <h2>A widget</h2>
             <pre
               id="package-init-command"
-            ><code class="language-bash">$ leaf package init packages/signoff --widget lf-signoff
-$ leaf package check packages/signoff --render</code></pre>
+            ><code class="language-bash">leaf package init packages/signoff --widget lf-signoff
+leaf package check packages/signoff --render</code></pre>
             <p>
               <code>package init</code> writes a working yes-or-no widget for you to
               change. Every widget’s tag starts with <code>lf-</code>.
@@ -532,7 +532,7 @@ $ leaf package check packages/signoff --render</code></pre>
             </p>
             <pre
               id="page-reference-command"
-            ><code class="language-bash">$ leaf page reference PAGE | jq '.["$verbs"], .["$awaits"], .["$attributes"]'</code></pre>
+            ><code class="language-bash">leaf page reference PAGE | jq '.["$verbs"], .["$awaits"], .["$attributes"]'</code></pre>
           </section>
           <section id="module">
             <h2>The module</h2>
@@ -771,7 +771,7 @@ h3 {
             </p>
             <pre
               id="page-init-command"
-            ><code class="language-bash">$ leaf page init --package reading --package packages/signoff PAGE</code></pre>
+            ><code class="language-bash">leaf page init --package reading --package packages/signoff PAGE</code></pre>
             <p>Write the page as <code>PAGE/index.html</code>:</p>
             <pre id="page-markup"><code class="language-html">&lt;!doctype html&gt;
 &lt;html lang="en"&gt;
@@ -791,7 +791,7 @@ h3 {
 &lt;/html&gt;</code></pre>
             <pre
               id="page-check-command"
-            ><code class="language-bash">$ leaf page check PAGE --render</code></pre>
+            ><code class="language-bash">leaf page check PAGE --render</code></pre>
             <p id="page-package-copy">
               <code>--render</code> also saves screenshots of the page on a desktop, in
               light and dark, and on a phone. To use the page, ask the agent to serve
@@ -803,8 +803,8 @@ h3 {
             <h2>Installing and sharing</h2>
             <pre
               id="package-install-command"
-            ><code class="language-bash">$ leaf package install packages/signoff
-$ leaf page init --package reading --package signoff PAGE</code></pre>
+            ><code class="language-bash">leaf package install packages/signoff
+leaf page init --package reading --package signoff PAGE</code></pre>
             <p id="package-name">
               An installed package is selected by name from any directory on this
               machine. Its name is its directory’s name. Installing it again replaces
@@ -888,7 +888,7 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
             ><code class="language-html">&lt;lf-bars id="load" source="build-times"&gt;&lt;/lf-bars&gt;</code></pre>
             <pre
               id="data-set-command"
-            ><code class="language-bash">$ leaf data set PAGE build-times --file times.json</code></pre>
+            ><code class="language-bash">leaf data set PAGE build-times --file times.json</code></pre>
             <table id="contract-table" class="site-compact">
               <thead>
                 <tr>
@@ -1625,8 +1625,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <figure id="options-demo" role="group" aria-labelledby="options-demo-h">
               <h3 id="options-demo-h">Example page: a release review</h3>
               <p id="options-practice">
-                Choose a rollout audience, then one follow-up job. Open
-                <strong>Show activity</strong> to see both. Choose
+                Open <strong>Show activity</strong>, choose an audience and a job, then
+                press <strong>Show 2 new</strong> to see both. Choose
                 <strong>Undo</strong> in the Leaf menu to withdraw the job choice, then
                 press <strong>Refresh activity</strong> in the feed. The rollout
                 audience remains selected.

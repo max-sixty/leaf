@@ -66,7 +66,7 @@ def test_the_gallery_embeds_an_ordinary_stamped_page(browser, serve):
     page.locator("#bg-durable-frame-open").click()
     frame = page.locator("#bg-durable-frame").element_handle().content_frame()
     wait_until_ready(frame)
-    assert urlparse(frame.url).path == "/versions/v2.html"
+    assert urlparse(frame.url).path.endswith("/versions/v2.html")
     expect(frame.locator("#bg-choice-ask h3")).to_have_text(
         "Which map should the sample team carry?"
     )
@@ -74,7 +74,7 @@ def test_the_gallery_embeds_an_ordinary_stamped_page(browser, serve):
     expect(frame.locator(panel_view("threads"))).to_be_visible()
     frame.goto(frame.url)
     wait_until_ready(frame)
-    assert urlparse(frame.url).path == "/versions/v2.html"
+    assert urlparse(frame.url).path.endswith("/versions/v2.html")
     expect(frame.locator("#bg-choice-ask h3")).to_have_text(
         "Which map should the sample team carry?"
     )

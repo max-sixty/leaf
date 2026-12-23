@@ -29,8 +29,7 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 ## Revisions and user-owned words
 
 - **Wording the user has seen and might prefer to keep**, such as a passage they approved:
-  put the change up as an `lf-suggestion`, linked to its thread where one asked for it, and
-  introduce the first in prose, saying that they can comment on its new words too.
+  put the change up as an `lf-suggestion`, linked to its thread where one asked for it.
 - **A passage whose wording is theirs**: a draft they edit, such as `lf-draft`. Their saved
   words stay in effect across revisions.
 - **Anything else**, new content and corrections included: write it directly, and name a
@@ -38,8 +37,8 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 
 ## Honor user state
 
-The event log is the only store of the user's choices, added options, edits, moves and
-suggestion outcomes, so leave them out of the markup.
+The event log is the only store of the user's answers, edits, moves and suggestion
+outcomes, so leave them out of the markup.
 
 Change what the user asked for, however they asked, and leave everything else where it
 was, including the options they could still pick. Where the change has to move something
@@ -47,9 +46,10 @@ else, say what you moved.
 
 Show an answer as soon as the user gives it, and add what came of it when the work lands.
 Their own press on a widget shows it at once. Where they answered in words, as in chat or
-another thread, the page goes on asking until a revision settles the widget as its
-instructions describe. If work follows, save that revision by itself before you start,
-and say beside the answer that the work is still to come.
+another thread, the page goes on asking, or showing the pick their words replace, until a
+revision settles the widget as its instructions describe. If work follows, save that
+revision by itself before you start, and say beside the answer that the work is still to
+come.
 
 Once you have acted on an answer, say beside it what you did. Where it has led to finished
 work outside the page, such as a fix, bring the rest of the page up to date with that at

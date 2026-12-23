@@ -13,6 +13,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 
+import tinycss2
+
 from leaf.base.findings import Finding
 from leaf.base.schema import ASSETS
 from leaf.source.styles import css_block, css_stylesheet
@@ -137,8 +139,6 @@ def shipped_motion_vars() -> frozenset[str]:
 
 
 def _serialize(tokens) -> str:
-    import tinycss2
-
     return _WS_RE.sub(" ", tinycss2.serialize(tokens)).strip()
 
 
@@ -336,6 +336,17 @@ def _has_untyped_after_has(selector: str) -> bool:
                 if any(_has_untyped_after_has(each) for each in _split_top(inner, ",")):
                     return True
     return False
+
+
+def _has_any_before_subject(selector: str) -> bool:
+    """Whether a `:has()` before the rule's subject looks for any element at all, as
+    `.a:has(> .b > *) .c` does."""
+    return any(
+        _split_top(each, " >+~")[-1:] == ["*"]
+        for compound in _split_top(selector, " >+~")[:-1]
+        for arg in _has_arguments(compound)
+        for each in _split_top(arg, ",")
+    )
 
 
 def _is_keyed_child_has(part: str) -> bool:
@@ -820,6 +831,10 @@ def lint_css(
         # element of that type, so with `@scope (div:has(> lf-toc))` adding or removing a
         # node inside any `div` can restyle the page. A root reaches only its subtree,
         # never its later siblings.
+        #
+        # A `:has()` before a rule's subject may not look for `*` either, as
+        # `.file:has(> .bar > *) .meta` does: in Firefox each element that joins or leaves
+        # the box then walks all of it for the subject.
         if want("css-has-typed-subject"):
             for sel in selectors:
                 if _has_untyped_after_has(sel):
@@ -827,6 +842,13 @@ def lint_css(
                         "css-has-typed-subject",
                         line,
                         kind="after-has",
+                        selector=sel,
+                    )
+                if _has_any_before_subject(sel):
+                    add(
+                        "css-has-typed-subject",
+                        line,
+                        kind="any-argument",
                         selector=sel,
                     )
                 if _has_on_root(sel):

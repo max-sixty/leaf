@@ -16,6 +16,7 @@ import {
 } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { watchScrolls } from "./arrivals.js";
+import { unpaintedHeaders } from "./root-headers.js";
 import { reachable } from "./scrolling.js";
 import {
   holdingElement,
@@ -760,7 +761,9 @@ export function landingInsets(scroller         ) {
   const root = scroller === document.documentElement;
   return {
     ...padding,
-    top: Number.isNaN(top) ? padding.top : Math.max(padding.top, top),
+    top:
+      (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
+      (root ? unpaintedHeaders() : 0),
     bottom: root
       ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
       : padding.bottom,

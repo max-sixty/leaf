@@ -33,7 +33,7 @@ from leaf.base.schema import MEDIA_DIR
 from leaf.base.state import aware_instant, now_iso
 from leaf.log.event_log import EventRefused, logged_ids
 from leaf.log.events import logged_fragment, thread_structure
-from leaf.log.projection import generated_children, logged_words
+from leaf.log.projection import logged_words
 from leaf.log.thread_context import sample_events, thread_ids, thread_names
 from leaf.records.event_contracts import admitted_event, command_error
 from leaf.records.event_meaning import AdmissionReadings
@@ -41,7 +41,6 @@ from leaf.records.markup_checks.instances import (
     inert_allocation_advice,
     invoker_errors,
     markup_findings,
-    message_settlement_advice,
     question_errors,
     reference_errors,
     suggestion_errors,
@@ -52,6 +51,7 @@ from leaf.records.markup_checks.markup import (
     page_boundary_errors,
 )
 from leaf.records.page_view import InitialPageView
+from leaf.records.tasks import own_task_ids
 from leaf.source.anchor_capture import capture_anchor
 from leaf.source.data_contracts import declared_data_bindings
 from leaf.source.passages import JOINS_WORDS_TAGS, markdown_dialect
@@ -90,6 +90,7 @@ def _page_errors(
             parser.ids,
             parser.by_id,
             thread_ids=thread_ids,
+            task_ids=own_task_ids(events),
         )
     )
     errors.extend(invoker_errors(parser, parser.ids))
@@ -134,7 +135,7 @@ def text_media_errors(
     and unused definitions as text, so neither asks for a file the page will not load."""
     refs = {
         url
-        for token in markdown_dialect(True, html=html).parse(text)
+        for token in markdown_dialect(html=html).parse(text)
         for child in token.children or ()
         if child.type in {"link_open", "image"}
         if (url := child.attrGet("href" if child.type == "link_open" else "src"))
@@ -242,7 +243,6 @@ def message_markup_findings(
     """
 
     def own() -> Iterator[Finding]:
-        yield from message_settlement_advice(frag, registry)
         yield from fragment_style_errors(frag)
         yield from uncaptured_errors(frag, page_dir)
         held = {
@@ -264,6 +264,7 @@ def message_markup_findings(
             ids,
             {**page.by_id, **frag.by_id},
             thread_ids=thread_ids(events),
+            task_ids=own_task_ids(events),
         )
         yield from invoker_errors(frag, ids)
         # A child selecting the thread this message joins would hold this sample again,
@@ -385,19 +386,11 @@ def _fixture_anchor(
     document, projection = page.document, page.projection
     element = anchor.get("element") or ""
     thread = readings.thread
-    created_in_thread = {
-        child["id"]: owner
-        for owner, children in generated_children(
-            thread.projection.desired, thread.structure.ids
-        ).items()
-        for child in children
-    }
-    target = created_in_thread.get(element, element)
-    if target in thread.structure.ids:
+    if element in thread.structure.ids:
         document = next(
             fragment
             for fragment in thread.structure.fragments.values()
-            if target in fragment.ids
+            if element in fragment.ids
         )
         projection = thread.projection
     captured, found = capture_anchor(
@@ -408,7 +401,7 @@ def _fixture_anchor(
         "" if "datum" in anchor else anchor.get("quote", ""),
         element,
         part=anchor.get("part"),
-        **logged_words(projection, document.ids),
+        **logged_words(projection),
     )
     if not ({"prefix", "suffix"} & anchor.keys()):
         return {**anchor, **captured}, found
@@ -454,8 +447,6 @@ def initial_sample_events(
         ]:
             raise Rejected(conflicts)
         return copied, []
-    if "data-sample-threads" in attrs:
-        raise Rejected([Finding("sample-source-both")])
     scripts = [
         script
         for script in [
@@ -464,23 +455,19 @@ def initial_sample_events(
         ]
         if script["attrs"].get("id") == reference
     ]
-    if not reference or len(scripts) != 1:
-        raise _refused("sample-script", reference)
-    script = scripts[0]
-    if (
-        script["attrs"].get("type", "").strip().lower() != "application/json"
-        or "src" in script["attrs"]
-    ):
-        raise _refused("sample-script-type", reference)
     try:
-        commands = json.loads(script["body"], parse_constant=_non_json_number)
+        if len(scripts) != 1:
+            raise ValueError(f"{len(scripts)} scripts have that id")
+        commands = json.loads(
+            scripts[0].get("body", ""), parse_constant=_non_json_number
+        )
+        if not (
+            isinstance(commands, list)
+            and all(isinstance(item, dict) for item in commands)
+        ):
+            raise ValueError("not an array of objects")
     except ValueError as error:
-        reason = error.msg if isinstance(error, json.JSONDecodeError) else str(error)
-        raise _refused("sample-json", reference, error=reason) from error
-    if not isinstance(commands, list) or any(
-        not isinstance(item, dict) for item in commands
-    ):
-        raise _refused("sample-array", reference)
+        raise _refused("sample-history", reference, error=str(error)) from error
     child = template["document"]
     view = InitialPageView(child, registry, contracts)
     events, notes = [], []
@@ -513,8 +500,6 @@ def initial_sample_events(
                 raise _refused(
                     "fixture-id-repeated", reference, event=seq, id=event["id"]
                 )
-            if event["id"] in child.ids | thread_structure(events).holders.keys():
-                raise _refused("fixture-id-taken", reference, event=seq, id=event["id"])
             if event.get("anchor"):
                 event["anchor"], found = _fixture_anchor(
                     event["anchor"], AdmissionReadings(view, events, registry)
@@ -555,12 +540,6 @@ def initial_sample_events(
                         event=seq,
                         kind=kind,
                         findings=[found.json(text=False) for found in errors],
-                    )
-                if collision := fragment.ids & (
-                    {logged["id"] for logged in events} | {event["id"]}
-                ):
-                    raise _refused(
-                        "fixture-ids-taken", reference, event=seq, ids=sorted(collision)
                     )
             events.append(admitted_event(view, events, event))
         except EventRefused as error:

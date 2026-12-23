@@ -147,9 +147,6 @@ export const PressControl = Command.make(
   runs(({ key, binding }) => {
     if (key === "versions") return openPanel({ view: "versions" });
     const entry = pageControls().find((candidate) => candidate.key === key);
-    // Folding puts the panel away itself. Put away first, a panel that rests folded under
-    // the menu would stand folded already, and the command would unfold it.
-    if (key === `command:${FOLD}`) return entry?.press?.(null);
     if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
   }),
 );
@@ -185,6 +182,9 @@ export const FindCommands = Command.make(
     ),
   ),
 );
+export class AskAgent extends Command.Service          ()("FloatingPanel.askAgent", {
+  args: { words: Schema.String },
+}) {}
 // A version's row and its digit show it pinned; `l` opens the live latest revision
 // from an older one, as Open latest does; Compare and `v` compare with it.
 export const ShowVersion = Command.make(

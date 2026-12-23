@@ -22,7 +22,7 @@ export interface ActionSpec {
   record?: StateRecord;
   writer?: "user" | "agent";
   text?: boolean;
-  creates?: { child: string; words: string };
+  words?: boolean;
   detail?: object | boolean;
 }
 export type Command = BrowserCommand & { attempt: string };
@@ -225,7 +225,7 @@ type UndoableAction<
   Value = unknown,
   Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
 > = ActionValue<Value, Detail> & { undoable: boolean };
-type OfferedVerb = { available: boolean; unavailable: string | null };
+type OfferedVerb = { available: boolean };
 /** A whole-widget verb's reading in `WidgetState`. */
 type ActionVerbState<
   Value = unknown,

@@ -55,8 +55,6 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
                 "list": "<ul><li>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>",
                 "inline": '<div>Use <span data-lf-gen="1" data-lf-said>cpu</span>.</div>',
                 "br": "Line one<br>Line two",
-                "island": "<div>Intro <span data-lf-markdown-words><strong>bold</strong>"
-                " tail</span> rest</div>",
                 "inlineDiv": '<div style="display:inline">Alpha</div>'
                 '<div style="display:inline">beta</div>',
                 "blockSpan": '<span style="display:block">Alpha</span>'
@@ -158,7 +156,7 @@ def test_page_render_attributes_invalid_output_to_the_overriding_implementation(
     )
     artifact = read_artifact(serve.page_dir, 1)
     pages = []
-    findings, _, complete = _render_page(
+    findings, complete = _render_page(
         browser.unwatched,
         url,
         RENDER_VIEWPORT,
@@ -189,7 +187,7 @@ def test_render_check_preserves_an_authored_classic_script_named_leaf(browser, s
     def read_script(page, registry):
         assert page.evaluate("window.authoredScriptRan") is True
 
-    findings, _, complete = _render_page(
+    findings, complete = _render_page(
         browser.unwatched,
         url,
         RENDER_VIEWPORT,
@@ -226,7 +224,7 @@ def test_page_output_declaration_keeps_its_owner_beside_the_package_implementati
     )
     artifact = read_artifact(serve.page_dir, 1)
     pages = []
-    findings, _, complete = _render_page(
+    findings, complete = _render_page(
         browser.unwatched,
         url,
         RENDER_VIEWPORT,

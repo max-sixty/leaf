@@ -305,14 +305,7 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
         at += len(shown_text[at:]) - len(shown_text[at:].lstrip())
         record, at = decoder.raw_decode(shown_text, at)
         shown.append(record)
-    assert [record["kind"] for record in shown] == [
-        "action",
-        "action",
-        "action",
-        "undo",
-        "undo",
-        "undo",
-    ]
+    assert [record["kind"] for record in shown] == ["action", "action", "undo", "undo"]
 
     # The browser's command: what it posts, before the door stamps anything.
     command_fields = (
@@ -377,12 +370,13 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
     expected = [
         starts[0],  # what the browser sent, from the record's first line
         line_of(0, "meaning"),  # stamped meaning, from the line that opens it
+        line_of(0, "facts"),  # what the version said of what it names
         line_of(0, "id"),  # the minted id and seq
         line_of(answered, "answer"),  # the answer that record's meaning names
         starts[undo],  # the gesture an undo names, on its first line
     ]
     notes = source.tree.select("lf-code#captured-log > lf-note")
-    assert '"answer": ' in lines[expected[3] - 1]
+    assert '"answer": ' in lines[expected[4] - 1]
     positions = []
     for note in notes:
         position = note.attrs["at"]
@@ -408,12 +402,12 @@ def test_the_event_log_page_quotes_the_registry():
     explained = [
         '"choose": ',
         '"record": ',
-        '"unit": "option"',
-        '"creates": ',
+        '"words": ',
         '"answer": ',
         '"awaits": ',
         '"value": ',
         '"when": ',
+        '"receipt": ',
     ]
     assert [line[: len(key)] for line, key in zip(noted, explained, strict=True)] == (
         explained

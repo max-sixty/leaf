@@ -122,6 +122,7 @@
 import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
 import {
   alongClimb,
+  builtIn,
   closestAcross,
   composedParentNode,
   eachRenderedElement,
@@ -252,7 +253,6 @@ import { keptQuotes, spellingOf,              } from "./quote-search.js";
 
 
 
-
 // ---------- passages ----------
 // A passage is a list of {node, start, end} segments, and everything that reads the
 // page's text speaks in them: the search for a quote, the capture of one, the landmark
@@ -328,10 +328,11 @@ const decisionHolderOf = (slot         )                 => {
 // their ids.
 function retiredSlot(el         , holders              ) {
   const holder = decisionHolderOf(el);
-  if (!holder?.id || el.ownerDocument !== document) return false;
+  const id = holder && builtIn(holder, "id");
+  if (!id || el.ownerDocument !== document) return false;
   // Read once by default, as the walk's drain reads it: the page's reading is forgotten
   // when a settlement moves.
-  const settlement = (holders ?? settlementsWith(readAtom)).get(holder.id);
+  const settlement = (holders ?? settlementsWith(readAtom)).get(id);
   return (
     settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
   );
@@ -362,7 +363,7 @@ export function settledAway(get          , el                            ) {
   for (; at; at = upFrom(at)) if (retiredSlot(at, holders)) return true;
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
   // any other, as of a page's column, no child is read.
-  if (holders.get(el.id)?.tag !== el.localName) return false;
+  if (holders.get(builtIn(el, "id"))?.tag !== el.localName) return false;
   return emptied(authoredHolder(el).childNodes, (n) => {
     if (isElement(n))
       return retiredSlot(n, holders) ? "retired" : uiInside(n, el) ? "blank" : "stands";
@@ -530,16 +531,14 @@ const NO_CONTEXT                 = Object.freeze({
   block: null,
   textBlock: null,
   words: null,
-  island: null,
   cells: null,
 });
 // The markers are the selectors the point readings climb with — `UI_MARKS` and `SAID`
-// (base/ui-marks.js, `uiInside`), `GENERATED` (`authored`), `GEN`, `ISLAND`, `TEXT_BLOCK` — and
+// (base/ui-marks.js, `uiInside`), `GENERATED` (`authored`), `GEN`, `TEXT_BLOCK` — and
 // the walk asks each of one element with `matches`, so a marker added to a selector
 // reaches both. `MARKS` joins the attribute markers, so an element whose attributes are
 // only a class or an id is settled by one match.
 const GEN = "[data-lf-gen], [data-lf-projection]";
-const ISLAND = "[data-lf-markdown-words]";
 // An authored popover's words, such as a gloss's explanation, stand apart from the words
 // around them until shown, so the page says none of them (`says`) and a quote runs
 // across the popover, as Python's reading of the file does (passages.py), and they name
@@ -552,7 +551,7 @@ const POPOVER = "[popover]";
 // (`named`).
 const TAG = ".lf-tag";
 const OWN = `[${AUTHORED}]`;
-const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, TAG, OWN].join(", ");
+const MARKS = [UI_MARKS, GENERATED, POPOVER, TAG, OWN].join(", ");
 export const TEXT_BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
 // A projected datum is independently addressable, even when its rows share one pre.
 // A closer paragraph or other text block still supplies the datum's reading grain.
@@ -674,7 +673,6 @@ function enter(
     block: block ? el : ctx.block,
     textBlock: textBlock ? el : ctx.textBlock,
     words: apart ? el : ctx.words,
-    island: marked && el.matches(ISLAND) ? el : ctx.island,
     cells: cell ? { el, editing, up: ctx.cells } : ctx.cells,
   };
 }
@@ -710,8 +708,8 @@ const segmentIn = (node      , ctx                , breakBefore         )       
   node,
   start: 0,
   end: node.data.length,
-  block: ctx.block ?? (ctx.island ? upFrom(ctx.island) : null),
-  textBlock: ctx.textBlock ?? (ctx.island ? upFrom(ctx.island) : null),
+  block: ctx.block,
+  textBlock: ctx.textBlock,
   words: ctx.words,
   gen: ctx.gen,
   breakBefore,
@@ -721,15 +719,12 @@ const segmentIn = (node      , ctx                , breakBefore         )       
 // upgrade generated, a declared label included; `named`, the words that name an element,
 // is `wrote` less a popover's and a tag chip's (`TAG`), as Python's name text is
 // (passages.py, `_text`).
-// `unsilenced` skips only the runtime's own words, for the one reader asking whether words
-// the page silences are still on screen (render-probes, `retiredSlots`). Like every
-// reading its chrome is bounded at the root's frame, so chrome above that widget is not
-// its apparatus: a settled slot under a bare `.lf-ui` ancestor still shows its words.
+// Like every reading its chrome is bounded at the root's frame, so chrome above that
+// widget is not its apparatus.
 const READINGS = {
   says: (ctx) => !ctx.chrome && !ctx.silenced && !ctx.popover,
   wrote: (ctx) => !ctx.generated,
   named: (ctx) => !ctx.generated && !ctx.popover && !ctx.tag,
-  unsilenced: (ctx) => !ctx.chrome,
 }                                                           ;
 // The `wrote` reading asked of one node: whether it is authored, within the frame `root`
 // stands in. Revision installs ask it of every node they place, so it climbs natively
@@ -1225,15 +1220,7 @@ export function segmentsIn(range               ) {
 // whitespace is elastic to findQuote, so nothing downstream depends on this.
 // The block a node reads as part of, and null where it belongs to no block of its own —
 // which is a different answer from "its parent", and the two callers want different ones.
-export const blockAt = (node             ) => {
-  const block = closestAcross(node, BLOCKS);
-  if (block) return block;
-  // A parsed Markdown island stands where one direct source text node stood.
-  // Its nested emphasis and links must inherit that text node's parent, while
-  // authored sibling elements keep their own boundaries.
-  const island = closestAcross(node, ISLAND);
-  return island ? upFrom(island) : null;
-};
+export const blockAt = (node             ) => closestAcross(node, BLOCKS);
 // The unit a segment's words are read as part of: its block as the walk carried it,
 // else the element holding the text (the walk refuses text with none).
 export const segmentBlock = (segment         ) =>
@@ -1708,7 +1695,6 @@ const READING_MARKERS = [
   "class",
   "data-lf-said",
   "data-lf-gen",
-  "data-lf-markdown-words",
   AUTHORED,
   "data-lf-projection",
   "data-lf-datum",
@@ -1763,8 +1749,8 @@ const movesWalk = (record                , held                    ) =>
 // frame is lent at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
 // no element comes or goes. Asked within the nearest frame over the text, which counts
 // the fewest marks, so where that frame's readings all leave the text out, so does every
-// reading framed further out. Only chrome (`.lf-ui`) leaves text out of the `unsilenced`
-// reading, so text with none over it in its own tree is read without the climb. Text
+// reading framed further out. Text with no chrome (`.lf-ui`) over it in its
+// own tree counts as read without the climb, which covers nearly every record. Text
 // coming or going among a declared host's children can change what its slots draw, as
 // the first assigned text takes the place of a slot's fallback, so that is a change too.
 function textNoneRead(record                ) {
@@ -1793,7 +1779,7 @@ const surfacesOnly = (record                ) =>
 const namesSettlement = (record                , held                    ) => {
   const { target } = record;
   if (record.attributeName !== "id" || !isElement(target)) return false;
-  const named = [target.id, record.oldValue];
+  const named = [builtIn(target, "id"), record.oldValue];
   return [settlementsWith(readAtom), held].some((settled) =>
     named.some((id) => id !== null && settled?.get(id)?.tag === target.localName),
   );
@@ -2094,8 +2080,9 @@ function hear(walker      , records                           ) {
   // The ids an element and what it holds bear, where an id is looked for
   // (`elementById`), scanning only outermost roots per batch.
   const idsUnder = (node         ) => {
-    if (node.id) ids.add(node.id);
-    for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
+    const own = builtIn(node, "id");
+    if (own) ids.add(own);
+    for (const named of queryAllUnder(node, "[id]")) ids.add(builtIn(named, "id"));
   };
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
@@ -2146,7 +2133,8 @@ function hear(walker      , records                           ) {
     if (!leafSurface(target)) {
       if (record.attributeName === "id" && isElement(target)) {
         if (record.oldValue) ids.add(record.oldValue);
-        if (target.id) ids.add(target.id);
+        const id = builtIn(target, "id");
+        if (id) ids.add(id);
         walk(declaredRoot(target) ?? target, (text) => void left.add(text));
       }
       if (record.type === "childList") {
@@ -2527,7 +2515,8 @@ export class PageWalk extends Context.Service                           ()(
           forgetPage(walker);
           // The root's words and ids join the page's reading.
           const ids = new Set        ();
-          for (const named of root.querySelectorAll("[id]")) ids.add(named.id);
+          for (const named of root.querySelectorAll("[id]"))
+            ids.add(builtIn(named, "id"));
           tell(walker, { quotes: walker.quotes.all(), ids, data: new Set() });
           // The root's words were filled before the walk watched it.
           tellReaders(walker, [root.host], [], true);

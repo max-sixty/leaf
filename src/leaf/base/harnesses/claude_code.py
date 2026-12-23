@@ -47,6 +47,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
 
     name = "claude-code"
     default_agent = "Claude"
+    updates_in_place = False
     session_variables = ("CLAUDE_CODE_SESSION_ID",)
     identity_variables = (
         *session_variables,
@@ -123,6 +124,19 @@ class ClaudeCodeHarness(EnvironmentHarness):
                 "from the session's shell, or unset CLAUDE_CODE_SESSION_ID"
             )
         return {"pid": pid}
+
+    def moved_from(self) -> str | None:
+        """Exiting to the background ends the session and carries its conversation on as
+        a background job under a new id. The job's record names the earlier session
+        until the first turn starts, which waits for a start hook that isn't `async`. A
+        copy, such as a fork or a `/branch`, starts from the same source, `fork`, and
+        names none (measured at 2.1.357)."""
+        owner = self.owner()
+        if "job" not in owner:
+            return None
+        return (read_json(Path(owner["job"]) / "state.json") or {}).get(
+            "movedFromSessionId"
+        )
 
     @classmethod
     def process_pid(cls) -> int | None:

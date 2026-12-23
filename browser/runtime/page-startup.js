@@ -96,9 +96,6 @@ import { ServerClient,                          } from "./transport/server-clien
 
 
 
-
-
-
 /** Report a startup that could not finish, through `serverClient` where boot has one:
  *  the page is its readable fallback from then on (prepaint.js). */
 export function reportStartupFailure(
@@ -145,7 +142,6 @@ export const pageStartup = ({
   scripts,
   initialStateRead,
   bootIntent,
-  layoutRead,
 }                    ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -275,7 +271,7 @@ export const pageStartup = ({
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
-        openDocumentLayout(layoutRead ? { onRead: layoutRead } : {});
+        openDocumentLayout();
         announcePageInterface();
         landFragment();
         // Anchoring opened as the page's scripts ran, and placement placed every anchor

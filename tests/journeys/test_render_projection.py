@@ -9,10 +9,10 @@ from click.testing import CliRunner
 from in_page import widget_verbs
 from interact_support import (
     ROOT,
-    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
+    moved_threads,
     record_claim,
     running_http_server,
     trial_family,
@@ -30,7 +30,6 @@ from render_cases_interaction import (
     RELATIVE_WIDGET_PAGE,
     THREAD_QUESTIONS,
     TWO_HOLDER_PAGE,
-    TWO_HOLDER_SPARE_PAGE,
     drifting_widget,
     executable_revision,
     live_url,
@@ -107,9 +106,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     cannot tell from slowness: the gate stopping is loud, and the gate never stopping
     looks like a slow machine.
 
-    Stall the gate's second read of this version, after its first read delivered the
-    page. Stalling that first read would wedge navigation instead and report the
-    banner the gate never saw. Only the stalled read's deadline is shortened, since
+    Stall the gate's own read of the registry, after the page has loaded. Only the stalled read's deadline is shortened, since
     its answer never comes: the number is not the subject, the bound is. Every other
     read and probe keeps the suite's deadline, so a slow machine still renders.
     """
@@ -118,7 +115,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     shortened = []
 
     def served(page, url, path, timeout_ms=None):
-        if path == "/versions/v2.html" and not shortened:
+        if path == "/registry.json" and not shortened:
             shortened.append(path)
             timeout_ms = 1500
         return bounded(page, url, path, timeout_ms)
@@ -129,24 +126,17 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     for _ in (1, 2):
         stamp_page(d, REPLY_HOST_PAGE, "t")
 
-    delivered = threading.Event()
     asked = threading.Event()
     release = threading.Event()
 
     class Stalls(http_model.PageEndpoint):
-        """Delivers the document, then accepts and drops the gate's file read."""
+        """Accepts and drops the gate's read."""
 
         def _get(self):
-            if self.path.startswith("/versions/v2.html"):
-                if not delivered.is_set():
-                    delivered.set()
-                elif not asked.is_set():
-                    asked.set()
-                    release.wait()
-                    return None
-                else:
-                    # The next render attempt begins after the bounded read timed out.
-                    release.set()
+            if shortened and self.path.startswith("/registry.json"):
+                asked.set()
+                release.wait()
+                return None
             return super()._get()
 
     httpd = hosting_model.LeafHTTPServer(
@@ -162,7 +152,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
             release.set()
 
     assert asked.is_set(), "nothing ever asked for the stalled file, so nothing stalled"
-    assert failures and all(f.code == "server-stopped" for f in failures), (
+    assert failures and all(f.code == "browser-error" for f in failures), (
         f"a wedged server has to come back as its finding, and this came back as {failures}"
     )
 
@@ -356,7 +346,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     )
     assert {
         (key, action) for widget, _tag, key, action in in_force if widget == "ab-pick"
-    } == {("choose", "choose"), ("answer", "answer"), ("add", "add")}
+    } == {("choose", "choose"), ("answer", "answer")}
     failures = render_check_model.render_revision(browser, url).failures
     assert [
         (f.at, f.values["changed"]) for f in failures if f.code == "relative-render"
@@ -607,10 +597,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the quote matched inside a slot the logged decision retired: nothing wrote "
         "the settlement mark for a module that doesn't"
     )
-    assert not any(
-        event["kind"] == "reanchor"
-        for event in events_model.read_events(serve.page_dir)
-    ), (
+    assert not moved_threads(events_model.read_events(serve.page_dir)), (
         "reading an unchanged revision must not persist a temporary decision's detachment"
     )
     page.close()
@@ -640,66 +627,6 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the displaced decision's slot is back on the page, so its quote must "
         "anchor again"
     )
-
-
-def test_the_render_check_holds_a_settled_slot_to_the_logs_decision(
-    browser, serve, tmp_path, monkeypatch
-):
-    """Bug-back for the settlement reading, in both directions. The bare family first
-    proves the gate accepts a holder that brings nothing of its own — the layer's
-    default hide is the whole of its disappearance. Then two independent faults go in
-    together. The page's own unlayered style outranks the one generic hide rule,
-    standing in for whatever re-shows a retired slot (a later layer's rule
-    outranking the default, a module re-showing what it folded): the words stay on
-    screen where the user can select what no comment can anchor to, and the gate
-    must say so. And the page's own module for the family marks every trial after
-    the controller publishes: on the undecided
-    spare that is a settlement the log never decided, styling as settled words the
-    page still reads, and the gate must say that too. Both failures render perfectly, which
-    is why each is put back deliberately."""
-    monkeypatch.chdir(tmp_path)
-    trial_family(tmp_path)
-
-    url = serve(TWO_HOLDER_SPARE_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "th-cache",
-            "verb": "decide",
-            "detail": {"outcome": "shelve"},
-        },
-    )
-    assert render_check_model.render_revision(browser, url).failures == []
-
-    module = serve.page_dir / "page" / "widgets" / "lf-trial.js"
-    module.parent.mkdir(parents=True, exist_ok=True)
-    module.write_text((WIDGET_FIXTURES / "false-settlement-trial.js").read_text())
-    stamp_page(
-        serve.page_dir,
-        (serve.page_dir / "index.html")
-        .read_text()
-        .replace(
-            "</head>", "<style>[data-lf-retired] { display: block; }</style>\n</head>"
-        ),
-        "capture the visible settled slot and the false settlement mark",
-    )
-    failures = render_check_model.render_revision(browser, live_url(url)).failures
-    assert any(
-        failure.code == "retired-slot"
-        and failure.at == "<lf-trial id=th-cache>"
-        and (failure.values["outcome"], failure.values["slot"])
-        == ("shelve", "lf-proposed")
-        for failure in failures
-    ), failures
-    assert any(
-        failure.code == "settlement-mark"
-        and failure.at == "<lf-trial id=th-spare>"
-        and (failure.values["mark"], failure.values["outcome"]) == ("shelve", None)
-        for failure in failures
-    ), failures
 
 
 def test_a_followed_link_arrives_as_a_fresh_load_of_it_does(browser, serve):
@@ -1190,7 +1117,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 
     expect(lines).to_have_count(3)
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "1 call tree · 1 added · 0 removed · 2 items"
+        "1 call tree · 1 added · 0 removed"
     )
     # The counts are this widget's account of the tree, not words the page holds:
     # data-lf-gen is what keeps them out of the version diff, which parses the base.

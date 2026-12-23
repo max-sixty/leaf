@@ -35,10 +35,9 @@ import { differing } from "../../lib/text-alignment.js";
 import { continueBlocks, nest, newLine } from "./field-editor-blocks.js";
 import { deleteAtEdge } from "./field-editor-deletion.js";
 import { leaveCode, lineSteps, rowEdge } from "./field-editor-motion.js";
-import { joints, livePreview } from "./field-editor-preview.js";
-import { message, reading } from "./field-editor-reading.js";
+import { livePreview } from "./field-editor-preview.js";
+import { reading } from "./field-editor-reading.js";
 import { composed, filter as settles } from "./field-editor-settling.js";
-
 
 
 
@@ -132,49 +131,27 @@ const fieldExtensions = (field                    ) => [
   EditorView.updateListener.of((update) => {
     if (update.focusChanged) field.focused();
   }),
-  // A one-line field holds one line, so a line break pasted or inserted by the
-  // platform, as Android's editing does, becomes a space.
-  EditorState.transactionFilter.of((tr) => {
-    if (!tr.docChanged || !field.oneLine()) return tr;
-    const breaks               = [];
-    tr.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
-      const insertedText = inserted.toString();
-      for (
-        let at = insertedText.indexOf("\n");
-        at !== -1;
-        at = insertedText.indexOf("\n", at + 1)
-      )
-        breaks.push({
-          from: fromB + at,
-          to: fromB + at + 1,
-          insert: " ",
-        });
-    });
-    return breaks.length ? [tr, { changes: breaks, sequential: true }] : tr;
-  }),
-  settles(field.oneLine),
-  composed(field.oneLine),
+  settles,
+  composed(),
   keymap.of([
-    // A one-line field takes no line break (`field.oneLine`).
-    {
-      key: "Shift-Enter",
-      run: (view) => field.oneLine() || view.state.readOnly,
-    },
+    { key: "Shift-Enter", run: (view) => view.state.readOnly },
+    // Return begins a line, and in a list the next item, where Shift+Enter begins a line
+    // of the same item. Where the owner reserves Return, as a box that sends with it
+    // does, Shift+Enter begins both.
     { key: "Enter", run: (view) => field.returned() && newLine(view) },
     {
       key: "Shift-Enter",
-      run: (view) => !view.state.facet(message) && newLine(view, true),
+      run: (view) => continueBlocks(view, field.returned() ? false : undefined),
     },
-    { key: "Shift-Enter", run: (view) => continueBlocks(view) },
     // Tab in a list item nests it (`nestItems`), and stays in the field where
     // the item has nowhere to nest; Shift+Tab outdents nested items and un-bullets
     // depth-1 items or un-quotes blockquotes one level (`unwrapContainers`). On plain
-    // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin in
-    // a file draft (`!message`) and moves focus back in message boxes.
+    // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin of
+    // a body and moves focus back in message boxes.
     {
       key: "Tab",
       run: nest(true),
-      shift: nest(false),
+      shift: (view) => nest(false)(view) || (field.body() && !view.state.readOnly),
       stopPropagation: true,
     },
     // Outside a list or quote, a plain new line, which asks to be seen as typing
@@ -194,7 +171,7 @@ const fieldExtensions = (field                    ) => [
     // Down reaches here only where the caret has no line below (`lineStep`).
     {
       key: "ArrowDown",
-      run: (view) => !field.oneLine() && leaveCode(view),
+      run: leaveCode,
     },
     // Keys at the edge of a line's shown words, and of a row (`deleteAtEdge`,
     // `rowEdge`).
@@ -217,7 +194,6 @@ const fieldExtensions = (field                    ) => [
     ),
     ...historyKeymap,
   ]),
-  message.of(field.message()),
 ];
 
 /** The state a field's editor starts from: `words`, the field's draft, under the
@@ -226,9 +202,7 @@ const fieldExtensions = (field                    ) => [
  * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
  * `head` are its selection. `field.typed(insert)` runs text input the editor takes,
  * from the DOM or an EditContext, `field.returned()` says
- * whether Return may insert a line, `field.oneLine()` whether the field holds one
- * line, `field.message()` whether its words read as a message or, where it edits a
- * Markdown body in place, as a file, which joins a paragraph's lines (`joints`),
+ * whether Return may insert a line, `field.body()` whether it edits a Markdown body in place,
  * `field.revealed(view, pos)` shows the row holding `pos` in the field's
  * host, and `field.focused()` hears the editor take or lose focus. */
 export function fieldState(words            , field                    ) {
@@ -282,7 +256,6 @@ export function fieldState(words            , field                    ) {
           .map(({ value }) => ownerStep.of({ run: value.back, back: value.run })),
       ),
       reading,
-      joints,
       livePreview,
       Prec.high(keymap.of(lineSteps)),
       EditorView.lineWrapping,

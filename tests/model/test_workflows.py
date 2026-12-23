@@ -3,6 +3,7 @@ where it stands and who acts next, the order surfaces show them in, and
 the record a thread's `leading` names from them."""
 
 import json
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -1389,7 +1390,6 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     untitled thread, never keeps a withdrawn parent alive as a ghost, stays out of
     the log's history rows (`log_history`), cannot be named as a reply parent, and
     refuses an already-answered reference with `no-reply-nothing-owed`."""
-    from leaf.log.action_words import ActionWords
     from leaf.log.history import history as log_history
 
     assert revisioning_model.activate_source(page_dir).error is None
@@ -1434,18 +1434,9 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     # row.
     from leaf.log.events import build_threads
     from leaf.log.thread_context import thread_names
-    from leaf.serving.served_state.context import read_page
 
     events = events_model.read_events(page_dir)
-    ctx = read_page(page_dir, events)
-    reading = ctx.revision(1)
-    rows = log_history(
-        events,
-        build_threads(events, {}),
-        ActionWords(events, reading.registry, ctx.revision),
-        thread_names(events),
-        {},
-    )
+    rows = log_history(events, build_threads(events, {}), thread_names(events), {})
     assert settled["id"] not in {row["id"] for row in rows}
 
     # Undoing the root after `--no-reply` removes the thread completely (no ghost).
@@ -1595,13 +1586,15 @@ def test_a_pick_the_server_admits_folds_the_log_once(
     stamp_version(page_dir)
     folds = []
     fold = work_reading_model.WorkReading.__init__
-    monkeypatch.setattr(
-        work_reading_model.WorkReading,
-        "__init__",
-        lambda reading, *args, **kwargs: (
-            folds.append(len(args[0])) or fold(reading, *args, **kwargs)
-        ),
-    )
+    here = threading.get_ident()
+
+    def counted(reading, *args, **kwargs):
+        # An earlier test's server can still be folding its own page in its thread.
+        if threading.get_ident() == here:
+            folds.append(len(args[0]))
+        fold(reading, *args, **kwargs)
+
+    monkeypatch.setattr(work_reading_model.WorkReading, "__init__", counted)
     with fresh_process():
         server = PageStateService(page_dir)
         server.page_state()
@@ -1654,7 +1647,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     with transaction_model.PageTransaction(page_dir) as page:
         with pytest.raises(Rejected):
             event_contracts_model.append_all_admitted(
-                page, [own_task, {"kind": "plan", "author": "agent", "steps": "none"}]
+                page, [own_task, {**own_task, "parent_task": "none"}]
             )
         work = presence_model.read_work(page_dir, page.events)
     assert work.durable.log.open_own_tasks == []

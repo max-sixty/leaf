@@ -8,6 +8,7 @@ import io
 import itertools
 import json
 import os
+import queue
 import re
 import shutil
 import tarfile
@@ -28,11 +29,13 @@ from interact_support import (
     stamp_version,
 )
 
-from leaf.base.files import revision_path
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
+from leaf.base.files import revision_name
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.serving import drafts as drafts_model
 from leaf.source.file_bindings import bind_file
+from leaf.source.revision_artifact import revision_path
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import page_layer
 from leaf_website import server as website_server
@@ -231,19 +234,20 @@ def test_public_and_private_snapshots_keep_a_stored_revisions_publication_date(
 ):
     from leaf.pages import page_snapshot
 
-    activation = website_server.activate_source(page_dir)
+    activation = revisioning.activate_source(page_dir)
     assert activation.error is None
     revision = activation.revision
     assert not any(event["kind"] == "version" for event in read_events(page_dir))
     assert revision is not None
-    marker = revision_path(page_dir, revision)
-    os.utime(marker, (1_700_000_000, 1_700_000_000))
+    # A restored container writes the page's files again.
+    os.utime(revision_path(page_dir, revision), (1_700_000_000, 1_700_000_000))
     captured_at = "2030-01-01T00:00:00+00:00"
     monkeypatch.setattr(page_snapshot, "now_iso", lambda: captured_at)
     live = website_server.PageStateService(page_dir).page_state()
     public = website_server.initial_state(page_dir, "release")
     expected = live["active"]["activated_at"]
-    assert expected == "2023-11-14T22:13:20+00:00"
+    [activated] = read_events(page_dir)
+    assert expected == activated["ts"]
     assert public["active"]["activated_at"] == expected
     candidate = page_snapshot.capture_page_snapshot(
         page_dir,
@@ -370,7 +374,7 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    assert website_server.activate_source(private).error is None
+    assert revisioning.activate_source(private).error is None
     service = website_server.PageStateService(private)
     held = tail.answer(service.page_state(), None, private)["browser"]["basis"]["key"]
     with durable_page_store() as (store_url, stored):
@@ -399,7 +403,7 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
     page = manifest["pages"]["/example"]
-    page["revisions"] = [revision_path(private, 1).stem]
+    page["revisions"] = [revision_name(private, 1)]
     page["layer"] = page_layer(private, 1)["identity"]
     manifest_path.write_text(json.dumps(manifest))
     with durable_page_store() as (store_url, stored):
@@ -428,7 +432,7 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
         revised_publication = stored["publications"][-1]
     response = publication["responses"][""]
     document = b"".join(stored["blobs"][digest] for digest in response["chunks"])
-    published = f"{page['assets']}/revisions/{revision_path(private, 1).stem}"
+    published = f"{page['assets']}/revisions/{revision_name(private, 1)}"
     assert f'data-lf-entry="{published}/leaf.js"'.encode() in document
     assert not any(path.startswith("revisions/") for path in publication["responses"])
     assert "Leaf-Body-SHA256" not in response["headers"]
@@ -443,7 +447,7 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
         for path in revised_publication["responses"]
         if path.startswith("revisions/")
     ]
-    assert revision_paths == [f"revisions/{revision_path(private, 2).name}"]
+    assert revision_paths == [f"revisions/{revision_name(private, 2)}.html"]
 
 
 @pytest.mark.parametrize("layers", ["AB", "ABC", "ABA"])
@@ -476,7 +480,7 @@ def test_a_saved_page_loads_the_layer_its_document_names(
             manifest["release"] = release
             manifest["pages"]["/example"].update(
                 assets=f"/_leaf-release/{release}/example",
-                revisions=[revision_path(page, 1).stem],
+                revisions=[revision_name(page, 1)],
                 layer=page_layer(page, 1)["identity"],
             )
             path.write_text(json.dumps(manifest))
@@ -874,14 +878,86 @@ def test_a_read_while_the_agents_edit_uploads_answers_at_once(
                 )
 
 
+def test_a_read_shows_a_visitors_comment_only_once_the_page_store_holds_it(
+    page_dir, tmp_path, monkeypatch
+):
+    """A tab stops sending a comment once a read shows it, so a read that finds one waits
+    for the upload that saves it. Otherwise a container that stopped during that upload
+    would leave the tab showing a comment that the next container never had."""
+    from leaf_website.storage import restore
+
+    stamp_version(page_dir)
+    site = tmp_path / "site"
+    private = site / "page"
+    shutil.copytree(page_dir, private)
+    write_manifest(site, {"/example": ("page", "example")})
+    uploading, uploaded = threading.Event(), threading.Event()
+    store = storage._store
+    # What the read does first: wait for the upload, or answer during it.
+    first: queue.Queue = queue.Queue()
+
+    class PageLock:
+        """The page's own lock, which says when a request waits for the upload that
+        holds it."""
+
+        def __init__(self, lock):
+            self.lock, self.release = lock, lock.release
+
+        def acquire(self, blocking=True):
+            if self.lock.acquire(blocking=False):
+                return True
+            follows = threading.current_thread() in publications.followers
+            if blocking and uploading.is_set() and not follows:
+                first.put("waited")
+            return blocking and self.lock.acquire()
+
+    def held(*arguments):
+        uploading.set()
+        assert uploaded.wait(timeout=STATED_TIMEOUT)
+        return store(*arguments)
+
+    words = "Is this right?"
+    with durable_page_store() as (store_url, stored):
+        monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
+        publications = serving(restore(site), monkeypatch)
+        httpd = LeafHTTPServer(
+            ("127.0.0.1", 0),
+            website_server.site_endpoint(site, FakeCodexHarness(), publications),
+        )
+        root = f"http://127.0.0.1:{httpd.server_address[1]}/example"
+
+        def read():
+            answer, _ = get(f"{root}/api/state")
+            first.put("answered")
+            return answer
+
+        with running_http_server(httpd), ThreadPoolExecutor(max_workers=2) as tab:
+            get(f"{root}/api/state")
+            page = publications._page(private.resolve())
+            monkeypatch.setattr(page, "lock", PageLock(page.lock))
+            monkeypatch.setattr(storage, "_store", held)
+            comment = {"kind": "comment", "revision": 1, "text": words}
+            try:
+                sending = tab.submit(post, f"{root}/api/event", comment)
+                assert uploading.wait(timeout=STATED_TIMEOUT)
+                reading = tab.submit(read)
+                assert first.get(timeout=STATED_TIMEOUT) == "waited"
+                assert stored["publications"] == []
+            finally:
+                uploaded.set()
+            assert sending.result(timeout=STATED_TIMEOUT)[0]["event"]["text"] == words
+            assert words.encode() in reading.result(timeout=STATED_TIMEOUT)
+            assert stored["publications"]
+
+
 def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
     page_dir, tmp_path, monkeypatch
 ):
-    """The agent undoes an edit while a publication checks the edit. That publication
-    holds what it checked, so the next settle publishes the page again, though the
-    page is back as the publication before left it, and though a tab's read activates
-    the page again while the publication uploads (`storage.Publications`)."""
-    from leaf.records import revisioning
+    """The agent undoes an edit while a publication checks the edit in the page's
+    transaction, as it does where the page moved during each check ahead of it. That
+    publication holds what it checked, so the next settle publishes the page again,
+    though the page is back as the publication before left it, and though a tab's read
+    activates the page again while the publication uploads (`storage.Publications`)."""
     from leaf_website.storage import restore
 
     site = tmp_path / "site"
@@ -911,6 +987,7 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
         settle(publications, private)
         os.replace(source, aside)
         source.write_text(PAGE.replace("</h2>", "</h2><lf-no-such-widget>", 1))
+        monkeypatch.setattr(revisioning, "check_ahead", lambda page: None)
         monkeypatch.setattr(revisioning, "check_source", undone_while_checked)
         monkeypatch.setattr(storage, "_store", read_while_uploaded)
         settle(publications, private)

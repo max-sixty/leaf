@@ -14,69 +14,7 @@ from leaf.source.registry.contract import (
 )
 
 
-def validate_widget_state_relations(
-    tag: str, entry: dict, declarations: dict, path
-) -> None:
-    for verb, spec in state_specs(entry):
-        creates = spec.get("creates")
-        if creates:
-            # The created child is a row of its own: its id is the verb's fold unit,
-            # so it stands on its own coordinate, and one detail field carries its
-            # words. Anything else the detail carried would be state no reading keeps.
-            # `contract.detail_schema` holds the id field to the element-id grammar.
-            detail = spec["detail"]
-            unit, words = spec["unit"], creates["words"]
-            if unit == "widget" or spec.get("record"):
-                raise registry_error("creates-unit", path, tag, verb=verb)
-            expected_fields = {
-                unit: {"type": "string"},
-                words: {"type": "string", "minLength": 1},
-            }
-            if (
-                detail.get("properties") != expected_fields
-                or set(detail.get("required", [])) != set(expected_fields)
-                or detail.get("additionalProperties") is not False
-            ):
-                raise registry_error(
-                    "creates-detail", path, tag, verb=verb, unit=unit, words=words
-                )
-            child_tag = creates["child"]
-            child = declarations.get(child_tag)
-            if child is None:
-                raise registry_error(
-                    "creates-unknown", path, tag, verb=verb, child=child_tag
-                )
-            if tag not in child.get("owners", []):
-                raise registry_error(
-                    "creates-owner", path, tag, verb=verb, child=child_tag
-                )
-            if child.get("content") != "markup":
-                raise registry_error(
-                    "creates-content", path, tag, verb=verb, child=child_tag
-                )
-            # Composition gives the child's id the same grammar
-            # (`contract.stamp_grammars`).
-            if set(child["attributes"].get("required", [])) != {"id"}:
-                raise registry_error(
-                    "creates-required", path, tag, verb=verb, child=child_tag
-                )
-            # A creates verb owns id-and-words members, not independent widget
-            # owners. Capabilities read from the authored owner inventory cannot
-            # be supplied by these members. Presentation-only upgrades are allowed.
-            owner_keys = ("verbs", "awaits", "inputs")
-            owned = [key for key in owner_keys if child.get(key)]
-            if isinstance(child.get("visual"), dict):
-                owned.append("visual")
-            if owned:
-                raise registry_error(
-                    "creates-semantic-owner",
-                    path,
-                    tag,
-                    verb=verb,
-                    child=child_tag,
-                    keys=owned,
-                )
-
+def validate_widget_state_relations(tag: str, entry: dict, path) -> None:
     # Each verb's record writes a physical slot of its own. Body and position have
     # one per unit; value and attribute-set are keyed by attr.
     physical_slots: dict[tuple[str, str, str | None], str] = {}
@@ -102,12 +40,7 @@ def validate_widget_state_relations(
 
 
 def validate_widget_record_contracts(
-    tag: str,
-    entry: dict,
-    properties: dict,
-    registry: dict,
-    declarations: dict,
-    path,
+    tag: str, entry: dict, properties: dict, path
 ) -> None:
     # One rule set for both writers: they differ in who sends the state, not in
     # how a verb, its unit, and record hang together.
@@ -138,25 +71,8 @@ def validate_widget_record_contracts(
             raise registry_error(
                 "record-unit", path, tag, verb=verb, kind=kind, unit=record_unit(record)
             )
-        # A container is a declared element, which may be the widget itself; whether
-        # the declarations place one at or inside the widget is advice
-        # (`widgets.widget_advice`).
-        if kind == "position" and record["within"] not in declarations:
-            raise registry_error(
-                "record-within", path, tag, verb=verb, within=record["within"]
-            )
-        if kind == "body":
-            if not body_is_data(entry):
-                raise registry_error("body-content", path, tag, verb=verb)
-            nested = sorted(
-                child
-                for child, child_entry in declarations.items()
-                if tag in child_entry.get("owners", [])
-            )
-            if nested:
-                raise registry_error(
-                    "body-nested", path, tag, verb=verb, widgets=nested
-                )
+        if kind == "body" and not body_is_data(entry):
+            raise registry_error("body-content", path, tag, verb=verb)
         if kind == "attribute" and entry.get("content", "markup") not in (
             "markup",
             "members",
@@ -171,11 +87,7 @@ def validate_widget_record_contracts(
             )
         if kind == "value":
             attr = record["attr"]
-            if attr not in properties:
-                raise registry_error(
-                    "record-undeclared", path, tag, verb=verb, attr=attr
-                )
-            schema = properties[attr]
+            schema = properties.get(attr)
             string_enum = (
                 isinstance(schema, dict)
                 and isinstance(schema.get("enum"), list)
@@ -205,7 +117,7 @@ def validate_widget_retirement(tag: str, entry: dict, declarations: dict, path) 
     # to retire whichever owner it was written in, or it would be settled under one
     # and undecidable under another.
     for owner in entry["owners"]:
-        if retired not in deciding_outcomes(declarations[owner]):
+        if retired not in deciding_outcomes(declarations.get(owner, {})):
             raise registry_error(
                 "retired-when", path, tag, outcome=retired, owner=owner
             )

@@ -73,6 +73,9 @@ const aiming = createStateAtom(false);
 // nothing aims while either stands, Design mode underneath Capture area included.
 export const pointerModeStands = (get          ) =>
   pageModeStands(get, "draw") || pageModeStands(get, "capture-area");
+/** Whether a press on the page marks it, with no key held. */
+export const pressesMarkPage = (get          ) =>
+  pointerModeStands(get) || designStands(get) || choosingTarget(get);
 // Select mode selects inside Design mode too: its shared target map
 // owns the pointer until a choice opens a comment in the current mode. Without that
 // map, Design owns its own presses.
@@ -259,6 +262,12 @@ const PRESS_EVENTS
 function pressClaims() {
   let claimedPress                      = null;
   let previousPress                      = null;
+  const designPress = (ev            )                      => {
+    const pressed = eventSource(ev);
+    return !choosingTarget(readAtom) && takesDesignPress(pressed)
+      ? { designMode: captured(designTarget(pressed)) }
+      : null;
+  };
   function claimPress(ev            ) {
     // Made and dropped at the same moment, which is the start of a press: a drag already
     // under way when the key goes down keeps the events it is waiting for, and one that
@@ -268,7 +277,6 @@ function pressClaims() {
       // The node pressed, not the widget host a shadow tree retargets it to: a Leaf
       // surface a widget seats in its own shadow tree is only visible from inside.
       const pressed = eventSource(ev);
-      const designs = !choosingTarget(readAtom) && takesDesignPress(pressed);
       const armed =
         armedBy(ev.getModifierState(AIM_MODIFIER)) &&
         (designStands()
@@ -285,18 +293,20 @@ function pressClaims() {
       // Under the picker the press chooses, which closes the picker, rather than comments.
       // Either way the press commits its target, so it captures it here, once for the
       // press and any continuation (readings/anchor-resolution.js, `captured`).
-      claimedPress = designs
-        ? { designMode: captured(designTarget(pressed)) }
-        : armed
+      claimedPress =
+        designPress(ev) ??
+        (armed
           ? { aim: captured(aimedTarget()), choosing: choosingTarget(readAtom) }
-          : null;
+          : null);
     }
     if (!claimedPress && ev.type === "mousedown" && ev.detail > 1 && previousPress)
       claimedPress = { continuing: previousPress.continuing ?? previousPress };
-    if (!claimedPress) return;
     // Keyboard activation belongs to the control it is on, whatever the last pointer
     // did, and every captured press mode reads that the one way (base/pointer.js).
     if (pressIsKeyboardActivation(ev)) return;
+    // WebKit gives a tap beside a link the link's click.
+    if (!claimedPress && ev.type === "click") claimedPress = designPress(ev);
+    if (!claimedPress) return;
     // Not on pointerdown, whose cancellation takes the mouse events with it — the click this
     // aim ends on included. On mousedown, which is where the selection, the focus and a
     // native drag would start, and on the click, since ⌥ on a link is a download.

@@ -15,8 +15,7 @@ own sentences around the gestures it shares with other pages
 
 When a change adds or removes an example or changes its first screen, run
 `uv run --frozen leaf-dev site previews` once the examples are ready, and again after a
-later merge or fix that changes a first screen. The command also re-records the
-README's demo and the site's card; `uv run leaf-dev site demo` re-records only those.
+later merge or fix that changes a first screen.
 
 ## Fixtures and the corpus
 
@@ -28,9 +27,7 @@ regression journeys that don't belong in the showcase under `tests/fixtures/page
 
 The corpus (`dev/leaf_dev/corpus.py`) composes all of these, and the suite fails when a
 widget, idiom, declared attribute or enum value of the shipped vocabulary appears on no
-corpus page. Where a content shape changes what a user sees, a page shows it too. A
-shape in the corpus has been rendered, not reviewed: when a sweep finds a defect, an
-absent shape needs a fixture, and a present one a look or a `/ui-sweep` pass.
+corpus page. Where a content shape changes what a user sees, a page shows it too.
 
 ## Companions
 
@@ -50,16 +47,9 @@ An example's markup is its current version. Beside it may sit:
   under `<stem>.files/`. Every builder copies them into the page directory, so each
   preview, test and leaf.page visitor edits its own copy.
 
-`page_fixtures.prepare_page` builds the page directory, and a running plain preview's
-slot (`.tmp/previews/<slot>`) is the one to give `leaf page check`. A widget that
-shows live time, such as an `lf-activity` row, needs a seed so the corpus sweeps see
-it, and a fixture with its own timestamps to pin what it says.
-
 ## Media
 
 Images a page shows live under `examples/media/` in `max-sixty/leaf-assets`, named by
 content; every builder copies them in, and `uv run leaf-dev site media FILE...` adds
 one. Draw a before/after pair rather than capturing it: both images at one height and
-twice the width the shot gets, in the palette of the pairs already published. A mock's
-generator stays in scratch; one whose images show Leaf itself, such as
-`leaf-dev site demo`, is tracked, since a change to Leaf can make them stale.
+twice the width the shot gets, in the palette of the pairs already published.

@@ -105,8 +105,6 @@ def site_nav(current: str) -> list[str]:
 
 def markup_record(verb_state: dict) -> str:
     """What a verb's current state reads as in markup."""
-    if "creates" in verb_state:
-        return f"creates an <code>{verb_state['creates']['child']}</code>"
     shape = verb_state.get("record")
     if shape is None:
         return "none"
@@ -565,8 +563,6 @@ def record_entries() -> list[str]:
             f"<code>{kind}</code>",
             schema,
             [f"Stored with <code>format</code> <code>leaf-{kind}/{since}</code>."],
-            collapsed=kind != "delivery",
-            gist=kind == "delivery",
         )
         for kind, (since, schema) in sorted(records.items())
     ]

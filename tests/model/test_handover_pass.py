@@ -41,12 +41,12 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents import wake as wake_model
 from leaf.base import sessions as sessions_model
+from leaf.base.event_reader import read_events
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import page_data as page_data_model
@@ -392,10 +392,7 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
 @pytest.mark.parametrize(
     "unread",
     [
-        Finding("gate-failed", values={"error": "Target closed"}),
-        Finding("probe-failed", values={"error": "Target closed"}),
         Finding("browser-error", values={"error": "Target closed"}),
-        Finding("server-stopped", values={"error": "Timeout 30000ms exceeded."}),
         Finding("no-browser", values={"error": "no browser launched: none found"}),
     ],
     ids=lambda finding: finding.code,

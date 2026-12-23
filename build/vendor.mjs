@@ -238,7 +238,7 @@ const codemirrorAdaptations = (fullViewport = false) => [
       // across hidden Markdown syntax and entities (`[sparkjoy](…),`, `~~stray~~,`,
       // `y\,`, `&ldquo;A&rdquo;`), shifting words by 1–4 px on edit-mode entry and
       // introducing spurious line-break opportunities. Interactive/replaced widgets
-      // and unrevealed soft-break joints keep their buffers.
+      // keep their buffers.
       // CodeMirror 6.44.2.
       if (fullViewport)
         edited = seam(
@@ -946,12 +946,6 @@ const bundles = {
     banner: {
       js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
     },
-  }),
-
-  // DBSCAN groups screenshot fragments by their original neighborhoods.
-  "density-clustering": () => ({
-    out: `${packageVendor("default")}/density-clustering.esm.js`,
-    entryPoints: [input("entries/density-clustering/entry.mjs")],
   }),
 
   // Observable Plot, which lf-chart hands a page's author. Nothing published is

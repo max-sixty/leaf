@@ -29,9 +29,9 @@ vi.mock("cloudflare:workers", () => ({
   },
 }));
 
-import worker, { LeafSession, SessionOutbound, type Env } from "../src/index";
+import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
-import { activeCookie, SAMPLE_POLICY } from "../src/routing";
+import { COPY_KEPT, copyCookies, SAMPLE_POLICY } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
@@ -137,7 +137,7 @@ const MANIFEST = {
 
 const UPLOADED = "2026-01-01T00:00:00Z";
 const activeMarker = (root: string, scope = SCOPE) =>
-  activeCookie(true, root, scope).split(";", 1)[0];
+  copyCookies("0".repeat(32), true, root, scope, null)[1].split(";", 1)[0];
 const containerId = (sessionId: string) => `${SCOPE}:${sessionId}`;
 
 function environment(overrides: Partial<Env> = {}): Env {
@@ -424,10 +424,10 @@ describe("product-site delivery", () => {
     expect(await response.text()).toBe("Lost the container's connection: reset");
   });
 
-  it("refuses an invalid namespace object ID before starting a sample container", async () => {
+  it("refuses an object ID of another class, or of none, before starting a sample container", async () => {
     const pages = {
       idFromString: vi.fn(() => {
-        throw new TypeError("invalid Durable Object ID");
+        throw new TypeError("Durable Object ID is not valid for this namespace.");
       }),
       get: vi.fn(),
     };
@@ -1209,11 +1209,14 @@ describe("product-site delivery", () => {
 
     expect(getByName).toHaveBeenCalledWith(containerId(sessionId));
     expect(await response.json()).toMatchObject({ reading: "private" });
-    expect(response.headers.get("Set-Cookie")).toBeNull();
+    // Each answer from the copy starts its seven days again.
+    expect(response.headers.getSetCookie()).toEqual(
+      copyCookies(sessionId, true, "/examples/triage-board", SCOPE, null),
+    );
   });
 
   // A container names the release its image runs, which a deploy can leave behind the
-  // edge's while the container keeps serving its tab (`LeafSession`), so the edge
+  // edge's while the container keeps serving its tab (`VisitorSession`), so the edge
   // passes the container's own release on rather than its own.
   it.each([
     ["a state read", "GET", "api/state"],
@@ -1642,11 +1645,7 @@ describe("product-site delivery", () => {
       expect(getByName).not.toHaveBeenCalled();
       expect(response.headers.get("Set-Cookie")).toBeNull();
       expect(response.headers.get("Leaf-Session")).toBe("passive");
-      // A stored answer serves only a request naming the same data version.
       expect(response.headers.get("Cache-Control")).toBe("no-cache");
-      expect(response.headers.get("Vary")).toBe(
-        "Leaf-Data-Version, Leaf-Release, Leaf-View-Revision",
-      );
       expect(response.headers.get("Leaf-Session-Reference")).toMatch(/^\d{12}$/);
       expect(response.headers.get("Leaf-Release")).toBe(RELEASE);
       const state = await response.json<Pick<ServedState, "taken" | "now" | "data">>();
@@ -1846,9 +1845,10 @@ describe("product-site delivery", () => {
     expect(containerFetch).toHaveBeenCalledOnce();
     expect(response.headers.get("Leaf-Session")).toBe("active");
     expect(response.headers.get("Leaf-Session-Reference")).toBe("610422516507");
-    expect(response.headers.get("Set-Cookie")).toBe(
-      `__Host-leaf-active-page-examples%2Ftriage-board=${SCOPE}; Path=/; Secure; HttpOnly; SameSite=Lax`,
-    );
+    expect(response.headers.getSetCookie()).toEqual([
+      `__Host-leaf-page=${sessionId}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800`,
+      `__Host-leaf-active-page-examples%2Ftriage-board=${SCOPE}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800`,
+    ]);
   });
 
   it("leaves the reader passive when their container never answered", async () => {
@@ -1920,8 +1920,8 @@ describe("product-site delivery", () => {
     for (const response of responses) {
       expect(response.headers.get("Leaf-Session")).toBe("active");
       expect(response.headers.get("Leaf-Session-Reference")).toBe(reference);
-      expect(response.headers.get("Set-Cookie")).toBe(
-        `__Host-leaf-active-page-examples%2Ftriage-board=${SCOPE}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+      expect(response.headers.getSetCookie()).toEqual(
+        copyCookies(sessionId, true, "/examples/triage-board", SCOPE, null),
       );
     }
   });
@@ -1950,17 +1950,21 @@ describe("product-site delivery", () => {
     },
   );
 
-  it("rejects a historical revision absent from the release manifest", async () => {
+  it("answers a tab on a revision the page never had with its active state", async () => {
+    const env = environment();
     const response = await worker.fetch(
       new Request("https://leaf.page/examples/triage-board/api/state", {
         headers: { "Leaf-View-Revision": "99" },
       }),
-      environment(),
+      env,
       executionContext(),
     );
 
-    expect(response.status).toBe(400);
-    expect(await response.text()).toBe("unknown page revision");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Leaf-Release")).not.toBeNull();
+    expect(vi.mocked(env.ASSETS.fetch).mock.lastCall?.[0]).toMatchObject({
+      url: "https://leaf.page/_leaf/state/examples--triage-board--r2.json",
+    });
     expect(getByName).not.toHaveBeenCalled();
   });
 
@@ -2191,7 +2195,7 @@ function sessionContext(storage: DurableObjectStorage) {
 // A session object whose container its first request started.
 async function startedSession(storage: DurableObjectStorage, env = environment()) {
   const ctx = sessionContext(storage);
-  const session = new LeafSession(ctx as never, env);
+  const session = new VisitorSession(ctx as never, env);
   await session.fetch(new Request("https://leaf.page/"));
   expect(ctx.container.running).toBe(true);
   forwardedContainerFetch.mockClear();
@@ -2299,7 +2303,7 @@ describe("website page agent", () => {
           return new Response("ok");
         },
       }));
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const reads = [1, 2, 3].map(() =>
         session.fetch(new Request("https://leaf.page/examples/triage-board/api/news")),
       );
@@ -2337,7 +2341,7 @@ describe("website page agent", () => {
       ctx.container.monitor.mockRejectedValue(
         new Error("there is no container instance that can be provided"),
       );
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const news = await session.fetch(
         new Request("https://leaf.page/examples/triage-board/api/news"),
       );
@@ -2357,7 +2361,7 @@ describe("website page agent", () => {
         },
       }));
       failing.container.monitor.mockRejectedValue(crashed);
-      const response = await new LeafSession(failing as never, environment()).fetch(
+      const response = await new VisitorSession(failing as never, environment()).fetch(
         new Request("https://leaf.page/examples/triage-board/api/news"),
       );
       expect(response.status).toBe(500);
@@ -2392,7 +2396,7 @@ describe("website page agent", () => {
         slow.container.monitor.mockRejectedValue(
           new Error("there is no container instance that can be provided"),
         );
-        const exhausted = await new LeafSession(slow as never, environment()).fetch(
+        const exhausted = await new VisitorSession(slow as never, environment()).fetch(
           new Request("https://leaf.page/examples/triage-board/api/news"),
         );
         expect(exhausted.status).toBe(503);
@@ -2699,7 +2703,7 @@ describe("website page agent", () => {
       Object.assign(ctx.container, { destroy });
       // The deploy restarts the object on the new release's code; its container still
       // runs the earlier image.
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const state = () =>
         session.fetch(new Request("https://leaf.page/examples/triage-board/api/state"));
       expect(await (await state()).text()).toBe("container");
@@ -2718,7 +2722,7 @@ describe("website page agent", () => {
     const { storage, close } = sqliteStorage();
     try {
       const ctx = sessionContext(storage);
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const edge = environment();
       const earlier = `${PROTOCOL - 1}.${STORE_FORMAT}`;
       Object.assign(edge, {
@@ -2786,11 +2790,105 @@ describe("website page agent", () => {
     }
   });
 
+  it("deletes a copy seven days after its visitor last came, once its cookies have ended", async () => {
+    const { storage, close } = sqliteStorage();
+    const now = vi.spyOn(Date, "now");
+    const hour = 60 * 60_000;
+    const kept = COPY_KEPT * 1000;
+    try {
+      now.mockReturnValue(0);
+      const { session } = await startedSession(storage);
+      const visit = () =>
+        session.fetch(new Request("https://leaf.page/examples/triage-board/api/state"));
+      // The last visit, too soon after the one before it to be noted.
+      const last = 24 * hour + 59 * 60_000;
+      for (const at of [24 * hour, last]) {
+        now.mockReturnValue(at);
+        await visit();
+      }
+      const alarms = async () => {
+        const at = await storage.getAlarm();
+        now.mockReturnValue(at!);
+        await session.alarm();
+        return at!;
+      };
+      await alarms();
+      const due = (await storage.getAlarm())!;
+      expect(due).toBeGreaterThan(last + kept);
+      expect(due).toBeLessThan(last + kept + 2 * hour);
+      expect(storage.kv.get("last-visit")).toBe(24 * hour);
+      await alarms();
+      expect(storage.kv.get("last-visit")).toBeUndefined();
+      expect(await storage.getAlarm()).toBeNull();
+      // Whoever comes to the same object after that starts a copy of their own.
+      expect((await visit()).status).toBe(200);
+      expect(storage.kv.get("last-visit")).toBe(due);
+    } finally {
+      now.mockRestore();
+      close();
+    }
+  });
+
+  it("keeps a copy whose last visit was never noted", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      storage.kv.put("container-release", RELEASE);
+      const session = new VisitorSession(
+        sessionContext(storage) as never,
+        environment(),
+      );
+      await session.alarm();
+      expect(storage.kv.get("container-release")).toBe(RELEASE);
+    } finally {
+      close();
+    }
+  });
+
+  it("sends a tab whose copy has gone back to the published page, and starts nothing", async () => {
+    const answer = await worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/news", {
+        headers: { "Leaf-Release": RELEASE, "Leaf-View-Revision": "9" },
+      }),
+      environment(),
+      executionContext(),
+    );
+    expect(answer.status).toBe(204);
+    expect(answer.headers.get("Leaf-Release")).toBe("none");
+    expect(answer.headers.getSetCookie()).toEqual([]);
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("opens the published page at an address that only a visitor's copy had", async () => {
+    const missing = { fetch: async () => new Response("not found", { status: 404 }) };
+    const env = environment();
+    const site = env.ASSETS.fetch;
+    env.ASSETS = {
+      fetch: async (request: Request) =>
+        new URL(request.url).pathname === "/_leaf/site.json"
+          ? site(request)
+          : missing.fetch(),
+    } as unknown as Fetcher;
+    const open = (path: string, headers: Record<string, string>) =>
+      worker.fetch(
+        new Request(`https://leaf.page${path}`, { headers }),
+        env,
+        executionContext(),
+      );
+    const page = "/examples/triage-board";
+    const opened = await open(`${page}/versions/v9.html`, {
+      "Sec-Fetch-Mode": "navigate",
+    });
+    expect(opened.status).toBe(302);
+    expect(opened.headers.get("Location")).toBe(`https://leaf.page${page}/`);
+    expect((await open(`${page}/versions/v9.html`, {})).status).toBe(404);
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
   it("answers 404 for sample routes when the container is stopped", async () => {
     const { storage, close } = sqliteStorage();
     try {
       const ctx = sessionContext(storage);
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const sampleUrl = `https://leaf.page/examples/triage-board/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/api/state`;
       for (const init of [
         { method: "GET" },
@@ -2811,7 +2909,7 @@ describe("website page agent", () => {
     const { storage, close } = sqliteStorage();
     try {
       const ctx = sessionContext(storage);
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const responses: Record<
         string,
         { headers: Record<string, string>; chunks: string[] }
@@ -2918,7 +3016,7 @@ describe("website page agent", () => {
     const { storage, close } = sqliteStorage();
     try {
       const env = environment();
-      const session = new LeafSession(sessionContext(storage) as never, env);
+      const session = new VisitorSession(sessionContext(storage) as never, env);
       const get = vi.fn(() => session);
       const idFromString = vi.fn((id: string) => id);
       env.PAGES = { get, idFromString } as never;
@@ -3009,12 +3107,14 @@ describe("website page agent", () => {
       );
       // A refusal reaches the container as an answer carrying its reason, which
       // a thrown handler would turn into a closed connection.
-      const oversized = await ask(`/blobs/${digest}`, {
+      const mismatched = await ask(`/blobs/${digest}`, {
         method: "PUT",
-        body: new Uint8Array(1024 * 1024 + 1),
+        body: new Uint8Array(1),
       });
-      expect(oversized.status).toBe(500);
-      expect(await oversized.text()).toBe("page storage chunk exceeds 1 MiB");
+      expect(mismatched.status).toBe(500);
+      expect(await mismatched.text()).toBe(
+        "page storage chunk digest does not match bytes",
+      );
       // A container still on the previous image after a deploy reads nothing this
       // release shaped and writes nothing, and its refusal says so apart from a fault.
       for (const release of ["previous-release", null]) {
@@ -3054,7 +3154,7 @@ describe("website page agent", () => {
         ...environment(),
         ASSETS: { fetch: async () => Response.json(previous) } as unknown as Fetcher,
       };
-      const session = new LeafSession(sessionContext(storage) as never, objectEnv);
+      const session = new VisitorSession(sessionContext(storage) as never, objectEnv);
       const env = environment();
       env.PAGES = { get: () => session, idFromString: (id: string) => id } as never;
       const restore = (release: string) =>
@@ -3716,7 +3816,7 @@ function uploadEnvironment(replaced: Partial<typeof MANIFEST> = {}): Env {
   };
 }
 
-describe("a deploy's first two minutes", () => {
+describe("a deploy's first five minutes", () => {
   const board = "https://leaf.page/examples/triage-board";
   const session = `__Host-leaf-page=${"1a".repeat(16)}`;
   const ask = (env: Env, path: string, headers: Record<string, string> = {}) =>
@@ -3736,8 +3836,8 @@ describe("a deploy's first two minutes", () => {
     const env = uploadEnvironment();
     for (const [seconds, release] of [
       [0, REPLACED],
-      [119, REPLACED],
-      [120, RELEASE],
+      [299, REPLACED],
+      [300, RELEASE],
     ] as const) {
       afterUpload(seconds);
       for (const cookie of ["", session]) {
@@ -3765,7 +3865,7 @@ describe("a deploy's first two minutes", () => {
 
   it("holds both releases' files at their addresses", async () => {
     const env = uploadEnvironment();
-    for (const seconds of [0, 120]) {
+    for (const seconds of [0, 300]) {
       afterUpload(seconds);
       for (const release of [REPLACED, RELEASE]) {
         const file = await worker.fetch(
@@ -3856,6 +3956,36 @@ describe("a deploy's first two minutes", () => {
     },
   );
 
+  it("sends an old tab's request to an object of the deployed scope alone", async () => {
+    const scope = `${PROTOCOL - 1}.${STORE_FORMAT}`;
+    const env = uploadEnvironment({ scope });
+    const fetch = vi.fn(
+      async (_: Request) =>
+        new Response("{}", { headers: { "Leaf-Release": RELEASE } }),
+    );
+    getByName.mockReturnValue({ fetch } as never);
+    const own = `${session}; ${activeMarker("/examples/triage-board", scope)}`;
+    for (const seconds of [0, 119, 3600]) {
+      afterUpload(seconds);
+      const page = await ask(env, "/", { Cookie: own });
+      expect(page.headers.get("Leaf-Release")).toBe(RELEASE);
+      for (const Cookie of [own, session]) {
+        const answer = await worker.fetch(
+          new Request(`${board}/api/event`, {
+            method: "POST",
+            headers: { Cookie, "Leaf-Release": REPLACED },
+            body: "{}",
+          }),
+          env,
+          executionContext(),
+        );
+        expect(answer.headers.get("Leaf-Release")).toBe(RELEASE);
+        expect(getByName).toHaveBeenLastCalledWith(containerId("1a".repeat(16)));
+      }
+    }
+    expect(getByName).toHaveBeenCalledTimes(6);
+  });
+
   it("removes a service worker at every moment, whichever release it is asked of", async () => {
     const env = uploadEnvironment();
     const files = vi.spyOn(env.ASSETS, "fetch");
@@ -3869,7 +3999,7 @@ describe("a deploy's first two minutes", () => {
       `${board}api/samples/${"04".repeat(16)}~${"06".repeat(32)}/worker.js`,
       ...[REPLACED, RELEASE, "c".repeat(64)].map(released),
     ];
-    for (const seconds of [0, 119, 120, 3600]) {
+    for (const seconds of [0, 299, 300, 3600]) {
       afterUpload(seconds);
       for (const path of paths)
         for (const named of ["", REPLACED, RELEASE]) {
@@ -3897,7 +4027,7 @@ describe("a deploy's first two minutes", () => {
     const env = uploadEnvironment();
     const Cookie = `${session}; ${activeMarker("/examples/triage-board")}`;
     const board = "/examples/triage-board";
-    for (const seconds of [0, 119, 3600]) {
+    for (const seconds of [0, 299, 3600]) {
       afterUpload(seconds);
       for (const named of ["", REPLACED, RELEASE])
         for (const path of [
@@ -3945,7 +4075,7 @@ describe("a deploy's first two minutes", () => {
       get: () => ({ fetch }),
     } as never;
     const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
-    for (const seconds of [0, 119, 3600]) {
+    for (const seconds of [0, 299, 3600]) {
       afterUpload(seconds);
       for (const named of ["", REPLACED, RELEASE]) {
         const answer = await ask(env, sample, { "Leaf-Release": named });

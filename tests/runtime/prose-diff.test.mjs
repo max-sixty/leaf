@@ -655,7 +655,7 @@ test("texts taken away and given back draw the diff again", () =>
     assert.equal(drawn.summary, "1 changed block");
 
     const cleared = await drawn.revise("Before text\n", null);
-    assert.equal(cleared.waiting, "Waiting for before and after text.");
+    assert.equal(cleared.waiting, "No text yet.");
     assert.equal(cleared.body?.childNodes.length, 0);
 
     const again = await drawn.revise("Before text\n", "After text\n");

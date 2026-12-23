@@ -48,11 +48,13 @@ they are in and the secondary controls named below.
   goes to it, and shows a notice of fixed size that news is waiting. As a thread grows,
   secondary controls such as Resolve may move out from under a resting pointer, but the
   words being written and their Send may not (`runtime/records/thread/held-news.js`).
-- **What the reader reads stays put through re-renders and revisions.** The browser's
-  scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
-  anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
-  code scrolls to put the reader back, except to place a fold before it closes
-  (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
+- **What the reader reads stays put through re-renders and revisions.** A field they
+  type in or a control they are on stays put instead, and the words above it move. The
+  browser's scroll anchoring keeps the place through a re-render, so a draw keeps the
+  nodes it doesn't change. Where anchoring can't, `runtime/readings/user-place.js` does
+  through a re-render and `runtime/readings/reading-place.js` through a revision or a
+  change of layout. No other code scrolls to put the reader back, except to place a fold
+  before it closes (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.
@@ -61,8 +63,7 @@ they are in and the secondary controls named below.
   stand the card clear of its target.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
-  move. In both it declares `--lf-holds-height: 1`, which tells the widget quality check
-  that the fixed height is meant.
+  move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
 
 ### Typed words survive
 
@@ -95,6 +96,9 @@ they are in and the secondary controls named below.
 
 ### Controls are few and quiet
 
+- **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
+  second use would make unnecessary, and put no explanation ahead of what it explains,
+  even where first-time readers do better with them.
 - **A control takes only its own room.** It joins a line already there or a corner the
   surface's content leaves free, and never gets a strip, a row or padding of its own.
   The one exception is news the user has to act on while the words they are writing cover
@@ -119,6 +123,7 @@ through the page), an arrow key or a closing dialog, since the user asked to be 
 rather than what the control does. Touch has no hover, so what a task needs is on the
 page and never in a tooltip alone.
 
+- **What does need explaining is said where the user points or presses.**
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
   drawing gets its name from `aria-label`, since the browser shows a `title` as a
   tooltip.

@@ -1,7 +1,7 @@
 """Document geometry the Layouts give natively, complete before runtime modules
 activate."""
 
-from urllib.parse import urlsplit
+import sys
 
 import pytest
 from in_page import native_document_layout
@@ -11,7 +11,10 @@ from render_harness import (
     displayed,
     leaf_page,
     open_page,
+    page_path,
+    rendered,
     resized,
+    scroll_settled,
     wait_until_ready,
 )
 
@@ -279,7 +282,7 @@ def test_a_lazy_image_far_down_the_page_waits_for_the_reader(request, serve, eng
     )
     context = request.getfixturevalue(engine).new_context()
     asked = []
-    context.on("request", lambda sent: asked.append(urlsplit(sent.url).path))
+    context.on("request", lambda sent: asked.append(page_path(sent.url)))
     page = open_page(
         context.browser,
         serve(source, media={near: SHOTS["before"], far: SHOTS["after"]}),
@@ -416,3 +419,80 @@ def test_column_centres_its_wide_band_with_start_floor_and_isolates_nested_and_p
     printed = page.evaluate(read)
     assert printed["prose"]["left"] == 1728 - printed["prose"]["right"], printed
     assert printed["wide"] == printed["prose"], printed
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_box_hidden_until_found_takes_no_room_until_opened(request, serve, engine):
+    """An author's box that is `hidden="until-found"` takes no more room than a plain
+    `hidden` one, whatever size, border and spacing the page gives it. A link into it, a
+    link to its words and paper each bring it back as the page drew it."""
+    browser = request.getfixturevalue(engine)
+    listed = '<div class="list" id="{}"><p>One.</p><div class="card" {}</div><p>Two.</p></div>'
+    folded = 'id="folded" hidden="until-found"><p id="inside">A quokka.</p>'
+    url = serve(
+        leaf_page(
+            "Folded",
+            '<h1>Report</h1><p><a href="#inside">Box</a> <a href="#:~:text=quokka">Words'
+            f"</a></p>{listed.format('until-found', folded)}"
+            f"{listed.format('plain', 'hidden>')}<p id='end'>End.</p>",
+            head="<style>p { margin: 0; } #end { margin-block: 2000px; } .card { display: grid;"
+            " box-sizing: content-box; block-size: 240px; min-block-size: 170px;"
+            " margin: 30px; padding: 16px; border: 4px solid; }</style>",
+        )
+    )
+
+    def height(page, id):
+        return page.locator(f"#{id}").evaluate("el => el.offsetHeight")
+
+    page = open_page(browser, url)
+    assert height(page, "until-found") == height(page, "plain")
+    page.emulate_media(media="print")
+    assert height(page, "folded") == 280
+    for link in ("Box", "Words"):
+        page = open_page(browser, url)
+        page.get_by_role("link", name=link).click()
+        expect(page.locator("#folded")).to_be_visible()
+        assert height(page, "folded") == 280
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        "browser",
+        "firefox_browser",
+        pytest.param(
+            "webkit_browser",
+            marks=pytest.mark.xfail(
+                sys.platform == "darwin",
+                strict=True,
+                reason="browser/browser-support.md, 'An anchored box ends scroll"
+                " anchoring in WebKit'",
+            ),
+        ),
+    ],
+)
+@pytest.mark.parametrize("hidden", ["", "until-found"])
+def test_hiding_a_box_above_the_reader_leaves_what_they_read_in_place(
+    request, serve, engine, hidden
+):
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Hidden above",
+                '<h1>Report</h1><div id="box"><p>A quokka.</p></div><p id="end">End.</p>',
+                head="<style>#box { block-size: 240px; }"
+                " #end { margin-block: 2000px; }</style>",
+            )
+        ),
+    )
+    end = page.locator("#end")
+    end.scroll_into_view_if_needed()
+    scroll_settled(page)
+    rendered(page)
+    read = end.bounding_box()
+    page.locator("#box").evaluate(
+        "(el, hidden) => el.setAttribute('hidden', hidden)", hidden
+    )
+    rendered(page)
+    assert end.bounding_box() == read

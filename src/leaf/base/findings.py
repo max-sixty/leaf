@@ -1701,11 +1701,18 @@ _TEXT = {
             f"verb `{v['verb']}` (`verbs`) has an invalid detail schema: {v['reason']}"
         )
     ),
+    "creates-unit": _declared(
+        lambda v: (
+            f"verb `{v['verb']}` (`verbs`) creates a child, so its fold unit must"
+            " name the detail field carrying the child's id and it declares no record"
+            " form"
+        )
+    ),
     "creates-detail": _declared(
         lambda v: (
             f"verb `{v['verb']}` (`verbs`) creates a child, so its detail must be"
-            f" exactly the required id string its `unit` names, `{v['unit']}`, and the"
-            f" required non-empty words `{v['words']}`"
+            f" exactly the required id string `{v['unit']}` and the required non-empty"
+            f" words `{v['words']}`"
         )
     ),
     "creates-unknown": _declared(

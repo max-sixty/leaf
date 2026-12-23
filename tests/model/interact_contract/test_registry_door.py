@@ -361,7 +361,7 @@ def test_patterns_read_as_the_browser_reads_them(page_dir):
         ("unknown-child", "creates-unknown"),
         ("optional-words", "creates-detail"),
         ("extra-field", "creates-detail"),
-        ("widget-unit", "creates-detail"),
+        ("widget-unit", "creates-unit"),
         ("report-creates", "invalid-declaration"),
     ],
 )
@@ -377,7 +377,12 @@ def test_generated_child_declaration_closes_its_boundary(page_dir, mutation, cod
     elif mutation == "extra-field":
         add["detail"]["properties"]["note"] = {"type": "string"}
     elif mutation == "widget-unit":
+        # Each child the user adds would replace the one before.
         add["unit"] = "widget"
+        add["detail"]["properties"]["widget"] = add["detail"]["properties"].pop(
+            "option"
+        )
+        add["detail"]["required"] = ["widget", add["creates"]["words"]]
     elif mutation == "report-creates":
         registry["lf-test-worker"]["verbs"]["state"]["creates"] = {
             "child": "lf-option",

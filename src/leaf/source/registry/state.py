@@ -26,6 +26,8 @@ def validate_widget_state_relations(
             # `contract.detail_schema` holds the id field to the element-id grammar.
             detail = spec["detail"]
             unit, words = spec["unit"], creates["words"]
+            if unit == "widget" or spec.get("record"):
+                raise registry_error("creates-unit", path, tag, verb=verb)
             expected_fields = {
                 unit: {"type": "string"},
                 words: {"type": "string", "minLength": 1},

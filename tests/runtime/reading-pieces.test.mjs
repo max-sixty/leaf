@@ -29,6 +29,7 @@ import {
   says,
   segmentsIn,
 } from "/runtime/readings/passages.js";
+import { partOver } from "/runtime/records/thread/placement.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
@@ -1440,4 +1441,33 @@ test("a lookup within a thread's view follows an element bearing its id swapped 
     close();
     document.body.innerHTML = "";
   }
+});
+
+// On Me asks what stands over each item it lists, on each presentation.
+test("asking what stands over many lines of one part reads none of its words again", () => {
+  freshVocabulary();
+  const lines = Array.from({ length: 64 }, (_, i) => `<p id="l${i}">Line ${i}</p>`);
+  document.body.innerHTML =
+    "<main><h1>Title</h1>" +
+    datum("doc", "<h2>Part</h2>" + lines.join("")) +
+    "</main>";
+  const heading = document.querySelector("h2");
+  documentOutline(document.body);
+  let read = 0;
+  const getter = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data");
+  assert.ok(getter?.get);
+  Object.defineProperty(CharacterData.prototype, "data", {
+    ...getter,
+    get() {
+      read += 1;
+      return getter.get?.call(this);
+    },
+  });
+  try {
+    for (const i of lines.keys())
+      assert.equal(partOver(readAtom, by(`l${i}`)), heading, `line ${i}`);
+  } finally {
+    Object.defineProperty(CharacterData.prototype, "data", getter);
+  }
+  assert.equal(read, 0);
 });

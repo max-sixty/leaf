@@ -31,6 +31,7 @@ import {
   Effect,
   Equal,
   Layer,
+  Option,
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import {                readAtom, weakFamily } from "../../base/state-atom.js";
@@ -65,7 +66,6 @@ import {
   box,
   boxAnchor,
   boxHoldsWork,
-  COMMENT_SESSION,
   commentKeys,
   commentSeatAtom,
   placement,
@@ -363,11 +363,25 @@ const presses                                                          = {
   "selection.dismiss": dismissSelection,
 };
 
-/** What every page keeps for as long as the document's root stands: the comment's editing
- *  session, which outlives each passage's box, and the keys of `c` and of the box. */
+// The draft the box stands on, or last stood on.
+const lastDraft = Atom.make(
+  (get)                =>
+    get(box.atom).on?.draft ?? Option.getOrNull(get.self               ()),
+);
+/** What every page keeps for as long as the document's root stands: the last box's editing
+ *  session, so its passage opened again takes up its caret and history, and the keys of
+ *  `c` and of the box. */
 export const commentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
-    yield* (yield* EditorSessions).keep(COMMENT_SESSION);
+    const { keep } = yield* EditorSessions;
+    // Kept in the task that opens the box, whose history a drawing's first stroke joins
+    // before any field stands.
+    yield* Atom.mount(
+      Atom.make((get) => {
+        const draft = get(lastDraft);
+        return draft === null ? Effect.void : keep(draft);
+      }),
+    );
     const here = yield* ThreadsHere;
     const acting = { field: yield* PageField, threads: yield* ThreadActions };
     for (const keys of [pageKeysFrom(here), boxKeys])

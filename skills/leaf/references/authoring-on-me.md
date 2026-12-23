@@ -2,9 +2,9 @@
 
 On Me is the user's list of everything waiting on them. This file covers questions and
 choices you put there: a widget records a structured answer, and a thread message with
-`--question` asks for an answer in words. Recommending an answer leaves the decision to
-the user. `conversation-loop.md`, "The On lists", covers non-widget requests and the
-agent's own list.
+`--question` asks for an answer in words. A question opens with nothing picked or ticked,
+the answer you recommend included. `conversation-loop.md`, "The On lists", covers
+non-widget requests and the agent's own list.
 
 ## What a question holds
 

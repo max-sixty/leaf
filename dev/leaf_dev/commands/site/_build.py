@@ -177,7 +177,7 @@ def check_links(out: Path) -> None:
             continue  # a layer file linked into every page that selects it
         read.add((stat.st_dev, stat.st_ino))
         public_module = "/" + module.relative_to(assets).as_posix()
-        imports = javascript_imports(module.read_bytes(), public_module, [])
+        imports = javascript_imports(module.read_bytes())
         for target in dict.fromkeys(target for _start, _end, target in imports):
             if target.startswith(release) and not resolves(target):
                 dead.append(f"{public_module} → {target}")

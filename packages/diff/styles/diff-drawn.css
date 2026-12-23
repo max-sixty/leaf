@@ -105,6 +105,7 @@
     display: none;
   }
   .lf-diff-head .lf-diff-dir {
+    color: var(--lf-code-muted);
     flex: 0 1 auto;
     min-width: 0;
     max-width: max-content;
@@ -124,6 +125,7 @@
   }
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
+    font-weight: 600;
     direction: rtl;
     min-width: 0;
     max-width: 100%;
@@ -355,11 +357,6 @@
   .lf-diff-line:hover > .lf-diff-line-comment::before {
     opacity: 1;
   }
-  /* A file the filter leaves out keeps the box until-found gives it, which spends no room
-     once it shares no hairline. */
-  .lf-diff-file[hidden="until-found"] {
-    margin: 0;
-  }
   /* A line's press stands in a stack of lines, one above the next, so it reaches no
      further than its own line: a reach would lie over the press on the next. */
   .lf-diff-line-comment::after {
@@ -486,19 +483,12 @@
     background: none;
   }
   @media screen {
-    :scope > .lf-diff-body code[data-code][data-lf-scroll-direction="rtl"] {
-      --lf-diff-gutter-edge: right;
-    }
     :scope
       > .lf-diff-body
       code[data-code][data-lf-more-before]
       span.lf-diff-line-number {
       background:
-        linear-gradient(
-          to var(--lf-diff-gutter-edge, left),
-          var(--lf-code-border) 1px,
-          transparent 1px
-        ),
+        linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
         var(--lf-ground);
     }
   }
@@ -520,6 +510,10 @@
      (default/styles/code.css), so they read as the same line. */
   :scope[overflow="wrap"] .lf-diff-line > [data-line] {
     text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
+  }
+  /* Wrapped rows never scroll sideways, so they keep no room for a scrollbar. */
+  :scope[overflow="wrap"] > .lf-diff-body code[data-code]::after {
+    content: none;
   }
   /* At 34rem and narrower, drop the hover-opener reserve to the head inset. With that
      reserve gone, the `+` pseudo-element has no separate room beside the line numbers,
@@ -697,7 +691,6 @@
     }
     .lf-diff-file[hidden="until-found"] {
       content-visibility: visible;
-      margin-top: -1px;
     }
     .lf-diff-line > [data-line] {
       white-space: pre-wrap;

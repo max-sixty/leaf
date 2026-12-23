@@ -1,9 +1,9 @@
 /* The board's update as a story (`Story`, effect/ui/testing): what a grab, its steps,
    a drop, a pointer's drag and a phone's button ask of Leaf and of the widget a card
    shows, and where the board holds the card meanwhile, with no page or Leaf behind
-   them. `Follow` answers with the slot each test names under the pointer. Placing the
-   cards, the slot a page puts under a pointer, the keys on a page and where a move
-   leaves the user are the browser suite's. */
+   them. Each test sends what `Sortable` tells of a drag. Placing the cards, the slot a
+   page puts under a pointer, the keys on a page and where a move leaves the user are the
+   browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
@@ -13,11 +13,6 @@ import {
   Board,
   BoardMessage,
   ChooseShown,
-  Follow,
-  KeepPointer,
-  LeaveCards,
-  Rest,
-  StandOnGrip,
 } from "../../packages/default/widgets/lf-board.js";
 
 /** @param {Record<string, string[]>} value */
@@ -88,30 +83,27 @@ const tell = (given, story) =>
 const said = (/** @type {string} */ words) => Announce.make({ words });
 const step = (column = 0, row = 0, crosses = false) =>
   BoardMessage.PressedStep({ column, row, crosses });
-const at = (x = 0, y = 0) => ({ x, y });
-/** A mouse's press on `card`'s grip at `point`. */
-const press = (/** @type {string} */ card, point = at(), more = {}) =>
-  BoardMessage.PressedGrip({ card, at: point, pointer: 1, touch: false, ...more });
-/** The pointer moves to `point`, over `to`; where it drags a card, `Follow` says so. */
-const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = null) => {
-  const dragged = Boolean(s.model.drag?.pointer);
-  s.send(BoardMessage.MovedPointer({ at: point }));
-  if (!s.model.drag?.pointer) return s;
-  if (!dragged) s.resolve(LeaveCards, Component.noop);
-  const { placement } = s.model.drag;
-  s.resolve(Follow, BoardMessage.Followed({ to, edge: false }));
-  if (s.model.drag.placement !== placement) s.resolve(KeepPointer, Component.noop);
-  return s;
-};
-/** The pointer lets go over `to`. */
-const release = (/** @type {any} */ s, /** @type {any} */ to = null) => {
-  s.send(BoardMessage.ReleasedPointer({ at: at() }));
-  if (s.model.drag?.pointer)
-    s.resolve(Follow, BoardMessage.Released({ to })).resolve(
-      StandOnGrip,
-      Component.noop,
-    );
-  return s;
+const place = (/** @type {string} */ list, index = 0) => ({ list, index });
+/** What `Sortable` tells of a drag of `id` from its place in the page, `from`: it starts,
+ *  is over each slot, and is let go, over the last of them or, with none, where a drop
+ *  would move nothing. */
+const drag = (/** @type {any} */ s, /** @type {string} */ id, from = place("todo")) => {
+  const tell = (/** @type {any} */ event) =>
+    s.send(BoardMessage.Dragged({ event: { id, ...event } }));
+  let /** @type {any} */ to = null;
+  tell({ _tag: "Started", from });
+  return {
+    over: (/** @type {string} */ list, index = 0) => {
+      to = place(list, index);
+      tell({ _tag: "Over", to });
+    },
+    out: () => {
+      to = null;
+      tell({ _tag: "Out" });
+    },
+    release: () => tell(to ? { _tag: "Dropped", from, to } : { _tag: "Cancelled" }),
+    escape: () => tell({ _tag: "Cancelled" }),
+  };
 };
 
 /** Grab `id` by its keys, past the announcement of where it starts and its keys. */
@@ -131,7 +123,7 @@ test("a keyboard grab carried to the next column records one ranked move", () =>
     s.send(step(1))
       .expectExact(said("baffle — Doing, position 2 of 2"))
       .resolve(Announce, Component.noop);
-    assert.deepEqual(s.model.drag.placement.doing, ["camera", "baffle"]);
+    assert.deepEqual(s.model.drag.to, { column: "doing", index: 1 });
     s.send(BoardMessage.PressedDrop())
       .expectExact(
         RecordAction.make({
@@ -153,7 +145,9 @@ test("a card dropped where it was grabbed records nothing", () =>
     s.send(step(0, -1))
       .expectExact(said("heater — Todo, position 1 of 2"))
       .resolve(Announce, Component.noop);
-    s.send(BoardMessage.PressedDrop());
+    s.send(BoardMessage.PressedDrop())
+      .expectExact(said("heater — move cancelled"))
+      .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
   }));
 
@@ -161,7 +155,7 @@ test("a row step past a column's end enters the next column only where it stands
   tell({}, (s) => {
     grab(s, "camera", "camera grabbed — Doing, position 1 of 1");
     s.send(step(0, 1));
-    assert.deepEqual(s.model.drag.placement.doing, ["camera"]);
+    assert.deepEqual(s.model.drag.to, { column: "doing", index: 0 });
     s.send(step(0, 1, true))
       .expectExact(said("camera — Done, position 1 of 1"))
       .resolve(Announce, Component.noop);
@@ -202,24 +196,27 @@ test("nothing grabs while the board's move is unavailable", () =>
     },
     (s) => {
       s.send(BoardMessage.PressedGrab({ card: "heater" }));
-      s.send(press("heater", at()));
-      pointer(s, at(0, 40));
+      drag(s, "heater");
       assert.equal(s.model.drag, null);
     },
   ));
 
-test("a pointer's press drags once it moves past a few pixels, and records where it ends", () =>
+test("a pointer's drag records where it ends, and nothing outside every column", () =>
   tell({}, (s) => {
-    s.send(press("heater", at(100, 100)));
-    pointer(s, at(102, 101));
-    assert.equal(s.model.drag, null, "a press that stays put stays a press");
-    pointer(s, at(140, 100), { column: "doing", index: 0 });
-    assert.deepEqual(s.model.drag.placement.doing, ["heater", "camera"]);
-    assert.deepEqual(s.model.drag.pointer.at, at(140, 100));
-    // Over no column that takes the card, it stays where it was last put.
-    pointer(s, at(400, 100));
-    assert.deepEqual(s.model.drag.placement.doing, ["heater", "camera"]);
-    release(s)
+    let hand = drag(s, "heater");
+    hand.over("doing");
+    assert.deepEqual(s.model.drag.to, { column: "doing", index: 0 });
+    hand.out();
+    assert.equal(s.model.drag.to, null);
+    hand
+      .release()
+      .expectExact(said("heater — move cancelled"))
+      .resolve(Announce, Component.noop);
+    assert.equal(s.model.drag, null);
+    hand = drag(s, "heater");
+    hand.over("doing");
+    hand
+      .release()
       .expectExact(
         RecordAction.make({
           verb: "move",
@@ -228,20 +225,6 @@ test("a pointer's press drags once it moves past a few pixels, and records where
         }),
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
-  }));
-
-test("a finger drags only once it has rested on the grip, so a swipe that starts there moves nothing", () =>
-  tell({}, (s) => {
-    s.send(press("heater", at(), { touch: true })).keepPending(Rest);
-    pointer(s, at(0, 40), { column: "done", index: 0 });
-    assert.equal(s.model.drag, null);
-    assert.equal(s.model.press, null, "the swipe lets the press go");
-    s.resolve(Rest, BoardMessage.Rested({ pointer: 1 }));
-    s.send(press("heater", at(), { touch: true })).keepPending(Rest);
-    pointer(s, at(1, 1));
-    s.resolve(Rest, BoardMessage.Rested({ pointer: 1 }));
-    pointer(s, at(0, 40), { column: "done", index: 0 });
-    assert.deepEqual(s.model.drag.placement.done, ["heater"]);
   }));
 
 test("a drop ranks the card among the neighbours the user saw, though another tab moved one meanwhile", () =>
@@ -265,7 +248,7 @@ test("a drop ranks the card among the neighbours the user saw, though another ta
         },
       },
     });
-    assert.deepEqual(s.model.drag.placement.doing, ["camera", "heater"]);
+    assert.deepEqual(s.model.drag.placement.doing, ["camera"]);
     s.send(BoardMessage.PressedDrop())
       .expectExact(
         RecordAction.make({
@@ -277,67 +260,28 @@ test("a drop ranks the card among the neighbours the user saw, though another ta
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
   }));
 
-test("a press on a grip whose card can't move leaves a grab of another card standing", () =>
-  tell(
-    { cards: [card("heater"), card("rail", { shows: "rail-choice", choice: null })] },
-    (s) => {
-      grab(s, "heater", "heater grabbed — Todo, position 1 of 2");
-      s.send(press("rail", at()));
-      assert.equal(s.model.drag.card, "heater");
-      assert.equal(s.model.press, null);
-    },
-  ));
-
-test("a drag that ends where it began records nothing, and a cancelled one puts the card back", () =>
+test("a cancelled drag records nothing", () =>
   tell({}, (s) => {
-    s.send(press("heater", at()));
-    pointer(s, at(0, 40), { column: "done", index: 0 });
-    pointer(s, at(0, 0), { column: "todo", index: 0 });
-    release(s);
+    const hand = drag(s, "heater");
+    hand.over("done");
+    hand
+      .escape()
+      .expectExact(said("heater — move cancelled"))
+      .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
-    s.send(press("heater", at()));
-    pointer(s, at(0, 40), { column: "done", index: 0 });
-    s.send(BoardMessage.CancelledPointer())
-      .expectExact(
-        said("heater — move cancelled"),
-        StandOnGrip.make({ card: "heater" }),
-      )
-      .resolve(Announce, Component.noop)
-      .resolve(StandOnGrip, Component.noop);
-    assert.equal(s.model.drag, null);
-    // A release after Escape has ended the drag records nothing.
-    release(s);
   }));
 
-test("a second drag begun before the first drop's frame keeps the keys off the first card", () =>
-  tell({}, (s) => {
-    s.send(press("heater"));
-    pointer(s, at(0, 40));
-    s.send(BoardMessage.CancelledPointer())
-      .resolve(Announce, Component.noop)
-      .keepPending(StandOnGrip);
-    s.send(press("baffle"));
-    assert.deepEqual(pointer(s, at(0, 40)).pending, []);
-  }));
-
-test("a tap on a phone's button takes focus off the board, then moves the card", () =>
-  tell({}, (s) => {
-    const to = { card: "heater", column: "done" };
-    s.send(BoardMessage.TappedDestination(to))
-      .expectExact(LeaveCards.make())
-      .resolve(LeaveCards, Component.noop)
-      .resolve(RecordAction, BoardMessage.CompletedRecordAction());
-  }));
-
-test("a drag of the grabbed card carries its steps into one move; a press on another lets the grab go", () =>
+test("a drag of the grabbed card carries on from where the keys put it, as one move", () =>
   tell({}, (s) => {
     grab(s, "heater", "heater grabbed — Todo, position 1 of 2");
     s.send(step(1))
       .expectExact(said("heater — Doing, position 1 of 2"))
       .resolve(Announce, Component.noop);
-    s.send(press("heater", at()));
-    pointer(s, at(0, 40), { column: "done", index: 0 });
-    release(s, { column: "done", index: 0 })
+    const hand = drag(s, "heater", place("doing"));
+    assert.deepEqual(s.model.drag.placement.doing, ["heater", "camera"]);
+    hand.over("done");
+    hand
+      .release()
       .expectExact(
         RecordAction.make({
           verb: "move",
@@ -346,12 +290,19 @@ test("a drag of the grabbed card carries its steps into one move; a press on ano
         }),
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
-    grab(s, "baffle", "baffle grabbed — Todo, position 2 of 2");
-    s.send(press("camera", at()))
-      .expectExact(said("baffle — move cancelled"))
+  }));
+
+test("a cancelled drag of the grabbed card undoes what the keys did", () =>
+  tell({}, (s) => {
+    grab(s, "heater", "heater grabbed — Todo, position 1 of 2");
+    s.send(step(1))
+      .expectExact(said("heater — Doing, position 1 of 2"))
+      .resolve(Announce, Component.noop);
+    drag(s, "heater", place("doing"))
+      .escape()
+      .expectExact(said("heater — move cancelled"))
       .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
-    assert.equal(s.model.press.card, "camera");
   }));
 
 test("a phone's button moves the card to the end of its column", () =>
@@ -415,10 +366,14 @@ test("a card showing a choice stands where the choice puts it, whatever the boar
     (s) => {
       grab(s, "rail", "rail grabbed — Doing, position 1 of 1");
       assert.deepEqual(s.model.drag.placement, { todo: [], doing: ["rail"], done: [] });
+      s.send(BoardMessage.PressedCancel()).resolve(Announce, Component.noop);
+      // A pointer changes only its column: "soon" isn't a value one option carries.
+      drag(s, "rail", place("doing")).over("done");
+      assert.equal(s.model.drag.to, null);
     },
   ));
 
-test("board card placement and drag/press invariants hold across every gesture interleaving", () => {
+test("board card placement and drag invariants hold across every gesture interleaving", () => {
   const columnIds = new Set(defaultColumns.map((c) => c.id));
   const cardIds = defaultCards.map((c) => c.id).sort();
   const explored = Story.explore(Board, props, {
@@ -429,32 +384,29 @@ test("board card placement and drag/press invariants hold across every gesture i
       BoardMessage.PressedDrop(),
       BoardMessage.PressedCancel(),
       BoardMessage.LeftGrip(),
-      press("heater", at(10, 10)),
-      press("baffle", at(10, 10)),
-      BoardMessage.MovedPointer({ at: at(60, 10) }),
-      BoardMessage.ReleasedPointer({ at: at(60, 10) }),
-      BoardMessage.CancelledPointer(),
+      BoardMessage.Dragged({
+        event: { _tag: "Started", id: "heater", from: place("todo") },
+      }),
+      BoardMessage.Dragged({
+        event: { _tag: "Started", id: "baffle", from: place("todo", 1) },
+      }),
+      BoardMessage.Dragged({
+        event: { _tag: "Over", id: "heater", to: place("doing", 1) },
+      }),
+      BoardMessage.Dragged({ event: { _tag: "Out", id: "heater" } }),
+      BoardMessage.Dragged({
+        event: {
+          _tag: "Dropped",
+          id: "heater",
+          from: place("todo"),
+          to: place("doing", 1),
+        },
+      }),
+      BoardMessage.Dragged({ event: { _tag: "Cancelled", id: "heater" } }),
       BoardMessage.PressedDestination({ card: "heater", column: "done" }),
     ],
     commands: [
       [Announce, { success: () => [Component.noop] }],
-      [LeaveCards, { success: () => [Component.noop] }],
-      [KeepPointer, { success: () => [Component.noop] }],
-      [StandOnGrip, { success: () => [Component.noop] }],
-      [
-        Follow,
-        {
-          success: (/** @type {any} */ { release }) =>
-            release
-              ? [BoardMessage.Released({ to: { column: "doing", index: 0 } })]
-              : [
-                  BoardMessage.Followed({
-                    to: { column: "doing", index: 0 },
-                    edge: false,
-                  }),
-                ],
-        },
-      ],
       [
         RecordAction,
         {
@@ -464,23 +416,17 @@ test("board card placement and drag/press invariants hold across every gesture i
     ],
     invariant: ({ model, pending }) => {
       if (model.drag !== null) {
-        const placed = Object.values(model.drag.placement).flat().sort();
+        const { card, to, placement } = model.drag;
+        const placed = Object.values(placement).flat().sort();
         assert.deepEqual(placed, cardIds, "drag never drops or duplicates a card");
+        const beside = to && placement[to.column]?.filter((id) => id !== card);
+        assert.ok(
+          to === null || (beside && to.index >= 0 && to.index <= beside.length),
+          "the card lands at a slot of a declared column",
+        );
         assert.ok(
           cardIds.includes(model.drag.card),
           "dragged card belongs to the board",
-        );
-      }
-      if (model.drag !== null && model.press !== null) {
-        assert.equal(
-          model.press.card,
-          model.drag.card,
-          "a pending press coexists only with a keyboard grab of the same card",
-        );
-        assert.equal(
-          model.drag.pointer,
-          null,
-          "an active pointer drag never holds a second pending press",
         );
       }
       for (const { command } of pending) {

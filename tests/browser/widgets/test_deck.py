@@ -521,6 +521,50 @@ def test_an_answer_read_back_late_moves_the_card_and_not_the_page(browser, serve
     assert page.evaluate("() => scrollY") == 0
 
 
+def test_an_answer_from_another_window_leaves_a_page_a_finger_scrolled(browser, serve):
+    """A card answered in another window moves on in this one, and the words the user
+    reads stay put where the scroll that took them from the deck was a finger's, begun
+    on the deck itself."""
+    below = "".join(f'<p id="below-{i}">{SENTENCE * 3}</p>' for i in range(20))
+    url = live_url(serve(TALL_DECK_PAGE.replace("<p>After the deck.</p>", below)))
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, url, context=context)
+    deck = page.locator("lf-deck")
+    deck.evaluate("node => scrollBy(0, node.getBoundingClientRect().bottom - 300)")
+    scroll_settled(page)
+    cdp = devtools(page)
+
+    def touch(kind, *points):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": kind, "touchPoints": [{"x": 195, "y": at} for at in points]},
+        )
+
+    touch("touchStart", 280)
+    for y in range(260, -220, -20):
+        touch("touchMove", y)
+    touch("touchEnd")
+    scroll_settled(page)
+    # Any of the deck left in the window would hold the page's place, and the next card's
+    # height would move the words under it.
+    assert deck.evaluate("node => node.getBoundingClientRect().bottom") < 0
+    reading = page.evaluate(
+        """() => [...document.querySelectorAll("[id^=below-]")]
+          .find((node) => node.getBoundingClientRect().top > 0).id"""
+    )
+    read = page.locator(f"#{reading}")
+    before = read.bounding_box()["y"]
+
+    answering = open_page(browser, url)
+    answer(answering, "store-no")
+    open_card(page, "tall-ask")
+    page.wait_for_function(LANDED)
+    scroll_settled(page)
+    assert read.bounding_box()["y"] == pytest.approx(before, abs=1)
+
+
 def test_a_scroll_as_the_card_moves_on_keeps_the_page(browser, serve):
     """An answer by key brings up the next card, and a wheel the user turns while it
     comes up leaves the page where the wheel took it: the card's landing scroll does

@@ -41,6 +41,10 @@
         color: var(--lf-danger-ink);
       }
 
+      #pr-evidence-table code {
+        overflow-wrap: anywhere;
+      }
+
       #pr-flow-diagram .pele-node.removed rect {
         fill: var(--lf-danger-tint);
         stroke: var(--lf-danger);
@@ -225,15 +229,14 @@
             <summary>The same groups as a file tree</summary>
 
             <pre id="pr-files">
-max-sixty/worktrunk #3865
-  src/
-    commands/picker/  17 files  +823 −466
-    git/repository/    4 files  +312 −30
-    other              6 files  +42  −61
-  tests/               8 files  +308 −92
-  docs + shipped skills
-                       9 files  +69  −42
-  benches/             2 files  +13  −10
+46 files
+src/
+  commands/picker/  17  +823 −466
+  git/repository/    4  +312  −30
+  other              6   +42  −61
+tests/               8  +308  −92
+docs, skills         9   +69  −42
+benches/             2   +13  −10
 </pre>
           </details>
         </section>
@@ -528,8 +531,9 @@ index b856171b57..cfa4f0448e 100644
             GitHub’s patch for revision <code>9ca8f78b</code>. Open a file to read it.
           </p>
           <p class="pr-review-gesture" id="pr-comment-help">
-            <strong>To comment,</strong> Alt-click a file name or a line, or drag across
-            the words you mean. A comment stays on its line when you close the file.
+            <strong>To comment,</strong> press a file’s speech bubble or a line’s
+            number, or select the words you mean. A comment stays on its line when you
+            close the file.
           </p>
           <lf-diff id="pr-exact-patch" source="pr-review-patch" collapsed></lf-diff>
         </section>

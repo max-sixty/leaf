@@ -481,7 +481,8 @@ const fieldBox = (
             },
             onEmit: {
               Edited: ({ value }) => FloatingPanelMessage.PageEdited({ value }),
-              RequestedSend: ({ raw }) => FloatingPanelMessage.PageSent({ raw }),
+              RequestedSend: ({ raw, lands }) =>
+                FloatingPanelMessage.PageSent({ raw, lands }),
               PressedKey: () => FloatingPanelMessage.PressedSave(),
               PressedRest,
               PressedStop,
@@ -2059,7 +2060,7 @@ export const FloatingPanelView = (
       PressedUndo: ($, { key }) => $.run(UndoAnswer.make({ key })),
       PressedChoice: ($, { key, choiceKey }) => $.run(Choose.make({ key, choiceKey })),
       PageEdited: ($, { value }) => $.run(SavePageWords.make({ value })),
-      PageSent: ($, { raw }) => $.run(SendPage.make({ raw })),
+      PageSent: ($, { raw, lands }) => $.run(SendPage.make({ raw, lands })),
       PressedSave: ($) => $.run(SavePage.make()),
       PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
       PressedReady: ($) => $.run(TakeLatest.make()),

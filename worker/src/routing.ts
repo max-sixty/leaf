@@ -1,4 +1,6 @@
-/** Pure request routing for the public Leaf pages. */
+/** Request routing for the public Leaf pages. */
+
+import type { Env } from "./index";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
 export const HTTP_SESSION_COOKIE = "leaf-page-local";
@@ -6,6 +8,7 @@ export const ACTIVE_COOKIE_PREFIX = "__Host-leaf-active";
 export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
+const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 const SAMPLE_ROUTE = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/;
 
 // The manifest `leaf-dev site build` writes beside the assets (`dev/leaf_dev/commands/site/_build.py`), which
@@ -189,6 +192,24 @@ export function sampleCorsHeaders(requestHeaders: Headers): Record<string, strin
   };
 }
 
+export const RECORD_SCOPE = "Leaf-Record-Scope";
+
+export function containerId(sessionId: string, scope: string): string {
+  return `${scope}:${sessionId}`;
+}
+
+/** Ask a visitor's session object, naming the record scope its id begins with, so that
+ * an object on a release with another scope can refuse (`LeafSession`). */
+export function askSession(
+  env: Env,
+  containerId: string,
+  request: Request,
+): Promise<Response> {
+  const scoped = new Request(request);
+  scoped.headers.set(RECORD_SCOPE, containerId.split(":", 1)[0]!);
+  return env.PAGES.getByName(containerId).fetch(scoped);
+}
+
 export function sessionFromCookie(
   cookie: string | null,
   secure: boolean,
@@ -213,7 +234,8 @@ export function activeScope(
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
   const marker = `${pageCookieName(prefix, pageRoot)}=`;
   const item = cookie?.split(";").find((each) => each.trim().startsWith(marker));
-  return item?.trim().slice(marker.length) ?? null;
+  const scope = item?.trim().slice(marker.length);
+  return scope !== undefined && SCOPE.test(scope) ? scope : null;
 }
 
 function pageCookieName(prefix: string, pageRoot: string): string {

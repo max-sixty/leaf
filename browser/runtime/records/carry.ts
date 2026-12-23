@@ -379,6 +379,9 @@ const identity = (node: Element): FieldIdentity => {
         return { widget: at.id, tag: at.localName, field };
   return node.id ? { id: node.id } : {};
 };
+// The form a control belongs to. A widget that records a form's fields draws their values
+// itself, and one put back here would read as the page's script setting it.
+const formOf = (node: Element) => (node as Partial<HTMLInputElement>).form ?? null;
 // Whether two controls are one field: the same `name` in the same widget, or neither in
 // a widget that records it, where their id has already said so.
 const sameField = (one: FieldIdentity, other: FieldIdentity) =>
@@ -401,9 +404,10 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
     const record: CarryRecord = { id: node.id, name: node.localName };
     if (focus?.id === node.id && focus.name === node.localName)
       Object.assign(record, focus, { focus: true });
-    const state = controlState(node);
+    const who = identity(node);
+    const state = who.widget && formOf(node) ? null : controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
-      Object.assign(record, { state, ...identity(node) });
+      Object.assign(record, { state, ...who });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
     if (!skipped(node)) {

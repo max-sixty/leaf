@@ -344,7 +344,7 @@ def _module_urls(
         if path in urls:
             continue
         resource = artifact.resources[path]
-        imports = list(captured_imports(resource.data, path, artifact.resources))
+        imports = list(captured_imports(resource.data, path))
         for _, _, target in imports:
             enqueue(target)
         source = bind_imports(resource.data, imports, lambda path: f"leaf:{path}")

@@ -18,7 +18,7 @@ from starlette.responses import FileResponse, Response
 from leaf.base.files import revision_num
 from leaf.base.locations import canonical_path, path_is_within
 from leaf.base.page_memory import memo, once
-from leaf.base.schema import BINARY_TYPES, CONTENT_TYPES
+from leaf.base.schema import CONTENT_TYPES
 from leaf.base.state import page_key, state_home
 from leaf.serving.revision_delivery import (
     Delivery,
@@ -238,13 +238,16 @@ def resource_response(resource: Resource) -> Response:
 
     An in-memory preview capture is already materialized and answers in full;
     HTTP permits ignoring Range. No second range parser lives beside Starlette's.
+    Starlette also names the encoding of a `text/` type. A script opened by itself
+    needs it named too, and any other type goes without: a browser compiles WebAssembly
+    as it arrives only where its type has no parameter.
     """
     ctype = resource.mime
-    if ctype not in BINARY_TYPES:
+    if ctype == "application/javascript":
         ctype += "; charset=utf-8"
     if isinstance(resource.content, Path):
         return FileResponse(resource.content, media_type=ctype)
-    return Response(resource.content, status_code=200, headers={"Content-Type": ctype})
+    return Response(resource.content, media_type=ctype)
 
 
 def compose_served_document(

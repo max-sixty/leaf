@@ -933,8 +933,8 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
     (page_dir / "index.html").write_text(
         '<!doctype html><html lang="en"><head><title>t</title></head><body><main>'
         '<lf-group id="kitchen-q" label="Which kitchen?">'
-        f'<lf-playground id="kitchen"><aside><p>{about}</p><label id="top">Worktop '
-        '<input name="worktop" value="laminate" /></label></aside>'
+        f'<lf-playground id="kitchen"><form><p>{about}</p><label id="top">Worktop '
+        '<input name="worktop" value="laminate" /></label><button>Build it</button></form>'
         "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
         "</lf-group></main></body></html>"
     )
@@ -1586,9 +1586,9 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     def playground(ident, card):
         return (
             f'<lf-group id="{ident}-q" label="Which radius?">'
-            f'<lf-playground id="{ident}">'
-            f'<aside><label id="{ident}-radius">Radius <input type="range" name="radius" '
-            'value="8" max="20" /></label></aside>'
+            f'<lf-playground id="{ident}" controls="top">'
+            f'<form><label id="{ident}-radius">Radius <input type="range" name="radius" '
+            'value="8" max="20" /></label><button>Use these settings</button></form>'
             f'<p id="{card}">Deployed.</p>'
             "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
             "</lf-group>"

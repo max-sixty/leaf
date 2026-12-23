@@ -1179,7 +1179,7 @@ export const register: Register = (on, options) => {
         ? [
             h(Button, {
               key: `${page_key} On Me`,
-              label: listed ? "less" : "more",
+              label: listed ? "[less]" : "[more]",
               plain: true,
               dimColor: true,
               onPress: () => {
@@ -1208,7 +1208,7 @@ export const register: Register = (on, options) => {
               ...toggle,
               h(Button, {
                 key: page_key,
-                label: remote ? "copy link" : "open",
+                label: remote ? "[copy link]" : "[open]",
                 plain: true,
                 dimColor: true,
                 ...(index === 0 ? { autoFocus: true } : {}),

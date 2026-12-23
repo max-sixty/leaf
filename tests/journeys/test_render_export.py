@@ -3,7 +3,6 @@
 import base64
 import gzip
 import json
-import re
 import urllib.error
 import urllib.request
 
@@ -275,16 +274,22 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     offline.goto(document_url, wait_until="load")
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
-    expect(offline.locator(".lf-playground-submit")).to_be_disabled()
-    expect(offline.locator(".lf-playground-unavailable")).to_have_text(
-        "Submission unavailable: this is a copy, so answer by replying to the message "
-        "it came with."
-    )
+    expect(offline.locator("[data-lf-playground-submit]")).to_be_disabled()
+    said = offline.locator("lf-playground-output")
+    expect(said).to_have_attribute("data-lf-playground-lead", "✓ Sent to Claude")
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")
         pressure.press("Home")
         pressure.press("ArrowRight")
         expect(offline.locator(".notification-demo-card-banner")).to_have_count(2)
+        # The settings have moved on from the choice sent, which this copy can't send.
+        expect(offline.locator("[data-lf-playground-submit]")).to_have_css(
+            "opacity", "0.6"
+        )
+        expect(offline.locator(".lf-playground-note")).to_have_text(
+            "Can’t send: this is a copy, so answer by replying to the message "
+            "it came with"
+        )
     elif stem == "release-query":
         offline.get_by_role("button", name="Add filter").click()
         expect(offline.locator(".query-row")).to_have_count(3)
@@ -293,12 +298,8 @@ def test_playground_examples_keep_their_offline_interaction_mode(
         width.press("Home")
         for _ in range(7):
             width.press("ArrowRight")
-        expect(offline.locator('[data-candidate="A"]')).to_have_attribute(
-            "style", re.compile(r"width: 420px")
-        )
-        expect(offline.locator('[data-candidate="B"]')).to_have_attribute(
-            "style", re.compile(r"width: 420px")
-        )
+        field = "data-lf-playground-field-width"
+        expect(offline.locator("lf-playground")).to_have_attribute(field, "420")
     assert external == []
 
 

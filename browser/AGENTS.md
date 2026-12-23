@@ -61,8 +61,7 @@ they are in and the secondary controls named below.
   stand the card clear of its target.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
-  move. In both it declares `--lf-holds-height: 1`, which tells the widget quality check
-  that the fixed height is meant.
+  move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
 
 ### Typed words survive
 
@@ -86,7 +85,9 @@ they are in and the secondary controls named below.
   two cases: for a state the user must come back to, such as a failure, and as a quiet
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
-  shown as busy, and a second press does what the control then says, such as Undo.
+  shown as busy, and a second press does what the control then says, such as Undo. A
+  Send that waits for the user's own picture to upload has sent nothing yet, so it does
+  show as busy.
 - **A refused or withdrawn gesture gives back what it took**: its words return to their
   box, a refusal says why, and undoing a gesture that moved the user takes them back to
   where they were.
@@ -168,8 +169,8 @@ over a drawing goes on scrolling the page.
 ## Styles and layouts
 
 `wt lint` refuses raw values for colours, radii and durations, viewport width queries, a
-sheet or script that names a Layout's class outside `layouts.css`, a control built
-without its role, and selectors that make the browser restyle elements they don't match.
+sheet that names a Layout's class outside `layouts.css`, a control built without its
+role, and selectors that make the browser restyle elements they don't match.
 Each message says what to write. The rest is yours to weigh:
 
 - A rule that several packages need belongs in the kernel's sheets, never in one

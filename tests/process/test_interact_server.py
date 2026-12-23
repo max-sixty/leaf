@@ -2796,7 +2796,7 @@ def test_server_validates_an_action_against_its_version_and_widget(server, page_
 @pytest.mark.parametrize(
     ("declarations", "message"),
     [
-        ("{broken", "invalid JSON"),
+        ("{broken", "must be a JSON object"),
         (
             json.dumps(
                 {

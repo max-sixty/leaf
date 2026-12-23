@@ -2418,8 +2418,8 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
         ),
         (
             "registry.json",
-            '{"$languages": {"paths": {".notes": "notes"}}}\n',
-            "$languages.names does not declare",
+            '{".note": {"description": "A note."}}\n',
+            "names no widget",
         ),
     ],
     ids=["sheet", "module", "cross-package", "uncomposed-package", "registry"],

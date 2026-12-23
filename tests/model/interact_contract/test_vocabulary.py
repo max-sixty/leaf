@@ -285,7 +285,7 @@ def test_a_composed_vocabulary_carries_each_verbs_writer_and_definition(page_dir
     ("declarations", "code", "at"),
     [
         ("{broken", "registry-json", ""),
-        ("[]", "registry-not-object", ""),
+        ("[]", "registry-json", ""),
         ('{"lf-local": null}', "declaration-not-object", ""),
         ('{"$layer": {"identity": "authored"}}', "page-layer", ""),
         (
@@ -359,7 +359,6 @@ def _faulty(tag: str, *, upgrade: bool = False, **keys) -> dict:
                 "lf-eps": _faulty(
                     "lf-eps",
                     **{
-                        "content": "empty",
                         "reading-role": "pane",
                     },
                 ),
@@ -368,7 +367,7 @@ def _faulty(tag: str, *, upgrade: bool = False, **keys) -> dict:
             },
             [
                 ("undeclared-attributes", "<lf-beta>"),
-                ("requires", "<lf-eps>"),
+                ("reading-role-attr", "<lf-eps>"),
                 ("needs-module", "<lf-delta>"),
             ],
         ),

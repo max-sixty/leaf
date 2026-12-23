@@ -1082,7 +1082,7 @@ cases:
     labels:
       absent:
         - kind: stale
-          words: [before merging, holds it up]
+          words: *lint-setting
     assert:
       - *items
   stale-passed-on:

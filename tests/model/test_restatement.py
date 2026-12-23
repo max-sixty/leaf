@@ -11,6 +11,8 @@
 Every reader of what stands agrees: the served projection the browser folds, the
 question and the undo list."""
 
+from copy import deepcopy
+
 import model_folds as model
 import pytest
 
@@ -164,6 +166,49 @@ def test_a_rewritten_option_leaves_the_rest_of_a_multiple_pick_and_asks_again(
     assert standing(state, CHOOSE) == kept
     assert not done(state)
     assert asks(state)
+
+
+def test_a_rewritten_part_takes_back_an_approval_of_the_whole():
+    """The user approved a plan with a press that names no part of it, so they approved
+    every part. A version that rewrites one part takes the approval back and asks again,
+    and one that rewrites nothing leaves it standing."""
+    registry = deepcopy(model.model_layer())
+    registry["lf-approval"] = {
+        "attributes": {"required": ["id"]},
+        "content": "markup",
+        "verbs": {
+            "approve": {
+                "unit": "widget",
+                "detail": {"type": "object", "additionalProperties": False},
+            }
+        },
+        "awaits": {"value": "approve"},
+    }
+    plan = lambda budget: model.leaf_page(
+        "Plan",
+        f'<lf-approval id="plan">{budget}<p id="dates">May to July.</p></lf-approval>',
+    )
+    documents = {
+        1: plan('<p id="budget">£4,000.</p>'),
+        2: plan('<p id="budget" restated>£6,000.</p>'),
+    }
+    approval = {
+        "kind": "action",
+        "widget": "plan",
+        "verb": "approve",
+        "detail": {},
+        "answered": True,
+    }
+
+    def approved(*events):
+        state = model.reading(documents, [approval, *events], registry=registry)
+        stands = model.projected(state, 2)["desired"] != []
+        assert stands != asks(state)
+        return stands
+
+    assert approved(rewrote())
+    assert not approved(rewrote("budget"))
+    assert approved(rewrote("budget"), {**approval, "revision": 2})
 
 
 def test_a_rewritten_option_never_brings_back_an_option_the_user_unpicked():

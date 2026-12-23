@@ -36,6 +36,7 @@ from render_harness import (
     moved_glyphs,
     open_latest,
     open_page,
+    page_comment,
     panel_says,
     press_draft_control,
     resized,
@@ -2556,59 +2557,86 @@ def test_words_composed_on_a_blank_line_keep_the_block_gap(browser, serve):
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
 
 
-# Drafts whose source wraps its lines, each with the word the caret stands after.
-WRAPPED_LINES = {
-    "a paragraph": ("We moved the cache\nand builds got faster.", "cache"),
-    "a list item": ("- We moved the cache\n  and builds got faster.", "cache"),
-    "a quote": ("> We moved the cache\n> and builds got faster.", "cache"),
-    "above an empty last line": ("Alpha.\n\nWe moved\n", "moved"),
+# The places where the field hides or covers a space or a line break, other than in a
+# table: source with `^` at the caret, and the words typed there.
+HIDING_PLACES = {
+    "a wrapped line": ("We moved^\nand it helped.", " it now"),
+    "a wrapped line, two spaces typed": ("We moved.^\nAnd it helped.", "  It did"),
+    "a wrapped line ending in a space": ("We moved^ \nand it helped.", " it now"),
+    "above an empty last line": ("Alpha.\n\n^\n", "one two"),
+    "an item's wrapped line": ("- We moved^\n  and it helped.", " it now"),
+    "an item's start": ("- ^We moved.", "now it "),
+    "a quote's wrapped line": ("> We moved^\n> and it helped.", " it now"),
+    "a quote's start": ("> ^We moved.", "now it "),
+    "a break of two spaces": ("We moved^  \nand it helped.", " it now"),
+    "a break's backslash": ("We moved^\\\nand it helped.", " it now"),
+    "a double space": ("We^  moved.", " it now"),
+    "a heading": ("# We^\n\nmoved.", " it now"),
+    "an underlined heading": ("We^\nmoved\n---", " it now"),
+    "a code span": ("We `moved^` it.", " it now"),
+    "a wrapped code span": ("We `moved^\nit`.", " it now"),
+    "bold words": ("We **moved^\nit**.", " it now"),
+    "a link's words": ("We [moved^\nit](https://a.example).", " it now"),
+    "code in an item": ("- We\n  ```\n  moved^\n  ```", " it now"),
 }
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_words_typed_at_the_end_of_a_wrapped_line_stay_on_it(engine, request, serve):
-    """A draft joins the lines its source wraps, drawing the break between them as a
-    space. Words typed at the end of such a line stay before the break, spaces and all,
-    and undo takes them back. Coming to the line's end by key moves none of its words,
-    and Backspace at the start of the line below still joins the two."""
+def test_words_typed_where_a_space_or_break_is_hidden_stay_as_typed(
+    engine, request, serve, subtests
+):
+    """The field draws a draft without some of its source's spaces and line breaks, as
+    where it joins the lines a source wraps. Words typed beside one go in as they were
+    typed, spaces and all, in a draft and in a comment. In a draft, coming to a wrapped
+    line's end by key moves none of its words, undo takes back what was typed there, and
+    Backspace at the start of the line below joins the two."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
             leaf_page(
-                "Wrapped lines",
-                '<h1>Wrapped lines</h1><lf-draft id="wrapped"><pre>Words.</pre></lf-draft>',
+                "Hidden spaces",
+                '<h1>Hidden spaces</h1><lf-draft id="hides"><pre>Words.</pre></lf-draft>',
             )
         ),
         init_script=MARGIN_EDITOR_ROOTS,
     )
-    draft = page.locator("#wrapped")
-    draft_control(page, "edit", "wrapped").click()
-    field = draft.locator("leaf-text")
-    expect(field).to_be_focused()
+    draft = page.locator("#hides")
     value = "field => field.value"
     place = "(field, at) => field.setSelectionRange(at, at)"
-    for name, (source, word) in WRAPPED_LINES.items():
-        end = source.index(word) + len(word)
-        for typed in (" for good", "s now"):
-            write(field, source)
-            field.evaluate(place, end)
+
+    def types_whole(field):
+        expect(field).to_be_focused()
+        for name, (marked, typed) in HIDING_PLACES.items():
+            before, after = marked.split("^")
+            write(field, before + after)
+            field.evaluate(place, len(before))
             page.keyboard.type(typed)
-            assert field.evaluate(value) == source[:end] + typed + source[end:], name
-    write(field, source := WRAPPED_LINES["a paragraph"][0])
-    field.evaluate(place, source.index("cache"))
-    rendered(page)
-    words = ["cache", "and", "faster"]
-    stood = draft.evaluate(DRAFT_AS_DRAWN, words)
-    for _ in "cache":
-        page.keyboard.press("ArrowRight")
-    rendered(page)
-    assert draft.evaluate(DRAFT_AS_DRAWN, words) == stood
-    page.keyboard.type(" for good")
-    page.keyboard.press("ControlOrMeta+z")
-    assert field.evaluate(value) == source
-    field.evaluate(place, source.index("and"))
-    page.keyboard.press("Backspace")
-    assert field.evaluate(value) == source.replace("\n", "")
+            assert field.evaluate(value) == before + typed + after, name
+
+    with subtests.test("draft"):
+        draft_control(page, "edit", "hides").click()
+        field = draft.locator("leaf-text")
+        types_whole(field)
+        source = "We moved the cache\nand builds got faster."
+        write(field, source)
+        field.evaluate(place, source.index("cache"))
+        rendered(page)
+        words = ["cache", "and", "faster"]
+        stood = draft.evaluate(DRAFT_AS_DRAWN, words)
+        for _ in "cache":
+            page.keyboard.press("ArrowRight")
+        rendered(page)
+        assert draft.evaluate(DRAFT_AS_DRAWN, words) == stood
+        page.keyboard.type(" for good")
+        page.keyboard.press("ControlOrMeta+z")
+        assert field.evaluate(value) == source
+        field.evaluate(place, source.index("and"))
+        page.keyboard.press("Backspace")
+        assert field.evaluate(value) == source.replace("\n", "")
+        page.keyboard.press("Escape")
+
+    with subtests.test("comment"):
+        types_whole(page_comment(page))
 
 
 def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(

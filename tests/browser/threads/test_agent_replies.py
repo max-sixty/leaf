@@ -797,6 +797,46 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     expect(head.locator(".lf-msg-leaves")).to_have_count(0)
 
 
+def test_a_goal_that_waits_on_its_step_is_no_link_from_its_thread(browser, serve):
+    """A task a reply opened that only waits on a question under it has no line in On
+    <agent>, so its word in the thread is plain until the question is answered, and then
+    opens the line the task has again."""
+    url = serve(PANEL_PAGE)
+    tasked = panel_comment(serve.page_dir, "Rebuild the banner", {"element": "lede"})
+    goal = thread_model.post_reply(
+        serve.page_dir,
+        {"responds": tasked},
+        "Rebuilding it; it lands in v4.",
+        task="Rebuild the banner quieter",
+    )
+    asked = thread_model.cmd_comment(
+        serve.page_dir,
+        *("", "", "", "Which blue should it take?"),
+        title="Banner blue",
+        question=True,
+        parent_task=goal["id"],
+    )
+    page = open_page(browser, url)
+    open_margin_card(page, "lede")
+    word = page.locator(card_of(tasked)).locator(
+        f'.lf-msg[data-lf-event="{goal["id"]}"] .lf-msg-leaves'
+    )
+    expect(word).to_have_text("Still to do")
+    expect(word.and_(page.get_by_role("button"))).to_have_count(0)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": asked["id"],
+            "revision": 1,
+            "text": "The dark one.",
+        },
+    )
+    told(page)
+    expect(word.and_(page.get_by_role("button"))).to_have_count(1)
+
+
 def test_a_card_moved_on_a_board_in_a_reply_reports_delivery_on_that_reply(
     browser, serve
 ):

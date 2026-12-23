@@ -24,9 +24,9 @@ comment, since a file in the page directory would count as activity on the page.
 
 from pathlib import Path
 
+from leaf.base.event_reader import read_events
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
-from leaf.log.event_log import read_events
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check.command import NoBrowser, run_in_browser
 from leaf.pages.render_check.preview import preview_server

@@ -1,12 +1,9 @@
 """One document read under one vocabulary (`SourceReading`), each reading of the pair
-taken once: its passages and words (`passages`), the widgets in it that ask the user
-(`question_sources`), and the small facts a walk of a page's revision history asks
-of it (`SourceReading.kept`)."""
+taken once: its passages and words (`passages`), and the widgets in it that ask the
+user (`question_sources`)."""
 
-from collections.abc import Callable
 from functools import cached_property
 
-from leaf.base.page_memory import once
 from leaf.source.passages import Passages, Spoken, page_passages
 from leaf.source.question_sources import (
     QuestionSources,
@@ -49,15 +46,6 @@ class SourceReading:
     def __init__(self, document: SourceDocument, registry: dict | None):
         self.document = document
         self.registry = registry or {}
-
-    def kept[T](self, key, read: Callable[[], T]) -> T:
-        """The value `key` names, made once by `read`. It is a fact derived from
-        this reading, or a cell, such as a `Slot`, that holds an answer beside the
-        key of the events it also rests on. A stored revision keeps these values in
-        its page's memory rather than on the reading
-        (`revision_artifact.RevisionReading.kept`), so a walk of a long history
-        reads them again without parsing the revision again."""
-        return once(vars(self).setdefault("_kept", {}), key, read)
 
     @cached_property
     def asks(self) -> frozenset[str]:

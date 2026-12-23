@@ -2,6 +2,7 @@
 
 import pytest
 from in_page import thread_response_continuity
+from interact_support import append_event
 from playwright.sync_api import expect
 from render_cases_navigation import patch_value
 from render_harness import (
@@ -119,7 +120,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
         anchor = {"element": "plan"}
         selector = ".lf-margin-preview .lf-page-thread"
     url = serve(source)
-    parent = events_model.append_event(
+    parent = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -179,7 +180,7 @@ def test_native_reply_edits_after_semantic_paint_keep_the_first_line(
             "text": "The release is ready.",
         }
     )
-    events_model.append_event(serve.page_dir, news)
+    append_event(serve.page_dir, news)
     told(page)
     rendered(page)
     if edit.startswith("resize"):
@@ -347,7 +348,7 @@ def test_a_draft_typed_in_another_tab_shows_whole(browser, serve):
     from render_harness import stored_draft_text, told
 
     url = serve(SEATED_QUESTION_PAGE)
-    parent = events_model.append_event(
+    parent = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -364,7 +365,7 @@ def test_a_draft_typed_in_another_tab_shows_whole(browser, serve):
     selector = "#jobs .lf-page-thread leaf-text"
     editor = page.locator(selector)
     write(editor, "First line\n\n\n\n")
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {
             "kind": "thread_title",
@@ -464,7 +465,7 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
         )
         anchor["value"] = patch_value(serve.page_dir, "change")
-    parent = events_model.append_event(
+    parent = append_event(
         serve.page_dir,
         {
             "kind": "comment",

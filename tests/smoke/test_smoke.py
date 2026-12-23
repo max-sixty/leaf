@@ -4,7 +4,7 @@ import re
 
 import pytest
 from browser.margin import MARGIN_EDITOR_ROOTS
-from interact_support import record_claim
+from interact_support import append_event, record_claim
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
@@ -24,7 +24,6 @@ from render_harness import (
     undo,
 )
 
-from leaf.log import event_log as events_model
 from leaf.pages.render_check import version as render_check_model
 from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
@@ -74,7 +73,7 @@ def test_a_sent_margin_reply_shows_its_words_while_delivery_is_pending(
         serve.page_dir, "Opening turn. " + history, {"element": "how-store"}
     )
     for turn in range(prior_turns):
-        events_model.append_event(
+        append_event(
             serve.page_dir,
             {
                 "kind": "reply",
@@ -141,7 +140,7 @@ def test_a_pending_reply_keeps_the_transcript_end_when_card_fitting_reduces_room
         "the keybinding hints look bad? and are always there even when not active?",
         {"element": "candidate"},
     )
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {
             "kind": "reply",

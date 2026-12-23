@@ -672,9 +672,9 @@ def test_escape_closes_the_panel_before_draw_mode(request, serve, engine):
         "() => document.documentElement.hasAttribute('data-lf-draw-mode')"
     )
     page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="menu")
+    panel_settled(page, view="threads")
     was = page.evaluate(STANDING)
-    assert was["draw"] and was["panel"] == "menu"
+    assert was["draw"] and was["panel"] == "threads"
     was = escape(page, was)
     assert was["draw"] and was["panel"] is None
     was = escape(page, was)

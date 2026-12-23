@@ -264,7 +264,7 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     # Open by script so the pointer remains parked on the target while the view arrives.
     page.locator(".lf-fp-leaf").evaluate("node => node.click()")
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="threads")
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     aligned = page.evaluate(
         """() => {
@@ -3035,8 +3035,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
 
     A remark on the panel has no reader who can act on it, and a mode that took the
     chrome took the way out of the view its own send opened. The active mode's ✕ stands
-    at the panel's row's end. The Leaf menu opens over Design mode without leaving it,
-    while jumping to Threads via `g T` exits Design mode cleanly."""
+    at the panel's row's end. Threads opens over Design mode without leaving it."""
     page = open_page(browser, serve(LONG_PAGE, comments=1))
     resized(page, 1280, 800)
 
@@ -3061,10 +3060,10 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     exit_mode.hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
     page.locator(".lf-fp-leaf").click()
-    menu = page.locator(panel_view("menu"))
-    panel_settled(page, view="menu")
-    expect(menu).to_be_visible()
-    menu.hover()
+    panel = page.locator(panel_view("threads"))
+    panel_settled(page, view="threads")
+    expect(panel).to_be_visible()
+    panel.hover()
     expect(page.locator(".lf-inspect")).to_be_hidden()
     expect(anchored_comment_box).to_be_hidden()
     expect_design_mode(page)
@@ -3073,17 +3072,6 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     expect_design_mode(page)
     assert comments() == seeded, "a press on the chrome posted a comment"
 
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
-    panel = page.locator(panel_view("threads"))
-    panel_settled(page, view="threads")
-    expect(panel).to_be_visible()
-    expect_design_mode(page, on=False)
-    page.locator(".lf-fp-close").click()
-    panel_settled(page, open=False)
-
-    page.keyboard.press("l")
-    expect_design_mode(page)
     exit_mode.click()
     expect_design_mode(page, on=False)
     open_threads(page)

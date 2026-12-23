@@ -28,7 +28,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools
+from leaf_dev.browser import devtools, open_on_me
 from leaf_dev.in_page import clock
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1741,7 +1741,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     second = first.replace(reading, questions + reading)
     page = open_page(browser, live_url(serve(first, packages=("diff",))))
     door = page.locator(".lf-fp-leaf")
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Threads · "))
     target = (
         page.locator("#reading")
         if subject != "diff"
@@ -1760,7 +1760,7 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     (serve.page_dir / "index.html").write_text(second)
     expect(page.locator("lf-options")).to_have_count(3)
     expect(door).to_have_attribute(
-        "aria-label", re.compile(r"^On Me · 3 waiting on me · ")
+        "aria-label", re.compile(r"^Threads · 3 waiting on me · ")
     )
     if subject == "selection":
         assert (
@@ -1776,9 +1776,9 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
     editor.evaluate("node => node.setSelectionRange(5, 9)")
     (serve.page_dir / "index.html").write_text(first)
     expect(page.locator("lf-options")).to_have_count(0)
-    # With nothing on the user, the door opens the menu again: the comment they are
-    # writing stands open in its box, so the door counts no draft put away.
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
+    # The comment they are writing stands open in its box, so the icon counts no draft
+    # put away.
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Threads · "))
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property(
         "value", "Keep this comment while questions change."
@@ -1812,7 +1812,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     told(page)
     expect(page.locator("#subject p")).to_have_count(1)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Menu · ")
+        "aria-label", re.compile(r"^Threads · ")
     )
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "This occurrence matters.")
@@ -1823,7 +1823,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
         page, lambda: page.locator("#subject p").count() == 2
     ), "the revision waited for the clock after the box was put away"
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^On Me · 1 waiting on me, 1 draft unsent · ")
+        "aria-label", re.compile(r"^Threads · 1 waiting on me, 1 draft unsent · ")
     )
 
 
@@ -1975,7 +1975,7 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     )
     page = open_page(browser, live_url(serve(first)))
     expect_questions_answered(page, "0/3")
-    page.locator(".lf-fp-leaf").click()
+    open_on_me(page)
     panel_settled(page, view="on-list")
     cards = f"{panel_view('on-list')} .lf-fp-on-item"
     expect(page.locator(cards)).to_have_count(3)
@@ -2011,7 +2011,7 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     expect(page.locator(cards)).to_have_count(2)
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    page.locator(".lf-fp-leaf").click()
+    open_on_me(page)
     panel_settled(page, view="on-list")
     expect(page.locator(cards)).to_have_count(2)
     assert asked() == [

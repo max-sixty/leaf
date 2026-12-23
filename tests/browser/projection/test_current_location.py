@@ -51,6 +51,7 @@ from browser.threads import (
     thread_row,
 )
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import open_on_me
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -920,7 +921,7 @@ def test_an_on_me_card_represents_its_ask(browser, serve):
     """On Me's card for an ask represents the ask, as an On row did: focusing the
     card rings the ask, and its digits answer it there."""
     page = open_page(browser, serve(STORE_ASK_PAGE))
-    page.locator(".lf-fp-leaf").click()
+    open_on_me(page)
     panel_settled(page, view="on-list")
     card = page.locator(".lf-fp-on-item[data-lf-key='widget:store']")
     card.focus()

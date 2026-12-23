@@ -1737,10 +1737,11 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
 
 
 def test_page_modes_and_reading_surfaces_transition_cleanly(browser, serve):
-    """Reading and writing shortcuts (`g T`, `g i`, `g u`) exit active page modes and
-    stand down floating comment boxes without losing drafts, so Escape acts on the newly
-    opened view rather than being stolen by a background anchored comment box; view-state toggles
-    (`g H`) and interrupts (`g P` + Escape) leave the active page mode intact."""
+    """Reading and writing shortcuts (`g i`, `g u`) exit active page modes and stand down
+    floating comment boxes without losing drafts. Threads (`g T`) stands the box down too,
+    so Escape acts on the newly opened view rather than being stolen by a background
+    anchored comment box, and gives back the mode it opened over, as view-state toggles
+    (`g H`) and interrupts (`g P` + Escape) leave it intact."""
     html = leaf_page(
         "Page modes",
         '<h1 id="t">Page modes</h1>'
@@ -1786,10 +1787,11 @@ def test_page_modes_and_reading_surfaces_transition_cleanly(browser, serve):
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     expect(page.locator(panel_view("threads"))).to_be_visible()
-    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(panel_view("threads"))).to_have_count(0)
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator(".lf-drawing-mark")).to_have_count(1)
     drafts = stored_drafts(page)
     assert any(
         (draft.get("payload") or {}).get("drawing")
@@ -1799,7 +1801,6 @@ def test_page_modes_and_reading_surfaces_transition_cleanly(browser, serve):
 
     # View-state toggle (`g H`) and Interrupt (`g P` + Escape) leave Draw mode intact;
     # jumping to the first unread message (`g u`) exits Draw mode cleanly.
-    page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     page.keyboard.press("g")
     page.keyboard.press("Shift+h")

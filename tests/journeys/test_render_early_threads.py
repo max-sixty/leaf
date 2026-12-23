@@ -65,7 +65,7 @@ def _cold_page(browser, url, *, touch=False):
     wait_until_ready(page, through="upgraded")
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", "Menu · Loading comments and choices…"
+        "aria-label", "Threads · Loading comments and choices…"
     )
 
     def release():

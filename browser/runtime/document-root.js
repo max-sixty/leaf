@@ -588,7 +588,7 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
     const { input, reading } = mirrored;
     const drawn = new Set(
       [...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
-        key.textContent.trim(),
+        (key.getAttribute("data-lf-key-face") ?? key.textContent).trim(),
       ),
     );
     const around = new Set(

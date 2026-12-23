@@ -392,6 +392,40 @@ WORDY = {
 }
 
 
+def test_a_side_axis_s_title_stands_clear_of_its_top_number(browser, serve):
+    """Plot leaves room over the plot for 10px words. At Leaf's size the title of an
+    axis whose top number stands at the plot's edge would touch that number."""
+    body = """{
+  ariaLabel: "Checkout p99 by hour",
+  y: {label: "checkout p99 (ms)", domain: [0, 600]},
+  marks: [Plot.lineY([[13, 181], [14, 268], [15, 404]])],
+}"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("titled axis", '<h1 id="t">p99</h1>' + chart_markup("c", body))
+        ),
+    )
+    title = page.locator('#c [data-lf-plot="y-axis label"] text').bounding_box()
+    top = page.locator('#c [data-lf-plot="y-axis tick label"] text', has_text="600")
+    assert top.bounding_box()["y"] - (title["y"] + title["height"]) >= 3
+
+
+def test_a_chart_with_no_side_title_keeps_plot_s_room(browser, serve):
+    """Plot draws no title over values it has no name for, so the plot gives up no room."""
+    body = '{ariaLabel: "Checkout p99", marks: [Plot.lineY([181, 268, 404])]}'
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("untitled axis", '<h1 id="t">p99</h1>' + chart_markup("c", body))
+        ),
+    )
+    expect(page.locator('#c [data-lf-plot="y-axis label"]')).to_have_count(0)
+    line = page.locator('#c [data-lf-plot="line"] path').bounding_box()
+    top = page.locator("#c svg").bounding_box()["y"]
+    assert line["y"] - top == pytest.approx(20, abs=2)
+
+
 def test_a_chart_makes_room_for_its_own_words(browser, serve):
     """A chart whose words don't fit Plot's margins gives them the room they take, at a
     desktop's width and a phone's. Words too long for a phone leave the bars a third of
@@ -2014,6 +2048,25 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     ]
 
 
+@pytest.mark.parametrize("chart", ["p-dots", "p-bins"])
+def test_c_after_a_click_on_a_point_takes_that_point(browser, serve, chart):
+    """The pointer reads one point and moves on to another before the click, as a hand
+    does crossing the chart."""
+    page = open_page(browser, serve(POINTS_PAGE))
+    quote = page.locator("#lf-anchored-comment-box-quote")
+    expect(page.locator(f"#{chart} svg[role=img]")).to_be_visible()
+    page.mouse.move(*_shape_middle(page, chart, 0))
+    x, y = _shape_middle(page, chart, 1)
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    expect(page.locator(PREVIEW)).to_be_visible()
+    words = ", ".join(said(page))
+    page.mouse.click(x, y)
+    expect(page.locator(PREVIEW)).to_be_hidden()
+    page.keyboard.press("c")
+    expect(quote).to_have_text(f"\u00a7 chart \u00b7 {words}")
+
+
 def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, serve):
     """With the pointer resting on one dot, `c` takes the whole chart once Escape has
     put away the reading of the point the keys reached, rather than the dot."""
@@ -2036,6 +2089,20 @@ def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, s
     page.keyboard.press("c")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(quote).not_to_have_text(re.compile("week"))
+
+
+def test_c_after_a_click_the_keys_and_escape_takes_the_whole_chart(browser, serve):
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    chart = page.locator("#p-bins")
+    expect(chart.locator("svg[role=img]")).to_be_visible()
+    page.mouse.click(*_shape_middle(page, "p-bins", 0))
+    page.keyboard.press("ArrowRight")
+    expect(chart.locator(".lf-chart-at")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(chart.locator(".lf-chart-at")).to_be_hidden()
+    page.keyboard.press("c")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    expect(page.locator("#lf-anchored-comment-box-quote")).not_to_contain_text("ms")
 
 
 def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):

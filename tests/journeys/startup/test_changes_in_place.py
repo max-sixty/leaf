@@ -237,8 +237,9 @@ def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
     pane = page.locator("#pane")
     pane.evaluate("pane => { pane.scrollTop = pane.scrollHeight; }")
     compare_with(page, 1)
-    expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="others"] .lf-tabdiff')).to_have_text("")
+    notes = page.locator('[aria-controls="notes"]')
+    expect(notes).to_have_accessible_description("1 change")
+    expect(page.locator('[aria-controls="others"]')).to_have_accessible_description("")
     rendered(page)
 
     stops = []

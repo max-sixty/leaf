@@ -218,7 +218,7 @@ def test_a_published_page_reads_before_its_runtime_loads(published):
         expect(page.get_by_text("Words to read.")).to_be_visible()
         page.get_by_role("link", name="More").click()
         expect(page).to_have_url(url + "#more")
-        expect(page.locator("#town")).to_have_js_property("inert", True)
+        expect(page.locator("#town")).to_be_disabled()
         assert page.evaluate("() => window.ran") is None
     wait_until_ready(page)
     expect(page.get_by_text("Words to read.")).to_have_count(1)
@@ -270,7 +270,7 @@ def test_a_published_page_lands_on_its_fragment_before_its_runtime_loads(
         expect(page.locator("#p20")).to_be_in_viewport()
         if moves:
             page.mouse.move(100, 300)
-            page.mouse.wheel(0, -500)
+            page.mouse.wheel(0, -1000)
             expect(page.locator("#p20")).not_to_be_in_viewport()
             page.wait_for_function(
                 """() => new Promise(done => {

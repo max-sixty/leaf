@@ -41,7 +41,8 @@ import turbohtml
 
 from leaf.base.schema import BROWSER_DIRS, LAYER_TOP_FILES, MEDIA_DIR, RENDER_PROBES_DIR
 from leaf.source.layer import DOCUMENT_LAYER_ORDER
-from leaf.source.registry.contract import body_is_data
+from leaf.source.registry.contract import authored_inert, body_is_data, holds_for
+from leaf.source.registry.kernel import kernel_marks
 from leaf.source.resource_urls import authored_imports, dependency_reference
 from leaf.source.revision_artifact import Resource, RevisionArtifact, bind_imports
 from leaf.source.structure import (
@@ -51,6 +52,8 @@ from leaf.source.structure import (
     delivered_tree,
     element_attrs,
     is_plain_text_script_attrs,
+    layout_boxes,
+    layout_names,
     page_layout,
     rel_tokens,
     rewrite_attribute_references,
@@ -347,6 +350,53 @@ def _body_span(doc: SourceDocument) -> tuple[int, int]:
     return doc.authoring.wrapper_tags["body"][1], end
 
 
+def _layout_marks(doc: SourceDocument, registry: Mapping) -> dict[int, dict[str, str]]:
+    """The marks Leaf's stylesheets lay out the body's blocks by, keyed by where each
+    element starts: a widget's declarations (`$marks`), the page's Layout boxes, and
+    each flow with the room the blocks standing in it reach. The runtime paints the
+    same ones (`browser/runtime/readings/declared-marks.ts`)."""
+
+    def start(element) -> int | None:
+        location = getattr(element, "source_location", None)
+        return location and doc.offsets(location.start_tag)[0]
+
+    marks: dict[int, dict[str, str]] = {}
+    rooms: dict[int | None, set[str]] = {}
+    # Backwards, so what stands in a flow comes before the flow.
+    for element in reversed(doc.tree.select("body *")):
+        if (at := start(element)) is None:
+            continue
+        attrs = element_attrs(element)
+        entry = registry.get(element.tag, {}) if "-" in element.tag else {}
+        painted = {}
+        for key, mark in kernel_marks().items():
+            value = holds_for(attrs, entry.get(key))
+            if authored := mark.get("authored"):
+                inert = authored_inert(key, entry, attrs, content=element.tag != "main")
+                value = attrs.get(authored, value) if inert is None else None
+            if value is not None and value is not False:
+                painted[mark["attribute"]] = value if isinstance(value, str) else ""
+        if (
+            element.tag in {"section", "article", "details", "figure"}
+            and "data-lf-space" not in painted
+            and not layout_names(element)
+        ):
+            painted["data-lf-flow"] = ""
+        room = painted.get("data-lf-space")
+        if "data-lf-flow" in painted:
+            if reached := rooms.get(at):
+                room = "available" if "available" in reached else "wide"
+                painted["data-lf-reach"] = room
+        elif room is None and element.tag in {"pre", "table"}:
+            room = "content"
+        if room is not None:
+            rooms.setdefault(start(element.parent), set()).add(room)
+        marks[at] = painted
+    for box in layout_boxes(doc, registry):
+        marks[start(box)]["data-lf-layout-box"] = ""
+    return marks
+
+
 def standing_copy(doc: SourceDocument, registry: Mapping, entry: str) -> str:
     """The markup `doc`'s body holds, to show until the runtime draws the page.
 
@@ -363,13 +413,14 @@ def standing_copy(doc: SourceDocument, registry: Mapping, entry: str) -> str:
     who had scrolled on back to the section, once the runtime had loaded.
 
     What the page shows here has to stand where the runtime will draw it, so the copy
-    wears the marks that change how tall the page is: a set of views shows its first, as
+    wears the marks that change its layout (`_layout_marks`): a set of views shows its first, as
     its loading view does (`browser/runtime/host/widget-seat.ts`, `drawLoadingAuthored`),
     and a link to another site keeps the room of its arrow
     (`browser/runtime/base/links.ts`)."""
     start, end = _body_span(doc)
     edits: list[tuple[int, int, str]] = []
     marks: dict[int, dict[str, str | Literal[True]]] = {}
+    layout = _layout_marks(doc, registry)
 
     def mark(element, **attributes: str | Literal[True]) -> None:
         if element.source_location is not None:
@@ -390,6 +441,7 @@ def standing_copy(doc: SourceDocument, registry: Mapping, entry: str) -> str:
             closes = doc.offsets(location.end_tag or location.start_tag)[1]
             edits.append((opens - start, closes - start, ""))
             continue
+        mark(element, **layout.get(opens, {}))
         if element.tag in _CONTROLS:
             mark(element, disabled=True)
         if "contenteditable" in element.attrs:
@@ -407,7 +459,7 @@ def standing_copy(doc: SourceDocument, registry: Mapping, entry: str) -> str:
                 for child in element.children
                 if isinstance(child, turbohtml.Element) and child.matches(members)
             ]
-            mark(element, data_lf_views=True, data_lf_standing=True)
+            mark(element, data_lf_standing=True)
             for at, view in enumerate(views):
                 mark(view, data_lf_view=True, **({"hidden": True} if at else {}))
     edits += [(at, at, _attributes(added)) for at, added in marks.items()]

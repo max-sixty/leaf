@@ -918,7 +918,7 @@ def test_a_standing_copy_runs_nothing_and_takes_no_input():
         '<p inert contenteditable="true">Notes '
         '<a data-lf-external href="https://example.com/">out</a> '
         '<a href="/in">in</a></p>'
-        '<lf-tabs data-lf-views data-lf-standing id="t"><lf-tab data-lf-view id="a">A'
+        '<lf-tabs data-lf-views="" data-lf-standing id="t"><lf-tab data-lf-view id="a">A'
         '</lf-tab><lf-tab data-lf-view hidden id="b">B</lf-tab></lf-tabs></main>'
         '<script type="module" async src="/leaf.js" data-lf-runtime></script></body></html>'
     )

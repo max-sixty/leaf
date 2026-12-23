@@ -922,7 +922,9 @@ function panelCore({
         ),
         ShowItem.toLayer(({ key }) => Effect.sync(() => onLists.show(key))),
         UndoAnswer.toLayer(({ key }) => Effect.sync(() => onLists.undo(key))),
-        SendPage.toLayer(({ raw }) => Effect.sync(() => field.sendPage(raw))),
+        SendPage.toLayer(({ raw, lands }) =>
+          Effect.sync(() => field.sendPage(raw, lands)),
+        ),
         SavePage.toLayer(() => Effect.sync(field.savePage)),
         PressFieldEnd.toLayer(() => Effect.sync(field.pressEnd)),
       ),

@@ -1174,6 +1174,7 @@ describe("product-site delivery", () => {
       expect(request.url).toBe(
         "http://container/examples/triage-board/_leaf/agent/prewarm",
       );
+      expect(request.headers.get("Leaf-Record-Scope")).toBe(SCOPE);
       expect(logged).toHaveBeenCalledWith(
         expect.objectContaining({ event: "container_prewarm_completed" }),
       );
@@ -2676,6 +2677,43 @@ describe("website page agent", () => {
       expect(await (await state()).text()).toBe("container");
       expect(destroy).toHaveBeenCalledOnce();
       expect(ctx.container.start).toHaveBeenCalledOnce();
+    } finally {
+      close();
+    }
+  });
+
+  it("leaves a record another protocol wrote alone, and says the site is being updated", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const ctx = sessionContext(storage);
+      const session = new LeafSession(ctx as never, environment());
+      const edge = environment();
+      const earlier = `${PROTOCOL - 1}.${STORE_FORMAT}`;
+      Object.assign(edge, {
+        ASSETS: {
+          fetch: async () => Response.json({ ...MANIFEST, scope: earlier }),
+        } as unknown as Fetcher,
+      });
+      getByName.mockReturnValue(session as never);
+      const ask = (path: string, init: RequestInit = {}) =>
+        worker.fetch(
+          new Request(`https://leaf.page/examples/triage-board/${path}`, {
+            ...init,
+            headers: {
+              Cookie: `__Host-leaf-page=${"0e".repeat(16)}; ${activeMarker("/examples/triage-board", earlier)}`,
+            },
+          }),
+          edge,
+          executionContext(),
+        );
+      const opened = await ask("");
+      expect(opened.status).toBe(503);
+      expect(opened.headers.get("Refresh")).toBe("2");
+      expect(await opened.text()).toContain("leaf.page is being updated.");
+      expect(opened.headers.get("Set-Cookie")).toBeNull();
+      const sent = await ask("api/event", { method: "POST", body: "{}" });
+      expect(sent.status).toBe(503);
+      expect(ctx.container.start).not.toHaveBeenCalled();
     } finally {
       close();
     }

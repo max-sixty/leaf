@@ -170,9 +170,8 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
 ):
     """A tab whose session ended says, once its server stops, how to get the page back,
     whether it read that the session had ended or was hidden behind the terminal and
-    couldn't. A pick made then says that this tab keeps it, and a comment's receipt that
-    it sends when the page is back, with no error and no title on its way. Both reach
-    the log once a server answers again."""
+    couldn't. A pick made then and a comment's receipt say that this tab keeps them, with
+    no error and no title on its way. Both reach the log once a server answers again."""
     url = serve(QUESTION_PAGE)
     record_claim(serve.page_dir)
     page = open_page(browser, url)
@@ -203,7 +202,7 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     write(page_comment(page), words)
     page.keyboard.press("ControlOrMeta+Enter")
     expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
-        "Sends when the page is back"
+        "Kept in this tab until the page is back"
     )
     expect(page.locator(".lf-thread-name-pending")).to_have_count(0)
     expect(leaf).to_have_attribute("aria-label", offline)

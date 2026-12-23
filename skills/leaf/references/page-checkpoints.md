@@ -63,8 +63,9 @@ stays on that version.
 
 ## Ending
 
-Answer every update and finish your tasks. Stamp a record in a version that still shows
-any question left open, then close the page:
+Leave a page up for as long as the user may come back to it. To close one they are done
+with, answer every update and finish your tasks. Stamp a record in a version that still
+shows any question left open, then close the page:
 
 ```bash
 leaf page close <page>

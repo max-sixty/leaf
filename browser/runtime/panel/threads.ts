@@ -32,12 +32,7 @@ import {
 import { threadLeading, threadWord } from "../records/thread/workflow.js";
 import { shortAgo } from "../state/clock.js";
 import { agentAtom } from "../state/semantic-state.js";
-import {
-  isNews,
-  lastChange,
-  newestFirst,
-  threadCounts,
-} from "../state/thread/model.js";
+import { isNews, lastChange, newestFirst } from "../state/thread/model.js";
 
 type ThreadRecord = ThreadCollection["threads"][number];
 
@@ -354,7 +349,6 @@ export function createThreads(
     return {
       drafts: draftsListing(get).rows,
       open,
-      openCount: searched ? open.length : threadCounts(threads).open,
       resolved: resolvedOpen ? resolved : [],
       hasResolved: resolved.length > 0,
       resolvedCount: threads.filter((thread) => thread.resolved).length,

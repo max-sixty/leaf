@@ -1119,7 +1119,6 @@ const reactKeys = (
                   command: "reaction.open",
                   keys: ["e"],
                   title: "reactions",
-                  description: "On the agent's latest reply",
                   does: "runs",
                 },
               ],
@@ -1391,13 +1390,7 @@ const ThreadMessageNoDeps = Html.component({
               .attr("title", editedWords(message.edited))
               .children("edited")
           : null,
-        kept
-          ? h.span
-              .key("kept")
-              .class("lf-msg-kept")
-              .attr("title", "The edit is kept; open it to save or discard")
-              .children("unsaved edit")
-          : null,
+        kept ? h.span.key("kept").class("lf-msg-kept").children("unsaved edit") : null,
       ]),
       message.unread
         ? h.span

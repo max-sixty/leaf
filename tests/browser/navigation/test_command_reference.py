@@ -99,17 +99,14 @@ def test_only_controls_and_boxes_with_something_out_of_sight_take_a_tab_stop(
 def test_an_option_that_runs_from_nowhere_still_says_its_keys_and_why(browser, serve):
     """A row the reference lists but can't run from where the user is, such as the
     browser's caret browsing or its Back, is a disabled option that still says its
-    title, its keys and its description to a screen reader, as every runnable command
-    does: the row's words are its name. Back is listed in the platform's spelling,
+    title and its keys to a screen reader, as every runnable command does: the row's
+    words are its name. Back is listed in the platform's spelling,
     since a walk or Go-to leaves the entry it returns to."""
     page = open_page(browser, serve(CONTROL_LABEL_PAGE))
     page.keyboard.press("?")
     for command, name in [
-        ("browser.caret", r"^Caret browsing F7.*Select text with the keyboard caret"),
-        (
-            "browser.history.back",
-            r"^Back (Command\+\[|Alt\+ArrowLeft) Return to the place the last walk",
-        ),
+        ("browser.caret", r"^Caret browsing F7"),
+        ("browser.history.back", r"^Back (Command\+\[|Alt\+ArrowLeft)"),
     ]:
         option = page.locator(
             f'.lf-command-reference [role=option][data-lf-command="{command}"]'
@@ -943,19 +940,19 @@ def test_question_mark_in_the_reference_follows_typing_and_the_preference(
 
 def test_the_reference_announces_only_the_command_it_shows_chosen(browser, serve):
     """The line under the search says the chosen command while the results show it
-    chosen, and goes back to the count once they don't."""
+    chosen, and goes back to how many a search shows once they don't."""
     page = open_page(browser, serve(NOTED_PAGE))
     page.keyboard.press("?")
     search = page.get_by_role("combobox", name="Search commands")
     meta = page.locator(".lf-command-reference-meta")
     search.fill("t next")
     page.keyboard.press("ArrowDown")
-    expect(meta).to_have_text(re.compile(r"^Next thread or draft · t · ⏎ activate$"))
+    expect(meta).to_have_text(re.compile(r"^Next thread or draft · t$"))
     page.get_by_role("checkbox", name="Quick keyboard shortcuts").uncheck()
     expect(
         page.locator('.lf-command-reference [role=option][aria-selected="true"]')
     ).to_have_count(0)
-    expect(meta).to_have_text(re.compile(r" commands · ↑↓ choose · ⏎ activate$"))
+    expect(meta).to_have_text(re.compile(r"^\d+ of \d+$"))
 
 
 def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(

@@ -501,7 +501,7 @@ export const FileTree = Html.component({
       : !files.length
         ? "No files."
         : model.rows === 0
-          ? "No matching files."
+          ? "Nothing matches."
           : null;
     return drawRoot(h, (root) =>
       root.on("focus", FileTreeMessage.ReachedNavigator()).children(

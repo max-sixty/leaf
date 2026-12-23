@@ -486,9 +486,7 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
     round_trip(page)
     expect(page.locator("#idea-csv-export")).to_have_attribute("selected", "")
 
-    done = choices.get_by_role(
-        "button", name="Done: these picks are complete", exact=True
-    )
+    done = choices.get_by_role("button", name="Done", exact=True)
     done.tap()
     round_trip(page)
     expect_questions_answered(page, "1/1")
@@ -502,9 +500,7 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
     expect(page.locator("#idea-shared-filters")).to_have_attribute("selected", "")
     expect(page.locator("#idea-csv-export")).to_have_attribute("selected", "")
 
-    choices.get_by_role(
-        "button", name="Undo Done: reopen these options", exact=True
-    ).tap()
+    choices.get_by_role("button", name="Done", exact=True).tap()
     round_trip(page)
     expect_questions_answered(page, "0/1")
     choices.get_by_text("Export the filtered table", exact=True).tap()

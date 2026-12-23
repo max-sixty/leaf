@@ -422,7 +422,6 @@ const GO_TO_DOOR: KeyScope = {
     {
       command: GO_TO_OPEN,
       title: "go to",
-      description: "Show hints for targets, panels and page edges",
       keys: [GO_TO_KEY],
       does: "runs",
     },

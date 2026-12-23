@@ -536,7 +536,7 @@ export const Activity = Html.component({
           .class("lf-activity-empty")
           .attr("data-lf-gen", "1")
           .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
-          .children("Nothing shown yet."),
+          .children("Nothing yet."),
       ),
     );
   },

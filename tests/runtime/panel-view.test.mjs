@@ -642,7 +642,6 @@ test("renders Menu and Threads views inline and emits their events directly", as
                 age: null,
               },
             ],
-            openCount: 1,
             resolved: [],
             hasResolved: true,
             resolvedCount: 1,
@@ -863,7 +862,6 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
             age: null,
           },
         ],
-        openCount: 1,
         resolved: [
           {
             key: "t-done",
@@ -1134,7 +1132,6 @@ const threadsStage = (openingKey, names, searched = false) => ({
         status: null,
         age: null,
       })),
-      openCount: names.length,
       resolved: [],
       hasResolved: false,
       resolvedCount: 0,
@@ -1423,7 +1420,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
               age: null,
             },
           ],
-          openCount: 1,
           resolved: [],
           hasResolved: true,
           resolvedCount: 1,

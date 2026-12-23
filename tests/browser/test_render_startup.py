@@ -186,7 +186,7 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     if watched:
         told(page)
         expect(panel_field(page)).to_have_attribute(
-            "placeholder", re.compile(r"^No agent; answers saved\b")
+            "placeholder", re.compile(r"^No agent\b")
         )
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
     if not watched:

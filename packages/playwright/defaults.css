@@ -137,7 +137,7 @@ lf-trace-bookmark {
   block-size: calc(var(--lf-trace-rows) * var(--lf-trace-row) + 6px);
 }
 .lf-trace-timeline .lf-trace-lane-captures {
-  block-size: 14px;
+  block-size: 0.875rem;
 }
 .lf-trace-scroller {
   --lf-drawing: 1;

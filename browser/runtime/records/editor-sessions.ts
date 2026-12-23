@@ -200,7 +200,10 @@ type Session = {
   keeps: number;
   // The upload running in it, with the press of Send kept until it lands and how many
   // inputs the user had made by then (dom/user-inputs.js, `entryInputCount`).
-  upload: { moved: boolean; send: { alternate: boolean; inputs: number } | null } | null;
+  upload: {
+    moved: boolean;
+    send: { alternate: boolean; inputs: number } | null;
+  } | null;
   readonly dictation: Dictation;
 };
 

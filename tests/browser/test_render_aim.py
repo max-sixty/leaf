@@ -749,7 +749,8 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
                 '<div style="height: 700px"></div>',
             )
         ),
-        init_script=EDITOR_ROOTS,
+        # The row stands under the page, so no tab holds the box off the window's foot.
+        init_script=EDITOR_ROOTS + ROW_STANDS,
     )
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)

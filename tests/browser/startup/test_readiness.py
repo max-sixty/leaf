@@ -2501,7 +2501,8 @@ def test_a_tab_reloads_into_a_page_made_again_in_its_place(
     """A page this Leaf can't read is made again at its own address, from its first
     revision (`refusals.PageUnreadable`). A tab left open on a later revision of the page
     that stood there reloads onto the new one by itself once the user leaves the box they
-    are typing in, with the words they hadn't sent still in it."""
+    are typing in, with the words they hadn't sent still in it, and a comment kept on a
+    passage sends from its own box."""
     url = serve(LONG_PAGE)
     page_dir, port = serve.page_dir, serve.servers[-1].port
     _publish(page_dir, 2, LONG_PAGE, "second")
@@ -2509,6 +2510,10 @@ def test_a_tab_reloads_into_a_page_made_again_in_its_place(
     typed = "Words not sent yet."
     write(page_comment(page), typed)
     assert stored_draft_text(page, "general") == typed
+    passage = "On this passage, not sent either."
+    page.locator("#p3").click(click_count=3)
+    page.locator(".lf-response-control").click()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), passage)
 
     with restarting(page):
         serve.servers.pop().close()
@@ -2529,6 +2534,13 @@ def test_a_tab_reloads_into_a_page_made_again_in_its_place(
         page.evaluate("document.activeElement.blur()")
         expect(page.get_by_text("Made again.")).to_be_attached()
     expect(page_comment(page)).to_have_js_property("value", typed)
+    page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click()
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_have_js_property("value", passage)
+    with sending(page, "the kept comment"):
+        box.press("ControlOrMeta+Enter")
+    sent = [e for e in events_model.read_events(page_dir) if e["kind"] == "comment"]
+    assert [(e["text"], e["revision"]) for e in sent] == [(passage, 1)]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

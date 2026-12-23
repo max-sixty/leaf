@@ -23,6 +23,7 @@ from render_harness import (
     open_page,
     put_preview_away,
     resized,
+    rgb_pixels,
     scroll_settled,
     sending,
     stamp_page,
@@ -1599,4 +1600,4 @@ def test_a_column_s_dot_leads_its_name_on_a_right_to_left_page(browser, serve):
     assert words["right"] >= 14
     heading = Image.open(io.BytesIO(name.screenshot())).convert("RGB")
     lead = heading.crop((heading.width - 12, 0, heading.width, heading.height))
-    assert any(green > red + 40 for red, green, _blue in lead.get_flattened_data())
+    assert any(green > red + 40 for red, green, _blue in rgb_pixels(lead))

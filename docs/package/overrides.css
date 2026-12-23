@@ -31,6 +31,8 @@ body.site-page nav.sitenav .brand {
 }
 
 body.site-page nav.sitenav a {
+  min-inline-size: 24px;
+  padding-block: 1px;
   color: var(--lf-muted);
   text-decoration: none;
 }

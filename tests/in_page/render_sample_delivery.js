@@ -74,17 +74,12 @@ export function threadRequestIs(state                         )          {
   return state === "received" ? request !== null : answered;
 }
 
-/** Post a comment of `text` sent as attempt `attempt` straight to the sample's server,
- *  under the layer the server serves, as a page's send does. */
+/** Post a comment of `text` sent as attempt `attempt` straight to the sample's server. */
 export async function postComment(text        , attempt        )                {
-  const state = await servedState("api/state");
   const comment                 = { kind: "comment", revision: 1, text, attempt };
   const response = await fetch("api/event", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Leaf-Layer": state.layer.identity,
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(comment),
   });
   if (!response.ok) throw new Error(await response.text());

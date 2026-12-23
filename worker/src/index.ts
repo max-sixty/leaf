@@ -77,6 +77,7 @@ import {
   readBoundedText,
   releaseAssetRoute,
   sampleCorsHeaders,
+  sampleHeaders,
   sampleObjectId,
   sessionCookie,
   sessionFromCookie,
@@ -881,6 +882,12 @@ async function staticState(
   return answer;
 }
 
+const NO_SERVICE_WORKER = `self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) =>
+  event.waitUntil(self.registration.unregister()),
+);
+`;
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestStarted = Date.now();
@@ -888,6 +895,17 @@ export default {
     const pathname = url.pathname;
     if (isPrivatePageRequest(pathname)) {
       return new Response("not found", { status: 404 });
+    }
+    // Leaf registers no service worker, and a browser asks for the script of one it has
+    // on each visit, so the answer is a worker that removes itself.
+    if (request.headers.has("Service-Worker")) {
+      return new Response(NO_SERVICE_WORKER, {
+        headers: {
+          "Cache-Control": "no-store",
+          "Content-Type": "text/javascript",
+          "Service-Worker-Allowed": "/",
+        },
+      });
     }
     const manifest = await siteManifest(request, env);
     const releasedAsset = releaseAssetRoute(pathname, manifest);
@@ -954,14 +972,12 @@ export default {
       const forwarded = new Request(request);
       forwarded.headers.delete("Cookie");
       const fetched = await env.PAGES.get(id).fetch(forwarded);
-      const response = new Response(fetched.body, fetched);
-      response.headers.delete("Set-Cookie");
-      if (route.inside.endsWith("/api/release"))
-        response.headers.delete("Leaf-Session");
       // Every answer reaches the opaque frame readable, including one the session
       // object gives for its stopped or lost container rather than Python.
-      for (const [name, value] of Object.entries(sampleCorsHeaders(request.headers)))
-        response.headers.set(name, value);
+      const headers = sampleHeaders(request.headers, fetched.headers);
+      if (route.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
+      const { status, statusText } = fetched;
+      const response = new Response(fetched.body, { status, statusText, headers });
       // Only the container can admit this capability. After admission, retain the
       // same bounded, redacted cloud evidence as a parent batch; the clone lets
       // the native request also keep its full local trace.
@@ -974,6 +990,14 @@ export default {
         );
       return response;
     }
+
+    // Leaf's pages post only from the site itself, and a live sample's posts are answered
+    // above.
+    if (
+      request.method === "POST" &&
+      request.headers.get("Sec-Fetch-Site") === "cross-site"
+    )
+      return new Response("leaf.page takes no posts from other sites", { status: 403 });
 
     const secure = url.protocol === "https:";
     const cookie = request.headers.get("Cookie");

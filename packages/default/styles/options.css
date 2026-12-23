@@ -174,13 +174,12 @@ lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
   }
 }
 /* The option the page advises wears a chip after the name's last word, in the agent's blue,
- * since only the user picks in green. A card with no `strong` of its own to follow wears it at
- * the end of its first line, so the name beside it, whatever holds that, stays level with
- * the mark, and a picture opens under it.
+ * since only the user picks in green. A card with no `strong` of its own floats it to the end
+ * of the first line, which keeps the name level with the mark. An opening picture clears it.
  *
- * The chip is inline text opening with a zero-width space, which stays on the name's line
- * and takes the margin with it, so a chip that wraps starts at the name's edge. Its own
- * no-break spaces pad it, since an inline box's padding would stay behind too. */
+ * After a name, the chip is inline text opening with a zero-width space, which stays on the
+ * name's line and takes the margin with it, so a chip that wraps starts at the name's edge.
+ * Its own no-break spaces pad it, since an inline box's padding would stay behind too. */
 lf-option[label][recommended] > strong:first-of-type::after,
 lf-option[label][recommended]:not(:has(> strong))::before,
 lf-option:not([label])[recommended]::after {
@@ -198,7 +197,7 @@ lf-option[label][recommended]:not(:has(> strong)) {
     margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
     padding-block: 0;
   }
-  & > :is(figure, img, picture, svg, video) {
+  & > :is(figure, svg, img):is([part~="mark"] + *, :first-child) {
     clear: inline-end;
   }
 }

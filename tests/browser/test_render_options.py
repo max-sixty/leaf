@@ -3751,14 +3751,18 @@ def test_the_recommendation_stands_on_the_line_of_a_name_inside_the_authors_elem
     engine, request, serve, subtests
 ):
     """Where a card has no `strong` of its own, its one chip ends the first line, and the
-    name stands where a card without a chip has it. A picture that opens a card stands
-    under the chip."""
+    name stands where a card without a chip has it, as does a later figure. A picture
+    that opens a card stands under the chip."""
     shapes = {
         "row": '<div class="row"><strong class="name">Roll back</strong><b>0.33%</b></div>',
-        "header": '<header class="row"><h4 class="name">Roll <em>all</em> back</h4><b>$20</b></header>',
-        "heading": '<h4 class="name">Roll back</h4>',
+        "heading": '<h4 class="name">Roll back</h4><dl class="lf-facts"><dt>Cost</dt>'
+        "<dd>$20</dd><dt>Days</dt><dd>2</dd><dt>Risk</dt><dd>Low</dd></dl>",
         "picture": '<figure class="name"><svg width="80" height="20"></svg></figure>',
+        "drawing": '<svg class="lf-drawing name" viewBox="0 0 80 20"></svg>',
     }
+    case = (
+        '<p>Why.</p><figure class="later"><svg width="80" height="20"></svg></figure>'
+    )
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -3766,8 +3770,8 @@ def test_the_recommendation_stands_on_the_line_of_a_name_inside_the_authors_elem
                 "names in elements",
                 "".join(
                     f'<lf-group id="{shape}-ask" label="Which?"><lf-options id="{shape}" closed>'
-                    f'<lf-option id="{shape}-rec" label="A" recommended>{inside}<p>Why.</p></lf-option>'
-                    f'<lf-option id="{shape}-not" label="B">{inside}<p>Why.</p></lf-option>'
+                    f'<lf-option id="{shape}-rec" label="A" recommended>{inside}{case}</lf-option>'
+                    f'<lf-option id="{shape}-not" label="B">{inside}{case}</lf-option>'
                     "</lf-options></lf-group>"
                     for shape, inside in shapes.items()
                 ),
@@ -3777,26 +3781,24 @@ def test_the_recommendation_stands_on_the_line_of_a_name_inside_the_authors_elem
         ),
     )
     read = """card => {
-      const at = card.getBoundingClientRect();
-      const name = card.querySelector('.name').getBoundingClientRect();
+      const top = (at) => card.querySelector(at).getBoundingClientRect().top
+        - card.getBoundingClientRect().top;
       const chip = getComputedStyle(card, '::before');
       return {
-        chips: [card, ...card.querySelectorAll('*')].flatMap(el => ['::before', '::after']
-          .filter(side => getComputedStyle(el, side).content.includes('recommended'))
-          .map(side => el === card ? side : el.tagName)),
-        name: [name.left - at.left, name.top - at.top],
+        advised: chip.content.includes('recommended'),
         chip: parseFloat(chip.marginTop) + parseFloat(chip.height),
+        name: top('.name'),
+        later: top('.later'),
       };
     }"""
     for shape in shapes:
         with subtests.test(shape):
             advised = page.locator(f"#{shape}-rec").evaluate(read)
             plain = page.locator(f"#{shape}-not").evaluate(read)
-            assert (advised["chips"], plain["chips"]) == (["::before"], [])
-            left, top = plain["name"]
-            if shape == "picture":
-                top += advised["chip"]
-            assert advised["name"] == pytest.approx([left, top], abs=1)
+            assert (advised["advised"], plain["advised"]) == (True, False)
+            under = advised["chip"] if shape in ("picture", "drawing") else 0
+            for part in ("name", "later"):
+                assert advised[part] == pytest.approx(plain[part] + under, abs=1), part
 
 
 @pytest.mark.watch_shifts

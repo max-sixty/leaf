@@ -36,6 +36,7 @@ from render_harness import (
     moved_glyphs,
     open_latest,
     open_page,
+    page_comment,
     panel_says,
     press_draft_control,
     resized,
@@ -935,6 +936,121 @@ def test_opening_a_draft_moves_nothing_after_it(engine, request, serve):
         assert draft.evaluate(below, f"after-e{n}") == pytest.approx(after, abs=1), name
         page.keyboard.press("Escape")
         expect(draft.locator("leaf-text")).to_have_count(0)
+
+
+def compose(page, words):
+    """Put `words` in as an input method does."""
+    if page.context.browser.browser_type.name == "chromium":
+        session = page.context.new_cdp_session(page)
+        end = {"selectionStart": len(words), "selectionEnd": len(words)}
+        session.send("Input.imeSetComposition", {"text": words, **end})
+        session.send("Input.insertText", {"text": words})
+    else:
+        # Firefox's driver inserts text as a composition.
+        page.keyboard.insert_text(words)
+
+
+CELLS = r"""| Step | Owner | Day |
+| --- | --- | --- |
+| Thaw | Bo | noon \| |
+| Melt | Cy |  |
+| Freeze | Ana | Monday |"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
+    engine, request, serve, subtests
+):
+    """Words typed at the end of a cell keep the order they were typed in, spaces and
+    all, and stay in the cell. End goes to the end of the last cell's words, past an
+    escaped `|` and into a cell with none, Home to the start of the first's, and the
+    right arrow takes the caret from one to the other. On the empty line under a table,
+    in a quote or out of one, End stays on that line."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Cells",
+                '<h1>Cells</h1><lf-draft id="cells"><pre>Words.</pre></lf-draft>',
+            )
+        ),
+        init_script=MARGIN_EDITOR_ROOTS,
+    )
+
+    def draft():
+        draft_control(page, "edit", "cells").click()
+        return page.locator("#cells leaf-text")
+
+    for name, opened in (("draft", draft), ("comment", lambda: page_comment(page))):
+        with subtests.test(name):
+            field = opened()
+            expect(field).to_be_focused()
+            write(field, CELLS)
+            held = CELLS
+
+            def stands(cell, typed, field=field):
+                nonlocal held
+                held = held.replace(cell, typed)
+                assert field.evaluate("field => field.value") == held
+
+            page.keyboard.press("End")
+            page.keyboard.type(" at noon")
+            stands("| Monday |", "| Monday at noon |")
+            page.keyboard.press("Space")
+            compose(page, "正午")
+            stands("| Monday at noon |", "| Monday at noon 正午 |")
+            page.keyboard.press("Home")
+            for _ in "Freeze":
+                page.keyboard.press("ArrowRight")
+            page.keyboard.type(" it all")
+            stands("| Freeze |", "| Freeze it all |")
+            rendered(page)
+            x, y = field.evaluate(
+                """field => {
+                  const walker = document.createTreeWalker(
+                    window.marginEditorRoots.get(field), NodeFilter.SHOW_TEXT);
+                  while (!walker.nextNode().data.includes('Ana'));
+                  const words = document.createRange();
+                  words.selectNodeContents(walker.currentNode);
+                  const {right, top, height} = words.getBoundingClientRect();
+                  return [right - 1, top + height / 2];
+                }"""
+            )
+            page.mouse.click(x, y)
+            page.keyboard.type(" and Bob")
+            stands("| Ana |", "| Ana and Bob |")
+            at = "field => field.selectionStart"
+            page.keyboard.press("End")
+            last = field.evaluate(at)
+            page.keyboard.press("Home")
+            stops = [field.evaluate(at)]
+            while stops[-1] < last:
+                page.keyboard.press("ArrowRight")
+                stops.append(field.evaluate(at))
+                assert stops[-1] > stops[-2], (stops, held)
+            page.keyboard.press("ArrowUp")
+            page.keyboard.press("End")
+            page.keyboard.type("by then")
+            stands("| Cy |  |", "| Cy | by then |")
+            page.keyboard.press("ArrowUp")
+            page.keyboard.press("End")
+            page.keyboard.type(" or so")
+            stands(r"noon \| |", r"noon \| or so |")
+            for lead in ("", "> ", "- "):
+                rest = lead.replace("-", " ")
+                held = lead + CELLS.replace("\n", "\n" + rest)
+                write(field, held)
+                page.keyboard.press("End")
+                page.keyboard.type(" at noon")
+                stands("| Monday |", "| Monday at noon |")
+                page.keyboard.press("Home")
+                page.keyboard.type("Deep ")
+                stands("| Freeze |", "| Deep Freeze |")
+                held += "\n" + rest
+                write(field, held)
+                page.keyboard.press("End")
+                assert field.evaluate(at) == len(held)
+                assert field.evaluate("field => field.value") == held
 
 
 def test_a_new_bullet_moves_the_rows_below_once(browser, serve):
@@ -2545,16 +2661,7 @@ def test_words_composed_on_a_blank_line_keep_the_block_gap(browser, serve):
     write(editor, "Alpha.\n\nBravo.")
     editor.evaluate("field => field.setSelectionRange(7, 7)")
     editor.press("Enter")
-    if browser.browser_type.name == "chromium":
-        session = page.context.new_cdp_session(page)
-        session.send(
-            "Input.imeSetComposition",
-            {"text": "x", "selectionStart": 1, "selectionEnd": 1},
-        )
-        session.send("Input.insertText", {"text": "x"})
-    else:
-        # Firefox's driver inserts text as a composition.
-        page.keyboard.insert_text("x")
+    compose(page, "x")
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
 
 

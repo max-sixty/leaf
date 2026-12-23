@@ -54,7 +54,6 @@ import type {
   ServedState,
 } from "../../browser/types/contract.js";
 import {
-  CHUNK_BYTES,
   PageStore,
   prepareStateDelivery,
   readPageDrafts,
@@ -105,9 +104,6 @@ export interface Env {
   OPENAI_API_KEY: string;
 }
 
-const siteRelease = Schema.String.check(
-  Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u),
-);
 // The fields of the runtime's `reportPageError` event the edge reads. Admission stays
 // the container's: this only recognizes a fault, which the edge logs and never admits.
 const pageFaultSchema = Schema.Struct({
@@ -121,7 +117,6 @@ const pageReadSchema = Schema.Struct({
   attempt: Schema.optional(Schema.String),
 });
 const passiveEventSchema = Schema.Union([pageFaultSchema, pageReadSchema]);
-const decodeSiteRelease = Schema.decodeUnknownOption(siteRelease);
 const decodePassiveEvent = Schema.decodeUnknownOption(passiveEventSchema);
 const MAX_PASSIVE_EVENT_BYTES = 64 * 1024;
 // How much of a page fault's words the edge logs.
@@ -264,19 +259,7 @@ export class LeafSession extends DurableObject<Env> {
     }
     const blob = /^\/blobs\/([0-9a-f]{64})$/.exec(path);
     if (blob !== null && request.method === "PUT") {
-      // Bound the body before it enters SQLite.
-      let length = 0;
-      const body = request.body?.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            length += chunk.byteLength;
-            if (length > CHUNK_BYTES)
-              throw new Error("page storage chunk exceeds 1 MiB");
-            controller.enqueue(chunk);
-          },
-        }),
-      );
-      await this.pages.saveBlob(blob[1], await new Response(body).arrayBuffer());
+      await this.pages.saveBlob(blob[1], await request.arrayBuffer());
       return new Response(null, { status: 204 });
     }
     if (request.method === "PUT" && path === "/publication") {
@@ -748,7 +731,7 @@ function recordPageFault(
     route: route.root,
     // The document's release, which a tab not yet reloaded past a deploy still names,
     // beside the edge's.
-    release: Option.getOrNull(decodeSiteRelease(request.headers.get("Leaf-Release"))),
+    release: request.headers.get("Leaf-Release"),
     currentRelease: manifest.release,
     revision: fault.revision ?? null,
     reason: fault.text.slice(0, PAGE_FAULT_REASON_CHARS),
@@ -977,13 +960,9 @@ async function staticState(
   if (!response.ok) return new Response("state unavailable", { status: 503 });
   const state = (await response.json()) as ServedState;
   prepareStateDelivery(state, request);
-  // Stored and asked for again before each reuse, as every Leaf server's state answer
-  // is (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`), so it names the request headers its body
-  // turns on.
   const answer = Response.json(state, {
     headers: {
       "Cache-Control": "no-cache",
-      Vary: "Leaf-Data-Version, Leaf-Release, Leaf-View-Revision",
       "Leaf-Session": "passive",
     },
   });
@@ -1140,7 +1119,6 @@ export default {
       if (existing === null) {
         return new Response("interaction batch has no page session", { status: 400 });
       }
-      const sourceId = request.headers.get("CF-Connecting-IP") ?? sessionId;
       return recordInteractions(
         request,
         route,
@@ -1151,7 +1129,7 @@ export default {
             ctx.waitUntil(env.PAGES.getByName(privateContainer).stay());
           if (startsTyping(batch))
             ctx.waitUntil(
-              prewarmContainer(env, privateContainer, reference, route.root, sourceId),
+              prewarmContainer(env, privateContainer, reference, route.root),
             );
         },
       );
@@ -1165,12 +1143,8 @@ export default {
       if (event?.kind === "read") {
         return unrecordedRead(event, manifest, route, reference);
       }
-      if (event?.kind === "error") {
-        if (existing === null) {
-          return new Response("page error has no page session", { status: 400 });
-        }
+      if (event?.kind === "error")
         return recordPageFault(request, event, manifest, route, reference);
-      }
     }
     if (!active && request.method === "GET" && route.inside === "api/state") {
       return staticState(request, env, manifest, route, reference);
@@ -1272,11 +1246,11 @@ export default {
     if (existing === null) {
       answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
     }
+    if (showing) stampDelivery(answer.headers, route, manifest);
     // Only Python's own answer, which names its session (`Leaf-Session: active`), shows
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
-    if (showing) stampDelivery(answer.headers, route, manifest);
     // Showing a page's live samples writes nothing on it, so a published page stays one,
     // whose open tab asks no container for news. The same goes for a sample's release.
     if (request.method === "POST" && route.inside === "api/samples")

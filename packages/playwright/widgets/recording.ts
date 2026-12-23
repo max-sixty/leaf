@@ -22,13 +22,13 @@ export const PHASES = {
   start: "Start",
   end: "Completion",
 };
-export type Phase = keyof typeof PHASES;
+type Phase = keyof typeof PHASES;
 export type Picture = Recording["images"][number] & {
   readonly datum: string;
   readonly time: number;
   readonly label: string;
 };
-export type Call = RecordedAction & {
+type Call = RecordedAction & {
   readonly datum: string;
   readonly start: number;
   readonly finish: number;

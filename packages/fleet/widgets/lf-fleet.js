@@ -23,8 +23,9 @@
  * - Selection, search filter, overlay drawer, popover target, Sweep, rail order, and
  *   what the reader saw on entering the sidebar (`held`, `model.ts` "Rail order") live
  *   in component `Model`. The address names the shown page (`stage.ts`), and arrival
- *   starts `selectedKey` at the key the address names, which the first listing that
- *   holds the page completes (`addressedPage`).
+ *   shows the page it names (`addressed`), else the rail's first. From then on
+ *   `selectedKey` changes only as the user moves: a page leaves the list while its
+ *   server restarts, and the user may be writing in it.
  * - Rows hold their places while the reader's pointer or focus is in the sidebar, and
  *   move once both leave it, or once the reader leaves the window, which glides the rows
  *   there (`GlideRows`), or hides the tab. A press on a row moves focus into the framed
@@ -266,6 +267,9 @@ const SweepSchema = Schema.Struct({
 });
 
 const FleetModel = Schema.Struct({
+  // The start of the key the address named on arrival (`addressedPage`).
+  addressed: Schema.NullOr(Schema.String),
+  // The page shown, listed or not; null until a listing holds one to show.
   selectedKey: Schema.NullOr(Schema.String),
   target: Schema.NullOr(Schema.String),
   thread: Schema.NullOr(Schema.String),
@@ -675,12 +679,14 @@ function resurfacedWords(pages                      )                {
     : `${pages.length} parked pages changed — resurfaced`;
 }
 
-function resolveSelected(
+function resolveSelectedKey(
   pages                      ,
   visible                      ,
   model            ,
-)                   {
-  return addressedPage(pages, model.selectedKey) ?? visible[0] ?? pages[0] ?? null;
+)                {
+  if (model.selectedKey !== null) return model.selectedKey;
+  const arrival = addressedPage(pages, model.addressed) ?? visible[0] ?? pages[0];
+  return arrival?.page_key ?? null;
 }
 
 /** The rail as the reader sees it: each unparked row's slot (`syncRailOrder`, held
@@ -725,7 +731,7 @@ function railOf(
     ranks,
     sections,
     visible,
-    selected: resolveSelected(pages, visible, model),
+    selectedKey: resolveSelectedKey(pages, visible, model),
   };
 }
 
@@ -839,9 +845,9 @@ function parking(
     sweep && atStop
       ? nextSweepStop(sweep.stops, sweep.index, 1, pages, nextParked)
       : null;
-  const shown = railOf(pages, props, model).selected;
+  const shown = railOf(pages, props, model).selectedKey;
   const next =
-    nowParked && stop === null && shown?.page_key === page.page_key
+    nowParked && stop === null && shown === page.page_key
       ? pageAfterPark(pages, nextParked, page.page_key)
       : null;
   const synced = railOf(pages, props, model, { parked: nextParked });
@@ -1563,7 +1569,8 @@ const Fleet = Html.component({
   },
 }).make({
   init: ({ props })             => ({
-    selectedKey: new URL(location.href).searchParams.get(PAGE_PARAM),
+    addressed: new URL(location.href).searchParams.get(PAGE_PARAM),
+    selectedKey: null,
     target: null,
     thread: null,
     focusSeq: 0,
@@ -1593,7 +1600,7 @@ const Fleet = Html.component({
     PagesChanged: ($) => {
       const pages = $.reads.pages ?? NO_PAGES;
       const parked = readParked($.props.state);
-      const { order, seq, sections, selected } = railOf(pages, $.props, $.model, {
+      const { order, seq, sections, selectedKey } = railOf(pages, $.props, $.model, {
         parked,
       });
       // Clear popover tracking if the row moved sections or left the tree, since
@@ -1614,8 +1621,7 @@ const Fleet = Html.component({
         railSeq: seq,
         popoverKey: keepPopover ? $.model.popoverKey : null,
         popoverSection: keepPopover ? $.model.popoverSection : null,
-        // Until a listing holds it, the shown page stays the one the address named.
-        selectedKey: selected ? selected.page_key : $.model.selectedKey,
+        selectedKey,
         parkedKeys: () =>
           pages.filter((page) => isParked(page, parked)).map((page) => page.page_key),
       });
@@ -1629,8 +1635,8 @@ const Fleet = Html.component({
     },
     StepPage: ($, { delta }) => {
       const pages = $.reads.pages ?? NO_PAGES;
-      const { visible, selected } = railOf(pages, $.props, $.model);
-      const at = visible.findIndex((page) => page.page_key === selected?.page_key);
+      const { visible, selectedKey } = railOf(pages, $.props, $.model);
+      const at = visible.findIndex((page) => page.page_key === selectedKey);
       const next =
         visible[ListNavigation.step(at, visible.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
@@ -1822,9 +1828,9 @@ const Fleet = Html.component({
     },
     FocusPage: ($) => {
       const pages = $.reads.pages ?? NO_PAGES;
-      const { selected } = railOf(pages, $.props, $.model);
-      if (!selected) return $.model;
-      return $.evolve(showing($.model, selected.page_key, { focus: true }));
+      const { selectedKey } = railOf(pages, $.props, $.model);
+      if (selectedKey === null) return $.model;
+      return $.evolve(showing($.model, selectedKey, { focus: true }));
     },
     FocusHub: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
@@ -1935,12 +1941,13 @@ const Fleet = Html.component({
     const pages = listed ?? NO_PAGES;
     const parked = readParked(h.props.state);
     const requests = requestsOf(h.props, h.reads.threads);
-    const { order, ranks, sections, visible, selected } = railOf(
+    const { order, ranks, sections, visible, selectedKey } = railOf(
       pages,
       h.props,
       model,
       { parked, requests },
     );
+    const selected = pages.find((page) => page.page_key === selectedKey);
     const rows = railRows(sections);
     const searching = model.search.trim().length > 0;
     const activePopoverKey =
@@ -2008,7 +2015,7 @@ const Fleet = Html.component({
           title: "Focus framed page",
           keys: ["Enter"],
           itself: true,
-          when: selected !== null && model.focusSurface === "hub" && !popoverOpen,
+          when: selectedKey !== null && model.focusSurface === "hub" && !popoverOpen,
           message: FleetMessage.FocusPage(),
         },
         {
@@ -2150,8 +2157,7 @@ const Fleet = Html.component({
                   }),
                 ),
                 section.pages.map((page) => {
-                  const active =
-                    selected !== null && page.page_key === selected.page_key;
+                  const active = page.page_key === selectedKey;
                   const pageParked = isParked(page, parked);
                   return renderRow(h, page, {
                     active,
@@ -2456,18 +2462,16 @@ const Fleet = Html.component({
                       ? null
                       : h.div.class("lf-fleet-stage").onMount(
                           StageMount({
-                            pageKey: selected ? selected.page_key : null,
-                            title: selected ? selected.title : "",
-                            url: selected ? selected.url : "",
+                            pageKey: selectedKey,
+                            title: selected?.title ?? "",
+                            url: selected?.url ?? "",
                             target: model.target,
                             thread: model.thread,
-                            isGone: selected
-                              ? selected.activity.presence === "gone"
-                              : false,
+                            isGone: selected?.activity.presence === "gone",
                             focusSeq: model.focusSeq,
                           }),
                         ),
-                    selected === null && !loading
+                    selectedKey === null && !loading
                       ? h.div
                           .class("lf-fleet-stage-empty")
                           .children(

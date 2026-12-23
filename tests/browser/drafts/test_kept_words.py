@@ -73,11 +73,7 @@ def server_gone(serve, *pages):
     for page in pages:
         page.evaluate(
             """() => {
-              const { fetch } = window;
-              window.fetch = (input, init) =>
-                init?.keepalive || input.keepalive
-                  ? Promise.reject(new TypeError("gone"))
-                  : fetch(input, init);
+              window.fetch = () => Promise.reject(new TypeError("gone"));
             }"""
         )
         page.close()

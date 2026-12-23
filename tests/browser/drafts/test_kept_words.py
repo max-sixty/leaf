@@ -567,6 +567,18 @@ def acts(serve):
     ]
 
 
+def left_behind(context, serve):
+    """Wait until the browser holds what a page kept as it closed, which Firefox writes
+    in its own time after the close."""
+    watcher = context.new_page()
+    watcher.route("**/*", lambda route: route.fulfill(body=""))
+    watcher.goto(f"http://127.0.0.1:{serve.httpd.server_address[1]}/")
+    watcher.wait_for_function(
+        """() => Object.keys(localStorage).some((key) => key.includes("lf-unsent-acts"))"""
+    )
+    watcher.close()
+
+
 def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
     """An option picked while the page's server was gone isn't picked when the page next
     opens, which says so once, until the user acts again."""
@@ -575,6 +587,7 @@ def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
     with server_gone(serve, page):
         pick(page, "north")
 
+    left_behind(user, serve)
     page = open_page(None, url, context=user)
     expect_panel_says(page, "Not sent: Chose “North”")
     expect(page.locator("#north")).not_to_have_attribute("selected", "")
@@ -603,6 +616,7 @@ def test_several_acts_the_server_never_took_are_counted(serve, user):
         pick(page, "north")
         pick(page, "train")
 
+    left_behind(user, serve)
     page = open_page(None, url, context=user)
     expect_panel_says(page, "Not sent: Chose “Train” and 1 more")
     assert acts(serve) == []

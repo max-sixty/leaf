@@ -56,8 +56,8 @@
  *   names its scope beside its own ✕ (`modeName`). A mode that still takes the user's
  *   presses is named on screen whatever else stands. A panel folded to the Leaf icon
  *   shows the row while a page mode stands, and folds again as it ends; Go-to leaves
- *   the fold, since its hints show it (`panelRow`). The menu and Threads open over a mode
- *   and give it back on Escape; while the menu stands its search holds the field, and the
+ *   the fold, since its hints show it (`panelRow`). The On view opens over a mode
+ *   and gives it back on Escape; while the menu stands its search holds the field, and the
  *   mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
  *   menu the field takes no words
  *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row

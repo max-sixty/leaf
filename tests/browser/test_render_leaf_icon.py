@@ -1,6 +1,7 @@
 """`<lf-leaf-icon>`: page-owned seat for the floating panel's Leaf icon."""
 
 import re
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -77,7 +78,7 @@ def test_leaf_icon_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(browser, 
     """A page with `<lf-leaf-icon>` starts folded onto the seat even when the shared
     `lf-chrome-rest` preference is `"row"`, overlays `.lf-fp-leaf` with no overhang and no
     card shadow, mirrors `:state(open)`, keeps `.lf-fp-leaf` pinned while the panel opens
-    and closes, exposes `"Close"` while unfolded, returns focus to the page on `c` then a
+    and closes, exposes `"Close"` while Threads stands, returns focus to the page on `c` then a
     single `Escape`, preserves typed drafts, folds on a press elsewhere on the page, and
     leaves `lf-chrome-rest` untouched. While folded over an unsent page comment, the Leaf
     icon wears the grey draft dot and opens Threads, whose field holds the words."""
@@ -130,11 +131,11 @@ def test_leaf_icon_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(browser, 
     expect(leaf).to_be_focused()
     assert not seat.evaluate("el => el.matches(':state(open)')")
 
-    # Unfolding with `.` advertises "Close" on the Leaf icon instead of the next door.
+    # Unfolded with `.`, the Leaf icon still opens Threads.
     page.locator("#icon-intro").click()
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Threads\b"))
     page.keyboard.press("Escape")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
@@ -676,7 +677,8 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
     menu_tab = page.locator(".lf-fp-tab", has_text=re.compile(r"^Menu\b"))
     press = leaf.tap if phone else leaf.click
 
-    def press_twice():
+    @contextmanager
+    def threads_open():
         rest = panel.get_attribute("data-lf-rest")
         press()
         panel_settled(page, view="threads")
@@ -691,7 +693,7 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
         expect(panel).to_have_attribute("data-lf-rest", rest)
 
     def press_through():
-        for _ in press_twice():
+        with threads_open():
             pass
 
     press_through()
@@ -707,20 +709,18 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
 
     raised_errors.raise_passed(page, "Link not copied")
     expect(leaf.locator(".lf-fp-error-dot")).to_be_visible()
-    for _ in press_twice():
+    with threads_open():
         expect(menu_tab).to_have_accessible_name("Menu · unseen error")
         expect(menu_tab.locator(".lf-fp-error-dot")).to_be_visible()
 
     title = page.locator("#title" if seated else "main h1")
     title.select_text()
     words = page.evaluate("() => getSelection().toString()")
-    # Words a finger selects unfold the row at once, which a press at a seat puts away.
-    if not (phone and seated):
-        for _ in press_twice():
-            expect(
-                page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]')
-            ).to_be_visible()
-        assert page.evaluate("() => getSelection().toString()") == words
+    with threads_open():
+        expect(
+            page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]')
+        ).to_be_visible()
+    assert page.evaluate("() => getSelection().toString()") == words
     if phone:
         return
     page.evaluate("() => getSelection().removeAllRanges()")
@@ -739,7 +739,8 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
 
 def test_words_a_finger_selects_unfold_the_row_at_a_seated_leaf_icon(browser, serve):
     """Words a finger selects clear of a seated Leaf icon unfold the row to offer them,
-    and pressing the Leaf icon folds it and leaves them selected."""
+    and pressing the Leaf icon opens Threads, then puts it away, and leaves them
+    selected."""
     context = browser.new_context(
         has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
     )
@@ -754,14 +755,13 @@ def test_words_a_finger_selects_unfold_the_row_at_a_seated_leaf_icon(browser, se
     )
     title.tap()
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
 
     words = page.evaluate("() => getSelection().toString()")
     assert words
     leaf.tap()
-    expect(panel).to_have_attribute("data-lf-rest", "mark")
-    rendered(page)
-    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    panel_settled(page, view="threads")
+    leaf.tap()
+    panel_settled(page, open=False)
     assert page.evaluate("() => getSelection().toString()") == words
 
 

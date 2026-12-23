@@ -671,9 +671,8 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     """Stand the On view open and return its tab `name` (`panel_tab`). The Leaf icon
-    opens the view, over a fold too; another view, mode or search is closed first by its
-    exit. A press on the Leaf icon that folds a bare anchored row or closes a view the On
-    view led to is followed by a second press to open the On view. `page` may be a live
+    opens the view, over a fold or a mode too; where its press put away a view the On
+    view led to, as a thread opened from Threads, the next opens it. `page` may be a live
     sample's frame."""
     # Read the controls only after the previous input has rendered, a mode's exit
     # included, before choosing a pointer route.
@@ -682,9 +681,6 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     )
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-open") not in ("menu", "on-list", "threads"):
-        exit_control = page.locator(".lf-fp-exit")
-        if exit_control.count():
-            press(exit_control)
         leaf = page.locator(LEAF)
         press(leaf)
         if host.get_attribute("data-lf-open") is None:
@@ -695,27 +691,13 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
 def open_menu(page: Page | FrameLocator, press=mouse_press):
     """Open the Leaf menu by pointer, as a user reaches it from whatever the panel
     shows, and return the menu's view. A list over the menu goes back to it; otherwise
-    the Leaf icon opens Threads, unless the On view stands already, and the Menu tab
-    turns the view to the menu. A press on the Leaf icon that put away a view the On view
-    led to, as a thread opened from Threads, opens the view with the next."""
-    host = page.locator(PANEL)
-    leaf = page.locator(LEAF)
-    on_view = re.compile("^(menu|on-list|threads)$")
-    if host.get_attribute("data-lf-open") != "menu":
+    the Menu tab turns the On view to it (`on_tab`)."""
+    menu = page.locator(panel_view("menu"))
+    if page.locator(PANEL).get_attribute("data-lf-open") != "menu":
         back = page.locator(".lf-fp-head").get_by_role(
             "button", name="Back to Menu", exact=True
         )
-        if back.count():
-            press(back)
-        else:
-            if not on_view.match(host.get_attribute("data-lf-open") or ""):
-                press(leaf)
-                if host.get_attribute("data-lf-open") is None:
-                    press(leaf)
-                expect(host).to_have_attribute("data-lf-open", on_view)
-            if host.get_attribute("data-lf-open") != "menu":
-                press(panel_tab(page, "Menu"))
-    menu = page.locator(panel_view("menu"))
+        press(back if back.count() else on_tab(page, "Menu", press))
     menu.wait_for()
     return menu
 

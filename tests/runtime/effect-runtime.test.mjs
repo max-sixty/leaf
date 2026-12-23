@@ -367,6 +367,8 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
 
   container.querySelector(".lf-fp-leaf")?.click();
   await view.committed();
+  container.querySelector('[data-lf-tab="menu"]')?.click();
+  await view.committed();
   assert.match(container.textContent ?? "", /initial-row-value/);
 
   // Updating only the row's createStateAtom must repaint the open menu automatically.

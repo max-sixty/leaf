@@ -20,7 +20,7 @@ import {
   pressLed,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { leavePageModes, PageModeSurfaces } from "../dom/page-modes.js";
+import { PageModeSurfaces } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
@@ -126,12 +126,8 @@ export const listPlace = ()                   => {
 // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
 //   `quiet` where something in view already says it, so the heading names it to
 //   assistive tech alone, as On's tabs do.
-// - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
-//   and asking for it again where it shows hands the user back to the Leaf icon, as
+// - `launcher`: the menu launches it, so a floating comment box stays under it, and asking for it again where it shows hands the user back to the Leaf icon, as
 //   the menu's own close does.
-// - `keepsMode`: it opens over a page mode, which stands again as it goes, though a
-//   floating comment box gives way to it (dom/page-modes.js). A row of it that takes the
-//   user on to a thread or a draft leaves the mode itself.
 // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
 // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
 const VIEWS             = Object.freeze({
@@ -143,7 +139,6 @@ const VIEWS             = Object.freeze({
   threads: {
     title: () => "Threads",
     quiet: () => true,
-    keepsMode: true,
   },
   thread: {
     title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
@@ -209,9 +204,7 @@ export function openPanel(
     else putPanelAway();
     return Promise.resolve(false);
   }
-  const { launcher, keepsMode } = viewOf(route);
-  if (keepsMode) getService(PageModeSurfaces).standDownCommentBoxes();
-  else if (!launcher) leavePageModes();
+  if (!viewOf(route).launcher) getService(PageModeSurfaces).standDownCommentBoxes();
   const place = before && listPlace();
   const { next } = pushRoute(route, { replace, ...(entry ? { entry } : {}) });
   if (place && next.trail.at(-2) === before) keepPlace(before, place);

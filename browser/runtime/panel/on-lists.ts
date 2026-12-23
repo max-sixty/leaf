@@ -23,6 +23,7 @@ import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf, type WordPart } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
+import { leavePageModes } from "../dom/page-modes.js";
 import type { createUndo } from "../records/undo.js";
 import type { createOnListActions } from "../state/on-list-api.js";
 import { inlineText, joinInline, type Inline } from "../lib/inline.js";
@@ -820,6 +821,7 @@ export function createOnLists({
   }
 
   const arrive = (key: string, then: () => void) => {
+    leavePageModes();
     const route = panelTop();
     void onListActions.open(key).then((arrived) => {
       if (arrived && panelTop() === route) then();

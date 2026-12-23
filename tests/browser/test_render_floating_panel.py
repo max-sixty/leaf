@@ -4441,8 +4441,7 @@ def test_the_field_s_end_press_stands_one_place_beside_the_leaf(browser, serve):
 
 
 def test_the_leaf_s_menu_stays_in_the_window_over_a_tall_view(browser, serve):
-    """The Leaf icon opens its menu in the place of the view open above the row, however
-    tall that stood, above the Leaf icon, and within a short window it keeps every row
+    """The menu opens in the place of the view open above the row, however tall that stood, above the Leaf icon, and within a short window it keeps every row
     reachable."""
     page = floating(browser, serve(LONG_PAGE, comments=20))
     page.set_viewport_size({"width": 1280, "height": 360})
@@ -4658,8 +4657,7 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     on_me = page.locator(panel_view("on-list"))
 
     def look():
-        leaf.click()
-        expect(on_me).to_be_visible()
+        open_on_me(page)
         # The view opens from the icon's corner, so where it stands is read at rest.
         settled(page)
 
@@ -5101,8 +5099,7 @@ def test_questions_are_answered_where_they_are_read_on_me(browser, serve):
     page = floating(browser, serve(QUESTION_PAGE))
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf.locator(".lf-fp-badge")).to_have_text("2")
-    leaf.click()
-    view = page.locator(panel_view("on-list"))
+    view = open_on_me(page)
     # While the view stands, its On Me tab carries the count the Leaf icon does.
     owed = panel_tab(page, "On Me").locator(".lf-fp-count")
     expect(owed).to_have_text("2")
@@ -5652,9 +5649,9 @@ which you explore, question and decide on.</p>
 
 
 def test_a_mode_stays_named_until_escape_leaves_it(browser, serve):
-    """A question typed over a selection runs as Leaf's keys. `w` enters Draw mode,
-    which shows the row of a panel folded to the Leaf icon so the row can name it, and
-    `o` opens the menu over it, whose search takes the rest. The row names Draw beside
+    """A letter typed over a selection runs as Leaf's key. `w` enters Draw mode, which
+    shows the row of a panel folded to the Leaf icon so the row can name it, `o` opens
+    Threads over it, and the Menu tab's search takes letters. The row names Draw beside
     its ✕ while the menu stands, so each Escape closes a step the user can see: the
     search's words, the menu, then Draw mode, after which the panel folds again and a
     click follows a link."""
@@ -5668,9 +5665,13 @@ def test_a_mode_stays_named_until_escape_leaves_it(browser, serve):
     page.keyboard.type("w")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(chip).to_have_text("Draw")
-    page.keyboard.type("hat about data analyses? I work in notebooks")
+    page.keyboard.type("o")
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    page.keyboard.press("ArrowRight")
     search = page.get_by_role("combobox", name="Search menu")
-    expect(search).to_have_value("ut data analyses? I work in notebooks")
+    expect(search).to_be_focused()
+    page.keyboard.type("data analyses")
+    expect(search).to_have_value("data analyses")
     expect(chip).to_have_text("Draw")
     expect(page.locator(".lf-fp-row > .lf-fp-exit")).to_have_accessible_name(
         "Exit Draw mode"
@@ -5801,7 +5802,7 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
 def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, over):
     """The menu can stand over a panel that rests folded, reached from On Me or from the
     row that offered words Safari on an iPhone then drops for a press. The Leaf icon opens
-    On Me while something waits there, so the menu's row is a finger's only way to unfold
+    Threads over the fold, so the menu's row is a finger's only way to unfold
     the panel. Pressed again, the row folds it."""
     question = (
         '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>'
@@ -5849,8 +5850,8 @@ def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, ove
 
 def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser, serve):
     """Words at the window's foot, where the row would open over them and the handles
-    being dragged, leave the panel folded. A press on the Leaf icon offers them, and
-    folding the panel again keeps them selected."""
+    being dragged, leave the panel folded. A press on the Leaf icon offers them
+    under Threads, and the next, folding the panel again, keeps them selected."""
     lines = "".join(f'<p id="line-{i}">Harbour note {i}.</p>' for i in range(60))
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
@@ -5881,14 +5882,13 @@ def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser,
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     page.locator(".lf-fp-leaf").tap()
-    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(panel).to_have_attribute("data-lf-open", "threads")
     expect(selection_field(page)).to_have_attribute(
         "placeholder", "Comment on “Harbour note 30.”"
     )
 
-    panel_menu(page, touch=True).locator(
-        '[data-lf-row="command:panel.floating.fold"]'
-    ).tap()
+    page.locator(".lf-fp-leaf").tap()
+    expect(page.locator(panel_view("threads"))).to_have_count(0)
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     rendered(page)
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -6277,7 +6277,7 @@ def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
 
 @pytest.mark.parametrize("reduce_motion", [False, True])
 def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_motion):
-    """Opened by a press or `o`, the Leaf menu stands the user in its combobox search,
+    """Turned to by its keys, the Leaf menu stands the user in its combobox search,
     where ↑ and ↓ highlight rows while keeping focus in the input, empty ← and → turn
     tabs, and rows stay out of the tab order. On the Leaf icon, as Escape leaves the
     user, the page's two-key Go-to still answers."""
@@ -6285,6 +6285,7 @@ def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_mo
     page.emulate_media(reduced_motion="reduce" if reduce_motion else "no-preference")
     leaf = page.locator(".lf-fp-leaf")
     leaf.click()
+    page.keyboard.press("ArrowRight")
     search = page.get_by_role("combobox", name="Search menu")
     expect(search).to_be_focused()
     menu = page.locator(panel_view("menu"))

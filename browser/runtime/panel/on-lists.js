@@ -23,6 +23,7 @@ import {                readAtom } from "../base/state-atom.js";
 import { agentSays, runOf,               } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
+import { leavePageModes } from "../dom/page-modes.js";
 
 
 import { inlineText, joinInline,             } from "../lib/inline.js";
@@ -820,6 +821,7 @@ export function createOnLists({
   }
 
   const arrive = (key        , then            ) => {
+    leavePageModes();
     const route = panelTop();
     void onListActions.open(key).then((arrived) => {
       if (arrived && panelTop() === route) then();

@@ -10,16 +10,14 @@
  *    (`nestIn`), so they keep Design mode's target set and design intent. Page search
  *    keeps an open view (`keepsView`), so searching from an open panel thread or margin
  *    card keeps that view and its reply editor intact.
- * 3. Reading and writing surfaces (a thread, the On lists, the Comment field, Resume writing, First
- *    unread) leave page modes as they open (`leavePageModes`), which exits every mode
- *    standing, and floating comment boxes and their reaction strip give way to them,
- *    keeping drafts and ink, whether or not a mode stood.
+ * 3. Reading and writing surfaces (a thread, the Comment field, Resume writing, First
+ *    unread, an On Me item's place) leave page modes as they open (`leavePageModes`),
+ *    which exits every mode standing, and floating comment boxes and their reaction
+ *    strip give way to them, keeping drafts and ink, whether or not a mode stood.
  * 4. Interrupts (Command reference, Page Map, Preview, Reactions, Response options, and
- *    the Leaf menu) stack above whatever is open and restore it on Escape.
- *
- * The panel's Threads stands between the two (panel/panel-nav.js, `keepsMode`): it opens
- * over the mode standing, so the Leaf icon's press, which always opens it, never costs
- * the user a mode, and floating comment boxes give way to it as to any reading surface.
+ *    the Leaf menu) stack above whatever is open and restore it on Escape. The panel's
+ *    lists, Threads and On, open over a mode too, though floating comment boxes give way
+ *    to them.
  *
  * Every transition is this module's: entering, nesting, replacing (`enterPageMode`),
  * a mode ending on its own (`leavePageMode`), and leaving for a reading or writing
@@ -127,8 +125,8 @@ export function leavePageMode(id: PageModeId): void {
 }
 
 /** Exit every mode standing, innermost first, for a reading or writing surface (a
- *  thread, an On list, the Comment field, Resume writing, or First unread), and stand floating
- *  comment boxes down, keeping every draft and stroke. */
+ *  thread, the Comment field, Resume writing, First unread, or an On Me item's place),
+ *  and stand floating comment boxes down, keeping every draft and stroke. */
 export function leavePageModes(): void {
   for (let mode = standing.peek().at(-1); mode; mode = standing.peek().at(-1)) {
     standing.set(standing.peek().slice(0, -1));

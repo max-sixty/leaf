@@ -1,7 +1,7 @@
 /* Compiled from leaf-press.ts by build/typescript.mjs; edit that file. */ /* The Leaf icon as the floating panel reads and presses it (panel.js): the marks it
    carries, what a press does, and what it says of itself. */
-import { openDoor, putPanelAway, setPanelRest } from "./panel-nav.js";
-import { hasFieldDraft, panelRow } from "./panel-state.js";
+import { openDoor, putPanelAway } from "./panel-nav.js";
+import { hasFieldDraft, onViewStands, panelRow } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 
 import { counted } from "../lib/words.js";
@@ -40,26 +40,19 @@ export function createLeaf(field                                ) {
     };
   });
   // A press opens Threads whatever the page's state, over a fold and a page mode alike,
-  // and puts away the On view that stands. The maintainer chose one fixed place over one
-  // the marks pick, since a press the user makes without looking has to land in the same
-  // place each time, and Threads holds both the page's threads and the box that starts
-  // one.
-  function press() {
-    const { anchored, leafCloses } = panelRow();
-    if (!leafCloses) openDoor("threads");
-    else if (anchored) setPanelRest("mark");
-    else putPanelAway();
-  }
-  const pressName = (get          ) => (panelRow(get).leafCloses ? "Close" : "Threads");
+  // and puts away the On view that stands (panel.js, "The row", says why).
+  const press = () => (onViewStands() ? putPanelAway() : openDoor("threads"));
+  const pressName = (get          ) => (onViewStands(get) ? "Close" : "Threads");
 
   // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
   // its tooltip says the status in full, folded, where neither the row nor the menu shows
   // it, and stays away while a notice stands at the folded icon's side.
   function face(get          ) {
-    const { anchored, folded, leafCloses } = panelRow(get);
+    const { anchored, folded } = panelRow(get);
     const { onUser, news, kept } = get(marks);
     const status = panelStatus(get);
-    // Over an open view the icon keeps the view's name, since `expanded` says it is open.
+    // In the row, whose view stands with its tabs, the icon keeps its name over an open
+    // view, since `expanded` says it is open.
     const name = anchored ? pressName(get) : "Threads";
     // What the icon's dot stands for; its badge already shows what waits on the user.
     const dot = news
@@ -73,7 +66,7 @@ export function createLeaf(field                                ) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      expanded: anchored ? !folded : leafCloses,
+      expanded: onViewStands(get),
       says:
         folded && passing(get)
           ? null

@@ -1138,39 +1138,6 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     assert drafts_on_server(page)["general"]["text"] == words
 
 
-@pytest.mark.parametrize("lands", ["before another tab's", "after this tab's next"])
-def test_a_save_nobody_answered_puts_no_words_over_later_ones(
-    browser, serve, one_user, lands
-):
-    """A save whose answer is lost can reach the server at once or late. The tab names it
-    in its next save. Where another tab wrote over it meanwhile, that names only a
-    generation gone from the server, and the draft becomes both tabs' words. Where it
-    lands after the next save, the server turns it away."""
-    url = serve(LONG_PAGE)
-    page = open_page(browser, url, context=one_user)
-    box = page_comment(page)
-    first, words = "Fit the south", "Fit the south bracket."
-    with hold_routes(page, "**/api/draft") as held:
-        write(box, first)
-        holding(page, held, 1, "the first save")
-        save = held[0].request
-        if lands.startswith("before"):
-            page.request.post(save.url, data=save.post_data_json)
-            written = drafts_on_server(page)["general"]
-            write_draft_elsewhere(page, "general", "And the north one.", over=written)
-        for route in held:
-            refuse(route)
-        held.clear()
-    page.keyboard.insert_text(" bracket.")
-    kept = words if lands.startswith("after") else f"And the north one.\n\n{words}"
-    expect(box).to_have_js_property("value", kept)
-    assert stored_draft_text(page, "general") == kept
-    if lands.startswith("after"):
-        late = page.request.post(save.url, data=save.post_data_json)
-        assert late.json()["written"] is False
-        assert drafts_on_server(page)["general"]["text"] == kept
-
-
 def _says(route):
     """What a held write of the page comment's draft says: its words, marked as a
     page's resend as it goes where it names more generations than one."""

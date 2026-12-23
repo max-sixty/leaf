@@ -828,6 +828,8 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
 <svg width="0" height="0"><symbol id="icon"><path d="M0 0H1V9z"/></symbol></svg>
 <p>Eight.</p>
 <div style="display: flex">Source <picture id="sources"><source srcset="/page/b.svg"><img src="/page/b.svg" alt="S"></picture></div>
+<p>Nine.</p>
+<div style="text-align: center"><svg id="labelled" width="60" height="20"><title>Battery</title><text y="15">Low</text></svg></div>
 """,
     )
     url = live_url(serve(before, page_files={"a.svg": picture, "b.svg": picture}))
@@ -844,6 +846,7 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
         ('value="off"', 'value="on"'),
         ("M0 0H1V9z", "M0 0H2V9z"),
         ('srcset="/page/b.svg"', 'srcset="/page/c.svg"'),
+        (">Low<", ">High<"),
     )
     page = open_page(browser, url)
     page.locator("#moved").focus()
@@ -851,7 +854,7 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
     expect(page.locator("#moved")).to_have_value("4")
     compare_with(page, 1)
     marked = page.locator("main [data-lf-ins-block]")
-    expect(marked).to_have_count(7)
+    expect(marked).to_have_count(8)
     assert marked_ids(page) == [
         "drawn",
         "",
@@ -860,9 +863,10 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
         "chart",
         "size",
         "sources",
+        "labelled",
     ]
     expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
-        "aria-label", "7 changes since v1"
+        "aria-label", "8 changes since v1"
     )
     # Beside the line of one that stands among words, clear of the words before it.
     for name in ("inline", "size", "sources"):
@@ -874,6 +878,13 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
             }"""
         )
         assert clear >= 0, name
+    # Beside a drawing alone in its line, whose own label is no word before it.
+    apart = page.locator("#labelled").evaluate(
+        """target => target.getBoundingClientRect().left -
+          document.querySelector('.lf-change-bar[data-lf-for="labelled"]')
+            .getBoundingClientRect().right"""
+    )
+    assert 0 <= apart < 30
 
 
 def test_a_change_s_card_reads_it_in_order(browser, serve):

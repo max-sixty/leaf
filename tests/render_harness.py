@@ -2242,6 +2242,19 @@ def confirming_resize_notices(page, attempt, again=None):
         errors.append(confirming_notices[0].but(values={"confirmation": "recurred"}))
 
 
+def expect_key_faces(badges, *keys):
+    """Each of `badges`, a widget's own (`keys.badge`), shows its key in `keys`, and none
+    where that is empty. CSS draws the key, so it is no text of the page's."""
+    expect(badges).to_have_count(len(keys))
+    for at, key in enumerate(keys):
+        if key:
+            expect(badges.nth(at)).to_have_attribute("data-lf-key-face", key)
+        else:
+            expect(badges.nth(at)).not_to_have_attribute(
+                "data-lf-key-face", re.compile("")
+            )
+
+
 def active_digit_bindings(page):
     """The digits that run a command where the user is, as `1–3` for a run of them: a
     question's answers, which work wherever the user is in it."""

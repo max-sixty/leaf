@@ -599,6 +599,25 @@ def test_sample_allocations_share_no_parent_lock_and_keep_one_log_reading(
         assert [event["text"] for event in log] == ["Before allocation"]
 
 
+def test_a_sample_opens_beneath_a_proxy_s_prefix(server, page_dir):
+    template = '<template id="practice" data-sample><h1>Practice</h1></template>'
+    (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
+    stamp_version(page_dir)
+    proxied = {"X-Forwarded-Prefix": "/triage"}
+    status, raw = fetch(
+        f"{server}/api/samples", data=b'{"template":"practice"}', headers=proxied
+    )
+    assert status == 200, raw
+    child = json.loads(raw)["url"]
+    assert child.startswith("/triage/")
+    status, body = fetch(
+        server + child.removeprefix("/triage"),
+        headers=proxied | {"Accept": "text/html"},
+    )
+    assert status == 200
+    assert "Practice" in body.decode()
+
+
 def test_samples_seed_only_the_declared_threads_and_reset_by_recreation(
     server, page_dir
 ):
@@ -4738,6 +4757,10 @@ def test_a_tab_goes_to_the_page_s_own_address(server, page_dir):
         for elsewhere in ("", another):
             assert answer(elsewhere + page, held | tab) == (307, own + page)
         assert answer(page, tab) == (401, None)
+    # A chat or a terminal that makes a link of an address can drop its last slash.
+    for page in ("", "?pin"):
+        for bare in (own, another):
+            assert answer(bare + page, held | tab) == (307, f"{own}/{page}")
     assert answer(f"/?t={TOKEN}", tab) == (307, f"{own}/?t={TOKEN}")
     assert answer("/api/state", held) == (200, None)
 

@@ -436,7 +436,7 @@ class PageEndpoint:
         before its directory moved, or is of the page this port served before. The
         browser keeps no copy of the answer, since another page's server may take the
         port."""
-        path = re.sub(r"^/[0-9a-f]{16}(?=/)", "", self.path)
+        path = re.sub(r"^/[0-9a-f]{16}(?=/|$)", "", self.path) or "/"
         query = self.request.url.query
         address = quote(self.page_root + path)
         return RedirectResponse(
@@ -722,6 +722,7 @@ class SampleEndpoint(PageEndpoint):
         self.retained_samples = parent.retained_samples
         # The address inside the child, below the capability its parent matched.
         self.path = path
+        self.addressed = True
         self.asset_root = asset_root
 
     def authorized(self) -> bool:

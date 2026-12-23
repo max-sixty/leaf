@@ -1050,6 +1050,58 @@ def test_a_queue_of_fourteen_shows_every_row_in_a_laptop_s_window(browser, serve
     expect(items.last).to_contain_text("1 of 1 was real")
 
 
+def test_a_header_heads_the_side_list_s_column(browser, serve):
+    """A header written first in a workspace's side list stands over the rows in a column
+    from the window's top to its foot. The rows scroll under it and the open item by
+    itself. On a phone it stands over the bar, which stays as it scrolls away."""
+    source = leaf_page(
+        "Queue",
+        '<lf-tabs id="queue" list="side"><header id="head"><h1 id="title">Queue</h1>'
+        '<p id="count">40 left</p></header>'
+        + "".join(
+            f'<lf-tab id="item-{n}" label="Item {n}"><p>Item {n}.</p>'
+            '<div style="height:1600px"></div></lf-tab>'
+            for n in range(40)
+        )
+        + "</lf-tabs>",
+    ).replace("<main", '<main class="layout-workspace"')
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    header, title = page.locator("#head"), page.locator("#title")
+    rows, item = page.locator("#queue > .lf-tabstrip"), page.locator("#item-0")
+    names = page.locator("#queue .lf-tab-name")
+
+    head, column, panel = (box.bounding_box() for box in (header, rows, item))
+    assert (head["x"], head["y"]) == (0, 0)
+    assert column["y"] == pytest.approx(head["height"], abs=1)
+    assert column["y"] + column["height"] == pytest.approx(800, abs=1)
+    assert (panel["y"], panel["height"]) == (0, 800)
+    assert panel["x"] + panel["width"] == 1280
+    assert title.bounding_box()["x"] == pytest.approx(
+        names.first.bounding_box()["x"], abs=0.5
+    )
+
+    first = names.first.bounding_box()["y"]
+    names.last.scroll_into_view_if_needed()
+    expect(names.last).to_be_in_viewport(ratio=1)
+    assert names.first.bounding_box()["y"] < first
+    assert header.bounding_box() == head
+    listed = rows.evaluate("list => list.scrollTop")
+    item.evaluate("panel => { panel.scrollTop = 400; }")
+    assert item.evaluate("panel => panel.scrollTop") == 400
+    assert rows.evaluate("list => list.scrollTop") == listed
+    assert header.bounding_box() == head
+
+    resized(page, 390, 844)
+    bar = page.locator("#queue > .lf-tabbar")
+    page.evaluate("scrollTo(0, 0)")
+    head = header.bounding_box()
+    assert head["y"] + head["height"] == pytest.approx(bar.bounding_box()["y"], abs=1)
+    page.evaluate("scrollTo(0, 700)")
+    expect(header).not_to_be_in_viewport()
+    assert bar.bounding_box()["y"] == pytest.approx(0, abs=1)
+
+
 def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(
     browser, serve
 ):

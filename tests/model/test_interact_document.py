@@ -2007,6 +2007,22 @@ def test_tabs_reject_structural_violations(page_dir):
     assert found(findings, "loose-text", "<lf-tabs>")
 
 
+def test_a_header_may_open_a_set_of_tabs_and_stand_nowhere_else_in_it(page_dir):
+    header = "<header><h2>Queue</h2><p>2 left</p></header>"
+    tab = '<lf-tab id="ws-a" label="A"><p>x</p></lf-tab>'
+    for inside, admitted in [
+        (header + tab, True),
+        (tab + header, False),
+        (header + header + tab, False),
+    ]:
+        tabs = f'<lf-tabs id="ws" list="side">{inside}</lf-tabs>'
+        (page_dir / "index.html").write_text(
+            PAGE.replace(PAGE_GROUP, tabs + PAGE_GROUP)
+        )
+        _, findings = check_findings(page_dir)
+        assert not found(findings, "stray-members") == admitted, inside
+
+
 def test_suggestion_rejects_malformed_shapes(page_dir):
     for markup, expected in [
         (

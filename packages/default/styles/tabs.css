@@ -337,6 +337,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       }
       lf-tabs[list="side"][data-lf-views] > header {
         grid-area: 1 / 1 / 2 / -1;
+        padding-inline: var(--lf-sp-4);
       }
       lf-tabs[list="side"][data-lf-views] > .lf-tabbar {
         grid-area: 2 / 1 / 3 / -1;
@@ -463,7 +464,12 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         margin: 0;
         border: 0;
         border-radius: 0;
+        background: transparent;
+        --lf-ground: inherit;
         --lf-tab-corner: 0px;
+        & > lf-tab {
+          --lf-workspace-gutter: initial;
+        }
       }
     }
     :where(lf-tabs[flow="page"]),

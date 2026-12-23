@@ -63,6 +63,7 @@ from math import inf
 
 from leaf.base import standing
 from leaf.base.standing import ended, event_reference, is_open, on
+from leaf.log.action_words import own_words
 from leaf.log.events import (
     unanswered_agent_turn,
     updates_to_answer,
@@ -411,6 +412,8 @@ class _QuestionReducer:
                 key=lambda event: event["seq"],
                 default=None,
             )
+            held = owned.get((unit, unit, value_verb))
+            words = own_words(held[0]) if held else []
             records.append(
                 {
                     "id": "widget:" + unit,
@@ -418,7 +421,11 @@ class _QuestionReducer:
                     "thread": None,
                     "message": None,
                     "prompt": dict(self.prompts[unit]),
-                    "answer": {"value": value, "event": event_reference(provenance)}
+                    "answer": {
+                        "value": value,
+                        "event": event_reference(provenance),
+                        **({"words": words} if words else {}),
+                    }
                     if has_content
                     else None,
                     "end": None,

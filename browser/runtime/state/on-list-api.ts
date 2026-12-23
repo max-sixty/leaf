@@ -39,9 +39,9 @@ export type PlanStep = Readonly<{
   /** Whether it or anything under it is still open. */
   open: boolean;
 }>;
-// The plan: each goal, a task of the agent's that other records opened under, with its
-// steps in the order they opened (src/leaf/records/goals.py). A question a pinned
-// revision doesn't hold is left out.
+// The plan: each goal, a task of the agent's that other records stand under, with its
+// steps in the order the server lists them (src/leaf/records/goals.py). A question a
+// pinned revision doesn't hold is left out.
 const planPart = selectPart((root): readonly PlanStep[] => {
   const { byId } = root.effective.work;
   const stepsOf = (record: Question | Task) =>

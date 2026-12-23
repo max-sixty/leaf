@@ -202,10 +202,7 @@ export function setDrawMode(on: boolean, { spoken = true }: { spoken?: boolean }
   // The words say what the mode does, and the reading the keys that leave it.
   if (spoken)
     getService(Notifications).announce(
-      on
-        ? (get) =>
-            `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${sayKeys(get, DRAW_SAID)}`
-        : "Draw mode off",
+      on ? (get) => `Draw mode. ${sayKeys(get, DRAW_SAID)}` : "Draw mode off",
     );
 }
 
@@ -431,9 +428,7 @@ function begin(event: PointerEvent) {
     return;
   }
   if (held && held.strokes.length >= MAX_DRAWING_STROKES) {
-    getService(Errors).raiseError(
-      `A drawing holds ${MAX_DRAWING_STROKES} strokes. Undo a stroke, or send or remove this drawing to start another.`,
-    );
+    getService(Errors).raiseError(`A drawing holds ${MAX_DRAWING_STROKES} strokes.`);
     return;
   }
   stroke = {
@@ -485,9 +480,7 @@ function finish(event: PointerEvent) {
   lastDrawn.set({ anchor: completed.anchor });
   openBox(completed.anchor, { drawing });
   getService(Notifications).announce(
-    held
-      ? "Stroke added to the drawing."
-      : "Drawing captured. Draw more strokes, add words, or send it.",
+    held ? "Stroke added to the drawing." : "Drawing captured.",
   );
 }
 

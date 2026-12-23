@@ -1,9 +1,8 @@
-/* Undo waits while a newer action is drawn only from the gesture.
+/* A withdrawal while a newer action is drawn only from the gesture.
 
-   A reading can log an action before or after the action's own POST answers. Until
-   one does, the page's undo list doesn't hold it, so a withdrawal of an earlier action
-   could take back a gesture under a stale list. The ledger's lifecycle owns which
-   states those are; this drives the one withdrawal door through both orders. */
+   A reading can log an action before or after the action's own POST answers. An exact
+   take-back names its gesture, and the ordered ledger sends it behind the newer action,
+   so it goes through in both orders. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -89,33 +88,34 @@ const { withdraw, offerUndo } = createUndo({
   },
 });
 
-test("Undo waits for a newer action until a reading logs it", () => {
-  const undoWaits = () => {
+test("an exact take-back goes through while a newer action waits for a reading to log it", () => {
+  const goesThrough = () => {
     const before = posted.length;
-    return withdraw(earlier) === null && posted.length === before;
+    return (
+      withdraw(earlier) !== null &&
+      posted.at(-1) === earlier.id &&
+      posted.length === before + 1
+    );
   };
 
   // A reading logs the new action before its POST answers.
   const polled = { ...action("polled"), id: "e1", seq: 2 };
   applicationState.enqueue(action("polled"), "now");
   assert.equal(applicationState.entry("polled").state, "sending");
-  assert.equal(undoWaits(), true);
+  assert.equal(goesThrough(), true);
   applicationState.adopt(reading([earlier, polled]));
   assert.equal(applicationState.entry("polled").state, "sending:logged");
-  assert.equal(undoWaits(), false);
   applicationState.accept("polled", polled);
   assert.equal(applicationState.entry("polled"), undefined);
 
-  // The POST answers before a reading logs the next one. The user's later
-  // accepted action is still only drawn locally, so an earlier Undo must wait.
+  // The POST answers before a reading logs the next one.
   const answered = { ...action("answered"), id: "e2", seq: 3 };
   applicationState.enqueue(action("answered"), "now");
   applicationState.accept("answered", answered);
   assert.equal(applicationState.entry("answered").state, "accepted");
-  assert.equal(undoWaits(), true);
+  assert.equal(goesThrough(), true);
   applicationState.adopt(reading([earlier, polled, answered]));
   assert.equal(applicationState.entry("answered"), undefined);
-  assert.equal(undoWaits(), false);
 });
 
 // Once a reading logs the user's action, the list holds it, and the list's head is the

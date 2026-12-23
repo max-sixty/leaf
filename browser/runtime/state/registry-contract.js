@@ -19,24 +19,22 @@ export function stampedState(
   return state?.writer === VERB_WRITERS[event.kind] ? state : null;
 }
 
-/** The words the user wrote that an action records, where its verb declares them
- *  (`$verbs`): a body record's `value`, or the detail field a `creates` verb names
- *  (`words`). Read from the definition the action stands under (`meaning.state`),
- *  which admission stamps and a pending action carries from `$states`, so any
- *  package's verb is read the same way. Null for a verb that declares none. */
+/** The words the user wrote that an action records: a body record's `value`, or the
+ *  `words` a verb takes beside its record (`$verbs`). Read from the definition the
+ *  action stands under (`meaning.state`), which admission stamps and a pending action
+ *  carries from `$states`, so any package's verb is read the same way. */
 export function declaredWords(action
 
 
- )                {
+ )                    {
   const state = action.meaning?.state;
-  if (!state || typeof state !== "object") return null;
-  const { record, creates } = state
-
-
-   ;
-  const field = record?.kind === "body" ? "value" : creates?.words;
-  const words = typeof field === "string" ? action.detail[field] : undefined;
-  return typeof words === "string" ? words : null;
+  if (!state || typeof state !== "object") return [];
+  const { record } = state                                          ;
+  if (!record) return [];
+  const { value, words } = action.detail;
+  return record.kind === "body"
+    ? [value          ]
+    : ((words                                 ) ?? []);
 }
 
 export function sameStateDefinition(recorded         , current         )          {

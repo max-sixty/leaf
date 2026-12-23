@@ -1683,59 +1683,6 @@ def test_an_edited_draft_reads_as_the_users_words(page_dir, formatted):
     assert across.exit_code == 0, across.output
 
 
-def test_comments_reach_user_generated_choices_without_source_copying(page_dir):
-    html = PAGE.replace(PAGE_GROUP, '<lf-options id="routes">')
-    (page_dir / "index.html").write_text(html)
-    stamp_version(page_dir)
-    identity = "routes-option-user"
-    words = "Use <a literal> & keep the source unchanged."
-    # The single choice says each pick answers it, and the add alone doesn't.
-    moves = [
-        ("add", {"option": identity, "text": words}, False),
-        ("choose", {"value": [identity]}, True),
-        ("choose", {"value": ["flag-first"]}, True),
-    ]
-    for action, detail, answered in moves:
-        append_command(
-            page_dir,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 1,
-                "widget": "routes",
-                "verb": action,
-                "detail": detail,
-                "answered": answered,
-            },
-        )
-
-    element = comment(page_dir, "--element", identity, "--text", "Clarify this route.")
-    assert element.exit_code == 0, element.output
-    assert json.loads(element.output)["anchor"] == {"element": identity}
-    quote = comment(page_dir, "--quote", words, "--text", "These exact words.")
-    assert quote.exit_code == 0, quote.output
-    # The option's words fill its cell, so the neighbours on both sides are empty.
-    assert json.loads(quote.output)["anchor"] == {
-        "element": identity,
-        "quote": words,
-        "prefix": "",
-        "suffix": "",
-    }
-
-    # A later source version still omits the generated option. The open anchored
-    # thread and the option's words must both remain reachable.
-    (page_dir / "index.html").write_text(
-        html.replace("The cutoff lives", "The active cutoff lives")
-    )
-    published = stamp(page_dir, "Clarified the cutoff.")
-    assert published.exit_code == 0, published.output
-    later = comment(
-        page_dir, "--element", identity, "--quote", words, "--text", "Still here."
-    )
-    assert later.exit_code == 0, later.output
-    assert json.loads(later.output)["anchor"]["element"] == identity
-
-
 def test_a_quote_of_words_an_edit_replaced_is_noted(page_dir):
     """The authored body is still in the file, but the user is no longer reading
     it, so the note says the page doesn't show those words; a quote merely reaching

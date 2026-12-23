@@ -203,7 +203,7 @@ const TabRef = Html.ref("FloatingPanel.tab", "button");
 
 // What the Leaf icon's tooltip says.
 const LeafSaysProps = Schema.Struct({
-  counts: Schema.String,
+  dot: Schema.String,
   status: Schema.NullOr(Schema.Array(StatusWord)),
 });
 
@@ -218,11 +218,6 @@ const LeafSaysProps = Schema.Struct({
 
 
 
-export const SEARCH_PROMPTS = Object.freeze({
-  menu: "Find a row, thread or version…",
-  threads: "Find a thread or message…",
-  page: "Find text…",
-});
 /** The floating panel, which the document's root draws in the chrome's slot for it
  *  (document-root.ts, `ChromeRoot`) and the application provides (panel.js,
  *  `features`). */
@@ -609,7 +604,6 @@ const panelScope = (
     focus.row !== null && (compareFor.has(focus.row) || versionFor.has(focus.row));
   const atTabs =
     tabs.length > 0 && (focus.tab !== null || focus.view || inList) && !column;
-  const names = tabs.map(({ label }) => label);
   const versions = stage?.body.kind === "versions" ? stage.body.props : null;
   const view = stage?.body.kind;
   const digits = versions ? numbered(versions) : [];
@@ -642,7 +636,6 @@ const panelScope = (
       {
         command: "panel.floating.tabs",
         title: "move through the tabs",
-        description: `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`,
         keys: ["ArrowLeft", "ArrowRight"],
         does: there(atTabs),
         travels: true,
@@ -1075,7 +1068,6 @@ const headView = (
                   {
                     action: onPage.inMessage ? "show" : "show-on-page",
                     key: "on-page",
-                    detail: [onPage.says],
                   },
                   (press) =>
                     press
@@ -1371,11 +1363,11 @@ const LeafSays = Html.component({
 }).make({
   init: ($) => $.props,
   update: {},
-  view: (h, { counts, status }) =>
+  view: (h, { dot, status }) =>
     contents(
       h,
       tooltipFace(h, {
-        detail: [counts, status && h.span.children(statusNodes(h, status))],
+        detail: [dot, status && h.span.children(statusNodes(h, status))],
       }),
     ),
 });
@@ -1661,7 +1653,7 @@ export function panelLeafView     (
             leaf.says &&
             LeafSays(h, {
               props: {
-                counts: leaf.says.counts,
+                dot: leaf.says.dot,
                 status: leaf.says.status,
               },
             }),
@@ -2107,7 +2099,7 @@ export const FloatingPanelView = (
             : "lf-fp-search lf-search-input",
         )
         .attr("name", pageSearching ? "page-search" : "thread-search")
-        .attr("placeholder", props.searchPrompt)
+        .attr("placeholder", "Find…")
         .attr("data-lf-voice", "leaf")
         .attr("aria-label", pageSearching ? "Search page text" : searchLabel)
         .attr("maxlength", pageSearching ? "160" : undefined)

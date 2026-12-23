@@ -292,7 +292,6 @@ import {
   FloatingPanel,
   FloatingPanelView,
   panelLeafView,
-  SEARCH_PROMPTS,
   SettleThreads,
 
   shownAnew,
@@ -580,7 +579,6 @@ function panelCore({
       expanded,
       field: field.face(get),
       searchMode: search,
-      searchPrompt: SEARCH_PROMPTS[search || "threads"],
       query: state.query,
       queryEdit: state.queryEdit,
       mode,

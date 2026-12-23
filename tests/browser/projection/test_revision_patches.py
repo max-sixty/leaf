@@ -1478,7 +1478,7 @@ def test_a_revision_inside_a_widgets_own_children_keeps_the_users_words_and_focu
         .replace("After.", "After, rewritten.")
     )
     page = open_page(browser, live_url(serve(first)))
-    field = page.locator("#store .lf-another leaf-text")
+    field = page.locator("#store .lf-options-write leaf-text")
     field.click()
     page.keyboard.type("A third way")
     expect(field).to_have_js_property("value", "A third way")

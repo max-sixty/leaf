@@ -55,14 +55,12 @@ const BROWSER                    = [
   {
     command: "browser.caret",
     title: "Caret browsing",
-    description: "Select text with the keyboard caret to comment on it",
     keys: ["F7"],
     does: "browser",
   },
   {
     command: "browser.history.back",
     title: "Back",
-    description: "Return to the place the last walk, Go-to or link left",
     keys: [BACK],
     does: "browser",
   },

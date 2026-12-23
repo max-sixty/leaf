@@ -938,17 +938,17 @@ def test_words_whose_box_is_gone_join_what_another_device_wrote_on_the_page(
     assert stored_draft_text(page, "widget:edit:editable") is None
 
 
-def test_resume_writing_returns_to_an_option_being_added(browser, serve):
-    """The field adding an option the author did not list is a writing place like any
-    other: Resume writing comes back to it with its words, which stay its own."""
+def test_resume_writing_returns_to_an_answer_being_written(browser, serve):
+    """The field for an answer the options don't hold is a writing place like any other:
+    Resume writing comes back to it with its words, which stay its own."""
     page = open_page(browser, serve(QUESTION_PAGE))
-    field = page.locator("#jobs .lf-another leaf-text")
-    write(field, "An option of mine.")
+    field = page.locator("#jobs .lf-options-write leaf-text")
+    write(field, "An answer of mine.")
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(field).to_be_focused()
-    expect(field).to_have_js_property("value", "An option of mine.")
+    expect(field).to_have_js_property("value", "An answer of mine.")
     assert stored_draft_text(page, "general") is None
 
 
@@ -1075,40 +1075,14 @@ PLACEHOLDER_SHOWN = """hint => {
     ),
   };
 }"""
-NEW_LINE = re.compile(r"· New line (⇧|Shift\+)⏎")
 
 
-def test_a_focused_box_that_holds_lines_says_which_key_makes_one(browser, serve):
-    """Return sends, so a focused box that holds lines says the key for a new line
-    beside its send key, and a writer meets it before a Return sends half a message.
-    An option's one-line field, where Return only adds, says none."""
-    page = open_page(browser, serve(QUESTION_PAGE))
-    page_comment(page)
-    hint = page.locator(".lf-fp-field .lf-compose-placeholder")
-    shown = hint.evaluate(PLACEHOLDER_SHOWN)
-    assert len(shown["parts"]) == 3 and NEW_LINE.fullmatch(shown["parts"][2]), shown
-
-    field = page.locator("#jobs .lf-another leaf-text")
-    field.click()
-    expect(field).to_have_attribute("placeholder", "Add another option… ⏎")
-    shown = field.locator(".lf-compose-placeholder").evaluate(PLACEHOLDER_SHOWN)
-    assert shown["parts"] == ["Add another option…", "⏎"], shown
-
-
-def test_a_narrow_box_keeps_its_label_whole_and_drops_its_new_line_key(browser, serve):
-    """Where a box is narrow, its label stands whole and the new-line key goes whole,
-    since a label cut to keep a key names nothing, and nothing the placeholder shows
-    stands on the field's actions: the panel's page comment, whose Comment… leaves room
-    for both keys at a phone's width, and the comment box a widget seats, whose actions
-    stand in its corner and leave room there for the label and the send key alone."""
+def test_a_placeholder_keeps_its_label_whole_and_off_its_actions(browser, serve):
+    """The comment box a widget seats, whose actions stand in its corner, leaves room at
+    a phone's width for its whole label and its send key, since a label cut to keep a key
+    names nothing, and nothing the placeholder shows stands on the field's actions."""
     context = browser.new_context(viewport={"width": 430, "height": 700})
     page = open_page(browser, serve(SEATED_QUESTION_PAGE), context=context)
-    page_comment(page)
-    hint = page.locator(".lf-fp-field .lf-compose-placeholder")
-    shown = hint.evaluate(PLACEHOLDER_SHOWN)
-    assert NEW_LINE.fullmatch(shown["parts"][-1]), shown
-    assert not shown["covers"], shown
-
     _seat, box = open_seat_box(page, "#jobs")
     shown = box.locator(".lf-compose-placeholder").evaluate(PLACEHOLDER_SHOWN)
     assert not shown["shortened"] and shown["parts"][-1] == "⏎", shown

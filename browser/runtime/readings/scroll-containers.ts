@@ -134,7 +134,8 @@ export const inputScroller = (element: Element | null | undefined, event: Event)
 };
 // Whether `touch-action` lets a finger on `at` scroll `box` along `axis`, as a drag
 // handle's, Draw mode's or a sideways slider's doesn't. The browser asks each box out to
-// the one that would scroll.
+// the one that would scroll. A range input takes a sideways drag whatever its
+// `touch-action` says.
 const PANS = {
   top: /auto|manipulation|pan-(y|up|down)/,
   left: /auto|manipulation|pan-(x|left|right)/,
@@ -145,7 +146,8 @@ const fingerScrolls = (
   axis: "top" | "left",
 ): boolean =>
   at === null ||
-  (PANS[axis].test(getComputedStyle(at).touchAction) &&
+  (!(axis === "left" && at.matches('input[type="range"]')) &&
+    PANS[axis].test(getComputedStyle(at).touchAction) &&
     (at === box || fingerScrolls(renderedParent(at), box, axis)));
 /** An input the browser scrolls for starts the scroll of the box it moves
  *  (dom/scrolling.js, `scrollsFor`, `aimScroll`), a frame or more before that box's first

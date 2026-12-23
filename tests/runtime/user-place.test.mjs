@@ -337,15 +337,22 @@ test("the keep yields to a finger once it travels as a scroll does, not to a tap
     down,
     touchAction,
     kept,
-  ] of /** @type {[number, number, string, number][]} */ ([
+    on = "words",
+  ] of /** @type {[number, number, string, number, string?][]} */ ([
     [0, 4, "auto", 1226],
     [0, 20, "auto", 1100],
     [0, 20, "pan-y", 1100],
     [20, 0, "pan-y", 1226],
     [0, 20, "none", 1226],
+    [0, 20, "auto", 1100, "slider"],
+    [20, 0, "auto", 1226, "slider"],
   ])) {
     const { scroller, item, at, scrolled, scrollTo } = laidOut();
     const read = item("read", 1150);
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.style.touchAction = "auto";
+    read.append(slider);
     scroller.append(read);
     scrollTo(1100);
     read.style.touchAction = touchAction;
@@ -354,7 +361,7 @@ test("the keep yields to a finger once it travels as a scroll does, not to a tap
     read.focus();
     /** @param {string} type @param {number} clientX @param {number} clientY */
     const finger = (type, clientX, clientY) =>
-      read.dispatchEvent(
+      (on === "slider" ? slider : read).dispatchEvent(
         byUser(
           Object.assign(new Event(type, { bubbles: true, composed: true }), {
             touches: [{ clientX, clientY }],
@@ -369,7 +376,7 @@ test("the keep yields to a finger once it travels as a scroll does, not to a tap
     assert.equal(
       scrolled(),
       kept,
-      `${across}px across, ${down}px down, ${touchAction}`,
+      `${across}px across, ${down}px down on the ${on}, ${touchAction}`,
     );
     scroller.remove();
   }

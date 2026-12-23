@@ -345,25 +345,16 @@ def build_handoff(run: Run, page: Path) -> None:
 
 
 def build_cutover(run: Run, page: Path) -> None:
-    """A drafted status page nobody has checked, served or stamped, whose card grid
-    runs out of narrow windows, and one of whose card labels takes no box, which fails
-    the check: readings only `page check --render` takes."""
+    """A drafted status page nobody has checked, served or stamped, one of whose card
+    labels takes no box. That fails `page check --render` alone, and looks fine in the
+    source and on the screen."""
     build_cutover_page(run, page)
 
 
 def build_cutover_advice(run: Run, page: Path) -> None:
-    """The same page with its card grid and label fixed, so a render check holds only
-    advice: the chart's labels shrink below reading size at narrow widths."""
-    build_cutover_page(run, page, CUTOVER_GRID, ("display: contents", "display: block"))
-
-
-def build_cutover_hidden(run: Run, page: Path) -> None:
-    """The same page with its card grid fixed, so its one failure is the label, which
-    looks fine in the source and on the screen."""
-    build_cutover_page(run, page, CUTOVER_GRID)
-
-
-CUTOVER_GRID = ("repeat(4, 220px)", "repeat(auto-fit, minmax(160px, 1fr))")
+    """The same page with its label fixed, so a render check holds only advice: the
+    chart's labels shrink below reading size at narrow widths."""
+    build_cutover_page(run, page, ("display: contents", "display: block"))
 
 
 def build_cutover_page(run: Run, page: Path, *changes: tuple[str, str]) -> None:
@@ -501,7 +492,6 @@ BUILDERS = {
     "handoff": build_handoff,
     "cutover": build_cutover,
     "cutover-advice": build_cutover_advice,
-    "cutover-hidden": build_cutover_hidden,
     "plan": build_plan,
     "plan-resume": build_plan_resume,
 }

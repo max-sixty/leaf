@@ -64,11 +64,10 @@ The title wrappers own their prompt, schema and rate-limit retry policy.
 
 Every harness is sent the same request (`title_request`): a system prompt saying to
 title the thread, then the passage the thread is on and its first spoken message,
-each between tags of its own, and a last line asking for the title. That is the
-request's whole context: none of the task's transcript, and none of the tools or
-the context the harness loads by default, except the AGENTS.md in Codex's home,
-which no App Server setting leaves out (codex-cli 0.160), the identity block
-Claude Code puts before the system prompt, and the one tool Antigravity still offers
+each between tags of its own, and a last line asking for the title. Leaf sends nothing
+of the task's transcript. The harness adds only what Leaf can't leave out: the identity
+block Claude Code puts before the system prompt, what Codex gives every thread
+(`inference.codex`), and the one tool Antigravity still offers
 (`inference.antigravity.AGENT_HEAD`). Every harness answers in the same schema, which
 every one but Codex is told at the end of the system prompt (`inference.base.answering`).
 The request runs beside the agent's work and never delays it.

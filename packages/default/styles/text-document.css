@@ -307,7 +307,8 @@ lf-text-document
   }
   lf-text-document:not([preview]) .lf-text-document-bar {
     inset-block: auto calc(var(--lf-aim-floor) / 2);
-    translate: 0 50%;
+    inset-inline-end: calc(var(--lf-aim-floor) / 2);
+    translate: 50% 50%;
     opacity: 1;
     pointer-events: auto;
   }

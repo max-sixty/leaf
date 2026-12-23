@@ -1455,6 +1455,44 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
     assert page.evaluate(transition) == "color"
 
 
+RESIZED_BOX_PAGE = leaf_page(
+    "Resized box",
+    """
+<h1 id="t">Resized box</h1>
+<div style="height: 100px; overflow: hidden"><div id="box" style="height: 40px"></div></div>
+<script>
+let turns = 0;
+window.lfNotices = 0;
+addEventListener("error", (event) => {
+  if (event.message.startsWith("ResizeObserver loop")) window.lfNotices++;
+});
+const box = document.getElementById("box");
+new ResizeObserver(() => {
+  if (turns++ < TURNS) box.style.height = `${40 + turns}px`;
+}).observe(box);
+</script>
+""",
+)
+
+
+@pytest.mark.parametrize("loops", [False, True], ids=["once", "loop"])
+def test_the_render_check_reads_a_resize_loop_from_what_moves(browser, serve, loops):
+    """A script that sizes a box from a ResizeObserver on it has Chrome raise its loop
+    notice on every load, whether the box then rests or never does. Only a box that
+    never rests is a finding."""
+    url = serve(RESIZED_BOX_PAGE.replace("TURNS", "Infinity" if loops else "1"))
+    page = browser.unwatched.new_page()
+    page.goto(url)
+    page.wait_for_function("() => window.lfNotices > 0")
+    page.close()
+
+    findings = render_check_model.render_revision(browser.unwatched, url).findings
+
+    codes = [finding.code for finding in findings]
+    assert codes.count("still-drawing") == loops, findings
+    assert loops or not findings
+
+
 def test_page_navigation_classifies_only_its_resize_notices(browser, serve):
     first_load_only = (
         """addEventListener('DOMContentLoaded', () => {

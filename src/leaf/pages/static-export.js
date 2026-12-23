@@ -265,7 +265,6 @@
         "script, noscript, link[rel~=modulepreload]",
       ))
         node.remove();
-      shutControls(tree);
       for (const media of tree.querySelectorAll("video, audio"))
         media.setAttribute("controls", "");
       for (const canvas of tree.querySelectorAll("canvas")) pictureCanvas(canvas);
@@ -285,6 +284,7 @@
       }
       for (const option of tree.querySelectorAll("option"))
         option.toggleAttribute("selected", option.selected);
+      shutControls(tree);
       const end = tree === document ? document.body : tree;
       for (const sheet of tree.adoptedStyleSheets)
         end.append(adoptedStyle(tree, sheet));

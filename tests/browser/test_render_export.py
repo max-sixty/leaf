@@ -505,7 +505,8 @@ def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
 <div id="extra" popover>Extra words</div>
 <p><button id="edit" type="button" command="show-modal" commandfor="editor">Edit</button></p>
 <dialog id="editor"><form><label>Title <input id="title"></label>
-<button id="save">Save</button></form>
+<button id="save">Save</button>
+<button id="cancel" formmethod="dialog">Cancel</button></form>
 <form method="dialog"><button id="close">Close</button></form></dialog>
 <p><a id="top" role="button" href="#ask">Back to the question</a></p>
 <form action="https://example.com/search"><label>Search <input id="q" name="q"></label>
@@ -585,14 +586,16 @@ def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
         page.locator(control).hover()
         assert not says_why(page, page.locator(control))
 
-    # In an open dialog the reason stands over the dialog, and only its own button closes it.
+    # In an open dialog the reason stands over the dialog, and only its own buttons close it.
     page.locator("#edit").click()
     page.locator("#title").press("Enter")
     page.locator("#save").click(force=True)
     expect(page.locator("#editor")).to_be_visible()
     assert says_why(page, page.locator("#save"))
-    page.locator("#close").click()
-    expect(page.locator("#editor")).to_be_hidden()
+    for closes in ("#close", "#cancel"):
+        page.locator(closes).click()
+        expect(page.locator("#editor")).to_be_hidden()
+        page.locator("#edit").click()
 
 
 def test_a_copy_on_a_phone_fits_its_drawings(browser, serve, tmp_path):

@@ -1,13 +1,17 @@
 /* Compiled from copied-controls.ts by build/typescript.mjs; edit that file. */ /* The controls of an exported page that nothing answers: each stands greyed, and one tip,
    placed by CSS alone, says why at whichever the reader points at. */
+import { actionClass } from "./control-faces.js";
 import { keeps } from "./keeps.js";
 
 const COPY =
   "This is a copy, so its controls don’t work. To answer, reply to the message it came with.";
 
+// What closes the dialog it stands in, by the browser alone.
+const DISMISSES = "dialog form[method=dialog i] *, dialog form [formmethod=dialog i]";
+
 // What the browser itself answers is left out.
 const IDLE =
-  ":is(button:not([role]), input, select, textarea, leaf-text, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor], dialog form[method=dialog i] *)";
+  `:is(button:not([role]), input, select, textarea, leaf-text, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor], ${DISMISSES})`;
 
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
@@ -17,7 +21,7 @@ sheet.replaceSync(`
     transition: column-rule-color 50ms;
   }
   [data-lf-shut]:not([type=radio][checked]) { opacity: 0.5; }
-  [data-lf-shut]:is(label, .lf-row, [type=checkbox][checked], [aria-checked="true"], [aria-pressed="true"]) { opacity: 1; }
+  [data-lf-shut]:is(label, .${actionClass("row")}, [type=checkbox][checked], [aria-checked="true"], [aria-pressed="true"]) { opacity: 1; }
   label:has([data-lf-shut]:disabled) { color: var(--lf-muted) !important; }
   [data-lf-focus-face=""]:has([data-lf-focus-face="control"][data-lf-shut]:not([aria-checked="true"])) {
     background-color: var(--lf-chip) !important;
@@ -89,10 +93,15 @@ const sends = (form                 , by                 ) =>
 
 /** Keeps an unanswered form of a copy that runs scripts from reloading it. */
 export function shutUnsent(event             )       {
-  if (event.defaultPrevented || sends(event.target                   , event.submitter))
+  const { submitter } = event;
+  if (
+    event.defaultPrevented ||
+    submitter?.matches(DISMISSES) ||
+    sends(event.target                   , submitter)
+  )
     return;
   event.preventDefault();
-  if (event.submitter) shut(event.submitter);
+  if (submitter) shut(submitter);
 }
 
 /** Shuts an asking widget's control as the reader points at it, in a copy that runs

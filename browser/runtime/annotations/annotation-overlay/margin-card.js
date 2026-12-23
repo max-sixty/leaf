@@ -192,7 +192,12 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { randomId } from "../../base/ids.js";
-import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import {
+  cancelRender,
+  deliveringSizes,
+  nextRender,
+  sizeObserver,
+} from "../../lib/frame-pass.js";
 import { tweenMotion } from "../../dom/motion.js";
 import { motionEasing, motionTime } from "../../lib/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -916,10 +921,10 @@ export function createMarginCard({
                 return wrapped;
               };
 
-              function placeNow(active                  , delivered = false) {
+              function placeNow(active                  ) {
                 cancelRender(active.positionFrame);
                 active.positionFrame = 0;
-                return placeThread(delivered);
+                return placeThread();
               }
               function schedule() {
                 const active = session;
@@ -990,11 +995,11 @@ export function createMarginCard({
                 reading                ,
                 active                  ,
                 thread              ,
-                delivered         ,
                 ownLine         ,
               ) {
+                const delivering = deliveringSizes();
                 if (
-                  delivered &&
+                  delivering &&
                   card.style.getPropertyValue("width") !== layoutPx(room)
                 ) {
                   schedule();
@@ -1032,7 +1037,7 @@ export function createMarginCard({
                   share === null
                     ? wornShare >= 0
                     : !(Math.abs(wornShare - share) < 0.5);
-                if (delivered) {
+                if (delivering) {
                   if (fits || shares) schedule();
                 } else {
                   if (fits) card.style.setProperty("max-height", layoutPx(cap));
@@ -1056,8 +1061,7 @@ export function createMarginCard({
                 moveScrollerBy(transcript, -active.sent.fromEnd);
               }
 
-              /** @param delivered a size-observer delivery asked for it (`measureThreadCard`) */
-              function placeThread(delivered = false) {
+              function placeThread() {
                 const active = session;
                 const shown = readAtom(shownCardAtom);
                 const control = openerControl(readAtom);
@@ -1219,7 +1223,6 @@ export function createMarginCard({
                               reading,
                               active,
                               thread,
-                              delivered,
                               line === "line",
                             );
                           let fitted = measure();
@@ -1360,8 +1363,6 @@ export function createMarginCard({
                     },
                   });
                   carryPlaced = carry.placed;
-                  // The face resizing, which a size-observer delivery measures against
-                  // (`measureThreadCard`).
                   const faceSizes = sizeObserver(() => {
                     const active = session;
                     if (
@@ -1371,7 +1372,7 @@ export function createMarginCard({
                       running
                     )
                       return;
-                    placeNow(active, true);
+                    placeNow(active);
                   });
                   faceSizes.observe(face);
                   // Words typed in the card stop its opening's motion, and a move into or out

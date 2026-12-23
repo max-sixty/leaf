@@ -3820,8 +3820,8 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     history entry at the page's own address. The cookie admits both the page's relative
     polling requests and a reload of that address. Follow the link from another
     site, as from a chat or an issue, since a browser counts a reload of a page another
-    site opened as another site's request. A link to the server's bare address goes
-    to the page's own too."""
+    site opened as another site's request. That site can't send the tab to the page
+    itself, since the server's address, which it can guess, opens no page."""
     url = serve(
         leaf_page(
             "Handover",
@@ -3841,7 +3841,7 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
         lambda route: route.fulfill(
             content_type="text/html",
             body=f'<!doctype html><a id="handover" href="{handover}">the page</a> '
-            f'<a id="bare" href="{serve.servers[-1].origin}/">bare</a>',
+            f'<a id="guess" href="{serve.servers[-1].origin}/">a guess</a>',
         ),
     )
     page.goto("https://elsewhere.test/")
@@ -3862,34 +3862,9 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     page.go_back()
     expect(page).to_have_url("https://elsewhere.test/")
 
-    page.click("#bare")
-    page.wait_for_url(own)
-    wait_until_ready(page)
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reload_at_the_server_s_root_keeps_the_user_s_words(request, serve, engine):
-    """A tab opened by a Leaf that served the page at its port's root takes the page's
-    own address as it reloads, and keeps its place and its words, as any reload does."""
-    url = serve(
-        leaf_page(
-            "Root",
-            """<h1>Root</h1><textarea id="notes" aria-label="Notes"></textarea>
-<div style="height: 4000px"></div><p id="far">Far down.</p>""",
-        )
-    )
-    own = url.rsplit("/versions/", 1)[0] + "/"
-    page = open_page(request.getfixturevalue(engine), f"{own}?{urlsplit(url).query}")
-    page.evaluate("history.replaceState(history.state, '', '/')")
-    page.locator("#notes").fill("Ask about the lease")
-    page.locator("#far").scroll_into_view_if_needed()
-    place = page.evaluate("scrollY")
-    assert place > 0
-    page.reload()
-    wait_until_ready(page)
-    expect(page).to_have_url(own)
-    expect(page.locator("#notes")).to_have_value("Ask about the lease")
-    page.wait_for_function("place => Math.abs(scrollY - place) < 2", arg=place)
+    page.click("#guess")
+    expect(page.locator("body")).to_contain_text(schema_model.NO_KEY)
+    consume_browser_errors(page, http_error_console(401))
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):

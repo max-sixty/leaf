@@ -89,8 +89,7 @@ _NO_KEY_HTML = (
     "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
     "margin:18vh auto;padding:0 1.25rem}</style>"
     f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
-    "One visit saves a cookie covering every page on this host, "
-    "so bare links work afterward.</p>\n"
+    "No link? Ask your agent, or run <code>leaf page list</code>.</p>\n"
 ).encode()
 
 
@@ -152,6 +151,8 @@ class PageEndpoint:
         # own (`server.page_root`), a published page's or a sample's child's. Only
         # Leaf-owned routes are rewritten under it.
         self.page_root = page_root
+        # Whether the request names the page by that path, which another site can't know.
+        self.addressed = f"{request.scope['path']}/".startswith(f"{page_root}/")
         # The layer identity this answer speaks: none until `_get` or `_answer` names
         # the layer of the revision the tab reads, narrowed by a route to the revision
         # it actually served.
@@ -384,7 +385,10 @@ class PageEndpoint:
         to use the cookie."""
         assert self.token is not None
         ok, set_cookie = check_key_authorization(
-            self.token, self.query.get("t", [""])[0], self.request.cookies
+            self.token,
+            self.query.get("t", [""])[0],
+            self.request.cookies,
+            sent_by_user=self.addressed or not self._opens_a_tab(),
         )
         if not ok:
             return False
@@ -392,6 +396,12 @@ class PageEndpoint:
             self.set_cookie = True
         self.keyed = True
         return True
+
+    def _opens_a_tab(self) -> bool:
+        """Whether a browser asks for something to show in a tab, window or frame."""
+        return self.method in {"GET", "HEAD"} and "text/html" in self.headers.get(
+            "Accept", ""
+        )
 
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
@@ -522,11 +532,7 @@ class PageEndpoint:
             if not self.authorized():
                 if prepare:
                     self.body_unread = True
-                if (
-                    self.method in {"GET", "HEAD"}
-                    and not self.path.startswith("/api/")
-                    and "text/html" in self.headers.get("Accept", "")
-                ):
+                if self._opens_a_tab() and not self.path.startswith("/api/"):
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
             named = self.headers.get("Leaf-Page")

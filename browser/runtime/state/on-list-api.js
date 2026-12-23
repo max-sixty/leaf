@@ -12,6 +12,7 @@ import { selectPart } from "./semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
 
 
+
 const onListsPart = selectPart((root) => root.effective.on_lists);
 export const onListsAtom = onListsPart.atom;
 
@@ -22,7 +23,54 @@ const onUserCountPart = selectPart((root) =>
     : 0,
 );
 export const onUserCountAtom = onUserCountPart.atom;
-const planPart = selectPart((root) => root.effective.plan);
+
+/** A record in the plan, with the steps under it. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// The plan: each goal, a task of the agent's that other records stand under, with its
+// steps in the order the server lists them (src/leaf/records/goals.py). A question a
+// pinned revision doesn't hold is left out.
+const planPart = selectPart((root)                      => {
+  const { byId } = root.effective.work;
+  const stepsOf = (record                 ) =>
+    "steps" in record ? (record.steps ?? []) : [];
+  const goals = [...byId.values()].filter((record) => stepsOf(record).length);
+  const under = new Set(goals.flatMap(stepsOf));
+  const read = (record                 )           => {
+    const steps = stepsOf(record).flatMap((id) => {
+      const step = byId.get(id);
+      return step ? [read(step)] : [];
+    });
+    const led =
+      "leading" in record && record.leading ? byId.get(record.leading) : undefined;
+    const outcome = record.outcome ?? (record.next_actor === null ? "done" : null);
+    const kept = steps.filter((step) => step.outcome !== "dropped");
+    return {
+      record,
+      // An answer this tab is sending ends the leading question before the server says
+      // what the goal reads next.
+      lead: led && led.state !== "ended" ? led : record,
+      outcome,
+      steps,
+      done: kept.filter((step) => step.outcome === "done").length,
+      total: kept.length,
+      open: outcome === null || steps.some((step) => step.open),
+    };
+  };
+  return goals.filter((goal) => !under.has(goal.id)).map(read);
+});
 export const planAtom = planPart.atom;
 
 

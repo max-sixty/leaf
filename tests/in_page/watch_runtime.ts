@@ -15,7 +15,7 @@ import type * as Checks from "/runtime/check-api.js";
 import { CARET_KEYS, PRESSES, WORKS } from "/runtime/dom/control-selectors.js";
 import { elementAxes, scrollAxes } from "/runtime/dom/element-axes.js";
 import { carriedBy, clippingAxes } from "/runtime/lib/rect.js";
-import { renderedParent, skipped } from "/runtime/lib/shadow-tree.js";
+import { builtIn, renderedParent, skipped } from "/runtime/lib/shadow-tree.js";
 import { watchShifts } from "../shift_watch.js";
 import { watchSwaps } from "../swap_watch.js";
 import { watchWords } from "../words_watch.js";
@@ -232,7 +232,7 @@ const readings = {
 type Axes<Value> = Record<"x" | "y", Value>;
 
 watchWords(readings);
-watchSwaps(readings);
+watchSwaps({ ...readings, builtIn });
 if (SURVEY_SHIFTS)
   watchShifts({
     ...readings,

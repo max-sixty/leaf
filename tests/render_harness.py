@@ -37,6 +37,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import weakref
 from collections.abc import Iterable
@@ -47,7 +48,7 @@ from pathlib import Path
 from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -709,7 +710,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         # navigation of each browser context earns the cookie the rest of the
         # page's own fetches go out under.
         version = len(fixture.versions) if fixture else 1
-        return f"{server.origin}/versions/v{version}.html?t={token}"
+        return urljoin(server.url, f"versions/v{version}.html?t={token}")
 
     serving = cast(Serving, go)
     servers = []
@@ -1238,10 +1239,10 @@ def nudge(page_dir):
 
     The page asks for state when its freshness reading says the page has moved, and the
     reading names file stamps. A test that wants the page's next read — to park it, or to
-    watch it refused — doesn't wait for the poll's timer; it moves the revisions
-    directory stamp, which the state fingerprint reads without changing page content.
+    watch it refused — doesn't wait for the poll's timer; it moves the log's stamp,
+    which the state fingerprint reads without changing page content.
     """
-    os.utime(page_dir / "revisions")
+    os.utime(page_dir / "events.jsonl")
 
 
 # ⌘Z is the one press whose subject is read rather than pointed at, so Undo's row says it
@@ -1294,6 +1295,13 @@ def refuse(route):
     which the test lifts; the page retries a refused state read as long as the route
     stands."""
     route.abort("aborted")
+
+
+def next_control(engine):
+    """The key that moves focus to the next control. Safari on a Mac passes over links
+    and buttons on Tab, and reaches them with Option-Tab."""
+    mac_safari = engine == "webkit_browser" and sys.platform == "darwin"
+    return "Alt+Tab" if mac_safari else "Tab"
 
 
 # The page going hidden or shown, as when the user switches tabs, which no page of a
@@ -2755,6 +2763,11 @@ def over_plain_http(browser, local_url):
 
     context.route(f"http://{host}:**/*", fetch_from_loopback)
     return context, local_url.replace("127.0.0.1", host)
+
+
+def page_path(url):
+    """The path of `url` below the root its page is served under (`server.page_root`)."""
+    return re.sub(r"^/[0-9a-f]{16}(?=/)", "", urlsplit(url).path)
 
 
 def opened_tab(page, destination, press):

@@ -37,7 +37,7 @@ import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
 import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
-import { focusElement } from "../dom/focus-targets.js";
+import { focusElement, typesText } from "../dom/focus-targets.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, type KeyRow, type KeyScope } from "../dom/keyboard/key-reading.js";
@@ -215,7 +215,7 @@ export function createPanelKeys(
   // to name it (`panelRow`), the fold waits for the mode to end. A listener hears
   // the panel go, or come back, which nothing else says to them.
   function page(get: AtomRead): Key[] {
-    const { anchored, held, canClose, folded } = panelRow(get);
+    const { anchored, held, canClose, restsFolded, folded } = panelRow(get);
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
       door(get, "user", "navigation.panel.user", "Shift+m"),
@@ -226,7 +226,6 @@ export function createPanelKeys(
         {
           command: LEAF,
           title: leaf.pressName(get),
-          description: "Press the Leaf icon",
           keys: ["o"],
           does: "runs",
         },
@@ -240,7 +239,9 @@ export function createPanelKeys(
           does: runs(folded || canClose || (!anchored && !held)),
           ...(!anchored && {
             touch: {
-              words: folded ? "Unfold the panel" : "Fold to the Leaf icon",
+              // The menu puts itself away before the command runs, so its row names what
+              // that does to the panel under it.
+              words: restsFolded ? "Unfold the panel" : "Fold to the Leaf icon",
               group: "page",
             },
           }),
@@ -281,7 +282,8 @@ export function createPanelKeys(
   // landing put away, which the entry it returns to names (records/thread/address.js), and
   // Forward, to the entry naming none, puts it away again. On Me stays where it lists the item travel lands on (`onMe.lists`), since its
   // card shows that item, ringed where the `m` walk reached it (`walkedStop`); a thread
-  // On Me doesn't list, as `t` reaches, has no card there. A Tab onto a page stop the
+  // On Me doesn't list, as `t` reaches, has no card there, and a text field in the item
+  // shows its words only on the page. A Tab onto a page stop the
   // view would stand over clears it the same way, since the ring the user follows would
   // stand under it. Whether the panel stands over the place at all is its cover's
   // answer, by the rule every reading of what the user sees takes (dom/geometry.js,
@@ -309,7 +311,8 @@ export function createPanelKeys(
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
-  const onMeHolds = (node: Element | null) => doorShows("user") && onMe.lists(node);
+  const onMeHolds = (node: Element | null) =>
+    !typesText(node) && doorShows("user") && onMe.lists(node);
   function clearFor(
     { where: target, focus }: Pick<Arrival, "where" | "focus">,
     landed: DOMRect | null,
@@ -352,7 +355,8 @@ export function createPanelKeys(
   const giveWayAt = () =>
     onCurrentLocation((node, cause) => {
       if (!node || cause === "drop" || underPanel(node)) return;
-      if (cause === "return") clearFor({ where: node, focus: node }, landedBox(node));
+      if (cause === "return" || (cause === "move" && typesText(node)))
+        clearFor({ where: node, focus: node }, landedBox(node));
       else if (cause === "step" && standsOver(node, landedBox(node))) closePanel();
       giveWay(node);
     });

@@ -1,13 +1,14 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
 reload or a copied address comes back to it; that page stays shown while it is off the
 list; a press on a row opens its page with focus in it, while `k` keeps focus on the row
-it opens; a Sweep steps through what waits on the user across pages, opening each at its
-question; a session holding several pages has a row of its own over a row for each,
-whose End session asks Fleet's agent to end the session, and each page's Close page to
-close that page alone, while a session holding one page ends from its page's row;
-Sessions without a page lists the running sessions holding no page Fleet lists, each of
-which Ask for a page asks Fleet's agent to get one; and each request leaves the list
-where the user pressed for it.
+it opens; a row's tooltip stands beside the sidebar, clear of the other rows; a Sweep
+steps through what waits on the user across pages, opening each at its question; a
+session holding several pages has a row of its own over a row for each, whose End
+session asks Fleet's agent to end the session, and each page's Close page to close that
+page alone, while a session holding one page ends from its page's row; Sessions without
+a page lists the running sessions holding no page Fleet lists, each of which Ask for a
+page asks Fleet's agent to get one; and each request leaves the list where the user
+pressed for it.
 
 The test answers each news stream that asks for the machine's pages with fixture pages,
 each framed as a document holding one text box, as one `pages` event
@@ -36,10 +37,12 @@ FLEET = (
 
 def _listed(origin, key, title, *, questions=(), session=None, name=None, **activity):
     """A page of the listing, held by its own session unless `session` names one, which
-    `name` names."""
+    `name` names. It stands at a sample's address, by which the console check knows a
+    framed page and drops Firefox's warning that it was laid out while still loading
+    (`console_finding`)."""
     return {
         "page_key": key,
-        "url": f"{origin}/fleet-fixture/{key}/",
+        "url": f"{origin}/api/samples/{key}/",
         "title": title,
         "claim_session": session or f"session-{key}",
         "session_name": name,
@@ -90,7 +93,7 @@ def _listing(browser, pages):
 
     page.route("**/api/news*", news)
     page.route(
-        "**/fleet-fixture/**",
+        "**/api/samples/**",
         lambda route: route.fulfill(
             body='<!doctype html><meta charset="utf-8"><textarea></textarea>',
             content_type="text/html",
@@ -141,10 +144,7 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     expect(shown).to_contain_text("Cut the importer over")
 
     # A press on a row opens its page with focus in it, so the page's keys answer at once.
-    # Firefox warns of a framed page laid out while it still loads, as moving focus to
-    # another frame can lay it out, so the press waits for the shown page to load.
     frame = page.locator('lf-fleet iframe[data-lf-active="1"]')
-    frame.element_handle().content_frame().wait_for_load_state()
     page.locator(".lf-fleet-row", has_text="Survey notes").click()
     expect(shown).to_contain_text("Survey notes")
     expect(frame).to_be_focused()
@@ -210,6 +210,43 @@ def test_rows_hold_still_under_the_pointer_through_a_press_on_one(browser, serve
     expect(titles).to_have_text(held)
 
 
+def test_a_row_s_tooltip_stands_beside_the_sidebar(browser, serve):
+    """Resting the pointer on a row opens its tooltip beside the sidebar, level with the
+    row, so the rows above and below it stay in view. The pointer on the row's ···, or a
+    Tab onto it while the pointer rests on the row, leaves the ···'s own tooltip the only
+    one standing (runtime/lib/tooltip.js, one tooltip at a time)."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    titles = ("Cut the importer over", "Draft the minutes", "Survey notes")
+    page = _listing(
+        browser,
+        [_listed(origin, c * 32, t) for c, t in zip("abc", titles, strict=True)],
+    )
+    page.goto(fleet_url)
+    wait_until_ready(page)
+    shown = page.locator(".lf-preview-face:visible")
+    row = page.locator("lf-fleet .lf-fleet-row", has_text="Draft the minutes")
+    card = [re.compile(r"^Draft the minutes")]
+    row.hover()
+    expect(shown).to_have_text(card)
+    tip, at = shown.bounding_box(), row.bounding_box()
+    assert tip["x"] >= at["x"] + at["width"]
+    assert at["y"] < tip["y"] + tip["height"] / 2 < at["y"] + at["height"]
+
+    more = page.get_by_role("button", name="Details and actions for Draft the minutes")
+    more.hover()
+    expect(shown).to_have_text(["Details and actions for Draft the minutes"])
+
+    # The ···'s tooltip stands over the middle of the row, so the pointer comes back by
+    # the row's start.
+    row.hover(position={"x": 8, "y": 8})
+    expect(shown).to_have_text(card)
+    row.focus()
+    page.keyboard.press("Tab")
+    expect(more).to_be_focused()
+    expect(shown).to_have_text(["Details and actions for Draft the minutes"])
+
+
 def test_the_shown_page_stays_while_its_server_restarts(browser, serve):
     fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
@@ -253,7 +290,7 @@ def _requested(page_dir, verb):
 def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser, serve):
     fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
-    baffles, poles, survey = "b" * 32, "p" * 32, "s" * 32
+    baffles, poles, survey = "b" * 32, "d" * 32, "c" * 32
     prose = {"session": "prose", "name": "Campaign: prose"}
     page = _listing(
         browser,
@@ -339,8 +376,8 @@ def test_a_row_keeps_its_menu_as_its_session_gains_and_loses_a_page(browser, ser
     prose = {"session": "prose", "name": "Campaign: prose"}
     arriving = _listed(origin, "b" * 32, "Fit the baffles", **prose)
     pages = [
-        _listed(origin, "p" * 32, "Mount the poles", questions=("q1",), **prose),
-        _listed(origin, "s" * 32, "Survey notes", state="running"),
+        _listed(origin, "d" * 32, "Mount the poles", questions=("q1",), **prose),
+        _listed(origin, "c" * 32, "Survey notes", state="running"),
     ]
     page = _listing(browser, pages)
     page.goto(fleet_url)
@@ -417,6 +454,11 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
     expect(sessions).to_have_count(2)
     census = sessions.filter(has_text="Count the visitors")
     expect(census).to_contain_text("Codex · aviary · census")
+    # Under them, Leaf says why a session that holds a page may stand there too, in
+    # either direction of the mismatch, and what takes it out.
+    note = page.locator("lf-fleet .lf-fleet-band-note")
+    expect(note).to_contain_text("a different Leaf from Fleet’s")
+    expect(note).to_contain_text("/reload-plugins")
     # The filter matches a session by what its entry says.
     page.get_by_role("searchbox", name="Filter pages").fill("Claude Code")
     expect(sessions).to_have_count(1)

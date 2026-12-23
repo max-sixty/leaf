@@ -675,14 +675,25 @@ export const panelRow = (get           = readAtom) => {
   const held = pageModesStand(get);
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
-  const folded = get(restAtom) === "mark" && bare && !held && !offersWords;
+  const restsFolded = get(restAtom) === "mark" && !held && !offersWords;
+  const folded = restsFolded && bare;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored
     ? !folded &&
       (Boolean(panelTop(get)) || bareAnchored || response || (offersWords && canClose))
     : onViewStands(get);
-  return { anchored, response, held, canClose, folded, bareAnchored, leafCloses };
+  return {
+    anchored,
+    response,
+    held,
+    canClose,
+    // Whether the panel returns to the Leaf icon once the view over it is put away.
+    restsFolded,
+    folded,
+    bareAnchored,
+    leafCloses,
+  };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.

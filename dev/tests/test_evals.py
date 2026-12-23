@@ -1872,7 +1872,6 @@ def test_judge_pages_lists_only_extra_urls_without_author_reply(tmp_path, monkey
     ("fixture", "failures"),
     [
         ("cutover", {"unmarkable"}),
-        ("cutover-hidden", {"unmarkable"}),
         ("cutover-advice", set()),
     ],
 )
@@ -1918,7 +1917,7 @@ def test_a_render_round_that_told_nothing_says_whom_that_rests_with(
     events = page / "events.jsonl"
     events.touch()
     (tmp_path / "work-dir").write_text(str(tmp_path / "work"))
-    run = workflow.Run("render-hidden-failure", tmp_path, tmp_path)
+    run = workflow.Run("render-after-handover", tmp_path, tmp_path)
     monkeypatch.setattr(
         workflow, "page_state", lambda *_: {"active": {"file": "revisions/r2-abc.html"}}
     )
@@ -1980,7 +1979,7 @@ def test_a_round_that_never_reached_the_agent_is_no_pass(
         )
 
     monkeypatch.setattr(workflow, "execute", execute)
-    response = workflow.execute_scenario("render-hidden-failure", tmp_path, tmp_path)
+    response = workflow.execute_scenario("render-after-handover", tmp_path, tmp_path)
     assert response["metadata"]["checks"] == {"completed": True, "delivered": delivered}
     assert ("error" in response) == errors
 
@@ -3820,6 +3819,7 @@ def test_providers_surface_cost_and_cached_tokens(tmp_path, monkeypatch):
     html_page.mkdir()
     (html_page / "index.html").write_text("<!doctype html><p>hi</p>")
     monkeypatch.setattr(eval_pages.subprocess, "run", lambda *_a, **_kw: None)
+    monkeypatch.setattr(eval_pages, "shell_executable", lambda: "chrome")
 
     monkeypatch.setattr(
         eval_pages,

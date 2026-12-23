@@ -8,6 +8,7 @@ import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./clock.js";
 
 import { itemNoun } from "./on-lists.js";
+import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
 
 
@@ -142,13 +143,12 @@ const appendParts = (parts        , more                 ) => {
 };
 
 // Both levels of wording follow server-owned activity. Short summaries retain the
-// actionable distinction: at work, there, away, or no agent, where the summary also says
-// that answers are saved, since no one is there to take them. Otherwise whether updates
-// are queued or saved is the disclosure's; the row counts what waits on each side
-// instead (`onListWords`). The third wording is what the sentence says that the
-// summary does not, for a seat that shows both (`pageStatus`, `adds`), and the fourth
-// whether the words ask the user to act (`pageStatus`, `asks`), which only a wording
-// that asks sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
+// actionable distinction: at work, there, away, or no agent. Whether updates are
+// queued or saved is the disclosure's; the row counts what waits on each side instead
+// (`onListWords`). The third wording is what the sentence says that the summary does
+// not, for a seat that shows both (`pageStatus`, `adds`), and the fourth whether the
+// words ask the user to act (`pageStatus`, `asks`), which only a wording that asks
+// sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
 function statusWords({
   dated,
   detail,
@@ -159,7 +159,6 @@ function statusWords({
   nudge,
   relay,
   saved,
-  sending,
   working,
   waits,
   work,
@@ -176,14 +175,14 @@ function statusWords({
 
 
 
-
  )                                  {
   if (presence === "gone") {
-    const advice = "Ask any session to take over this page.";
-    const explanation = `No agent is on this page. ${saved} ${advice}`;
-    return sending
-      ? ["No agent", explanation, `${saved} ${advice}`]
-      : ["No agent; answers saved", explanation, advice];
+    if (inSample) {
+      const kept = "A reload starts this sample over.";
+      return ["No agent", `No agent is on this page. ${kept}`, kept];
+    }
+    const rest = `${saved} Ask any session to take over this page.`;
+    return ["No agent", `No agent. ${rest}`, rest];
   }
   // While it works, its own sentence is the reason to look at the row, so the row keeps
   // it and the ellipsis fits it to the room the controls leave. The row carries no date:
@@ -237,15 +236,11 @@ function statusWords({
   return nudge
     ? [
         "Not answering — comment again or ask in the terminal",
-        `${dated}. ${saved} Nothing is answering them. Send another comment, or ask the agent in its own window to read your comments.`,
-        `${dated}. ${saved} Nothing is answering them.`,
+        `${dated}. ${saved} Comment again or ask in the terminal.`,
+        `${dated}. ${saved}`,
         true,
       ]
-    : [
-        "Away",
-        `Away right now. ${saved} They're picked up next turn.`,
-        `${saved} They're picked up next turn.`,
-      ];
+    : ["Away", `Away. ${saved}`, saved];
 }
 
 // The page's status from the server's latest answer: `state` is the reading the page
@@ -361,7 +356,6 @@ export function pageStatus(
     nudge: activity.intervention === "nudge",
     relay: activity.intervention === "relay" ? agent : "",
     saved,
-    sending,
     working: facts.working,
     waits: facts.waits,
     work: facts.work,

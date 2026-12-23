@@ -36,7 +36,7 @@ PRESSED = (
     "plan-more",  # the menu
     "ship-threads",  # Threads
     "hub-choice-answered",  # a choice answered
-    "explorer-answer-held",  # a playground's form sent
+    "playground-sent",  # a playground's form sent
 )
 
 

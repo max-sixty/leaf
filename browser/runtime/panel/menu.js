@@ -20,10 +20,12 @@ import { canCopy } from "../transport/copy-control.js";
 import { errorsAtom,                  } from "../transport/errors.js";
 
 import { referenceFinds } from "./page-keys/command-reference.js";
-import { onThePage, pressesOf } from "./page-keys/touch-controls.js";
+import { commandsAt, onThePage, pressesOf } from "./page-keys/touch-controls.js";
+import { placeBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
 import { CONNECTING, panelStatus } from "./page-status.js";
+import { threadHolds } from "./threads.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
 
 
@@ -65,6 +67,7 @@ export function createMenu() {
     return {
       key,
       label,
+      foundBy: entry.foundBy,
       value: entry.value,
       keys: advertisesKeys(get) ? steps : [],
       command,
@@ -136,8 +139,9 @@ export function createMenu() {
   );
 
   // What the menu's search finds while the field holds words: rows of the menu and its
-  // groups, threads and versions by the words they are named by, and the press that
-  // hands the words to the command reference or, where nothing holds them, the page's box.
+  // groups and versions by the words they are named by, threads as Threads' own search
+  // finds them, and the press that hands the words to the command reference or, where
+  // nothing holds them, the page's box.
   function found(words        , get          ) {
     const holds = (text        ) =>
       text.toLocaleLowerCase().includes(words.toLocaleLowerCase());
@@ -147,18 +151,23 @@ export function createMenu() {
         (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
         (entry.group === "page" || GROUPS.some(({ name }) => name === entry.group)),
     );
+    // The reference opens where the user stood before stepping into the panel
+    // (presses.ts, `FindCommands`), so the menu asks it with the commands listed there.
+    const heldAt = placeBefore()?.focus?.deref() ?? null;
     const rows             = [
       ...[
         ...errorRows(get),
         ...groupRows(get).map((row) => ({ ...row, value: "" })),
         ...reached.map((entry) => controlRow(entry, get)),
-        ...get(threadStateAtom).collection.threads.map((thread) => ({
+      ].filter((row) => holds(row.foundBy ?? inlineText(row.label))),
+      ...get(threadStateAtom)
+        .collection.threads.filter((thread) => threadHolds(get, thread, words))
+        .map((thread) => ({
           key: `thread:${thread.key}`,
           label: threadName(thread),
           value: "Thread",
           press: PanelEvents.PressedThread({ key: thread.key }),
         })),
-      ].filter((row) => holds(inlineText(row.label))),
       ...get(versionsAtom)
         .rows.filter((entry) => holds(`${entry.name} ${entry.note ?? ""}`))
         .map((entry) => ({
@@ -175,7 +184,8 @@ export function createMenu() {
       rows: [
         ...rows,
         { key: "rule" },
-        rows.length || referenceFinds(get(onThePage), words)
+        rows.length ||
+        referenceFinds(get(heldAt ? commandsAt(heldAt) : onThePage), words)
           ? {
               key: "find-commands",
               label: `Search commands for “${words}”`,

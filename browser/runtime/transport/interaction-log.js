@@ -20,7 +20,7 @@ import { UserInputs } from "../dom/user-inputs.js";
 import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
-import { isNativeLayer } from "../lib/shadow-tree.js";
+import { builtIn, isNativeLayer } from "../lib/shadow-tree.js";
 import { objectIds, tabId } from "../base/ids.js";
 import { executeHttp } from "./http.js";
 
@@ -68,7 +68,8 @@ const pagePathFor = (root        , pathname        ) =>
       : pathname;
 
 function locator(node         ) {
-  const id = node.id ? `#${node.id}` : "";
+  const own = builtIn(node, "id");
+  const id = own ? `#${own}` : "";
   const name = node.getAttribute("name");
   const named = name ? `[name=${JSON.stringify(name)}]` : "";
   return `${node.localName}${id}${named}`;

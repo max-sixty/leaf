@@ -65,8 +65,8 @@ from render_harness import (
 from journeys import expect_showing
 from leaf.base import files as files_model
 from leaf.base import schema as schema_model
+from leaf.base.event_reader import read_events
 from leaf.base.state import kernel_protocol
-from leaf.log.event_log import read_events
 from leaf.log.events import build_threads
 from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check import version as render_check_model
@@ -76,6 +76,7 @@ from leaf.serving.http_assets import resource_response
 from leaf.source import data as data_model
 from leaf.source import file_bindings
 from leaf.source import render_probes as render_probes_model
+from leaf.source import revision_artifact as artifact_model
 from leaf.source.layer import selected_layer
 from leaf.source.passages import enclosing_ids
 from leaf.source.registry.storage import layer_packages, layer_record
@@ -309,7 +310,7 @@ media_url = site_build.media_url
 def active_revision_directory(page_dir):
     revision = files_model.latest_revision(page_dir)
     assert revision is not None, f"{page_dir} has no published revision"
-    return Path("revisions") / files_model.revision_path(page_dir, revision).stem
+    return Path("revisions") / files_model.revision_name(page_dir, revision)
 
 
 def opened(page, url):
@@ -519,7 +520,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     # that keys the record (`worker/src/index.ts`) and the drafts format that keys its
     # drafts stores (`worker/src/storage.ts`).
     assert gallery["revisions"] == [
-        files_model.revision_path(gallery_page, revision).stem for revision in revisions
+        files_model.revision_name(gallery_page, revision) for revision in revisions
     ]
     for name in gallery["revisions"]:
         assert (assets / "examples" / "feature-gallery" / "revisions" / name).is_dir()
@@ -645,11 +646,9 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         contracts = data_model.read_contracts(page_dir)
 
         assert (page_dir / "index.html").read_bytes() == versions[-1].read_bytes()
-        assert files_model.stamped_versions(page_dir, events) == list(
-            range(1, len(versions) + 1)
-        )
+        assert list(mappings) == list(range(1, len(versions) + 1))
         for number, authored in enumerate(versions, start=1):
-            revision = files_model.revision_path(page_dir, mappings[number])
+            revision = artifact_model.revision_path(page_dir, mappings[number])
             assert revision.read_bytes() == authored.read_bytes(), (
                 f"{authored.name} changed while it was published"
             )
@@ -1655,7 +1654,8 @@ def test_a_sample_waits_for_slow_contained_page_state(serve, browser):
         page.evaluate("sessionStorage.setItem('lf-view', 'outer reading')")
         storage = site_page.contained_store(frame.element_handle().content_frame())
         assert storage["liveRoot"] is True
-        assert "/api/samples/" in storage["pageScope"]
+        outer_scope = page.locator("html").get_attribute("data-lf-page-scope")
+        assert storage["pageScope"] not in ("", outer_scope)
         interaction_url = f"{sample_address(frame)}api/interaction"
         with page.expect_response(
             lambda response: (

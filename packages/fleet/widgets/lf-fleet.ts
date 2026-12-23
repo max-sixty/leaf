@@ -68,7 +68,14 @@
  * (`sessionsWithoutPage`), each as a session's row with nothing beneath. Ask for a
  * page, in its `···`, records the `ask` action naming the session, which asks for the
  * agent's attention as End session does: Fleet's agent messages that session to open a
- * page, or to load the Leaf update that lets Fleet read the page it has.
+ * page, or to load the Leaf update that lets Fleet read the page it has. Fleet reads
+ * only listings of its own Leaf's shape, so it can't tell which of the two a session
+ * needs, nor which of it and the session runs the older Leaf. A line in Leaf's words
+ * under the sessions (`renderSessionsNote`) says that one whose page runs a different
+ * Leaf from Fleet's stands there too, until whichever runs the older Leaf updates,
+ * which is often Fleet's own session. The line comes after the rows, since it answers
+ * a question a row raises, and on the page rather than in a tooltip, which touch never
+ * shows.
  *
  * Each of these draws as a row in the rail (`model.ts`, "What the user asks"). A
  * press on a listed page or session shows its result there at once, "End requested",
@@ -645,7 +652,7 @@ const StageMount = makeStageMount<FleetMessage>({
 const SEARCH_MARKS = searchFieldMarks("lf-fleet-search", {
   name: "fleet-filter",
   label: "Filter pages",
-  placeholder: "Filter pages, repos, questions…",
+  placeholder: "Filter…",
 });
 
 const GROUP_ITEMS: readonly { readonly id: RailGroup; readonly label: string }[] = [
@@ -1203,6 +1210,7 @@ function renderPageRow(
     );
   const row = tooltip(h, active ? shownRow.scope(button) : button, {
     key: `row:${page.page_key}`,
+    side: "inline-end",
     name: page.title,
     detail: [meta && age ? h.span.children(meta, " · ", age) : meta || age, ...notes],
     disabled: exhibit || popoverOpen,
@@ -1306,6 +1314,7 @@ function renderSession(
     );
   const row = tooltip(h, button, {
     key: `row:${entry.key}`,
+    side: "inline-end",
     name: entry.title,
     detail: [
       meta.length > 0 && age
@@ -1410,6 +1419,22 @@ function renderUnpaged(
   );
 }
 
+/** Under the sessions without a page, in Leaf's words, why a session that holds a page
+ *  may stand among them, and what takes it out. */
+function renderSessionsNote(h: Html.H<FleetMessage>) {
+  return h.p
+    .class("lf-fleet-band-note")
+    .children(
+      h.span
+        .attr("data-lf-voice", "leaf")
+        .children(
+          "Also listed: sessions whose page runs a different Leaf from Fleet’s, until whichever is older updates, often Fleet’s own session (",
+          h.code.class("lf-fleet-band-command").children("/reload-plugins"),
+          " in Claude Code).",
+        ),
+    );
+}
+
 /** A request's row: what the user asked over how it stands, "Requested" until the agent
  *  answers and then the agent's words, which opens the thread holding the answer. */
 function renderRequest(
@@ -1456,7 +1481,13 @@ function renderRequest(
         .attr("disabled", exhibit ? "" : undefined)
         .on("click", FleetMessage.OpenAnswer({ thread }))
         .children(lines),
-      { key: `row:${id}`, name: title, detail: line ? [line] : [], disabled: exhibit },
+      {
+        key: `row:${id}`,
+        side: "inline-end",
+        name: title,
+        detail: line ? [line] : [],
+        disabled: exhibit,
+      },
     ),
   );
 }
@@ -1473,21 +1504,17 @@ function pageMenuItems(
   const unread = dedupedUnreadThreads(page);
   const hasItems = waitsTerminal || page.on_user_items.length > 0 || unread.length > 0;
   const emptyText =
-    page.activity.detail ||
-    page.standing.text ||
-    "No open On Me items or unread threads.";
-
-  const onMeTotal = page.on_user_items.length + (waitsTerminal ? 1 : 0);
+    page.activity.detail || page.standing.text || "Nothing waiting on me.";
 
   return [
     menuHead(h, page.title, pageMetaParts(page), page.activity.ts),
     h.div.class("lf-fleet-pop-body").children(
-      onMeTotal > 0
+      waitsTerminal || page.on_user_items.length > 0
         ? h.div.class("lf-fleet-pop-section").children(
             h.div
               .class("lf-fleet-pop-label")
               .attr("data-lf-tone", "ok")
-              .children(h.span.children("On Me"), h.span.children(String(onMeTotal))),
+              .children("On Me"),
             waitsTerminal
               ? h.button
                   .key("terminal")
@@ -1553,10 +1580,7 @@ function pageMenuItems(
             h.div
               .class("lf-fleet-pop-label")
               .attr("data-lf-tone", "accent")
-              .children(
-                h.span.children("Unread threads"),
-                h.span.children(String(unread.length)),
-              ),
+              .children("Unread threads"),
             unread.map((thread) =>
               h.button
                 .key(`thread:${thread.id}`)
@@ -1577,7 +1601,6 @@ function pageMenuItems(
                     .attr("aria-hidden", "true")
                     .children("•"),
                   h.span.class("lf-fleet-pop-text").children(thread.title || thread.id),
-                  h.span.class("lf-fleet-pop-kind").children("Thread"),
                 ),
             ),
           )
@@ -1747,7 +1770,7 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
                 verb: "launch",
                 name: "prompt",
                 label: "Prompt",
-                hint: "What should the session do…",
+                hint: "Prompt…",
                 sends: "start session",
               },
               onEmit: {
@@ -1760,7 +1783,7 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
             .onMount(LaunchFieldsMount({ widget }))
             .children(
               field("repo", "Repository", "From the prompt"),
-              field("branch", "Branch", "None: work in the repository"),
+              field("branch", "Branch", "None"),
               h.label.class("lf-fleet-composer-field").children(
                 h.span.children("Harness"),
                 h.select
@@ -2427,15 +2450,12 @@ const Fleet = Html.component({
         .key(section.id)
         .class("lf-fleet-band")
         .children(
-          section.toggleId !== null
-            ? bandToggle(h, { ...section, toggle: section.toggleId }, exhibit)
+          section.fold
+            ? bandToggle(h, { ...section, ...section.fold }, exhibit)
             : h.div
                 .class("lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
-                .children(
-                  h.span.class("lf-fleet-band-label").children(section.label),
-                  h.span.class("lf-fleet-band-count").children(String(section.count)),
-                ),
+                .children(h.span.class("lf-fleet-band-label").children(section.label)),
           section.open
             ? h.div.class("lf-fleet-band-rows").children(
                 section.requests.map((request) =>
@@ -2450,6 +2470,7 @@ const Fleet = Html.component({
                 ),
               )
             : null,
+          section.open && section.sessions.length > 0 ? renderSessionsNote(h) : null,
         );
     };
 
@@ -2734,12 +2755,6 @@ const Fleet = Html.component({
                             h.p
                               .class("lf-fleet-stage-empty-title")
                               .children("No other live pages"),
-                            h.p
-                              .class("lf-fleet-stage-empty-body")
-                              .attr("data-lf-voice", "leaf")
-                              .children(
-                                "Start a Leaf page server on this machine and it will appear here.",
-                              ),
                           )
                       : null,
                   ),

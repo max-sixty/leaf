@@ -128,6 +128,12 @@ html[data-lf-capture-area] {
 html[data-lf-draw-mode] {
   touch-action: pinch-zoom;
 }
+/* A press on a frame goes to the frame's own document, so while a mode's presses mark
+   the page, the page's frames take none (composing/aim.js, `pressesMarkPage`). */
+body:has(> .lf-chrome[data-lf-presses-mark])
+  iframe:not(.lf-chrome iframe, [data-lf-runtime] iframe) {
+  pointer-events: none;
+}
 /* Keyframe names are document-global. The stable salt
    makes this runtime-private in the one CSS namespace scoping cannot protect. */
 @keyframes lf-runtime-4f3c2a8d-working {
@@ -683,16 +689,11 @@ html[data-lf-draw-mode] {
   .lf-command-reference-close {
     flex: none;
   }
-  /* The setting's help is the command rows' description: on its label's line, cut
-     short, shown while the pointer is over the setting or it holds focus, read by a
-     screen reader as the checkbox's description. Without hover it shows at rest
-     under the label. */
   .lf-command-reference-preference {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-columns: auto 1fr;
     align-items: baseline;
     column-gap: var(--lf-choice-gap);
-    row-gap: 2px;
     /* A choice (controls.css) pads its ring room; the margins take that padding
        back, so the checkbox stands on the search field's edge. */
     margin: calc(4px - var(--lf-choice-pad)) 0 calc(12px - var(--lf-choice-pad))
@@ -702,25 +703,6 @@ html[data-lf-draw-mode] {
   .lf-command-reference-preference input {
     align-self: center;
     margin: 0;
-  }
-  .lf-command-reference-help {
-    overflow: hidden;
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    opacity: 0;
-  }
-  .lf-command-reference-preference:is(:hover, :focus-within)
-    .lf-command-reference-help {
-    opacity: 1;
-  }
-  @media (hover: none) {
-    .lf-command-reference-help {
-      grid-column: 2 / -1;
-      white-space: normal;
-      opacity: 1;
-    }
   }
   .lf-search-field {
     width: 100%;

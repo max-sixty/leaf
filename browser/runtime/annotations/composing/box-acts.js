@@ -58,6 +58,7 @@ import {
   clearDraft,
   commentContext,
   draftAtom,
+  isQuoteAlone,
   loadDraft,
   noticeDraftKept,
   saveDraft,
@@ -111,9 +112,6 @@ const writing = () => {
   return on && sessions().userIn(on.draft) ? on.draft : null;
 };
 const seated = () => readAtom(commentSeatAtom) !== null;
-// Whether a draft holds what a user would miss, its words, pictures or drawing.
-const holdsWork = (draft              ) =>
-  Boolean(draft && (draft.text || draft.drawing));
 
 // ---------------------------------------------------------------------------
 // The draft
@@ -421,8 +419,7 @@ export function openBox(
   const on = openNow();
   const same = on?.draft === ctx ? on : null;
   if (!same) {
-    const was = draftNow();
-    putAway(null, { quiet: was?.suggest === true && was.text === was.anchor?.quote });
+    putAway();
     if (!loadDraft(ctx)) sessions().restart(ctx);
   }
   unfollow();
@@ -458,10 +455,9 @@ export function openWithMedia(anchor               , images                 ) {
   const draft = draftNow();
   if (!images.length || !draft) return Promise.resolve(false);
   if (draft.suggest) {
-    getService(Errors).raiseError(
-      "Images can be added to comments, not replacement text",
-      { subject: ctx },
-    );
+    getService(Errors).raiseError("Images can’t go in replacement text", {
+      subject: ctx,
+    });
     return Promise.resolve(false);
   }
   getService(Notifications).announce(
@@ -504,21 +500,24 @@ export function letGoOfRest() {
   restOn(null);
 }
 /** The box goes, by whatever took it, with where a user it held goes (`leaving`). Its
- *  words stay the passage's draft. A hide that says nothing leaves no sign the sentence
- *  still exists, so it says so where it held any, but for the quote Suggest put there,
- *  untouched, as the box moves on to another passage (`quiet`). */
-export function putAway(leaving                 = null, { quiet = false } = {}) {
+ *  words stay the passage's draft, but for the quote Suggest put there, which goes with
+ *  the box where the user changed nothing in it. A hide that says nothing leaves no sign
+ *  the sentence still exists, so it says so where it held any. */
+export function putAway(leaving                 = null) {
   letGoOfRest();
   const on = openNow();
   if (!on) return;
+  const draft = draftNow();
+  const unchanged = isQuoteAlone(loadDraft(on.draft));
   sessions().cancelDictation(on.draft);
   sessions().keepSend(on.draft, null);
-  if (!quiet && holdsWork(draftNow())) noticeDraftKept();
+  if (!unchanged && (draft?.text || draft?.drawing)) noticeDraftKept();
   unfollow();
   endLanding();
   boxStands(false);
   shut(leaving);
   sessions().leave(on.draft);
+  if (unchanged) clearDraft(on.draft);
 }
 /** Escape hands a user in the box back to its subject. */
 export const putAwayBox = () =>
@@ -577,20 +576,21 @@ export const leaveOptions = (get          ) => {
   if (!currentLocationIn(get, stood.peek()?.element ?? null)) closeOptions();
 };
 /** Suggest turns the draft to replacement text, starting from the passage's own words
- *  where it holds none, and back. */
+ *  where it holds none, and back, leaving them where the user didn't change them. */
 export function toggleSuggest() {
   closeOptions();
   const draft = draftNow();
   if (!draft) return;
   const suggest = !draft.suggest;
   if (suggest && readAttachedMedia(draft.text).paths.length) {
-    getService(Errors).raiseError(
-      "Remove attached images before suggesting replacement text",
-    );
+    getService(Errors).raiseError("Remove images to suggest");
     return;
   }
+  const written = isQuoteAlone(loadDraft(anchoredCommentBoxCtx(draft.anchor)))
+    ? ""
+    : draft.text;
   const quote = suggest ? draft.anchor?.quote : undefined;
-  save(draft, { suggest, text: draft.text || (quote ?? "") });
+  save(draft, { suggest, text: written || (quote ?? "") });
 }
 
 // The words of the element a comment was pointed at, as the passage that finds them

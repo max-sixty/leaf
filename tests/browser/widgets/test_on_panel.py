@@ -28,7 +28,6 @@ from render_harness import (
     panel_settled,
     panel_view,
     post_event,
-    preview_parts,
     primed,
     refuse,
     resized,
@@ -485,7 +484,7 @@ WALKED_PAGE = leaf_page(
             "couldn't be loaded",
             ".lf-fp-on-item",
         ),
-        ("threads", "Shift+t", "held", "Loading current threads", ".lf-fp-thread"),
+        ("threads", "Shift+t", "held", "Loading threads", ".lf-fp-thread"),
     ],
 )
 @pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
@@ -548,7 +547,7 @@ def test_on_agent_s_summary_waits_for_its_list(browser, serve):
     page.keyboard.press("Shift+a")
     view = page.locator(ON_ME)
     expect(view).to_contain_text("Loading On")
-    expect(view).not_to_contain_text("Nothing to do right now")
+    expect(view).not_to_contain_text("Nothing to do")
     page.unroute("**/api/state*")
     for route in held:
         route.continue_()
@@ -694,8 +693,8 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
     groups = view.locator(".lf-fp-on-list > .lf-rows-head")
     expect(groups).to_have_text(
         [
-            re.compile(r"^\s*Implementation\s*2\s*$"),
-            re.compile(r"^\s*Rollout\s*1\s*$"),
+            re.compile(r"^\s*Implementation\s*$"),
+            re.compile(r"^\s*Rollout\s*$"),
         ]
     )
     cards = view.locator(".lf-fp-on-item")
@@ -715,7 +714,7 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
 
     chooser.select_option("kind")
     expect(groups).to_have_text(
-        [re.compile(r"^\s*Options\s*2\s*$"), re.compile(r"^\s*Reply\s*1\s*$")]
+        [re.compile(r"^\s*Options\s*$"), re.compile(r"^\s*Reply\s*$")]
     )
     page.reload()
     wait_until_ready(page)
@@ -908,7 +907,7 @@ def test_an_answer_in_on_me_keeps_its_groups_and_the_m_walk_in_one_order(
     from everything On Me has held rather than from what remains, so the list and the
     `m` walk, which steps over the answered item, still agree. Grouped by kind, the
     first question answered leaves Options above Reply, as the walk goes; its group
-    keeps its band, two cards still under it, and counts what still waits."""
+    keeps its band, two cards still under it, and the tab counts what still waits."""
     url = serve(GROUPED_PAGE)
     ask_in_thread(serve.page_dir, "reap", FORK_QUESTION)
     page = open_page(browser, url)
@@ -924,7 +923,10 @@ def test_an_answer_in_on_me_keeps_its_groups_and_the_m_walk_in_one_order(
     expect(exit_code.locator(".lf-fp-said")).to_contain_text("Answered: 75")
     groups = view.locator(".lf-fp-on-list > .lf-rows-head")
     expect(groups).to_have_text(
-        [re.compile(r"^\s*Options\s*1\s*$"), re.compile(r"^\s*Reply\s*1\s*$")]
+        [re.compile(r"^\s*Options\s*$"), re.compile(r"^\s*Reply\s*$")]
+    )
+    expect(page.locator(".lf-fp-filters button", has_text="On Me")).to_have_text(
+        "On Me 2"
     )
     runners = on_card(page, "widget:runners")
     # Where the first `m` lands depends on the reading position, so it may take a
@@ -1076,8 +1078,8 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
 
 
-def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, serve):
-    """The agent's first plan that names a question groups On Me by its goals, where it
+def test_the_agent_s_first_goal_regroups_on_me_and_moves_no_card_read(browser, serve):
+    """The first question the agent asks under a goal groups On Me by goal, where it
     grouped by place. The reader did not ask for that, so the card they read stays where
     it stood on screen. Their own choice of a grouping shows the list from its top."""
     page = open_page(browser, serve(WALKED_PAGE))
@@ -1088,14 +1090,18 @@ def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, s
     read = on_card(page, "widget:pick-5")
     view.evaluate("view => { view.scrollTop = 298; }")
     before = read.bounding_box()
-    steps = [
-        {"depth": 0, "title": "Settle the release"},
-        {"depth": 1, "item": "widget:pick-2"},
-    ]
-    planned = CliRunner().invoke(
-        cli_model.cli, ["task", "plan", str(serve.page_dir)], input=json.dumps(steps)
+
+    def opened(*args) -> str:
+        made = CliRunner().invoke(cli_model.cli, [args[0], "create", *args[1:]])
+        assert made.exit_code == 0, made.output
+        return json.loads(made.output.splitlines()[-1])["id"]
+
+    page_dir = str(serve.page_dir)
+    goal = opened("task", page_dir, "page", "--title", "Settle the release")
+    opened(
+        *("thread", page_dir, "--title", "Release day", "--question"),
+        *("--parent", goal, "--text", "Which day?"),
     )
-    assert planned.exit_code == 0, planned.output
     told(page)
     expect(chooser).to_have_value("plan")
     expect(view.locator(".lf-rows-head").first).to_contain_text("Settle the release")
@@ -1268,8 +1274,7 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
     browser, serve
 ):
     """A `multiple` group's Done stands on its On Me card as the press that commits the
-    picks, not as one more described choice: its name alone, what it does as its
-    tooltip, and as wide as its word while a described choice, such as the
+    picks, not as one more described choice: its name alone, and as wide as its word while a described choice, such as the
     recommended one, takes the line. A press there answers the group as Done on the
     page does."""
     page = open_page(
@@ -1292,7 +1297,6 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
     expect(told).to_have_count(2)
     done = card.get_by_role("button", name="Done", exact=True)
     expect(done).to_have_text("Done")
-    assert preview_parts(done) == ["Finish choosing options"]
     assert done.bounding_box()["width"] < told.first.bounding_box()["width"] / 3
 
     done.click()
@@ -1576,6 +1580,34 @@ def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     ).to_be_visible()
 
 
+def test_a_decision_answered_on_its_card_stays_under_the_goal_the_card_carries(
+    browser, serve
+):
+    """A question asked about a page's decision puts the decision's card under its goal,
+    and the card stays there once the decision is answered and the question isn't."""
+    url = serve(TWO_DECISIONS_PAGE)
+
+    def leaf(*args) -> str:
+        made = CliRunner().invoke(
+            cli_model.cli, [*args[:2], str(serve.page_dir), *args[2:]]
+        )
+        assert made.exit_code == 0, made.output
+        return json.loads(made.output.splitlines()[-1])["id"]
+
+    goal = leaf("task", "create", "page", "--title", "Set the timeline")
+    leaf(
+        *("thread", "create", "--element", "timeline-ask", "--title", "Freeze"),
+        *("--question", "--parent", goal, "--text", "When does the freeze start?"),
+    )
+    page = open_page(browser, url)
+    view = open_on_me(page)
+    heads = view.locator(".lf-fp-on-list > .lf-rows-head")
+    expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
+    on_card(page, "widget:timeline").get_by_role("button", name="Land it").click()
+    round_trip(page)
+    expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
+
+
 def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     browser, serve
 ):
@@ -1748,20 +1780,36 @@ def test_the_agents_work_shows_every_word_of_a_task(browser, serve):
         )
 
 
-def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve):
-    """Work can finish out of order. A dependency can cross goal boundaries."""
+def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, serve):
+    """Work can finish out of order. A question on the page that names its goal stands
+    under it, after the tasks opened there, and one that names none shows after every
+    goal."""
     url = serve(named_source("work-review"))
     record_claim(serve.page_dir, agent="Codex")
     page = open_page(browser, url)
     page.get_by_role("tab", name="By goal").click()
     plan = page.locator("lf-work-plan")
-    expect(plan.locator(".lf-plan-title").first).to_contain_text("Which latency")
-    expect(plan.locator(".lf-plan-title").nth(1)).to_contain_text("Replay last week")
-    expect(plan.locator(".lf-plan-title").nth(2)).to_contain_text(
-        "Who gets the new index"
+    expect(plan.locator(".lf-plan-heading")).to_have_text(
+        [
+            re.compile("^Launch the pilot.*1 of 6 done$"),
+            re.compile("^Draft the release note.*0 of 1 done.*Later$"),
+            "Outside the plan",
+        ]
     )
-    expect(plan).to_contain_text("2 of 3 done")
-    note = plan.get_by_role("listitem").filter(has_text="Draft the release note")
+    checks, note, outside = plan.locator(".lf-plan-section").all()
+    expect(checks.locator(".lf-plan-title")).to_have_text(
+        [
+            re.compile("^Replay last week"),
+            re.compile("^Check access"),
+            re.compile("^Test the rollback alert"),
+            "Who gets the new index first?",
+            "When should we roll back?",
+            "Start the pilot?",
+        ]
+    )
+    expect(outside.locator(".lf-plan-title")).to_have_text(
+        ["Which latency should trigger a rollback?"]
+    )
     coverage = note.get_by_role("button", name=re.compile("contact after hours"))
     expect(coverage).to_be_visible()
     expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
@@ -1780,7 +1828,7 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
         ],
     )
     assert completed.exit_code == 0, completed.output
-    expect(plan).to_contain_text("1 of 3 done")
+    expect(checks).to_contain_text("2 of 6 done")
     expect(plan).to_contain_text("Access revoked")
     expect(plan).not_to_contain_text("Blocked by")
     expect(launch).to_contain_text("Done · Check access after a member leaves")
@@ -1804,18 +1852,18 @@ def test_a_plan_row_reads_with_a_long_agent_name_on_a_phone(browser, serve):
     for record in (
         {
             "kind": "task",
-            "id": "replay",
-            "subject": {"kind": "element", "id": "words"},
-            "title": "Replay the orders",
+            "id": "orders",
+            "subject": {"kind": "page"},
+            "title": "Orders",
             "state": "later",
         },
         {
-            "kind": "plan",
-            "id": "steps",
-            "steps": [
-                {"depth": 0, "title": "Orders"},
-                {"depth": 1, "item": "replay"},
-            ],
+            "kind": "task",
+            "id": "replay",
+            "parent_task": "orders",
+            "subject": {"kind": "element", "id": "words"},
+            "title": "Replay the orders",
+            "state": "later",
         },
     ):
         append_carried_log_record(

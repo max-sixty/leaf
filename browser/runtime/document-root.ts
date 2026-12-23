@@ -41,6 +41,7 @@
    (annotations/margin-chrome.js), so the core draws it without loading the overlay on
    a page that presents its own annotations. */
 import {
+  Atom,
   AtomRegistry,
   Cause,
   Command,
@@ -80,6 +81,7 @@ import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
 import { ShelfRelations } from "./features/details-shelf.js";
 import { MarginBars } from "./features/margin-bars.js";
+import { pressesMarkPage } from "./annotations/composing/aim.js";
 import { DrawingInk } from "./annotations/composing/drawing-ink.js";
 import {
   CaptureArea,
@@ -171,6 +173,7 @@ const Waiting = UiAtom.share(onUserCountAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
+const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), { name: "PressesMark" });
 export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
 const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
 const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
@@ -263,6 +266,7 @@ export const ChromeRoot = Html.component({
   message: ChromeMessage,
   reads: {
     hidden: AnnotationsHidden,
+    pressesMark: PressesMark,
     about: AboutOpening,
     reference: ReferenceOpening,
     map: MapOpening,
@@ -304,6 +308,7 @@ export const ChromeRoot = Html.component({
     h.div
       .class("lf-chrome")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
+      .attr("data-lf-presses-mark", h.reads.pressesMark ? "" : undefined)
       // A key pressed in the chrome is Leaf's before any listener of the page's.
       .onMount(KeepChromeKeys())
       .children(

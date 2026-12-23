@@ -86,6 +86,7 @@ from render_harness import leaf_page as titled_page
 
 from browser.threads import dispatch_paste, paste_image
 from leaf.agents import thread as thread_model
+from leaf.base import files as files_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
@@ -1206,14 +1207,17 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
 
     # A revision that drops the passage detaches the thread: Show on page has nowhere
     # to go and leaves the head (rare path, no empty seat held).
+    live = files_model.latest_revision(serve.page_dir)
+    assert live is not None
+    digest = files_model.revision_name(serve.page_dir, live).partition("-")[2]
     append_carried_log_record(
         serve.page_dir,
         {
-            "kind": "reanchor",
+            "kind": "activation",
             "author": "page",
-            "revision": 1,
-            "thread": root,
-            "anchor": None,
+            "revision": live + 1,
+            "activation": f"r{live + 1}-{digest}",
+            "moved": {root: None},
         },
     )
     told(page)
@@ -2176,8 +2180,7 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
 
 def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     """A thread resolved elsewhere while Threads stands with Resolved folded keeps its
-    row in place behind the notice, with Open's band counting it out as the tab does,
-    and Enter on the notice unfolds Resolved, where the row now stands, and lands on
+    row in place behind the notice, while the tab counts it out, and Enter on the notice unfolds Resolved, where the row now stands, and lands on
     it."""
     url = serve(LONG_PAGE, comments=2)
     settling = panel_comment(serve.page_dir, "Is the opening right?", {"element": "p0"})
@@ -2195,8 +2198,8 @@ def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     told(page)
     expect_preview_words(notice, "1 thread resolved")
     expect(row).to_be_visible()
-    expect(view.locator(".lf-rows-group > .lf-rows-head")).to_have_text(
-        [re.compile(r"^\s*Open\s*2\s*$")]
+    expect(page.locator(".lf-fp-filters button", has_text="Threads")).to_have_text(
+        "Threads 2"
     )
 
     notice.focus()
@@ -3553,9 +3556,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     peek = page.locator(PREVIEW)
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator(".lf-fp-field")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^No agent; answers saved\b")
-    )
+    expect(field(page)).to_have_attribute("placeholder", re.compile(r"^No agent\b"))
     assert seat.get_attribute("title") is None
     leaf.hover()
     expect(peek.locator(".lf-preview-word")).to_have_text("Menu")
@@ -3587,7 +3588,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     panel_settled(page, open=False)
     leaf.hover()
     expect(peek).to_be_visible()
-    expect(peek).to_contain_text("No agent is on this page.")
+    expect(peek).to_contain_text("No agent. Answers and comments are saved.")
     leaf.click()
     expect(peek).to_be_hidden()
     panel_settled(page, open=False)
@@ -5094,12 +5095,12 @@ def test_questions_are_answered_where_they_are_read_on_me(browser, serve):
     expect(view).to_have_count(0)
 
 
-def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser, serve):
-    """While the agent's plan gives the user a step, On Me groups by it until the user
-    picks another grouping: under each goal's band the items its steps name, in step
-    order, and those no goal names last, each card saying its item's place. On Claude
-    lists work by state. The outline shows where a task fits in the plan and takes
-    the user to On Me for a step that needs them."""
+def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, serve):
+    """While an open goal gives the user a step, On Me groups by goal until the user picks
+    another grouping: under each goal's band what the agent asked for it, and what stands
+    under no goal last. On Claude lists work by state, without the goal, which only waits
+    on its steps. The plan above it shows each open goal's steps in order, and takes the
+    user to On Me for a step that needs them."""
     url = serve(QUESTION_PAGE)
 
     def leaf(*args) -> dict:
@@ -5107,54 +5108,54 @@ def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser,
         assert written.exit_code == 0, written.output
         return json.loads(written.output.splitlines()[-1])
 
-    steps = [
-        {"depth": 0, "title": "Ship the migration"},
-        {"depth": 1, "task": "Read the old schema"},
-        {"depth": 1, "task": "Ask the DBA"},
-        {"depth": 1, "item": "widget:schema"},
-        {"depth": 1, "task": "Write the note"},
-        {"depth": 0, "task": "Tidy the changelog"},
-    ]
-    written = CliRunner().invoke(
-        cli_model.cli, ["task", "plan", str(serve.page_dir)], input=json.dumps(steps)
-    )
-    assert written.exit_code == 0, written.output
-    reading, asking, _, _, tidying = json.loads(written.output.splitlines()[-1])[
-        "steps"
-    ][1:]
     page_dir = str(serve.page_dir)
-    leaf("task", "status", page_dir, reading["item"], "done", "--text", "Notes in #old")
-    leaf("task", "status", page_dir, asking["item"], "dropped", "--text", "Not needed")
-    tidied = "Tidied in " + "https://example.com/changelog/" * 4
-    leaf("task", "status", page_dir, tidying["item"], "done", "--text", tidied)
+
+    def task(title, *flags) -> str:
+        return leaf("task", "create", page_dir, "page", "--title", title, *flags)["id"]
+
+    goal = task("Ship the migration")
+    under = ("--parent", goal)
+    reading, asking = task("Read the old schema", *under), task("Ask the DBA", *under)
+    leaf(
+        *("thread", "create", page_dir, "--element", "schema-decision", *under),
+        *("--title", "Downtime", "--question", "--text", "How long may writes stop?"),
+    )
+    task("Write the note", "--status", "later", *under)
+    tidying = task("Tidy the changelog")
+    sorting = task("Sort the entries", "--parent", tidying)
+    noted = "Notes in " + "https://example.com/schema/" * 4
+    leaf("task", "status", page_dir, reading, "done", "--text", noted)
+    leaf("task", "status", page_dir, asking, "dropped", "--text", "Not needed")
+    leaf("task", "status", page_dir, sorting, "done")
+    leaf("task", "status", page_dir, tidying, "done", "--text", "In the changelog")
     page = floating(browser, url)
     page.locator(".lf-fp-leaf").click()
     view = page.locator(panel_view("on-list"))
     expect(page.get_by_role("combobox", name="Group On Me")).to_have_value("plan")
-    # Each goal holds one item under its band, and each card says its place, and no
-    # kind.
+    # A question about one the page asks shares its row, which stands under the goal.
     expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
-            re.compile(r"^\s*Ship the migration\s*1\s*$"),
-            re.compile(r"^\s*Not in the plan\s*1\s*$"),
+            re.compile(r"^\s*Ship the migration\s*$"),
+            re.compile(r"^\s*Not in the plan\s*$"),
         ]
     )
-    expect(view.locator(".lf-fp-on-place")).to_have_text(["Ask", "Ask"])
 
     tabs = page.locator(".lf-fp-filters button")
-    expect(tabs).to_have_text(["Menu", "On Me 2", "On Claude 1", "Threads 0"])
+    expect(tabs).to_have_text(["Menu", "On Me 2", "On Claude 1", "Threads 1"])
     page.keyboard.press("g")
     page.keyboard.press("Shift+a")
     expect(page.locator(".lf-fp-title")).to_have_text("On Claude")
     expect(view.locator(".lf-fp-on-line .lf-fp-label")).to_have_text(["Write the note"])
-    expect(view.locator(".lf-fp-latest")).to_contain_text(tidied)
-    outline = view.get_by_role("button", name=re.compile(r"^Plan · Ship the migration"))
-    expect(outline).to_contain_text("2 of 4")
+    expect(view.locator(".lf-fp-latest")).to_contain_text("In the changelog")
+    # A finished goal is among what the agent has done rather than in the plan.
+    outline = view.locator(".lf-fp-settled", has_text="Plan")
+    expect(outline).to_have_text(re.compile(r"^\s*Plan · Ship the migration\s*1 of 3$"))
     expect(outline).to_have_attribute("aria-expanded", "false")
     expect(view.locator(".lf-fp-on-line")).to_be_focused()
     page.keyboard.press("ArrowUp")
     expect(outline).to_be_focused()
     page.keyboard.press("Enter")
+    expect(outline).to_have_text(re.compile(r"^\s*Plan$"))
     expect(page.locator(".lf-fp-plan-goal")).to_have_text(
         re.compile(r"Ship the migration\s*1 of 3")
     )
@@ -5163,14 +5164,9 @@ def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser,
     )
     expect(plan_steps).to_have_count(4)
     expect(plan_steps.nth(0).get_by_role("img")).to_have_accessible_name("Done")
-    expect(plan_steps.nth(0).locator(".lf-fp-plan-detail")).to_have_text(
-        "Notes in #old"
-    )
-    # A task at the top is drawn as a step, and the words its end gave read whole.
-    tidy = page.locator(".lf-fp-plan").nth(1).locator(".lf-fp-plan-step")
-    expect(tidy.get_by_role("img")).to_have_accessible_name("Done")
-    detail = tidy.locator(".lf-fp-plan-detail")
-    expect(detail).to_have_text(tidied)
+    # The words a step's end gave read whole.
+    detail = plan_steps.nth(0).locator(".lf-fp-plan-detail")
+    expect(detail).to_have_text(noted)
     assert detail.evaluate("el => el.scrollWidth <= el.clientWidth")
     plan_steps.nth(2).locator(".lf-fp-plan-tag").click()
     expect(page.locator(".lf-fp-title")).to_have_text("On Me")
@@ -5178,7 +5174,7 @@ def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser,
     panel_tab(page, "On Claude").click()
     expect(outline).to_have_attribute("aria-expanded", "true")
     expect(detail).to_be_visible()
-    expect(show_done(page)).to_have_count(3)
+    expect(show_done(page)).to_have_count(4)
 
 
 def test_only_an_open_thread_says_new_in_threads(browser, serve):
@@ -5276,11 +5272,11 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     show_done(page)
     expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
-            re.compile(r"^\s*Running\s*1\s*$"),
-            re.compile(r"^\s*Stalled\s*1\s*$"),
-            re.compile(r"^\s*Up next\s*1\s*$"),
-            re.compile(r"^\s*Later\s*1\s*$"),
-            re.compile(r"^\s*On hold\s*1\s*$"),
+            re.compile(r"^\s*Running\s*$"),
+            re.compile(r"^\s*Stalled\s*$"),
+            re.compile(r"^\s*Up next\s*$"),
+            re.compile(r"^\s*Later\s*$"),
+            re.compile(r"^\s*On hold\s*$"),
             re.compile(r"^\s*Done\s*1\s*$"),
         ]
     )
@@ -5397,7 +5393,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     # listener hears the name and the note as two words, the note once.
     expect(view.locator(".lf-fp-note")).to_have_text(["two", "t"])
     first = view.locator(".lf-fp-version .lf-fp-item").first
-    expect(first).to_have_accessible_name("v2 (latest version) two")
+    expect(first).to_have_accessible_name("v2 (latest) two")
     expect(first).to_have_accessible_description("")
     # Opened by its key, the view stands on the version the page shows, the tab's v1,
     # wherever pressed; its list is one stop for Tab, which the arrows walk.
@@ -5412,7 +5408,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     # Clicking the latest version returns to the live root URL rather than pinning it.
     other = view.locator(".lf-fp-version:not([data-lf-current]) .lf-fp-label")
     other.click()
-    expect(page).to_have_url(re.compile(r"^https?://[^/]+/$"))
+    expect(page).to_have_url(re.compile(r"^https?://[^/]+/[0-9a-f]{16}/$"))
 
 
 def test_a_finger_reads_a_version_s_note_whole(browser, serve):
@@ -5762,10 +5758,11 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
 
 
 @pytest.mark.parametrize("over", ["on me", "words Safari drops"])
-def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over):
+def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, over):
     """The menu can stand over a panel that rests folded, reached from On Me or from the
-    row that offered selected words. Its row says it folds the panel, so it does, also
-    when the words are gone by then, as Safari on an iPhone drops them for a press."""
+    row that offered words Safari on an iPhone then drops for a press. The Leaf icon opens
+    On Me while something waits there, so the menu's row is a finger's only way to unfold
+    the panel. Pressed again, the row folds it."""
     question = (
         '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>'
         '<lf-options id="sailing-pick"><lf-option id="noon">Noon</lf-option>'
@@ -5796,6 +5793,13 @@ def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over)
         page.evaluate("getSelection().removeAllRanges()")
         rendered(page)
     fold = menu.locator('[data-lf-row="command:panel.floating.fold"]')
+    expect(fold).to_contain_text("Unfold the panel")
+    fold.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+
+    panel_menu(page, touch=True)
     expect(fold).to_contain_text("Fold to the Leaf icon")
     fold.tap()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -6062,8 +6066,6 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     highlighted row, and Escape clears the words, then puts the menu away. A thread
     found opens over the menu, its way back returning to the words."""
     url = serve(LONG_PAGE)
-    # The agent's, since the menu's Undo row names the user's newest comment by its
-    # words, so a search for a thread of the user's finds that row first.
     panel_comment(serve.page_dir, "Is the window long enough?", author="agent")
     page = floating(browser, url)
     search = page.get_by_role("combobox", name="Search menu")
@@ -6144,6 +6146,38 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(page.get_by_role("combobox", name="Search commands")).to_have_value("undo")
 
 
+def test_a_comment_s_words_find_its_thread_and_not_its_undo(browser, serve):
+    """The menu's Undo row quotes the comment it would take back. A search for those
+    words opens the thread, whatever the agent named it, and "undo" finds the row."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Is the window long enough?")
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "thread_title",
+            "author": "agent",
+            "agent": "Claude",
+            "thread": root,
+            "title": "Reading span",
+        },
+    )
+    page = floating(browser, url)
+    menu = panel_menu(page)
+    undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]')
+    expect(undo).to_contain_text("Is the window long enough?")
+    page.get_by_role("combobox", name="Search menu").click()
+    page.keyboard.type("undo")
+    expect(undo).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Escape")
+    page.keyboard.type("window long")
+    expect(undo).to_have_count(0)
+    page.keyboard.press("Enter")
+    panel_settled(page, view="thread")
+    expect(page.locator(".lf-fp-card .lf-page-thread")).to_contain_text(
+        "Is the window long enough?"
+    )
+
+
 def test_the_menu_s_search_hands_the_agent_words_that_match_nothing(browser, serve):
     """Words that name no row, thread, version or command go to the page's comment box
     on Enter, with the caret after them and nothing sent. A draft the box held is saved
@@ -6194,7 +6228,7 @@ def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
     expect(found).to_have_count(1)
     expect(found).to_contain_text("tightened")
     expect(found).to_contain_text("Version")
-    expect(menu.get_by_text("No row, thread or version matches.")).to_have_count(0)
+    expect(menu.get_by_text("Nothing matches.")).to_have_count(0)
     search.fill("v1")
     expect(found).to_have_count(1)
     found.click()
@@ -6829,7 +6863,7 @@ def test_a_page_comment_sent_before_the_first_reading_stands_in_the_panel(
     open_threads(page)
     threads = page.locator(panel_view("threads"))
     expect(threads.locator(".lf-fp-thread")).to_have_text([re.compile(words)])
-    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading current threads…")
+    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading threads…")
 
     page.locator(".lf-fp-close").click()
     expect(page.locator(".lf-fp-view")).to_have_count(0)
@@ -8068,12 +8102,28 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
             "widgets/lf-local.js": PAGE_WIDGET,
         },
     )
-    root = panel_comment(serve.page_dir, "Which job comes first?")
+    root = panel_comment(serve.page_dir, "Plan the jobs.")
+    # A thread holding an HTML block keeps a scrollbar's room (surfaces.css). This one
+    # holds one before the answer does, so the room stands before the answer arrives.
+    for author, text in (
+        ("agent", "<p>Three jobs are queued.</p>"),
+        ("user", "Which job comes first?"),
+    ):
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": author,
+                "revision": 1,
+                "parent": root,
+                "text": text,
+            },
+        )
     page = floating(browser, url)
     page.locator("body").focus()
     page.keyboard.press("t")
     view = page.locator(panel_view("thread"))
-    expect(view.locator(".lf-msg")).to_have_count(1)
+    expect(view.locator(".lf-msg")).to_have_count(3)
     settled(page)
     widget_preparation.prepare_on_mount(page, "thread-local", "the answer's widget")
     append_carried_log_record(

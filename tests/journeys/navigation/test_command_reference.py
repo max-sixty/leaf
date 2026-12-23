@@ -39,10 +39,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     page.keyboard.press("?")
     commands = help_el.locator(".lf-command-reference-command:visible")
     assert commands.count() > 1, "the command grid has no pair of rows to walk"
-    # The head's hint and the rows share their verbs, "choose" and "activate".
-    expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
-        re.compile(r"^\d+ commands · ↑↓ choose · ⏎ activate$")
-    )
+    expect(help_el.locator(".lf-command-reference-meta")).to_be_empty()
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
     expect(commands.first).to_have_attribute("aria-selected", "true")
@@ -50,9 +47,6 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     # since the panel stands apart from the list.
     expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
         "aria-label", f"Command 1 of {commands.count()}"
-    )
-    expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
-        re.compile(r" · ⏎ activate$")
     )
     assert search.evaluate(
         "(input, row) => input.ariaActiveDescendantElement === row",
@@ -183,9 +177,7 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
             '.lf-command-reference-command[data-lf-command="navigation.panel.threads"]'
         )
     ).to_have_attribute("aria-selected", "true")
-    expect(help_el.locator(".lf-command-reference-meta")).to_have_text(
-        "Threads · g · ⏎ activate"
-    )
+    expect(help_el.locator(".lf-command-reference-meta")).to_have_text("Threads · g")
     # A command that works only somewhere else, as a thread's Resolve or the reaction
     # palette's Cancel, isn't listed where it doesn't.
     for query in ("thread.resolution.resolve", "reaction.cancel"):
@@ -337,6 +329,8 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
     expect(another).to_be_visible()
     another.click()
     expect(multi.locator("#opts-4 .lf-another leaf-text")).to_be_focused()
+    # On Me closed over the field, which it would have covered.
+    panel_control(multi, "on-list").click()
     ten.click()
     expect(multi.locator("#m-10")).to_have_attribute("selected", "")
     round_trip(multi)

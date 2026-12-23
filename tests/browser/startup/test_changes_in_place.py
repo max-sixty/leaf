@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import focus, startup_changes_in_place, widget_preparation
-from interact_support import append_command, record_claim, wait_for
+from interact_support import append_command, append_event, record_claim, wait_for
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -320,7 +320,7 @@ def test_versions_controls_changes_navigation_and_latest_target(browser, serve):
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     expect(page.locator(".lf-fp-mode")).to_have_text("")
 
-    # Clicking v3 (latest version) while comparing clears comparison on the live page.
+    # Clicking v3 (latest) while comparing clears comparison on the live page.
     show_changes(page)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     page.keyboard.press("g")
@@ -329,7 +329,7 @@ def test_versions_controls_changes_navigation_and_latest_target(browser, serve):
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     assert page.url == live
 
-    # From a pinned older version, clicking v3 (latest version) returns to live `/`.
+    # From a pinned older version, clicking v3 (latest) returns to live `/`.
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     with page.expect_navigation():
@@ -433,6 +433,39 @@ def test_open_latest_says_the_keys_that_reach_it_from_where_the_user_is(browser,
     page.keyboard.press("Shift+V")
     expect(page.locator(".lf-fp-version > .lf-fp-item:focus")).to_have_count(1)
     expect_panel_says(page, "Open latest l")
+
+
+def test_open_latest_says_the_page_was_updated_only_when_it_is_newer_than_any_shown(
+    browser, serve
+):
+    """Coming back from an older version to the latest the tab has already shown is no
+    news; a version that came out meanwhile is."""
+    page = open_page(browser, live_url(serve(PAGE)))
+    d = serve.page_dir
+    stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
+    stamp_page(d, revised(PAGE, BETA, DELTA), "rewrote Delta")
+    wait_for_revision(page, 3)
+
+    def show_version(place):
+        page.keyboard.press("g")
+        page.keyboard.press("Shift+V")
+        with page.expect_navigation():
+            page.locator(".lf-fp-version > .lf-fp-item").nth(place).click()
+        wait_until_ready(page)
+        rendered(page)
+
+    live = page.locator(".lf-live")
+    show_version(2)
+    show_version(0)
+    wait_for_revision(page, 3)
+    assert "Page updated" not in live.text_content()
+
+    show_version(2)
+    stamp_page(d, revised(PAGE, BETA, DELTA), "out while v1 is open")
+    told(page)
+    show_version(0)
+    wait_for_revision(page, 4)
+    expect(live).to_contain_text("Page updated")
 
 
 def test_what_lands_while_the_user_works_elsewhere_counts_when_they_return(
@@ -1031,7 +1064,7 @@ def _start(d, item, text, ts=None):
     if ts is None:
         return append_command(d, {**event, "text": text})
     # A start long past, as a turn that went quiet left it.
-    return events_model.append_event(
+    return append_event(
         d,
         {**event, "text": text, "id": "stalled1", "ts": ts, "attention": False},
     )

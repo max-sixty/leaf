@@ -221,13 +221,6 @@ def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
     for name in browser_model.VARIABLES:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("TMPDIR", str(socket_dir))
-    killed = []
-    kill = os.kill
-    monkeypatch.setattr(
-        browser_model.os,
-        "kill",
-        lambda pid, sent: (killed.append(pid), kill(pid, sent)),
-    )
 
     def running():
         named = subprocess.run(
@@ -251,7 +244,6 @@ def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
             render_command_model.run_in_browser(read)
     else:
         assert render_command_model.run_in_browser(read)[0] == "read"
-    assert len(killed) == 1
     # Each helper goes once it finds its browser gone.
     wait_for(running, lambda left: not left, failure="a browser process stayed")
     assert list(socket_dir.iterdir()) == []
@@ -357,6 +349,10 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
         (box["x"] + box["width"] - 1, box["y"] + box["height"] / 2),
     )
     assert "before" in page.evaluate("getSelection().toString()").lower()
+    if not touch:
+        expect(page.locator("#lf-comment-field")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator("#lf-comment-field")).to_be_hidden()
 
     comparison = shot.locator(".lf-shotcomparison")
     for endpoint in ("100", "0"):

@@ -37,6 +37,8 @@ const MenuLines = Schema.Struct({
 export type MenuItem = Readonly<{
   key: string;
   label?: Inline;
+  /** What the menu's search finds it by, where that isn't its label. */
+  foundBy?: string | null;
   note?: string | null;
   /** The words at its end, and the keys that run it from where focus stands. */
   value?: string | null | undefined;
@@ -201,12 +203,7 @@ export const menuView = <Msg>(
   const items = rows.map((item) => itemView(h, item, combobox, selectedKey));
   return h.div.class("lf-fp-menu").children(
     status ? MenuStatus(h, { key: "state", props: status }) : null,
-    empty
-      ? h.p
-          .key("empty")
-          .class("lf-rows-empty")
-          .children("No row, thread or version matches.")
-      : null,
+    empty ? h.p.key("empty").class("lf-rows-empty").children("Nothing matches.") : null,
     combobox
       ? h.div
           .key("options")

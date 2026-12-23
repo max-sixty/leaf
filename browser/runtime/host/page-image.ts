@@ -40,6 +40,7 @@ import { canvas2D } from "../lib/canvas.js";
 import { carriedBox, elementBorderFrame } from "../dom/element-axes.js";
 import { hasArea, intersect, overlaps } from "../lib/rect.js";
 import { describeFailure } from "../lib/exception.js";
+import { builtIn } from "../lib/shadow-tree.js";
 import type { Box } from "../base/box.js";
 import type { PageImage } from "../base/sample-protocol.js";
 const asDataUrl = async (blob: Blob) =>
@@ -89,7 +90,7 @@ const drawsThroughEffect = (style: CSSStyleDeclaration) =>
 
 // The boxes a parent lays out, through any child that generates none of its own.
 function* laidOut(parent: Element, skip: string): Generator<Element> {
-  for (const child of parent.children) {
+  for (const child of builtIn(parent, "children")) {
     if (skip && child.matches(skip)) continue;
     if (child.getClientRects().length) yield child;
     else if (getComputedStyle(child).display === "contents")

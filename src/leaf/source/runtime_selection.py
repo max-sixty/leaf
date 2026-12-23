@@ -320,8 +320,8 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
             "layer": composition.files_digest.encode(),
             "/registry.json": layer["/registry.json"].data,
             **{
-                f"capture:{path}": captured["digest"].encode()
-                for path, captured in manifest["resources"].items()
+                f"capture:{path}": digest.encode()
+                for path, digest in manifest["resources"].items()
                 if not path.startswith(f"/{MEDIA_DIR}/")
             },
         }

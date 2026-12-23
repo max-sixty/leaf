@@ -455,7 +455,8 @@ def question_value_cases():
             standing = event
             if restated:
                 meaning = {"unit": part, "depends": detail["value"], "state": spec}
-                standing = restated_reading({**event, "meaning": meaning}, {*restated})
+                admitted = {"meaning": meaning, "facts": {"says": {}, "names": {}}}
+                standing = restated_reading({**event, **admitted}, {*restated})
                 assert standing is not None
             coordinate = ("owner", part, "set")
             held[coordinate] = (standing, spec)

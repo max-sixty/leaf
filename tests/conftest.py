@@ -25,6 +25,7 @@ from click.testing import CliRunner
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
+from leaf.base import loaded_copy as loaded_copy_model
 from leaf.base import machine as machine_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
@@ -561,6 +562,9 @@ def isolated_session(tmp_path_factory, monkeypatch):
     # --render` reads the fixed window unless a test unsets this.
     monkeypatch.setenv(render_command_model.PIN_VARIABLE, "fixed")
     monkeypatch.setenv(handover_pass_model.VARIABLE, "off")
+    # A test stands for a process of its own, so a commit made in this checkout since the
+    # worker began is no update of the Leaf it runs (`loaded_copy.load_copy`).
+    monkeypatch.setattr(loaded_copy_model, "_AT_START", loaded_copy_model._standing())
     # A Claude Code session whose harness runs Leaf's hooks and its module in this
     # worker's process, as the plugin installs them, supplying capability evidence
     # to hook transport and turn activity.
@@ -999,23 +1003,3 @@ def headless_shell():
     """The pinned headless shell the run names as the host's browser
     (`pytest_configure`)."""
     return os.environ[browser_model.VARIABLE]
-
-
-@pytest.fixture
-def installed_copy(monkeypatch):
-    """Point `leaf.base.state.PLUGIN_ROOT` and its startup descriptors at a test copy."""
-    opened: list[int] = []
-
-    def use(root: Path) -> Path:
-        resolved = root.resolve()
-        fds = cleanup_model.copy_descriptors(resolved)
-        opened.extend(fd for fd in fds if fd is not None)
-        monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", resolved)
-        monkeypatch.setattr(cleanup_model, "LOADED_COPY_FDS", fds)
-        return resolved
-
-    try:
-        yield use
-    finally:
-        for fd in opened:
-            os.close(fd)

@@ -24,6 +24,7 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
+    page_path,
     panel_field,
     panel_view,
     told,
@@ -127,7 +128,7 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     def answered(path, holding=""):
         return page.expect_response(
             lambda answer: (
-                urlsplit(answer.url).path == path
+                page_path(answer.url) == path
                 and holding in (answer.request.post_data or "")
             )
         )
@@ -185,7 +186,7 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     if watched:
         told(page)
         expect(panel_field(page)).to_have_attribute(
-            "placeholder", re.compile(r"^No agent; answers saved\b")
+            "placeholder", re.compile(r"^No agent\b")
         )
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
     if not watched:

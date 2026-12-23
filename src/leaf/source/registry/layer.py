@@ -17,6 +17,7 @@ from leaf.source.registry.contract import (
     module_paths,
     package_declarations,
     stamp_decisions,
+    stamp_goals,
     stamp_grammars,
     stamp_retractions,
     stamp_states,
@@ -95,8 +96,9 @@ def stamp_composition(registry: dict) -> dict:
     (`registry.contract.stamp_states`), which the browser reads, and each declared
     attribute's words as its schema's `enum` (`registry.contract.stamp_words`), the
     grammar of each attribute naming what Leaf looks up as its `pattern`
-    (`registry.contract.stamp_grammars`) and the attribute that takes back a
-    whole-widget verb (`registry.contract.stamp_retractions`), which validation and an
+    (`registry.contract.stamp_grammars`), the attribute that takes back a
+    whole-widget verb (`registry.contract.stamp_retractions`) and the one naming an
+    asking element's goal (`registry.contract.stamp_goals`), which validation and an
     author reading the entry read.
 
     Each composition that ends in a vocabulary stamps it, `page init`'s layer and a
@@ -110,4 +112,5 @@ def stamp_composition(registry: dict) -> dict:
     stamp_words(registry)
     stamp_grammars(registry)
     stamp_retractions(registry)
+    stamp_goals(registry)
     return registry

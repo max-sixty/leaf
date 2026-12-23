@@ -47,6 +47,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
 
     name = "claude-code"
     default_agent = "Claude"
+    updates_in_place = False
     session_variables = ("CLAUDE_CODE_SESSION_ID",)
     identity_variables = (
         *session_variables,

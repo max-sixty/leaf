@@ -272,17 +272,17 @@ export function heldScrollers(tags) {
   return found;
 }
 
-// Each answer of a question one of `tags`' widgets asks whose keys answer it from
-// elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
-// no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
+// Each answer not yet given of a question one of `tags`' widgets asks whose keys answer it
+// from elsewhere (its `contextKeys`, which work wherever the user is in the question) and
+// which no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
 // which names the command it shows a key of, effect-widget.ts), or a margin entry
 // answering it (features/contribution-controls.ts, `entryFace`). A key the page never
 // shows works only for a user who already knows it (extending-leaf.md, "Commands and
-// keyboard routes"). The widget offers its question's answers whatever the user is on
-// (records/questions/offered.ts), and the question's name stands on the asking widget
-// (state/work/source.ts, `questionScope`), so the reading is the same wherever
-// the user is. A dependency's widget nested in one of `tags`' answers for its own
-// questions.
+// keyboard routes"). A given answer may show its receipt where its key stood. The widget
+// offers its question's answers whatever the user is on (records/questions/offered.ts),
+// and the question's name stands on the asking widget (state/work/source.ts,
+// `questionScope`), so the reading is the same wherever the user is. A dependency's
+// widget nested in one of `tags`' answers for its own questions.
 /** @param {string[]} tags */
 export function unshownContextKeys(tags) {
   const own = new Set(tags);
@@ -304,8 +304,8 @@ export function unshownContextKeys(tags) {
     const owner = places.find((place) => own.has(place.localName));
     if (!owner) continue;
     for (const { answers } of offered(readAtom, question))
-      for (const { command, keys } of answers) {
-        if (!keys.length) continue;
+      for (const { command, keys, chosen } of answers) {
+        if (!keys.length || chosen) continue;
         const face = `[data-lf-key-for="${CSS.escape(command)}"]`;
         if (places.some((place) => place.querySelector(face))) continue;
         const key = `${owner.localName}#${owner.id}#${command}`;

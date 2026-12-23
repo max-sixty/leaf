@@ -284,12 +284,11 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     registry's `$events`: the event kind's `handling` clauses, then the `answering`
     clauses of the answer it owes, each kept when its `when` schema matches.
 
-    `entry` is the event record, plus the `answer` a delivery captured when the
+    `entry` is the event record, plus the `answer` a delivery gives it when the
     event owes one (`workflows` derives it), the `thread` digest of the thread
     it belongs to (`thread_context` owns that one), its batch's `on_hold` tasks
     (`delivery.batch_data`), and `command`, true on an action whose verb declares
-    `attention` (`delivery.handled`). `delivery.DELIVERY` declares
-    the shape of each, as its batches carry them. A `when` can therefore read any
+    `attention` (`delivery.handled`). A `when` can therefore read any
     of them as well as the record, so a clause states the case a delivery is in
     rather than naming a condition the delivery already settles, such as a
     thread's missing title. An event owing nothing is told nothing about
@@ -799,6 +798,23 @@ def stamp_retractions(registry: dict) -> dict:
             if spec["unit"] == "widget":
                 properties = entry["attributes"].setdefault("properties", {})
                 properties[RETRACTIONS[verb_writer(spec)]] = {"type": "boolean"}
+    return registry
+
+
+# The attribute in which an element that asks (`awaits`) names the agent's task its
+# question is a step of (`records.goals`).
+GOAL_ATTRIBUTE = "goal"
+
+
+def stamp_goals(registry: dict) -> dict:
+    """Write into a validated vocabulary the `goal` every element that asks takes, as a
+    string, replacing any its declaration lists.
+
+    Each composition stamps it (`registry.layer.stamp_composition`)."""
+    for entry in element_declarations(registry).values():
+        if "awaits" in entry:
+            properties = entry["attributes"].setdefault("properties", {})
+            properties[GOAL_ATTRIBUTE] = {"type": "string"}
     return registry
 
 

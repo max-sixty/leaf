@@ -85,6 +85,7 @@ import {
   verticalScroller,
 } from "../../dom/geometry.js";
 import {
+  builtIn,
   closedOver,
   nativeLayerHolding,
   openRoot,
@@ -1226,7 +1227,7 @@ function readRows(layer       , context             ) {
     for (const parent of around) {
       if (parents.has(parent)) continue;
       parents.add(parent);
-      for (const sibling of parent.children)
+      for (const sibling of builtIn(parent, "children"))
         if (!inChrome(sibling)) geometry.add(sibling);
     }
   }

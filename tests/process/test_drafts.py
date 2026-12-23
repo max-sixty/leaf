@@ -6,11 +6,11 @@ the page and reaches no part of what the agent reads."""
 import json
 
 from click.testing import CliRunner
-from interact_support import fetch, news, server, stamp_version  # noqa: F401 (fixture)
+from interact_support import append_event, fetch, news, server, stamp_version  # noqa: F401 (fixture)
 
 from leaf.base import page_memory as page_memory_model
 from leaf.commands import cli as cli_model
-from leaf.log.event_log import append_event, start_log
+from leaf.log.event_log import start_log
 from leaf.serving import drafts as drafts_model
 
 
@@ -230,7 +230,13 @@ def test_the_log_settles_every_generation_it_admitted(tmp_path):
         "version": sending["version"] + 1,
         "drafts": {},
     }
-    assert _write(tmp_path, [], "a3", "A new thought")["written"]
+    new = _write(tmp_path, [], "a3", "A new thought")
+    assert new["written"]
+    # A reload's write of the sent words finds what another device has written since.
+    after = _write(tmp_path, [], "a2", "Words a tab in another window shows")
+    assert not after["written"]
+    assert after["settled"]
+    assert after["record"] == new["record"]
 
     for n in range(page_memory_model.PageMemories.LIMIT):
         page_memory_model.memory_of(tmp_path / f"other-{n}")

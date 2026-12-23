@@ -212,21 +212,8 @@ class BenchPage:
         ).stdout
 
     def delivery(self) -> dict:
-        """What `leaf wait` hands the agent, unacknowledged. A delivery too long for
-        one output comes in parts, whose texts join into the whole, read part by part
-        as its `next` commands say; a page seeded with many events delivers them all
-        with its first question."""
-        part = json.loads(self.leaf("wait", self.directory))
-        if "part" not in part:
-            return part
-        texts = [part["text"]]
-        while part["next"]:
-            number = str(part["part"] + 1)
-            part = json.loads(
-                self.leaf("delivery", "read", part["id"], "--part", number)
-            )
-            texts.append(part["text"])
-        return json.loads("".join(texts))
+        """What `leaf wait` hands the agent, unacknowledged."""
+        return json.loads(self.leaf("wait", self.directory))
 
     def written(self, *args: str, file: Path | None = None) -> float:
         """Run the arm's `leaf` with `args` and return when it first changed `file`,
@@ -1217,7 +1204,7 @@ def aim_at_reference(tab: Tab) -> Goals:
     put_away_reference(tab)
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.quiet(400)
-    return {"painted": ("shows", [".lf-command-reference-meta", "commands"])}
+    return {"painted": ("shows", [".lf-command-reference", "Threads"])}
 
 
 def open_reference(tab: Tab) -> None:

@@ -1160,7 +1160,7 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
     expect(on_me).to_have_count(2)
     with sending(page, "complete the selected extras"):
         workspace.locator("#extras").get_by_role(
-            "button", name="Done: these picks are complete", exact=True
+            "button", name="Done", exact=True
         ).click()
     expect(counts).to_have_text("1 waiting on me · 1 answered · Chat")
     expect(on_me).to_have_count(1)

@@ -1506,8 +1506,12 @@ def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
     assert before["y"] >= stage_box["y"] - 1
     assert after["y"] + after["height"] <= stage_box["y"] + stage_box["height"] + 1
     assert after["y"] + after["height"] <= 900
-    assert frames.first.locator("img").bounding_box()["width"] <= 650
+    drawn = frames.first.locator("img").bounding_box()["width"]
+    assert drawn <= 650
     shot.get_by_role("button", name="Image options").click()
+    fit = shot.get_by_role("button", name="Fit", exact=True)
+    fit.hover()
+    expect(fit).to_have_accessible_description(f"Fit · {round(100 * drawn / 1200)}%")
     shot.get_by_role("button", name="100%", exact=True).click()
     expect(
         shot.get_by_role("button", name="100%", exact=True, include_hidden=True)

@@ -30,10 +30,9 @@
  * Pair chooses the orientation that gives both images the larger scale. A bounded
  * host supplies the height; stacked frames in flow fit the screen below the toolbar.
  * In ordinary flow it takes only the height its windows need; the toolbar stays
- * in place while content below follows the images. The module states the captures'
- * sizes and shot.css fits them, so nothing here measures the room. 100% retains the
- * captured CSS scale, or bitmap pixels when no `density` is stated. The reader's inspection
- * choices, the view, scale, full frame, outlines and the divider's position, are how
+ * in place while content below follows the images. This module states the captures'
+ * sizes and shot.css fits them. 100% retains the captured CSS scale, or bitmap pixels
+ * when no `density` is stated. The reader's inspection choices, the view, scale, full frame, outlines and the divider's position, are how
  * they look at the pair in this tab, not the document's application state. The tab
  * keeps each choice that differs from where the pair opens (the `inspection` member,
  * extending-leaf.md, "Where a widget keeps its state"), so a shot that mounts again, as one
@@ -71,6 +70,7 @@
  * Print shows both complete original images. */
 import {
   AsyncResult,
+  Command,
   Component,
   Effect,
   Html,
@@ -80,6 +80,7 @@ import {
   Option,
   Query,
   Queue,
+  Renderer,
   Schema,
   Slider,
   Stream,
@@ -166,6 +167,7 @@ const SourceGeometry = Schema.Struct({
 });
 const Message = UiSchema.TaggedEnum({
   NamesMoved: { named: Schema.Boolean },
+  FitRead: { fit: Schema.NullOr(Schema.Number) },
   ViewChosen: { view: View },
   ScaleChosen: { scale: Scale },
   OptionsOpened: {},
@@ -475,6 +477,8 @@ const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
   /** Whether the frames show their captures' names, and the header doesn't. */
   named: Schema.Boolean,
+  /** How wide Fit drew a capture, in CSS pixels, as the image options last opened. */
+  fit: Schema.NullOr(Schema.Number),
   view: View,
   scale: Scale,
   full: Schema.Boolean,
@@ -520,6 +524,17 @@ function sourceOf(shown          , props       ) {
 }
 const Trigger = Html.ref("shot-options", "button");
 const ScaleButton = Html.ref("shot-scale", "button");
+const ReadFit = Command.make("ReadShotFit", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const trigger = Option.getOrNull(yield* refs.lookup(Trigger));
+    return Message.FitRead({
+      fit: trigger
+        ? parseFloat(getComputedStyle(trigger).getPropertyValue("--lf-shot-fit"))
+        : null,
+    });
+  }),
+);
 
 
 const valueOf =    (result           ) => Option.getOrNull(AsyncResult.value(result));
@@ -603,6 +618,7 @@ export const Shot = Html.component({
     const inspection = { ...opening(props), ...kept };
     return {
       named: false,
+      fit: null,
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
@@ -610,6 +626,7 @@ export const Shot = Html.component({
   },
   update: {
     NamesMoved: ($, { named }) => (named === $.model.named ? $ : $.evolve({ named })),
+    FitRead: ($, { fit }) => $.evolve({ fit }),
     ViewChosen: ($, { view }) => {
       if (view === $.model.view) return $;
       const next        = {
@@ -634,7 +651,8 @@ export const Shot = Html.component({
         ),
       );
     },
-    OptionsOpened: ($) => $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
+    OptionsOpened: ($) =>
+      $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
     FullFrameChanged: ($, { full }) => {
       const next        = { ...$.model, full };
       return $.set(next).run(
@@ -801,7 +819,7 @@ export const Shot = Html.component({
           ),
         )
         .children(
-          toolbar(h, model, shown, optionsId, h.props),
+          toolbar(h, model, shown, optionsId, shape.width, h.props),
           // The stage has a mount of its own, so it scrolls the capture's reading region
           // from a part's layer beside that mount.
           ReadingRegions(h, {
@@ -1006,6 +1024,7 @@ function toolbar(
   model       ,
   shown          ,
   optionsId        ,
+  width        ,
   props       ,
 ) {
   const metadata = metadataOf(shown, props);
@@ -1016,7 +1035,7 @@ function toolbar(
       ? metadata.pixelRatio
         ? "Captured CSS size"
         : "One image pixel per CSS pixel"
-      : shown.capture && h.span.class("lf-shot-fit-scale");
+      : model.fit !== null && `Fit · ${Math.round((100 * model.fit) / width)}%`;
   const options = h.div
     .attrs(offer("div", "lf-shotoptions lf-popover"))
     .attrs({

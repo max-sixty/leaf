@@ -4,9 +4,9 @@
  * button faces, targets, focus, disabled and pressed states.
  *
  * The module states the captures' sizes and this sheet fits them, so the browser settles
- * a shot in the same layout as the scrollbar of the box it stands in. A script that
- * measured the room gave the box a scrollbar by the height it then set, and lost it
- * again by the narrower fit that scrollbar left room for, on every frame. */
+ * a shot in the same layout as the scrollbar of the box it stands in. A script that set
+ * a height from the room it measured would chase that scrollbar on every frame, since a
+ * shot narrowed by it is shorter and may no longer need it. */
 
 /* How wide Fit draws a capture. */
 @property --lf-shot-fit {
@@ -173,13 +173,6 @@ lf-shot {
 }
 .lf-shot-scale-options > button {
   flex: 1;
-}
-/* The part of its captured size Fit draws a capture at: the angle's tangent is the one
-   division of two lengths every engine Leaf supports makes a number of. */
-.lf-shot-fit-scale::before {
-  counter-reset: lf-shot-fit
-    calc(100 * tan(atan2(var(--lf-shot-fit), var(--lf-shot-width) * 1px)));
-  content: "Fit · " counter(lf-shot-fit) "%";
 }
 .lf-shotchoice {
   display: flow-root;

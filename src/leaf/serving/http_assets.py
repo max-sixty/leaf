@@ -229,6 +229,8 @@ def document_delivery(
     return replace(
         delivery,
         head=delivery.head + drafts,
+        # The reload that brings a new version (runtime/features/version.js).
+        holds_previous_page="_leaf-revision" in request_url.query,
         html_attributes={**delivery.html_attributes, "data-lf-page-scope": scope},
     )
 

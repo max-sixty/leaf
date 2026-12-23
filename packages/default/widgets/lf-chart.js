@@ -79,7 +79,6 @@ const sourceOf = (value                           ) =>
 const PlotInfo = Schema.Struct({
   axis: Schema.Literals(["x", "y"]),
   lengths: Schema.Array(Schema.Number),
-  height: Schema.Number,
 });
 // The arrows along the plotted axis step through a series' points, and the arrows
 // across it change series.
@@ -261,15 +260,13 @@ const ChartSurface = Mount.makeStream(
         };
         const draw = () => Queue.offerUnsafe(redraw, undefined);
         const room = sizeObserver(([entry]) => {
-          const box = entry?.contentRect;
-          const next = Math.round(box?.width ?? 0);
-          if (!box || !next || next === width) return;
-          width = next;
+          const across = Math.round(entry?.contentRect.width ?? 0);
+          const down = Math.round(entry?.contentRect.height ?? 0) || 400;
+          if (!across || (across === width && down === height)) return;
+          width = across;
+          height = down;
           if (drawing) draw();
           else {
-            // The box holds the height the chart states, or 400px (chart.css).
-            height = box.height || 400;
-            // The first drawing releases the reserved height.
             cancelRender(frame);
             frame = nextRender(draw);
           }
@@ -529,7 +526,7 @@ const ChartSurface = Mount.makeStream(
             });
             send(
               Message.Drawn({
-                info: { axis, lengths: series.map((run) => run.length), height },
+                info: { axis, lengths: series.map((run) => run.length) },
                 said: saidOf(at, by),
               }),
             );
@@ -608,12 +605,10 @@ export const Chart = Html.component({
   view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
     const source = sourceOf(h.props.value);
-    const authoredHeight = Number(h.props.attrs?.["data-height"]);
-    const blockHeight = info ? info.height : authoredHeight > 0 ? authoredHeight : null;
+    const stated = Number(h.props.attrs?.["data-height"]);
     const drawing = h.div
       .class("lf-chart-drawing")
       .attr("data-lf-gen", "1")
-      .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
       .onMount(ChartSurface({ source, ring, action }));
     const hold = waiting && Busy(h, {});
     const tip =
@@ -626,6 +621,7 @@ export const Chart = Html.component({
     // The keys stand on the chart's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>
       root
+        .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
         // A chart with points to step through takes a stop of its own.
         .attr("tabindex", info?.lengths.length ? "0" : undefined)
         .children(

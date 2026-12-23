@@ -120,6 +120,8 @@ through the page), an arrow key or a closing dialog, since the user asked to be 
 rather than what the control does. Touch has no hover, so what a task needs is on the
 page and never in a tooltip alone.
 
+- **No line explains a thing ahead of it.** Say it where the user points or presses: a
+  prefatory explanation is visual noise.
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
   drawing gets its name from `aria-label`, since the browser shows a `title` as a
   tooltip.

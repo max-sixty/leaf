@@ -940,6 +940,8 @@
   /* The floating panel and its lists, a rung below the chrome's, since the panel
      stands over the page rather than in place of it. */
   --lf-font-compact: var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
+  /* A file's name in a list, whose row holds two lines of it. */
+  --lf-font-file: var(--lf-code-size) / 1.15 var(--lf-sans);
   /* Whatever qualifies another line: a row's end, a status, a description, a time. */
   --lf-font-small: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
   /* A status or reference that names a state rather than qualifying a line: a

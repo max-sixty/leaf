@@ -35,10 +35,12 @@ export const KeyBadge = <Msg>(h: Html.H<Msg>) =>
   h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's words, and its § reference. */
+ *  pick, or nothing, with the mark's words, whether the agent has the pick, and its §
+ *  reference. */
 export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
+  delivered: Schema.Boolean,
   word: Schema.String,
   name: Schema.String,
   available: Schema.Boolean,
@@ -205,12 +207,13 @@ const OptionMark = Html.component({
         .onMount(PopMark({ checked: face.checked }))
         .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
-        .attr("part", "mark press")
+        .attr("part", face.delivered ? "mark press delivered" : "mark press")
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
         .attr("data-lf-focus-face", "control")
         .attr("role", "checkbox")
         .attr("aria-label", face.name)
+        .attr("title", face.delivered ? "Delivered" : undefined)
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
         .attr("tabindex", face.available ? "0" : "-1")
@@ -288,7 +291,9 @@ export const OptionItem = <Msg>(
     "data-lf-focus-face": pressable ? "" : undefined,
   };
   const children = [
-    pressable ? keys.badge(KeyBadge(h).key("key"), answer) : null,
+    // The digit covers the mark while the user is in the question, so it goes once the
+    // mark has two ticks to show.
+    pressable && !face.delivered ? keys.badge(KeyBadge(h).key("key"), answer) : null,
     pressable
       ? OptionMark(h, {
           // Each mark's own key, so each holds a scope of keys of its own.

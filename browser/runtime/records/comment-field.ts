@@ -1626,7 +1626,7 @@ export const WidgetField = <M>(
   }: {
     key: string;
     props: Pick<CommentFieldProps, "name" | "label" | "hint" | "sends"> &
-      Partial<Pick<CommentFieldProps, "refusesMedia" | "busy">> & {
+      Partial<Pick<CommentFieldProps, "refusesMedia" | "busy" | "cornerAtRest">> & {
         widget: string;
         verb: string;
       };
@@ -1641,14 +1641,7 @@ export const WidgetField = <M>(
   const draft = widgetDraft(widget, verb);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: {
-      ...props,
-      draft,
-      content: "text",
-      ring: "surface",
-      shelf: "under",
-      cornerAtRest: false,
-    },
+    props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

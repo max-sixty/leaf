@@ -134,7 +134,7 @@ def key_cookie_name(token: str) -> str:
     """Share a cookie across same-key listeners without overwriting other keys.
 
     Cookies distinguish hosts but ignore ports. The name is derived from the
-    key rather than a listener, so a plain link to another page on this host
+    key rather than a listener, so a keyless link to another page on this host
     works after one keyed arrival. Every same-host server receives the cookie
     regardless of its name; this does not isolate the key from other ports.
     """
@@ -143,18 +143,27 @@ def key_cookie_name(token: str) -> str:
 
 
 def check_key_authorization(
-    token: str, query_token: str, cookies: Mapping[str, str]
+    token: str, query_token: str, cookies: Mapping[str, str], *, sent_by_user: bool
 ) -> tuple[bool, bool]:
     """Verify the handover key from the query or cookie.
 
+    The cookie says whose browser asks. It doesn't say who sent the browser, since a
+    tab another site sends here carries it too, and the page would then take the rest
+    of what the user types or clicks as theirs. So the cookie counts only where
+    `sent_by_user` holds: the request is a page's own fetch, which another site can't
+    make with the cookie, or it opens a tab or frame at or from the page's own address,
+    which another site can't know (`server.page_root`).
+
     Returns `(authorized, set_cookie)`: a query arrival earns a cookie so
-    subsequent relative fetches and bare-URL reloads authenticate without the
+    subsequent fetches and keyless reloads authenticate without the
     query string. Compares UTF-8 bytes so non-ASCII client input is refused as
     401 rather than raising `TypeError` in `secrets.compare_digest`.
     """
     expected = token.encode("utf-8")
     if secrets.compare_digest(query_token.encode("utf-8"), expected):
         return True, True
+    if not sent_by_user:
+        return False, False
     name = key_cookie_name(token)
     if any(
         secrets.compare_digest(cookies.get(candidate, "").encode("utf-8"), expected)
@@ -235,8 +244,8 @@ def delivery_headers(
         # tab it restores after a relaunch as opened by another site, so a phone's
         # tab would be refused each time iOS reclaims the browser. Lax keeps the
         # key off the fetches, frames and form posts another site's page makes. It
-        # lets another site navigate a window to a Leaf page, which then runs with
-        # the user's authority as on any visit (`validation.md`, "Delivery policy").
+        # rides on a tab another site sends here, and opens nothing there without the
+        # page's address (`check_key_authorization`).
         if framed_loopback:
             cookie_name = base_name
             cookie_policy = "HttpOnly; SameSite=None; Secure; Partitioned"

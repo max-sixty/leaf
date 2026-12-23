@@ -278,7 +278,6 @@ async function boot() {
         scripts: initialDocument.scripts,
         initialStateRead,
         bootIntent,
-        layoutRead: annotationRenderer?.syncMarginContentLayout,
       }),
       entryScope,
       memoMap,

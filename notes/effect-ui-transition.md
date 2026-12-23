@@ -22,34 +22,31 @@ refuses a change that adds to them.
 
 One root draws the page and all of Leaf's chrome. The document pass, the stage scheduler
 and the separate chrome roots are gone. The floating panel, the comment box, thread
-opening and navigation, the margin's cards and Versions have each been rebuilt whole.
+opening and navigation, the margin's cards and layout, and Versions have each been
+rebuilt whole.
 
 ## What's left
 
 In order.
 
-1. **Margin layout** (being built; `annotation-overlay/margin-layout.ts`,
-   `margin-carriers.ts`). The packing algorithm stays. What it carries between passes, its
-   registry of rows and its observers move into one owner that lives as long as the rail.
-   The rail reports, from its own Mount, when the draw that moved its rows has committed.
-2. **Pages that never rest.** On a page whose own drawing animates, Leaf reads the page and
+1. **Pages that never rest.** On a page whose own drawing animates, Leaf reads the page and
    places its comments again on each frame. A change inside a drawing with no comment on
    it should cost nothing.
-3. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
+2. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
    `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
    modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
    `loadingReading`). With them goes the frame that a press in the page map waits before
    it lands.
-4. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
+3. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
    listeners start at import rather than with the root.
-5. **Reads of state from outside Effect** (`atom-read` in the census, much the largest
+4. **Reads of state from outside Effect** (`atom-read` in the census, much the largest
    count). Most are in areas already rebuilt, the comment box above all. Each becomes a
    read in the view, atom or service that uses it, or gets a reason to stay.
-6. **What `application.ts` still builds by hand**: controllers made from one another, and
+5. **What `application.ts` still builds by hand**: controllers made from one another, and
    the late lookups of `AnchorTravel`. A widget's seat also refuses a comment box only
    after the box has moved there (`StandBox`), where the seat's reading should say so
    first.
-7. **A last look.** For each boundary still standing, name what a user or a package relies
+6. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions

@@ -16,6 +16,7 @@ shares a kept reading, so none may change one in place, as none may change an ev
 (`event_reader.read_events`).
 """
 
+from collections import ChainMap
 from collections.abc import Callable
 from functools import cached_property
 from typing import NamedTuple
@@ -159,7 +160,10 @@ class WorkReading:
     @cached_property
     def steps(self) -> dict[str, list[str]]:
         """Each goal's steps (`goals.goal_steps`)."""
-        return goal_steps(self.events, self.questions["all"])
+        page = self.document.document.by_id if self.document is not None else {}
+        return goal_steps(
+            self.events, self.questions["all"], ChainMap(page, self.thread.by_id)
+        )
 
 
 def page_work(

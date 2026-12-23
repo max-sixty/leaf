@@ -24,7 +24,8 @@
  * it resizes.
  *
  * What the page shows (`inkAtom`): the sent drawings, on a page whose annotations Leaf
- * presents (state/context.js, `annotationMode`), each where placement stands its thread
+ * presents (state/context.js, `annotationMode`) while they aren't hidden
+ * (annotations/annotation-layer.js), each where placement stands its thread
  * (records/thread/anchor-placement.js); every draft holding a drawing, the open box's as
  * pending and the others parked (composing/box.js, `heldDrawings`), and
  * a draft whose element a revision took away parked in the section that held it, where
@@ -58,6 +59,7 @@ import {
   savedDraftPlace,
 } from "../../records/thread/anchor-placement.js";
 import { anchoredCommentBoxCtx } from "../../records/drafts.js";
+import { annotationsHiddenAtom } from "../annotation-layer.js";
 import { pageMoved } from "../page-geometry.js";
 import { heldDrawings } from "./box.js";
 import { resolveDrawingFrame } from "./drawing-geometry.js";
@@ -177,7 +179,7 @@ const inkAtom = Atom.make((get)                  => {
   const live = get(liveStroke.atom);
   const adding = live && anchoredCommentBoxCtx(live.anchor);
   const posted =
-    annotationMode === "overlay"
+    annotationMode === "overlay" && !get(annotationsHiddenAtom)
       ? threadList(get).flatMap((thread) => {
           if (thread.resolved || !thread.root.drawing) return [];
           const target = exactTarget(placedThread(get, thread.id));

@@ -36,7 +36,7 @@ import { readAtom,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement,                       } from "../../dom/focus-targets.js";
-import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
+import { alreadyShown, fitsWhole, runsPast } from "../../readings/landing-scroll.js";
 import {
   targetElement,
   targetPlace,
@@ -117,6 +117,16 @@ const pagePlace = (
 // page (records/thread/anchor-placement.js), read through `get`.
 export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
+function threadSubject(id        ) {
+  const placement = placedThread(readAtom, id);
+  const passage = targetRange(placement);
+  return {
+    placement,
+    passage: passage && !passage.collapsed ? passage : null,
+    holder: targetElement(placement) ?? targetPlace(placement),
+  };
+}
+
 // Travel reads the passage or semantic element from canonical placement, independently of
 // whether the selected presentation paints a mark. A thread pointed into its target is
 // travelled to at the row its own margin row stands by (readings/pointed-place.js), which a
@@ -124,19 +134,18 @@ export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placem
 // passage where its height and width both fit, and otherwise its first line, as it does for
 // a passage running into a shadow tree, whose range is collapsed.
 export function threadDestination(id        ) {
-  const placement = placedThread(readAtom, id);
-  const passage = targetRange(placement);
+  const { placement, passage, holder } = threadSubject(id);
   const start = passageStart(targetSegments(placement));
   const where =
-    passage && !passage.collapsed && fitsWhole(passage)
-      ? passage
-      : start.length
-        ? rangeOf(start)
-        : (targetElement(placement) ?? targetPlace(placement));
-  return (
-    livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
-    where
-  );
+    passage && fitsWhole(passage) ? passage : start.length ? rangeOf(start) : holder;
+  return livePoint(holder, placement?.point) ?? where;
+}
+
+/** Whether what a thread is about is taller than a landing can show at once. */
+export function threadRunsPast(id        ) {
+  const { passage, holder } = threadSubject(id);
+  const whole = passage ?? holder;
+  return whole !== null && runsPast(whole);
 }
 
 // Where an arrival at a thread lands: on `target`, a node of the thread's or in its

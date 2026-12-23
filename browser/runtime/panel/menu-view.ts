@@ -37,6 +37,8 @@ const MenuLines = Schema.Struct({
 export type MenuItem = Readonly<{
   key: string;
   label?: Inline;
+  /** What the menu's search finds it by, where that isn't its label. */
+  foundBy?: string | null;
   note?: string | null;
   /** The words at its end, and the keys that run it from where focus stands. */
   value?: string | null | undefined;

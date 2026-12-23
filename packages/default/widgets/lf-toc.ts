@@ -527,6 +527,7 @@ const GoToSection = Command.make(
         if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
         else if (at.getAttribute("hidden") === "until-found")
           at.dispatchEvent(new Event("beforematch", { bubbles: true }));
+      history.pushState(null, "");
       scrollIntoView(target, { block: "start" });
       focusDestination(target, "move");
       return Component.noop;

@@ -5730,8 +5730,9 @@ def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over)
     row that offered selected words. Its row says it folds the panel, so it does, also
     when the words are gone by then, as Safari on an iPhone drops them for a press."""
     question = (
-        '<lf-options id="day"><lf-option id="yes">Yes</lf-option>'
-        '<lf-option id="no">No</lf-option></lf-options>'
+        '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>'
+        '<lf-options id="sailing-pick"><lf-option id="noon">Noon</lf-option>'
+        '<lf-option id="four">Four</lf-option></lf-options></lf-group>'
     )
     html = leaf_page(
         "ferry",

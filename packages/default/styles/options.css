@@ -174,12 +174,13 @@ lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
   }
 }
 /* The option the page advises wears a chip after the name's last word, in the agent's blue,
- * since only the user picks in green. A card that opens with something other than its name
- * wears it first.
+ * since only the user picks in green. A card with no `strong` of its own floats it to the end
+ * of the first line, which keeps the name level with the mark, or sets a wide opening picture
+ * under it.
  *
- * The chip is inline text opening with a zero-width space, which stays on the name's line
- * and takes the margin with it, so a chip that wraps starts at the name's edge. Its own
- * no-break spaces pad it, since an inline box's padding would stay behind too. */
+ * After a name, the chip is inline text opening with a zero-width space, which stays on the
+ * name's line and takes the margin with it, so a chip that wraps starts at the name's edge.
+ * Its own no-break spaces pad it, since an inline box's padding would stay behind too. */
 lf-option[label][recommended] > strong:first-of-type::after,
 lf-option[label][recommended]:not(:has(> strong))::before,
 lf-option:not([label])[recommended]::after {
@@ -192,7 +193,9 @@ lf-option:not([label])[recommended]::after {
   font: var(--lf-font-chip);
 }
 lf-option[label][recommended]:not(:has(> strong))::before {
-  margin-inline-start: 0;
+  float: inline-end;
+  margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
+  padding-block: 0;
 }
 /* A `dl.lf-facts` list docks at the card's end where the card holds it beside a measure
  * of about 46 characters, so figures align down the group, and stacks where it doesn't. */

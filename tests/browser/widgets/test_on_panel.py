@@ -1853,7 +1853,7 @@ def test_a_plan_row_reads_with_a_long_agent_name_on_a_phone(browser, serve):
         {
             "kind": "task",
             "id": "replay",
-            "parent": "orders",
+            "parent_task": "orders",
             "subject": {"kind": "element", "id": "words"},
             "title": "Replay the orders",
             "state": "later",

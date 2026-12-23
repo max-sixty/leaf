@@ -26,7 +26,8 @@
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short
    one in the gap the blocks left, which the user asked for so that nothing breaks where
-   a change's new side reaches zero. A change's mark is an annotation, so hiding
+   a change's new side reaches zero. A change in a closed `details` puts its bar beside
+   the disclosure's own line until it opens. A change's mark is an annotation, so hiding
    annotations (`g H`) hides its bar. The bar marks the block, not its words: its change's
    Change entry opens which words went and came. The user chose the bar
    over a wash of the block's own background, which hid whatever the block shades

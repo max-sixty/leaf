@@ -51,7 +51,7 @@ import {
 
 } from "../records/current-target.js";
 import { focusDestination } from "../dom/focus.js";
-import { reveal } from "../dom/widget-elements.js";
+import { openedThisInput, reveal } from "../dom/widget-elements.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
@@ -144,7 +144,7 @@ async function arriveAtChange(change        ) {
   }
   focusDestination(landing(change), "move");
   if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
-    scrollIntoView(change.at, { block: "start", walk: true });
+    scrollIntoView(change.at, { block: "start", walk: !openedThisInput() });
   return true;
 }
 

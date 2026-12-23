@@ -1007,7 +1007,7 @@ cases:
         ts: "2026-11-03T09:01:00+00:00"
         widget: lint-pick
         verb: choose
-        detail: {value: [lint-39]}
+        detail: { value: [lint-39] }
         answered: true
     conversation:
       - from: lint-pressed

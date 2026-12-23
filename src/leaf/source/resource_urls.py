@@ -4,10 +4,11 @@ source readings, layer composition, capture and delivery.
 Logical resource URLs are rooted at the page (``/page/app.js``,
 ``/runtime/widget-api.js``). A module names its imports in literal, unescaped URL
 strings, which Tree-sitter reads (`javascript_imports`); a stylesheet's URLs are
-`styles.css_dependencies`. Only the declared public layer entry points (`PUBLIC_MODULES`) and `/widgets/`
-modules may cross from authored code into the layer (`resolve_dependency`), and an
-authored module's imports are read through that gate (`authored_imports`). A reference no revision can hold is refused as a capture
-problem (`capture_refusals`), whoever reads it."""
+`styles.read_css`'s. Only the declared public layer entry points (`PUBLIC_MODULES`) and
+`/widgets/` modules may cross from authored code into the layer (`resolve_dependency`),
+and an authored module's imports are read through that gate (`authored_imports`). A
+reference no revision can hold is refused as a capture problem (`capture_refusals`),
+whoever reads it."""
 
 import posixpath
 from functools import cache, lru_cache
@@ -33,61 +34,33 @@ class ReferenceError(ValueError):
 def resource_reference(
     specifier: str, importer: str, *, module=False
 ) -> tuple[str, str] | None:
-    """A browser URL's decoded filesystem path and its query/fragment suffix.
+    """A browser URL's decoded filesystem path and its query/fragment suffix, or None
+    for one that names no file of the page: another server's, a `data:` URL or a
+    fragment.
 
     The WHATWG parser resolves URL syntax; filesystem normalization and the
     caller's containment gate decide which local file it names. Decoding happens
     once, so escaped percent signs remain literal parts of filenames. A module's
     suffix is refused because the captured module graph keys execution by path.
-    Capture has no deployment origin: a resource must be local on both HTTP and
-    HTTPS or external on both. Scheme-dependent references are refused rather
-    than silently omitting a file the browser can load locally.
     """
-    base = "https://leaf.invalid"
-    other_base = "http://relative.invalid"
-    importer_url = quote(importer, safe="/")
-    other_importer_url = importer_url + "-reference"
+    # A scheme with no host, as in `http:/page/a.svg`, is relative under that scheme.
+    scheme = "http" if specifier.strip().lower().startswith("http:") else "https"
+    base = f"{scheme}://page.invalid"
     try:
-        url = URL(specifier, base + importer_url)
+        url = URL(specifier, base + quote(importer, safe="/"))
     except ValueError as error:
         raise ReferenceError("dependency-url", error=str(error)) from error
     if url.protocol == "data:":
         return None
     if not specifier or url.protocol not in {"http:", "https:"}:
         raise ReferenceError("dependency-not-local")
-    # A local reference follows either base's origin. Absolute and network-path
-    # references keep their own host, even when it happens to equal one base.
-    try:
-        other = URL(specifier, other_base + other_importer_url)
-    except ValueError as error:
-        raise ReferenceError("dependency-scheme-dependent") from error
-    if url.origin != base or other.origin != other_base:
-        # Following just one origin can mean a scheme-dependent relative URL or
-        # an external URL whose host happens to match that base. A third host
-        # with the matching scheme distinguishes them through the same parser.
-        for resolved, origin in ((url, base), (other, other_base)):
-            if resolved.origin == origin:
-                same_scheme_base = resolved.protocol + "//reference.invalid"
-                if (
-                    URL(specifier, same_scheme_base + importer_url).origin
-                    == same_scheme_base
-                ):
-                    raise ReferenceError("dependency-scheme-dependent")
-        return None
-    # Fragment-only references follow the base's filename too. An explicit
-    # self-resource URL does not follow the other filename and remains captured.
-    if (
-        "#" in url.href
-        and not url.search
-        and url.pathname == importer_url
-        and other.pathname == other_importer_url
-    ):
+    if url.origin != base or specifier.strip().startswith("#"):
         return None
     if module and ("?" in url.href or "#" in url.href):
         raise ReferenceError("dependency-not-local")
     path = unquote(url.pathname)
-    if "\\" in path or any(ord(char) < 32 for char in path):
-        raise ReferenceError("dependency-encoded")
+    if "\0" in path:
+        raise ReferenceError("dependency-not-local")
     resolved = posixpath.normpath(path)
     if resolved.startswith("//") or not resolved.startswith("/"):
         raise ReferenceError("dependency-escapes")
@@ -157,14 +130,19 @@ def authored_imports(
 ) -> tuple[tuple[int, int, str], ...]:
     """Each literal import of the authored module at `path`, as its span and the page
     file, public entry point, or `/widgets/` module it resolves to
-    (`resolve_dependency`), less those that load from another server. Each import it
-    refuses, as `javascript_imports` reads it or as the gate admits it, is added to
-    `refused`, and the rest are returned; without a list to collect them, every
-    refused import is raised together."""
+    (`resolve_dependency`), less those that load from another server. A module that
+    isn't UTF-8 and each import the gate refuses are added to `refused`, and the rest
+    are returned; without a list to collect them, they are raised together."""
     problems: list[Finding] = []
     imports = []
-    for start, end, specifier in javascript_imports(data, path, problems):
+    try:
+        named = javascript_imports(data)
+    except UnicodeDecodeError:
+        named = ()
+        problems.append(capture_finding("script-not-utf8", path))
+    for start, end, specifier in named:
         try:
+            refuse_bare_import(specifier, path)
             target = resolve_dependency(specifier, path, module=True)
         except ArtifactError as error:
             problems.extend(error.findings)
@@ -178,9 +156,14 @@ def authored_imports(
     return tuple(imports)
 
 
-def javascript_imports(
-    data: bytes, path: str, refused: list[Finding] | None = None
-) -> tuple[tuple[int, int, str], ...]:
+def refuse_bare_import(specifier: str, importer: str) -> None:
+    """Refuse a module's import of a bare name, which no import map resolves."""
+    if not specifier.startswith(("/", "./", "../")) and URL.parse(specifier) is None:
+        raise artifact_error("module-not-local", importer, specifier)
+
+
+@lru_cache(maxsize=512)
+def javascript_imports(data: bytes) -> tuple[tuple[int, int, str], ...]:
     """The exact string-literal spans of static exports/imports and import().
 
     A computed import() binds when it runs, so capture neither follows nor refuses it:
@@ -188,28 +171,14 @@ def javascript_imports(
     as every file under `page/` is (`revision_artifact.page_files`).
 
     This reads imports, not syntax: the browser judges the module, and its error
-    reaches the agent through `page check` or the watcher.
-
-    An import it refuses is added to `refused`, and the rest are returned; without a
-    list to collect them, every refused import is raised together."""
-    imports, problems = _javascript_imports(data, path)
-    if refused is not None:
-        refused.extend(problems)
-    elif problems:
-        raise ArtifactError(list(problems))
-    return imports
-
-
-@lru_cache(maxsize=512)
-def _javascript_imports(data: bytes, path: str):
-    """`javascript_imports`, with the imports it refuses beside the rest.
+    reaches the agent through `page check` or the watcher. An escape in a specifier
+    isn't decoded, so it names no file and is refused rather than left for the browser
+    to resolve to a module a page may not import.
+    Raises UnicodeDecodeError for a module that isn't UTF-8.
 
     A layer's modules are the same bytes in every page that selects them, and parsing
     a vendored bundle is costly, so a process reads each module once."""
-    try:
-        data.decode("utf-8")
-    except UnicodeDecodeError:
-        return (), (capture_finding("script-not-utf8", path),)
+    data.decode("utf-8")
     from tree_sitter import Parser, QueryCursor
 
     # A parser serves one parse at a time and raises on a second, and a server reads
@@ -222,7 +191,6 @@ def _javascript_imports(data: bytes, path: str):
         key=lambda node: (node.start_byte, -node.end_byte),
     )
     imports = []
-    refused = []
     for node in nodes:
         literal = None
         if node.type in {"import_statement", "export_statement"}:
@@ -243,19 +211,11 @@ def _javascript_imports(data: bytes, path: str):
             specifier = data[literal.start_byte + 1 : literal.end_byte - 1].decode(
                 "utf-8"
             )
-            # These are JavaScript literals, not HTML resource URLs. The reader
-            # does not decode JS string escapes, and bare imports require a map.
-            if "\\" in specifier:
-                refused.append(capture_finding("dependency-not-local", path, specifier))
-                continue
             absolute = URL.parse(specifier)
             if absolute is not None:
                 specifier = absolute.href
-            elif not specifier.startswith(("/", "./", "../")):
-                refused.append(capture_finding("module-not-local", path, specifier))
-                continue
             imports.append((literal.start_byte, literal.end_byte, specifier))
-    return tuple(imports), tuple(refused)
+    return tuple(imports)
 
 
 @cache

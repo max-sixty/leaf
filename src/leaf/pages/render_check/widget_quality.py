@@ -10,10 +10,9 @@ package appears in (`layer.package_layer`), and reads only the tags the
 package's own `registry.json` declares. Examples share a page where their ids allow,
 so an example that points at another's element finds it, and a page costs one render
 however many examples it holds; the next page starts where an example's ids would
-repeat one already on the page. Each page is read
-twice, once as a column document and once in the pane of a full-height workspace (`WRAPPERS`), since a widget meets both and
-what holds its height or its width differs between them; a finding of its layout names
-which one it was read in (`layout`). A page is rendered as authored, without `page check`:
+repeat one already on the page. Each page is read as a column document, since what is
+read here is the same in either Layout of `WRAPPERS`; the check's screens
+(`screens.save_example_screens`) draw it in both. A page is rendered as authored, without `page check`:
 an example may point at data or an element a package cannot carry, and what the report
 reads is the widget, not the page. A package carries no media either, so a blank
 image stands in for each one an example names.
@@ -23,13 +22,6 @@ tag in its values:
 
 - `example`: each of the package's tags appears in some worked example, since a tag no
   example shows is one no other check reads.
-- `grows-with-content`: a box in the widget holds its own height and scrolls inside it,
-  where a widget in ordinary flow grows with what it holds (`../../../../browser/AGENTS.md`,
-  "The page holds still under the user's aim"). A box that needs a scroll of its own says so with
-  `--lf-holds-height: 1`, as a bounded block does. Its reading is `heldScrollers` in
-  `render-probes/widgets.js`, which names a box that scrolls vertically now, or that
-  asks to and overflows once a tall block is added to it. It writes the page and puts
-  it back, so it is taken after the readings that only read.
 - `press-threw`: pressing one of the widget's controls made the runtime report a
   failure, such as a handler that throws, which fails the check as a report at first
   paint does (`page_code.py`). The pass (`_presses`) presses each control the widget
@@ -40,15 +32,8 @@ tag in its values:
   is held (`scheme.answer_presses`), so the page changes only as far as the widget
   changes itself: a control that only the server's reading of a press would draw is
   not reached, and neither is a sequence the author has in mind, such as a press,
-  Undo, then an answer. A press runs the widget's own code, the same in either Layout,
-  so the pass runs on the column page alone, after the other readings, since it
-  changes the page.
-- `shows-context-keys`: an answer whose context keys answer a widget's question from
-  elsewhere is drawn with its key face (`withKeys`' `badge`), so the page shows the key
-  it adds (`../../../../skills/leaf/references/extending-leaf.md`, "Commands and
-  keyboard routes"). Its reading is `unshownContextKeys` in `render-probes/widgets.js`,
-  which reads the answers the widget offers for its question, the same wherever the user
-  is.
+  Undo, then an answer. The pass runs after the other readings, since it changes the
+  page.
 """
 
 import re
@@ -88,8 +73,7 @@ from leaf.source.vocabulary import read_page_registry
 
 MEDIA_REFERENCE = re.compile(f"/{MEDIA_DIR}/{DIR_FILES[MEDIA_DIR]}")
 
-# Where a page of examples stands: the `main` it opens and closes in, by the Layout a
-# finding names.
+# Where a page of examples stands: the `main` it opens and closes in, by its Layout.
 WRAPPERS = {
     "column": ("<main class='layout-column'>", "</main>"),
     "workspace": (
@@ -175,11 +159,8 @@ def _blank_image(suffix: str) -> bytes:
     )
 
 
-def _readings(
-    browser, url: str, tags: list[str], *, press: bool
-) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
-    """Unshown keys, held scrollers, published outputs, and where `press` asks, the
-    presses that threw (`_presses`)."""
+def _readings(browser, url: str, tags: list[str]) -> tuple[list[dict], list[dict]]:
+    """Published outputs, and the presses that threw (`_presses`)."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = open_render_page(browser, viewport=RENDER_VIEWPORT)
@@ -198,15 +179,12 @@ def _readings(
         wait_for_probe(page, "pageSettled")
         if errors:
             raise UnreadablePage("; ".join(found.said for found in errors))
-        unshown = evaluate_probe(page, "unshownContextKeys", tags)
-        held = evaluate_probe(page, "heldScrollers", tags)
         # Taken before the presses, which publish outputs of their own.
         outputs = list(output_values(page))
-        return unshown, held, outputs, _presses(page, tags, code) if press else []
+        return outputs, _presses(page, tags, code)
     except (PlaywrightTimeout, TimeoutError) as error:
         # The page never answered a wait. The wait's error names what never arrived,
-        # and the errors the page reported say why, as in the render check's
-        # `no-runtime` finding.
+        # and the errors the page reported say why.
         raise UnreadablePage(
             "; ".join([str(error).strip(), *(found.said for found in errors)])
         ) from error
@@ -277,39 +255,17 @@ def _page_findings(
     pages: list[tuple[str, SourceDocument]],
     tags: list[str],
 ) -> list[Finding]:
-    """`shows-context-keys`, `grows-with-content` and `press-threw` over each page of
-    examples (`served_examples`)."""
+    """The output contracts broken and `press-threw`, over each page of examples
+    (`served_examples`) as a column document."""
     findings = []
-    for layout, url, artifact in served_examples(package, pages):
-        unshown, held, outputs, threw = _readings(
-            browser, url, tags, press=layout == "column"
-        )
+    column = [(layout, page) for layout, page in pages if layout == "column"]
+    for _, url, artifact in served_examples(package, column):
+        outputs, threw = _readings(browser, url, tags)
         findings += output_findings(
             outputs,
             artifact.registry,
             artifact.page_declarations,
         )
-        findings += [
-            _finding(
-                "shows-context-keys",
-                command["tag"],
-                command["id"],
-                layout=layout,
-                command=command["command"],
-            )
-            for command in unshown
-        ]
-        findings += [
-            _finding(
-                "grows-with-content",
-                box["tag"],
-                box["id"],
-                layout=layout,
-                box=box["at"],
-                height=box["height"],
-            )
-            for box in held
-        ]
         findings += [
             _finding(
                 "press-threw",

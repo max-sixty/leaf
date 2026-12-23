@@ -242,6 +242,16 @@ export function watchWords({ onBeforeEdit }) {
   // Each field holding words: the words, and when the user last edited them.
   const holding = new Map();
   const pending = new Map();
+  // Resetting a form is the user's press on a control that empties it. The browser clears
+  // each field itself, with no write to trace, once the form's listeners let it.
+  listen(window, "reset", (event) => {
+    if (!event.isTrusted || event.defaultPrevented) return;
+    for (const field of [...holding.keys(), ...edited.keys()])
+      if (field.form === event.target) {
+        holding.delete(field);
+        edited.delete(field);
+      }
+  });
   // A value component names its actual field with `input` (WA input/textarea).
   // Its value commits before its native-await renderer paints the inner field.
   // Retain that exact value operation until the same field proves its paint;

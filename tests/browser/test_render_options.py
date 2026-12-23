@@ -50,6 +50,7 @@ from render_harness import (
     compare_with,
     expect_panel_offers,
     expect_questions_answered,
+    hold_routes,
     hold_selection,
     holding,
     leaf_page,
@@ -3429,6 +3430,133 @@ def test_long_names_stay_inside_a_phone(browser, serve):
     assert min(row["room"] for row in rows.values()) >= 0, rows
     assert rows["long"]["left"] == pytest.approx(0, abs=1)
     assert rows["rtl"]["right"] == pytest.approx(0, abs=1)
+
+
+# Questions a double-click on a word of option `a` finds: whether the list takes several
+# answers, the option already picked, and whether its Done is pressed.
+WORDS_IN_OPTIONS = {
+    "nothing-picked": ("", "", False),
+    "this-picked": ("", "a", False),
+    "other-picked": ("", "b", False),
+    "several-other-picked": ("multiple", "b", False),
+    "several-done": ("multiple", "a", True),
+}
+WORDS_IN_OPTIONS_PAGE = leaf_page(
+    "Words in options",
+    "".join(
+        f'<lf-group id="{group}-q"><h2 id="{group}-h">Which queue?</h2>'
+        f'<lf-options id="{group}" {several}>'
+        + "".join(
+            f'<lf-option id="{group}-{one}" label="Queue {one}"'
+            f"{' selected' if one == start else ''}><strong>Queue {one}</strong>"
+            "<p>The nightly queue starves the largest accounts.</p></lf-option>"
+            for one in ("a", "b")
+        )
+        + "</lf-options></lf-group>"
+        for group, (several, start, _) in WORDS_IN_OPTIONS.items()
+    ),
+)
+
+
+def press_words(page, option, clicks=1):
+    """Click the word "nightly" of an option `clicks` times running, with no words
+    selected before."""
+    page.mouse.click(4, 4)
+    words = page.locator(f"#{option} p")
+    words.evaluate("words => words.scrollIntoView({block: 'center'})")
+    box = words.bounding_box()
+    page.mouse.click(box["x"] + 60, box["y"] + 12, click_count=clicks)
+
+
+def picked_options(page, group):
+    """The last letter of each option of `group` that shows as picked."""
+    return page.locator(f"#{group} > lf-option[selected]").evaluate_all(
+        "options => options.map((option) => option.id.split('-').at(-1)).join('')"
+    )
+
+
+def user_actions(serve):
+    """What the log holds of the user's: each event's kind, or its verb and detail."""
+    return [
+        (event["verb"], event["detail"]) if event["kind"] == "action" else event["kind"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["author"] == "user"
+    ]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_double_click_on_an_option_s_word_leaves_the_pick_as_it_was(
+    engine, request, serve, subtests
+):
+    """One press on an option's words picks it at once. A double-click or a triple-click
+    there is for the words, which stay selected, and the pick goes back to what it was:
+    the log holds the first press's pick and its undo, even where the pick was still on
+    its way. Two quick presses on two options leave the second picked."""
+    page = open_page(request.getfixturevalue(engine), serve(WORDS_IN_OPTIONS_PAGE))
+    for group, (_, start, done) in WORDS_IN_OPTIONS.items():
+        if done:
+            page.locator(f"#{group} .lf-done").click()
+            round_trip(page)
+        for clicks in (2, 3):
+            with subtests.test(f"{group}, {clicks} clicks"):
+                before = user_actions(serve)
+                press_words(page, f"{group}-a", clicks)
+                round_trip(page)
+                assert picked_options(page, group) == start
+                assert "nightly" in page.evaluate("getSelection().toString()")
+                (verb, _), undo = user_actions(serve)[len(before) :]
+                assert (verb, undo) == ("choose", "undo")
+    with subtests.test("a pick still on its way"):
+        with hold_routes(page, "**/api/event") as held:
+            press_words(page, "nothing-picked-a", 2)
+            holding(page, held, 1, "the first press's pick")
+            assert picked_options(page, "nothing-picked") == ""
+        round_trip(page)
+        assert picked_options(page, "nothing-picked") == ""
+    with subtests.test("one press, then a quick one on another option"):
+        press_words(page, "nothing-picked-a")
+        assert picked_options(page, "nothing-picked") == "a"
+        press_words(page, "nothing-picked-b")
+        assert picked_options(page, "nothing-picked") == "b"
+
+
+@pytest.mark.parametrize("group", ["other-picked", "several-other-picked"])
+def test_a_pick_a_double_click_took_back_stays_back_when_the_user_adds_an_option(
+    browser, serve, group
+):
+    """The words of an option the user is adding remember the pick they were written
+    beside, and a pick that went back with a double-click isn't one: adding the option
+    leaves the option the double-click fell on unpicked."""
+    page = open_page(browser, serve(WORDS_IN_OPTIONS_PAGE))
+    field = text_field(page.locator(f"#{group}"), name="Another option")
+    write(field, "Pause the queue")
+    press_words(page, f"{group}-a", 2)
+    round_trip(page)
+    field.press("Enter")
+    round_trip(page)
+    added = page.locator(f"#{group} > lf-option[data-lf-added]")
+    expect(added).to_have_attribute("selected", "")
+    kept = ["several-other-picked-b"] if WORDS_IN_OPTIONS[group][0] else []
+    assert user_actions(serve)[-1] == (
+        "choose",
+        {"value": [*kept, added.get_attribute("id")]},
+    )
+
+
+def test_a_double_click_on_a_shown_pick_leaves_its_question_asked(browser, serve):
+    """A question asked again shows the pick the user gave before, and one press on it
+    answers with that pick. A double-click on its words is for the words: the pick still
+    shows and the question is still asked."""
+    page = open_page(browser, serve(WORDS_IN_OPTIONS_PAGE))
+    group = "this-picked"
+    expect_questions_answered(page, "0/5")
+    press_words(page, f"{group}-a", 2)
+    round_trip(page)
+    assert picked_options(page, group) == "a"
+    expect_questions_answered(page, "0/5")
+    press_words(page, f"{group}-a")
+    assert picked_options(page, group) == "a"
+    expect_questions_answered(page, "1/5")
 
 
 def test_options_laid_across_share_one_row_or_stack(browser, serve):

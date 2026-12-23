@@ -2535,10 +2535,12 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* A thread's status can be a sentence, as what a task on hold waits on is, so a thread's
    row in Threads and Page Map gives its end at most half the list, and cuts it there. */
-:is(.lf-fp-list > .lf-rows, .lf-page-map-actions) {
+.lf-fp-list > .lf-rows,
+.lf-page-map-actions {
   grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] fit-content(50%);
 }
-:is(.lf-fp-thread, .lf-page-map-action) > .lf-row-end {
+.lf-fp-thread > .lf-row-end,
+.lf-page-map-action > .lf-row-end {
   justify-self: stretch;
   overflow: hidden;
   text-align: end;

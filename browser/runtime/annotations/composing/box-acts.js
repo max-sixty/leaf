@@ -103,10 +103,11 @@ import { sentDrawing } from "./drawing-record.js";
 
 
 const sessions = () => getService(EditorSessions);
-const isOpen = () => box.peek().on !== null;
+const openNow = () => box.peek().on;
+const isOpen = () => openNow() !== null;
 // The draft of the open box the user is writing in, or null.
 const writing = () => {
-  const { on } = box.peek();
+  const on = openNow();
   return on && sessions().userIn(on.draft) ? on.draft : null;
 };
 const seated = () => readAtom(commentSeatAtom) !== null;
@@ -246,7 +247,7 @@ export const targetAt = (anchor               ) => {
 };
 /** The row inside `target` the gesture that opened the box pointed at, where it stands. */
 export const pointIn = (target                ) =>
-  livePoint(target, box.peek().on?.point ?? null);
+  livePoint(target, openNow()?.point ?? null);
 
 // ---------------------------------------------------------------------------
 // Placement, and who waits on it
@@ -417,7 +418,7 @@ export function openBox(
     = {},
 ) {
   const ctx = anchoredCommentBoxCtx(anchor);
-  const { on } = box.peek();
+  const on = openNow();
   const same = on?.draft === ctx ? on : null;
   if (!same) {
     const was = draftNow();
@@ -508,7 +509,7 @@ export function letGoOfRest() {
  *  untouched, as the box moves on to another passage (`quiet`). */
 export function putAway(leaving                 = null, { quiet = false } = {}) {
   letGoOfRest();
-  const { on } = box.peek();
+  const on = openNow();
   if (!on) return;
   sessions().cancelDictation(on.draft);
   sessions().keepSend(on.draft, null);
@@ -558,7 +559,7 @@ function resumeAt(ctx        ) {
     present: boxReady,
   };
 }
-const isOn = (ctx        ) => box.peek().on?.draft === ctx;
+const isOn = (ctx        ) => openNow()?.draft === ctx;
 registerDraftHost(commentContext(""), { destination: resumeAt });
 
 // ---------------------------------------------------------------------------

@@ -78,3 +78,14 @@ a {
     text-decoration-color: currentColor;
   }
 }
+
+a[data-lf-external]::after {
+  content: "";
+  margin-inline-start: 0.24em;
+  padding-inline-start: 0.75em;
+  height: 0.75em;
+  background: currentColor;
+  mask:
+    var(--lf-external-icon) center / 0.75em no-repeat,
+    linear-gradient(transparent, transparent);
+}

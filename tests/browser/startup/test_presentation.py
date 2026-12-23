@@ -292,6 +292,29 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     )
 
 
+def test_an_authors_external_link_takes_its_mark_from_the_theme(browser, serve):
+    """A link that leaves the page shows only what its author wrote where the page takes
+    no theme, and the mark after its words where a theme draws it. A link holding only a
+    picture takes none on either."""
+    source = leaf_page(
+        "outside",
+        '<h1>Outside</h1><p>Read <a id="words" href="https://example.com/">the '
+        'guide</a> <a id="picture" href="https://example.com/"><svg width="16" '
+        'height="16"></svg></a></p>',
+    )
+    for packages, reading, content in (
+        ((), False, "none"),
+        (("ui",), False, '""'),
+        ((), True, '""'),
+    ):
+        page = open_page(browser, serve(source, packages=packages, reading=reading))
+        words = page.locator("#words")
+        expect(words).to_have_attribute("target", "_blank")
+        expect(words).to_have_css("content", content, pseudo="after")
+        expect(page.locator("#picture")).to_have_css("content", "none", pseudo="after")
+        page.close()
+
+
 @pytest.mark.parametrize("initial_motion", ["no-preference", "reduce"])
 def test_reduced_motion_reaches_declared_shadow_stages(
     browser, serve, tmp_path, initial_motion
@@ -400,9 +423,10 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
         )
 
 
-def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
+def test_settled_and_shadow_links_wear_leafs_external_mark(browser, serve):
     """The widget lifecycle has two presentation boundaries outside authored light DOM:
-    async work finishes after the first dress, and declared shadow words live beyond it."""
+    async work finishes after the first dress, and declared shadow words live beyond it.
+    A link a widget draws wears the mark on a page with no theme."""
     entry = {
         "description": "A project-supplied link.",
         "attributes": {
@@ -436,6 +460,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
                 "lf-settled-link.js": (WIDGET_FIXTURES / "settled-link.js").read_text(),
                 "lf-shadow-link.js": (WIDGET_FIXTURES / "shadow-link.js").read_text(),
             },
+            reading=False,
         )
     )
 
@@ -449,6 +474,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
     ):
         expect(link).to_have_accessible_name(name)
         expect(link).to_have_attribute("data-lf-external", "")
+        expect(link).to_have_css("content", '""', pseudo="after")
     # The mark reaches the shadow stage, where it is drawn the em wide its gap and icon
     # take, and at every width that holds the link's last word and the mark, it stays
     # on that word's line.

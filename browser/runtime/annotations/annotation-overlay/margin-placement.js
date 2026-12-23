@@ -316,11 +316,9 @@ export function seatsBy(
         Math.max(box.left, bounds.left),
       )) ||
     aboveCorner;
-  // The line across the middle of a seat, which is in another block where most of it is.
-  const middleOf = (seat     ) => {
-    const middle = (seat.top + seat.bottom) / 2;
-    return { ...seat, top: middle - 1, bottom: middle + 1 };
-  };
+  // Where another block stands within the gap over the target, as the row above does in a
+  // table, the seat above is in that block and reads as its pin.
+  const touched = beside({ ...above, top: above.bottom, bottom: box.top });
   // A seat outside the target's left edge, or beyond the lane there, offered when no
   // neighbour block stands level with it: lets a crowded row use a left gutter beside
   // itself without sliding across the viewport away from the target. In a gutter with no
@@ -343,7 +341,7 @@ export function seatsBy(
     before: [outside(box), ...(inline && end ? [outside(end)] : [])],
     home: { ...home, left: home.right - size },
     along,
-    after: [beside(middleOf(above)) ? null : above, below],
+    after: [touched ? null : above, below],
     span: box,
     outsideLeft,
   };

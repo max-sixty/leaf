@@ -230,7 +230,13 @@ def test_the_log_settles_every_generation_it_admitted(tmp_path):
         "version": sending["version"] + 1,
         "drafts": {},
     }
-    assert _write(tmp_path, [], "a3", "A new thought")["written"]
+    new = _write(tmp_path, [], "a3", "A new thought")
+    assert new["written"]
+    # A reload's write of the sent words finds what another device has written since.
+    after = _write(tmp_path, [], "a2", "Words a tab in another window shows")
+    assert not after["written"]
+    assert after["settled"]
+    assert after["record"] == new["record"]
 
     for n in range(page_memory_model.PageMemories.LIMIT):
         page_memory_model.memory_of(tmp_path / f"other-{n}")

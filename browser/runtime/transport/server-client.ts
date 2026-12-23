@@ -7,11 +7,11 @@
    metadata of every answer from the page's server and checks every successful payload
    against the document's layer, runtime and website release, including a freshness
    token whose body has not changed: a server restarted under another runtime serves
-   state this code may not read. The state, drafts or data in a foreign answer are always
-   refused. A file under a revision's assets path is no such answer: the path is named
-   by the file's bytes (`http_assets.py`, `assets_path`), so the browser keeps the file for a
-   year, across leaf.page deploys that leave those bytes alone, with the headers of the
-   release it cached it from. Only leaf.page's
+   state this code may not read. What a foreign answer says of the page's state, its data
+   or another tab's draft is refused. A file under a revision's assets path is no such
+   answer: the path is named by the file's bytes (`http_assets.py`, `assets_path`), so the
+   browser keeps the file for a year, across leaf.page deploys that leave those bytes
+   alone, with the headers of the release it cached it from. Only leaf.page's
    edge names a release (`worker/src/index.ts`), so another release means the edge has
    moved on and has a newer document to give. Whether a foreign layer or runtime reloads
    the page is the document source's to answer, through the same probe startup recovery

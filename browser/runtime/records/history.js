@@ -123,13 +123,13 @@
  * Chrome answers a traversal to an entry whose fragment names an element by scrolling to that element
  * instead (measured: Back to `#s2` after reading 3000px down landed on `#s2` at 666).
  * So every same-document traversal comes through here, through the Navigation API.
- * Where the entry's fragment names a place in another of the page's views, such as a
- * root view holder's, that view is revealed first (`mountHistory`'s `view`, views.js), and
- * the entry's record then returns the user to where they were in it. Travel takes the
- * traversal after that (`mountHistory`'s `returnToFragment`, features/anchor-travel.js)
- * where the entry's fragment still names a place the page doesn't show, such as a
- * widget's key whose part the widget no longer draws inside the view just
- * opened: the record was read over a page that has changed, so travel reveals
+ * Where the entry's fragment names a closed `<details>`, or a place in another of the
+ * page's views, such as a root view holder's, that is revealed first (`mountHistory`'s
+ * `view`, views.js), and the entry's record then returns the user to where they were in
+ * it. Travel takes the traversal after that (`mountHistory`'s `returnToFragment`,
+ * features/anchor-travel.js) where the entry's fragment still names a place the page
+ * doesn't show, such as a widget's key whose part the widget no longer draws inside the
+ * view just opened: the record was read over a page that has changed, so travel reveals
  * the place and lands on it. Any other traversal is
  * intercepted to restore its record, or the browser's saved offset
  * for an entry without one. Back and Forward restore that place after the
@@ -795,12 +795,12 @@ export function prepareNavigationStep(url      )                 {
   };
 }
 
-// The view of the page a traversal's entry names (views.js, `entryView`): the handler
-// that reveals it, or nothing where the entry names none or it already shows. A
-// handler places the viewport itself unless it resolves to false, handing placement
-// back to the entry's record (or the browser for an entry without one), as this one
-// does. Travel follows it where the entry's fragment names a place the view doesn't
-// show.
+// The view of the page, or the closed `<details>`, a traversal's entry names (views.js,
+// `entryView`): the handler that reveals it, or nothing where the entry names none or it
+// already shows. A handler places the viewport itself unless it resolves to false,
+// handing placement back to the entry's record (or the browser for an entry without
+// one), as this one does. Travel follows it where the entry's fragment names a place
+// the view doesn't show.
 let entryView
 
          = null;
@@ -1077,23 +1077,24 @@ export function mountHistory({
     // Any navigation but this document's own rename ends the restoration under way.
     if (!writing || event.navigationType !== "replace") restoring?.abort();
     if (event.navigationType === "traverse") {
-      const record = event.destination.getState()                           ;
       const applied = traversalApplied(event.signal);
       // The return reads the user's intent once the step has committed, from where
       // that leaves them: a layer that belongs to the place the step leaves closes as
       // it commits, returning them to where they stood as it opened, as the command
       // reference does (panel/page-keys/command-reference.js, `KeepPlace`).
       const start = () => {
-        const restoration = beginRestoration(
-          record ?? null,
-          event.signal,
-          entryInputCount(),
-        );
+        // WebKit gives a traversal's destination no state; the entry itself has it once
+        // the step commits.
+        const record = (event.destination.getState() ??
+          window.navigation.currentEntry?.getState() ??
+          null)                      ;
+        const restoration = beginRestoration(record, event.signal, entryInputCount());
         return returnUnder(restoration.intent, () =>
-          restoration.run(traverse(restoration.intent)),
+          restoration.run(traverse(restoration)),
         );
       };
-      const traverse = (mayReturn                       ) => async () => {
+      const traverse = (restoration             ) => async () => {
+        const { intent: mayReturn, record } = restoration;
         const claim = entryView?.(url, mayReturn) ?? null;
         // A traversal taken while the page still starts returns once it has presented.
         if (!pagePresented()) await afterPresentation(() => undefined);
@@ -1133,7 +1134,7 @@ export function mountHistory({
         // the page moved back. What it does is decided then too, from the views the
         // earlier steps left open: revealing the fragment can put away the panel's
         // view of the very thread the entry names.
-        await claimAndReturn(url, record ?? null, mayReturn);
+        await claimAndReturn(url, record, mayReturn);
         if (!mayReturn() || (!placed && !record)) return;
         // Firefox also drops focus to the body as it applies the traversal (Firefox
         // 160), and collapses the page's selection, so the node the return put the

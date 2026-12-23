@@ -528,6 +528,68 @@ def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engi
         expect(page.locator("#shown")).to_have_text(shown)
 
 
+QUEUE_PAGE = leaf_page(
+    "Queue",
+    """
+<h1>Queue</h1>
+<p><a id="to-first" href="#first">First</a></p>
+<details name="queue" id="first"><summary>First</summary>
+<p><a id="to-second" href="#second">Second</a></p></details>
+<details name="queue" id="second"><summary>Second</summary><p>Words.</p></details>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_back_opens_the_disclosure_its_address_names(request, serve, engine):
+    """In a group that holds one `<details>` open, a link to another closes the one the
+    reader came from, and Back opens that one again."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(QUEUE_PAGE)))
+    first, second = page.locator("#first"), page.locator("#second")
+    page.locator("#to-first").click()
+    expect(first).to_have_attribute("open", "")
+    page.locator("#to-second").click()
+    expect(second).to_have_attribute("open", "")
+    expect(first).not_to_have_attribute("open", "")
+    page.go_back()
+    expect(first).to_have_attribute("open", "")
+    page.go_forward()
+    expect(second).to_have_attribute("open", "")
+
+
+READ_FAR_DOWN = leaf_page(
+    "Read far down",
+    """
+<h1>Read far down</h1>
+<p><a id="to-one" href="#one">One</a></p>
+<section id="one"><h2>One</h2><div style="height:3000px"></div>
+<p><a id="to-two" href="#two">Two</a></p><div style="height:1600px"></div></section>
+<section id="two"><h2>Two</h2><div style="height:1600px"></div></section>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_back_to_an_address_returns_to_where_the_user_was_reading(
+    request, serve, engine
+):
+    """An address names where a link landed, and the user reads on from there. Back
+    returns them to where they had read to, not to where the link landed."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(READ_FAR_DOWN)))
+    page.locator("#to-one").click()
+    expect(page.locator("#one h2")).to_be_in_viewport()
+    link = page.locator("#to-two")
+    link.scroll_into_view_if_needed()
+    scroll_settled(page)
+    before = link.bounding_box()["y"]
+    link.click()
+    expect(page.locator("#two h2")).to_be_in_viewport()
+    page.go_back()
+    expect(link).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    assert link.bounding_box()["y"] == pytest.approx(before, abs=2)
+
+
 NAMES_ITS_PLACE = leaf_page(
     "Names its place",
     """

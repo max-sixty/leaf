@@ -426,12 +426,15 @@ function open(holder         , member         , from        ) {
 export function entryView(url     , mayReveal               ) {
   const marked = document.querySelector(`[${PAGE_VIEWS}]`);
   const holder = marked?.closest("[data-lf-views]") ?? marked;
-  const target = holder && elementNamed(readAtom, url.hash);
+  const target = elementNamed(readAtom, url.hash);
   const member =
     holder && target && viewMembers(holder).find((each) => under(target, each));
-  if (!holder || !member || !member.hasAttribute("hidden")) return null;
+  const shut = target?.matches("details:not([open])")
+    ? target
+    : member?.hasAttribute("hidden") && member;
+  if (!shut) return null;
   return async () => {
-    await reveal(member, mayReveal).ready;
+    await reveal(shut, mayReveal).ready;
     return false;
   };
 }

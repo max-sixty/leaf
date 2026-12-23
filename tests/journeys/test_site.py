@@ -72,6 +72,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check import version as render_check_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
+from leaf.serving.http_assets import resource_response
 from leaf.source import data as data_model
 from leaf.source import file_bindings
 from leaf.source import render_probes as render_probes_model
@@ -79,7 +80,7 @@ from leaf.source.layer import selected_layer
 from leaf.source.passages import enclosing_ids
 from leaf.source.registry.storage import layer_packages, layer_record
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.revision_artifact import read_artifact
+from leaf.source.revision_artifact import Resource, read_artifact
 from leaf.source.structure import SourceDocument
 from leaf_dev.browser import (
     PANEL_THREAD,
@@ -238,10 +239,9 @@ class ReleasedAssetEndpoint(website_server.WebsitePageEndpoint):
             ).resolve()
             if not file.is_relative_to(self.asset_tree) or not file.is_file():
                 return self.not_found()
-            ctype = schema_model.CONTENT_TYPES[file.suffix]
-            if ctype not in schema_model.BINARY_TYPES:
-                ctype += "; charset=utf-8"
-            response = self.content(200, ctype, file.read_bytes())
+            response = resource_response(
+                Resource(file.read_bytes(), schema_model.CONTENT_TYPES[file.suffix])
+            )
             layer = page["layer"]
             assert isinstance(layer, str)
             assert self.release is not None

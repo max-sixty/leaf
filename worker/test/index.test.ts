@@ -3446,8 +3446,11 @@ describe("website page agent", () => {
   });
 
   // What the container was asked, after it took a comment, where it answers each start
-  // from `starts` in turn.
-  async function agentAsked(starts: (() => Promise<Response>)[]) {
+  // from `starts` in turn, and each failure from `fails` before it takes one.
+  async function agentAsked(
+    starts: (() => Promise<Response>)[],
+    fails: (() => Promise<Response>)[] = [],
+  ) {
     const eventId = "09".repeat(16);
     const attempt = "a-start-that-fails";
     const asked: unknown[] = [];
@@ -3460,9 +3463,10 @@ describe("website page agent", () => {
           needs_reply: true,
         });
       asked.push([action, await request.json()]);
-      return action === "start"
-        ? starts.shift()!()
-        : Response.json({ status: "appended", event: "10".repeat(16) });
+      const answer = action === "start" ? starts.shift() : fails.shift();
+      return (
+        answer?.() ?? Response.json({ status: "appended", event: "10".repeat(16) })
+      );
     });
     getByName.mockReturnValue({ fetch: containerFetch } as never);
     const waitUntil = vi.fn();
@@ -3516,6 +3520,18 @@ describe("website page agent", () => {
     ]);
     expect(asked).toEqual([
       ["start", { event }],
+      ["fail", { event, failure: "startup_failed" }],
+    ]);
+  });
+
+  it("sends a failure again where an upload cut it off", async () => {
+    const { asked, event } = await agentAsked(
+      [async () => new Response("unavailable", { status: 503 })],
+      [lost],
+    );
+    expect(asked).toEqual([
+      ["start", { event }],
+      ["fail", { event, failure: "startup_failed" }],
       ["fail", { event, failure: "startup_failed" }],
     ]);
   });

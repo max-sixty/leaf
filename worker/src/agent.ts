@@ -94,9 +94,10 @@ function agentRequest(route: string, { action, ...body }: AgentAsk): Request {
 }
 
 // An upload can stop the container under a request, which the edge sees only as a lost
-// one, so that request goes once more. The container starts one turn for a comment and
-// writes one failure, however often it is asked (`attach` and `write_failure_answer` in
-// `worker/leaf_website/server.py`). An answer that says the start failed is final.
+// one, so that request goes once more, to the container that replaces it. One container
+// starts one turn for a comment, and a comment gets one failure, however often either is
+// asked for (`attach` and `write_failure_answer` in `worker/leaf_website/server.py`). An
+// answer that says the start failed is final.
 function askContainer(
   env: Env,
   params: AgentTaskParams,

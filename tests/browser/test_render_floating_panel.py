@@ -4968,7 +4968,7 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
     leaf = page.locator(".lf-fp-leaf")
     colours = mark_colours(leaf)
 
-    panel = page.locator(PANEL)
+    panel = page.locator(".lf-floating-panel")
     for route, action in ROUTES:
         rested = panel.get_attribute("data-lf-rest")
         if action == ".lf-fp-minimize":

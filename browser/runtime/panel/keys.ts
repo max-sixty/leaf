@@ -207,12 +207,13 @@ export function createPanelKeys(
   }
   // `.` and `o`, and the doors. `o` presses the Leaf icon, as a click or Enter on it does:
   // it opens Threads, or puts away the On view standing. The user asked for keys that
-  // reach On Me and On <agent> and move through them: ← and → turn the On view's tabs,
-  // and Go-to's `g M` and `g A` open each list by name. Folding to the Leaf icon is the page's command, so it has a
-  // key and a row in the menu. While `<lf-leaf-icon>` seats the panel, closing a view
-  // already folds it, so the menu leaves the row out. While a page mode holds the row up
-  // to name it (`panelRow`), the fold waits for the mode to end. A listener hears
-  // the panel go, or come back, which nothing else says to them.
+  // reach On Me and On <agent> and move through them: ← and → turn the On view's tabs
+  // from there, and Go-to's `g M` and `g A` open each list by name. Folding to the Leaf icon
+  // is the page's command, so it has a key and a row in the menu. While `<lf-leaf-icon>`
+  // seats the panel, closing a view already folds it, so the menu leaves the row out.
+  // While a page mode holds the row up to name it (`panelRow`), the fold waits for the
+  // mode to end. A listener hears the panel go, or come back, which nothing else says to
+  // them.
   function page(get: AtomRead): Key[] {
     const { anchored, held, canClose, restsFolded, folded } = panelRow(get);
     return [

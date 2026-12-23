@@ -69,14 +69,33 @@ WORKSPACE_PAGE = leaf_page(
 )
 
 
-def test_workspace_root_scrollbar_appears_only_when_page_overflows(
-    scrollbar_browser, serve
+@pytest.mark.parametrize(
+    "source",
+    [
+        WORKSPACE_PAGE,
+        leaf_page(
+            "an author's own app",
+            '<section><div style="height: 1100px"></div></section>',
+            head="""<style>
+              body { margin: 0; }
+              main { height: 100vh; min-height: 500px; display: grid;
+                grid-template-rows: minmax(0, 1fr); }
+              section { overflow: auto; }
+            </style>""",
+            layout=None,
+        ),
+    ],
+    ids=["workspace", "no-layout"],
+)
+def test_root_scrollbar_appears_only_when_page_overflows(
+    scrollbar_browser, serve, source
 ):
-    """A workspace scrolls its own panes, so a platform with classic scrollbars shows
-    the root's track only where the workspace flows past the window."""
+    """A page that scrolls its own panes, in a workspace or in the author's own layout,
+    shows the root's track on a platform with classic scrollbars only where it flows
+    past the window."""
     page = open_page(
         scrollbar_browser,
-        serve(WORKSPACE_PAGE),
+        serve(source),
         # macOS draws the root's scrollbar as an overlay, which takes no width; a styled
         # track is classic on every host, as Linux and Windows draw it.
         init_script="""(() => {

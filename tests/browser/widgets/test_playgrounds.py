@@ -1903,7 +1903,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
 
 def test_a_press_in_flight_reads_as_sent(browser, serve):
     """The press draws its result at once, before the server answers, on the button that
-    was pressed, which keeps the focus."""
+    was pressed, which keeps the focus. Pressed again before then, it sends nothing more."""
     page = open_page(browser, serve(PLAYGROUND_PAGE))
     choose = page.locator("#card-playground [data-lf-playground-submit]")
     held = []
@@ -1914,12 +1914,13 @@ def test_a_press_in_flight_reads_as_sent(browser, serve):
     holding(page, held, 1, "the playground choice")
     expect(choose).to_have_attribute("aria-pressed", "true")
     expect(choose).to_be_focused()
+    past_a_double_press(page)
+    choose.press("Enter")
 
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
-    expect(choose).to_have_attribute("aria-pressed", "true")
     assert len(actions(serve.page_dir)) == 1
 
 

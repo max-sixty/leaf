@@ -20,7 +20,6 @@ import {
   FollowStrip,
   HideDrawer,
   OpenPanel,
-  PageStrip,
   ShowTab,
   TabSearch,
   TabViews,
@@ -146,22 +145,6 @@ test("a press on the open tab opens nothing new, and still brings its tab back",
     s.send(TabsMessage.PressedTab({ id: "two" })).resolve(OpenPanel, Component.noop);
     s.send(TabsMessage.PressedTab({ id: "two" }));
     opened(s, { open: "two", previous: "two", how: "press" });
-  }));
-
-test("a press at the strip's edge pages its names and opens nothing", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedStripEdge({ to: "end" }))
-      .expectExact(PageStrip.make({ to: "end" }))
-      .resolve(PageStrip, Component.noop);
-    assert.equal(s.model.open, "one");
-  }));
-
-test("a resized horizontal strip keeps its open tab in it", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two" })).resolve(OpenPanel, Component.noop);
-    s.send(TabsMessage.ResizedStrip())
-      .expectExact(ShowTab.make({ id: "two" }))
-      .resolve(ShowTab, Component.noop);
   }));
 
 test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
@@ -334,9 +317,8 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowStrip({ watchWidth: false }));
-    // Side lists omit horizontal-only edges and idle observers.
-    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 0);
+    // A side list's column never wraps, so its rows go unwatched.
+    scene.expectMount(FollowStrip({ watchRows: false }));
     // Only an answer line truncates with an ellipsis, so only it mounts TitleWhereCut.
     scene.expectMount(Locator.className("lf-tab-answer"), TitleWhereCut({}));
     // In a side list each panel and the list itself are reading regions immediately.
@@ -464,7 +446,7 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     ]);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("horizontal TabViews watches strip width", () =>
+test("horizontal TabViews watches its strip's rows", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({ side: false });
     const scene = yield* HtmlScene.make(TabViews, viewProps);
@@ -472,10 +454,9 @@ test("horizontal TabViews watches strip width", () =>
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowStrip({ watchWidth: true }));
+    scene.expectMount(FollowStrip({ watchRows: true }));
     for (const id of ["one", "two", "three"])
       scene.expect(Locator.attr("id", id)).toHaveAttribute("data-lf-scroll", "");
-    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 2);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {

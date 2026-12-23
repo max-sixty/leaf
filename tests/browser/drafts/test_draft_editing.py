@@ -958,14 +958,11 @@ CELLS = r"""| Step | Owner | Day |
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
-    engine, request, serve, subtests
-):
-    """Words typed at the end of a cell keep the order they were typed in, spaces and
-    all, and stay in the cell. End goes to the end of the last cell's words, past an
-    escaped `|` and into a cell with none, Home to the start of the first's, and the
-    right arrow takes the caret from one to the other. On the empty line under a table,
-    in a quote or out of one, End stays on that line."""
+def test_keys_go_to_a_table_row_s_own_words(engine, request, serve, subtests):
+    """End goes to the end of the last cell's words, past an escaped `|` and into a cell
+    with none, Home to the start of the first's, and the right arrow takes the caret from
+    one to the other. Words typed or composed there stay in the cell. On the empty line
+    under a table, in a quote or out of one, End stays on that line."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -974,7 +971,6 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
                 '<h1>Cells</h1><lf-draft id="cells"><pre>Words.</pre></lf-draft>',
             )
         ),
-        init_script=MARGIN_EDITOR_ROOTS,
     )
 
     def draft():
@@ -999,26 +995,6 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
             page.keyboard.press("Space")
             compose(page, "正午")
             stands("| Monday at noon |", "| Monday at noon 正午 |")
-            page.keyboard.press("Home")
-            for _ in "Freeze":
-                page.keyboard.press("ArrowRight")
-            page.keyboard.type(" it all")
-            stands("| Freeze |", "| Freeze it all |")
-            rendered(page)
-            x, y = field.evaluate(
-                """field => {
-                  const walker = document.createTreeWalker(
-                    window.marginEditorRoots.get(field), NodeFilter.SHOW_TEXT);
-                  while (!walker.nextNode().data.includes('Ana'));
-                  const words = document.createRange();
-                  words.selectNodeContents(walker.currentNode);
-                  const {right, top, height} = words.getBoundingClientRect();
-                  return [right - 1, top + height / 2];
-                }"""
-            )
-            page.mouse.click(x, y)
-            page.keyboard.type(" and Bob")
-            stands("| Ana |", "| Ana and Bob |")
             at = "field => field.selectionStart"
             page.keyboard.press("End")
             last = field.evaluate(at)
@@ -2411,6 +2387,53 @@ def test_saved_words_survive_a_later_revision_that_still_marks_the_draft(
     expect(shown).to_have_text("Rent stays as it is.")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(
+    engine, request, serve
+):
+    def source(words):
+        return leaf_page(
+            "Email", f'<h1>Email</h1><lf-draft id="email"><pre>{words}</pre></lf-draft>'
+        )
+
+    def saves():
+        return [
+            event["detail"]["value"]
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] == "action"
+        ]
+
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source("Open Monday.")))
+    )
+    editor = page.locator("#email leaf-text")
+    shown = page.locator("#email .lf-draft-body")
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_be_focused()
+    stamp_page(serve.page_dir, source("Open Tuesday."), "Tuesday")
+    wait_for_revision(page, 2)
+    page.locator("h1").click()
+    expect(editor).to_have_count(0)
+    expect(shown).to_have_text("Open Tuesday.")
+    round_trip(page)
+    assert saves() == []
+
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_be_focused()
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" Bring a coat.")
+    round_trip(page)
+    page.reload()
+    wait_until_ready(page)
+    expect(editor).to_have_js_property("value", "Open Tuesday. Bring a coat.")
+    stamp_page(serve.page_dir, source("Open Wednesday."), "Wednesday")
+    wait_for_revision(page, 3)
+    page.locator("h1").click()
+    expect(shown).to_have_text("Open Tuesday. Bring a coat.")
+    round_trip(page)
+    assert saves() == ["Open Tuesday. Bring a coat."]
+
+
 def test_a_save_the_agents_rewrite_overtakes_keeps_the_users_words(browser, serve):
     """The user saves a draft as a rewrite of it, marked `restated`, goes live: their
     words come back in the open editor, and Retry saves them over the rewrite."""
@@ -2663,6 +2686,99 @@ def test_words_composed_on_a_blank_line_keep_the_block_gap(browser, serve):
     editor.press("Enter")
     compose(page, "x")
     expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
+
+
+# The places where the field hides or covers a space or a line break: source with `^` at
+# the caret, and the words typed there.
+HIDING_PLACES = {
+    "a wrapped line": ("We moved^\nand it helped.", " it now"),
+    "a wrapped line, two spaces typed": ("We moved.^\nAnd it helped.", "  It did"),
+    "a wrapped line ending in a space": ("We moved^ \nand it helped.", " it now"),
+    "above an empty last line": ("Alpha.\n\n^\n", "one two"),
+    "an item's wrapped line": ("- We moved^\n  and it helped.", " it now"),
+    "an item's start": ("- ^We moved.", "now it "),
+    "a quote's wrapped line": ("> We moved^\n> and it helped.", " it now"),
+    "a quote's start": ("> ^We moved.", "now it "),
+    "a break of two spaces": ("We moved^  \nand it helped.", " it now"),
+    "a break's backslash": ("We moved^\\\nand it helped.", " it now"),
+    "a double space": ("We^  moved.", " it now"),
+    "a heading": ("# We^\n\nmoved.", " it now"),
+    "an underlined heading": ("We^\nmoved\n---", " it now"),
+    "a code span": ("We `moved^` it.", " it now"),
+    "a wrapped code span": ("We `moved^\nit`.", " it now"),
+    "bold words": ("We **moved^\nit**.", " it now"),
+    "a link's words": ("We [moved^\nit](https://a.example).", " it now"),
+    "code in an item": ("- We\n  ```\n  moved^\n  ```", " it now"),
+    "a head's cell": ("| We^ | it |\n| - | - |\n| moved | it |", " it now"),
+    "a cell": ("| a | b |\n| - | - |\n| We^ | it |", " it now"),
+    "a cell's start": ("| a | b |\n| - | - |\n| We | ^it |", "now it "),
+    "a last cell": ("| a | b |\n| - | - |\n| We | it^ |", " it now"),
+    "an empty cell": ("| a | b |\n| - | - |\n| We | ^ |", "it now"),
+    "a row left open": ("| a | b |\n| - | - |\n| We | it^", " it now"),
+}
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_words_typed_where_a_space_or_break_is_hidden_stay_as_typed(
+    engine, request, serve, subtests
+):
+    """The field draws a draft without some of its source's spaces and line breaks, as
+    where it joins the lines a source wraps. Words typed beside one go in as they were
+    typed, spaces and all, in a draft and in a comment. In a draft, coming to a wrapped
+    line's end by key moves none of its words, undo takes back what was typed there, and
+    Backspace at the start of the line below joins the two."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Hidden spaces",
+                '<h1>Hidden spaces</h1><lf-draft id="hides"><pre>Words.</pre></lf-draft>',
+            )
+        ),
+        init_script=MARGIN_EDITOR_ROOTS,
+    )
+    draft = page.locator("#hides")
+    value = "field => field.value"
+    place = "(field, at) => field.setSelectionRange(at, at)"
+
+    def types_whole(field):
+        expect(field).to_be_focused()
+        for name, (marked, typed) in HIDING_PLACES.items():
+            before, after = marked.split("^")
+            write(field, before + after)
+            field.evaluate(place, len(before))
+            page.keyboard.type(typed)
+            assert field.evaluate(value) == before + typed + after, name
+
+    with subtests.test("draft"):
+        draft_control(page, "edit", "hides").click()
+        field = draft.locator("leaf-text")
+        types_whole(field)
+        source = "We moved the cache\nand builds got faster."
+        write(field, source)
+        field.evaluate(place, source.index("cache"))
+        rendered(page)
+        words = ["cache", "and", "faster"]
+        stood = draft.evaluate(DRAFT_AS_DRAWN, words)
+        for _ in "cache":
+            page.keyboard.press("ArrowRight")
+        rendered(page)
+        assert draft.evaluate(DRAFT_AS_DRAWN, words) == stood
+        page.keyboard.type(" for good")
+        page.keyboard.press("ControlOrMeta+z")
+        assert field.evaluate(value) == source
+        page.keyboard.press("Space")
+        compose(page, "正午")
+        page.keyboard.type(" for good")
+        assert field.evaluate(value) == source.replace("cache", "cache 正午 for good")
+        write(field, source)
+        field.evaluate(place, source.index("and"))
+        page.keyboard.press("Backspace")
+        assert field.evaluate(value) == source.replace("\n", "")
+        page.keyboard.press("Escape")
+
+    with subtests.test("comment"):
+        types_whole(page_comment(page))
 
 
 def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(

@@ -224,8 +224,8 @@ def test_a_failed_concurrent_question_send_keeps_the_accepted_attempt(
 def test_two_passages_hold_two_anchored_comment_box_drafts(browser, serve, one_user):
     """One key for the anchored comment box was enough while a draft died with its tab; shared, it
     is a draft on one passage overwriting the words being typed on another. The key is
-    the anchor, so the two coexist — and the record says when it was touched, which is
-    what a tab arriving to both of them reopens on."""
+    the anchor, so the two coexist, and a tab arriving to both opens each on its own
+    passage."""
     url = serve(LONG_PAGE)
     first = open_page(browser, url, context=one_user)
     second = open_page(browser, url, context=one_user)
@@ -241,11 +241,12 @@ def test_two_passages_hold_two_anchored_comment_box_drafts(browser, serve, one_u
         second.locator(".lf-anchored-comment-box-draft leaf-text")
     ).to_have_js_property("value", late)
 
-    # A tab arriving now: one anchored comment box, on the passage touched last.
     third = open_page(browser, url, context=one_user)
-    expect(
-        third.locator(".lf-anchored-comment-box-draft leaf-text")
-    ).to_have_js_property("value", late)
+    for passage, words in (("#p3", early), ("#p9", late)):
+        compose(third, passage)
+        expect(
+            third.locator(".lf-anchored-comment-box-draft leaf-text")
+        ).to_have_js_property("value", words)
 
 
 def test_executable_revision_does_not_restore_a_new_draft_generation(browser, serve):

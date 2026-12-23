@@ -20,6 +20,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.docs import product_sources
 
 pytestmark = pytest.mark.shifts_unsurveyed
 ENGINES = pytest.mark.parametrize(
@@ -137,6 +138,24 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     assert all(row["bottom"] - row["top"] >= 43.9 for row in rows(page))
     page.locator("#contents").get_by_role("link", name="Prepare").tap()
     expect(page).to_have_url(re.compile(r"#prepare$"))
+
+
+@pytest.mark.parametrize(
+    "document",
+    [path for path in product_sources() if "<lf-toc" in path.read_text()],
+    ids=lambda path: path.stem,
+)
+def test_every_row_on_a_docs_page_links_to_a_part_of_it(browser, serve, document):
+    page = open_page(browser, serve(document))
+    rendered(page)
+    contents = page.locator("lf-toc").evaluate_all("""tocs => tocs.map(toc =>
+      [...toc.querySelectorAll('li > a')].map(link => {
+        const href = link.getAttribute('href');
+        const part = href.startsWith('#') && document.getElementById(href.slice(1));
+        return {label: link.textContent.trim(), linked: Boolean(part)};
+      }))""")
+    assert contents and all(contents)
+    assert [row["label"] for toc in contents for row in toc if not row["linked"]] == []
 
 
 def test_the_list_keeps_the_reader_s_fold_and_focus(browser, serve):

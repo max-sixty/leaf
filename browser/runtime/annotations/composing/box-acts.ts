@@ -523,10 +523,7 @@ export function putAway(leaving: Leaving | null = null) {
   shut(leaving);
   sessions().leave(COMMENT_SESSION);
   const kept = loadDraft(on.draft);
-  if (kept && isQuoteAlone(kept)) {
-    clearDraft(on.draft);
-    arrive(null);
-  }
+  if (kept && isQuoteAlone(kept)) clearDraft(on.draft);
 }
 /** Escape hands a user in the box back to its subject. */
 export const putAwayBox = () =>

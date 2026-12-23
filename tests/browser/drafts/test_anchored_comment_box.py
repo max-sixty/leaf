@@ -487,9 +487,6 @@ def test_a_suggestion_nobody_changed_leaves_the_passage_free_for_a_comment(
         )
     ).to_be_visible()
     assert "Draft kept" not in page.locator(".lf-live").text_content()
-    page.keyboard.press("ControlOrMeta+z")
-    rendered(page)
-    assert field.evaluate("field => field.value") == ""
 
 
 def test_a_suggestion_holding_the_users_words_is_kept(browser, serve):

@@ -990,7 +990,8 @@ export function createVersionContinuity({
     const savedView = offline
       ? null
       : ((savedViews.peek() ?? null)
-                                                         );
+
+                );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,

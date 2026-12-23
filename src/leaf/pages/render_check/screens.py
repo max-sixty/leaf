@@ -34,7 +34,7 @@ other engines open a fresh desktop context). A page that declares one scheme or
 none omits that screen, since it draws the same either way.
 
 The package check draws a screen of each widget its worked examples show, in each
-Layout it reads them in (`save_example_screens`). It has no reader to follow, so it
+Layout of `widget_quality.WRAPPERS` (`save_example_screens`). It has no reader to follow, so it
 draws them at the fixed window preferring light, and only in light: the examples'
 page composes Leaf's own layer and the package, which declare no dark scheme unless
 the package's theme does. A widget whose screen would repeat the one before it, as on

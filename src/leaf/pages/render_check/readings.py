@@ -73,7 +73,7 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
         wait_for_probe(page, "replayDrawn")
         relative = evaluate_probe(page, "relativeReplays")
     # The replay above can resize what an observer watches, which runs in the next
-    # rendering turn.
+    # rendering turn, before the readings that follow.
     one_frame(page)
     found = list(map(Finding.read, invalid_paints))
     found += map(Finding.read, unreachable)

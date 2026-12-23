@@ -694,7 +694,11 @@ export const Options = Html.component({
         : dropped
           ? `Dropped “${option.name}”`
           : `Chose “${option.name}”`;
-      return $.run(choose(next, config.multiple ? ownWords($.props.state) : [], says));
+      const own = ownWords($.props.state);
+      if (config.multiple || !own.length) return $.run(choose(next, own, says));
+      return $.run(choose(next, [], says)).run(
+        ReturnWords.make({ group: config.id, text: own.join("\n\n") }),
+      );
     },
     // The second click of a double-click selected a word, so the first was on its way to
     // the word too, and the pick it made goes back.
@@ -832,7 +836,6 @@ export const Options = Html.component({
                     mark: offered ? "press" : "image",
                     checked: true,
                     delivered,
-                    word: SELECTED,
                     name: `${SELECTED}: ${inlineText(name)}`,
                     available: canChoose,
                     ref: null,

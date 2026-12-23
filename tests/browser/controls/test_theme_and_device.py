@@ -855,7 +855,6 @@ def test_body_padding_reset_preserves_safe_area_head_room_without_overflow(
             ),
             reading=False,
         ),
-        init_script=ROW_STANDS,
     )
     resized(page, 1000, 600)
     read = page.evaluate("""() => {
@@ -898,7 +897,6 @@ def test_body_padding_reset_preserves_safe_area_head_room_without_overflow(
             ),
             reading=False,
         ),
-        init_script=ROW_STANDS,
     )
     resized(sticky_page, 1000, 600)
     sticky_page.evaluate("window.scrollTo(0, 400)")

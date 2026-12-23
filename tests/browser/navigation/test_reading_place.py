@@ -817,11 +817,7 @@ def test_a_trip_that_puts_a_thread_away_leaves_an_entry_naming_none(browser, ser
                 "text": f"Reply {n}. " + "More of the explanation. " * 30,
             },
         )
-    page = open_page(
-        browser,
-        f"{url}{'&' if '?' in url else '?'}thread={root}",
-        init_script=ROW_STANDS,
-    )
+    page = open_page(browser, f"{url}{'&' if '?' in url else '?'}thread={root}")
     thread = page.locator(f'{panel_view("thread")}[data-lf-thread="{root}"]')
     expect(thread).to_be_focused()
     # A key, not a press: a press on the page would put the view away before the trip.
@@ -2593,9 +2589,7 @@ def test_restore_selection_tracks_late_native_adjustment_and_retires_write_prove
     context = browser.new_context(
         viewport={"width": 1200, "height": 900}, has_touch=True
     )
-    page = open_page(
-        browser, serve(RESTORE_SELECTION_PAGE), context=context, init_script=ROW_STANDS
-    )
+    page = open_page(browser, serve(RESTORE_SELECTION_PAGE), context=context)
     point = word_point(page.locator("#remembered"), "identity")
     page.mouse.dblclick(point["x"], point["y"])
     expect(selection_field(page)).to_be_visible()

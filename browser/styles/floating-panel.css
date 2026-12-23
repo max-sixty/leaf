@@ -64,7 +64,7 @@
        take and its gap on either side. */
     --lf-fp-media-band: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
-  /* The panel's motion: container transitions for fold/unfold, More room, view switches,
+  /* The panel's motion: container transitions for a fold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
      (`height: auto` at rest). The Leaf icon's gestures (`panel/leaf-gestures.ts`,
      `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
@@ -1100,7 +1100,7 @@
     }
   }
 
-  /* ---------- folded to the Leaf icon, in the window's corner ---------- */
+  /* ---------- folded to the Leaf icon ---------- */
   /* A tab on the window's edge, no wider than the margin a phone's page keeps beside its
      words. The edge is the right one whichever way the page reads. */
   .lf-floating-panel[data-lf-rest="mark"] {
@@ -1115,7 +1115,7 @@
     }
     /* The Leaf icon keeps its face and status marks through the move. The card supplies
        the folded surround; the button's hit area still reaches every edge of it.
-       Let the badges overhang, and avoid clipping the native focus ring a second time
+       Let a finger's reach pass the card, and avoid clipping the native focus ring a second time
        when the moving surface hands back to the resting card. */
     .lf-fp-card {
       overflow: visible;

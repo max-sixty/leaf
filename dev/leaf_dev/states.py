@@ -387,7 +387,6 @@ def thread_reply_photo(page: Page) -> None:
 def page_comment_photo_hover(page: Page) -> None:
     """The panel's attached screenshot under a resting pointer, which shows its removal
     and the preview naming the press that views it."""
-    unfold_row(page)
     page_comment_photo(page)
     page.locator(".lf-fp-field .lf-compose-media-open").hover()
     rest_past_dwell(page)
@@ -1316,7 +1315,6 @@ def panel_reply_empty(page: Page) -> None:
 def panel_rewrite_grown(page: Page) -> None:
     """The user's own turn in the panel's thread view, opened for a rewrite by ↑ from the
     empty reply and grown by lines typed after its last word, past the view's foot."""
-    unfold_row(page)
     panel_reply_empty(page)
     messages = page.locator(".lf-fp-view .lf-msg")
     sent = messages.count() + 1
@@ -2563,7 +2561,6 @@ def page_comment_empty(page: Page) -> None:
 
 def page_comment_resting(page: Page) -> None:
     """The panel field's resting frame and the status it says after tabbing out."""
-    unfold_row(page)
     page_comment_empty(page)
     page.keyboard.press("Tab")
     page.keyboard.press("Tab")
@@ -2748,7 +2745,6 @@ def error_about(page: Page, box: str) -> None:
 def page_comment_error(page: Page) -> None:
     """The floating panel's field holding the caret, with an error about it standing
     over its words."""
-    unfold_row(page)
     page_comment_long(page)
     error_about(page, ".lf-fp-field")
 

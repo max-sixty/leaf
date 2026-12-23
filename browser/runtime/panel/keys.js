@@ -338,8 +338,7 @@ export function createPanelKeys(
   // folds nothing. The readers hear only a script's last move (dom/focus.js,
   // `onCurrentLocation`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
-  // place, which would need a second way of resting beside the one `.` keeps, and would
-  // carry the row back over the page between two Tabs.
+  // place, which would carry the row back over the page between two Tabs.
   function giveWay(node         ) {
     if (panelRow().folded) return;
     if (onMeHolds(node) || focusPlace()) return;

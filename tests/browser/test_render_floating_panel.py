@@ -5712,7 +5712,7 @@ def test_menu_comment_on_the_page_taps_into_field_without_key_badge(browser, ser
 
 
 def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
-    """A page with no Layout starts folded, and the panel's field is a finger's only way
+    """The panel starts folded, and its field is a finger's only way
     to comment on selected words, so the panel unfolds to offer them and folds again
     once they go: let go on the page, let go by folding the panel by hand, or taken by
     the comment box, which sends on them. Nothing on the page moves meanwhile."""

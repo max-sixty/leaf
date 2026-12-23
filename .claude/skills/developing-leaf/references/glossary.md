@@ -265,13 +265,13 @@ page's own boxes.
 |---|---|---|---|
 | **Chrome** | What Leaf draws outside authored content | `.lf-chrome` | |
 | **Surface** | One of Leaf's own boxes, over the page or inside it, where the user reads or writes | `data-lf-runtime` | |
-| **Floating panel** | The box over the page: its **row** at the foot holds the comment field and the Leaf icon; **folded** it is the icon alone, a **tab** at the right edge | `panel/panel.ts` | *Leaf panel* |
+| **Floating panel** | The box over the page: its **row** holds the comment field and the Leaf icon; **folded** it is the icon, a **tab** at the window's edge | `panel/panel.ts` | *Leaf panel* |
 | **Leaf icon** | The control that opens the panel's views and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers | *the leaf*, *leaf button*, *leaf logo*, *trigger* |
 | **Leaf's mark** | The drawing in `browser/icon.svg`, which the Leaf icon and the **tab icon** (the favicon) wear | | |
 | **Leaf's icons** | The glyphs controls draw | `lib/icon-paths.ts` | |
 | **Leaf menu** | The On view's first tab: the full status above the page's controls | “Menu” | *Page menu*, *the leaf's menu* |
 | **View** | What opens above the panel's row: a thread, the On view (tabs Menu, On Me, On *agent* and Threads) or Versions | “Threads”, “Versions” | |
-| **Comment box** | The box where the user writes a comment, reply or rewrite | | *composer*, *bar*, *fab*, *response bar* |
+| **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | | *composer*, *bar*, *fab*, *response bar* |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` | |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | | |
 | **Anchored comment box** | The comment box beside selected words or the focused target; before the user writes, it **rests** there empty | `showBox`, `boxAnchor` in its own modules | |

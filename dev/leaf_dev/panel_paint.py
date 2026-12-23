@@ -164,7 +164,7 @@ def reading(viewport, route, action, colours, boxes, frames) -> dict:
         pixels = (
             Image.open(BytesIO(frame["data"]))
             .convert("RGB")
-            .crop((0, viewport["height"] - 70, viewport["width"], viewport["height"]))
+            .crop((0, viewport["height"] - 90, viewport["width"], viewport["height"]))
         )
         mark = ink_box(pixels, near(colours["mark"]))
         missing_mark += mark is None

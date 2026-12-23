@@ -731,11 +731,7 @@ def test_news_at_a_card_s_end_shows_where_its_held_edge_keeps_the_reply_still(
     box's top, so an answer shows at once and grows it up, the box staying where it
     stood; a card under its words keeps its top, so an answer waits behind the card's
     notice (margin-card.js, `keptLine`, `endNewsMoves`)."""
-    page = open_page(
-        browser,
-        serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
-        init_script=ROW_STANDS,
-    )
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     resized(page, *size)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
     preview = page.locator(".lf-margin-preview")
@@ -847,11 +843,7 @@ def test_news_under_a_card_s_words_waits_once_the_user_begins_in_its_reply_box(
     leaves the user on, let the answer the user waits for show until they begin a reply
     in the box (margin-card.js, `endNewsMoves`; records/thread/replies.js): by typing, even
     words they erase, or by coming back to it."""
-    page = open_page(
-        browser,
-        serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
-        init_script=ROW_STANDS,
-    )
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     resized(page, 1000, 600)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
     preview = page.locator(".lf-margin-preview")
@@ -2547,11 +2539,7 @@ def test_a_turn_arriving_leaves_a_card_under_its_words_where_it_stands(browser, 
     """A card under its words holds its top as a turn arrives: one longer than the room
     below scrolls in inside the card, since rising would cover the words. Beside its
     words a card rises instead (`test_an_answer_arriving_lifts_a_card_beside_its_words`)."""
-    page = open_page(
-        browser,
-        serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
-        init_script=ROW_STANDS,
-    )
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1000, 600)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()

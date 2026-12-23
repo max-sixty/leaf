@@ -274,7 +274,6 @@ def test_generated_hints_fit_the_visible_screen(browser, serve):
 </style>""",
             )
         ),
-        init_script=ROW_STANDS,
     )
     over_top = page.locator("#over-top")
     over_top.evaluate(

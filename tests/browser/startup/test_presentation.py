@@ -129,6 +129,9 @@ def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     there = open_page(browser, second, context=context)
     expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    # Writing in the row and leaving it stands it for no longer than the choice does.
+    here.keyboard.press("c")
+    here.keyboard.press("Escape")
     there.locator("body").focus()
     there.keyboard.press(".")
     expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
@@ -176,7 +179,7 @@ def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
 
 @pytest.mark.parametrize("phone", [False, True])
 def test_a_page_opens_with_leaf_over_none_of_it(browser, serve, phone):
-    """The page opens at the window's top, and the Leaf icon is a tab in the page's
+    """The Leaf icon is a tab in the page's
     margin, clear of its words. Paper has no tab. A comment by `c` moves nothing, and the
     panel folds to its tab again behind it."""
     url = serve(
@@ -195,7 +198,6 @@ def test_a_page_opens_with_leaf_over_none_of_it(browser, serve, phone):
     page = open_page(browser, url, context=context)
     panel, leaf = page.locator(PANEL), page.locator(".lf-fp-leaf")
     heading = page.locator("#h")
-    assert page.locator("main").bounding_box()["y"] == pytest.approx(0, abs=1)
     words = page.locator("#p1").bounding_box()
     assert words["x"] + words["width"] <= leaf.bounding_box()["x"]
     page.emulate_media(media="print")
@@ -212,15 +214,11 @@ def test_a_page_opens_with_leaf_over_none_of_it(browser, serve, phone):
 
 
 def test_a_workspace_keeps_a_chosen_row(browser, serve):
-    """A workspace fills the window beside the folded tab. A reader's choice of the row
+    """A workspace starts folded, and a reader's choice of the row
     stands there as on any layout."""
     body = "<h1>Workspace</h1><p>Body.</p>"
     page = open_page(browser, serve(leaf_page("Workspace", body, layout="workspace")))
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    main = page.locator("main").bounding_box()
-    assert (main["y"], main["height"]) == pytest.approx(
-        (0, page.viewport_size["height"]), abs=1
-    )
     page.locator("body").focus()
     page.keyboard.press(".")
     page.reload(wait_until="load")

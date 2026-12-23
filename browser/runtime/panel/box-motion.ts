@@ -5,8 +5,8 @@
      `createHeightTransition` on the card, and temporary flex stretch while
      expanding): the box moves as the panel's state changes what it stands at, read
      around each draw of the document's root as Effect UI's FLIP form reads it
-     (`Renderer.onFlush`): before the draw writes, where the state about to draw folds or
-     unfolds the box, widens it, opens another view, changes what the open list shows by
+     (`Renderer.onFlush`): before the draw writes, where the state about to draw folds
+     the box, widens it, opens another view, changes what the open list shows by
      the user's choice or grows the height the view holds (`shape`), the box reads where
      it stands; after the draw commits it plays from there to where it stands now. A view
      arriving in another's place plays once it stands (panel-state.js, `viewStands`),
@@ -179,8 +179,7 @@ type HeightKind = "fold" | "expand" | "open-expand" | "resize";
 // How the box moves from `was` to `next`, or null where it stands as it stood: a list's
 // search narrowing what it shows moves nothing, since typing never tweens.
 function motionBetween(was: Shape, next: Shape): HeightKind | null {
-  if (next.folded !== was.folded) return next.folded ? "fold" : "resize";
-  if (next.folded) return null;
+  if (next.folded) return was.folded ? null : "fold";
   if (next.opening !== was.opening || next.list !== was.list) return "resize";
   if (next.expanded !== was.expanded) return next.view ? "open-expand" : "expand";
   const grows = was.held !== null && next.held !== null && next.held !== was.held;

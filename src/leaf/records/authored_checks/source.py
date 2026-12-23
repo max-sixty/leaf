@@ -30,7 +30,7 @@ from leaf.source.data import (
     read_contracts,
     read_data,
 )
-from leaf.source.layer import PAGE_BASE_LAYER, PAGE_RESET_LAYER, other_serving_leaf
+from leaf.source.layer import other_serving_leaf
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.storage import IncompatibleLayer
@@ -41,8 +41,8 @@ from leaf.source.revision_artifact import (
     page_files,
     resource_type,
 )
-from leaf.source.structure import SourceDocument, delivered_sheets
-from leaf.source.styles import css_drops, unlayered_resets
+from leaf.source.structure import SourceDocument
+from leaf.source.styles import css_drops, read_css
 from leaf.source.vocabulary import read_page_registry
 
 
@@ -90,10 +90,9 @@ def _source_bytes(page_dir: Path) -> tuple[bytes, Finding | None]:
 
 
 def _page_file_drops(page_dir: Path) -> list[Finding]:
-    """Each declaration or rule a browser drops from a stylesheet under `page/`
-    (`styles.css_drops`), plus any unlayered universal CSS reset (`styles.unlayered_resets`),
-    as the document's own sheets get from `check_source`. What delivery's reader can't read
-    in one, or a file that isn't UTF-8, the capture refuses."""
+    """What a browser drops from each stylesheet under `page/` (`styles.css_drops`), as
+    the document's own sheets get from `document_drops`. What delivery's reader can't
+    read in one, or a file that isn't UTF-8, the capture refuses."""
     found = []
     for path in page_files(page_dir):
         if resource_type(path) != "text/css":
@@ -102,10 +101,8 @@ def _page_file_drops(page_dir: Path) -> list[Finding]:
             css = (page_dir / path.lstrip("/")).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        found.extend(css_drops(css, path))
-        found.extend(
-            unlayered_resets(css, path, safe_layers=(PAGE_RESET_LAYER, PAGE_BASE_LAYER))
-        )
+        if not read_css(css).broken:
+            found.extend(css_drops(css, path))
     return found
 
 
@@ -298,13 +295,6 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
         except ArtifactError as error:
             errors.extend(error.findings)
     errors.extend(document_drops(document))
-    errors.extend(
-        finding
-        for css, sheet, declarations in delivered_sheets(document)
-        for finding in unlayered_resets(
-            css, sheet, declarations, safe_layers=(PAGE_RESET_LAYER, PAGE_BASE_LAYER)
-        )
-    )
     errors.extend(_page_file_drops(page_dir))
     notes = tuple(error for error in errors if not error.refuses)
     errors = [error for error in errors if error.refuses]

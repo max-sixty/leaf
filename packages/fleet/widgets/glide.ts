@@ -2,8 +2,8 @@
  *
  * When the reader leaves the rail or looks away from it, the rows held there while they
  * were in it move to their places (`syncRailOrder`), and each row or band head whose
- * place changed glides from where it stood, as a board's cards do (`motion`, over the
- * theme's `--lf-motion-mark`), so the eye can follow the move. The Model counts each
+ * place changed glides from where it stood (`motion`, over the theme's
+ * `--lf-motion-mark`), so the eye can follow the move. The Model counts each
  * such release (`glide`); any other change to the rail's order redraws at once, since
  * the user made it or it arrived while they read.
  *

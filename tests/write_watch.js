@@ -296,6 +296,10 @@
     // technology hears a fresh arrival even when the words match the previous
     // announcement (runtime/transport/notifications.js, `LiveRegion`).
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),
+    // A page's script may work out a hidden field as the page loads. The playground then
+    // puts back what the log holds there and tells the script what the user set, whose
+    // answer, often the same words again, stands (lf-playground.js, `RanScripts`).
+    (what, node) => what === "value" && node.matches('lf-playground [type="hidden"]'),
     // A visual-action press is keyed by the target it stands for, so it keeps focus
     // while that target's label changes. A plan that swaps a target for another with
     // the same label, as a trace's playhead does on reaching another call of the same
@@ -430,6 +434,23 @@
   );
   const nativeTransition = (record) =>
     record.attributeName === "open" && dialogTransitions.has(record.target);
+  // Resetting a form also resets each `<output>` in it, and Firefox and WebKit write its
+  // words again where they already are its default.
+  const resetting = new Set();
+  const { listen, later } = window.lfWatchPlatform;
+  listen(
+    window,
+    "reset",
+    ({ target }) => {
+      resetting.add(target);
+      later(() => resetting.delete(target));
+    },
+    true,
+  );
+  const nativeReset = ({ target }) => {
+    const element = target instanceof Element ? target : target.parentElement;
+    return resetting.has(element?.closest("output")?.form);
+  };
   const nativeFocusGuard = ({ record, through }) =>
     record.attributeName === "inert" &&
     record.oldValue === null &&
@@ -478,6 +499,7 @@
         valueOf(record) === record.oldValue &&
         !reflected(record) &&
         !nativeTransition(record) &&
+        !(record.type === "characterData" && nativeReset(record)) &&
         !(through.length && putBack(write))
       )
         report(record.attributeName ?? "text", record.target);
@@ -519,7 +541,8 @@
     if (children.size) {
       const readings = batchReadings(records);
       for (const [target, changed] of children)
-        if (restored(target, changed, readings)) report("children", target);
+        if (restored(target, changed, readings) && !nativeReset({ target }))
+          report("children", target);
     }
     judge();
   };

@@ -217,7 +217,8 @@ VERBS_SCHEMA = {
     "propertyNames": {"pattern": f"^{HTML_NAME}$"},
     "additionalProperties": VERB_SCHEMA,
 }
-# A widget's question: the attributes that make it ask (`when`), the verb whose state
+# A widget's question: the attributes that make it ask (`when`), whether it asks only
+# round a form with a submit button (`submits`), the verb whose state
 # is its typed answer (`value`), and the outcome a blanket answer gives (`all`). Whether
 # it is answered is the widget's own word, carried on its actions
 # (`questions.action_answers`).
@@ -225,6 +226,7 @@ AWAITS_SCHEMA = {
     "type": "object",
     "properties": {
         "when": AWAITING_CONDITION,
+        "submits": {"const": True},
         "value": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         "all": {"type": "string", "pattern": f"^{HTML_NAME}$"},
     },
@@ -692,7 +694,6 @@ SERVED_PATH = re.compile(
     )
     + ")"
 )
-BINARY_TYPES = frozenset(MEDIA_TYPES.values()) - {"image/svg+xml"}
 
 
 def agent_name(event: dict) -> str | None:

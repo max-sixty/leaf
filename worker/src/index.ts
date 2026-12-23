@@ -13,14 +13,17 @@
  * restores them and serves them on its own runtime, and a new protocol or format selects
  * new records. The maintainer chose this over a record per release, which reset every
  * visitor's comments, choices and agent thread at each deploy.
+ * A deploy reaches the edge and a session object at different moments, so each request
+ * to an object names the scope the object was chosen by (`askSession`), and one whose
+ * release has another touches no record and says the site is being updated.
  * Every answer names its release (`Leaf-Release`), and a tab reloads at one that names
  * another than its document's (`transport/server-client.js`). A deploy carries the
  * release it replaces, and the edge answers a request that names a release it holds as
  * that release, so a tab still opening as a deploy lands isn't reloaded. A document
- * request names none, and gets the release the edge serves now (`answeringRelease`). A
- * visitor's own page moves to the deployed release as their container does
- * (`LeafSession`), and a saved response serves only the release whose container
- * captured it.
+ * request names none, and gets the release the edge serves now (`answeringRelease`), or
+ * the deployed one where that release lacks the page. A visitor's own page moves to the
+ * deployed release as their container does (`LeafSession`), and a saved response serves
+ * only the release whose container captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -51,7 +54,6 @@ import type {
   ServedState,
 } from "../../browser/types/contract.js";
 import {
-  CHUNK_BYTES,
   PageStore,
   prepareStateDelivery,
   readPageDrafts,
@@ -71,11 +73,14 @@ import { proxyModelRequest } from "./model-proxy";
 import {
   activeCookie,
   activeScope,
+  askSession,
+  containerId,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
   pageRoute,
   readBoundedText,
+  RECORD_SCOPE,
   releaseAssetRoute,
   releasedPageRoot,
   sampleCorsHeaders,
@@ -99,9 +104,6 @@ export interface Env {
   OPENAI_API_KEY: string;
 }
 
-const siteRelease = Schema.String.check(
-  Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u),
-);
 // The fields of the runtime's `reportPageError` event the edge reads. Admission stays
 // the container's: this only recognizes a fault, which the edge logs and never admits.
 const pageFaultSchema = Schema.Struct({
@@ -115,7 +117,6 @@ const pageReadSchema = Schema.Struct({
   attempt: Schema.optional(Schema.String),
 });
 const passiveEventSchema = Schema.Union([pageFaultSchema, pageReadSchema]);
-const decodeSiteRelease = Schema.decodeUnknownOption(siteRelease);
 const decodePassiveEvent = Schema.decodeUnknownOption(passiveEventSchema);
 const MAX_PASSIVE_EVENT_BYTES = 64 * 1024;
 // How much of a page fault's words the edge logs.
@@ -258,19 +259,7 @@ export class LeafSession extends DurableObject<Env> {
     }
     const blob = /^\/blobs\/([0-9a-f]{64})$/.exec(path);
     if (blob !== null && request.method === "PUT") {
-      // Bound the body before it enters SQLite.
-      let length = 0;
-      const body = request.body?.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            length += chunk.byteLength;
-            if (length > CHUNK_BYTES)
-              throw new Error("page storage chunk exceeds 1 MiB");
-            controller.enqueue(chunk);
-          },
-        }),
-      );
-      await this.pages.saveBlob(blob[1], await new Response(body).arrayBuffer());
+      await this.pages.saveBlob(blob[1], await request.arrayBuffer());
       return new Response(null, { status: 204 });
     }
     if (request.method === "PUT" && path === "/publication") {
@@ -524,6 +513,8 @@ export class LeafSession extends DurableObject<Env> {
         new Response("not found", { status: 404 })
       );
     const { own: manifest } = await heldReleases(this.env);
+    const asked = request.headers.get(RECORD_SCOPE);
+    if (asked !== null && asked !== manifest.scope) return siteUpdating();
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
     if (
       this.ctx.container?.running &&
@@ -664,8 +655,20 @@ function randomSessionId(): string {
   return hex(crypto.getRandomValues(new Uint8Array(16)));
 }
 
-function containerId(sessionId: string, scope: string): string {
-  return `${scope}:${sessionId}`;
+function siteUpdating(): Response {
+  return new Response(
+    '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">' +
+      "<title>leaf.page</title><p>leaf.page is being updated. " +
+      "This page will open by itself.",
+    {
+      status: 503,
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/html; charset=utf-8",
+        Refresh: "2",
+      },
+    },
+  );
 }
 
 // The events a passive session's runtime sends on its own, which the edge answers
@@ -728,7 +731,7 @@ function recordPageFault(
     route: route.root,
     // The document's release, which a tab not yet reloaded past a deploy still names,
     // beside the edge's.
-    release: Option.getOrNull(decodeSiteRelease(request.headers.get("Leaf-Release"))),
+    release: request.headers.get("Leaf-Release"),
     currentRelease: manifest.release,
     revision: fault.revision ?? null,
     reason: fault.text.slice(0, PAGE_FAULT_REASON_CHARS),
@@ -893,6 +896,29 @@ async function releaseAsset(
   return answer;
 }
 
+/** The copy of a release's file that the build compressed as far as Brotli goes
+ * (`worker/bundle-runtime.mjs`, `compressStartup`), or null where it made none or the
+ * browser doesn't read Brotli. Cloudflare rewrites the request's own header, and says
+ * apart from it what the browser accepts. */
+async function compressedAsset(
+  request: Request,
+  env: Env,
+  manifest: HeldRelease,
+  pathname: string,
+): Promise<Response | null> {
+  const { clientAcceptEncoding } = (request.cf ?? {}) as IncomingRequestCfProperties;
+  if (!/\bbr\b/.test(clientAcceptEncoding ?? "")) return null;
+  const file = await releaseAsset(request, env, manifest, `/_leaf/br${pathname}`);
+  if (file.status === 404) return null;
+  file.headers.set("Content-Encoding", "br");
+  file.headers.set("Vary", "Accept-Encoding");
+  return new Response(file.body, {
+    status: file.status,
+    headers: file.headers,
+    encodeBody: "manual",
+  });
+}
+
 /** The file at a release's own address (`/_leaf-release/<release>/<page>/…`), or null
  * where this version doesn't hold that release. Once the version is open its headers name
  * its own release, so a tab that couldn't start on the one it replaces reloads onto it
@@ -903,7 +929,9 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
   for (const manifest of replaced === null ? [own] : [own, replaced]) {
     const released = releaseAssetRoute(pathname, manifest);
     if (released === null) continue;
-    const response = await releaseAsset(request, env, manifest, released.pathname);
+    const response =
+      (await compressedAsset(request, env, manifest, released.pathname)) ??
+      (await releaseAsset(request, env, manifest, released.pathname));
     stampDelivery(response.headers, released.page, settling(env) ? manifest : own);
     response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
     response.headers.set("Access-Control-Allow-Origin", "*");
@@ -932,13 +960,9 @@ async function staticState(
   if (!response.ok) return new Response("state unavailable", { status: 503 });
   const state = (await response.json()) as ServedState;
   prepareStateDelivery(state, request);
-  // Stored and asked for again before each reuse, as every Leaf server's state answer
-  // is (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`), so it names the request headers its body
-  // turns on.
   const answer = Response.json(state, {
     headers: {
       "Cache-Control": "no-cache",
-      Vary: "Leaf-Data-Version, Leaf-Release, Leaf-View-Revision",
       "Leaf-Session": "passive",
     },
   });
@@ -991,17 +1015,24 @@ export default {
       const held = await releasedFile(request, env);
       if (held !== null) return held;
       // A session object moves to a new release before this edge does, and holds the
-      // files of the release whose document it gave the visitor.
+      // files of the release whose document it gave the visitor. Their cookie names that
+      // object, at a scope the upload may have moved.
+      const given = activeScope(cookie, secure, releasedRoot);
       if (
         (request.method === "GET" || request.method === "HEAD") &&
         existing !== null &&
-        activeScope(cookie, secure, releasedRoot) === scope
+        given !== null
       )
-        return env.PAGES.getByName(containerId(existing, scope)).fetch(request);
+        return askSession(env, containerId(existing, given), request);
       return new Response("not found", { status: 404 });
     }
     let manifest = answeringRelease(request, env, releases);
     let route = pageRoute(pathname, manifest);
+    // A page that this upload adds is its own release's from the start.
+    if (route === null) {
+      manifest = own;
+      route = pageRoute(pathname, manifest);
+    }
     const marked = route && activeScope(cookie, secure, route.root);
     // An upload that moves the record scope leaves a visitor's own page behind, so their
     // tab reloads onto the published one rather than reading a published state as its own.
@@ -1088,7 +1119,6 @@ export default {
       if (existing === null) {
         return new Response("interaction batch has no page session", { status: 400 });
       }
-      const sourceId = request.headers.get("CF-Connecting-IP") ?? sessionId;
       return recordInteractions(
         request,
         route,
@@ -1099,7 +1129,7 @@ export default {
             ctx.waitUntil(env.PAGES.getByName(privateContainer).stay());
           if (startsTyping(batch))
             ctx.waitUntil(
-              prewarmContainer(env, privateContainer, reference, route.root, sourceId),
+              prewarmContainer(env, privateContainer, reference, route.root),
             );
         },
       );
@@ -1113,12 +1143,8 @@ export default {
       if (event?.kind === "read") {
         return unrecordedRead(event, manifest, route, reference);
       }
-      if (event?.kind === "error") {
-        if (existing === null) {
-          return new Response("page error has no page session", { status: 400 });
-        }
+      if (event?.kind === "error")
         return recordPageFault(request, event, manifest, route, reference);
-      }
     }
     if (!active && request.method === "GET" && route.inside === "api/state") {
       return staticState(request, env, manifest, route, reference);
@@ -1169,7 +1195,7 @@ export default {
       request = new Request(request);
       request.headers.delete("Leaf-View-Revision");
     }
-    const answered = env.PAGES.getByName(privateContainer).fetch(request);
+    const answered = askSession(env, privateContainer, request);
     const handOver = async (response: Response) => {
       const accepted = await acceptedEvent(response);
       if (accepted) {

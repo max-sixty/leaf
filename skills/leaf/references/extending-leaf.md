@@ -416,8 +416,9 @@ threads beside it rather than in the margin, once per row, where `datum` is the 
 gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ datum })` opens the comment box. From `effect-widget.js`,
 `.onMount(Contribute({ margin }))` puts an entry in the margin. A drawing whose parts
-take comments declares them in `visual`. `ThreadCards` folds resolved threads under one
-line, which you style by `.lf-resolved-threads` and `.lf-resolved-summary`.
+take comments declares them in `visual` (`picture-parts.md`). `ThreadCards` folds
+resolved threads under one line, which you style by `.lf-resolved-threads` and
+`.lf-resolved-summary`.
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryReader({ ready, release })` on an element of the widget's view, and draw a

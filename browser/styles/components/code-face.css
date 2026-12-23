@@ -40,6 +40,10 @@ pre {
   font-variant-ligatures: none;
 }
 
+pre:where(:not([dir])) {
+  direction: ltr;
+}
+
 /* A code block keeps room under its content for an overlay scrollbar's track. */
 @media screen {
   pre::after {

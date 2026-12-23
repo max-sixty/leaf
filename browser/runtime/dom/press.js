@@ -100,7 +100,7 @@ export function pressRecords   ()                  {
   const records = new WeakMap           ();
   return {
     keep(event, value) {
-      if (press?.pointerId === event.pointerId && !press.released)
+      if (press?.start.pointerId === event.pointerId && !press.released)
         records.set(press, value);
       return value;
     },
@@ -111,7 +111,7 @@ export function pressRecords   ()                  {
 // down, and the release or cancel that ends it, but not that pointer hovering on after.
 export const pressHolds = (event              ) =>
   press !== null &&
-  press.pointerId === event.pointerId &&
+  press.start.pointerId === event.pointerId &&
   (event.type !== "pointermove" || !press.released);
 function overPress(ended       ) {
   if (press !== ended) return;
@@ -255,7 +255,7 @@ export function startPressTracking(hooks                     ) {
       }
       const path = event.composedPath();
       const begun        = {
-        pointerId: event.pointerId,
+        start: event,
         path,
         ends: [],
         overs: [],
@@ -282,7 +282,8 @@ export function startPressTracking(hooks                     ) {
       type,
       (event) => {
         hooks.onPointerEnd(event, type);
-        if (event.pointerId === press?.pointerId) endPress(event, type === "pointerup");
+        if (event.pointerId === press?.start.pointerId)
+          endPress(event, type === "pointerup");
       },
       { capture: true, passive: true },
     );

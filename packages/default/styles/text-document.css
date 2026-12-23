@@ -272,6 +272,7 @@ lf-text-document .lf-text-document-view[hidden] {
    frame's ring. The ring stands inside, since the figure clips at its edge. */
 lf-text-document .lf-text-document-listing {
   position: relative;
+  direction: ltr;
 }
 lf-text-document .lf-text-document-listing > pre {
   position: relative;

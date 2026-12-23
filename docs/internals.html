@@ -562,8 +562,7 @@ leaf server start ./review</code></pre>
                   Choose a policy, then open <strong>Show activity</strong> below it to
                   see the recorded choice. Open the Leaf menu and choose
                   <strong>Undo</strong>; press <strong>Refresh activity</strong> in the
-                  feed to see the choice marked withdrawn. This example uses the page’s
-                  activity log and Undo; its queue policy is fictional.
+                  feed to see the choice marked withdrawn.
                 </p>
                 <lf-sample
                   id="queue-example"
@@ -733,9 +732,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     <code>$events.answering</code>. Leaf combines the applicable clauses
                     in the batch's <code>handling</code> object. The agent follows those
                     clauses and reads current state before answering: a newer update may
-                    already have settled the response the captured batch requested. The
-                    excerpt below is illustrative, with the batch's other fields
-                    omitted.
+                    already have settled the response the captured batch requested.
                   </p>
                   <lf-sample
                     id="handling-example"
@@ -1992,7 +1989,7 @@ flowchart TD
                     <strong>Claude Code:</strong> hooks module renders a live status
                     band above the prompt (held pages, On Me count and first item with
                     <code>more</code>/<code>less</code>, agent status, unread threads,
-                    <code>open</code>/<code>copy link</code>, reached by
+                    <code>open page</code>/<code>copy link</code>, reached by
                     <kbd>Ctrl+X</kbd> <kbd>Tab</kbd> then <kbd>Enter</kbd>), hides
                     routine watch wakes, and dims nudges. A plugin option, off by
                     default, also puts the On Me count in the session’s name. In the
@@ -3531,7 +3528,9 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="stages-unsent">
-                    <th scope="row"><em>Sends when the page is back</em></th>
+                    <th scope="row">
+                      <em>Kept in this tab until the page is back</em>
+                    </th>
                     <td>
                       The tab can’t reach the page’s server. The tab keeps the update
                       and sends it once the server answers.
@@ -3560,7 +3559,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="stages-terminal">
-                    <th scope="row"><em>Waiting in the terminal</em></th>
+                    <th scope="row"><em>Waiting for you in the terminal</em></th>
                     <td>
                       Claude Code has paused the turn on an approval or question in the
                       terminal.
@@ -3680,7 +3679,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-steps">
-                    <th scope="row">Waiting in the terminal</th>
+                    <th scope="row">Waiting for you in the terminal</th>
                     <td>
                       The harness is paused on an approval or input dialog in its own
                       window.
@@ -7177,8 +7176,8 @@ flowchart LR
                   href="https://github.com/max-sixty/leaf/tree/main/docs/verdict"
                   ><code>docs/verdict/</code></a
                 >: <code>registry.json</code>, <code>widgets/lf-verdict.js</code>, and
-                <code>defaults.css</code>). Try it live below, then open any file to
-                read its line-by-line notes.
+                <code>defaults.css</code>). Open any file to read its line-by-line
+                notes.
               </p>
               <lf-sample
                 id="verdict-sample"

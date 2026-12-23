@@ -15,6 +15,11 @@
 lf-diff,
 lf-call-diff {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
+  direction: ltr;
+}
+lf-diff-note:dir(rtl),
+.lf-diff-thread-outlet:dir(rtl) {
+  direction: rtl;
 }
 lf-diff {
   contain: inline-size;

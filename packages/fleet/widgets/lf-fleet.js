@@ -1494,21 +1494,24 @@ function renderComposer(h                      , model            , widget      
             .attr("id", h.id("composer-title"))
             .attr("data-lf-said", "")
             .children("New session"),
-          WidgetField(h, {
-            key: "prompt",
-            props: {
-              widget,
-              verb: "launch",
-              name: "prompt",
-              label: "Prompt",
-              hint: "What should the session do…",
-              sends: "start session",
-            },
-            onEmit: {
-              Edited: ({ value }) => FleetMessage.PromptEdited({ value }),
-              RequestedSend: () => FleetMessage.SendLaunch(),
-            },
-          }),
+          // Closing the dialog puts the prompt's box away, and with it a Send still
+          // waiting for a picture.
+          model.composerOpen &&
+            WidgetField(h, {
+              key: "prompt",
+              props: {
+                widget,
+                verb: "launch",
+                name: "prompt",
+                label: "Prompt",
+                hint: "What should the session do…",
+                sends: "start session",
+              },
+              onEmit: {
+                Edited: ({ value }) => FleetMessage.PromptEdited({ value }),
+                RequestedSend: () => FleetMessage.SendLaunch(),
+              },
+            }),
           h.div
             .class("lf-fleet-composer-fields")
             .onMount(LaunchFieldsMount({ widget }))

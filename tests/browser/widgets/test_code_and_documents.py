@@ -2316,6 +2316,100 @@ def test_a_table_in_a_code_note_scrolls_inside_its_card(browser, serve):
     assert set(reading["rows"]) == {1}, reading
 
 
+# Whether an element's one line of text runs left to right, each character past the last.
+RUNS_LEFT_TO_RIGHT = """element => {
+  const lefts = [];
+  const at = new Range();
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let text = texts.nextNode(); text; text = texts.nextNode())
+    for (let i = 0; i < text.data.length; i++) {
+      if (!text.data[i].trim()) continue;
+      at.setStart(text, i);
+      at.setEnd(text, i + 1);
+      lefts.push(at.getBoundingClientRect().left);
+    }
+  return lefts.length > 1 && lefts.every((left, i) => i === 0 || left > lefts[i - 1]);
+}"""
+
+
+def test_code_reads_left_to_right_on_a_right_to_left_page(browser, serve):
+    """Code, paths and counts keep their order in a right-to-left section, while an
+    author's note on a line of code reads in the section's own direction."""
+    note = "هذا السطر يغير الرصيد."
+    patch = (
+        "diff --git a/src/run.py b/src/run.py\n--- a/src/run.py\n+++ b/src/run.py\n"
+        "@@ -1 +1 @@\n-run(old):\n+run(new):\n"
+    )
+    url = serve(
+        leaf_page(
+            "Right to left",
+            '<section dir="rtl" lang="ar">'
+            '<p id="inline">نص <code>/etc/run()</code></p>'
+            '<pre id="plain"><code>run(ledger):</code></pre>'
+            '<pre id="bare">run(ledger):</pre>'
+            f'<lf-code id="listing"><pre>run(ledger):</pre><lf-note at="1">{note}</lf-note>'
+            "</lf-code>"
+            f'<lf-diff id="patch"><pre>{patch}</pre>'
+            f'<lf-diff-note file="src/run.py" side="new" at="1">{note}</lf-diff-note>'
+            "</lf-diff>"
+            '<lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>'
+            '<lf-worktree-diffs id="trees"><lf-worktree id="tree" label="شجرة"'
+            ' path="/workspace/run" branch="fix/run()" status="changed" files="1"'
+            ' additions="3" deletions="2" open></lf-worktree></lf-worktree-diffs>'
+            '<lf-text-document id="log" source="log" label="run.py"></lf-text-document>'
+            "</section>",
+        ),
+        packages=("diff",),
+    )
+    run = {"key": "run", "label": "run()", "status": "added", "children": []}
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "calls",
+        {
+            "mode": "diff",
+            "from": "a",
+            "to": "b",
+            "trees": [{"entry": "run()", "tree": run}],
+        },
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "log", {"name": "run.py", "text": "run(ledger):\n"}
+    )
+    page = open_page(browser, url)
+    for selector in (
+        "#inline code",
+        "#plain",
+        "#bare",
+        "#listing .lf-code-line",
+        "#patch .lf-diff-path",
+        "#patch .lf-diff-head .lf-diff-stat",
+        "#patch [data-line]",
+        "#calls .lf-call-group-summary .lf-call-body",
+        "#tree .lf-worktree-ref",
+        "#tree .lf-worktree-path code",
+        "#tree .lf-worktree-stats .lf-diff-additions",
+        ROWS,
+    ):
+        assert page.locator(selector).first.evaluate(RUNS_LEFT_TO_RIGHT), selector
+    # Each line starts at its block's left, where its number stands.
+    for selector in ("#plain", ROWS):
+        indent = page.locator(selector).first.evaluate(
+            """line => {
+              const words = new Range();
+              words.selectNodeContents(line);
+              return words.getBoundingClientRect().left - line.getBoundingClientRect().left;
+            }"""
+        )
+        assert 0 <= indent < 80, (selector, indent)
+    for selector in ("#listing lf-note", "#patch lf-diff-note"):
+        expect(page.locator(selector)).to_have_css("direction", "rtl")
+    # Copy stands at the block's right, clear of the line numbers.
+    for selector in ("#listing", "#log .lf-text-document-listing"):
+        copy = page.locator(selector).get_by_role("button", name="Copy").bounding_box()
+        block = page.locator(selector).bounding_box()
+        assert copy["x"] > block["x"] + block["width"] / 2, selector
+
+
 def test_plain_text_script_bodies_render_unescaped_across_widgets(browser, serve):
     """`<script type="text/plain">` lets `lf-code`, `lf-chart`, `lf-diagram`, `lf-draft`,
     `lf-text-document`, and `lf-diff` carry unescaped `-->`, `<`, `>`, and `&` with the

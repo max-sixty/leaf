@@ -1327,7 +1327,7 @@ def test_a_refused_position_reconciles_the_logged_order_of_sibling_units(
     """A position unit shares an ordered container with its siblings. Restoring only
     the refused card's authored index can overwrite a different card's logged reorder;
     reconciliation must fold the board whole in action order."""
-    page = open_page(browser, serve(BOARD_PAGE), init_script=HOLD_MOTION)
+    page = open_page(browser, serve(BOARD_PAGE))
     baffle = page.locator("#card-baffle .lf-grip")
     baffle.focus()
     for key in ["Enter", "ArrowUp", "Enter"]:
@@ -1336,26 +1336,14 @@ def test_a_refused_position_reconciles_the_logged_order_of_sibling_units(
     assert page.eval_on_selector_all(
         "#col-todo > lf-card", "cards => cards.map(card => card.id)"
     ) == ["card-baffle", "card-heater"]
-    page.evaluate(
-        "() => { for (const a of window.__lfHeld) a.cancel(); window.__lfHeld = []; }"
-    )
 
     page.route("**/api/state*", refuse)
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     with page.expect_request("**/api/event"):
         page.locator("#card-heater .lf-grip").focus()
-        for key in ["Enter", "ArrowRight"]:
+        for key in ["Enter", "ArrowRight", "Enter"]:
             page.keyboard.press(key)
-        # The drop lands while the card still slides from where it stood, outside the
-        # board that shrank under it: a slide held paused carries the user nowhere
-        # (readings/user-place.js, `slides`), so it runs, too slowly to end before the
-        # refusal.
-        page.evaluate(
-            "() => __lfHeld.forEach(motion => {"
-            " motion.playbackRate = 1e-6; motion.play(); })"
-        )
-        page.keyboard.press("Enter")
     holding(page, held, 1, "the refused card move")
     attempt = held[0].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
@@ -1376,21 +1364,6 @@ def test_a_refused_position_reconciles_the_logged_order_of_sibling_units(
     assert [event["detail"]["unit"] for event in actions(serve.page_dir)] == [
         "card-baffle"
     ]
-    motions = page.evaluate(
-        """() => window.__lfHeld.map(animation => ({
-          target: animation.effect.target.id,
-          state: animation.playState,
-        }))"""
-    )
-    assert motions and motions[0] == {
-        "target": "card-heater",
-        "state": "idle",
-    }, "the optimistic move was not the cancelled animation positive control"
-    active = [motion["target"] for motion in motions if motion["state"] != "idle"]
-    assert len(motions) <= 3 and len(active) == len(set(active)), (
-        "reconstruction exposed synthetic authored/log placements as gestures: "
-        f"{motions}"
-    )
     consume_browser_errors(page, http_error_console(400))
 
 
@@ -2743,12 +2716,6 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     expect(page.locator("#col-done #card-heater")).to_have_count(1)
     grip = page.locator("#card-heater .lf-grip")
     grip.focus()
-    # A box measured across replay's FLIP is a box the card has already left: the press
-    # lands on the grip at that instant and the pointer is somewhere else by the
-    # mousemove after it, so the drag never starts.
-    page.wait_for_function(
-        "() => document.getElementById('card-heater').getAnimations().length === 0"
-    )
     assert "Mod+z" in available_commands(page).get("history.undo", [])
     sent = _traffic(page).sends
 
@@ -2762,7 +2729,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     )
     page.mouse.move(*start)
     page.mouse.down()
-    page.mouse.move(start[0], start[1] + 24, steps=8)  # past fallbackTolerance
+    page.mouse.move(start[0], start[1] + 24, steps=8)
     gestures.drag_is_held.wait(page)  # the gesture is live in the page
     # Read once, on the frame the paint coalesces to, rather than through `expect`:
     # a heartbeat two seconds out repaints the line whatever this drag did, so an

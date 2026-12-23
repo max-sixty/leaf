@@ -16,7 +16,7 @@
 }
 /* How long room takes to go back. Long enough that the eye can follow a paragraph's
    worth of page closing, short enough that the act still reads as having happened at
-   the press: a board card's move uses `--lf-motion-mark` over a card's width, and this
+   the press: a mark's move uses `--lf-motion-mark` over a short way, and this
    is a taller distance travelled by the whole column below it. A decided suggestion's
    retired slot folds over it, a frame returns from its editor to its shorter reading
    over it, and a picture's zoom (runtime/records/media.js) takes the same time. */
@@ -30,7 +30,7 @@
   inherits: true;
   initial-value: 120ms;
 }
-/* How long a mark or card takes to move into place. */
+/* How long a mark or row takes to move into place. */
 @property --lf-motion-mark {
   syntax: "<time>";
   inherits: true;

@@ -2,6 +2,7 @@
 comes back where they left the entry, as Back within the page brings them."""
 
 import re
+import sys
 
 import pytest
 from in_page import checkpoint
@@ -1010,14 +1011,17 @@ def test_a_reload_keeps_a_panes_place_and_rings_no_box_around_a_control(
     """A pane comes back where the user read it to. A control nothing names takes focus
     again on the user's own reload, unringed as the press left it. A version may have put
     another control in its place, so there the user stands at nothing rather than on the
-    pane around it."""
+    pane around it. Safari on a Mac gives a pressed button no focus to take again."""
+    held = (
+        None if engine == "webkit_browser" and sys.platform == "darwin" else "Refresh"
+    )
     source = executable_revision(PANE_PAGE, "one")
     page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
     page.get_by_role("button", name="Refresh").click()
-    assert read_down(page) == [600, "Refresh", False]
+    assert read_down(page) == [600, held, False]
     reload(page)
     rendered(page)
-    assert page.evaluate(READING) == [600, "Refresh", False]
+    assert page.evaluate(READING) == [600, held, False]
     stamp_page(serve.page_dir, executable_revision(PANE_PAGE, "two"), "Revise")
     wait_for_revision(page, 2)
     wait_until_ready(page)

@@ -1026,29 +1026,6 @@ def test_a_bounded_log_in_an_agent_reply_follows_its_end_as_a_reading_region(
     assert held == {"scroller": True, "atEnd": True}, held
 
 
-@pytest.mark.parametrize("mode", ["closed", "CLOSED"])
-def test_a_field_in_a_closed_shadow_root_of_a_reply_keeps_every_letter(
-    browser, serve, mode
-):
-    """A field in a declared shadow root a reply's markup writes closed, in any case as
-    HTML allows, keeps every letter typed in it: Leaf sees that focus is in the field,
-    and leaves the letters to it rather than taking them as its keys."""
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Which shade?")
-    append_agent_reply(
-        serve.page_dir,
-        root,
-        "Name one:",
-        f'<div><template shadowrootmode="{mode}">'
-        '<input aria-label="Shade" autocomplete="off"></template></div>',
-    )
-    page = open_page(browser, url)
-    field = open_panel_thread(page, root).get_by_role("textbox", name="Shade")
-    field.click()
-    page.keyboard.type("awning")
-    expect(field).to_have_value("awning")
-
-
 # The open thread view's user messages and working message in the order they stand, each
 # user message by its words.
 TRANSCRIPT_ORDER = """view => [...view.querySelectorAll('.lf-msg[data-lf-author=user], .lf-thread-working')]

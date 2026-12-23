@@ -352,7 +352,7 @@ export const JumpToStop = Command.make(
 );
 /** The page's box sent (field.js, `sendPage`). */
 export class SendPage extends Command.Service          ()("FloatingPanel.send", {
-  args: { raw: Schema.String },
+  args: { raw: Schema.String, lands: Schema.Boolean },
 }) {}
 /** Mod+Shift+s on the page's box (field.js, `savePage`). */
 export class SavePage extends Command.Service          ()("FloatingPanel.save") {}

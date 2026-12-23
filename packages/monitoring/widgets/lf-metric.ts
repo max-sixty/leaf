@@ -213,12 +213,13 @@ export const Metric = Html.component({
           }),
         ),
       );
-    if (attrs.view === "age")
-      return drawRoot(h, (root) =>
+    const noData = () =>
+      drawRoot(h, (root) =>
         root.children(
           h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE),
         ),
       );
+    if (attrs.view === "age") return noData();
 
     const key = attrs.key ?? "";
     const reading = shown;
@@ -252,7 +253,8 @@ export const Metric = Html.component({
     if (attrs.view === "spark") {
       const series = reading?.series ?? [];
       const readings = summary(series);
-      const scale = summary([...series, warn ?? danger ?? null]) ?? { low: 0, high: 0 };
+      if (!readings) return noData();
+      const scale = summary([...series, warn ?? danger ?? null]) ?? readings;
       const drawn = (part: readonly (number | null)[]) =>
         h.path.attr("d", line(part, scale));
       const tones = series.map((reading) => toneOf(reading, warn, danger));
@@ -268,12 +270,10 @@ export const Metric = Html.component({
               viewBox: `0 0 ${Math.max(1, series.length - 1)} 1`,
               preserveAspectRatio: "none",
               role: "img",
-              "aria-label": readings
-                ? `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`
-                : `${key}: ${NONE}`,
+              "aria-label": `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`,
             })
             .children(
-              readings && drawn(series),
+              drawn(series),
               (["warn", "danger"] as const)
                 .filter((tone) => tones.includes(tone))
                 .map((tone) =>

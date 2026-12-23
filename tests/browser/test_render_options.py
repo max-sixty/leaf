@@ -2373,6 +2373,32 @@ def test_a_drag_over_an_options_words_from_its_digit_or_circle_keeps_the_answer(
         expect(chosen).to_have_attribute("selected", "")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_drag_that_selects_no_words_keeps_the_answer(engine, request, serve):
+    """A press let go a few pixels away still picks. One let go further off is a drag,
+    which picks nothing and clears nothing, even where it selected no words or began and
+    ended on the option's round mark."""
+    page = open_page(request.getfixturevalue(engine), serve(CLICKED_OPTIONS_PAGE))
+    resized(page, 900, 900)
+    option = page.locator("#card-memory")
+    box = option.bounding_box()
+    x, y = box["x"] + box["width"] * 0.7, box["y"] + 16
+    select(page, (x, y), (x + 5, y + 1))
+    expect(option).to_have_attribute("selected", "")
+    select(page, (x, y), (x + 12, y))
+    select(page, (x, y), (x + 60, y))
+    assert page.evaluate("() => getSelection().toString()") == ""
+    mark = option.locator(".lf-pick").bounding_box()
+    middle = mark["y"] + mark["height"] / 2
+    select(page, (mark["x"] + 2, middle), (mark["x"] + mark["width"] - 2, middle))
+    round_trip(page)
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["card-memory"]]
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     engine, request, serve

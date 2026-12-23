@@ -54,19 +54,16 @@ lf-code {
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
   text-indent: 0;
+  direction: ltr;
   --lf-block-frame: 1;
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
-  --lf-code-gutter-dir: right;
   background-image: linear-gradient(
-    to var(--lf-code-gutter-dir),
+    to right,
     var(--lf-code-chrome) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
   background-attachment: local;
-}
-.lf-code-source[data-lf-scroll-direction="rtl"] {
-  --lf-code-gutter-dir: left;
 }
 /* The author's source while the module loads, in the frame and columns it will be drawn
    in, so its words stand where the drawn lines will. */
@@ -234,6 +231,9 @@ lf-code[inert][aria-busy] > lf-note {
    span only where something inside it other than a span is a block. */
 :is(.lf-code-note, .lf-code-caption, lf-code[inert][aria-busy]) > lf-note {
   display: block;
+}
+lf-code lf-note:dir(rtl) {
+  direction: rtl;
 }
 :is(.lf-code-note, lf-code[inert][aria-busy]) > lf-note {
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px

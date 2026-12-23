@@ -519,6 +519,7 @@ export function putAway(leaving                 = null, { quiet = false } = {}) 
   const draft = draftNow();
   if (!draft) return;
   sessions().cancelDictation(COMMENT_SESSION);
+  sessions().keepSend(COMMENT_SESSION, null);
   if (!quiet && holdsWork(draft)) noticeDraftKept();
   unfollow();
   endLanding();
@@ -608,8 +609,13 @@ function wordsOf(element         ) {
   return words?.quote?.trim() ? words : null;
 }
 /** Posts the comment `raw`, holding the widget it is about while its thread is open where
- *  the second send asked (`alternate`), and takes the box down. */
-export async function send(raw        , alternate         , threads         ) {
+ *  the second send asked (`alternate`), takes the box down, and takes the user to the
+ *  thread where the send `lands` them. */
+export async function send(
+  raw        ,
+  { alternate, lands }                                        ,
+  threads         ,
+) {
   const draft = draftNow();
   if (!draft) return;
   const { anchor, revision, suggest, about } = structuredClone(draft);
@@ -660,7 +666,7 @@ export async function send(raw        , alternate         , threads         ) {
   // A later draft or selection keeps its focus. The accepted comment still belongs in an
   // open panel, including when revealing it must widen the panel's filter.
   const available = () => !isOpen() && loadDraft(ctx) === null && !pageSelection();
-  if (available() && intent()) {
+  if (lands && available() && intent()) {
     // Land where any send leaves the user (`landSent`): on the conversation's card or
     // title, never back on its page target.
     const destination = await threads.open(sent.id, {

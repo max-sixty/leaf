@@ -59,10 +59,7 @@ const PHONE = 2.2;
 
 /* `changed` counts the pixels that differ at all, and `throughout` says that those moved
  * SLIGHT levels or more cover most of the image. Each region is in its own image's pixels. */
-export function differingRegions(
-  a: PixelImage,
-  b: PixelImage,
-): Difference {
+export function differingRegions(a: PixelImage, b: PixelImage): Difference {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
   const columns = Math.ceil(width / CELL);
@@ -233,7 +230,9 @@ function outlines(states: BlockReading[], bare: Rectangle[], apart: number): Mar
   const places = (kind: Mark["kind"], within: Mark[]) =>
     merged(
       shown
-        .filter((mark) => mark.kind === kind && !within.some((at) => contains(at, mark)))
+        .filter(
+          (mark) => mark.kind === kind && !within.some((at) => contains(at, mark)),
+        )
         .map(box),
       (p, q) => near(p, q, apart),
     ).map((place) => ({ ...place, kind }));

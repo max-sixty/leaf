@@ -1227,9 +1227,7 @@ def test_a_shot_opens_outlined_where_its_author_asks_until_the_reader_turns_it_o
     loads, nothing moves as the outlines arrive, and the reader's own choice stands over
     a reload."""
     before = solid_png(600, 300, (210, 220, 235))
-    after = solid_png(
-        600, 300, (210, 220, 235), patch=(420, 200, 60, 40, (30, 30, 30))
-    )
+    after = solid_png(600, 300, (210, 220, 235), patch=(420, 200, 60, 40, (30, 30, 30)))
     media = {
         f"/media/{hashlib.sha256(data).hexdigest()[:16]}.png": data
         for data in (before, after, solid_png(600, 300, (235, 215, 205)))

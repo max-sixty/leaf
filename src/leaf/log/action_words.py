@@ -31,13 +31,16 @@ HTML defines ties to another element's words, so a pick from a library's select 
 its option's `value`, not the words the option shows.
 """
 
+import re
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 
 from leaf.log.projection import (
     StateProjection,
     attribute_marks,
     logged_words,
     markup_value,
+    rewritten_bodies,
 )
 from leaf.source.passages import Passages, element_name, fitted
 from leaf.source.reading import SourceReading
@@ -137,8 +140,16 @@ def widget_facts(
             picked, words = markup_value(widget, spec, by_id, marks), []
             said = _said(picked, reading, _in_force(reading, projection), set())
         facts = {**said, "picked": picked, **({"words": words} if words else {})}
-    elif rewrite(event) is not None:
-        facts = {"says": {}, "names": element_names(reading, [widget])}
+    elif (now := rewrite(event)) is not None:
+        unit = meaning["unit"]
+        _verb, stood = rewritten_bodies(projection.actions).get(
+            unit, (None, markup_value(unit, acted, by_id, {}))
+        )
+        facts = {
+            "says": {},
+            "names": element_names(reading, [widget]),
+            "words": _changed(stood, now),
+        }
     else:
         passages = _in_force(reading, projection, widget)
         depends, record = meaning["depends"], meaning["state"]["record"] or {}
@@ -155,6 +166,13 @@ def widget_facts(
     if acted.get("unsent"):
         facts["sent"] = False
     return facts
+
+
+def _changed(was: str, now: str) -> list[str]:
+    """The paragraphs of `now` that `was` doesn't hold where they stand."""
+    old, new = (re.split(r"\n\s*\n", text.strip()) for text in (was, now))
+    steps = SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+    return [p for step in steps if step[0] != "equal" for p in new[step[3] : step[4]]]
 
 
 def _said(

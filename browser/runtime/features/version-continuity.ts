@@ -965,7 +965,6 @@ export function createVersionContinuity({
     threadId,
     landAutofocus,
     releaseInitialFocus,
-    wasDraftOpened,
     get,
   }: {
     offline: boolean;
@@ -976,7 +975,6 @@ export function createVersionContinuity({
     threadId: string | null;
     landAutofocus?: () => void;
     releaseInitialFocus?: () => void;
-    wasDraftOpened?: () => boolean;
     get: AtomRead;
   }) {
     // Document-arrival precedence is decided once in `records/document-arrival.js`.
@@ -1070,11 +1068,7 @@ export function createVersionContinuity({
     const landDefaultFocus = () => {
       if (
         !intent() ||
-        !arrival.landsAutofocus(
-          Boolean(aimedAt),
-          runtime.currentRevision,
-          wasDraftOpened?.() ?? false,
-        )
+        !arrival.landsAutofocus(Boolean(aimedAt), runtime.currentRevision)
       )
         return;
       landAutofocus?.();
@@ -1094,11 +1088,8 @@ export function createVersionContinuity({
     // unaddressed page whose native `[autofocus]` already took focus before boot.
     // Decide from the same `arrival.landsAutofocus` rule used at landing time.
     const keepNativeAutofocus =
-      arrival.landsAutofocus(
-        Boolean(fragmentTarget(url.hash)),
-        currentRevision,
-        false,
-      ) && Boolean(focused(get)?.matches("[autofocus]"));
+      arrival.landsAutofocus(Boolean(fragmentTarget(url.hash)), currentRevision) &&
+      Boolean(focused(get)?.matches("[autofocus]"));
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
     installReadingContinuity();
@@ -1183,11 +1174,7 @@ export function createVersionContinuity({
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
-          arrival.restoresSavedView(
-            Boolean(aimedAt),
-            runtime.currentRevision,
-            wasDraftOpened?.(),
-          )
+          arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
         ) {
           restoreView(savedView, currentIntent);
         } else landDefaultFocus();

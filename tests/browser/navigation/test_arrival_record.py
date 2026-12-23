@@ -29,6 +29,7 @@ from render_harness import (
     scroll_settled,
     select_words,
     stamp_page,
+    stored_drafts,
     suggestion_owner,
     take_browser_errors,
     told,
@@ -356,6 +357,35 @@ def test_a_reload_leaves_a_kept_draft_shut(serve, browser):
     assert page.evaluate(FOCUS_SEEN)
     page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
+
+
+def test_a_fresh_visit_leaves_a_kept_draft_shut(browser, serve):
+    """A new comment the user put away half written stays put away as they open the page
+    in another tab: the page stands at its top with focus nowhere in it, so `t` walks to
+    the first thread and adds nothing to the comment, which the walk then comes to."""
+    context = browser.new_context()
+    url = serve(LONG_PAGE)
+    panel_comment(
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
+    )
+    first = open_page(None, url, context=context)
+    select_words(first, "#p40")
+    first.keyboard.press("c")
+    first.wait_for_function(f"() => ({CARET})() !== null")
+    first.keyboard.type("Is this the overnight scan")
+    first.keyboard.press("Escape")
+    first.wait_for_function(f"() => ({CARET})() === null")
+    stored_drafts(first)
+
+    page = open_page(None, url, context=context)
+    assert page.evaluate(CARET) is None
+    assert page.evaluate("scrollY") == 0
+    page.keyboard.press("t")
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
+    page.keyboard.press("t")
+    expect(page.locator(".lf-response-control")).to_have_js_property(
+        "value", "Is this the overnight scan"
+    )
 
 
 def test_a_reload_keeps_focus_on_a_control_in_a_comment_box(serve, browser):

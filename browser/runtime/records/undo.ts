@@ -153,6 +153,7 @@ import { afterPresentation } from "../readings/presentation.js";
 import { pageSourceIndexAtom } from "../state/page-source.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Effect,
   Equal,
@@ -205,7 +206,6 @@ import { backgroundFlash } from "../dom/motion.js";
 import {
   commentDraft,
   draftAtom,
-  Drafts,
   fromDraft,
   PAGE_DRAFT,
   replyContext,
@@ -232,6 +232,7 @@ import type {
   CompleteUnion,
   EventMap,
   ServedActionWords,
+  ServedState,
 } from "../../types/contract.js";
 import type { Discarded } from "./draft-delivery.js";
 import type { DraftRoute } from "./draft-editors.js";
@@ -760,40 +761,104 @@ export const UndoKeys = Html.component({
     ),
 });
 
-// The last thing the user did that the log hadn't answered for as the page went, kept
-// by this browser until the page next opens here (`tellUnsent`). Gestures go in order,
-// so where the log holds the last, it holds them all. An act and its undo cancel out,
-// and words come back as a draft instead (records/drafts.js, `tellUnsent`).
-type Unsent = { attempt: string; words: string; act: UndoEvent };
+// What the user did that the log hadn't answered for as the page went, kept by this
+// browser until the page next opens here, which says how much of it was never sent and
+// shows where the last was. An act and its undo cancel out, an edit on its way to a
+// send (`unsent`, the registry) goes with what followed it there, and words come back
+// as a draft instead (records/drafts.js, `tellUnsent`).
+const Unsent = Schema.Struct({
+  attempts: Schema.Array(Schema.String),
+  words: Schema.String,
+  act: Schema.ObjectKeyword,
+});
 const unsent = stateOf(
-  writingEntry({ key: "lf-unsent-act", schema: Schema.Any, defaultValue: () => null }),
+  writingEntry({
+    key: "lf-unsent-acts",
+    schema: Schema.UndefinedOr(Unsent),
+    defaultValue: () => undefined,
+  }),
 );
-let keptHere = false;
-function keepUnsent() {
-  const { unresolved, authoritative } = readApplication();
-  const undoes = ({ event }: (typeof unresolved)[number]) =>
-    event.kind === "undo" ? event.undoes : null;
-  const last = unresolved.findLast(
-    (one) =>
-      !fromDraft(one.event.attempt) &&
-      !unresolved.some(
-        (other) => undoes(other) === one.localId || undoes(one) === other.localId,
-      ),
+const unsentLayer = (show: (event: UndoEvent, intent: UserIntent) => unknown) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      if (offlineInteractive) return;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const notifications = yield* Notifications;
+      const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
+      const left = registry.get(unsent.atom);
+
+      let kept = false;
+      const keep = () => {
+        const { unresolved, authoritative } = readApplication();
+        const undoes = ({ event }: (typeof unresolved)[number]) =>
+          event.kind === "undo" ? event.undoes : null;
+        const acts = unresolved.filter(
+          (one, at) =>
+            !fromDraft(one.event.attempt) &&
+            !unresolved.some(
+              (other, then) =>
+                undoes(other) === one.localId ||
+                undoes(one) === other.localId ||
+                (then > at &&
+                  other.widget === one.widget &&
+                  one.projection?.kind !== "undo" &&
+                  one.projection?.spec.unsent),
+            ),
+        );
+        const last = acts.at(-1);
+        const undone = last && undoes(last);
+        const act = undone
+          ? authoritative?.events.find(({ id }) => id === undone)
+          : last && { ...last.event, id: last.localId, ts: last.timestamp };
+        if (act) {
+          const did = inlineText(said((atom) => registry.get(atom), act));
+          unsent.set({
+            attempts: acts.map(({ event }) => event.attempt),
+            words: `${undone ? "Not undone" : "Not sent"}: ${did}`,
+            act,
+          });
+        } else if (kept) unsent.set(undefined);
+        kept = Boolean(act);
+      };
+      yield* registered(() => {
+        const onVisibility = () => document.visibilityState === "hidden" && keep();
+        addEventListener("pagehide", keep);
+        document.addEventListener("visibilitychange", onVisibility);
+        return () => {
+          window.removeEventListener("pagehide", keep);
+          document.removeEventListener("visibilitychange", onVisibility);
+        };
+      });
+
+      if (!left) return;
+      const ask = (path: string) =>
+        requestJsonEffect<ServedState>(pageUrl(path), {}, "what the log holds");
+      const lost = (events: Immutable<ServedState["events"]> = []) =>
+        left.attempts.filter((sent) => !events.some(({ attempt }) => attempt === sent))
+          .length;
+      yield* Effect.gen(function* () {
+        const state = yield* Effect.promise(() =>
+          until((get) => get(runtimeAtoms.state)),
+        );
+        // leaf.page's published page isn't the user's own until they ask it for
+        // something of theirs, such as their drafts.
+        const own = sessionIsActive()
+          ? state
+          : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
+        unsent.set(undefined);
+        const more = lost(own.events) - 1;
+        if (more < 0) return;
+        const words = more ? `${left.words} and ${more} more` : left.words;
+        const stands = (get: AtomRead) => lost(get(runtimeAtoms.state)?.events) > 0;
+        const run = () => show(left.act as UndoEvent, retainUserIntent());
+        const press = { action: "show", command: null, anywhere: true, run, stands };
+        const options = { background: true, holds: true, stands, press };
+        yield* Effect.promise(() =>
+          afterPresentation(() => notifications.notice(words, options)),
+        );
+      }).pipe(Effect.ignore, Effect.forkScoped);
+    }),
   );
-  const undone = last && undoes(last);
-  const act = undone
-    ? authoritative?.events.find(({ id }) => id === undone)
-    : last && { ...last.event, id: last.localId, ts: last.timestamp };
-  if (last && act) {
-    const words = `${undone ? "Not undone" : "Not sent"}: ${inlineText(said(readAtom, act))}`;
-    unsent.set({ attempt: last.event.attempt, words, act } satisfies Unsent);
-  } else if (keptHere) unsent.set(null);
-  keptHere = Boolean(act);
-}
-if (!offlineInteractive) {
-  addEventListener("pagehide", keepUnsent);
-  document.addEventListener("visibilitychange", () => document.hidden && keepUnsent());
-}
 
 export function createUndo({
   post,
@@ -1039,24 +1104,6 @@ export function createUndo({
     });
   }
   keepDiscardsWith(keepDiscard);
-  // Says so, unless the user's own log holds it, with the way back to it. leaf.page's
-  // published page has no such log, and reading the drafts brings the user to theirs.
-  async function tellUnsent() {
-    const left: Unsent | null = unsent.peek();
-    if (!left) return;
-    const { sessionIsActive } = getService(ServerClient);
-    if (!sessionIsActive()) getService(Drafts).readDrafts();
-    await until((get) => (get(runtimeAtoms.state) && sessionIsActive()) || null);
-    unsent.set(null);
-    const stands = (get: AtomRead) =>
-      !get(runtimeAtoms.state)?.events.some(({ attempt }) => attempt === left.attempt);
-    const run = () => show(left.act, retainUserIntent());
-    const press = { action: "show", command: null, anywhere: true, run, stands };
-    const options = { background: true, holds: true, stands, press };
-    await afterPresentation(() =>
-      getService(Notifications).notice(left.words, options),
-    );
-  }
   // Its row among the page's controls says how long ago the gesture it takes was made,
   // read where the menu paints, so it follows the clock; the menu's row cuts long words,
   // so the age stands at its end rather than after them.
@@ -1084,7 +1131,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
-      Layer.effectDiscard(Effect.forkScoped(Effect.promise(tellUnsent))),
+      unsentLayer(show),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

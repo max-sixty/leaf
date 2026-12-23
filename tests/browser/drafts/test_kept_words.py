@@ -1,6 +1,7 @@
 """Words the page's server never took, kept by the browser past the tab they were
 written in: back in their box as unsent words when the page next opens there, and gone
-from the browser once the server has answered for them."""
+from the browser once the server has answered for them. What the user did without words,
+such as a pick, is only named there."""
 
 import re
 from contextlib import contextmanager
@@ -23,10 +24,13 @@ from render_harness import (
     press_draft_control,
     refuse,
     restarting,
+    round_trip,
     sending,
     stored_draft_text,
     stored_drafts,
     take_browser_errors,
+    told,
+    undo_offered,
     write,
 )
 
@@ -517,3 +521,147 @@ def test_an_ordinary_session_leaves_the_browser_no_words(serve, user):
         "Fifty characters typed one after another, no less.",
         SECOND,
     ]
+
+
+def choice(name, *options):
+    drawn = "".join(f'<lf-option id="{o.lower()}">{o}</lf-option>' for o in options)
+    return (
+        f'<lf-group id="{name}-q" label="{name.title()}?">'
+        f'<lf-options id="{name}">{drawn}</lf-options></lf-group>'
+    )
+
+
+TRIP_PAGE = leaf_page(
+    "Trip",
+    "<h1>Trip</h1>"
+    + choice("when", "June", "July")
+    + """<lf-playground id="budget" label="How much?"><form>
+  <label>Nights <input type="number" name="nights" value="3"></label>
+  <button>Use it</button>
+</form></lf-playground>"""
+    + "".join(f"<p>Night {night}.</p>" for night in range(40))
+    + choice("where", "North", "South")
+    + choice("how", "Train", "Car"),
+)
+
+
+def pick(page, option):
+    page.locator(f"#{option}").click()
+    expect(page.locator(f"#{option}")).to_have_attribute("selected", "")
+
+
+def acts(serve):
+    return [
+        event["kind"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] in {"action", "undo"}
+    ]
+
+
+def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
+    """An option picked while the page's server was gone isn't picked when the page next
+    opens, which says so once. Show brings the question back into view."""
+    url = serve(TRIP_PAGE, packages=("playground",))
+    page = open_page(None, url, context=user)
+    with server_gone(serve, page):
+        pick(page, "north")
+
+    page = open_page(None, url, context=user)
+    expect_panel_says(page, "Not sent: Chose “North”")
+    expect(page.locator("#where")).not_to_be_in_viewport()
+    page.get_by_role("button", name="Show", exact=True).click()
+    expect(page.locator("#where")).to_be_in_viewport()
+    expect(page.locator("#north")).not_to_have_attribute("selected", "")
+    round_trip(page)
+    assert acts(serve) == []
+
+    with restarting(page):
+        page.reload()
+    round_trip(page)
+    expect(page.locator(".lf-live")).not_to_contain_text("Not sent")
+
+
+def test_several_acts_the_server_never_took_are_counted(serve, user):
+    """The page names the last act and counts the others. A pick the user undid isn't
+    among them, and a form's changes go with the send they led to."""
+    url = serve(TRIP_PAGE, packages=("playground",))
+    page = open_page(None, url, context=user)
+    with server_gone(serve, page):
+        pick(page, "june")
+        undo_offered(page)
+        page.keyboard.press("ControlOrMeta+z")
+        expect(page.locator("#june")).not_to_have_attribute("selected", "")
+        page.get_by_label("Nights").fill("5")
+        page.get_by_role("button", name="Use it").click()
+        pick(page, "north")
+        pick(page, "train")
+
+    page = open_page(None, url, context=user)
+    expect_panel_says(page, "Not sent: Chose “Train” and 2 more")
+    assert acts(serve) == []
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["landed", "late"])
+def test_a_first_pick_the_log_holds_is_not_called_unsent(serve, user, late):
+    """A leaf.page visitor picks an option and reloads before the answer that makes the
+    page their own. The page asks for their own, and shows the pick where the log holds
+    it. Where the pick lands only later, the page takes back that it wasn't sent."""
+    url = serve(TRIP_PAGE, packages=("playground",))
+    published, first, own = [], [], []
+
+    def document(route):
+        response = route.fetch()
+        body = response.text().replace(
+            " data-lf-server", " data-lf-release='r' data-lf-server", 1
+        )
+        route.fulfill(response=response, body=body)
+
+    def state(route):
+        if own:
+            return answer(route)
+        if not published:
+            published.append(route.fetch())
+        return route.fulfill(
+            response=published[0],
+            headers={**published[0].headers, "Leaf-Session": "passive"},
+        )
+
+    def answer(route):
+        """The visitor's own page answers, which makes it theirs from then on."""
+        response = route.fetch()
+        own.append(route.request.url)
+        route.fulfill(
+            response=response, headers={**response.headers, "Leaf-Session": "active"}
+        )
+
+    def hold_the_first(route):
+        first.append(route.request)
+        refuse(route)
+
+    def land():
+        request = first[0]
+        user.request.post(request.url, data=request.post_data, headers=request.headers)
+
+    user.route(re.compile(r"/versions/v1\.html"), document)
+    user.route("**/api/drafts*", answer)
+    user.route("**/api/draft", answer)
+    user.route("**/api/state*", state)
+    user.route("**/api/event", hold_the_first)
+    page = open_page(None, url, context=user)
+    pick(page, "north")
+    holding(page, first, 1, "the pick")
+    assert own == []
+    if not late:
+        land()
+    with restarting(page):
+        page.reload()
+    if late:
+        expect_panel_says(page, "Not sent: Chose “North”")
+        land()
+    expect(page.locator("#north")).to_have_attribute("selected", "")
+    told(page)
+    expect(page.get_by_role("button", name="Show", exact=True)).to_have_count(0)
+    if not late:
+        expect(page.locator(".lf-live")).not_to_contain_text("Not sent")
+    assert acts(serve) == ["action"]
+    take_browser_errors(page)

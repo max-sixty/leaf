@@ -44,6 +44,7 @@ import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
 import { overlaps, shifted, union } from "../../lib/rect.js";
 import { createStateAtom } from "../../base/state-atom.js";
+import { barLane } from "../../features/margin-bars.js";
 
 
 
@@ -602,7 +603,8 @@ function standFolded(row         , on         ) {
 // walk crosses the target's own shadow tree and those of the hosts holding it, so their
 // words and controls bound its seat just as the document's do.
 //
-// A pin's seats, in the order it takes them, all touch its target (`seatRow`): just
+// A pin's seats, in the order it takes them, all touch its target or the lane its bars
+// stand in (`seatRow`): just
 // outside the target's top-right corner; for a run of text or a quoted passage, whose
 // corner is its own words' rather than the block's, just after its last word, where a
 // reader finishes it (each of these two only where no other block stands level with
@@ -812,8 +814,9 @@ export function pinSeating(
         clipped?.bottom ?? Infinity,
       ),
     };
+    const lane = barLane(target, read.extent);
     const seatsAt = (size        ) => {
-      const space = { size, gap, inset, bounds };
+      const space = { size, gap, inset, bounds, lane };
       const seats = seatsBy(parts, home, inline, Boolean(words), room, {
         ...space,
         floor,

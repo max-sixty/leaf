@@ -120,14 +120,13 @@ from leaf_dev.page_fixtures import copy_page_logs, record_run_context
 from leaf_dev.review_scenario import (
     COMMENTS,
     EDITED_NAMES,
-    HELD_TURN,
     REQUEST,
-    SLEEP,
     USER_TURN,
     activity,
     answers,
     attempt,
     claimed,
+    held_turn,
     name_manager,
     picked_up,
     post,
@@ -756,18 +755,15 @@ class Terminal:
         raise NotImplementedError
 
     def compact(self) -> Callable[[], list[dict]]:
-        """Start compacting the session, as its user does, ending the turn that runs, if
-        one does, with what it owes unanswered. Return what reads, once the compaction
-        has ended, the session's records since, for `context_read`."""
+        """Ask for the session to be compacted, as its user does, once the turn that
+        runs, if one does, has ended with what it owes unanswered. Return what reads,
+        once the compaction has ended, the session's records since, for
+        `context_read`."""
         raise NotImplementedError
 
     def leave(self) -> None:
         """End the session as its user does, and return once it has."""
         raise NotImplementedError
-
-    def sleeping(self) -> bool:
-        """Whether the shell command of the user's turn runs."""
-        return any(SLEEP in command for command in self.running_commands.values())
 
     def listening(self) -> bool:
         """Whether Leaf listens for the session's input between its turns: whether a
@@ -1077,18 +1073,16 @@ class Terminal:
         name, that the session read once it had compacted, and what the agent said in
         the thread."""
         first, second = EDITED_NAMES
-        turn = self.user_turn(page, HELD_TURN)
+        release = page.parent / ".leaf-edited"
+        turn = self.user_turn(page, held_turn(release))
         url = require(running_server(page), "no page server")["url"]
         comment = post(url, "edited")
         self.until(
             lambda: turn in picked_up(page, comment),
             "edited: the user's turn was not handed the comment",
         )
-        # A hook records the pickup before the harness reads its output, so the
-        # comment is in the session's context only a moment later.
-        self.hear(5)
-        self.until(
-            self.sleeping, "edited: the user's turn did not go on to its second command"
+        self.await_command(
+            release.name, "edited: the user's turn did not go on to its second command"
         )
         require(
             not answers(page, comment),
@@ -1104,16 +1098,18 @@ class Terminal:
             }
         )["id"]
         since = self.compact()
-        require(
-            not answers(page, comment) and not answers(page, edit),
-            "edited: the comment was answered before the session compacted, so the "
-            "case did not arise",
-        )
+        release.touch()
         self.settle(
             lambda: bool(answers(page, edit)), "edited: the edit was not answered"
         )
+        entered = list(context_read(since()))
+        require(
+            any(answers(page, edit)[0]["id"] in text for _, text in entered),
+            "edited: the comment was answered before the session compacted, so the "
+            "case did not arise",
+        )
         read = []
-        for source, text in context_read(since()):
+        for source, text in entered:
             held = [name for name in EDITED_NAMES if name in text]
             delivery = delivery_in(text) or delivery_in(source)
             if held or delivery:

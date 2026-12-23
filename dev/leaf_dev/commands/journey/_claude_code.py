@@ -376,11 +376,17 @@ class ClaudeCode(Terminal):
         self.say(turn)
         self.until(self.sleeping, "the user's turn did not start its command")
 
-    def sleeping(self) -> bool:
-        """Whether the user's turn is in its shell step: whether the pane's own
-        processes, and no other journey's, run its command."""
+    def running(self, command: str) -> bool:
+        """Whether the pane's own processes, and no other journey's, run `command`."""
         pane = self.tmux("display-message", "-p", "-t", self.pane, "#{pane_pid}")
-        return runs(int(pane), SLEEP)
+        return runs(int(pane), command)
+
+    def sleeping(self) -> bool:
+        """Whether the user's turn is in its shell step."""
+        return self.running(SLEEP)
+
+    def await_command(self, text: str, what: str) -> None:
+        self.until(lambda: self.running(text), what)
 
     def hear(self, seconds: float) -> None:
         require(not self.exited.exists(), f"Claude Code exited\n{self.screen()}")
@@ -391,11 +397,10 @@ class ClaudeCode(Terminal):
         return "Compacting conversation" in self.screen()
 
     def compact(self) -> Callable[[], list[dict]]:
-        """Type `/compact`, which Claude Code queues behind a running turn, and return
-        once the compaction runs (`Terminal.compact`)."""
+        """Type `/compact`, which Claude Code queues behind a running turn
+        (`Terminal.compact`)."""
         before = len(native_records(self.home, self.session))
         self.say("/compact")
-        self.until(self.compacting, "the compaction did not start")
 
         def since() -> list[dict]:
             records = native_records(self.home, self.session)[before:]
@@ -779,6 +784,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
 
         started = time.monotonic()
         cc.compact()
+        cc.until(cc.compacting, "compacting: the compaction did not start", 30)
         user.comment("compacting")
         require(cc.compacting(), "compacting: the compaction ended before the comment")
         cc.until(answered("compacting"), "compacting: the comment was not answered")

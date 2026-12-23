@@ -147,13 +147,17 @@ USER_TURN = (
     "in a separate tool call, run `printf 'verified\\n'`. Then reply with the single "
     "word done."
 )
-# The user's own turn, whose first tool boundary hands it a comment that it leaves
-# unanswered while its second command runs.
-HELD_TURN = (
-    f"Run `python3 -c 'import time; {SLEEP}'` in the shell, in the foreground, twice: "
-    "in two separate tool calls, the second once the first has ended. Leave any Leaf "
-    "comment unanswered in this turn, then reply with the single word done."
-)
+
+
+def held_turn(release: Path) -> str:
+    """The user's own turn, whose first tool boundary hands it a comment that it leaves
+    unanswered, and whose second command runs until the file `release` exists."""
+    return (
+        f"Run `python3 -c 'import time; {SLEEP}'` in the shell, in the foreground. Then, "
+        "in a separate tool call once that has ended, run "
+        f"`until [ -e {release} ]; do sleep 0.1; done` in the foreground. Leave any Leaf "
+        "comment unanswered in this turn, then reply with the single word done."
+    )
 
 
 def prepare(arm: Path, state: Path, page: Path) -> None:

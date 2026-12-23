@@ -456,7 +456,7 @@ lf-playground[controls] {
     align-self: start;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--lf-sp-2);
+    gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
     min-inline-size: 0;
     --lf-playground-note-width: 0px;
   }

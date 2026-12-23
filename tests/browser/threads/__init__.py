@@ -432,6 +432,8 @@ SEAT_DIFF = (
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
     '@@ -1 +1 @@\n-return "old"\n+return "new"\n'
 )
+# The same file once a fix rewrites its new line, which takes that line's thread off it.
+SEAT_DIFF_REWRITTEN = SEAT_DIFF.replace('"new"', '"newer"')
 
 
 THIRTY_LINES = "\n".join(f"Pasted line {n}" for n in range(30))

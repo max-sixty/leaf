@@ -5619,10 +5619,8 @@ new file mode 120000
         ("same-type-text", "old", "target"),
         ("same-type-text", "new", "target"),
     ]:
-        key = json.dumps([path, side, 1], separators=(",", ":"))
-        line = page.locator(f"lf-diff [data-lf-datum='{key}']")
+        line = page.locator(f"lf-diff [data-lf-datum-label='{path} · {side} line 1']")
         expect(line).to_have_text(text)
-        expect(line).to_have_attribute("data-lf-datum-label", f"{path} · {side} line 1")
         comment = page.get_by_role(
             "button", name=f"Comment on {path} · {side} line 1", exact=True
         )

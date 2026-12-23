@@ -724,7 +724,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
     expect(inline.get_by_role("button", name="Send", exact=True)).to_be_focused()
     rendered(page)
     page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", patch + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+        serve.page_dir, "review-patch", patch.replace('"new"', '"newer"')
     )
     told(page)
     expect(inline).to_have_count(0)
@@ -831,10 +831,12 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
     rendered(page)
     expect(inline.locator("leaf-text")).to_be_visible()
     page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", patch + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+        serve.page_dir, "review-patch", patch.replace('"new"', '"newer"')
     )
     told(page)
-    expect(page.locator("lf-diff").get_by_text("new = 1", exact=True)).to_be_visible()
+    expect(
+        page.locator("lf-diff").get_by_text('return "newer"', exact=True)
+    ).to_be_visible()
     expect(inline).to_have_count(0)
     expect(after).to_be_focused()
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
@@ -966,7 +968,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     rendered(page)
     expect(inline.locator("leaf-text")).to_be_visible()
     page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", patch + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+        serve.page_dir, "review-patch", patch.replace('"new"', '"newer"')
     )
     told(page)
     # Tab is a newer location intent while the same native editing generation remains
@@ -976,7 +978,9 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     second = page.locator("#second-link")
     expect(second).to_be_focused()
     wait_until_ready(page)
-    expect(page.locator("lf-diff").get_by_text("new = 1", exact=True)).to_be_visible()
+    expect(
+        page.locator("lf-diff").get_by_text('return "newer"', exact=True)
+    ).to_be_visible()
     expect(inline).to_have_count(0)
     expect(second).to_be_focused()
     expect(page.locator(".lf-margin-preview")).to_have_count(0)

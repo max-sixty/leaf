@@ -957,6 +957,7 @@ def hold_routes(target, pattern=None, *, when=None):
     block, yielding an empty list.
     """
     held: list = []
+    holds = True
     registered: list[tuple[object, object]] = []
     patterns = (
         ()
@@ -967,7 +968,7 @@ def hold_routes(target, pattern=None, *, when=None):
     )
 
     def callback(route):
-        if when is None or when(route):
+        if holds and (when is None or when(route)):
             held.append(route)
         else:
             route.continue_()
@@ -990,6 +991,9 @@ def hold_routes(target, pattern=None, *, when=None):
                 target.unroute(pat, cb)
         raise
     else:
+        # A request that arrives during the release goes on by itself: held, it would
+        # keep `unroute_all` waiting for good.
+        holds = False
         for route in list(held):
             route.continue_()
         held.clear()

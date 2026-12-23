@@ -360,7 +360,8 @@ export const drawingOf = (about         ) =>
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
-// `column` is the part's left edge. A surface making its room reads this alone
+// `column` is the part's left edge. What stands in a table's cell is cleared as its
+// whole row (`side-table`). A surface making its room reads this alone
 // (`makeRoom`).
 export function attachmentClearance(
   target         ,
@@ -369,7 +370,12 @@ export function attachmentClearance(
   if (!visibleTargetParts(target).length) return null;
   const about = point ?? target;
   const drawing = drawingOf(about);
-  const [subject, row] = drawing === about ? [target, point] : [drawing, about];
+  const tableRow = drawing === about && about.closest("td, th")?.closest("tr");
+  const [subject, row] = tableRow
+    ? [tableRow, null]
+    : drawing === about
+      ? [target, point]
+      : [drawing, about];
   const clips = new Map();
   const shown = union(
     shownParts(subject)

@@ -1187,6 +1187,49 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
             expect(target).to_have_attribute(*mark)
 
 
+@pytest.mark.parametrize("cell", ["words", "paragraphs"])
+def test_a_comment_in_a_table_cell_leaves_the_rest_of_its_row_in_view(
+    browser, serve, cell
+):
+    """The user selects words in the last column of a table with no room beside it, or in
+    the first of two paragraphs there, and sends a comment. The box they type in and its
+    card stand under or over the row, not beside the cell, where they would cover the
+    row's name."""
+    says = "It asks first and removes nothing without a yes, for guests as for dishes."
+    rows = "".join(
+        f'<tr id="row-{name}"><th scope="row" style="min-width: 16rem">'
+        f'{name.title()}</th><td>done</td><td id="what-{name}">'
+        + (says if cell == "words" else f"<p>{says}</p><p>{says}</p>")
+        + "</td></tr>"
+        for name in ("remove", "export", "refuse")
+    )
+    source = leaf_page(
+        "Table",
+        f'<h1>Three jobs</h1><table id="jobs" data-width="wide">{rows}</table>',
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    row = page.locator("#row-refuse").bounding_box()
+    first = "" if cell == "words" else " > p:first-child"
+    box = page.locator(f"#what-refuse{first}").bounding_box()
+    y = box["y"] + 10
+    select(page, (box["x"] + 200, y), (box["x"] + 320, y))
+
+    def clear_of_the_row(surface):
+        expect(surface).to_be_visible()
+        rendered(page)
+        box = surface.bounding_box()
+        assert (
+            box["y"] >= row["y"] + row["height"] or box["y"] + box["height"] <= row["y"]
+        ), (box, row)
+
+    clear_of_the_row(page.locator(".lf-anchored-comment-box"))
+    page.keyboard.press("c")
+    page.keyboard.type("Does it ask twice?")
+    page.keyboard.press("Enter")
+    clear_of_the_row(page.locator(".lf-margin-preview"))
+
+
 def test_a_scroll_that_carries_the_anchored_comment_box_writes_nothing(browser, serve):
     """The comment box a selection raises rides a scroll with its passage in the same
     plane, writing nothing, as the card does."""

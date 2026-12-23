@@ -333,7 +333,7 @@ def test_a_revision_that_rewrites_a_draft_leaves_the_user_where_they_stand(
         ),
         "replace and insert drafts",
     )
-    wait_for_revision(page, 2)
+    wait_for_revision(page, 3)
     expect(page.locator("#plan .lf-draft-body")).to_have_text("Ship it on Monday.")
     expect(page.locator("#arriving .lf-draft-body")).to_have_text("Newly inserted.")
     expect(editor).to_have_js_property("value", "Ship it, but louder.")

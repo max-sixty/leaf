@@ -1025,6 +1025,29 @@ def test_an_example_with_long_names_fits_a_phone(
         assert held.evaluate("box => box.scrollWidth <= box.clientWidth"), box
 
 
+def test_the_queue_page_works_from_the_number_in_its_box(browser, serve):
+    page = open_page(browser, serve(named_source("queue")))
+    work = page.get_by_role("spinbutton", name="Average work per request")
+    for typed, shown in (("20000", "20.0 s"), ("0", "0.0 ms"), ("200", "200 ms")):
+        work.fill(typed)
+        expect(page.locator("#work-part")).to_have_text(shown)
+
+
+def test_next_on_me_opens_the_folded_note_its_question_stands_in(browser, serve):
+    page = open_page(browser, serve(named_source("orders-store")))
+    note = page.locator("#note-s5")
+    question = page.locator("#reports-route-q")
+    button = page.get_by_role("button", name="The agent’s note on s5’s replica lag")
+    button.click()
+    expect(note).to_be_hidden()
+    page.keyboard.press("m")
+    expect(question).to_be_focused()
+    expect(question).to_be_visible()
+    expect(button).to_have_attribute("aria-expanded", "true")
+    button.click()
+    expect(note).to_be_hidden()
+
+
 def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, serve):
     """The selected thread may strengthen its contour, but it stays hollow.
 

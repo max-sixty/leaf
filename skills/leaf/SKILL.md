@@ -179,10 +179,10 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    Try its controls after that, in the file opened from disk, since Leaf records a press on the
    served page as the user's.
 
-4. **End your turn** with the page's address and anything you need from the user. Their
-   input wakes you, and so does anything that breaks as Leaf then loads the page itself at other
-   widths. First review and stamp, once, a page that outlives this conversation, such as a
-   dashboard or a shared report (`references/page-checkpoints.md`, "Review a record").
+4. **End your turn** with the page's address and anything you need from the user. Their input
+   wakes you, as does anything that breaks when Leaf loads the page at other widths. First
+   review and stamp, once, a page that outlives this conversation, such as a dashboard or a
+   shared report (`references/page-checkpoints.md`, "Review a record").
 
    In Claude Code, end every turn with a line of its own, at most 200 characters, which files
    the session in the user's list: `needs input: <what you want back>` while a question on the
@@ -198,14 +198,14 @@ they asked for turns up, such as the new count.
 
 **Change the page by saving it.** Edit `<page>/index.html` itself, and save as soon as the edit
 is written. A save keeps the user's place and the words and picks they haven't sent, so a
-change of words, figures or data needs no check or reading first. Look at the page again, or
-dig further, only after the save, and only where that could change what you gave them, as a
-chart you rebuilt could. However they ask, change what they asked for and leave everything else
-where it was, including the options they could still pick. Where the change has to move
-something else, say what you moved. Where they judge the change by eye, such as more air, a
-bigger title or a calmer red, save your best guess and put the control for it on the page, so
-that they settle it themselves and send you the value. End the turn with its address and a line
-on what it doesn't say.
+change of words, figures or data needs no check or reading first. Look again, or dig further,
+only after the save, and only where that could change what you gave them, as a chart you
+rebuilt could. However they ask, change what they asked for and leave everything else where it
+was, including the options they could still pick. Where the change has to move something else,
+say what you moved. Where they judge the change by eye, such as more air, a bigger title or a
+calmer red, save your best guess and put the control for it on the page, so that they settle it
+themselves and send you the value. They have the page open, so end the turn with its address
+and a line on what it doesn't say.
 
 **Once they answer in chat or a comment,** an approval included, first say what they decided,
 in your reply and on the page, its opening included, so that it no longer reads as waiting for

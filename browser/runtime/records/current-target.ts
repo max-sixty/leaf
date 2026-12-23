@@ -321,7 +321,7 @@ export function currentLocationOrigin(get: AtomRead = readAtom): WalkOrigin | nu
     // A thread or a question with no page place, such as a general thread open in the
     // panel or a task on the whole page on its On card, is still where a user in it is.
     if (place?.isConnected || closestAcross(node, PLACELESS)) {
-      const tab = place?.closest('[role="tab"][aria-selected="true"]');
+      const tab = place && closestAcross(place, '[role="tab"][aria-selected="true"]');
       const panel = tab?.ariaControlsElements?.[0];
       return panel
         ? { node, place: panel, kind: "enter" }

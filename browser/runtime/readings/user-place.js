@@ -104,7 +104,14 @@ import {
   scrollChoices,
 } from "../dom/scrolling.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
-import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
+import {
+  closestAcross,
+  hostIn,
+  isText,
+  renderedParent,
+  under,
+  upFrom,
+} from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
@@ -458,7 +465,8 @@ const pointed = () => {
   const { x, y } = pointerAt();
   const hit = document.elementFromPoint(x, y);
   return (
-    hit?.closest(PRESSES) ?? (inChrome(hit) ? hit?.closest("[tabindex]") : null) ?? null
+    closestAcross(hit, PRESSES) ??
+    (inChrome(hit) ? closestAcross(hit, "[tabindex]") : null)
   );
 };
 export function holdUserPlace() {

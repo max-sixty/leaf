@@ -1,5 +1,5 @@
 import { declarationFor, inChrome, servedElements } from "/runtime/check-api.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { builtIn, upFrom } from "/runtime/lib/shadow-tree.js";
 import { at, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
@@ -214,7 +214,7 @@ export function trappedMargins() {
 // generated boxes. The arrangement reading (layout.js) counts the same items.
 /** @param {Element} box */
 export const laidOutItems = (box) =>
-  [...box.children].filter((child) => {
+  [...builtIn(box, "children")].filter((child) => {
     if (child.matches(generated)) return false;
     const c = getComputedStyle(child);
     return c.display !== "none" && c.position !== "absolute" && c.position !== "fixed";
@@ -320,7 +320,8 @@ export function apparatusAmongAuthored() {
     if (
       served.has(el) ||
       (!el.matches(".lf-ui") && inWidgetBox(parent)) ||
-      (served.size && ![...parent.children].some((s) => s !== el && served.has(s))) ||
+      (served.size &&
+        ![...builtIn(parent, "children")].some((s) => s !== el && served.has(s))) ||
       parent.closest(generated) ||
       inChrome(parent) ||
       declared(parent) ||

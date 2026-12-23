@@ -125,7 +125,7 @@ import {
   threadLanding,
 } from "../records/thread/placement.js";
 import { focusDestination } from "../dom/focus.js";
-import { reportTravel } from "../records/thread/destination.js";
+import { leaveCard, reportTravel } from "../records/thread/destination.js";
 import type {
   ThreadCardOpen,
   ThreadPart,
@@ -269,12 +269,11 @@ export function scrollToElement(
   return ready;
 }
 
-export function scrollToRange(where: Range) {
+export function scrollToRange(where: Range, intent = retainUserIntent()) {
   if (!placeHolder(where)) return undefined;
   // Reveal from where the words are drawn: text a host's slot takes stands in that slot,
   // inside the host's tree, which its light-tree holder (`placeHolder`) is outside.
   const start = where.startContainer;
-  const intent = retainUserIntent();
   const { ready, pending } = reveal(
     isElement(start) ? start : renderedParent(start),
     intent,
@@ -289,9 +288,9 @@ export function scrollToRange(where: Range) {
 
 // A passage is scrolled to where its words start (readings/passage-geometry.js,
 // `passageStart`): a search's match, the comment box brought back to its passage.
-export function scrollToPassage(segments: readonly Segment[]) {
+export function scrollToPassage(segments: readonly Segment[], intent?: UserIntent) {
   const start = passageStart(segments);
-  return start.length ? scrollToRange(rangeOf(start)) : undefined;
+  return start.length ? scrollToRange(rangeOf(start), intent) : undefined;
 }
 
 /** What a surface floating over the page does as an arrival lands under it: puts
@@ -491,7 +490,8 @@ function createAnchorTravel({
   notifications: NotificationsService;
   scope: Scope.Scope;
 } & Effect.Success<typeof navigations>) {
-  // A navigation to a place that is no thread's, whose steps are `work`.
+  // A navigation to a place that is no thread's, whose steps are `work`. It leaves the
+  // thread open beside a passage it hid (records/thread/destination.js, `leaveCard`).
   const travelTo = <A>(
     retained: UserIntent,
     work: (mayArrive: UserIntent) => Promise<A>,
@@ -499,10 +499,24 @@ function createAnchorTravel({
   ) => {
     const { intent, run } = navigate(retained, null);
     return run(
-      Effect.promise(() => work(intent)),
+      Effect.tap(
+        Effect.promise(() => work(intent)),
+        Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+          leaveCard((atom) => registry.get(atom)),
+        ),
+      ),
       superseded,
     );
   };
+
+  // A step of the page's search to a match out of sight, which can stand in a tab that
+  // hides the passage of the thread the user is leaving. It adds no history entry.
+  const showMatch = (segments: readonly Segment[]) =>
+    travelTo(
+      retainUserIntent(),
+      async (mayArrive) => scrollToPassage(segments, mayArrive),
+      undefined,
+    );
 
   // A remembered passage carries semantic words, never retained DOM endpoints.
   // Resolve on each side of reveal/focus so a revision cannot leave stale nodes in
@@ -927,6 +941,7 @@ function createAnchorTravel({
         false,
       ),
     arriveEditor,
+    showMatch,
     restoreSelection,
     followFragment,
     returnToFragment,

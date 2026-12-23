@@ -32,12 +32,7 @@ import {
 import { threadLeading, threadWord } from "../records/thread/workflow.js";
 import { shortAgo } from "../state/clock.js";
 import { agentAtom } from "../state/semantic-state.js";
-import {
-  isNews,
-  lastChange,
-  newestFirst,
-  threadCounts,
-} from "../state/thread/model.js";
+import { isNews, lastChange, newestFirst } from "../state/thread/model.js";
 
 type ThreadRecord = ThreadCollection["threads"][number];
 
@@ -46,6 +41,20 @@ type ThreadsBaseline = Readonly<{
   rows: ReadonlyMap<string, { section: string; at: number }>;
   drafts: ReadonlySet<string>;
 }>;
+
+/** Whether a search for `words` finds the thread, in Threads and in the menu: by its
+ *  name, its messages and summaries as they read, and the words it is about, as its head
+ *  quotes them (`threadPassage`). */
+export const threadHolds = (get: AtomRead, thread: ThreadRecord, words: string) =>
+  [
+    inlineText(threadName(thread)),
+    inlineText(anchorLabelWith(get, threadPassage(thread), thread.root.about)),
+    ...thread.msgs.map(messageText),
+    ...thread.summaries.map(messageText),
+  ]
+    .join(" ")
+    .toLowerCase()
+    .includes(words.toLowerCase());
 
 export function createThreads(
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"],
@@ -63,25 +72,12 @@ export function createThreads(
   // as what left On Me stands under Done, each unread row marked. The user chose this,
   // with Threads as the On view's tab, over Open, Unread, Drafts and Resolved filters,
   // which a second row of tabs would have to hold. Each group reads newest first
-  // (`threadsListing`). A search reads every thread's name, its messages and summaries
-  // as they read, and the words it is about, as its head quotes them (`threadPassage`),
-  // and lists matches as one list. The threads come in the log's order.
+  // (`threadsListing`). A search lists its matches (`threadHolds`) as one list. The
+  // threads come in the log's order.
   function shownThreads(get: AtomRead) {
     const sought = words(get);
     const list = get(threadStateAtom).collection.threads;
-    return sought
-      ? list.filter((thread) =>
-          [
-            inlineText(threadName(thread)),
-            inlineText(anchorLabelWith(get, threadPassage(thread), thread.root.about)),
-            ...thread.msgs.map(messageText),
-            ...thread.summaries.map(messageText),
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(sought),
-        )
-      : list;
+    return sought ? list.filter((thread) => threadHolds(get, thread, sought)) : list;
   }
 
   // A row joining Threads while the list stands, a thread the agent starts, or a row
@@ -354,7 +350,6 @@ export function createThreads(
     return {
       drafts: draftsListing(get).rows,
       open,
-      openCount: searched ? open.length : threadCounts(threads).open,
       resolved: resolvedOpen ? resolved : [],
       hasResolved: resolved.length > 0,
       resolvedCount: threads.filter((thread) => thread.resolved).length,

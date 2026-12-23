@@ -305,14 +305,7 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
         at += len(shown_text[at:]) - len(shown_text[at:].lstrip())
         record, at = decoder.raw_decode(shown_text, at)
         shown.append(record)
-    assert [record["kind"] for record in shown] == [
-        "action",
-        "action",
-        "action",
-        "undo",
-        "undo",
-        "undo",
-    ]
+    assert [record["kind"] for record in shown] == ["action", "action", "undo", "undo"]
 
     # The browser's command: what it posts, before the door stamps anything.
     command_fields = (
@@ -409,8 +402,7 @@ def test_the_event_log_page_quotes_the_registry():
     explained = [
         '"choose": ',
         '"record": ',
-        '"unit": "option"',
-        '"creates": ',
+        '"words": ',
         '"answer": ',
         '"awaits": ',
         '"value": ',

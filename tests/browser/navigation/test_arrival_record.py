@@ -45,6 +45,7 @@ from leaf_dev.browser import (
     PANEL_THREAD,
     on_tab,
 )
+from leaf_dev.example_data import named_source
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -401,21 +402,23 @@ def test_a_reload_keeps_focus_on_a_control_in_a_comment_box(serve, browser):
     expect(undo).to_be_focused()
 
 
-def test_a_reload_keeps_focus_on_the_add_beside_an_option_being_added(serve, browser):
-    """Focus on the press that adds an option the user is writing in, beside the box
-    they wrote it in, comes back to that press after a reload, so Enter adds the option,
-    as it does for a control in a comment's box: the option's box is a draft's box like
-    any other (records/draft-editors.js, `draftFocus`)."""
+def test_a_reload_keeps_focus_on_the_send_beside_an_answer_being_written(
+    serve, browser
+):
+    """Focus on the press that sends the answer the user is writing under a question's
+    options comes back to that press after a reload, so Enter sends it, as it does for a
+    control in a comment's box: the field is a draft's box like any other
+    (records/draft-editors.js, `draftFocus`)."""
     page = open_page(browser, serve(QUESTION_PAGE))
-    another = page.locator("#jobs .lf-another")
-    field = another.locator("leaf-text")
-    write(field, "An option of mine.")
+    cell = page.locator("#jobs .lf-options-write")
+    field = cell.locator("leaf-text")
+    write(field, "An answer of mine.")
     page.keyboard.press("Tab")
-    add = another.get_by_role("button")
-    expect(add).to_be_focused()
+    send = cell.get_by_role("button")
+    expect(send).to_be_focused()
     reload(page)
-    expect(field).to_have_js_property("value", "An option of mine.")
-    expect(add).to_be_focused()
+    expect(field).to_have_js_property("value", "An answer of mine.")
+    expect(send).to_be_focused()
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -570,6 +573,28 @@ def test_a_reload_keeps_the_line_read_by_its_words_where_the_window_narrowed(
     # A raw offset would land hundreds of pixels away once the paragraphs above wrap
     # onto twice the lines; the words come back within a line of where they stood.
     assert abs(lead.evaluate("el => el.getBoundingClientRect().top") - top) <= 40
+
+
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+def test_a_reload_keeps_the_place_while_a_comparison_below_takes_its_size(
+    request, serve, engine
+):
+    """The release notes hold a before and after picture, whose panes take their size
+    once the page has put the reader back where they were."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(named_source("release-notes"))
+    )
+    page.evaluate("scrollTo({top: 300, behavior: 'instant'})")
+    scroll_settled(page)
+    page.wait_for_function("navigation.transition === null")
+    page.reload()
+    wait_until_ready(page)
+    page.wait_for_function(
+        "[...document.querySelectorAll('lf-shot img')].every((img) => img.complete)"
+    )
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(300, abs=2)
 
 
 # A page whose margin holds a suggestion's Accept and threads' markers, far enough down

@@ -1833,8 +1833,9 @@ const showing = (host             , args          , changes                     
     }),
   );
 
-/* Measures a form sticking above the preview in Leaf's layout, so that the preview's
- * sticky headers and keyboard landings clear it (`--lf-playground-controls-height`). */
+/* Measures a form sticking over the preview in Leaf's layout, so that the preview's
+ * sticky headers, keyboard landings and comment marks clear it
+ * (`--lf-playground-controls-height`). */
 const measuring = (host             , changes                         ) =>
   Stream.callback     ((queue) =>
     Effect.gen(function* () {
@@ -1846,9 +1847,7 @@ const measuring = (host             , changes                         ) =>
       const measure = () => {
         const deck = controls();
         const height =
-          deck &&
-          getComputedStyle(deck).position === "sticky" &&
-          getComputedStyle(deck).order === "0"
+          deck && getComputedStyle(deck).position === "sticky"
             ? Math.round(deck.getBoundingClientRect().height * 64) / 64
             : 0;
         const foot = [...feet()].find((node) => node.offsetHeight)?.offsetHeight ?? 0;

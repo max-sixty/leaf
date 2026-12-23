@@ -605,8 +605,7 @@ export function createOnLists({
     const grouping = onMe.groupingWith(get);
     const says = grouping === "plan" ? null : grouping;
     // A record a card carries stays on that card, ended or not, and is not duplicated in
-    // Done. Each group counts what still waits in it while answered cards keep their
-    // seats, and only Done's items open as lines while Done is unfolded.
+    // Done, whose items open as lines only while it is unfolded.
     const held = new Set(items.flatMap(({ id }) => carrying.get(id) ?? []));
     const shown = new Set([...items.map(({ id }) => id), ...held]);
     const finished = lists.done.filter(({ id }) => !shown.has(id));
@@ -616,7 +615,6 @@ export function createOnLists({
       .map((group) => ({
         key: group.key,
         title: group.title,
-        count: group.items.filter((item) => listOf(item) === "user").length,
         folds: false,
         open: true,
         items: group.items.map((item) =>
@@ -672,7 +670,7 @@ export function createOnLists({
         return {
           key: group.key,
           title: group.title,
-          count: group.items.length,
+          ...(group.folds && { count: group.items.length }),
           folds: group.folds,
           open,
           items: open
@@ -687,11 +685,13 @@ export function createOnLists({
       const progress = planProgress(goals);
       groups.unshift({
         key: "plan",
-        title: joinInline(
-          ["Plan", ...goals.map(({ record }) => onListTitleWith(get, record))],
-          " · ",
-        ),
-        count: `${progress.done} of ${progress.total}`,
+        title: open
+          ? "Plan"
+          : joinInline(
+              ["Plan", ...goals.map(({ record }) => onListTitleWith(get, record))],
+              " · ",
+            ),
+        ...(!open && { count: `${progress.done} of ${progress.total}` }),
         folds: true,
         open,
         items: open ? planCards(goals, get) : [],

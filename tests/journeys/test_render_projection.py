@@ -346,7 +346,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     )
     assert {
         (key, action) for widget, _tag, key, action in in_force if widget == "ab-pick"
-    } == {("choose", "choose"), ("answer", "answer"), ("add", "add")}
+    } == {("choose", "choose"), ("answer", "answer")}
     failures = render_check_model.render_revision(browser, url).failures
     assert [
         (f.at, f.values["changed"]) for f in failures if f.code == "relative-render"

@@ -519,7 +519,7 @@ def test_a_widget_draws_its_authored_state_while_its_first_read_waits(browser, s
             "options => options.map((o) => o.id)"
         ),
     }
-    assert waiting == {"verbs": ["add", "answer", "choose"], "chosen": [], "drawn": []}
+    assert waiting == {"verbs": ["answer", "choose"], "chosen": [], "drawn": []}
     page.unroute("**/api/state*")
     for route in held:
         route.continue_()
@@ -609,7 +609,7 @@ def test_a_page_asks_its_source_before_reloading_onto_the_same_document(browser,
             if index == 0:
                 expect(panel_field(page)).to_have_attribute(
                     "placeholder",
-                    re.compile("^Waiting for Leaf to finish updating."),
+                    re.compile("^Leaf is updating"),
                 )
         assert page.evaluate("() => window.lfSameDocument === true"), (
             "the page reloaded onto the document it was already being served"

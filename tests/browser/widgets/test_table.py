@@ -165,7 +165,7 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
 
     # The agent rewrites one row and puts a new one in another's place, and marks both.
     revised = branches(*FOUR[:3], ("late", "Delete"))
-    for row in ("csv", "late"):
+    for row in ("nav", "late"):
         revised = revised.replace(f'<tr id="{row}"', f'<tr id="{row}" restated')
     page.close()
     stamp_page(serve.page_dir, revised, "two to look at")
@@ -173,13 +173,19 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
     expect_on_me(page, 1)
     stands(
         page,
-        csv=("left", "Delete"),
-        nav=("changed", "Keep"),
+        csv=("changed", "Keep"),
+        nav=("left", "Delete"),
         tax=("answered", "Keep"),
         late=("left", "Delete"),
     )
 
-    for row in ("csv", "late"):
+    # The keys go from the question to the first row it asks about, past the answered one.
+    page.keyboard.press("m")
+    expect(page.locator("#ask")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#nav")).to_be_focused()
+
+    for row in ("nav", "late"):
         with sending(page, f"{row} answered"):
             page.locator(f"#{row} [data-lf-answer=Delete]").click()
     with sending(page, "Done again"):

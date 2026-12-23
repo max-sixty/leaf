@@ -172,14 +172,14 @@ def test_titled_options_stand_apart_and_names_alone_join(browser, serve):
                 no.top > yes.top ? no.top - yes.bottom : no.left - yes.right),
               spacing: parseFloat(getComputedStyle(group).rowGap),
               edges: {group: edge(group), options: ['yes', 'no'].map((s) => edge(el(s))),
-                      add: edge(group.querySelector('.lf-another'))},
+                      field: edge(group.querySelector('.lf-options-write'))},
               pictures: ['yes', 'no'].map((s) =>
                 Math.round(el(`${s}-picture`)?.getBoundingClientRect().width ?? 0)),
             }];
           }))"""
     )
     for id in ("pictured", "widened", "across", "captured", "rowed", "worded"):
-        assert at[id]["edges"] == {"group": 0, "options": [1, 1], "add": 1}, (id, at)
+        assert at[id]["edges"] == {"group": 0, "options": [1, 1], "field": 1}, (id, at)
         joined = id == "rowed"
         assert at[id]["gap"] == (-1 if joined else at[id]["spacing"]), (id, at)
     for id in ("pictured", "widened", "captured", "rowed", "worded"):
@@ -486,9 +486,7 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
     round_trip(page)
     expect(page.locator("#idea-csv-export")).to_have_attribute("selected", "")
 
-    done = choices.get_by_role(
-        "button", name="Done: these picks are complete", exact=True
-    )
+    done = choices.get_by_role("button", name="Done", exact=True)
     done.tap()
     round_trip(page)
     expect_questions_answered(page, "1/1")
@@ -502,9 +500,7 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
     expect(page.locator("#idea-shared-filters")).to_have_attribute("selected", "")
     expect(page.locator("#idea-csv-export")).to_have_attribute("selected", "")
 
-    choices.get_by_role(
-        "button", name="Undo Done: reopen these options", exact=True
-    ).tap()
+    choices.get_by_role("button", name="Done", exact=True).tap()
     round_trip(page)
     expect_questions_answered(page, "0/1")
     choices.get_by_text("Export the filtered table", exact=True).tap()
@@ -956,84 +952,31 @@ def test_a_widget_digit_shadows_only_the_matching_question_alias(browser, serve)
     expect(ran).to_have_text("answer 3, local three, answer 1")
 
 
-def test_question_action_binding_badges_use_the_available_card_action_seats(
+def test_the_field_s_digit_stands_in_the_options_column_while_it_holds_words(
     browser, serve
 ):
-    """The draft route stands in the options' digit column, whether or not Add is live.
-
-    The options share one digit column at their start edges, and the route into the field
-    stands in it. Once content reveals Add and focus leaves the field, both actions are
-    available, the route where it was and Add at the field's end, whose seat the field
-    reserves before the face appears.
-    """
+    """The digit that reaches the field stands in the options' digit column, and stays
+    there beside the words the user wrote once they leave the field, clear of its Send."""
     page = open_page(browser, serve_questions(serve))
     resized(page, 900, 900)
 
     page.keyboard.press("m")
-    # Each option's digit in its own view, and the add field's in the group's.
-    selector = (
-        "#live-question :is(lf-option, .lf-another) > .lf-key-badge[data-lf-key-face]"
+    digits = page.locator(
+        "#live-question :is(lf-option, .lf-options-write) > .lf-key-badge[data-lf-key-face]"
     )
-    item = page.locator(selector)
-    expect(item).to_have_count(3)
-    # In the order they stand down the group.
-    centers = """nodes => nodes.map(node => {
-          const box = node.getBoundingClientRect();
-          return {x: box.left + box.width / 2, y: box.top + box.height / 2 + scrollY,
-                  right: box.right, text: node.dataset.lfKeyFace};
-        }).sort((a, b) => a.y - b.y)"""
-    question_centers = item.evaluate_all(centers)
-    assert [point["text"] for point in question_centers] == ["1", "2", "3"]
-    addition = page.locator("#live-question .lf-another")
-    submit = addition.locator(".lf-compose-submit")
-    empty_submit = submit.evaluate(
-        """el => { const box = el.getBoundingClientRect();
-                    return box.left + box.width / 2; }"""
-    )
-    assert question_centers[-1]["x"] == pytest.approx(question_centers[0]["x"], abs=0.5)
+    expect_key_faces(digits, "1", "2", "3")
+    starts = "els => els.map((el) => el.getBoundingClientRect().x)"
+    column, *rest = digits.evaluate_all(starts)
+    assert rest == pytest.approx([column, column], abs=0.5)
 
-    page.keyboard.press("Tab")
-    focused = page.locator(selector)
-    expect(focused).to_have_count(3)
-    focused_centers = focused.evaluate_all(centers)
-    assert [point["text"] for point in focused_centers] == ["1", "2", "3"]
-    assert len(question_centers) == len(focused_centers) == 3
-    assert len({round(point["x"], 1) for point in question_centers[:-1]}) == 1
-    for question_point, focused_point in zip(
-        question_centers, focused_centers, strict=True
-    ):
-        assert question_point["x"] == pytest.approx(focused_point["x"], abs=0.5)
-        assert question_point["y"] == pytest.approx(focused_point["y"], abs=0.5)
-
-    # Add must be ready before the next frame and the next keyboard gesture.
-    # Lit may commit in a microtask after the input event has finished bubbling.
-    page.evaluate("""() => {
-      window.__addEmptyBeforeFrame = new Promise(resolve => {
-        document.addEventListener('input', () => requestAnimationFrame(() => {
-          resolve(document.querySelector('#live-question .lf-compose-submit')
-            .hasAttribute('data-lf-empty'));
-        }), {once: true});
-      });
-    }""")
-    write(text_field(addition, name="Another option"), "A fourth option")
+    cell = page.locator("#live-question .lf-options-write")
+    submit = cell.locator(".lf-compose-submit")
+    write(text_field(cell, name="Something else"), "A fourth answer")
     page.keyboard.press("Tab")
     expect(submit).to_be_focused()
-    assert page.evaluate("window.__addEmptyBeforeFrame") is False
-    binding_badge = addition.locator("> .lf-key-badge[data-lf-key-face]")
-    expect(binding_badge).to_be_visible()
-    expect(submit).to_be_visible()
-    badge_box = binding_badge.bounding_box()
-    submit_box = submit.bounding_box()
-    assert badge_box is not None
-    assert submit_box is not None
-    # Add shows in the seat it had, and the digit stays in the options' column.
-    assert submit_box["x"] > question_centers[0]["right"]
-    assert submit_box["x"] + submit_box["width"] / 2 == pytest.approx(
-        empty_submit, abs=0.5
-    )
-    assert badge_box["x"] + badge_box["width"] / 2 == pytest.approx(
-        question_centers[0]["x"], abs=0.5
-    )
+    expect_key_faces(digits, "1", "2", "3")
+    assert digits.evaluate_all(starts) == pytest.approx([column] * 3, abs=0.5)
+    assert submit.bounding_box()["x"] > digits.last.bounding_box()["x"] + 40
     expect(
         page.locator(".lf-command-binding-badges .lf-command-binding-badge")
     ).to_have_count(0)

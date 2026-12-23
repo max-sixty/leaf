@@ -421,21 +421,37 @@ def test_skim_holds_the_reading_when_a_margin_mark_moves_up(
     expect(question).to_be_in_viewport()
 
 
-def test_read_leaves_native_anchoring_to_keep_a_place_without_a_stand_in(
-    firefox_browser, serve
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("nested", [False, True])
+def test_read_stands_a_closed_disclosure_where_its_words_were_read(
+    request, serve, engine, nested
 ):
-    """Read closes the disclosure being read and one above it. The next section
-    comes into view by native anchoring even though the folded page still scrolls."""
-    page = open_page(firefox_browser, serve(incident_with_rows(disclosures=True)))
+    """Read closes the long disclosure being read and one above it, and the summary
+    left showing takes the place of the words folded under it. One already in view
+    stays where it is."""
+    source = incident_with_rows(disclosures=True)
+    if nested:
+        source = source.replace(
+            "<details><summary>Supplemental rows</summary>",
+            "<details><summary>Supplemental</summary><details><summary>Rows</summary>",
+        ).replace("row 80\n</pre></details>", "row 80\n</pre></details></details>")
+    page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1440, 900)
-    depth(page, "Everything")
-    expect(page.locator("#rows")).to_be_visible()
-    read_rows_at(page, -100)
+    summary = 'summary:has-text("Supplemental")'
 
+    depth(page, "Everything")
+    read_rows_at(page, -700)
     depth(page, "Read")
     expect(page.locator("#rows")).to_be_hidden()
-    rendered(page)
-    expect(page.locator("#incident-missed h2")).to_be_in_viewport()
+    assert 0 < top(page, summary) < page.viewport_size["height"] / 3
+
+    depth(page, "Everything")
+    read_rows_at(page, 180)
+    stood = top(page, summary)
+    assert stood > 0
+    depth(page, "Read")
+    expect(page.locator("#rows")).to_be_hidden()
+    assert top(page, summary) == pytest.approx(stood, abs=2)
 
 
 def centre_x(locator):

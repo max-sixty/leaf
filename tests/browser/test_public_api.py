@@ -55,8 +55,6 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
                 "list": "<ul><li>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>",
                 "inline": '<div>Use <span data-lf-gen="1" data-lf-said>cpu</span>.</div>',
                 "br": "Line one<br>Line two",
-                "island": "<div>Intro <span data-lf-markdown-words><strong>bold</strong>"
-                " tail</span> rest</div>",
                 "inlineDiv": '<div style="display:inline">Alpha</div>'
                 '<div style="display:inline">beta</div>',
                 "blockSpan": '<span style="display:block">Alpha</span>'

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tuesday bakes · Millrace Bakery</title>
+    <link rel="stylesheet" href="drawer.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Tuesday bakes</h1>
+      <p>Order by 7 for collection tomorrow.</p>
+    </header>
+
+    <main class="bakes">
+      <article class="bake">
+        <span class="swatch rye"></span>
+        <h2>Seeded rye</h2>
+        <p>Dark, sour, keeps a week</p>
+        <b>£4.20</b>
+      </article>
+      <article class="bake">
+        <span class="swatch bun"></span>
+        <h2>Cardamom bun</h2>
+        <p>Knotted, sticky, best warm</p>
+        <b>£2.80</b>
+      </article>
+      <article class="bake">
+        <span class="swatch tart"></span>
+        <h2>Plum tart</h2>
+        <p>The last of the plums</p>
+        <b>£3.60</b>
+      </article>
+      <article class="bake">
+        <span class="swatch loaf"></span>
+        <h2>Oat loaf</h2>
+        <p>Soft crumb, good toast</p>
+        <b>£3.90</b>
+      </article>
+    </main>
+
+    <button
+      class="basket-button"
+      type="button"
+      aria-expanded="false"
+      aria-controls="basket"
+    >
+      Basket · 3
+    </button>
+
+    <div class="scrim"></div>
+    <section class="drawer" id="basket" aria-label="Your basket">
+      <span class="handle"></span>
+      <h2>Your basket</h2>
+      <ul>
+        <li><span>Seeded rye</span><span>£4.20</span></li>
+        <li><span>Cardamom bun × 2</span><span>£5.60</span></li>
+      </ul>
+      <p class="total"><span>Total</span><span>£9.80</span></p>
+      <button class="pay" type="button">Order for tomorrow</button>
+    </section>
+
+    <script>
+      const button = document.querySelector(".basket-button");
+      const set = (open) => {
+        document.body.classList.toggle("drawer-open", open);
+        button.setAttribute("aria-expanded", open);
+      };
+      button.addEventListener("click", () => set(true));
+      document.querySelector(".scrim").addEventListener("click", () => set(false));
+      document.querySelector(".handle").addEventListener("click", () => set(false));
+    </script>
+  </body>
+</html>

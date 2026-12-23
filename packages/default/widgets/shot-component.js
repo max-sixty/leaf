@@ -478,7 +478,7 @@ const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
   /** Whether the frames show their captures' names, and the header doesn't. */
   named: Schema.Boolean,
-  /** How wide Fit drew a capture, in CSS pixels, as the image options last opened. */
+  /** The share of a capture's own width Fit draws it at, as last read. */
   fit: Schema.NullOr(Schema.Number),
   view: View,
   scale: Scale,

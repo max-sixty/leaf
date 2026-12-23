@@ -856,7 +856,8 @@ diff --git a/README.md b/README.md
     )
     told(page)
     expect(inline).to_have_count(0)
-    expect(added).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    replacement = page.locator("[data-lf-datum-label='app.py · new line 2']")
+    expect(replacement).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     for comment in comments:
         view = open_panel_thread(page, comment["id"])
         expect(view.locator(".lf-anchor-status")).to_have_text("Earlier data")

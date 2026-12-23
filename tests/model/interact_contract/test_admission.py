@@ -1,5 +1,5 @@
-"""What the event door admits: picks and moves on stated pages, created children and
-ids, undos, reactions, authorship and recorded dependencies."""
+"""What the event door admits: picks, the user's own words and moves on stated pages,
+undos, reactions, authorship and recorded dependencies."""
 
 import json
 import threading

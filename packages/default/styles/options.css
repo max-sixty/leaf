@@ -475,6 +475,9 @@ lf-options > [part~="write"] {
     --lf-compose-pad-inline-start: calc(
       var(--lf-option-pad-inline) + var(--lf-option-lead)
     );
+    --lf-compose-action-foot: calc(
+      var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-icon-action-face)) / 2
+    );
     position: static;
     & > leaf-text {
       min-block-size: 0;

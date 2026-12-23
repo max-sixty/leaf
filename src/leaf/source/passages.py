@@ -248,10 +248,9 @@ def _underscores(state, silent: bool) -> bool:
 def markdown_dialect(message: bool, html: bool = False):
     """The browser's safe Markdown dialect for one of its readings, with its linkify
     and task lists (lib/markdown.js, `makeMarkdown`; `renderMarkdown` says how the
-    readings differ). A thread message and a user-created child's words read as a
-    message, and a Markdown body reads as a file. `html` keeps the raw HTML an
-    agent's message holds (`message_markup`), which every other reading shows as
-    text."""
+    readings differ). A thread message reads as a message, and a Markdown body as a
+    file. `html` keeps the raw HTML an agent's message holds (`message_markup`), which
+    every other reading shows as text."""
     from markdown_it import MarkdownIt
     from markdown_it.renderer import RendererHTML
     from mdit_py_plugins.tasklists import tasklists_plugin

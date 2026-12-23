@@ -82,8 +82,8 @@ def direct_dependencies(event: dict, spec: dict) -> list[str]:
 def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict:
     """Resolve one validated verb using its sending document's declaration.
 
-    The event records the fold unit, direct dependencies, created child tag,
-    and the semantic definition of the operation. The scope with its revision
+    The event records the fold unit, direct dependencies, and the semantic
+    definition of the operation. The scope with its revision
     names the sending document. A later registry may change that operation;
     the old event remains history instead of being read as the new operation."""
     origin = record["tag"]

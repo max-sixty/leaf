@@ -825,8 +825,8 @@ def stamp_grammars(registry: dict) -> dict:
     its `id` and that a verb's `contract` attribute is a string; an input's source
     attribute is one already, written by `complete_declarations` where the declaration
     left it out. Validation and an author reading the entry read the rest here. A
-    schema a declaration lists for `id` is replaced, not kept: Leaf names a created
-    child, an asking widget and a pane by id, and one whose `id` took no string could
+    schema a declaration lists for `id` is replaced, not kept: Leaf names an
+    asking widget and a pane by id, and one whose `id` took no string could
     never be named. Another such attribute's schema may be `true`, which then becomes
     the grammar alone, or `false`, which admits no value already and is left as it is.
 

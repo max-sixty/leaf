@@ -96,6 +96,32 @@ def test_words_answer_a_question_and_undo_puts_them_back_in_the_field(browser, s
     expect(field).to_have_js_property("value", "Ask the neighbours first")
 
 
+def test_undo_from_the_field_takes_back_the_answer_just_sent_from_it(browser, serve):
+    """Enter leaves the user in the empty field, where ⌘Z takes the answer back and puts
+    its words there to go on with. Once the field holds words, ⌘Z is for the typing."""
+    page = open_page(browser, serve(QUESTION_PAGE))
+    group = page.locator("#bracket")
+    field = text_field(group, name="Something else", exact=True)
+    own = group.locator("lf-option[data-lf-gen]")
+    write(field, "Ask the neighbours")
+    with sending(page, "the answer"):
+        page.keyboard.press("Enter")
+    expect(own).to_have_count(1)
+    undo(page)
+    expect(own).to_have_count(0)
+    expect(field).to_be_focused()
+    expect(field).to_have_js_property("value", "Ask the neighbours")
+    page.keyboard.type(" first")
+    with sending(page, "the answer again"):
+        page.keyboard.press("Enter")
+    expect(own).to_contain_text("Ask the neighbours first")
+
+    page.keyboard.type("Or")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(field).to_have_js_property("value", "")
+    expect(own).to_have_count(1)
+
+
 def test_several_answers_hold_the_users_words_beside_their_picks(browser, serve):
     """Where a question takes several answers, what the user types stands beside their
     picks and what they typed before, until Done. A press on one of their answers puts

@@ -104,8 +104,7 @@
    its drawing, go back to its passage's draft or the page's, a reply's to its thread's
    reply box, a rewrite's to the message's rewrite, and a widget's action's to the
    widget's draft for its verb, wherever the verb declares the words it records (a body
-   record or a created child's words), so any package's widget gets them back with no
-   code of its own. Resume writing goes to them. Words a widget set from a press, as a
+   record or `words`), so any package's widget gets them back with no code of its own. Resume writing goes to them. Words a widget set from a press, as a
    template's, come back too: nothing the log or the drafts keep says whether an
    action's words were typed, and a draft the user can discard costs less than typed
    words dropped because the widget's box wasn't drawn when they pressed ⌘Z, as after
@@ -129,8 +128,9 @@
    ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
    between revisions, is ordered the same way, and no clock decides. Inside a freshly
    reopened, untouched editor for that same draft, ⌘Z is undo's rather than the box's
-   (`reopenedBoxes`), so clicking back into a box whose words just vanished and pressing
-   ⌘Z brings them back. Taking it back gives its words
+   (`untouchedBoxes`), so clicking back into a box whose words just vanished and pressing
+   ⌘Z brings them back. So it is in the box a widget's action sent its words from, which
+   the send leaves empty and the user in. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
    discarded", offers ⌘Z's press by the rule above (`offerUndo`), and under a finger the
@@ -465,15 +465,23 @@ function writtenIn(
   }
 }
 
-// The words a widget's action wrote, given back to the widget's draft for that verb, the
-// box they were written in, once the action is taken back: those the widget no longer
+// The words a widget's action records, with the widget's draft for that verb, the box
+// they were written in. Null for one that records none.
+function actionWritten({ widget, verb, detail, meaning }: UndoEvent) {
+  const words = detail ? declaredWords({ detail, meaning }) : [];
+  return widget && verb && words.length
+    ? { widget, verb, words, meaning, ctx: widgetDraft(widget, verb) }
+    : null;
+}
+// A widget's action's words given back once it is taken back: those the widget no longer
 // holds, since an action carries every word that stands beside what it records.
-function giveBackActionWords({ widget, verb, detail, meaning }: UndoEvent) {
-  if (!widget || !verb || !detail) return;
+function giveBackActionWords(event: UndoEvent) {
+  const written = actionWritten(event);
+  if (!written) return;
+  const { widget, verb, words, meaning, ctx } = written;
   const standing = widgetStateWith(readAtom, widget)[verb]?.detail;
   const held = standing ? declaredWords({ detail: standing, meaning }) : [];
-  const words = declaredWords({ detail, meaning }).filter((said) => !held.includes(said));
-  giveBackWords(widgetDraft(widget, verb), words.join("\n\n"));
+  giveBackWords(ctx, words.filter((said) => !held.includes(said)).join("\n\n"));
 }
 
 // Is any of the destination visible past the chrome at rest?
@@ -627,17 +635,23 @@ function withdrawable(get: AtomRead, event: UndoEvent) {
   );
 }
 
-// The boxes reopened on the edit the newest discard threw away, untouched since (the
-// header): each by the scope its own element names, with the discard ⌘Z there takes
-// back.
-const reopenedBoxes = (get: AtomRead): readonly KeyScopeAddress[] => {
-  const held = newestDiscard(get);
-  if (!held) return [];
-  const reading = get(draftAtom(held.ctx));
+// The boxes whose words the user's newest gesture took, reopened after a discard or
+// emptied by a widget's action, and untouched since (the header): each by the scope its
+// own element names, with the gesture ⌘Z there takes back.
+const untouchedBoxes = (get: AtomRead): readonly KeyScopeAddress[] => {
+  const event = next(get);
+  const ctx = !event
+    ? null
+    : event.kind === "discard"
+      ? event.ctx
+      : (actionWritten(event)?.ctx ?? null);
+  const of = event?.attempt;
+  if (ctx === null || of === undefined) return [];
+  const reading = get(draftAtom(ctx));
   if (reading && !reading.sending) return [];
-  return readEditorsForContext(get, held.ctx).flatMap(({ input }) => {
+  return readEditorsForContext(get, ctx).flatMap(({ input }) => {
     const [scope] = input?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
-    return scope ? [{ scope, of: held.attempt }] : [];
+    return scope ? [{ scope, of }] : [];
   });
 };
 
@@ -664,9 +678,9 @@ const available = (get: AtomRead) => {
     : !unaccountedGesture(get) && Boolean(undoable(get));
 };
 const UNDO = { scope: "page", command: "history.undo" } as const;
-// The command stands on the page, and on each reopened box itself, which the keyboard
+// The command stands on the page, and on each untouched box itself, which the keyboard
 // reads before the keys a box keeps for its typing (dom/keyboard/key-reading.ts), so
-// ⌘Z in one takes the discard back.
+// ⌘Z in one takes back what emptied it.
 const undoScopes = Atom.make((get): readonly KeyScope[] => {
   // Said from the gesture the next press takes (`next`) rather than `undoable`, so a
   // reading being applied leaves the words standing while it holds the press back.
@@ -686,7 +700,7 @@ const undoScopes = Atom.make((get): readonly KeyScope[] => {
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
-    ...reopenedBoxes(get).map((box) => ({
+    ...untouchedBoxes(get).map((box) => ({
       ...box,
       stands: "around" as const,
       title: null,

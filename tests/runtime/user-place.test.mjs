@@ -12,6 +12,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { byUser } from "./user-event.mjs";
 
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { recentPlaceInput } from "/runtime/dom/focus.js";
@@ -219,13 +220,17 @@ test("a node the change hid or removed holds nothing", () => {
   scroller.remove();
 });
 
+let stood = 10;
+function pointerMoves(to) {
+  const movement = new Event("pointermove");
+  Object.defineProperties(movement, { clientX: { value: to }, clientY: { value: to } });
+  document.dispatchEvent(movement);
+}
 // The pointer moved to rest over `node`, as the platform reports what lies under it.
 /** @param {Element | null} node */
 function restOn(node) {
   document.elementFromPoint = () => node;
-  const movement = new Event("pointermove");
-  Object.defineProperties(movement, { clientX: { value: 10 }, clientY: { value: 10 } });
-  document.dispatchEvent(movement);
+  pointerMoves(++stood);
 }
 
 test("the keep puts back the first place the change moved", () => {
@@ -260,6 +265,21 @@ test("the keep puts back the first place the change moved", () => {
   restOn(null);
 });
 
+test("a move sent where the pointer already stands names no place", () => {
+  const { scroller, item, scrollTo } = laidOut();
+  const [resting, held] = [item("resting", 1120), item("held", 1150)];
+  scroller.append(resting, held);
+  scrollTo(1100);
+  restOn(resting);
+  held.tabIndex = 0;
+  held.focus();
+  // WebKit sends one as a scroll passes under a still pointer.
+  pointerMoves(stood);
+  assert.equal(recentPlaceInput(), "focus");
+  scroller.remove();
+  restOn(null);
+});
+
 test("a place the change left still keeps its scroller", () => {
   const { scroller, item, at, scrolled, scrollTo } = laidOut();
   const [above, below] = [item("above", 1150), item("below", 1300)];
@@ -282,7 +302,8 @@ test("a place the change left still keeps its scroller", () => {
 
 test("the keep yields to a scroll or the user's own act, and typing leaves it kept", () => {
   /** @param {string} type @param {Element} at */
-  const key = (type, at) => at.dispatchEvent(new Event(type, { bubbles: true }));
+  const key = (type, at) =>
+    at.dispatchEvent(byUser(new Event(type, { bubbles: true })));
   for (const [act, typed, kept] of [
     [
       "a scroll under way",

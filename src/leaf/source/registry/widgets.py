@@ -76,9 +76,7 @@ def _validate_widget_schema(tag: str, entry: dict, path) -> None:
             ) from error
 
 
-def validate_widget_relations(
-    registry: dict, declarations: dict, data: dict, path
-) -> None:
+def validate_widget_relations(registry: dict, declarations: dict, path) -> None:
     """Hold each declaration to the others and to the layer's facts, refusing with
     the first finding in each. A declaration's checks run in order, each relying on
     the ones before it, and read the others only as their schemas admit them, so
@@ -86,23 +84,17 @@ def validate_widget_relations(
     with gathering() as unit:
         for tag, entry in declarations.items():
             with unit():
-                _validate_widget_relations(
-                    tag, entry, registry, declarations, data, path
-                )
+                _validate_widget_relations(tag, entry, registry, declarations, path)
 
 
 def _validate_widget_relations(
-    tag: str, entry: dict, registry: dict, declarations: dict, data: dict, path
+    tag: str, entry: dict, registry: dict, declarations: dict, path
 ) -> None:
-    properties = _validate_widget_structure(
-        tag, entry, registry, declarations, data, path
-    )
+    properties = _validate_widget_structure(tag, entry, path)
     awaits = _validate_widget_predicates(tag, entry, properties, path)
     _validate_widget_interactions(tag, entry, registry, awaits, path)
     validate_widget_state_relations(tag, entry, declarations, path)
-    validate_widget_record_contracts(
-        tag, entry, properties, registry, declarations, path
-    )
+    validate_widget_record_contracts(tag, entry, properties, path)
     validate_deciding_verb(tag, entry, path)
     validate_widget_retirement(tag, entry, declarations, path)
 
@@ -119,16 +111,12 @@ def widget_advice(tag: str, registry: dict, path) -> list[Finding]:
     """What the element declaration of `tag` in `registry`, read with its defaults
     written in, advises its author, each finding naming the file `path`: a data
     input's source attribute not declared a string, which `leaf data`'s own grammar
-    still checks; a measured input whose source or run receipt an instance may
-    leave out, so that instance is never compared with its source's latest run; and
-    a position record whose `within` names no container the declarations place
-    at or inside the widget (`_containers`), so a drop of the widget's own members is
-    refused at admission. The last is advice, not a refusal, because it can still
-    work: a container outside the declared membership may stand in a member's
-    markup, and another package may declare the membership that places it."""
+    still checks; and a position record whose `within` names no container the
+    declarations place at or inside the widget (`_containers`), so a drop of the
+    widget's own members is refused at admission. The last is advice, not a refusal,
+    because it can still work: a container outside the declared membership may stand in
+    a member's markup, and another package may declare the membership that places it."""
     entry = registry[tag]
-    properties = entry["attributes"].get("properties", {})
-    required = set(entry["attributes"].get("required", []))
     found = []
     members = _members(registry)
     for verb, spec in state_specs(entry):
@@ -144,34 +132,6 @@ def widget_advice(tag: str, registry: dict, path) -> list[Finding]:
                     verb=verb,
                     within=record["within"],
                     containers=containers,
-                )
-            )
-    for input_name, spec in entry.get("inputs", {}).items():
-        source_attr = spec.get("source")
-        if source_attr and not _typed(properties, source_attr, "string"):
-            found.append(
-                registry_finding(
-                    "data-source", path, tag, input=input_name, attr=source_attr
-                )
-            )
-        if (run_attr := spec.get("measured")) is None:
-            continue
-        if source_attr not in required:
-            found.append(
-                registry_finding(
-                    "measured-source", path, tag, input=input_name, attr=source_attr
-                )
-            )
-        run_schema = properties.get(run_attr)
-        if not (
-            run_attr in required
-            and isinstance(run_schema, dict)
-            and run_schema.get("type") == "string"
-            and run_schema.get("minLength", 0) >= 1
-        ):
-            found.append(
-                registry_finding(
-                    "measured-run", path, tag, input=input_name, attr=run_attr
                 )
             )
     return found
@@ -207,52 +167,16 @@ def _containers(tag: str, registry: dict, members: dict) -> list[str]:
     return sorted(name for name in inside | {tag} if name in members)
 
 
-def _validate_widget_structure(
-    tag: str, entry: dict, registry: dict, declarations: dict, data: dict, path
-) -> dict:
-    if unknown := sorted(set(entry.get("owners", [])) - set(declarations)):
-        raise registry_error(
-            "unknown-declarations", path, tag, key="owners", names=unknown
-        )
+def _validate_widget_structure(tag: str, entry: dict, path) -> dict:
     attributes = entry["attributes"]
     properties = attributes.get("properties", {})
     required = set(attributes.get("required", []))
     layout = entry.get("reading-role")
-    if layout:
-        if entry.get("content") != "markup":
-            raise registry_error(
-                "requires",
-                path,
-                tag,
-                key="reading-role",
-                needs="content",
-                value="markup",
-            )
-        if (layout == "pane" and "label" not in required) or not _typed(
-            properties, "label", "string"
-        ):
-            raise registry_error(
-                "reading-role-attr", path, tag, role=layout, attr="label"
-            )
-    # `leaf data set` validates a source's value against its contract, so an input
-    # that can bind a source names a contract this vocabulary declares. An input that
-    # only reads another widget's output matches that output by the contract's name,
-    # and the package holding the output declares the contract.
-    for input_name, spec in entry.get("inputs", {}).items():
-        contract = spec["contract"]
-        if "source" in spec and contract not in data["contracts"]:
-            raise registry_error(
-                "data-contract", path, tag, input=input_name, contract=contract
-            )
-    for output_name, spec in entry.get("outputs", {}).items():
-        if spec["contract"] not in data["contracts"]:
-            raise registry_error(
-                "unknown-output-contract",
-                path,
-                tag,
-                output=output_name,
-                contract=spec["contract"],
-            )
+    if layout and (
+        (layout == "pane" and "label" not in required)
+        or not _typed(properties, "label", "string")
+    ):
+        raise registry_error("reading-role-attr", path, tag, role=layout, attr="label")
     # A `refers` attribute the widget hasn't got leaves the widget out of every pass
     # that reads it, with no error anywhere, so the door refuses it.
     if unknown := sorted(set(entry.get("refers", {})) - set(properties)):
@@ -279,7 +203,7 @@ def _validate_widget_predicates(tag: str, entry: dict, properties: dict, path) -
         for attr, values in condition.items():
             if attr not in properties:
                 raise registry_error(
-                    "predicate-attribute", path, tag, key=declaration, attr=attr
+                    "undeclared-attributes", path, tag, key=declaration, names=[attr]
                 )
             schema = properties[attr]
             for value in values:
@@ -308,9 +232,6 @@ def _validate_widget_predicates(tag: str, entry: dict, properties: dict, path) -
     }
     if dynamic := sorted(data_bindings & mutable_values):
         raise registry_error("binding-written", path, tag, attrs=dynamic)
-    for spec in entry.get("inputs", {}).values():
-        if (run_attr := spec.get("measured")) in mutable_values:
-            raise registry_error("run-written", path, tag, attr=run_attr)
     return awaits
 
 

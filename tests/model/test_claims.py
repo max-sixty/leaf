@@ -171,8 +171,8 @@ def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkey
     assert claim_record_2["cwd"] == str(work)
     assert presence_model.presence(page_dir, [])["session_cwd"] == str(work)
     # Diagnostic joins survive replacement/ending of the live claim and lifecycle.
+    from leaf.base.event_reader import read_events
     from leaf.commands.tasks import take_in_hand
-    from leaf.log.event_log import read_events
     from leaf.log.observation_log import read_observations
 
     append_carried_log_record(
@@ -319,6 +319,7 @@ def test_a_session_whose_shell_is_sandboxed_claims_its_page(page_dir, monkeypatc
     ("refused", "command"),
     [
         ('(deny file-write* (subpath "{state}"))', ["page", "claim"]),
+        ('(deny file-read* file-write* (subpath "{state}"))', ["page", "claim"]),
         ("(deny network-bind)", ["server", "start"]),
     ],
 )
@@ -327,7 +328,8 @@ def test_a_sandbox_refusal_says_to_run_outside_it(
 ):
     """Claude Code's sandbox lets a command write only its working directory and
     temporary files, not Leaf's state home, which a claim writes, and bind no port
-    unless the user allows it. Each refusal says so in one line naming the sandbox
+    unless the user allows it. Antigravity's hides the state home from reads too, so
+    it looks absent. Each refusal says so in one line naming the sandbox
     and what to do, whether the command or the server it starts meets it, rather
     than a traceback or an OS error the agent would read as the host's."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "confined")
@@ -857,13 +859,14 @@ def test_second_claim_requires_alongside_and_names_held_pages(
     assert "--lifetime persistent" not in refused_claim.output
     assert transaction_model.held_pages("s-one") == [page_dir.resolve()]
 
-    # Second `server start` refuses before starting and also offers persistent.
+    # Second `server start` refuses before starting. It offers persistent first: what a
+    # second page is served for is most often a copy to try things on.
     refused_start = runner.invoke(cli_model.cli, ["server", "start", str(second)])
     assert refused_start.exit_code != 0
     assert str(page_dir.resolve()) in refused_start.output
-    assert "leaf page close <page>" in refused_start.output
-    assert "--alongside" in refused_start.output
-    assert "--lifetime persistent" in refused_start.output
+    ways = ("--lifetime persistent", "--alongside", "leaf page close <page>")
+    offered = [refused_start.output.index(way) for way in ways]
+    assert offered == sorted(offered), refused_start.output
     assert started_calls == []
 
     # `--lifetime persistent` and `--alongside` both pass the gate on `server start`.

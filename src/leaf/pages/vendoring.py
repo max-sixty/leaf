@@ -3,7 +3,7 @@
 A page records its selection (`registry.storage.LAYER`); every Leaf that reads it
 composes the layer itself (`layer.selected_layer`). A package selected by name is the
 reading Leaf's, bundled or installed on its machine. A package selected by path is
-copied into the page's `packages/` and recorded as that copy, since the path names a
+copied into the page's `package-copies/` and recorded as that copy, since the path names a
 directory relative to where `page init` ran, which no other reader can find: the
 Codex adapter, a server started elsewhere, or the website's container. Edits to it
 reach the page at the next `page init --package`. Changing the selection, or
@@ -11,9 +11,8 @@ taking the page to this Leaf's page protocol, refreshes an active revision from
 valid source before returning, so deliveries use the new vocabulary without needing
 a browser or state read first. Invalid source keeps its last good revision and
 reports its check errors. A page with no active revision stays unactivated. A server
-another copy of Leaf started hands its page to this one (`follow_copy`),
-which renews the page's layer where it needs that and restarts the server under
-this Leaf.
+another copy of Leaf started is restarted under this one as the session holding the
+page asks (`hosting.move_server`), or as the page is renewed (`renew_layer`).
 
 A page's look is one of the packages it lists, Leaf's own `reading` among them: Leaf
 composes the mandatory layer and then the listed packages in order
@@ -28,54 +27,55 @@ and `page init` returns the selection it recorded.
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
-import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.claims import claim_path, remove_claim
-from leaf.base.findings import Finding, hold, note, release
+from leaf.base.event_reader import read_events, revision_events
+from leaf.base.files import refuse_stray_link
+from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import page_locked, serving_locked
-from leaf.base.loaded_copy import LoadedCopy
-from leaf.base.locations import first_overlap, located, path_is_within, paths_same
+from leaf.base.locations import (
+    first_overlap,
+    path_is_within,
+    path_location,
+    paths_same,
+)
 from leaf.base.machine import user_instructions
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import (
     HTML_NAME,
     PACKAGES_DIR,
     PAGE_OWNED_DIRS,
     PAGE_OWNED_FILES,
 )
-from leaf.base.server import read_service
 from leaf.base.service import (
-    claim_is_active,
+    claimant_matches,
     held_elsewhere,
     is_preview,
     page_claim,
     refuse_held,
+    refuse_past_hooks,
 )
-from leaf.base.sessions import hooks_run_here
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
-    check_servable,
+    hide_from_git,
     restarting_server,
-    serving_incarnation,
 )
-from leaf.records.transaction import PageTransaction
-from leaf.serving.server_lifetime import follow_server
+from leaf.records.transaction import PageTransaction, reading_page
 from leaf.source.layer import (
-    checked_layer_inputs,
     compose_layer,
-    input_paths,
-    layer_inputs,
-    named_package,
-    package_files,
+    layer_roots,
+    read_layer,
+    refuse_overlap,
+    ships,
 )
+from leaf.source.package import Package, read_package
 from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.registry.storage import (
     IncompatibleLayer,
@@ -122,7 +122,7 @@ def cmd_init(
             f"{page_dir} does not exist; initialize it before planning a change"
         )
     if made:
-        _refuse_package_target(page_dir, layer_inputs(selected or ()))
+        _refuse_package_target(page_dir, layer_roots(selected or ()))
         page_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     harness = session_harness()
     plan = None
@@ -142,6 +142,7 @@ def cmd_init(
                     raise
     if plan is None:
         refuse_held(page_dir, harness)
+        _refuse_held_past_hooks(page_dir, harness)
         if dry_run:
             with page_locked(page_dir):
                 plan = _plan_page(page_dir, selected, fresh=False)
@@ -151,6 +152,7 @@ def cmd_init(
             note(unready)
     # A plan is missing only where a `still` turned false, and this init passes none.
     assert plan is not None
+    hide_from_git(page_dir)
     # What the selected packages advise their authors, who chose them here.
     note(*plan.advice)
     result = {"page": str(page_dir), "packages": plan.record["packages"]}
@@ -170,10 +172,18 @@ def _can_renew(page_dir: Path, harness: Harness | None) -> bool:
     )
 
 
+def _refuse_held_past_hooks(page_dir: Path, harness: Harness | None) -> None:
+    """`service.refuse_past_hooks` where `harness`'s session holds the page. Any Leaf
+    changes a page nobody holds, since hooks read only the pages their session holds,
+    and a command that takes the page is refused as it prepares its claim
+    (`service.prepare_claim`)."""
+    if harness is not None and claimant_matches(page_claim(page_dir), harness):
+        refuse_past_hooks(page_dir, harness)
+
+
 def renew_layer(
     page_dir: Path,
     harness: Harness | None,
-    server_id: str | None = None,
     *,
     deadline: float | None = None,
 ) -> Finding | None:
@@ -189,37 +199,35 @@ def renew_layer(
     the agent's judgment, and the first Leaf to act for the page's session makes it
     instead: a write command naming the page (`cli.resolve_dir`, `cli.claim`,
     `renew_for_serve`), the prompt hook
-    serving the page again (`reconnect`), a hook that reads the session's pages
-    (`renew_held`), or the restart of a page server that follows the session's copy
-    (`follow_copy`). A command that only reads the page leaves it as it is.
+    serving the page again (`reconnect`), or a hook that reads the session's pages
+    (`renew_held`). A command that only reads the page leaves it as it is.
     Only the session holding the page renews it, or any caller while no live
     session does: another session may still run the
     Leaf that initialized the page, which renewing would lock out of it, and its own
     first hook under this Leaf renews it. Nor does it renew a page a newer Leaf
-    initialized, which `_plan_page` refuses. `server_id`, where given, limits the
-    renewal to a page that server still serves (`hosting.serving_incarnation`), read
-    under the serving lock the renewal's restart holds. A hook passes its
+    initialized, which `_plan_page` refuses, and it raises
+    `service.refuse_past_hooks`'s refusal for a page whose session's hooks run an older
+    Leaf. A hook passes its
     `deadline`, past which it won't wait for another change to the page's server
     (`_reinit`).
 
     What it finds is why the renewal was refused, or the `page check` errors that
     keep index.html from activating under the new layer, since a source an older
-    Leaf accepted may fail this one's checks. A log this Leaf can't read raises
-    `refusals.PageUnreadable` instead: the page is refused rather than the
-    renewal, so a command naming the page stops, and a reader of all the
-    session's pages skips it. None where the page needed no
+    Leaf accepted may fail this one's checks. A log this Leaf can't read, or an
+    earlier version whose package broke, raises `refusals.PageUnreadable` instead:
+    the page is refused rather than the renewal, so a command naming the page stops,
+    and a reader of all the session's pages skips it. None where the page needed no
     renewal or took one cleanly. Each of these readings is
     taken again under the page lock and transaction the renewal holds, since another
     Leaf, newer or older, may re-initialize the page or another session take it in
     between."""
 
     def renewable() -> bool:
-        return _can_renew(page_dir, harness) and (
-            server_id is None or serving_incarnation(page_dir) == server_id
-        )
+        return _can_renew(page_dir, harness)
 
     if not renewable():
         return None
+    _refuse_held_past_hooks(page_dir, harness)
     try:
         errors, _ = _reinit(page_dir, None, harness, renewable, deadline)
     except PageUnreadable:
@@ -249,130 +257,21 @@ def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
 def renew_held(
     page_dir: Path,
     session_id: str,
-    server_id: str | None = None,
     *,
     deadline: float | None = None,
 ) -> Finding | None:
     """`renew_layer` for a reader acting for `session_id`, the session holding the
     page: a hook that reads the session's pages (`hook_transport.read_plans`), as the
     prompt and Stop hooks do and a tool boundary does with something to carry or a
-    status check due, and the restart of a page server under another copy
-    (`follow_copy`). After an update in place that moves the page protocol, the
-    restart's renewal comes before the session's next hook, so the successors of the
-    session's watch and of Codex's adapter, which only read the page, deliver its
-    input once the renewal lands.
+    status check due.
 
     A page another session holds is left alone, and so is a developer preview
-    (`service.is_preview`), whose preview watcher owns its runtime and protocol,
-    and one whose session's hooks last ran another Leaf (`sessions.hooks_run_here`),
-    as a server another harness's copy started, replaced in place, can serve a page
-    a session of another harness took since: renewed, the page would be one its
-    session's hooks can no longer read. `server_id` and a hook's `deadline` are
-    `renew_layer`'s."""
+    (`service.is_preview`), whose preview watcher owns its runtime and protocol. A
+    hook's `deadline` is `renew_layer`'s."""
     held = page_claim(page_dir)
-    if (
-        held is None
-        or held["id"] != session_id
-        or is_preview(page_dir)
-        or not hooks_run_here(session_id)
-    ):
+    if held is None or held["id"] != session_id or is_preview(page_dir):
         return None
-    return renew_layer(page_dir, claim_harness(held), server_id, deadline=deadline)
-
-
-def follow_copy(page_dir: Path, server_id: str) -> None:
-    """`server _follow`: restart at its address, under this Leaf, the server
-    `server_id` names, which another copy started: the copy this Leaf replaced at
-    the same path, as that server asks (`server_lifetime.stop_when_service_ends`), or
-    another Leaf, as the hooks of a session running this Leaf ask for a
-    page the session holds (`reconnect`).
-
-    A page at an older page protocol, as an update can leave it, is renewed first,
-    while the server `server_id` names still serves it, for the live session holding the page (`renew_held`) or while none does
-    (`renew_layer`). After an update in place, no hook runs before this
-    renewal, so the successors of the session's watch and of Codex's adapter read the
-    page once it lands. The renewal restarts the server itself, and takes turns with a
-    hook's renewal of the same page (`_reinit`).
-
-    Otherwise the restart (`hosting.restarting_server`) follows, for the session
-    holding the page, unless the page changed since the follow was asked: a server
-    another start put in place of the one `server_id` names, such as a checkout's or
-    the renewal's, keeps running; a page this Leaf still can't serve, as one whose
-    renewal was refused, stays with the server serving it
-    (`hosting.check_servable`); a disabled service stays stopped; and a session
-    service whose session has ended retires after its grace, as it would have on the
-    old copy. The follow restarts any enabled service whose record still names
-    `server_id`, even when no server is running, so a successor revives a service
-    whose old server a displaced follow stopped before its own restart failed. If
-    another in-place update replaces this copy before or during the restart, the
-    follow hands over to the copy now at `state.PLUGIN_ROOT`
-    (`server_lifetime.follow_server`). These checks and the restart hold the page's
-    serving lock (`leases.serving_locked`), so any other change to the page's server
-    comes wholly before or after them.
-
-    Nothing reads a follow's output, so what it notes, such as what holds a renewal
-    back or a restart that leaves the server stopped, and why it refused a page, is
-    queued for the live session holding the page (`wake.queue_waking`)."""
-    hold()
-    try:
-        _follow_copy(page_dir, server_id)
-    finally:
-        told = [str(found) for found in release()]
-        if (
-            told
-            and (held := page_claim(page_dir)) is not None
-            and claim_is_active(held)
-        ):
-            from leaf.agents.wake import queue_waking
-
-            queue_waking(held["id"], told)
-
-
-def _follow_copy(page_dir: Path, server_id: str) -> None:
-    loaded = LoadedCopy()
-
-    def displaced() -> bool:
-        return loaded.replaced() or not Path(sys.executable).exists()
-
-    hand_over = False
-    try:
-        if displaced():
-            hand_over = True
-        else:
-            held = page_claim(page_dir)
-            try:
-                if held is None or not claim_is_active(held):
-                    renew_layer(page_dir, None, server_id)
-                elif unready := renew_held(page_dir, held["id"], server_id):
-                    note(unready)
-            except PageUnreadable as unreadable:
-                note(
-                    Finding(
-                        "page-unreadable",
-                        values={"page": str(page_dir), "error": str(unreadable)},
-                    )
-                )
-                return
-            with serving_locked(page_dir):
-                if displaced():
-                    hand_over = True
-                elif serving_incarnation(page_dir) == server_id:
-                    check_servable(page_dir)
-                    service = read_service(page_dir)
-                    held = page_claim(page_dir)
-                    live = claim_is_active(held)
-                    if service and service["lifetime"] == "session" and not live:
-                        return
-                    with restarting_server(
-                        page_dir, claim_harness(held) if live else None
-                    ):
-                        pass
-    except Exception:
-        if not displaced():
-            raise
-        hand_over = True
-    if hand_over:
-        follow_server(page_dir, server_id)
+    return renew_layer(page_dir, claim_harness(held), deadline=deadline)
 
 
 def _reinit(
@@ -392,10 +291,10 @@ def _reinit(
     A rewrite holds the page's serving lock (`leases.serving_locked`) from `still`'s
     second reading through the restart, since the page lock can't span the restart
     whose stop takes it. So no start lands on the page while its record is
-    rewritten, and two renewals at once, as a hook reading the session's pages and
-    the restart of a server that follows the session's copy can make, take turns:
-    the second finds the page renewed and changes nothing. A hook passes its
-    `deadline`, past which it is refused rather than wait. A re-initialization that
+    rewritten, and two renewals at once, as two hooks of the session can make, take
+    turns: the second finds the page renewed and changes nothing. A hook passes its
+    `deadline`, past which it is refused rather than wait for the lock or end a running
+    server, and leaves a start under way to finish by itself. A re-initialization that
     changes nothing takes no lock and so writes nothing; the plan is taken again
     only under the transaction (`_init_page`)."""
     with page_locked(page_dir):
@@ -404,12 +303,44 @@ def _reinit(
         plan = _plan_page(page_dir, selected, fresh=False)
     if not plan.changed:
         return [], plan
-    with serving_locked(page_dir, deadline=deadline):
+    with reading_page(page_dir):
+        _refuse_unreadable(page_dir)
+    with serving_locked(page_dir, deadline=deadline) as lock:
         with page_locked(page_dir):
             if not still():
                 return [], None
-        with restarting_server(page_dir, harness), page_locked(page_dir):
+        with (
+            restarting_server(page_dir, harness, lock=lock, deadline=deadline),
+            page_locked(page_dir),
+        ):
             return _init_page(page_dir, selected, still)
+
+
+def _refuse_unreadable(page_dir: Path) -> None:
+    """Refuse a page this Leaf can't read before a renewal takes it from the Leaf that
+    can: every reading skips an event of a type this Leaf doesn't
+    know, as one an update renamed or dropped, and what was said on a version whose
+    files it can't find would be read on another, or nowhere. The page keeps its record,
+    so each later renewal refuses it again, and its server goes on serving the user."""
+    from leaf.source.revision_artifact import manifest_path
+
+    events = read_events(page_dir)
+    if unknown := {event["kind"] for event in events} - kernel_event_kinds().keys():
+        raise PageUnreadable(
+            f"its log holds events of types this Leaf doesn't know: "
+            f"{', '.join(sorted(unknown))}",
+            page_dir,
+        )
+    live = revision_events(page_dir)
+    for revision in sorted({e["revision"] for e in events if "revision" in e}):
+        if (
+            revision not in live
+            or not manifest_path(page_dir, live[revision]["activation"]).is_file()
+        ):
+            raise PageUnreadable(
+                f"this Leaf finds no files for r{revision}, a revision its log names",
+                page_dir,
+            )
 
 
 def _unready(page_dir: Path, errors: list[Finding]) -> Finding | None:
@@ -423,28 +354,26 @@ def _unready(page_dir: Path, errors: list[Finding]) -> Finding | None:
     )
 
 
-def start_throwaway_page(page_dir: Path, package: Path) -> None:
-    """Start a page in an empty directory selecting `package` as `page init` would, by
-    the name it is installed or bundled under, or else by path, for a reading Leaf
-    takes and then deletes, as `package check --render` does with a package's worked
-    examples. The mandatory layer needs no selection, and the page selects nothing
-    beside the package, so the reading is the same on every machine."""
-    if any(paths_same(package, root) for root in layer_inputs()):
-        selected = ()
-    elif (named := named_package(package.name)) and paths_same(named, package):
-        selected = (package.name,)
-    else:
-        selected = (f"./{os.path.relpath(package)}",)
-    _init_page(page_dir, selected)
+def start_throwaway_page(page_dir: Path, package: Package) -> None:
+    """Start a page in an empty directory that selects a copy of `package`, for a
+    reading Leaf takes and then deletes, as `package check --render` does with a
+    package's worked examples. The mandatory layer needs no selection, and the page
+    selects nothing beside the package, so the reading is the same on every machine."""
+    copies = {package.name: package}
+    if any(paths_same(package.root, root) for root in layer_roots()):
+        copies = {}
+    record = {"packages": [f"./{PACKAGES_DIR}/{name}" for name in copies]}
+    _write_record(page_dir, _PagePlan(record, copies, True, [], ()))
+    start_log(page_dir)
 
 
-def _refuse_package_target(page_dir: Path, inputs: list[Path]) -> None:
+def _refuse_package_target(page_dir: Path, roots: list[Path]) -> None:
     """Refuse a page directory inside one of its own layer's packages.
 
     This runs before anything is written, since a rejected init must not put page
     state inside an input it was trying to protect."""
     target = page_dir.resolve()
-    if package := next((root for root in inputs if path_is_within(target, root)), None):
+    if package := next((root for root in roots if path_is_within(target, root)), None):
         raise Refused(f"{page_dir} is inside package {package}, not a page directory")
 
 
@@ -466,14 +395,16 @@ def _init_page(
     if not initialized(page_dir):
         from leaf.records.render_reading import clear_reading
         from leaf.serving.http_connections import clear_connections
+        from leaf.source.file_bindings import clear_bindings
 
         plan = _plan_page(page_dir, selected, fresh=True)
         # Page-keyed state outside the directory follows the resolved path.
         # Recreating a deleted path creates a new page, so it must not inherit
-        # the deleted page's owner, connection grants, or prior render reading
+        # the deleted page's owner, grants, or prior render reading
         # (`handover_pass.untold` suppresses repeated findings across digests).
         remove_claim(claim_path(page_dir))
         clear_connections(page_dir)
+        clear_bindings(page_dir)
         clear_reading(page_dir)
         _write_record(page_dir, plan)
         start_log(page_dir)
@@ -488,18 +419,7 @@ def _init_page(
         plan = _plan_page(page_dir, selected, fresh=False)
         if not plan.changed:
             return [], plan
-        # Every reading skips an event of a type this Leaf doesn't know, as one an
-        # update renamed or dropped, so the page is refused rather than read wrong.
-        # It keeps its record, so each later renewal refuses it again.
-        if (
-            unknown := {event["kind"] for event in page.events}
-            - kernel_event_kinds().keys()
-        ):
-            raise PageUnreadable(
-                f"its log holds events of types this Leaf doesn't know: "
-                f"{', '.join(sorted(unknown))}",
-                page_dir,
-            )
+        _refuse_unreadable(page_dir)
         _write_record(page_dir, plan)
         checked = check_source(page_dir, page.events)
         if checked.revision.active:
@@ -509,14 +429,14 @@ def _init_page(
 
 class _PagePlan(NamedTuple):
     """An admitted init, decided before anything is written: the record it writes,
-    the package directories it copies into the page, by the name of each copy,
+    the packages it copies into the page, by the name of each copy,
     whether either differs from the page's, the packages the selection it replaces
     holds and the record leaves out, and what the selected packages advise their
     authors of their own declarations (`authored_checks.declarations.layer_advice`),
     which `page init` says beside the page."""
 
     record: dict
-    copies: dict[str, Path]
+    copies: dict[str, Package]
     changed: bool
     dropped: list[str]
     advice: tuple[Finding, ...]
@@ -528,8 +448,9 @@ def _plan_page(
     *,
     fresh: bool,
 ) -> _PagePlan:
-    """Compose the selected layer, refusing a selection this Leaf cannot compose,
-    before anything is written.
+    """Read the selected layer, refusing a selection this Leaf cannot compose, and a
+    page that holds a link where Leaf would write (`refuse_stray_link`), before
+    anything is written.
 
     A page a newer Leaf initialized, at a higher page protocol, is refused rather
     than taken back to this Leaf's: a process the session started before its plugin
@@ -537,6 +458,7 @@ def _plan_page(
     page down, and the newer Leaf's next command or hook up again, reloading the
     user's tabs each time. A page an older Leaf initialized keeps its selection
     (`layer_packages`)."""
+    refuse_stray_link(page_dir)
     previous = None
     if not fresh:
         try:
@@ -550,16 +472,24 @@ def _plan_page(
     named = selected is not None
     if not named:
         selected = held
-    inputs = layer_inputs(selected, Path.cwd() if named else page_dir)
-    _refuse_package_target(page_dir, inputs)
-    roots = checked_layer_inputs(inputs)
-    _refuse_input_destination_overlap(roots, page_dir.resolve())
-    composition = compose_layer(roots)
+    roots = layer_roots(selected, Path.cwd() if named else page_dir)
+    _refuse_package_target(page_dir, roots)
     from leaf.records.authored_checks.declarations import layer_advice
+    from leaf.source.registry.validation import incoming_registry
 
+    packages = read_layer(roots)
+    refuse_overlap(packages)
+    _refuse_input_destination_overlap(packages, page_dir.resolve())
+    # Leaf's own suite composes the packages it ships, so a selection of those alone
+    # needs only its vocabulary read.
+    registry = (
+        incoming_registry(packages)
+        if all(map(ships, roots))
+        else compose_layer(packages, shipped=False).vocabulary.registry
+    )
     # Named by the packages the selection names, before any copy into the page.
-    advice = tuple(layer_advice(roots, composition.vocabulary.registry))
-    copies = _copies(selected) if named else {}
+    advice = tuple(layer_advice(packages, registry))
+    copies = _copies(selected, packages) if named else {}
     record = {
         "packages": [
             f"./{PACKAGES_DIR}/{copies[value].name}" if value in copies else value
@@ -567,16 +497,18 @@ def _plan_page(
         ]
     }
     dropped = [package for package in held if package not in record["packages"]]
-    copied = {root.name: root for root in copies.values()}
+    copied = {package.name: package for package in copies.values()}
     changed = record != previous or any(
-        package_files(root) != package_files(page_dir / PACKAGES_DIR / name)
-        for name, root in copied.items()
+        read_package(page_dir / PACKAGES_DIR / name).files != package.files
+        for name, package in copied.items()
     )
     return _PagePlan(record, copied, changed, dropped, advice)
 
 
-def _copies(selected: tuple[str, ...]) -> dict[str, Path]:
-    """The package directory each path in `selected` names, resolved against the
+def _copies(
+    selected: tuple[str, ...], packages: Sequence[Package]
+) -> dict[str, Package]:
+    """The one of `packages` each path in `selected` names, resolved against the
     working directory, refusing two whose copies in the page would share a name."""
     copies = {}
     for value in selected:
@@ -591,7 +523,8 @@ def _copies(selected: tuple[str, ...]) -> dict[str, Path]:
                 f"{root.name!r}; a page keeps each package it selects by path under "
                 f"{PACKAGES_DIR}/ by that name"
             )
-        copies[value] = root
+        package = next(each for each in packages if each.root.resolve() == root)
+        copies[value] = Package(root, package.files)
     return copies
 
 
@@ -603,16 +536,14 @@ def _write_record(page_dir: Path, plan: _PagePlan) -> None:
     server, still carries it. A copy the new selection drops stays, since a stored
     revision's manifest may still name it."""
     held = page_dir / PACKAGES_DIR
-    for name, root in plan.copies.items():
+    for name, package in plan.copies.items():
         target = held / name
-        if root == target.resolve():
+        if package.root == target.resolve():
             continue
         staged = held / f"{name}.staged"
         shutil.rmtree(staged, ignore_errors=True)
         staged.mkdir(parents=True)
-        for path, data in package_files(root).items():
-            (staged / path).parent.mkdir(parents=True, exist_ok=True)
-            (staged / path).write_bytes(data)
+        package.write(staged)
         shutil.rmtree(target, ignore_errors=True)
         staged.rename(target)
     write_layer(page_dir, plan.record)
@@ -620,13 +551,18 @@ def _write_record(page_dir: Path, plan: _PagePlan) -> None:
         note(Finding("dropped-packages", values={"packages": plan.dropped}))
 
 
-def _refuse_input_destination_overlap(roots: list[Path], page_target: Path) -> None:
+def _refuse_input_destination_overlap(
+    packages: Sequence[Package], page_target: Path
+) -> None:
     # The page's own package copies are inputs `_write_record` writes.
     destinations = [
         *(page_target / name for name in PAGE_OWNED_FILES),
         *(page_target / sub for sub in PAGE_OWNED_DIRS if sub != PACKAGES_DIR),
     ]
-    if overlap := first_overlap(located(input_paths(roots)), located(destinations)):
+    if overlap := first_overlap(
+        [(path, path_location(path)) for each in packages for path in each.paths],
+        [(path, path_location(path)) for path in destinations],
+    ):
         package, destination = overlap
         raise Refused(
             f"package {package} overlaps page destination "

@@ -15,7 +15,7 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { Layer } = await import("/vendor/effect-ui.js");
+const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -35,12 +35,19 @@ const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readLivePages } = await import("/runtime/widget-api.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { runtime } = await import("/runtime/state/context.js");
-const startFeed = (t, options, initialRead) => {
+const { ServerClient } = await import("/runtime/transport/server-client.js");
+const { Versions } = await import("/runtime/features/version.js");
+// No newer revision to admit; `rereads` asks for a read as a waiting one's hold ends.
+const startFeed = (t, options, initialRead, rereads = Stream.empty) => {
+  const revisions = Layer.succeed(
+    Versions,
+    /** @type {any} */ ({ prepareActivation: () => Effect.succeed(null), rereads }),
+  );
   const core = coreServicesLayer;
-  const appLayer = StateApplication.layer({
-    prepareActivation: options.prepareActivation ?? (async () => null),
-    accountPending: () => {},
-  }).pipe(Layer.provideMerge(core));
+  const appLayer = StateApplication.layer({ accountPending: () => {} }).pipe(
+    Layer.provideMerge(revisions),
+    Layer.provideMerge(core),
+  );
   const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
   t.after(provideDocumentLayer(document, feedLayer));
   getService(StateFeed).startFeed(initialRead);
@@ -204,7 +211,6 @@ test("a return stays interrupted until its refreshed reading is actually present
         {
           stateInHand: () => runtime.state,
           receiveState,
-          prepareActivation: async () => null,
         },
         Promise.resolve({ state: state("initial") }),
       );
@@ -276,7 +282,6 @@ test("a return the news found current while a read was out closes on the clock",
     {
       stateInHand: () => runtime.state,
       receiveState: async (state) => applicationState.adopt(state),
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );
@@ -348,7 +353,6 @@ test("the page asks for no reading it already has in hand", async (t) => {
     {
       stateInHand: () => inHand ?? runtime.state,
       receiveState,
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );
@@ -439,7 +443,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   await setImmediate();
 });
 
-test("a read waits while the news stream stands and ends when the stream fails", async (t) => {
+test("a read and a send wait while the news stream stands and end when the stream fails", async (t) => {
   t.after(() => window.happyDOM.cancelAsync());
   const listeners = [];
   const add = document.addEventListener.bind(document);
@@ -450,14 +454,13 @@ test("a read waits while the news stream stands and ends when the stream fails",
   t.after(() => {
     for (const args of listeners) document.removeEventListener(...args);
   });
-  // Only the stream ends a read here: no bound comes due on its own.
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   heldTimers(t);
   const server = newsServer(() => "initial");
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
-    assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.match(path, /^\/api\/(state|event)$/, `unexpected feed request: ${url}`);
     // A server still working on the answer, which only the page can end.
     return new Promise((_, reject) =>
       init.signal.addEventListener("abort", () => reject(init.signal.reason)),
@@ -468,19 +471,28 @@ test("a read waits while the news stream stands and ends when the stream fails",
     {
       stateInHand: () => runtime.state,
       receiveState: async (answer) => applicationState.adopt(answer),
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );
   await setImmediate();
+  const serverClient = getService(ServerClient);
+  serverClient.revealLayer();
+  let ended = false;
+  const sent = serverClient
+    .postEvent({ kind: "comment", text: "sent", attempt: "attempt-sent" })
+    .catch(() => {
+      ended = true;
+    });
   server.say("moved");
   await setImmediate();
   await setImmediate();
   assert.equal(applicationState.peek().reach.reach, "reached");
+  assert.equal(ended, false);
   server.drop();
-  await setImmediate();
+  await sent;
   await setImmediate();
   assert.equal(applicationState.peek().reach.reach, "unreachable");
+  assert.equal(ended, true);
 });
 
 test("a matching response completes from its held data after a newer admission", async (t) => {
@@ -494,7 +506,6 @@ test("a matching response completes from its held data after a newer admission",
   };
   const { acceptData } = await import("/runtime/host/data.js");
   applicationState.acceptData(held, ++taken);
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   const response = Promise.withResolvers();
   const earlier = state("initial-response");
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -516,8 +527,6 @@ test("a read keeps the data it named when the answer leaves its sources out", as
     sources: { builds: { contract: "c", value: "green" } },
   };
   applicationState.acceptData(held, ++taken);
-  // The read's bound would otherwise hold the test open for two minutes.
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(new URL(url).pathname, "/api/state");
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "v1");
@@ -528,7 +537,6 @@ test("a read keeps the data it named when the answer leaves its sources out", as
 });
 
 test("a live server's error is its fault, while a gateway with nothing behind it is no answer", async (t) => {
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   let answer;
   t.mock.method(globalThis, "fetch", async () => answer);
   answer = Response.json({ error: "projection failed" }, { status: 500 });
@@ -552,7 +560,6 @@ test("a live server's error is its fault, while a gateway with nothing behind it
 });
 
 test("a state body lost in transit is no answer, while malformed JSON remains a fault", async (t) => {
-  t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   let answer = new Response(
     new globalThis.ReadableStream({
       start(controller) {
@@ -705,13 +712,6 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   t.after(() => {
     for (const args of listeners) document.removeEventListener(...args);
   });
-  /** @type {AbortController[]} */
-  const timeouts = [];
-  t.mock.method(globalThis.AbortSignal, "timeout", () => {
-    const controller = new AbortController();
-    timeouts.push(controller);
-    return controller.signal;
-  });
   const run = heldTimers(t);
 
   const stalledBody = () =>
@@ -738,7 +738,6 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
     {
       stateInHand: () => runtime.state,
       receiveState: async (answer) => applicationState.adopt(answer),
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );
@@ -751,8 +750,8 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   assert.equal(stateSignals.length, 1);
   assert.equal(stateSignals[0].aborted, false);
 
-  // Aborting its timeout after headers arrived must abort the wire request signal and free the slot.
-  timeouts.at(-1).abort(new DOMException("Timed out", "TimeoutError"));
+  // Its bound coming due after headers arrived must abort the wire request signal and free the slot.
+  run(120_000);
   await setImmediate();
   await setImmediate();
   assert.equal(
@@ -788,6 +787,51 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   await setImmediate();
   assert.equal(server.streams.length, 2);
   assert.equal(applicationState.peek().reach.reach, "reached");
+});
+
+test("a hold's end reads the page at once, in place of a read still out", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  /** @type {AbortSignal[]} */
+  const reads = [];
+  const server = newsServer(() => "initial");
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    reads.push(init.signal);
+    if (reads.length > 1) return Response.json(state("latest"));
+    return new Promise((_, reject) =>
+      init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+    );
+  });
+  let endHold = () => {};
+  const holdEnds = new Promise((resolve) => (endHold = () => resolve(undefined)));
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: async (answer) => applicationState.adopt(answer),
+    },
+    Promise.resolve({ state: state("initial") }),
+    Stream.fromEffect(Effect.promise(() => holdEnds)),
+  );
+  await setImmediate();
+  server.say("moved");
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].aborted, false);
+
+  endHold();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads[0].aborted, true);
+  assert.equal(reads.length, 2);
+  assert.equal(runtime.reading, "latest");
+
+  // The read it replaced gives back no slot of the newer one's: news reads again.
+  server.say("later");
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads.length, 3);
 });
 
 test("a reader of the other live pages follows them on the page's news stream", async (t) => {
@@ -841,7 +885,6 @@ test("a reader of the other live pages follows them on the page's news stream", 
     {
       stateInHand: () => runtime.state,
       receiveState: async (answer) => applicationState.adopt(answer),
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );

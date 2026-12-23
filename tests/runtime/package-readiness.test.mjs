@@ -10,7 +10,7 @@ import { adoptRegistry } from "../../browser/runtime/state/registry.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { settled } from "./keyboard-host.mjs";
 import "../../packages/default/widgets/lf-tabs.js";
 
 adoptRegistry({
@@ -23,15 +23,14 @@ adoptRegistry({
 });
 
 for (const phase of ["waiting", "offline"])
-  test(`package tabs remain keyboard-operable while saved state is ${phase}`, async (t) => {
-    await hostKeyboard(t);
+  test(`package tabs remain keyboard-operable while saved state is ${phase}`, async () => {
     applicationState.setPhase(phase);
     const owner = document.createElement("section");
     document.body.append(owner);
     const template = document.createElement("template");
     template.innerHTML =
       '<lf-tabs id="reading-views"><lf-tab id="first" label="First">One</lf-tab><lf-tab id="second" label="Second">Two</lf-tab></lf-tabs>';
-    const tree = mountTree(owner, walkSource(template.content));
+    const tree = mountTree(owner, walkSource(template.content), true);
     try {
       await settled();
       const tabs = [...owner.querySelectorAll('[role="tab"]')];

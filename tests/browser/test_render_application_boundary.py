@@ -84,6 +84,75 @@ THREAD_FILTER_DECLARATION = {
 }
 
 
+@pytest.mark.parametrize("full", [False, True])
+def test_browser_trace_keeps_a_persons_words_only_where_they_ask(
+    browser, serve, request, full
+):
+    """By default a page's trace says what kind of control was used and when. What was
+    typed, pasted, selected or dropped, and the page's own words, reach it only under
+    the `full_trace` setting."""
+    if full:
+        request.getfixturevalue("full_trace")
+    url = serve(
+        leaf_page(
+            "Trace words",
+            '<h1 id="trace-end">Trace words</h1><p id="trace-read">selectedwords</p>'
+            '<input id="trace-entry" aria-label="labelwords">'
+            '<textarea id="trace-note" aria-label="Note"></textarea>',
+        )
+    )
+    page = open_page(browser, url)
+    entry, note = page.locator("#trace-entry"), page.locator("#trace-note")
+    entry.press_sequentially("typedwords")
+    note.evaluate("node => { node.value = 'pastedwords'; }")
+    note.press("ControlOrMeta+a")
+    note.press("ControlOrMeta+x")
+    note.press("ControlOrMeta+v")
+    expect(note).to_have_value("pastedwords")
+    page.locator("#trace-read").select_text()
+    files = page.evaluate_handle("""() => {
+      const carried = new DataTransfer();
+      carried.items.add(new File(["body"], "droppedwords.txt"));
+      return carried;
+    }""")
+    note.dispatch_event("drop", {"dataTransfer": files})
+    with page.expect_response(
+        lambda response: (
+            response.url.endswith("/api/interaction")
+            and response.ok
+            and any(
+                entry["type"] == "click"
+                for entry in response.request.post_data_json["entries"]
+            )
+        )
+    ):
+        page.locator("#trace-end").click()
+
+    trace = (serve.page_dir / observation_model.OBSERVATIONS_FILE).read_text()
+    rows = [json.loads(line) for line in trace.splitlines()]
+    pressed = [row for row in rows if row["type"] == "keydown"]
+    letters = "".join(key for row in pressed if len(key := row.get("key", "")) == 1)
+    words = {
+        "typedwords",
+        "pastedwords",
+        "selectedwords",
+        "droppedwords",
+        "labelwords",
+        "trace-entry",
+    }
+    assert {word for word in words if word in trace} == (words if full else set())
+    assert ("typedwords" in letters) is full
+    assert len(pressed) >= len("typedwords")
+    if not full:
+        assert not any(row.get("code") for row in rows)
+        assert {row["control"] for row in rows if row["type"] == "input"} >= {
+            "input",
+            "textarea",
+        }
+        assert {"paste", "drop", "selectionchange"} <= {row["type"] for row in rows}
+
+
+@pytest.mark.usefixtures("full_trace")
 def test_browser_interactions_are_recorded_beside_server_requests(browser, serve):
     """A user gesture remains visible even when it changes no semantic page state."""
     url = serve(
@@ -270,9 +339,11 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
     assert "text" not in shown and "text" not in submitted
 
 
+@pytest.mark.usefixtures("full_trace")
 def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
-    """The trace records typing in a password field, and none of what was typed, though
-    a show-password toggle made it a text field before the user first pressed in it."""
+    """A full trace records typing in a password field, and none of what was typed,
+    though a show-password toggle made it a text field before the user first pressed in
+    it, and the user tabs back into it, which selects what it holds."""
     url = serve(
         leaf_page(
             "Password trace",
@@ -302,6 +373,12 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
     page.locator("#trace-secret").press_sequentially("x")
     # Once it is a text field, Chromium fires selectionchange at the field itself.
     page.locator("#trace-secret").select_text()
+    # A script selects in it while the user is elsewhere, and tabbing back selects too,
+    # which Firefox says at the document.
+    page.locator("#trace-entry").focus()
+    page.evaluate("document.querySelector('#trace-secret').setSelectionRange(0, 7)")
+    rendered(page)
+    page.keyboard.press("Shift+Tab")
     with page.expect_response(holds_entry):
         page.locator("#trace-entry").press_sequentially("visible")
 
@@ -329,8 +406,10 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
     }
     for row in typed:
         assert not {"key", "code", "data", "value", "selection"} & row.keys(), row
+    assert [row for row in rows if "hunter" in json.dumps(row)] == []
 
 
+@pytest.mark.usefixtures("full_trace")
 def test_browser_trace_records_where_touch_events_are_not_exposed(browser, serve):
     """Firefox on a desktop without a touch screen, and Safari on a Mac, expose no
     `TouchEvent` interface. Chromium and Playwright's WebKit always do, so the page
@@ -1087,21 +1166,31 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
     expect(on_me).to_have_count(1)
 
 
-def test_failed_primary_reader_restores_the_same_native_question_in_core(
-    browser, serve
-):
-    page = open_page(
-        primed(browser, route_modules),
-        package_workspace(serve, control_reader=True),
+def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
+    """A package's reader whose widget fails gives its place back to Leaf's own, so the
+    floating panel opens the thread, the live native Ask in it, where the package's
+    reader would have."""
+    page = open_page(browser, package_workspace(serve, failing=True))
+    workspace = page.locator("#workspace")
+    expect(workspace.locator("lf-option#email")).to_be_visible()
+    # The widget draws again as a new conversation reaches it, and fails.
+    page.evaluate("() => { window.failReader = true; }")
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "id": "later-conversation",
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "One more thing to settle.",
+        },
     )
-    expect(page.locator("#workspace lf-option#email")).to_be_visible()
-    assert package_reader.fail_next_drawing(page, "Deliberate primary failure")
+    told(page)
+    expect(workspace.locator(".lf-error")).to_contain_text("Deliberate primary failure")
     consume_browser_errors(
-        page, "leaf: Presentation failed: Deliberate primary failure"
+        page,
+        '<lf-conversation-workspace id="workspace"> failed: Deliberate primary failure',
     )
-    # The failed reader gives its place back to Leaf's own, so the floating panel opens
-    # the thread, the live native Ask in it, where the package's reader would have.
-    package_reader.holds_primary.wait(page, False)
     panel_control(page, "on-list").click()
     page.locator(f'{PANEL} [data-lf-question-id="widget:channel-options"]').get_by_role(
         "button", name="Show", exact=True
@@ -1110,21 +1199,9 @@ def test_failed_primary_reader_restores_the_same_native_question_in_core(
     in_panel = page.locator(PANEL_THREAD).locator("lf-option#email")
     expect(in_panel).to_be_visible()
     expect(in_panel.get_by_role("checkbox")).to_be_visible()
-    # Drawing again, the package's reader takes the place, and the thread, back. The
-    # user has put the panel's view away first: a redraw is news, which may not carry
-    # what they are reading out of the panel into the page.
-    page.locator(".lf-fp-close").click()
-    panel_settled(page, open=False)
-    # The redraw lands once the close's rendering has ended, so it reads as news.
-    rendered(page)
-    package_reader.redraw(page, False)
-    email = page.locator("#workspace lf-option#email")
-    expect(email).to_be_visible()
-    expect(email.get_by_role("checkbox")).to_be_visible()
-    assert email.evaluate("node => node.getRootNode() === document")
-    with sending(page, "answer the restored native question"):
-        email.click()
-    expect(page.locator("#workspace .counts")).to_contain_text("Email")
+    with sending(page, "answer the native question in the panel"):
+        in_panel.get_by_role("checkbox").click()
+    expect(in_panel.get_by_role("checkbox")).to_be_checked()
 
 
 def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
@@ -1687,153 +1764,16 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     ).to_be_focused()
 
 
-def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
-    browser, serve
-):
-    """Forwarding slots preserve native widgets and respect rendered inert ancestors."""
-    from render_harness import ROOT
-
-    companion = ROOT / "examples/developer/feature-gallery.page"
-    registry = {
-        "lf-conversation-workspace": json.loads(
-            (companion / "registry.json").read_text()
-        )["lf-conversation-workspace"]
-    }
-    registry["lf-nested-reader"] = {
-        "description": "A declared nested physical reader stage.",
-        "attributes": {"properties": {}},
-        "content": "empty",
-        "shadow": True,
-    }
-    module = (
-        'import { Effect } from "/vendor/effect-ui.js";\n'
-        + (companion / "widgets/lf-conversation-workspace.js").read_text()
-    )
-    # Wrap the workspace's reader region in a nested shadow stage.
-    regions = 'ReadingRegions(h, { key: "reader", view: reader })'
-    assert regions in module, "the workspace no longer draws its reader region here"
-    module = module.replace(
-        regions,
-        "NestedReader(h).attr('inert', '').onMount(NestReader()).children("
-        + regions
-        + ")",
-    )
-    module = module.replace(
-        'export default defineWidget("lf-conversation-workspace"',
-        """
-const NestedReader = Html.customElement({tag: 'lf-nested-reader'});
-// Exercise a physical shadow root inside the workspace's light-DOM view when Leaf
-// forwards the conversation's slots.
-const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
-  Effect.sync(() => {
-    const reader = host.querySelector('.reader');
-    const shadow = host.shadowRoot ?? host.attachShadow({mode: 'open'});
-    const style = document.createElement('style');
-    style.textContent = ':host { display:block; min-width:0; min-height:0 } .reader { height:100%; overflow:auto; }';
-    shadow.append(style, reader);
-    return Component.noop;
-  }));
-"""
-        + 'export default defineWidget("lf-conversation-workspace"',
-    )
-    url = serve(
-        leaf_page(
-            "Nested package reader",
-            '<h1>Nested package reader</h1><lf-conversation-workspace id="workspace"></lf-conversation-workspace>',
-            head='<style>@import url("/page/theme.css");</style>',
-        ),
-        layer_registry=registry,
-        layer_widgets={
-            "lf-conversation-workspace.js": module,
-            "lf-nested-reader.js": (
-                WIDGET_FIXTURES / "nested-reader-stage.js"
-            ).read_text(),
-        },
-        page_files={"theme.css": (companion / "theme.css").read_text()},
-    )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "id": "nested-question",
-            "attempt": "nested-question-key",
-            "kind": "comment",
-            "author": "agent",
-            "revision": 1,
-            "text": "Which channel?\n\n"
-            '<lf-group id="channel-ask" label="Channel">\n<h3 id="channel-ask-h">Channel</h3><lf-options id="channel-options"><lf-option id="email">Email</lf-option><lf-option id="chat">Chat</lf-option></lf-options></lf-group>',
-        },
-    )
-    page = open_page(browser, url)
-    workspace = page.locator("#workspace")
-    email = workspace.locator("lf-option#email")
-    expect(email).to_be_visible()
-    assert email.evaluate("node => node.getRootNode() === document")
-    assert page.evaluate(
-        "document.querySelector('#workspace').querySelector('lf-nested-reader').shadowRoot !== null"
-    )
-    workspace.get_by_role("button", name="Feed", exact=True).click()
-    expect(email).to_be_visible()
-    assert email.evaluate(
-        "node => node.getRootNode() === document && node.closest('#workspace') !== null"
-    )
-    round_trip(page)
-    assert thread_reading.unread(page, "nested-question") == [
-        {"message": "nested-question", "version": "nested-question"}
-    ]
-    assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "read"
-    ]
-    page.evaluate(
-        "document.querySelector('#workspace').querySelector('lf-nested-reader').inert = false"
-    )
-    workspace.get_by_role("button", name="Shelf", exact=True).click()
-    expect(
-        workspace.locator('.lf-msg[data-lf-event="nested-question"]')
-    ).not_to_have_class(re.compile(r"\blf-unread\b"))
-    round_trip(page)
-    assert [
-        event["messages"]
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "read"
-    ] == [[{"message": "nested-question", "version": "nested-question"}]]
-    expect(email).to_be_visible()
-    assert render_application_boundary.open_message(
-        page, "nested-question", "nested-question"
-    )
-    expect(
-        workspace.locator('.lf-msg[data-lf-event="nested-question"]')
-    ).to_be_focused()
-    # The reader the nested stage holds in its shadow tree.
-    assert render_application_boundary.holds_focus_in(
-        workspace.locator("lf-nested-reader .reader")
-    )
-    assert email.evaluate(
-        "node => node.getRootNode() === document && node.closest('#workspace') !== null"
-    )
-    with sending(page, "answer through a nested package reader"):
-        email.click()
-    expect(workspace.locator(".counts")).to_contain_text("Email")
-
-
-@pytest.mark.parametrize("mode", ["Conversation", "Feed", "Reply only"])
+@pytest.mark.parametrize("mode", ["Conversation", "Feed"])
 def test_primary_reading_holds_remote_changes_before_package_layout(
     browser, serve, mode
 ):
     """A primary reader keeps one shown thread reading until its native notice opens it,
     and tells its package that reading, whether its card or its parts draw it."""
-    page = open_page(
-        primed(browser, route_modules),
-        package_workspace(serve, control_reader=True),
-    )
-    package_reader.note_held(page, "opening")
+    page = open_page(browser, package_workspace(serve))
     workspace = page.locator("#workspace")
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()
-    if mode == "Reply only":
-        package_reader.offer_reply_alone(workspace.locator(".reader"), "opening")
-    else:
-        workspace.get_by_role("button", name=mode, exact=True).click()
+    workspace.get_by_role("button", name=mode, exact=True).click()
     editor = text_field(workspace, name="Reply", exact=True)
     editor.click()
     write(editor, "Keep this draft while updates wait.")
@@ -1868,10 +1808,9 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         },
     )
     told(page)
-    if mode != "Reply only":
-        expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_have_text(
-            "One paragraph."
-        )
+    expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_have_text(
+        "One paragraph."
+    )
     expect(workspace.locator('[data-lf-event="later-answer"]')).to_have_count(0)
     assert page.evaluate("""() => {
       const current = [...document.querySelector('#workspace').querySelector('.reader').children];
@@ -1884,32 +1823,22 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
     ) == [2, 8, "backward"]
     assert editor.bounding_box() == before
     # Leaf tells the package the reading it shows, which holds the reply back.
-    assert package_reader.told_of(page, "answer")
-    assert not package_reader.told_of(page, "later-answer")
-    package_reader.redraw(page, False)
-    assert package_reader.told_of(page, "answer")
-    assert not package_reader.told_of(page, "later-answer")
-    if mode != "Reply only":
-        expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_have_text(
-            "One paragraph."
-        )
-    expect(workspace.locator('[data-lf-event="later-answer"]')).to_have_count(0)
-    assert editor.bounding_box() == before
+    assert package_reader.told_of(page, "workspace", "opening", "answer")
+    assert not package_reader.told_of(page, "workspace", "opening", "later-answer")
     notice = workspace.get_by_role("button", name="2 new", exact=True)
     expect_preview_words(notice, "1 new reply · 1 message edited")
     notice.click()
-    if mode != "Reply only":
-        expect(workspace.locator('[data-lf-event="later-answer"]')).to_contain_text(
-            "A later turn."
-        )
-        expect(
-            workspace.locator('[data-lf-event="answer"] .lf-msg-text')
-        ).to_contain_text("A much longer edited answer.")
-        assert page.evaluate(
-            "document.querySelector('#workspace [data-lf-event=answer]') === heldMessage"
-        )
+    expect(workspace.locator('[data-lf-event="later-answer"]')).to_contain_text(
+        "A later turn."
+    )
+    expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_contain_text(
+        "A much longer edited answer."
+    )
+    assert page.evaluate(
+        "document.querySelector('#workspace [data-lf-event=answer]') === heldMessage"
+    )
     expect(notice).to_have_count(0)
-    package_reader.told_of.wait(page, "later-answer")
+    package_reader.told_of.wait(page, "workspace", "opening", "later-answer")
     expect(editor).to_have_js_property("value", "Keep this draft while updates wait.")
     rendered(page)
 
@@ -1977,32 +1906,54 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     ] == ["opening"]
 
 
-def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, serve):
-    """A shared outlet follows the order its parts are offered in without remounting
-    admitted turns."""
+def test_a_replaced_primary_reader_hands_on_the_thread_the_user_left_open(
+    browser, serve
+):
+    """The reader a revision draws in another's place shows the open thread though the
+    user stands outside it, and their focus stays where it was."""
     page = open_page(
-        primed(browser, route_modules),
-        package_workspace(serve, control_reader=True),
+        browser,
+        live_url(
+            package_workspace(
+                serve, before_reader='<button id="outside">Outside</button>'
+            )
+        ),
     )
+    page.get_by_role("button", name="Keep it concise.", exact=True).click()
+    expect(
+        page.locator('#workspace .lf-page-thread[data-lf-thread="opening"]')
+    ).to_be_visible()
+    outside = page.locator("#outside")
+    outside.click()
+    stamp_page(
+        serve.page_dir,
+        (serve.page_dir / "index.html")
+        .read_text()
+        .replace('id="workspace"', 'id="replacement"'),
+        "Replace the reader's owner",
+    )
+    told(page)
+    wait_for_revision(page, 2)
+    replacement = page.locator("#replacement")
+    expect(
+        replacement.locator('.lf-page-thread[data-lf-thread="opening"]')
+    ).to_be_visible()
+    expect(outside).to_be_focused()
+
+
+def test_a_package_readers_part_keeps_its_node_through_admission(browser, serve):
+    """A message part a package's reader draws for a turn on its way keeps its node once
+    the log admits the turn."""
+    page = open_page(browser, package_workspace(serve))
     workspace = page.locator("#workspace")
     reader = workspace.locator(".reader")
-    reader.evaluate("node => { node.id = 'shared-outlet'; }")
-    # Each step runs in the press that asks for it, so what it draws follows input.
-    render_application_boundary.offer_messages_on_press(reader, "F8")
-    render_application_boundary.start_thread_on_press(page, "F10", "Retain this turn")
-    page.keyboard.press("F8")
-    rendered(page)
+    workspace.get_by_role("button", name="Feed", exact=True).click()
     order = """node => [...node.querySelectorAll('.lf-msg')]
       .map(message => message.dataset.lfEvent)"""
+    expect(reader.locator('.lf-msg[data-lf-event="answer"]')).to_be_visible()
     assert reader.evaluate(order) == ["channel-question", "opening", "answer"]
-    first_part = workspace.locator('[data-lf-event="answer"]').element_handle()
-    page.keyboard.press("F8")
-    rendered(page)
-    assert reader.evaluate(order) == ["answer", "opening", "channel-question"]
-    assert first_part.evaluate(
-        "node => document.querySelector('[data-lf-event=answer]') === node"
-    )
-
+    # The step runs in the press that asks for it, so what it draws follows input.
+    render_application_boundary.start_thread_on_press(page, "F10", "Retain this turn")
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("F10")
@@ -2031,9 +1982,9 @@ def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, 
 def test_a_package_readers_new_parts_draw_before_the_page_counts_as_presented(
     browser, serve
 ):
-    """A package's reader draws its parts in roots of its own after the document's root
-    has drawn the reading that brings them, and the page counts as presented only once
-    those parts, and the widgets in them, have drawn: no pass presents the page while the
+    """A package's reader's view lays out the parts of a thread the reading brings once
+    the reader tells it of the thread, and the page counts as presented only once those
+    parts, and the widgets in them, have drawn: no pass presents the page while the
     reading holds a thread the reader's parts don't show yet."""
     page = open_page(browser, package_workspace(serve))
     workspace = page.locator("#workspace")
@@ -2067,8 +2018,8 @@ def test_a_package_readers_part_growing_above_the_reply_the_user_sent_from_keeps
 ):
     """While the user's reply in a package reader's thread is on its way, news in that
     thread draws at once, as in a chat, and a message part above the reply part growing
-    with it leaves the reply's box where the user sent from: the reader holds the user's
-    place across its paint, which draws in roots outside the document root's hold."""
+    with it leaves the reply's box where the user sent from: the document root's hold
+    keeps the user's place, since the parts draw in its tree."""
     page = open_page(browser, package_workspace(serve))
     workspace = page.locator("#workspace")
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()

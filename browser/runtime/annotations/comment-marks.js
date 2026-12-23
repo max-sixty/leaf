@@ -20,7 +20,7 @@
  * passage's inked words. A thread on an element draws nothing on the element at rest,
  * so the element takes no hand, preview or press for it. Its margin entry names and
  * opens the thread, and traces the element while pointed at (margin-projection.js,
- * `refreshHighlight`). The user asked for a smaller target than an element's box.
+ * `trace`). The user asked for a smaller target than an element's box.
  * Rejected: an element's mark found anywhere inside the element, which previewed a
  * section's thread wherever the pointer rested in the section's band, as wide as the
  * window, where nothing was drawn to show the thread, and opened the thread at a press
@@ -73,11 +73,16 @@ import {
 } from "../readings/passages.js";
 import { WORKS } from "../dom/control-selectors.js";
 import { pendingPlacement, placedThread } from "../records/thread/anchor-placement.js";
-import { threadCollectionAtom } from "../records/thread/state.js";
+import { THREAD_ROW } from "../records/thread/selectors.js";
+import {
+  threadCollectionAtom,
+  threadNamed,
+  threadStateAtom,
+} from "../records/thread/state.js";
 import { pointedWords } from "./previews.js";
 import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
-
+import {                readAtom } from "../base/state-atom.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -85,10 +90,12 @@ import { ThreadActions } from "../records/thread/actions.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import {
-  boxAnchor,
-  anchoredCommentBoxDraft,
-} from "./composing/anchored-comment-box.js";
+import { boxDraftAtom } from "./composing/box.js";
+import { standingReactions } from "./margin-reactions.js";
+import { margin } from "./overlay.js";
+import { commentOnTarget } from "./composing/box-acts.js";
+import { clicksPage } from "./composing/page-selection.js";
+import { designStands, designTarget } from "./design-mode.js";
 import {
   contents,
   elementRef,
@@ -182,10 +189,11 @@ const markReadingAtom = Atom.make((get)              => {
   // an anchor, unless the draft draws or its anchor stands on an outdated datum. The
   // draft says whether it stands, and placement where: placement reads it in a pass of
   // its own, so a draft the box let go of still has its last placement for a moment.
-  const draft = anchoredCommentBoxDraft(get);
-  const resolved = draft.anchor ? pendingPlacement(get) : null;
+  const draft = get(boxDraftAtom);
+  const resolved = draft?.anchor ? pendingPlacement(get) : null;
   if (resolved) remember(resolved);
-  const drafted = Boolean(resolved && resolved.status !== "outdated") && !draft.drawing;
+  const drafted =
+    Boolean(resolved && resolved.status !== "outdated") && !draft?.drawing;
   const pending =
     drafted && resolved
       ? {
@@ -193,9 +201,8 @@ const markReadingAtom = Atom.make((get)              => {
           parts: targetElement(resolved) ? shownTargetParts(get, resolved) : [],
         }
       : null;
-  // The comment box's target, while no box is open on it: an element it names, which
-  // takes a press.
-  const active = draft.open ? null : boxAnchor(get);
+  // The target `e`'s reactions stand on: an element it names, which takes a press.
+  const active = get(standingReactions)?.anchor;
   if (active?.element) followId(get, active.element);
   const action = active && !active.quote ? resolveAnchor(active) : null;
   if (action) remember(action);
@@ -211,11 +218,11 @@ const markReadingAtom = Atom.make((get)              => {
 const MarkReadingShare = UiAtom.share(markReadingAtom, { name: "CommentMarkReading" });
 
 /** A thread's marks: its passage's ranges, or the element parts it stands on. */
-const marksOf = (
-  reading             ,
-  id               ,
-)                               =>
-  id === null ? [] : (reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? []);
+const marksOf = (reading             , id        )                               =>
+  reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? [];
+/** The same, read through `get`, which follows the marks only for a thread. */
+export const marksFor = (get          , id               ) =>
+  id === null ? [] : marksOf(get(markReadingAtom), id);
 
 // ---------- Where the pointer finds a mark ----------
 
@@ -326,7 +333,7 @@ function markHit(
   under                 = elementFromPointAcross(x, y),
 )             {
   if (hidden || !under || !pageWords(under) || !inText.size) return null;
-  const caret = document.caretPositionFromPoint(x, y, { shadowRoots: roots });
+  const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: roots });
   const text = caret && inText.get(caret.offsetNode);
   if (!caret || !text) return null;
   text.tree ??= treeOf([...text.pieces].sort((a, b) => a.start - b.start));
@@ -400,8 +407,6 @@ const LocatedSchema = Schema.Struct({
 
 
 
-
-
 /** The marks' reach into the page, the highlight registry and the pointer, which the
  *  application provides (`commentMarksLayer`). */
 export class CommentMarkSurface extends Context.Service                             ()(
@@ -411,332 +416,331 @@ export class CommentMarkSurface extends Context.Service                         
 const HOVER_ROW = "lf-mark-hover";
 const { markedWords: MARKED_WORDS, overMark: OVER_MARK } = RUNTIME_PAINT_ATTRIBUTE;
 
-/** The surface, over Threads' rows (`rowThread` names the thread whose row holds an
- *  element, `threadRow` is the row Threads draws for a thread) and the margin
- *  (`marginThread` names the thread the margin control holding an element opens), each
- *  null where there is none; and over what a click on the page means (`pageClick`,
- *  composing/surface.js), which answers Design mode's click itself and says whether the
- *  click is a plain press on the page's words, which a mark under it answers. */
+// The thread whose row in Threads holds `under`, and the row Threads draws for the thread
+// `id`, through which hover links a row and its passage both ways. Each asks the rows' own
+// markup, so a pointer move costs the same however many threads Threads lists.
+const rowThread = (under                ) => {
+  const key = closestAcross(under, THREAD_ROW)?.getAttribute("data-lf-key");
+  return key ? (threadNamed(key, readAtom(threadStateAtom))?.id ?? null) : null;
+};
+const threadRow = (id        ) => {
+  const key = threadNamed(id, readAtom(threadStateAtom))?.key;
+  return key
+    ? document.querySelector(`${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`)
+    : null;
+};
+// The thread the row or the margin control holding an element opens.
+const handleThread = (under                ) =>
+  rowThread(under) ?? margin.peek()?.marginThread(under) ?? null;
 
-
-
-
-
-
-export const commentMarksLayer = (readers         ) =>
-  Reread.toLayer(
-    Effect.gen(function* () {
-      const surface = yield* CommentMarkSurface;
-      return () => Effect.sync(() => surface.reread());
-    }),
-  ).pipe(Layer.provideMerge(surfaceLayer(readers)));
-
-const surfaceLayer = ({ rowThread, threadRow, marginThread, pageClick }         ) =>
-  Layer.effect(
-    CommentMarkSurface,
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const reading = () => registry.get(markReadingAtom);
-      // The marks' highlights, under the syntax colours a token wears (-1) where a mark
-      // only washes, and over them where it inks (lib/syntax-tokens.js).
-      const highlights                              = {
-        [MARK]: new Highlight(),
-        [PENDING]: Object.assign(new Highlight(), { priority: 3 }),
-        [LIT]: Object.assign(new Highlight(), { priority: -2 }),
-      };
-      yield* Effect.acquireRelease(
+const surfaceLayer = Layer.effect(
+  CommentMarkSurface,
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const reading = () => registry.get(markReadingAtom);
+    // The marks' highlights, under the syntax colours a token wears (-1) where a mark
+    // only washes, and over them where it inks (lib/syntax-tokens.js).
+    const highlights                              = {
+      [MARK]: new Highlight(),
+      [PENDING]: Object.assign(new Highlight(), { priority: 3 }),
+      [LIT]: Object.assign(new Highlight(), { priority: -2 }),
+    };
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        for (const name of [PENDING, LIT]         )
+          CSS.highlights.set(name, highlights[name]);
+      }),
+      () =>
         Effect.sync(() => {
-          for (const name of [PENDING, LIT]         )
-            CSS.highlights.set(name, highlights[name]);
+          for (const name of [MARK, PENDING, LIT]         ) CSS.highlights.delete(name);
+        }),
+    );
+    const stand                   = (name, ranges) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          for (const range of ranges) highlights[name].add(range);
         }),
         () =>
           Effect.sync(() => {
-            for (const name of [MARK, PENDING, LIT]         )
-              CSS.highlights.delete(name);
+            for (const range of ranges) highlights[name].delete(range);
           }),
       );
-      const stand                   = (name, ranges) =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            for (const range of ranges) highlights[name].add(range);
-          }),
-          () =>
-            Effect.sync(() => {
-              for (const range of ranges) highlights[name].delete(range);
-            }),
-        );
-      // The highlights' rules name the elements whose words they paint (marks.css), so
-      // each such element carries MARKED_WORDS while it holds a comment's or the draft's
-      // words, hidden or shown. A mark then takes its colours from its own element's
-      // tokens and `color-scheme` in every engine, with or without highlight
-      // inheritance (browser/browser-support.md, "Highlight style inheritance"). The
-      // element is the words' parent in their own tree, the light parent of slotted
-      // words, which is the one element whose rule paints them in Firefox, or the host
-      // of a shadow tree holding them directly (`holdersOf`).
-      const holds                   = (element) =>
-        Effect.acquireRelease(
-          Effect.sync(() => element.toggleAttribute(MARKED_WORDS, true)),
-          () => Effect.sync(() => element.removeAttribute(MARKED_WORDS)),
-        );
+    // The highlights' rules name the elements whose words they paint (marks.css), so
+    // each such element carries MARKED_WORDS while it holds a comment's or the draft's
+    // words, hidden or shown. A mark then takes its colours from its own element's
+    // tokens and `color-scheme` in every engine, with or without highlight
+    // inheritance (browser/browser-support.md, "Highlight style inheritance"). The
+    // element is the words' parent in their own tree, the light parent of slotted
+    // words, which is the one element whose rule paints them in Firefox, or the host
+    // of a shadow tree holding them directly (`holdersOf`).
+    const holds                   = (element) =>
+      Effect.acquireRelease(
+        Effect.sync(() => element.toggleAttribute(MARKED_WORDS, true)),
+        () => Effect.sync(() => element.removeAttribute(MARKED_WORDS)),
+      );
 
-      // An element's moments draw its contour: a draft, an action, the pointer on the
-      // thread's row in Threads, the thread the user is in, and the focus the page shows
-      // on a page control or on an element one of these marks. A declared visual
-      // substitutes its registered surface so compound pictures keep their contour.
-      const targetPaint = createVisualMarkPaint();
-      const mark                  = (element, states) =>
-        Effect.acquireRelease(
-          Effect.sync(() =>
-            targetPaint.stand(reading().surfaces.get(element) ?? element, states),
-          ),
-          (release) => Effect.sync(release),
-        ).pipe(Effect.asVoid);
-      const project                     = (element) =>
-        Effect.acquireRelease(
-          Effect.sync(() => targetPaint.project(element)),
-          (release) => Effect.sync(release),
-        ).pipe(Effect.asVoid);
+    // An element's moments draw its contour: a draft, an action, the pointer on the
+    // thread's row in Threads, the thread the user is in, and the focus the page shows
+    // on a page control or on an element one of these marks. A declared visual
+    // substitutes its registered surface so compound pictures keep their contour.
+    const targetPaint = createVisualMarkPaint();
+    const mark                  = (element, states) =>
+      Effect.acquireRelease(
+        Effect.sync(() =>
+          targetPaint.stand(reading().surfaces.get(element) ?? element, states),
+        ),
+        (release) => Effect.sync(release),
+      ).pipe(Effect.asVoid);
+    const project                     = (element) =>
+      Effect.acquireRelease(
+        Effect.sync(() => targetPaint.project(element)),
+        (release) => Effect.sync(release),
+      ).pipe(Effect.asVoid);
 
-      // The hand over a mark is a paint on the document's element under the pointer (a
-      // shadow tree's host, whose cursor its tree inherits), which the margin's page
-      // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
-      // holds. A class on `body` ran a margin pass at each change and restyled the whole
-      // body. It stands only where a press opens the thread: a control or editing region
-      // keeps its own press there (composing/surface.js, the page's click), and so its
-      // own cursor.
-      const hand                  = (element) =>
-        Effect.acquireRelease(
-          Effect.sync(() => element.toggleAttribute(OVER_MARK, true)),
-          () => Effect.sync(() => element.removeAttribute(OVER_MARK)),
-        );
+    // The hand over a mark is a paint on the document's element under the pointer (a
+    // shadow tree's host, whose cursor its tree inherits), which the margin's page
+    // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
+    // holds. A class on `body` ran a margin pass at each change and restyled the whole
+    // body. It stands only where a press opens the thread: a control or editing region
+    // keeps its own press there (composing/box-acts.js, the page's click), and so its
+    // own cursor.
+    const hand                  = (element) =>
+      Effect.acquireRelease(
+        Effect.sync(() => element.toggleAttribute(OVER_MARK, true)),
+        () => Effect.sync(() => element.removeAttribute(OVER_MARK)),
+      );
 
-      // The other half of the link: the row of the thread pointed at (`pointedAt`), on
-      // its words, its margin entry or the row itself, is marked in Threads while
-      // Threads is open.
-      const row                 = (id) =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            const marked = threadRow(id);
-            marked?.classList.add(HOVER_ROW);
-            return marked;
-          }),
-          (marked) => Effect.sync(() => marked?.classList.remove(HOVER_ROW)),
-        ).pipe(Effect.asVoid);
+    // The other half of the link: the row of the thread pointed at (`pointedAt`), on
+    // its words, its margin entry or the row itself, is marked in Threads while
+    // Threads is open.
+    const row                 = (id) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const marked = threadRow(id);
+          marked?.classList.add(HOVER_ROW);
+          return marked;
+        }),
+        (marked) => Effect.sync(() => marked?.classList.remove(HOVER_ROW)),
+      ).pipe(Effect.asVoid);
 
-      // Current location follows focus, rather than the last travel
-      // (records/thread/focus.js, `currentLocationThreadId`), and stays on a thread held
-      // across a press until the press ends. Every route into a thread then paints the
-      // same fact and leaving it clears the mark without another command path.
-      // The element whose focus the marks draw: focus the page shows on its own box,
-      // among the page's words or on an element the marks stand on. Read focus itself,
-      // not attributes a later paint reflects, and its ring only for focus the marks can
-      // draw, since reading it styles the page.
-      const ring = () => {
-        const active = visibleFocus();
-        if (!active) return null;
-        const marks = reading();
-        const marked =
-          marks.action.includes(active) ||
-          Boolean(marks.pending?.parts.includes(active)) ||
-          [...marks.parts.values()].some((parts) => parts.includes(active));
-        const words = active.getRootNode() === document && pageWords(active);
-        return (marked || words) && ringBox(active) === active ? active : null;
-      };
-      // Each frame an input asks for reads, in one pass, where the pointer rests and
-      // where the user is, so the marks paint the frame's whole reading rather than half
-      // of it. It reads inside the scheduled frame, since reconciliation could replace a
-      // node captured at event time before paint.
-      const rereads = new Set            ();
-      const moves = listenEvents       ((send, signal) => {
-        // Whether the frame reads the pointer where the user's own input put it, and
-        // whether it rests there rather than carrying a press, as selecting words
-        // does, or being a finger, which rests on nothing.
-        let aimed = false;
-        let resting = false;
-        let scrolled = false;
-        let frame = 0;
-        let last      = NO_AIM;
-        // A passage's mark previews its threads, from the one hit a press reads too
-        // (`markHit`), wherever the hand stands. The preview hears only where the
-        // user's own input put the pointer, so a mark a scroll or a repaint carries
-        // under a still pointer shows nothing. It is told again only when the threads
-        // under the pointer change, so it stands once, by the line first pointed at,
-        // as the pointer crosses the pieces an inline element or a shadow root splits
-        // a passage into.
-        let told                     = null;
-        const tells = (hit            )             =>
-          told?.size === hit?.alike.length &&
-          Boolean(hit?.alike.every((mark) => told?.has(mark.id)));
-        const pointAt = (hit     , at                          ) => {
-          const lines = [...hit.where.getClientRects()];
-          const line =
-            lines.find((box) => at.y >= box.top && at.y <= box.bottom) ?? lines[0];
-          if (!line) return;
-          told = new Set(hit.alike.map((mark) => mark.id));
-          pointedWords({
-            threads: [...hit.alike]
-              .sort((a, b) => a.order - b.order)
-              .map((mark) => mark.id),
-            at: { x: line.x, y: line.y, width: line.width, height: line.height },
-          });
-        };
-        const pointMark = (hit            , at                          ) => {
-          if (!resting || !hit) {
-            if (told) pointedWords(null);
-            told = null;
-          } else if (!tells(hit)) pointAt(hit, at);
-        };
-        // A scroll under the still pointer: the words told of stay told, by their
-        // line, while they stay under it, and are let go once the scroll carries them
-        // away. No other mark opens under the pointer until it moves.
-        const carryMark = (hit            , at                          ) => {
-          if (!told) return;
-          if (tells(hit)) return pointAt(hit, at);
-          told = null;
-          pointedWords(null, { carried: true });
-        };
-        const aimNow = ()      => {
-          const userAimed = aimed;
-          const userScrolled = scrolled;
-          aimed = false;
-          scrolled = false;
-          const marks = reading();
-          if (!marks.passages.size && !marks.parts.size && last === NO_AIM && !told)
-            return last;
-          const at = pointerAt();
-          const under = elementFromPointAcross(at.x, at.y);
-          const hit = markHit(registry.get(markIndexAtom), at.x, at.y, under);
-          // Words a control or a titled element holds are that element's to read.
-          if (userAimed) pointMark(aimableAt(under) ? null : hit, at);
-          else if (userScrolled) carryMark(aimableAt(under) ? null : hit, at);
-          const presses = hit && !closestAcross(under, WORKS);
-          const handOn = presses ? document.elementFromPoint(at.x, at.y) : null;
-          const handle = rowThread(under) ?? marginThread(under);
-          const id = handle ?? hit?.id ?? null;
-          const aim      = {
-            hover: id === null ? null : { id, handle: handle !== null },
-            hand: handOn,
-          };
-          last = aim.hover || aim.hand !== null ? aim : NO_AIM;
-          return last;
-        };
-        // The reading last sent, which a frame that changes none of it doesn't send again.
-        let sent               = null;
-        const read = () => {
-          frame = 0;
-          const aim = aimNow();
-          const here = currentLocationThreadId();
-          const active = focused((atom) => registry.get(atom));
-          const handle = rowThread(active) ?? marginThread(active);
-          const located = {
-            here,
-            ring: ring(),
-            pointed: handle === here ? null : handle,
-          };
-          if (
-            sent?.aim.hand === aim.hand &&
-            sent.aim.hover?.id === aim.hover?.id &&
-            sent.aim.hover?.handle === aim.hover?.handle &&
-            sent.located.here === located.here &&
-            sent.located.ring === located.ring &&
-            sent.located.pointed === located.pointed
-          )
-            return;
-          sent = { aim, located };
-          send(sent);
-        };
-        const ask = () => {
-          frame ||= nextRender(read);
-        };
-        // The user moved the pointer, or pressed it, which may rest on a mark.
-        const pointer = (event              ) => {
-          aimed = true;
-          resting = event.pointerType !== "touch" && !event.buttons;
-          ask();
-        };
-        // A scroll moves what stands under the pointer.
-        const scroll = () => {
-          if (told) scrolled = true;
-          ask();
-        };
-        document.addEventListener("pointermove", pointer, { signal });
-        document.addEventListener("pointerdown", pointer, { signal });
-        document.addEventListener("scroll", scroll, {
-          capture: true,
-          passive: true,
-          signal,
+    // Current location follows focus, rather than the last travel
+    // (records/thread/focus.js, `currentLocationThreadId`), and stays on a thread held
+    // across a press until the press ends. Every route into a thread then paints the
+    // same fact and leaving it clears the mark without another command path.
+    // The element whose focus the marks draw: focus the page shows on its own box,
+    // among the page's words or on an element the marks stand on. Read focus itself,
+    // not attributes a later paint reflects, and its ring only for focus the marks can
+    // draw, since reading it styles the page.
+    const ring = () => {
+      const active = visibleFocus();
+      if (!active) return null;
+      const marks = reading();
+      const marked =
+        marks.action.includes(active) ||
+        Boolean(marks.pending?.parts.includes(active)) ||
+        [...marks.parts.values()].some((parts) => parts.includes(active));
+      const words = active.getRootNode() === document && pageWords(active);
+      return (marked || words) && ringBox(active) === active ? active : null;
+    };
+    // Each frame an input asks for reads, in one pass, where the pointer rests and
+    // where the user is, so the marks paint the frame's whole reading rather than half
+    // of it. It reads inside the scheduled frame, since reconciliation could replace a
+    // node captured at event time before paint.
+    const rereads = new Set            ();
+    const moves = listenEvents       ((send, signal) => {
+      // Whether the frame reads the pointer where the user's own input put it, and
+      // whether it rests there rather than carrying a press, as selecting words
+      // does, or being a finger, which rests on nothing.
+      let aimed = false;
+      let resting = false;
+      let scrolled = false;
+      let frame = 0;
+      let last      = NO_AIM;
+      // A passage's mark previews its threads, from the one hit a press reads too
+      // (`markHit`), wherever the hand stands. The preview hears only where the
+      // user's own input put the pointer, so a mark a scroll or a repaint carries
+      // under a still pointer shows nothing. It is told again only when the threads
+      // under the pointer change, so it stands once, by the line first pointed at,
+      // as the pointer crosses the pieces an inline element or a shadow root splits
+      // a passage into.
+      let told                     = null;
+      const tells = (hit            )             =>
+        told?.size === hit?.alike.length &&
+        Boolean(hit?.alike.every((mark) => told?.has(mark.id)));
+      const pointAt = (hit     , at                          ) => {
+        const lines = [...hit.where.getClientRects()];
+        const line =
+          lines.find((box) => at.y >= box.top && at.y <= box.bottom) ?? lines[0];
+        if (!line) return;
+        told = new Set(hit.alike.map((mark) => mark.id));
+        pointedWords({
+          threads: [...hit.alike]
+            .sort((a, b) => a.order - b.order)
+            .map((mark) => mark.id),
+          at: { x: line.x, y: line.y, width: line.width, height: line.height },
         });
-        const stops = [
-          onCurrentLocation(ask),
-          onDocumentKeyboardFocus(ask),
-          onPressTurn(ask),
-          onPress(() => () => () => ask()),
-        ];
-        rereads.add(ask);
-        ask();
-        return () => {
-          for (const stop of stops) stop();
-          rereads.delete(ask);
-          if (frame) cancelRender(frame);
-          if (told) pointedWords(null);
-        };
-      });
-
-      // The page's click, which means what it lands on (`pageClick`, which answers
-      // Design mode's itself): a plain press on marked words opens their thread, the
-      // first of them in reading order (`markHit`), where the user is, without travel.
-      // Marked words may stand in a working control or editing region, whose native
-      // click keeps its meaning over the mark. So does a click a widget took, which it
-      // says by preventing the click's default (extending-leaf.md, "Focus, step
-      // landings, and popovers"), as the keyboard reads a key (dom/keyboard/keyboard.js):
-      // a press on an option card's marked words picks the option and opens no thread.
-      // The hit is read at the pointer's record rather than the click's own coordinates,
-      // for the reason the record is kept from a pointer event at all (base/pointer.js):
-      // `click` is a legacy mouse event and carries the pointer's place rounded to a
-      // whole pixel, while the hit test measures against `getClientRects`, whose edges
-      // are floats. Asked at the rounded point, it can answer a different thread than the
-      // marks' aim just promised at the true one: a quote lit up under the hand and a
-      // press on it opening nothing. A click with no press behind it carries 0,0 rather
-      // than a position (a key's press calls click(), supplying the keys a span doesn't
-      // come with), and the record would answer for wherever the pointer is parked, so that
-      // one reads the event.
-      const { threadActions } = yield* ThreadActions;
-      const click = (event            ) => {
-        if (!pageClick(event)) return;
-        const target = eventSource(event);
-        if (event.defaultPrevented || closestAcross(target, WORKS)) return;
-        const at = pressIsKeyboardActivation(event)
-          ? { x: event.clientX, y: event.clientY }
-          : pointerAt();
-        const hit = markHit(registry.get(markIndexAtom), at.x, at.y);
-        if (!hit) return;
-        void threadActions.open(hit.id, { travel: false });
       };
-      yield* Effect.acquireRelease(
-        Effect.sync(() => document.addEventListener("click", click)),
-        () => Effect.sync(() => document.removeEventListener("click", click)),
-      );
-
-      return CommentMarkSurface.of({
-        reading,
-        stand,
-        shown: Effect.acquireRelease(
-          Effect.sync(() => CSS.highlights.set(MARK, highlights[MARK])),
-          () => Effect.sync(() => CSS.highlights.delete(MARK)),
-        ).pipe(Effect.asVoid),
-        holds,
-        mark,
-        project,
-        hand,
-        row,
-        moves,
-        reread: () => {
-          for (const ask of rereads) ask();
-        },
-        marksFor: (id) => marksOf(reading(), id),
+      const pointMark = (hit            , at                          ) => {
+        if (!resting || !hit) {
+          if (told) pointedWords(null);
+          told = null;
+        } else if (!tells(hit)) pointAt(hit, at);
+      };
+      // A scroll under the still pointer: the words told of stay told, by their
+      // line, while they stay under it, and are let go once the scroll carries them
+      // away. No other mark opens under the pointer until it moves.
+      const carryMark = (hit            , at                          ) => {
+        if (!told) return;
+        if (tells(hit)) return pointAt(hit, at);
+        told = null;
+        pointedWords(null, { carried: true });
+      };
+      const aimNow = ()      => {
+        const userAimed = aimed;
+        const userScrolled = scrolled;
+        aimed = false;
+        scrolled = false;
+        const marks = reading();
+        if (!marks.passages.size && !marks.parts.size && last === NO_AIM && !told)
+          return last;
+        const at = pointerAt();
+        const under = elementFromPointAcross(at.x, at.y);
+        const hit = markHit(registry.get(markIndexAtom), at.x, at.y, under);
+        // Words a control or a titled element holds are that element's to read.
+        if (userAimed) pointMark(aimableAt(under) ? null : hit, at);
+        else if (userScrolled) carryMark(aimableAt(under) ? null : hit, at);
+        const presses = hit && !closestAcross(under, WORKS);
+        const handOn = presses ? document.elementFromPoint(at.x, at.y) : null;
+        const handle = handleThread(under);
+        const id = handle ?? hit?.id ?? null;
+        const aim      = {
+          hover: id === null ? null : { id, handle: handle !== null },
+          hand: handOn,
+        };
+        last = aim.hover || aim.hand !== null ? aim : NO_AIM;
+        return last;
+      };
+      // The reading last sent, which a frame that changes none of it doesn't send again.
+      let sent               = null;
+      const read = () => {
+        frame = 0;
+        const aim = aimNow();
+        const here = currentLocationThreadId();
+        const active = focused((atom) => registry.get(atom));
+        const handle = handleThread(active);
+        const located = {
+          here,
+          ring: ring(),
+          pointed: handle === here ? null : handle,
+        };
+        if (
+          sent?.aim.hand === aim.hand &&
+          sent.aim.hover?.id === aim.hover?.id &&
+          sent.aim.hover?.handle === aim.hover?.handle &&
+          sent.located.here === located.here &&
+          sent.located.ring === located.ring &&
+          sent.located.pointed === located.pointed
+        )
+          return;
+        sent = { aim, located };
+        send(sent);
+      };
+      const ask = () => {
+        frame ||= nextRender(read);
+      };
+      // The user moved the pointer, or pressed it, which may rest on a mark.
+      const pointer = (event              ) => {
+        aimed = true;
+        resting = event.pointerType !== "touch" && !event.buttons;
+        ask();
+      };
+      // A scroll moves what stands under the pointer.
+      const scroll = () => {
+        if (told) scrolled = true;
+        ask();
+      };
+      document.addEventListener("pointermove", pointer, { signal });
+      document.addEventListener("pointerdown", pointer, { signal });
+      document.addEventListener("scroll", scroll, {
+        capture: true,
+        passive: true,
+        signal,
       });
-    }),
-  );
+      const stops = [
+        onCurrentLocation(ask),
+        onDocumentKeyboardFocus(ask),
+        onPressTurn(ask),
+        onPress(() => () => () => ask()),
+      ];
+      rereads.add(ask);
+      ask();
+      return () => {
+        for (const stop of stops) stop();
+        rereads.delete(ask);
+        if (frame) cancelRender(frame);
+        if (told) pointedWords(null);
+      };
+    });
+
+    // The page's click, which means what it lands on (`click`, which answers Design
+    // mode's itself): a plain press on marked words opens their thread, the
+    // first of them in reading order (`markHit`), where the user is, without travel.
+    // Marked words may stand in a working control or editing region, whose native
+    // click keeps its meaning over the mark. So does a click a widget took, which it
+    // says by preventing the click's default (extending-leaf.md, "Focus, step
+    // landings, and popovers"), as the keyboard reads a key (dom/keyboard/keyboard.js):
+    // a press on an option card's marked words picks the option and opens no thread.
+    // The hit is read at the pointer's record rather than the click's own coordinates,
+    // for the reason the record is kept from a pointer event at all (base/pointer.js):
+    // `click` is a legacy mouse event and carries the pointer's place rounded to a
+    // whole pixel, while the hit test measures against `getClientRects`, whose edges
+    // are floats. Asked at the rounded point, it can answer a different thread than the
+    // marks' aim just promised at the true one: a quote lit up under the hand and a
+    // press on it opening nothing. A click with no press behind it carries 0,0 rather
+    // than a position (a key's press calls click(), supplying the keys a span doesn't
+    // come with), and the record would answer for wherever the pointer is parked, so that
+    // one reads the event.
+    const { threadActions } = yield* ThreadActions;
+    const click = (event            ) => {
+      if (!clicksPage(event)) return;
+      if (designStands()) {
+        const target = designTarget(eventSource(event));
+        if (target) commentOnTarget(target);
+        return;
+      }
+      const target = eventSource(event);
+      if (event.defaultPrevented || closestAcross(target, WORKS)) return;
+      const at = pressIsKeyboardActivation(event)
+        ? { x: event.clientX, y: event.clientY }
+        : pointerAt();
+      const hit = markHit(registry.get(markIndexAtom), at.x, at.y);
+      if (!hit) return;
+      void threadActions.open(hit.id, { travel: false });
+    };
+    yield* Effect.acquireRelease(
+      Effect.sync(() => document.addEventListener("click", click)),
+      () => Effect.sync(() => document.removeEventListener("click", click)),
+    );
+
+    return CommentMarkSurface.of({
+      reading,
+      stand,
+      shown: Effect.acquireRelease(
+        Effect.sync(() => CSS.highlights.set(MARK, highlights[MARK])),
+        () => Effect.sync(() => CSS.highlights.delete(MARK)),
+      ).pipe(Effect.asVoid),
+      holds,
+      mark,
+      project,
+      hand,
+      row,
+      moves,
+      reread: () => {
+        for (const ask of rereads) ask();
+      },
+    });
+  }),
+);
 
 // ---------- The painting ----------
 
@@ -818,6 +822,14 @@ const MarkPaintMessage = UiSchema.TaggedEnum({
 
 /** Have the aims and the location read again (`CommentMarkSurface`, `reread`). */
 class Reread extends Command.Service        ()("CommentMarks.reread", { args: {} }) {}
+/** The page's marks, as its highlights, paint and pointer have them, and the reading again
+ *  of the words they stand on (`Reread`). */
+export const commentMarksLayer = Reread.toLayer(
+  Effect.gen(function* () {
+    const surface = yield* CommentMarkSurface;
+    return () => Effect.sync(() => surface.reread());
+  }),
+).pipe(Layer.provideMerge(surfaceLayer));
 
 /** Paints the reading it is handed, and hears where the pointer rests and where the
  *  user is, which its own paintings follow. */

@@ -1,14 +1,7 @@
 # Harness delivery and sandboxes
 
-Serving, claiming, and handing over a page, including the final chat reply and the
-`claude agents` last line, live in `handoff.md`.
-
-## Delivery contract
-
-Handle each delivery's `ack` state per `conversation-loop.md`, "Delivered event
-batches". Follow every event's `handling` and post replies with
-`leaf thread reply <answer.ref>` — chat replies stay in the harness and never reach the
-page.
+How each harness brings a page's updates to you, and what lets `leaf` run in its
+sandbox. `handoff.md` covers serving, claiming and handing over a page.
 
 ## Claude Code
 
@@ -19,35 +12,38 @@ through session messaging naming the page.
 
 ### Subagents
 
-Subagents share this session's id and leave your input for you; pages a subagent claims
-belong to this session. Keep `leaf wait` with the parent (a subagent's wait is refused while
-Leaf watches, or steals input from every page you hold). Separate Claude Code sessions have
-their own ids.
+Subagents share this session's id, so a page a subagent claims belongs to this session,
+and its input still comes to you. The Stop hook already watches, so neither you nor a
+subagent runs `leaf wait`, which in a subagent would take the input of every page you
+hold.
 
-Each thread message comes to you, and you decide who does its work, so that the user hears
-back soon while your own work goes on. Give a message whose work can run beside yours to a
-fork of yourself in the background (the Agent tool's `fork` type): work that changes nothing
-you are working on, such as your files and branch, the page's source or your pull requests,
-settles no question you are weighing, and waits on nothing you have under way, such as a
-command you are running or a change you have started. Reading, a lookup, or research that
-writes only its own scratch files is such work, and the fork's answer in the thread carries
-what it found. Answer a message yourself where its work is a step or two, or you have
-nothing else under way. Unlike a worker that reports to you, the fork answers the message
-itself, with its `answer.ref`. A later message in that thread can go to the same fork with
-`SendMessage`, or to a new fork, each with its `answer.ref`. Explicitly start every message
-you give a fork with `leaf task status <page> <message> running --text "<what the fork is
-doing>"` before moving on, since the line fork's progress message in the thread doesn't
-start it.
+Every thread message comes to you. When its work can run beside yours, such as research
+that writes only its own scratch files, give it to a fork of yourself in the background
+(the Agent tool's `fork` type), so that the user hears back soon while your own work
+goes on. Keep one yourself when it takes a step or two, when you have nothing else under
+way, or when it touches what you are working on: your files and branch, the page's
+source, your pull requests, a question you are weighing, or a command or change you have
+under way.
+
+The fork posts the answer itself, so give it the message's `answer.ref`. Before you move
+on, mark the message as started. Leaf posts a progress line in the thread on its own,
+but that doesn't mark it:
+
+```bash
+leaf task status <page> <message> running --text "<what the fork is doing>"
+```
+
+When a later message arrives in that thread, send it to the same fork with
+`SendMessage`, or start a new one, and give it the later message's `answer.ref`.
 
 ## Codex
 
-A retried delivery's `leaf delivery read` or `leaf delivery ack` says if an earlier turn
-picked it up and what it still owes — do not redo that work. Codex without `codex queue`
-refuses queue connections.
+When a delivery is retried, `leaf delivery read` and `leaf delivery ack` say whether an
+earlier turn picked it up and what is still owed. Do only what is still owed. Codex
+without `codex queue` refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
-(outside the sandbox). Direct edits to pages in Leaf's state home require its `pages`
-directory in Codex's writable roots ([Sandboxes](#sandboxes)).
+(outside the sandbox), and keep pages in the project's `.leaf/`, which you can edit there.
 
 Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling it,
 then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is handled.
@@ -89,10 +85,10 @@ the user can add this to `~/.codex/config.toml`:
 default_tools_approval_mode = "approve"
 ```
 
-To let you edit page files, the user can add Leaf's `pages` directory
-(`$XDG_STATE_HOME/leaf/pages` if they set `XDG_STATE_HOME`) to the sandbox's writable
-roots, inside their `[sandbox_workspace_write]` table if they already have one. Every
-sandboxed command can then write every page.
+To keep pages in Leaf's state home, where they outlast the project's directory, the user
+can add its `pages` directory (`$XDG_STATE_HOME/leaf/pages` if they set `XDG_STATE_HOME`)
+to the sandbox's writable roots, inside their `[sandbox_workspace_write]` table if they
+already have one. Every sandboxed command can then write every page.
 
 ```toml
 [sandbox_workspace_write]

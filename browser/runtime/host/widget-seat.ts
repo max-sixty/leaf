@@ -243,7 +243,7 @@ const originPresentation = (
       marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
     }
     if (origins.has("reported")) {
-      words.push("reported state");
+      words.push("agent's change");
       marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
     }
   }

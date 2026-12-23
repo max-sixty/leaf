@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Scene, Story } from "effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
 import { Busy, Kept, ShowFailure } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -12,6 +12,7 @@ import {
   inspectionOf,
   readAttributes,
   Shot,
+  WatchName,
 } from "../../packages/default/widgets/shot-component.js";
 
 const metadata = { pixelRatio: 2, focus: undefined };
@@ -93,7 +94,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
   // A refused pair draws no frames beside its refusal.
   assert.deepEqual(
     evidenceOf({
-      capture: AsyncResult.fail("capture pair not loaded"),
+      capture: AsyncResult.fail("a screenshot didn't load"),
       reading: none,
       mask: none,
     }),
@@ -101,7 +102,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       capture: null,
       reading: null,
       mask: null,
-      error: "capture pair not loaded",
+      error: "a screenshot didn't load",
     },
   );
 });
@@ -180,7 +181,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
 
     // A refused pair draws no frames and nothing reads it.
     story.props(props(undefined, "slider", attrs("/wide.png")));
-    story.loadFailed("capture", "capture pair not loaded");
+    story.loadFailed("capture", "a screenshot didn't load");
     assert.equal(reads("reading"), null);
     story.send({ _tag: "OutlinesChanged", outlines: false });
     settleKept(story, {});
@@ -202,13 +203,19 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("mask", mask);
     assert.deepEqual(Scene.children(scene.view, Busy), []);
-    scene.expectMount(ReadingRegion({ name: "before" }));
-    scene.expectMount(ReadingRegion({ name: "after" }));
+    for (const side of ["before", "after"])
+      scene.expectMount(ReadingRegion({ name: side }));
+    scene.expectMount(
+      Locator.className("lf-shot-frame-label").pipe(
+        Locator.and(Locator.attr("data-lf-state", "before")),
+      ),
+      WatchName(),
+    );
     scene.props(props(undefined, "pixels", attrs("/wide.png")));
-    scene.loadFailed("capture", "capture pair not loaded");
+    scene.loadFailed("capture", "a screenshot didn't load");
     assert.deepEqual(
       Scene.children(scene.view, ShowFailure).map(({ props }) => props),
-      [{ reason: "capture pair not loaded" }],
+      [{ reason: "a screenshot didn't load" }],
     );
 
     const outlined = Scene.start(Shot, props({ outlines: true }));
@@ -284,6 +291,7 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     story.send({ _tag: "OutlinesChanged", outlines: true });
     settleKept(story, { view: "pair", outlines: true });
     story.send({ _tag: "FullFrameChanged", full: true });
+    story.resolve(pending(story, "ReadShotFit"), { _tag: "FitRead", fit: 0.5 });
     settleKept(story, { view: "pair", full: true, outlines: true });
     story.send({ _tag: "ScaleChosen", scale: "actual" });
     story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);

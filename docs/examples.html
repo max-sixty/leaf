@@ -130,12 +130,13 @@
       <nav class="sitenav" aria-label="Site"></nav>
 
       <header class="hero" id="top">
-        <hgroup>
+        <hgroup id="what-leaf-can-do">
           <p>examples</p>
           <h1>What Leaf can do</h1>
         </hgroup>
         <p class="lf-lede" id="lede">
-          Open any example to try its controls in a private copy for this browser.
+          What you do on an example stays in <a href="/#try-data">your own copy</a> on
+          leaf.page.
         </p>
       </header>
       <lf-toc id="examples-contents"></lf-toc>
@@ -144,14 +145,71 @@
         <h2 id="pages-title">Everyday work</h2>
         <ul class="example-catalog" data-width="wide">
           <li>
-            <a class="example-link" href="/examples/review-a-plan/">
+            <a class="example-link" href="/examples/data-explorer/">
               <span class="example-preview">
                 <img alt="" fetchpriority="high" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Planet catalog</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Filter a data set</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/review-a-plan/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
               </span>
               <span class="example-caption">
                 <span class="example-index">Implementation planning</span>
                 <span class="example-title" role="heading" aria-level="3"
                   >Review a plan</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/cafe-takings/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Café sales</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Choose which shift to cut</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/p-values/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Statistics lesson</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Learn what a p-value is</span
                 >
                 <span class="example-description"></span>
                 <span class="example-packages"></span>
@@ -247,44 +305,6 @@
                 <span class="example-index">Release notes</span>
                 <span class="example-title" role="heading" aria-level="3"
                   >Review edits</span
-                >
-                <span class="example-description"></span>
-                <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-
-          <li>
-            <a class="example-link" href="/examples/log-retention/">
-              <span class="example-preview">
-                <img alt="" loading="lazy" />
-              </span>
-              <span class="example-caption">
-                <span class="example-index">Retention policy</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >Revise from updates</span
-                >
-                <span class="example-description"></span>
-                <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-
-          <li>
-            <a class="example-link" href="/examples/instruction-change/">
-              <span class="example-preview">
-                <img alt="" loading="lazy" />
-              </span>
-              <span class="example-caption">
-                <span class="example-index">Agent instructions</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >Trace each edit to its cause</span
                 >
                 <span class="example-description"></span>
                 <span class="example-packages"></span>
@@ -407,15 +427,6 @@
 
       <section class="catalog" id="specialized" aria-labelledby="specialized-title">
         <h2 id="specialized-title">Specialized examples</h2>
-        <p>
-          Data-backed reports and workspaces for live operations, code review and a
-          service's deploy files, and an animated process explained step by step. The
-          <a href="/examples/data-explorer/">release query explorer</a> shows structured
-          filters, while the
-          <a href="/examples/code-comparison/">built code-reader comparison</a>
-          combines controlled A/B settings with design comments on stable reader
-          elements.
-        </p>
         <ul class="example-catalog specialized-catalog" data-width="wide">
           <li>
             <a class="example-link" href="/examples/alert-thresholds/">
@@ -502,6 +513,25 @@
                 <span class="example-index">Worktrunk change</span>
                 <span class="example-title" role="heading" aria-level="3"
                   >Review a pull request</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/payment-retry/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Payment retries</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Review one change in depth</span
                 >
                 <span class="example-description"></span>
                 <span class="example-packages"></span>
@@ -625,57 +655,17 @@
               </span>
             </a>
           </li>
-
-          <!-- TODO: Return dynamic-widgets to the specialized catalog once the
-               dynamic widget builder lands with real rendered examples instead of
-               empty placeholders on arrival.
-          <li>
-            <a class="example-link" href="/examples/dynamic-widgets/">
-              <span class="example-preview"><img alt="" loading="lazy" /></span>
-              <span class="example-caption">
-                <span class="example-index">Advanced · early experiment</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >From a request to a widget</span
-                >
-                <span class="example-description"></span>
-                <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-          -->
-
-          <!-- TODO: Return Command Hub to the specialized catalog after
-               simplifying its initial task/agent/worktree view and making the stopped
-               goal and next action understandable without platform context.
-          <li>
-            <a class="example-link" href="/examples/command-hub/">
-              <span class="example-preview">
-                <img alt="" loading="lazy" />
-              </span>
-              <span class="example-caption">
-                <span class="example-index">09 · orchestration surface</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >Command hub</span
-                >
-                <span class="example-description"></span>
-                  <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-          -->
         </ul>
+        <p>
+          Another page compares
+          <a href="/examples/code-comparison/">two ways to show long lines of code</a>.
+        </p>
       </section>
 
       <footer class="site-footer" id="colophon">
         <p id="links">
           <a href="/">Home</a> · <a href="/examples/">Examples</a> ·
-          <a href="/how-it-works/">How it works</a> ·
+          <a href="/using/">Using</a> · <a href="/how-it-works/">How it works</a> ·
           <a href="/extending/">Extending</a> ·
           <a href="https://github.com/max-sixty/leaf">GitHub</a> ·
           <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE">MIT license</a>

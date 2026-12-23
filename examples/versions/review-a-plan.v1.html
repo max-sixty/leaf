@@ -1,218 +1,163 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Review a plan: sandbox Tend’s agents</title>
-    <meta
-      name="description"
-      content="A plan to isolate agent execution from Tend’s trusted runner: prepare the workspace, sandbox setup and execution, then stop every process before collecting outputs."
-    />
-    <!-- Maintainer provenance: based on max-sixty/tend#1173, merged as
-         5bafcda71967d8bad4a3819f1dcf5be625ab2c7b. The planning versions and
-         thread are authored fixtures, not quotations from the PR. -->
+    <title>Review a plan: account deletion</title>
   </head>
   <body>
     <main class="layout-column">
       <header id="plan-top">
         <hgroup>
-          <p>Tend · sandboxing · implementation plan</p>
-          <h1>Move Tend’s agent runs into one sandbox</h1>
+          <p>accounts · implementation plan</p>
+          <h1>Let people delete their own account</h1>
         </hgroup>
         <p class="lf-lede" id="plan-lede">
-          I’ll replace the workflow’s in-place PR checkout with a disposable working
-          copy and add a shared sandbox entry point for Claude and Codex.
+          I’ll add a Delete account button to settings. Pressing it closes the account
+          for 14 days, in case they change their mind, and then erases it.
         </p>
         <p id="plan-status">
-          The implementation sequence is ready for review. We still need to settle where
-          setup runs, when export starts, and which runners to support.
+          The steps are in the order I’d build them. Tell me what I’ve missed, and
+          answer the question at the end: what happens to notebooks they share with
+          other people.
         </p>
       </header>
 
       <section id="plan-context">
-        <h2>What needs to change</h2>
+        <h2>What happens today</h2>
         <p id="plan-current">
-          The workflows currently replace the Actions working tree with PR code after
-          trusted setup. Cleanup then needs local-action paths repaired. Repository
-          setup runs separately from the agent, and Claude and Codex have different
-          sandbox and shutdown paths.
+          Someone who wants to leave emails support, and one of us runs a script. We did
+          it 31 times last month. The script misses uploaded files and the search index,
+          so deleted pages can still turn up in search.
         </p>
         <p id="plan-result">
-          I’ll keep the runner checkout fixed, move repository code into a disposable
-          clone, and add a trusted supervisor for agent execution and output collection.
+          After this, they can do it themselves. One nightly job erases their notebooks,
+          files and search entries, and asks the other services we use to do the same.
         </p>
       </section>
 
       <section id="plan-implementation">
         <h2>Implementation order</h2>
         <ol id="plan-steps">
-          <li id="plan-prepare">
-            <h3>Replace the in-place checkout</h3>
+          <li id="plan-request">
+            <h3>Close the account for 14 days</h3>
             <ul>
-              <li id="plan-runner">
-                <strong>Change the workflows.</strong> In
-                <code>review.yaml.j2</code> and <code>mention.yaml.j2</code>, remove the
-                second checkout and <code>gh pr checkout</code>. Keep the reviewed
-                runner tree for orchestration and POST cleanup; remove
-                <code>_restore_local_actions_run</code> from <code>workflows.py</code>.
+              <li id="plan-button">
+                <strong>Add the button.</strong> It goes at the bottom of
+                <code>settings/account.html</code> and asks for their password, since
+                anyone at an unlocked laptop could press it.
               </li>
-              <li id="plan-checkout">
-                <strong>Add workspace preparation.</strong> Create
-                <code>prepare_agent_workspace.py</code> to resolve the event’s exact
-                commit and clone it into a disposable directory. Pass checkout mode and
-                base branch through the workflow macro and both actions.
-              </li>
-              <li id="plan-config">
-                <strong>Separate trusted inputs.</strong> Restore sensitive startup
-                configuration from the exact base commit. Point the agent’s
-                <code>GITHUB_WORKSPACE</code> at the clone; keep runner Git
-                configuration and GitHub command files outside its access.
+              <li id="plan-schedule">
+                <strong>Close the account.</strong> A new
+                <code>accounts/deletion.py</code> sets <code>delete_after</code>, signs
+                them out on every device and hides their profile. Signing in again
+                offers Keep my account, which reopens it.
               </li>
             </ul>
           </li>
-          <li id="plan-execute">
-            <h3>Put setup and both harnesses through one entry point</h3>
+          <li id="plan-erase">
+            <h3>Erase it on day 14</h3>
             <ul>
-              <li id="plan-harness">
-                <strong>Add the shared lifecycle.</strong> Introduce
-                <code>agent_lifecycle.py</code>, launched by
-                <code>sandbox_runtime.mjs</code> inside Anthropic Sandbox Runtime. It
-                will check the boundary and dispatch to Claude or Codex after the setup
-                action completes.
+              <li id="plan-rows">
+                <strong>Delete the rows.</strong> A nightly job,
+                <code>erase_accounts.py</code>, deletes their notebooks, sessions and
+                API keys.
               </li>
-              <li id="plan-setup">
-                <strong>Repository setup.</strong> Keep <code>sandbox_setup</code> as a
-                separate action step, running as the non-sudo sandbox user against the
-                disposable clone. Launch the shared sandbox lifecycle after setup
-                completes.
+              <li id="plan-files">
+                <strong>Delete the files and search entries.</strong> Either can fail
+                halfway through a large account, so the job records what it has finished
+                and picks up from there the next night.
               </li>
-              <li id="plan-access">
-                <strong>Adapt the launchers.</strong> Update
-                <code>setup_sandbox.py</code> to assign the clone to the sandbox user.
-                Change <code>run_claude.py</code> to launch inside the existing sandbox.
-                Require the outer sandbox in <code>codex/runner.py</code> and disable
-                Codex’s nested sandbox there. Preserve sandbox-local test-server access
-                while denying direct host loopback.
+              <li id="plan-comments">
+                <strong>Keep their comments on other people’s pages.</strong> They stay
+                under the name “Deleted user”, because removing them would leave half a
+                conversation.
+              </li>
+              <li id="plan-billing">
+                <strong>Cancel the subscription.</strong> The same job does this last,
+                once everything else is gone.
               </li>
             </ul>
-            <p id="plan-network">
-              The credential broker still accepts arbitrary destinations. This work
-              isolates runner files and processes; it does not prevent exfiltration of
-              files the agent can read. Destination restrictions require a separate
-              design.
+            <p id="plan-invoices">
+              Invoices stay. We have to keep them for seven years, and the page says so
+              before anyone presses the button.
             </p>
           </li>
           <li id="plan-finish">
-            <h3>Move final shutdown and export into the supervisor</h3>
+            <h3>Make sure it stays erased</h3>
             <ul>
-              <li id="plan-stop">
-                <strong>Stop and verify.</strong> The trusted supervisor owns shutdown.
-                Add <code>launch_sandbox_runtime.py</code> to wait for the agent CLI to
-                exit, then collect its outputs. Leave child-process cleanup with the
-                individual harnesses.
+              <li id="plan-backups">
+                <strong>Backups.</strong> Each backup keeps a copy for 35 days. After
+                that the copy expires with the backup, and the last email says so.
               </li>
-              <li id="plan-export">
-                <strong>Bound the export.</strong> Add
-                <code>read_regular_nofollow</code> in <code>_safe_files.py</code>. Read
-                only named outputs, reject symlink path components and non-regular
-                files, and enforce size limits before copying anything back to the
-                runner.
+              <li id="plan-vendors">
+                <strong>Other services.</strong> The mailing list and the error tracker
+                hold their address too. The job asks each to delete it, and opens a
+                ticket if one hasn’t confirmed within a week.
               </li>
-              <li id="plan-dispose">
-                <strong>Make disposal explicit.</strong> Stop the Codex model proxy,
-                then call <code>dispose_sandbox_resources.py</code> to remove the
-                dedicated clone and runtime directories. Refuse deletion if sandbox
-                processes remain; restore temporary host policy afterward.
+              <li id="plan-confirm">
+                <strong>Tell them.</strong> Send a last email to say it’s done, then
+                delete the address it went to.
               </li>
             </ul>
-            <p id="plan-export-detail">
-              Claude already cleans up its child processes. I’ll use CLI completion as
-              the point to collect outputs and then dispose of the workspace.
-            </p>
           </li>
         </ol>
       </section>
 
       <section id="plan-validation">
-        <h2>How I’ll verify the change</h2>
+        <h2>How I’ll test it</h2>
         <p id="plan-test-order">
-          I’ll add regression coverage alongside each step, regenerate the workflows,
-          and run the lifecycle probes against both harnesses before handing over the
-          implementation.
+          Each step gets its own tests. Before I hand it over, I’ll also run these three
+          on a copy of production.
         </p>
         <table id="plan-checks">
           <thead>
             <tr>
-              <th>Exercise</th>
-              <th>Required result</th>
+              <th>Try</th>
+              <th>Expect</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <th scope="row">Review and mention workflows</th>
-              <td>
-                The runner stays at its original commit; the agent clone has the
-                expected event commit and base configuration.
-              </td>
+              <th scope="row">Delete an account, then sign in on day 13</th>
+              <td>Keep my account brings everything back.</td>
             </tr>
             <tr>
-              <th scope="row">
-                Setup attempts runner-file access; tests start a local server
-              </th>
-              <td>
-                Check setup’s access as the sandbox user. Sandbox-local connections
-                work; direct host loopback fails.
-              </td>
+              <th scope="row">Stop the job halfway through 40,000 pages</th>
+              <td>The next run finishes the rest.</td>
             </tr>
+
             <tr>
-              <th scope="row">CLI exits or is cancelled with a background child</th>
-              <td>
-                The CLI exits and its outputs are collected; check each harness’s
-                cleanup behavior.
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Output is a symlink or exceeds its size limit</th>
-              <td>
-                The export refuses it without reading the target or copying the file.
-              </td>
+              <th scope="row">Search every store for the erased address</th>
+              <td>Only invoices and backups match.</td>
             </tr>
           </tbody>
         </table>
       </section>
 
       <section id="plan-final">
-        <lf-group
-          id="plan-rollout"
-          label="Include self-hosted runners in this rollout?"
-        >
-          <h2>Include self-hosted runners in this rollout?</h2>
-          <p id="plan-rollout-premise">
-            I’ll add the Linux namespace prerequisite check before launching the
-            sandbox. On disposable GitHub-hosted VMs, the launcher can temporarily
-            adjust and later restore host policy. Self-hosted Linux runners need
-            administrator-configured namespace and AppArmor support.
+        <lf-group id="plan-shared" label="What should happen to notebooks they share?">
+          <h2>What should happen to notebooks they share?</h2>
+          <p id="plan-shared-premise">
+            Notebooks that only they can open are deleted. About one account in five
+            also owns a notebook that other people edit.
           </p>
-          <lf-options id="plan-platforms">
-            <lf-option
-              id="plan-admin"
-              label="Include them with an explicit prerequisite"
-              ><strong>Include them with an explicit prerequisite</strong> Check support
-              before setup; stop with an actionable error when host policy blocks the
-              sandbox.
+          <lf-options id="plan-shared-choice">
+            <lf-option id="plan-hand-over" label="Hand them to another editor"
+              ><strong>Hand them to another editor</strong> Whoever has edited a
+              notebook most becomes its owner and gets an email.
               <em
-                >I recommend this: it preserves support without changing
-                administrator-owned policy.</em
+                >I recommend this: nobody loses their work because a colleague left.</em
               ></lf-option
             >
-            <lf-option id="plan-hosted" label="Start with GitHub-hosted runners"
-              ><strong>Start with GitHub-hosted runners</strong> Refuse self-hosted
-              execution for now and add it after a separate validation pass.</lf-option
+            <lf-option id="plan-delete-shared" label="Delete them with the account"
+              ><strong>Delete them with the account</strong> Every page the person wrote
+              goes. The other editors get 14 days’ notice to copy what they
+              need.</lf-option
             >
           </lf-options>
         </lf-group>
         <p id="plan-close">
-          After we settle setup, shutdown, and the rollout, I’ll implement the steps in
-          order, update the runner requirements in the docs, and regenerate the action
-          workflows. The handoff will include the diff and results from both harnesses.
+          Once you’ve chosen, I’ll build the steps in order, one pull request each,
+          behind a flag. Nothing erases a real account until you turn the flag on.
         </p>
       </section>
     </main>

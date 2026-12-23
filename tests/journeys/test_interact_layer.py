@@ -51,6 +51,12 @@ from leaf.source.registry.contract import stamp_grammars
 from leaf.source.registry.storage import layer_record
 from leaf.source.vocabulary import load_registry, page_layer
 
+# What a copy's first command says before uv downloads its environment (`bin/leaf`).
+FIRST_RUN = (
+    "Leaf's first run downloads its environment, "
+    "which can take minutes on a slow line\n"
+)
+
 
 def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_path):
     commit = "4cb17dc60870"
@@ -87,7 +93,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert help_result.returncode == 0, help_result.stderr
-    assert help_result.stderr == ""
+    assert help_result.stderr == FIRST_RUN
     assert (
         "Build and run interactive pages a session shares with its user."
         in help_result.stdout
@@ -119,7 +125,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
     assert "lf-test-plan" in installed_registry
     # The page holds its copy of the project package, so it reads the same anywhere.
     assert installed_registry["$layer"]["packages"] == [
-        "./packages/work",
+        "./package-copies/work",
         *selected[1:],
     ]
     (page / "index.html").write_text(PAGE)
@@ -138,7 +144,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert publish_result.returncode == 0, publish_result.stderr
-    assert interact_files.stamped_versions(page, events_model.read_events(page)) == [1]
+    assert interact_files.version_revisions(events_model.read_events(page)) == {1: 1}
 
 
 @pytest.mark.network
@@ -146,8 +152,9 @@ def test_the_launcher_installs_quietly_with_an_empty_cache(tmp_path):
     """First-time installation really downloads the payload's dependencies.
 
     An empty cache exercises uv's install summary, which `bin/leaf` must silence
-    on success. The ordinary installed-payload smoke test uses the setup cache;
-    only this test requires an external package index.
+    on success, leaving only its own word that the download can take minutes. The
+    ordinary installed-payload smoke test uses the setup cache; only this test
+    requires an external package index.
     """
     installed = install_payload(tmp_path / "leaf")
     cold = subprocess.run(
@@ -159,7 +166,7 @@ def test_the_launcher_installs_quietly_with_an_empty_cache(tmp_path):
         check=False,
     )
     assert cold.returncode == 0, cold.stderr
-    assert cold.stderr == ""
+    assert cold.stderr == FIRST_RUN
     assert (
         "Build and run interactive pages a session shares with its user." in cold.stdout
     )
@@ -224,7 +231,10 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
     assert repeated.exit_code == 0, repeated.output
     registry = load_registry(page)
     # The record names the page's copies of the packages selected by path.
-    assert registry["$layer"]["packages"] == ["./packages/leaf", "./packages/.leaf"]
+    assert registry["$layer"]["packages"] == [
+        "./package-copies/leaf",
+        "./package-copies/.leaf",
+    ]
     assert composed(page).files["/theme.css"].decode() == theme
     cleared = runner.invoke(cli_model.cli, ["page", "init", "--no-packages", str(page)])
     assert cleared.exit_code == 0, cleared.output
@@ -319,7 +329,7 @@ def test_package_install_replaces_a_name_without_changing_held_readers(
     assert layer_3 is not None
     theme = selected_layer(layer_3, page).files["/theme.css"].decode()
     assert "lf-installed { color: purple; }" in theme
-    (source / "overrides.css").write_text(".bad { color red; }\n")
+    (source / "overrides.css").write_text(".bad { color: red; } }\n")
     refused = runner.invoke(cli_model.cli, ["package", "install", str(source)])
     assert refused.exit_code != 0 and "syntax error" in refused.output
     assert layer_model.named_package(name) == current
@@ -786,9 +796,7 @@ def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch
     assert layer_model.named_package("callout") == stored
     assert sorted(path.name for path in stored.iterdir()) == [
         "defaults.css",
-        "instructions",
         "registry.json",
-        "vendor",
         "widgets",
     ]
 

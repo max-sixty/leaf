@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Slow at 85% busy</title>
+    <meta
+      name="description"
+      content="Drag the load on a simulated API and watch its queue grow."
+    />
+    <link rel="stylesheet" href="/page/queue.css" />
+    <script type="module" src="/page/queue.js"></script>
+  </head>
+  <body>
+    <main id="queue-page">
+      <h1 id="queue-title">At 85% busy, most of a request’s time is spent in line</h1>
+      <p class="asked quiet" id="queue-asked">
+        Claude was asked: “Use Leaf to show me why our API gets so slow when it’s only
+        85% busy. Let me drag the load and watch the queue.” This page is its answer.
+      </p>
+      <p class="lede" id="queue-lede">
+        Requests arrive in clumps, and a line only shrinks while there is spare
+        capacity. With one worker at 85% busy there is little to spare, so the next
+        clump lands before the last one clears. This is a simulated queue, not
+        measurements from your API.
+      </p>
+
+      <div id="queue-bench">
+        <div id="settings">
+          <fieldset>
+            <legend>Arrivals</legend>
+            <label
+              ><input
+                type="radio"
+                name="traffic"
+                id="t-random"
+                value="random"
+                checked
+              />
+              Random</label
+            >
+            <label
+              ><input type="radio" name="traffic" id="t-even" value="even" /> Perfectly
+              even</label
+            >
+          </fieldset>
+          <fieldset>
+            <legend>Workers sharing the line</legend>
+            <label
+              ><input type="radio" name="workers" id="queue-w-1" value="1" checked />
+              1</label
+            >
+            <label
+              ><input type="radio" name="workers" id="queue-w-4" value="4" /> 4</label
+            >
+            <label
+              ><input type="radio" name="workers" id="queue-w-16" value="16" />
+              16</label
+            >
+          </fieldset>
+          <label for="work-ms"
+            ><strong>Average work per request</strong>
+            <input type="number" id="work-ms" min="0" value="50" />
+            ms</label
+          >
+        </div>
+
+        <section id="queue-curve">
+          <div class="head">
+            <h2>Response time as load rises</h2>
+            <output id="load-out" for="load" class="num"><!-- drawn --></output>
+          </div>
+          <div id="plot">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <line class="grid" x1="0" x2="100" y1="20" y2="20" />
+              <line class="grid" x1="0" x2="100" y1="40" y2="40" />
+              <line class="grid" x1="0" x2="100" y1="60" y2="60" />
+              <line class="grid" x1="0" x2="100" y1="80" y2="80" />
+              <line class="grid" x1="0" x2="100" y1="100" y2="100" />
+              <rect id="curve-work" x="0" y="96" width="100" height="4" />
+              <polygon id="curve-wait" />
+              <polyline id="curve-ghost" />
+              <polyline id="curve-line" />
+              <line id="marker-line" y1="0" y2="100" />
+            </svg>
+            <span class="tick" style="top: 20%">20× the work itself</span
+            ><span class="tick" style="top: 40%">15×</span
+            ><span class="tick" style="top: 60%">10×</span
+            ><span class="tick" style="top: 80%">5×</span>
+            <span id="ghost-label" hidden>1 worker, random</span>
+            <span id="marker"></span>
+          </div>
+          <input
+            type="range"
+            id="load"
+            min="10"
+            max="96"
+            step="1"
+            value="85"
+            aria-label="Load: how busy the workers are, in percent"
+          />
+          <div id="axis">
+            <span class="quiet">Drag here or the chart</span
+            ><button
+              type="button"
+              class="act"
+              data-load="50"
+              style="left: 50%"
+              aria-label="Set load to 50%"
+            >
+              50%</button
+            ><button
+              type="button"
+              class="act"
+              data-load="70"
+              style="left: 70%"
+              aria-label="Set load to 70%"
+            >
+              70%</button
+            ><button
+              type="button"
+              class="act"
+              data-load="85"
+              style="left: 85%"
+              aria-label="Set load to 85%"
+            >
+              85%</button
+            ><button
+              type="button"
+              class="act"
+              data-load="95"
+              style="left: 95%"
+              aria-label="Set load to 95%"
+            >
+              95%
+            </button>
+          </div>
+          <div id="answer">
+            <p class="big">
+              <span><strong id="mean"></strong> average</span
+              ><span><strong id="multiple"></strong> the work itself</span
+              ><span><strong id="p95"></strong> slowest 5% exceed</span>
+            </p>
+            <div class="bar" aria-hidden="true">
+              <i id="bar-work"></i><i id="bar-wait"></i>
+            </div>
+            <p class="key num">
+              <span
+                ><i style="background: var(--work)"></i>Being worked on
+                <span id="work-part"></span></span
+              ><span
+                ><i style="background: var(--wait)"></i>Waiting in line
+                <span id="wait-part"></span
+              ></span>
+            </p>
+          </div>
+        </section>
+
+        <section id="queue">
+          <div class="head">
+            <h2>The line right now: <span id="line-now" class="num"></span> waiting</h2>
+            <span class="quiet" id="line-more"></span>
+          </div>
+          <svg
+            id="stage"
+            viewBox="0 0 640 140"
+            role="img"
+            aria-label="Waiting requests lined up to the left of the workers"
+          >
+            <line class="rail" x1="0" x2="484" y1="132" y2="132" />
+            <g id="line-dots"></g>
+            <g id="worker-boxes"></g>
+          </svg>
+          <div class="ends quiet">
+            <span>Each orange dot is a request; the front is on the right</span
+            ><span>Blue = busy</span>
+          </div>
+          <div class="head" style="margin-top: 1rem">
+            <h3>Length of the line</h3>
+            <span class="num quiet"
+              ><i class="dash"></i>long-run average <span id="line-mean"></span> · peak
+              shown <span id="trace-peak"></span
+            ></span>
+          </div>
+          <div id="trace">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <polygon class="area" />
+              <polyline class="line" />
+              <line class="mean" x1="0" x2="100" />
+            </svg>
+            <span class="tick" id="trace-top"></span>
+          </div>
+          <div class="ends quiet">
+            <span><span id="span-label"></span> ago, API time</span><span>now</span>
+          </div>
+          <div class="jumps">
+            <button type="button" class="act" id="burst">Send 20 at once</button>
+            <span class="quiet num"
+              >on top of the usual traffic; takes about
+              <span id="burst-clear"></span> of API time to clear</span
+            >
+          </div>
+          <div class="jumps">
+            <button type="button" class="act" id="pause">Pause</button>
+            <label
+              ><input type="radio" name="speed" id="s-fast" value="fast" checked />
+              Fast: watch the line swell</label
+            >
+            <label
+              ><input type="radio" name="speed" id="s-slow" value="slow" /> Slow: follow
+              single requests</label
+            >
+          </div>
+        </section>
+      </div>
+
+      <section id="two-servers">
+        <div class="head">
+          <h2>Two half-speed servers are slower than one fast one</h2>
+          <span class="quiet num" id="two-load"></span>
+        </div>
+        <p>
+          The total capacity and traffic are the same in every row. A half-speed server
+          takes twice as long over each request, and a request can only use one server
+          at a time.
+        </p>
+        <table id="two-table">
+          <thead>
+            <tr>
+              <th scope="col">Setup</th>
+              <th scope="col">Average</th>
+              <th scope="col">Work, then waiting</th>
+              <th scope="col">Waiting</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="two-one">
+              <th scope="row">One server<span class="quiet">as now</span></th>
+              <td class="total num"></td>
+              <td class="split">
+                <div class="bar" aria-hidden="true">
+                  <i class="w"></i><i class="q"></i>
+                </div>
+              </td>
+              <td class="num wait"></td>
+            </tr>
+            <tr id="two-shared">
+              <th scope="row">
+                Two at half speed<span class="quiet">sharing one line</span>
+              </th>
+              <td class="total num"></td>
+              <td class="split">
+                <div class="bar" aria-hidden="true">
+                  <i class="w"></i><i class="q"></i>
+                </div>
+              </td>
+              <td class="num wait"></td>
+            </tr>
+            <tr id="two-split">
+              <th scope="row">
+                Two at half speed<span class="quiet">a separate line each</span>
+              </th>
+              <td class="total num"></td>
+              <td class="split">
+                <div class="bar" aria-hidden="true">
+                  <i class="w"></i><i class="q"></i>
+                </div>
+              </td>
+              <td class="num wait"></td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          With one shared line, waiting gets a little shorter, but the slower work
+          outweighs it. With separate lines everything doubles, because one server can
+          sit idle while the other has a queue. The shared pair can come out ahead if a
+          few of your requests are far slower than the rest, since one of those then
+          blocks only half the capacity. It also keeps you running if one server fails.
+        </p>
+      </section>
+
+      <div class="below">
+        <section id="why">
+          <h2>Three things to try</h2>
+          <ol>
+            <li id="try-even">
+              <strong>Stay at 85% and make arrivals perfectly even.</strong> The line
+              disappears. The same amount of work arrives, so the delay comes from
+              unevenness, and high load is what stops it clearing. Then press
+              <b>Send 20 at once</b>: the line jumps and drains slowly, because only the
+              spare 15% works it off.
+            </li>
+            <li id="try-drag">
+              <strong>Drag from 85% to 95%.</strong> With one worker, spare capacity
+              falls from 15% to 5%, a third of what it was, so the average response goes
+              from 6.7× the work to 20×.
+            </li>
+            <li id="try-workers">
+              <strong>Give the line 16 workers at 85%.</strong> The average delay nearly
+              vanishes, because one of the 16 is usually about to come free.
+            </li>
+          </ol>
+        </section>
+        <section id="queue-yours">
+          <h2>Does this explain your API?</h2>
+          <p>
+            Find how many workers really share one line, then compare your measured
+            slowdown with this table. Eight servers that each keep their own queue are
+            eight separate lines, so use the workers in one server, not the total.
+          </p>
+          <table id="by-workers">
+            <thead>
+              <tr>
+                <th scope="col">Busy</th>
+                <th scope="col">1 worker</th>
+                <th scope="col">4 workers</th>
+                <th scope="col">16 workers</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-load" data-load="50">
+                <th scope="row">50%</th>
+                <td></td>
+                <td></td>
+                <td></td>
+              </tr>
+              <tr class="row-load" data-load="70">
+                <th scope="row">70%</th>
+                <td></td>
+                <td></td>
+                <td></td>
+              </tr>
+              <tr class="row-load" data-load="85">
+                <th scope="row">85%</th>
+                <td></td>
+                <td></td>
+                <td></td>
+              </tr>
+              <tr class="row-load" data-load="95">
+                <th scope="row">95%</th>
+                <td></td>
+                <td></td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            If yours is much slower than its cell, look for a smaller pool behind this
+            one (database connections, a lock), a few very slow requests holding
+            workers, or an 85% average that hides minutes at 100%.
+          </p>
+          <p>
+            If it matches, less work per request pays twice: with one worker at 85%,
+            making each request 10% cheaper brings load to 76.5% and cuts the average
+            response by about 43%.
+          </p>
+          <details id="model">
+            <summary>What the simulation assumes</summary>
+            <p>
+              Random arrivals are independent of each other (Poisson), and work times
+              vary around their average (exponential), so some requests take several
+              times longer than others. One first-come, first-served line feeds
+              identical workers; nobody times out or retries. The curve, the averages
+              and the table use the standard formula for this queue (M/M/c); the dots
+              and the line-length chart are a live simulation of it. “Perfectly even”
+              makes both the gaps and the work times constant.
+            </p>
+          </details>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

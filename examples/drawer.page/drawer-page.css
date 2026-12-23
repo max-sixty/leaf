@@ -1,0 +1,175 @@
+:root {
+  --lf-accent: light-dark(#a4531f, #e8935a);
+}
+main > header p {
+  margin: 0;
+  color: var(--lf-muted);
+}
+#feel-stage {
+  --tall: clamp(380px, calc(100dvh - 341px), 720px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 390px));
+  justify-content: center;
+  gap: 12px 28px;
+  padding: 8px 16px 16px;
+}
+.phone {
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.phone figcaption {
+  text-align: center;
+  font-weight: 600;
+}
+.phone figcaption small {
+  font-weight: 400;
+  color: var(--lf-muted);
+}
+.phone iframe {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  height: var(--tall);
+  border: 1px solid var(--lf-border);
+  border-radius: 26px;
+  background: #fbf6ec;
+}
+#feel .play-both {
+  padding: 8px 14px;
+  border: 1px solid var(--lf-accent);
+  border-radius: 8px;
+  background: var(--lf-card);
+  color: var(--lf-accent);
+  font-weight: 600;
+}
+#feel .dial {
+  display: grid;
+  inline-size: 100%;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+}
+#feel .dial label {
+  font-weight: 600;
+}
+#feel .dial input {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+#feel .dial .value {
+  font-variant-numeric: tabular-nums;
+}
+#feel .dial small {
+  grid-column: 1 / -1;
+  color: var(--lf-muted);
+}
+#curve svg {
+  display: block;
+  width: 200px;
+  height: 78px;
+  overflow: visible;
+}
+#curve {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+}
+#curve figcaption {
+  color: var(--lf-muted);
+  font-size: 12px;
+}
+#curve .rest {
+  stroke: var(--lf-rule);
+}
+#curve path {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+#curve .was {
+  stroke: var(--lf-muted);
+  stroke-dasharray: 4 4;
+}
+#curve .now {
+  stroke: var(--lf-accent);
+}
+.key-was {
+  border-bottom: 2px dashed var(--lf-muted);
+}
+.key-now {
+  border-bottom: 2px solid var(--lf-accent);
+}
+#feel .phone figcaption {
+  position: relative;
+}
+#feel .order-note {
+  position: absolute;
+  right: 8px;
+  color: var(--lf-accent);
+  visibility: hidden;
+}
+#feel .phone.ordered .order-note {
+  visibility: visible;
+}
+main > header #drawer-asked {
+  flex-basis: 100%;
+}
+#feel-stage.pointing iframe {
+  pointer-events: none;
+}
+/* Where a phone's column is too narrow for the bakery's page, each is drawn smaller
+   rather than cut off at the side. */
+@media (width < 60rem) {
+  #feel-stage {
+    --shrink: 0.65;
+  }
+  #feel .phone iframe {
+    width: calc(100% / var(--shrink));
+    height: calc(var(--tall) / var(--shrink));
+    margin-inline-end: calc(100% - 100% / var(--shrink));
+    margin-block-end: calc(var(--tall) - var(--tall) / var(--shrink));
+    transform: scale(var(--shrink));
+    transform-origin: 0 0;
+  }
+}
+/* On a phone the two drawers stay at the top of the window while the sliders pass under
+   them. */
+@media (width < 44rem) {
+  main > header {
+    position: static;
+  }
+  #feel > #feel-stage {
+    --shrink: 0.5;
+    --tall: clamp(180px, 34dvh, 360px);
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    gap: 8px 12px;
+    margin: 0;
+    padding: 0 var(--lf-sp-3) 8px;
+    background: var(--lf-ground);
+  }
+  #curve {
+    align-items: start;
+    gap: 36px;
+  }
+  #curve svg {
+    width: 130px;
+    height: 56px;
+  }
+  #feel > form:first-of-type {
+    position: static;
+    margin-block-start: 0;
+    border-block-end-width: 0;
+    max-block-size: none;
+  }
+  #feel > form ~ form {
+    order: 2;
+  }
+}

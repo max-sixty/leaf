@@ -4,7 +4,7 @@
     <title>Explain Rust's 2016 merge sort</title>
     <meta
       name="description"
-      content="An animated trace of the merge sort Rust shipped in 1.15: natural runs, insertion-sort extension, the run stack's invariants, and merges through a half-size buffer, beside excerpts of the real source that light the line each step runs."
+      content="Watch Rust’s standard library sort 40 numbers. As each bar moves, the line of real source code that moved it lights up."
     />
     <style>
       /* A tall window keeps the full-width drawing and timeline. In a short window,
@@ -191,7 +191,7 @@
   <body>
     <main class="layout-workspace" id="sort-workspace">
       <header>
-        <h1>How Rust's 2016 merge sort uses natural runs</h1>
+        <h1>How Rust’s 2016 merge sort works</h1>
         <a class="sort-source-link" href="#sort-source-pane">Read source</a>
       </header>
       <div id="sort-regions">
@@ -240,8 +240,7 @@
                 for="sort-film"
                 lines="1505-1507,1520-1527,1542,1548-1595,1614-1629,1636"
               >
-                <pre><code class="language-rust">
-fn merge_sort&lt;T, F&gt;(v: &amp;mut [T], mut compare: F)
+                <pre><code class="language-rust">fn merge_sort&lt;T, F&gt;(v: &amp;mut [T], mut compare: F)
     where F: FnMut(&amp;T, &amp;T) -&gt; Ordering
 {
     let (max_insertion, min_run) = if size_of::&lt;T&gt;() &lt;= 16 {
@@ -343,8 +342,7 @@ fn merge_sort&lt;T, F&gt;(v: &amp;mut [T], mut compare: F)
                 for="sort-film"
                 lines="1310-1314,1332,1344-1359,1378"
               >
-                <pre><code class="language-rust">
-fn insert_head&lt;T, F&gt;(v: &amp;mut [T], compare: &amp;mut F)
+                <pre><code class="language-rust">fn insert_head&lt;T, F&gt;(v: &amp;mut [T], compare: &amp;mut F)
     where F: FnMut(&amp;T, &amp;T) -&gt; Ordering
 {
     if v.len() &gt;= 2 &amp;&amp; compare(&amp;v[0], &amp;v[1]) == Greater {
@@ -388,8 +386,7 @@ fn insert_head&lt;T, F&gt;(v: &amp;mut [T], compare: &amp;mut F)
                 >
               </h3>
               <lf-code id="code-merge" for="sort-film" lines="1387-1393,1412-1464,1491">
-                <pre><code class="language-rust">
-unsafe fn merge&lt;T, F&gt;(v: &amp;mut [T], mid: usize, buf: *mut T, compare: &amp;mut F)
+                <pre><code class="language-rust">unsafe fn merge&lt;T, F&gt;(v: &amp;mut [T], mid: usize, buf: *mut T, compare: &amp;mut F)
     where F: FnMut(&amp;T, &amp;T) -&gt; Ordering
 {
     let len = v.len();

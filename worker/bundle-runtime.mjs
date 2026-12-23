@@ -1,19 +1,30 @@
 /** Bundle the published runtime and advertise its initial static import graph.
  *
  * HTML modulepreloads name the exact release-addressed modules the runtime will
- * import, including native vendor dependencies. Optional dynamic imports keep
+ * import, including native vendor dependencies, and the annotation overlay, whose
+ * dynamic import boot makes before it draws. Optional dynamic imports keep
  * their existing demand boundary. Import maps precede these links so preloading
  * cannot resolve a module against a different map than its ordinary execution.
  * The compiler supplies static edges; each document selects its widget entries.
  */
 
-import { readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliCompress } from "node:zlib";
 import { JSDOM } from "jsdom";
 
-import { bundleRuntime, runtimeEntries } from "../build/runtime-bundle.mjs";
+import {
+  EFFECT_UI,
+  OVERLAY,
+  bundleRuntime,
+  runtimeEntries,
+} from "../build/runtime-bundle.mjs";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
+
+// Brotli's highest quality is its default.
+const compress = promisify(brotliCompress);
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,7 +53,7 @@ async function preloadDocuments(pageRoot, layers) {
         ?.getAttribute("src");
       const layer = layers.get(entry);
       if (!layer) throw new Error(`document has no bundled runtime entry: ${path}`);
-      const { layerRoot, assetRoot, graph } = layer;
+      const { layerRoot, assetRoot, graph, startup } = layer;
       const importMap = markup.querySelector(
         'script[type="importmap"][data-lf-runtime]',
       );
@@ -63,6 +74,7 @@ async function preloadDocuments(pageRoot, layers) {
       );
       const pending = [
         "leaf.js",
+        ...(markup.body.getAttribute("data-annotations") === "page" ? [] : [OVERLAY]),
         ...required.map((tag) => `widgets/${tag}.js`),
       ].toReversed();
       const modules = new Set();
@@ -73,8 +85,14 @@ async function preloadDocuments(pageRoot, layers) {
         if (!dependencies)
           throw new Error(`initial runtime import has no captured module: ${module}`);
         modules.add(module);
+        startup.add(module);
         pending.push(...dependencies);
       }
+      startup.add("registry.json");
+      for (const sheet of markup.querySelectorAll(
+        `link[rel="stylesheet"][href^="${assetRoot}/"]`,
+      ))
+        startup.add(sheet.getAttribute("href").slice(assetRoot.length + 1));
       const probe = markup
         .querySelector("script[data-lf-runtime][data-lf-probe]")
         ?.getAttribute("data-lf-probe");
@@ -101,12 +119,48 @@ async function preloadDocuments(pageRoot, layers) {
   }
 }
 
+/** Write what a revision's documents ask for as they open, compressed as far as Brotli
+ * goes, where the Worker finds it (`worker/src/index.ts`, `compressedAsset`). An edge
+ * compresses as it answers, and stops short of that. */
+async function compressStartup(assets, { layerRoot, startup }) {
+  await Promise.all(
+    [...startup].map(async (name) => {
+      const target = join(assets, "_leaf", "br", relative(assets, layerRoot), name);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, await compress(await readFile(join(layerRoot, name))));
+    }),
+  );
+}
+
+/** Whether a page's own script or module, or a vendored one, names Effect UI's public
+ * address. The site serves those as written, so the bundle then keeps the whole module
+ * at that address, sharing the runtime's one instance. */
+async function namesEffectUi(layerRoot) {
+  const documents = [`${layerRoot}.html`];
+  for (const directory of ["page", "vendor"])
+    for (const name of await readdir(join(layerRoot, directory), {
+      recursive: true,
+    }).catch(() => []))
+      if (/\.m?js$/.test(name) && `${directory}/${name}` !== EFFECT_UI)
+        documents.push(join(layerRoot, directory, name));
+  for (const path of documents)
+    if ((await readFile(path, "utf8").catch(() => "")).includes("/effect-ui.js"))
+      return true;
+  return false;
+}
+
 export async function bundleLayer(layerRoot, assetRoot, outputRoot = layerRoot) {
   const entries = [...runtimeEntries];
+  const whole = await namesEffectUi(layerRoot);
+  if (whole) entries.push(EFFECT_UI);
   for (const file of await readdir(join(layerRoot, "widgets"))) {
     if (file.endsWith(".js")) entries.push(`widgets/${file}`);
   }
-  return bundleRuntime(layerRoot, entries, outputRoot, assetRoot);
+  const graph = await bundleRuntime(layerRoot, entries, outputRoot, assetRoot);
+  // The committed copy would answer an address computed as a script runs with a second
+  // instance.
+  if (!whole) await rm(join(outputRoot, EFFECT_UI), { force: true });
+  return graph;
 }
 
 export async function bundleSite(assets) {
@@ -122,9 +176,15 @@ export async function bundleSite(assets) {
       const layerRoot = join(revisions, revision.name);
       const assetRoot = `${page.assets}/revisions/${revision.name}`;
       const graph = await bundleLayer(layerRoot, assetRoot);
-      layers.set(`${assetRoot}/leaf.js`, { layerRoot, assetRoot, graph });
+      layers.set(`${assetRoot}/leaf.js`, {
+        layerRoot,
+        assetRoot,
+        graph,
+        startup: new Set(),
+      });
     }
     await preloadDocuments(pageRoot, layers);
+    for (const layer of layers.values()) await compressStartup(assets, layer);
   }
 }
 

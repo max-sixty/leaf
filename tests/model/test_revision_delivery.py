@@ -7,8 +7,7 @@ import pytest
 import tinycss2
 from interact_support import PAGE, leaf, package_path, page_packages
 
-from leaf.base.files import revision_path
-from leaf.base.schema import ASSETS
+from leaf.base.schema import ASSETS, KERNEL_FILES
 from leaf.pages.exporting import AssetInliner, ReadableAssets
 from leaf.records import revisioning as revisioning_model
 from leaf.serving.revision_delivery import (
@@ -18,10 +17,13 @@ from leaf.serving.revision_delivery import (
     deliver_resource,
     delivered_resource,
     json_script,
+    rebase_css,
     rebase_document,
     wrap_source_template,
 )
 from leaf.source.capture_refusals import ArtifactError
+from leaf.source.layer import composed_sheets
+from leaf.source.package import read_package
 from leaf.source.revision_artifact import (
     Resource,
     capture_artifact,
@@ -31,7 +33,7 @@ from leaf.source.revision_artifact import (
 )
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument
-from leaf.source.styles import rewrite_css
+from leaf.source.styles import css_drops, read_css, rewrite_css
 from leaf_dev.page_fixtures import package_selection_args
 
 PAGE_ROOT = "/p/user"
@@ -261,6 +263,7 @@ def test_stylesheets_rebase_nested_imports_urls_and_preserve_inert_values():
         r"p { background: image\-set('img.png' 1x) }",
         r"@\69mport 'img.png.css';",
         "p { background: url(' img.png') }",
+        "p { background: url('img.png' cross-origin(anonymous)) }",
     ],
 )
 def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet):
@@ -268,50 +271,104 @@ def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet
     URL, then loads the file, so delivery re-addresses each, and export finds the same
     file to embed."""
     asked = []
-    rewritten = rewrite_css(sheet, lambda url: asked.append(url) or "/v1/a.png")
+    rewritten = rewrite_css(
+        read_css(sheet), lambda url: asked.append(url) or "/v1/a.png"
+    )
 
     assert [url.strip() for url in asked] in (["img.png"], ["img.png.css"])
     assert "/v1/a.png" in rewritten
+
+
+@pytest.mark.parametrize(
+    "sheet",
+    [
+        "@supports (background: url(x.png)) { main { color: red } }",
+        "@layer foo(x) { main { mask: url(x.png); color: red } }",
+    ],
+)
+def test_a_sheet_the_capture_accepts_is_delivered_without_an_unavailable_url(sheet):
+    """An unavailable URL in no declaration, and a layer whose name a browser ignores,
+    leave the sheet deliverable."""
+    assert read_css(sheet).references == ("x.png",)
+    assert "color: red" in rewrite_css(read_css(sheet), lambda url: None)
 
 
 def test_an_unavailable_url_drops_its_declaration_beside_one_the_browser_drops():
     """A sheet the capture accepts may hold a declaration the browser ignores; omitting
     an unavailable URL beside it keeps the rest of the rule instead of failing."""
     rewritten = rewrite_css(
-        'main { broken; background: url("x.png"); color: red }', lambda url: None
+        read_css('main { broken; background: url("x.png"); color: red }'),
+        lambda url: None,
     )
 
     assert "color: red" in rewritten
     assert "x.png" not in rewritten
 
 
-def test_css_syntax_check_reuses_cached_parse_and_rewrite_keeps_comments(monkeypatch):
-    """Reading a stylesheet's syntax errors reuses `css_stylesheet`'s cached parse
-    without a second `tinycss2.parse_stylesheet` call, and rewriting a URL preserves
-    comments without mutating the cached syntax tree."""
-    import tinycss2
+@pytest.fixture
+def parsed(monkeypatch):
+    """The text of each stylesheet `tinycss2` parses."""
+    texts = []
+    parse = tinycss2.parse_stylesheet
 
-    from leaf.source.styles import css_stylesheet, css_syntax_errors
+    def recording(css, *args, **kwargs):
+        texts.append(css)
+        return parse(css, *args, **kwargs)
 
+    monkeypatch.setattr(tinycss2, "parse_stylesheet", recording)
+    return texts
+
+
+def test_one_parse_checks_a_page_sheet_and_re_addresses_it(parsed):
+    """The files a page's stylesheet loads and its text at any address come from one
+    parse, and the text keeps the author's comments."""
     sheet = "/* keep-comment-unique-9317 */ main { background: url(./a-9317.png); }"
-    parses = 0
-    real_parse = tinycss2.parse_stylesheet
+    assert read_css(sheet).references == ("./a-9317.png",)
+    for name in ("one", "two"):
+        rewritten = rewrite_css(read_css(sheet), lambda url, name=name: f"/{name}.png")
+        assert rewritten == sheet.replace("url(./a-9317.png)", f'url("/{name}.png")')
+    assert parsed == [sheet]
 
-    def counting_parse(*args, **kwargs):
-        nonlocal parses
-        parses += 1
-        return real_parse(*args, **kwargs)
 
-    monkeypatch.setattr(tinycss2, "parse_stylesheet", counting_parse)
-    rules = css_stylesheet(sheet)
-    before = tinycss2.serialize(rules)
-    assert css_syntax_errors(sheet, "sheet.css") == []
-    assert parses == 1
+def test_a_layer_is_composed_and_delivered_from_one_parse_of_each_sheet(
+    tmp_path, parsed
+):
+    """A package's sheet can stand in several of the layer's, in the files it imports
+    too. Leaf parses each file once, and re-addresses every URL wherever its rule lands
+    without parsing what it composed."""
+    kernel, package = tmp_path / "kernel", tmp_path / "package"
+    sheets = {
+        kernel / "base.css": "html { color: blue; }",
+        package / "defaults.css": (
+            '@import "./styles/part.css" layer(part);\n'
+            ".a { background: url(/vendor/a.png) }"
+        ),
+        package / "styles/part.css": (
+            "@media print { .b { mask: image-set('/vendor/b.png' 1x, url(\"/vendor/c.png\") 2x) "
+            "/* url(/vendor/no.png) */; content: 'url(/vendor/no.png)' } }"
+        ),
+    }
+    for path, css in sheets.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(css)
 
-    rewritten = rewrite_css(sheet, lambda url: "/v1/a-9317.png")
-    assert "/* keep-comment-unique-9317 */" in rewritten
-    assert 'url("/v1/a-9317.png")' in rewritten
-    assert tinycss2.serialize(rules) == before
+    composed = composed_sheets(
+        [read_package(kernel, KERNEL_FILES, ()), read_package(package)]
+    )
+    for name in ("theme.css", "shadow.css"):
+        delivered = rebase_css(composed[name], f"/{name}", ADDRESS)
+        for url in ("a", "b", "c"):
+            assert f'"{ROOT}/vendor/{url}.png"' in delivered
+        assert '"url(/vendor/no.png)"' in delivered
+    assert sorted(filter(None, parsed)) == sorted(sheets.values())
+
+
+def test_a_finding_names_the_rule_a_comment_follows():
+    """A rule the sheet's end cuts short is named at its own line, whatever comment
+    stands after it."""
+    sheet = "a { color: red }\nmain\n\n/* a comment */"
+    [finding] = css_drops(sheet, "sheet.css")
+    assert finding.values["row"] == 2
 
 
 def test_capture_delivery_and_export_read_one_set_of_stylesheet_urls(tmp_path):
@@ -353,13 +410,13 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
         read.append(url)
         return artifact.resources[url]
 
-    AssetInliner(reader).css(sheet, "/page/style.css")
+    AssetInliner(reader).css(read_css(sheet), "/page/style.css")
     assert set(read) == expected
 
 
 def test_a_revision_shares_the_files_it_captured_unchanged(page_dir):
-    """A new revision links each resource the one before it captured with the same
-    bytes, and writes the ones that changed."""
+    """A page holds the bytes its revisions share once, and each revision still
+    reads its own."""
     sheet = page_dir / "page" / "style.css"
     sheet.parent.mkdir(exist_ok=True)
     (page_dir / "page" / "base.css").write_text("main { margin: 0; }")
@@ -375,20 +432,15 @@ def test_a_revision_shares_the_files_it_captured_unchanged(page_dir):
         activated = revisioning_model.activate_source(page_dir)
         assert activated.error is None, activated.error
         assert activated.revision is not None
-        bundle = revision_path(page_dir, activated.revision).with_suffix("")
-        manifest = json.loads((bundle / "manifest.json").read_bytes())
-        return {
-            logical: bundle / ("resources" + logical)
-            for logical in manifest["resources"]
-        }
+        artifact = read_artifact(page_dir, activated.revision)
+        return {path: held.content for path, held in artifact.resources.items()}
 
     first = activate("Ship dark.", "main { color: red; }")
     second = activate("Ship it dark.", "main { color: blue; }")
 
     changed = {"/page/style.css"}
     assert changed < set(first) and set(first) == set(second)
-    shared = {p for p in first if first[p].stat().st_ino == second[p].stat().st_ino}
-    assert shared == set(first) - changed
+    assert {path for path in first if first[path] != second[path]} == changed
     assert second["/page/style.css"].read_text() == "main { color: blue; }"
     assert first["/page/style.css"].read_text() == "main { color: red; }"
 
@@ -502,7 +554,7 @@ def test_media_has_one_address_wherever_a_page_names_it(tmp_path):
         "</template></div></main>",
     )
 
-    assert media in capture_artifact(tmp_path, SourceDocument(source), {}).entries
+    assert media in capture_artifact(tmp_path, SourceDocument(source), {}).resources
     delivered = rebase_document(source, ADDRESS)
     assert delivered.replace(PAGE_ROOT + media, "").count(media) == 1  # the prose
     assert delivered.count(PAGE_ROOT + media) == 7
@@ -552,9 +604,9 @@ def test_a_declared_shadow_root_is_delivered_open():
 
 def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     """Every reference a document makes to a page file, including a `<link>` of any
-    relation, is delivered at the address where the revision serves the file. A
-    preload left at its authored address would ask the server's root for a file that
-    only the revision serves."""
+    relation and each attribute that opens a document, is delivered at the address where
+    the revision serves the file. A preload or a link left at its authored address would
+    ask the server's root for a file that only the revision serves."""
     authored = tmp_path / "page"
     authored.mkdir()
     (authored / "font.woff2").write_bytes(b"wOF2")
@@ -565,6 +617,15 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     )
     (authored / "image.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
     (authored / "image-2.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    (authored / "notes.txt").write_text("Notes")
+    opened = {
+        "a": "href",
+        "area": "href",
+        "iframe": "src",
+        "object": "data",
+        "form": "action",
+        "button": "formaction",
+    }
     source = PAGE.replace(
         "</head>",
         '<link rel="preload" href="/page/font.woff2" as="font" crossorigin>'
@@ -575,8 +636,13 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     ).replace(
         "</main>",
         '<svg><image href="./page/image.svg"></image></svg>'
-        '<img srcset="./page/image.svg 1x, ./page/image-2.svg 2x" '
-        'alt="Leaf"></main>',
+        '<img srcset="./page/image.svg 1x, ./page/image-2.svg 2x" alt="Leaf">'
+        + "".join(
+            f'<{tag} class="opens" {name}="page/notes.txt?raw=1#last">'
+            + ("" if tag == "area" else f"</{tag}>")
+            for tag, name in opened.items()
+        )
+        + "</main>",
     )
     artifact = capture_artifact(tmp_path, SourceDocument(source), {})
     delivered = SourceDocument(rebase_document(source, ADDRESS))
@@ -592,6 +658,9 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
         find_result_6.attrs["href"],
         *(candidate.split()[0] for candidate in srcset.split(",")),
     ]
+    opening = delivered.tree.select(".opens")
+    assert len(opening) == len(opened)
+    entries += [element.attrs[opened[element.tag]] for element in opening]
     for address in ("/p/user/", "/p/user/versions/v1.html", ROOT + ".html"):
         for entry in entries:
             assert isinstance(entry, str)
@@ -602,11 +671,15 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
             assert deliver_resource(artifact.resources[logical], logical, ADDRESS)
 
 
-def test_capture_refuses_a_missing_svg_resource(tmp_path):
-    source = PAGE.replace(
-        "</main>",
-        '<svg><image href="/page/missing.svg"></image></svg></main>',
-    )
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<svg><image href="/page/missing.svg"></image></svg>',
+        '<a href="page/missing.svg">The drawing</a>',
+    ],
+)
+def test_capture_refuses_a_missing_page_file(tmp_path, markup):
+    source = PAGE.replace("</main>", markup + "</main>")
 
     with pytest.raises(ArtifactError) as refused:
         capture_artifact(tmp_path, SourceDocument(source), {})
@@ -703,7 +776,7 @@ def test_a_host_marks_the_delivered_document_where_it_asks(explicit_html):
     assert find_result_7 is not None
     assert "data-lf-contained" in find_result_7.attrs
     assert "inert" in find_result_7.attrs
-    assert served.authoring.title == "T" and "<p>Text.</p>" in delivered
+    assert served.title == "T" and "<p>Text.</p>" in delivered
 
 
 def test_stylesheet_cors_mark_preserves_an_unquoted_trailing_slash():
@@ -896,9 +969,9 @@ def test_widget_aliases_forward_default_and_named_exports(page_dir):
 
 
 def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_path):
-    """External `<script type="module" src="/runtime/...">` entries stay in `artifact.entries`
-    without copying runtime bytes into the page's captured `resources`, so offline export
-    closes their relative imports (`./canvas.js`) through one entry walk."""
+    """An external `<script type="module" src="/runtime/...">` copies no runtime bytes
+    into the page's captured `resources`, and an offline export still closes its
+    relative imports (`./canvas.js`)."""
     from leaf.pages.exporting import AssetInliner, _module_urls
     from leaf.source.revision_artifact import RevisionArtifact, capture_artifact
 
@@ -909,7 +982,6 @@ def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_
     )
     doc = SourceDocument(html)
     artifact = capture_artifact(tmp_path, doc, {"$layer": {"packages": []}})
-    assert "/runtime/lib/text-width.js" in artifact.entries
     assert "/runtime/lib/text-width.js" not in artifact.resources
 
     # Adding the runtime files as `exporting` does lets `_module_urls` close `./canvas.js`.

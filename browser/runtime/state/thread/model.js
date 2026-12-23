@@ -351,8 +351,8 @@ export function foldThreads(
 // target — the bar's own question, asked so its chips can say which emoji are already
 // there and a press can take one back: the root of each open thread a reaction of
 // theirs opened there, whether or not the agent has answered it, and that they aren't
-// taking back. Where a thread stands is the page's to say (annotations/composing/
-// anchored-comment-box.js, `standsOn`).
+// taking back. Where a thread stands is the page's to say (annotations/reactions.js,
+// `standsOn`).
 export const reactionsAt =
 
 

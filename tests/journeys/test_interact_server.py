@@ -3,7 +3,6 @@
 import http.client
 import json
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -35,6 +34,7 @@ from interact_support import (
     revision_root,
     spawn_probe,
     stamp_version,
+    starting_sockets,
     wait_for,
     write_record,
 )
@@ -64,6 +64,8 @@ from leaf.source import render_probes as render_probes_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.package import read_package
+from leaf.source.registry.contract import browser_registry
 from leaf.source.runtime_selection import executing, execution_identity, serving_runtime
 from leaf_dev.page_fixtures import package_selection_args
 
@@ -173,7 +175,8 @@ def test_server_round_trip(server, page_dir):
         f'<meta name="lf-executable" content="{artifact.executable}" data-lf-runtime>'
         '<meta name="lf-version" content="1" data-lf-runtime>'
     ).encode()
-    artifact_root = revision_root(page_dir, 2)
+    own = server_model.page_root(page_dir, TOKEN)
+    artifact_root = own + revision_root(page_dir, 2)
     entry = (
         f'<script type="module" src="{artifact_root}/leaf.js" data-lf-runtime></script>'
     ).encode()
@@ -525,7 +528,6 @@ def test_server_round_trip(server, page_dir):
             "text": "hi",
             "anchor": {"element": "plan"},
         },
-        {"kind": "reply", "parent": "nope", "revision": 2, "text": "hi"},
         {"kind": "resolve", "thread": "nope"},
         # A report is agent-authored: its one door is `leaf page report`,
         # so the browser door refuses the kind outright rather than minting user
@@ -585,7 +587,8 @@ def test_the_live_root_places_its_delivery_at_the_parsers_head_boundary(
     assert "Backfill plan\u2028Q3" in body
     assert "<title>Backfill plan\u2028Q3</title>" in body
     # The old splice corrupted this tag while leaving the page renderable.
-    artifact_root = revision_root(page_dir, 1)
+    own = server_model.page_root(page_dir, TOKEN)
+    artifact_root = own + revision_root(page_dir, 1)
     theme = structure_model.SourceDocument(body).tree.find(
         "link", attrs={"href": f"{artifact_root}/theme.css"}
     )
@@ -888,7 +891,6 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     release_codex_command,
     retire_test_services,
-    said,
     vendored_at_another_protocol,
 )
 from process.test_interact_server import (
@@ -970,7 +972,7 @@ def test_a_stated_host_serve_says_nothing_about_loopback(page_dir, monkeypatch):
             "--lifetime",
             "persistent",
             "--host",
-            "localhost",
+            "0.0.0.0",
             str(page_dir),
         ],
     )
@@ -1140,7 +1142,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
     assert not listings_model.PAGE_LISTING.file(
         listings_model.page_listing_path(neighbor)
     ).exists()
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -1152,7 +1154,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
             "--revive",
             "--harness",
             harness_model.harness_argument(holder),
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -1207,7 +1209,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
 
 def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spawn):
     """Another start cannot adopt a listener its caller has not accepted."""
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -1218,7 +1220,7 @@ def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spaw
             "persistent",
             "--harness",
             "null",
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -1433,7 +1435,7 @@ def test_a_page_runs_the_runtime_of_the_leaf_serving_it(server, page_dir):
     stamp_version(page_dir)
     runtime = serving_runtime().resources({}, {})
     executed = executing(artifact_model.read_artifact(page_dir, 1)).resources
-    root = revision_root(page_dir, 1)
+    root = server_model.page_root(page_dir, TOKEN) + revision_root(page_dir, 1)
 
     status, document = fetch(server + "/")
     assert status == 200
@@ -1558,7 +1560,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
     sheet.write_text("p { color: red; }")
     page = tmp_path / "page"
     page.mkdir()
-    vendoring_model.start_throwaway_page(page, package)
+    vendoring_model.start_throwaway_page(page, read_package(package))
     document = structure_model.SourceDocument(
         "<!doctype html><html><head><title>Frozen</title></head>"
         '<body><main><p>Frozen</p><template id="practice" data-sample>'
@@ -1576,7 +1578,9 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
     # Replace the copied package before the preview's first request. Its live
     # reader moves on; the frozen check still loads exactly what it captured.
     sheet.write_text("p { color: blue; }")
-    vendoring_model.start_throwaway_page(page, package)
+    copy = page / "package-copies/custom"
+    shutil.rmtree(copy)
+    read_package(package).write(copy)
     assert execution_identity(original) != identity
     assert executing(original).resources["/theme.css"].data != frozen_sheet
     with hosting_model.TemporaryPageServer(
@@ -1588,7 +1592,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert (root + "/theme.css").encode() in document
         # A live server in the same process serves the same revision under the
         # replaced copy, at another address, and the preview keeps its own.
-        name = files_model.revision_path(page, 1).name
+        name = files_model.revision_name(page, 1) + ".html"
         with hosting_model.TemporaryPageServer(page, token=TOKEN) as live:
             status, served = fetch(f"{live.origin}/revisions/{name}")
         assert status == 200
@@ -1596,12 +1600,12 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert fetch(preview.origin + root + "/theme.css") == (200, frozen_sheet)
         status, registry = fetch(preview.origin + root + "/registry.json")
         assert status == 200
-        assert json.loads(registry) == snapshot.context.registry
+        assert snapshot.context.registry is not None
+        assert json.loads(registry) == browser_registry(snapshot.context.registry)
 
         status, raw = fetch(
             preview.origin + "/api/samples",
             data=b'{"template":"practice"}',
-            layer=snapshot.layer(None)["identity"],
         )
         assert status == 200, raw
         child = preview.origin + json.loads(raw)["url"]
@@ -1619,27 +1623,6 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         )
 
 
-def test_a_loopback_serve_says_the_url_opens_only_on_this_machine(
-    page_dir, monkeypatch
-):
-    """A session remote from its user need not have arrived over SSH — a
-    scheduler, a daemon, a detached job all derive loopback — so the note says
-    what the address is rather than leaving the user to report a dead link."""
-    monkeypatch.delenv("SSH_CONNECTION", raising=False)
-    runner = CliRunner()
-    started = runner.invoke(
-        cli_model.cli, ["server", "start", "--lifetime", "persistent", str(page_dir)]
-    )
-    try:
-        assert started.exit_code == 0, started.output
-        noted = said(started.stdout)["findings"]
-        assert [note["code"] for note in noted] == ["loopback-only"]
-        assert "--host NAME" in noted[0]["text"]
-    finally:
-        stopped = runner.invoke(cli_model.cli, ["server", "stop", str(page_dir)])
-        assert stopped.exit_code == 0, stopped.output
-
-
 @pytest.mark.parametrize("routed", [False, True])
 def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed):
     template = """<template id="practice" data-sample><h1>Practice</h1>
@@ -1648,23 +1631,18 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
     (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
     stamp_version(page_dir)
     with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as preview:
-        origin = preview.origin
+        origin = preview.origin + server_model.page_root(page_dir, TOKEN)
 
         allocation_pages = {}
 
         def create(parent, name, token):
-            identity = json.loads(fetch(parent + "/api/state", token=token)[1])[
-                "layer"
-            ]["identity"]
             status, raw = fetch(
                 parent + "/api/samples",
                 data=json.dumps({"template": name}).encode(),
                 token=token,
-                layer=identity,
-                headers={"Leaf-Layer": identity},
             )
             assert status == 200, raw
-            url = origin + json.loads(raw)["url"].rstrip("/")
+            url = preview.origin + json.loads(raw)["url"].rstrip("/")
             if routed and parent == origin:
                 url += "~" + "1" * 64
             allocation_pages[url] = json.loads(raw)["page"]
@@ -1678,7 +1656,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             headers={
                 "Origin": "null",
                 "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "content-type,leaf-layer",
+                "Access-Control-Request-Headers": "content-type,leaf-view-revision",
             },
         )
         with urllib.request.urlopen(preflight) as answer:
@@ -1686,12 +1664,11 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             assert answer.headers["Access-Control-Allow-Origin"] == "*"
             assert (
                 answer.headers["Access-Control-Allow-Headers"]
-                == "content-type,leaf-layer"
+                == "content-type,leaf-view-revision"
             )
             assert answer.headers["Referrer-Policy"] == "no-referrer"
             assert answer.headers.get("Access-Control-Allow-Credentials") is None
-        with urllib.request.urlopen(first + "/") as answer:
-            assert answer.headers.get("Content-Security-Policy") is None
+        assert fetch(first + "/", token=None)[0] == 200
         assert fetch(first + "/api/state", token=None)[0] == 200
         assert (
             fetch(

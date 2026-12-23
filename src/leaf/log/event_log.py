@@ -1,8 +1,8 @@
-"""Append-only event storage, application readings, locking, and attempt identity.
+"""Append-only event storage, locking, attempt identity, and following a log.
 
 Stored events carry private native session context. It shares the event's durable
-append and is stripped from application readings, returned records and attempt
-comparisons.
+append and is stripped from application readings (`event_reader`), returned records and
+attempt comparisons.
 """
 
 import json
@@ -10,19 +10,18 @@ import os
 import secrets
 import signal
 import sys
-import threading
-from collections.abc import Callable, Generator, Iterable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
 from copy import deepcopy
 from pathlib import Path
 
+from leaf.base.event_reader import Tail, read_events
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, Rejected
-from leaf.base.page_memory import memo
+from leaf.base.leases import release_on_termination
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
-from leaf.base.state import EVENTS_FILE, flocked, now_iso, replace_bytes
-from leaf.source.registry.kernel import kernel_event_ownership
+from leaf.base.state import EVENTS_FILE, replace_bytes
+from leaf.source.registry.kernel import kernel_event_ownership, kinds_declaring
 
 
 def jsonl_line(event: dict) -> str:
@@ -51,8 +50,8 @@ def write_json_line(record: dict) -> int:
 class EventRefused(Rejected):
     """The append door turned one event down, on the one finding that says why.
 
-    Raised by `event_contracts.append_admitted`, the one door every writer
-    appends through, and answered by the browser's endpoint as an event rejection.
+    Raised by `event_contracts`, which admits every event, and
+    answered by the browser's endpoint as an event rejection.
     The finding carries the refused event's `kind` beside what it names."""
 
     def __init__(self, finding: Finding, event: dict):
@@ -75,14 +74,20 @@ def _attempt_payload(event: dict) -> dict:
     # the equality check: the append envelope, what admission derives, the author
     # each writer stamps, and the activation a revision write names with what it
     # records of the revision it replaces.
-    assigned = {
+    left_out = {
         *APPEND_STAMPED,
         *kernel_event_ownership()["derived"],
         "author",
         "activation",
         "replaced",
+        "moved",
     }
-    return {key: value for key, value in event.items() if key not in assigned}
+    # A message's draft keeps one attempt in every tab and across a reload, so the same
+    # words can come again from another revision, with other sections in view. In any
+    # other kind the revision is part of the command, as `seen` records it.
+    if event["kind"] in kinds_declaring("message"):
+        left_out |= {"revision", "viewing"}
+    return {key: value for key, value in event.items() if key not in left_out}
 
 
 def matching_attempt(events: list[dict], event: dict) -> dict | None:
@@ -124,15 +129,35 @@ def new_event_id(events: list[dict]) -> str:
             return candidate
 
 
+def only_newline_missing(f) -> bool:
+    """Whether the log ends in a whole record that a crash cut off from its newline,
+    which a transaction ends before it reads the log (`transaction.PageTransaction`).
+
+    A fragment is left as it stands until an append ends it. Ending one needs room,
+    and a page has to open on the full disk that tore its log."""
+    if not f.seek(0, os.SEEK_END):
+        return False
+    f.seek(-1, os.SEEK_END)
+    if f.read(1) == b"\n":
+        return False
+    f.seek(0)
+    try:
+        json.loads(f.read().rpartition(b"\n")[2])
+    except ValueError:
+        return False
+    return True
+
+
 def end_last_line(f) -> None:
     """End the log's last line, under its exclusive lease, before an append and
-    before a transaction reads the log (`transaction.PageTransaction`).
+    before a transaction reads a log with only a newline missing
+    (`only_newline_missing`).
 
-    A crash can tear an append mid-line: SIGKILL under a buffered flush, a full
-    disk. The line discipline is the writer's, so the lease holder restores it.
+    A crash can tear an append mid-line: a power cut, or SIGKILL during a long
+    write. The line discipline is the writer's, so the lease holder restores it.
     Without this, the next event glues onto the torn fragment and one lost event
     becomes an unreadable line mid-file. And a reader takes only whole lines
-    (`_Tail`), so a record the tear left complete but for its newline would stay
+    (`Tail`), so a record the tear left complete but for its newline would stay
     unread, and a retry of its attempt would be appended again."""
     f.seek(0, os.SEEK_END)
     if f.tell():
@@ -142,33 +167,48 @@ def end_last_line(f) -> None:
             f.flush()
 
 
-def append_event_unlocked(
-    f, event: dict, events: list[dict], *, context: dict | None = None
-) -> dict:
-    """Append while the caller holds this log file's exclusive lease.
+def append_records_unlocked(
+    f, records: list[dict], events: list[dict], context: Callable[[dict], dict | None]
+) -> list[dict]:
+    """Append `records`, each with its `id` and `ts`, in one write, storing beside each
+    the session `context` gives it, while the caller holds this log file's exclusive
+    lease. A write that fails, as on a full disk, leaves the log as it was, so the
+    records land together or not at all.
 
     Attempt identity is the append door's (`event_contracts.append_admitted`): it
     reads the log under this same lease before its gates, so two server threads
     cannot both observe an attempt's absence and append it twice."""
-    if "id" in event:
-        if event["id"] in logged_ids(events):
-            raise ValueError(f"event id {event['id']!r} already exists")
-    else:
-        event["id"] = new_event_id(events)
-    event.setdefault("ts", now_iso())
+    if taken := logged_ids(events) & {record["id"] for record in records}:
+        raise ValueError(f"event ids already exist: {sorted(taken)}")
     end_last_line(f)
     f.seek(0)
-    seq = f.read().count(b"\n") + 1
-    stored = event if context is None else {**event, "context": context}
-    f.write((jsonl_line(stored) + "\n").encode())
-    # To the platter before the caller is told it landed: an event is a
-    # decision, the sender's 200 (or a CLI exit 0) is the claim it is kept,
-    # and events are rare enough that a flush per append costs nothing.
-    f.flush()
-    os.fsync(f.fileno())
-    # The record as every reader reads it back: seq is its line number, which the
+    before = f.read().count(b"\n")
+    lines = []
+    for record in records:
+        stored = {key: value for key, value in record.items() if key != "seq"}
+        if (session := context(record)) is not None:
+            stored["context"] = session
+        lines.append(jsonl_line(stored) + "\n")
+    data = "".join(lines).encode()
+    end = f.seek(0, os.SEEK_END)
+    # Synced before the caller is told it landed: an event is a decision, the
+    # sender's 200 (or a CLI exit 0) is the claim it is kept, and events are rare
+    # enough that a sync per append costs nothing. On macOS the sync ends in the
+    # drive's cache, so a power cut can still lose the last events (fsync(2)). Written
+    # past the file's buffer, which would write what a failure left in it again.
+    try:
+        written = 0
+        while written < len(data):
+            written += os.pwrite(f.fileno(), data[written:], end + written)
+        os.fsync(f.fileno())
+    except OSError:
+        os.ftruncate(f.fileno(), end)
+        raise
+    # The records as every reader reads them back: seq is the line number, which the
     # stored line does not carry.
-    return {**event, "seq": seq}
+    return [
+        {**record, "seq": seq} for seq, record in enumerate(records, start=before + 1)
+    ]
 
 
 def initialized(page_dir: Path) -> bool:
@@ -216,185 +256,13 @@ def session_context(session: str | None, claim: dict | None = None) -> dict | No
     }
 
 
-def append_event(page_dir: Path, event: dict) -> dict:
-    # This low-level fixture seam can start a log in an existing directory.
-    log = page_dir / EVENTS_FILE
-    with open(log, "a", encoding="utf-8"):
-        pass
-    with flocked(log) as f:
-        f.seek(0)
-        events = _parse_events(f.read())
-        return append_event_unlocked(
-            f, event, events, context=session_context(event.get("session"))
-        )
-
-
-def _stored_events(data: bytes, before: int = 0) -> list[dict]:
-    """The events in `data` as the log stores them, private session `context`
-    included, each numbered by its line as `seq`, the first being the log's line
-    `before + 1`."""
-    events = []
-    # The log's grammar is events joined by "\n" — the writer's own separator,
-    # not splitlines()'s wider class, which reads a U+2028 inside a comment's
-    # text as a break and leaves half an event leading a line no parse can take.
-    # Bytes, decoded per line: a crash can tear mid-character as easily as
-    # mid-line (ensure_ascii=False writes multi-byte UTF-8), and one strict
-    # read_text of the file would raise on the tear before any line-level
-    # tolerance could reach it.
-    lines = data.split(b"\n")
-    if lines and lines[-1] == b"":
-        lines.pop()
-    for i, line in enumerate(lines):
-        if not line.strip():
-            continue
-        try:
-            event = json.loads(line.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            # The final line is a concurrent append mid-flush, complete on the
-            # next read. An earlier one is the tear a crash left, standing alone
-            # because append_event_unlocked repairs the discipline before
-            # writing: that event's sender already saw its send fail, the seqs
-            # around it hold,
-            # and there is nothing anyone could do with a fragment — so it is
-            # skipped, not raised over, and the page keeps reading.
-            continue
-        event["seq"] = before + i + 1
-        events.append(event)
-    return events
-
-
-def _parse_events(data: bytes, before: int = 0) -> list[dict]:
-    """The events in `data` as application readings take them (`_stored_events`),
-    less their private session context."""
-    events = _stored_events(data, before)
-    for event in events:
-        event.pop("context", None)
-    return events
-
-
-class _Read:
-    """The events one page's log holds and the attempts they were sent with, as this
-    process has read them so far, beside the place in the log they were read to."""
-
-    def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.tail: _Tail | None = None
-        self.events: list[dict] = []
-        self.attempts: set[str] = set()
-
-    def read_on(self, log: Path) -> None:
-        """Read on to the end of `log`, under `lock`."""
-        self.tail = self.tail or _Tail(log)
-        try:
-            events = self.tail.read_on()
-        except FileNotFoundError:
-            # Another log from here on, read whole, or none.
-            self.tail, self.events, self.attempts = _Tail(log), [], set()
-            try:
-                events = self.tail.read_on()
-            except FileNotFoundError:
-                return
-        self.events += events
-        self.attempts.update(
-            event["attempt"] for event in events if event.get("attempt")
-        )
-
-
-@contextmanager
-def _read(page_dir: Path) -> Generator[_Read]:
-    """The page's kept reading of its log (`page_memory`), read on to the log's end
-    and held for the block."""
-    held = memo(page_dir, _Read)
-    with held.lock:
-        held.read_on(page_dir.resolve() / EVENTS_FILE)
-        yield held
-
-
-def read_events(page_dir: Path) -> list[dict]:
-    """Every event in the page's log, as application readings take them
-    (`_parse_events`), or none where the page has no log.
-
-    The page's memory keeps the events read so far, and each read parses only the
-    lines appended since (`_Tail`), so parsing costs what the log gained since the
-    last read, not its length. The list is the caller's, but every reader of the
-    page in this process shares its events, so none may change one in place."""
-    with _read(page_dir) as held:
-        return list(held.events)
-
-
-def read_stored_events(page_dir: Path) -> list[dict]:
-    """Every event in the page's log as stored, private session context included,
-    for the page's diagnostics (`observation_log.read_observations`)."""
-    path = page_dir / EVENTS_FILE
-    if not path.exists():
-        return []
-    return _stored_events(path.read_bytes())
-
-
-def _line_start(data: bytes, n: int) -> int:
-    """Where line `n + 1` of `data` starts: past its `n`th newline, or at its end."""
-    at = 0
-    for _ in range(n):
-        at = data.find(b"\n", at) + 1
-        if not at:
-            return len(data)
-    return at
-
-
-class _Tail:
-    """A reader's place in one log: the file it first opened, and the bytes and lines
-    it has read there.
-
-    Each read takes only the bytes past that place, and only through the last
-    newline: the line after it is an append mid-flush, whose rest a later read
-    takes. Seq is the line number, so the lines read are counted whether or not they
-    parse, exactly as `_parse_events` counts them. Appends only ever grow the file
-    first opened, so a log that is another file now (a rename put a new one in its
-    place) or shorter than what was read is not the log this place is in: reading
-    on would take its middle under the wrong seqs, so the read raises
-    FileNotFoundError, as it does where the log is gone."""
-
-    def __init__(self, log: Path) -> None:
-        self.log = log
-        self.inode: int | None = None
-        self.read = self.lines = 0
-
-    def read_on(self, after: int = 0) -> list[dict]:
-        """The events appended since the last read, less those at or before seq
-        `after`, which are counted without being parsed."""
-        with open(self.log, "rb") as f:
-            opened = os.fstat(f.fileno())
-            self.inode = self.inode or opened.st_ino
-            if opened.st_ino != self.inode or opened.st_size < self.read:
-                raise FileNotFoundError(f"{self.log} is another file now")
-            f.seek(self.read)
-            data = f.read()
-        complete = data[: data.rfind(b"\n") + 1]
-        unread = _line_start(complete, max(0, after - self.lines))
-        events = _parse_events(
-            complete[unread:], self.lines + complete.count(b"\n", 0, unread)
-        )
-        self.read += len(complete)
-        self.lines += complete.count(b"\n")
-        return events
-
-
-def admitted_attempts(page_dir: Path, attempts: Iterable[str]) -> set[str]:
-    """Which of `attempts` the page's log holds an event sent with. The log keeps every
-    attempt it admitted, so an answer never lapses. The page's memory keeps the
-    attempts beside the events read so far (`_read`), so asking, as each draft write
-    does, costs what the log gained since the last read, not its length."""
-    with _read(page_dir) as held:
-        return held.attempts.intersection(attempts)
-
-
 def follow_events(page_dir: Path, after: int) -> Iterator[dict]:
     """Every event after seq `after`, then each one appended from here on, forever.
 
     It waits on the page's native subscription (`file_changes.page_changes`), so an
     event any process appends wakes it, and each wake compares the log's own stamp
     with the one taken before the last read. A moved stamp reads on from the
-    follower's place in the log (`_Tail`), and a log that is another file now or
+    follower's place in the log (`Tail`), and a log that is another file now or
     gone ends the follower.
     """
     # Only a follower waits on the page's changes, so the log's other readers, the
@@ -403,7 +271,7 @@ def follow_events(page_dir: Path, after: int) -> Iterator[dict]:
 
     log = page_dir / EVENTS_FILE
     gone = FileNotFoundError(f"{log} is gone")
-    tail = _Tail(log)
+    tail = Tail(log)
     stamp = file_stamp(log)
     while True:
         if stamp is None:
@@ -435,7 +303,7 @@ def cmd_events(
     a closed stdout all exit 0. Each line is flushed as it is printed, since a
     follower's stdout is a pipe whose reader waits on that line.
     """
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    release_on_termination((signal.SIGINT, signal.SIGTERM), status=0)
     records = (
         follow_events(page_dir, after)
         if follow
@@ -444,8 +312,6 @@ def cmd_events(
     try:
         for event in records:
             write(event)
-    except KeyboardInterrupt:
-        sys.exit(0)
     except BrokenPipeError:
         # The interpreter flushes stdout again on exit, into the same closed pipe.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

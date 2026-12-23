@@ -3,7 +3,7 @@ focus and session, and the revision a draft aims at."""
 
 import pytest
 from in_page import drafts_revisions, tab_drafts, widget_preparation
-from interact_support import append_carried_log_record, append_command
+from interact_support import append_carried_log_record, append_command, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, open_seat_box, panel_comment
 from render_cases_navigation import JOURNEY_V1, NOTED_PAGE, _publish
@@ -527,7 +527,7 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     words = "Keep this actual editing session through the executable replacement."
     write(editor, words)
     editor.evaluate("el=>el.setSelectionRange(5,12,'backward')")
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -773,11 +773,8 @@ def test_saved_widget_words_cannot_dismiss_an_unfinished_comment(
         expect(editor).to_be_focused()
     if change == "window-revision":
         resized(page, 480, 900)
-        # The hidden subject withholds its editor. Resume writing restores the same
-        # native field before the revision changes underneath it.
-        expect(editor).to_be_hidden()
-        page.keyboard.press("g")
-        page.keyboard.press("i")
+        # The hidden subject leaves the box at the window's corner, the user still in
+        # the same native field, before the revision changes underneath it.
         expect(editor).to_be_visible()
         expect(editor).to_be_focused()
         rendered(page)
@@ -905,3 +902,76 @@ def test_a_shared_anchored_comment_box_sends_the_revision_its_draft_last_aimed_a
     ]
     assert len(sent) == 1
     assert sent[0]["revision"] == 2
+
+
+def test_what_arrives_mid_word_leaves_the_comment_box_as_the_user_has_it(
+    browser, serve
+):
+    """While the user writes a long comment on a passage, an agent comments on the same
+    passage, a revision rewrites another paragraph, and a revision puts a paragraph above
+    the passage. After each the user is in the same field, at the same place in their
+    words, and the next letter goes in at their caret."""
+    source = leaf_page(
+        "arrivals",
+        """
+<h1 id="title">Arrivals</h1>
+<p id="about">The first words the user comments on stand in this paragraph.</p>
+<p id="other">Another paragraph the agent rewrites.</p>
+""",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 1280, 600)
+    select_words(page, "#about")
+    field = page.locator(".lf-anchored-comment-box .lf-response-control")
+    expect(field).to_be_visible()
+    page.keyboard.press("c")
+    expect(field).to_be_focused()
+    page.keyboard.insert_text("\n".join(f"Line {n} of the draft." for n in range(60)))
+    for _ in range(8):
+        page.keyboard.press("ArrowUp")
+    rendered(page)
+    node = field.element_handle()
+    stands = """(field, node) => ({
+        same: field === node, caret: field.selectionStart, end: field.selectionEnd,
+        scroll: field.scrollTop, words: field.value,
+    })"""
+    was = field.evaluate(stands, node)
+    assert was["scroll"] > 0, "the draft is long enough to scroll its field"
+
+    def undisturbed():
+        nonlocal was
+        rendered(page)
+        expect(field).to_be_focused()
+        assert field.evaluate(stands, node) == was
+        page.keyboard.type("x")
+        rendered(page)
+        now = field.evaluate(stands, node)
+        at = was["caret"]
+        assert now["words"] == was["words"][:at] + "x" + was["words"][at:]
+        assert (now["same"], now["caret"]) == (True, at + 1)
+        was = now
+
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "A note on the same words.",
+            "anchor": {"element": "about"},
+        },
+    )
+    told(page)
+    undisturbed()
+
+    source = source.replace("Another paragraph the agent rewrites.", "It is rewritten.")
+    stamp_page(serve.page_dir, source, "Rewrite the other paragraph")
+    expect(page.locator("#other")).to_have_text("It is rewritten.")
+    undisturbed()
+
+    source = source.replace(
+        '<p id="about">', '<p id="above">New above.</p>\n<p id="about">'
+    )
+    stamp_page(serve.page_dir, source, "Put a paragraph above the passage")
+    expect(page.locator("#above")).to_be_visible()
+    undisturbed()

@@ -4,9 +4,16 @@
     <title>Choose the floating panel’s motion</title>
     <meta
       name="description"
-      content="Compare real panel recordings on one timeline, choose the preview you prefer, and send its timing as a playground configuration."
+      content="Four recordings of the same animation, played together. Slow them down, pick the one you like, and the agent uses its timing."
     />
     <style>
+      #panel-motion form > footer > button:not([type="reset"]) {
+        margin-block-start: var(--lf-sp-4);
+        padding: var(--lf-sp-2) var(--lf-sp-4);
+        background: var(--lf-accent);
+        color: var(--lf-paper);
+      }
+
       #motion-page {
         max-inline-size: 80rem;
         margin-inline: auto;
@@ -81,17 +88,17 @@
   </head>
   <body>
     <main id="motion-page">
-      <lf-group id="motion-question" label="How should the panel move?">
-        <hgroup>
-          <p>Panel motion</p>
-          <h1 id="motion-question-h">How should the panel move?</h1>
-        </hgroup>
-        <p>
-          Compare the same fold, unfold and interrupted reversal.
-          <strong>Balanced</strong> is the suggested starting point: easier to follow,
-          still quick. Select a recording’s card, then send the timing you want.
-        </p>
-        <lf-playground id="panel-motion" submit-label="Use this timing">
+      <hgroup>
+        <p>Panel motion</p>
+        <h1 id="motion-question-h">How should the panel move?</h1>
+      </hgroup>
+      <p>
+        In each recording a panel closes, opens, and turns back halfway. Press play to
+        run all four together. I’d pick <strong>Balanced</strong>, which is easier to
+        follow than the original and still quick.
+      </p>
+      <lf-playground id="panel-motion" label="How should the panel move?"
+        ><form>
           <lf-motion
             id="panel-recordings"
             duration="2108"
@@ -107,10 +114,10 @@
                       name="timing"
                       value="the original recorded 300 ms timing"
                     />
-                    Keep the original timing</label
+                    Original</label
                   >
-                  <div><small class="lf-tag">Baseline · 300 ms</small></div>
-                  <p>Fast departure, long settling tail.</p>
+                  <div><small class="lf-tag">300 ms</small></div>
+                  <p>Starts fast and takes a while to settle.</p>
                   <figure>
                     <video
                       muted
@@ -138,10 +145,10 @@
                       name="timing"
                       value="220 ms with cubic-bezier(.23, 1, .32, 1)"
                     />
-                    Make it crisp</label
+                    Crisp</label
                   >
-                  <div><small class="lf-tag">A · 220 ms</small></div>
-                  <p>Quick departure, short settle.</p>
+                  <div><small class="lf-tag">220 ms</small></div>
+                  <p>Starts fast and stops quickly.</p>
                   <figure>
                     <video
                       muted
@@ -170,13 +177,13 @@
                       value="260 ms with cubic-bezier(.3, .7, .3, 1)"
                       checked
                     />
-                    Make it balanced</label
+                    Balanced</label
                   >
                   <div>
-                    <small class="lf-tag">B · 260 ms</small>
+                    <small class="lf-tag">260 ms</small>
                     <small class="lf-tag ok">recommended</small>
                   </div>
-                  <p>Gentler departure, clean arrival.</p>
+                  <p>Starts more gently than the original, and settles sooner.</p>
                   <figure>
                     <video
                       muted
@@ -204,10 +211,10 @@
                       name="timing"
                       value="280 ms with cubic-bezier(.4, 0, .2, 1)"
                     />
-                    Give it a glide</label
+                    Glide</label
                   >
-                  <div><small class="lf-tag">C · 280 ms</small></div>
-                  <p>Build speed, then ease into place.</p>
+                  <div><small class="lf-tag">280 ms</small></div>
+                  <p>Builds up speed, then slows to a stop.</p>
                   <figure>
                     <video
                       muted
@@ -231,26 +238,24 @@
               </fieldset>
             </div>
           </lf-motion>
-          <lf-playground-output
-            >Set the floating panel’s fold and unfold movement to
-            <output for="timing"></output>. Preserve its geometry and verify that
-            reversing the movement midway remains continuous.</lf-playground-output
-          >
-        </lf-playground>
-      </lf-group>
+          <footer>
+            <lf-playground-output
+              >Set the floating panel’s fold and unfold movement to
+              <output for="timing"></output>. Keep its size and position, and check that
+              turning back midway stays smooth.</lf-playground-output
+            >
+            <button>Use this timing</button>
+            <button type="reset">Reset</button>
+          </footer>
+        </form></lf-playground
+      >
       <details id="motion-method">
-        <summary>What the recordings establish</summary>
+        <summary>How these were recorded</summary>
         <p>
-          These recordings capture the real floating panel from the original motion
-          study. Each candidate changes its movement’s duration and easing. They were
-          recorded slowly and retimed to nominal speed for comparison; they illustrate
-          the proposed timing, rather than measure performance. The recorded panels
-          cannot be operated.
-        </p>
-        <p>
-          The baseline is the version recorded for that study, not a promise about the
-          panel in the Leaf version serving this page. Playback position and speed only
-          change inspection; the playground sends the chosen timing.
+          This is the panel at the bottom of a Leaf page, recorded when its animation
+          was last changed. The four differ only in how long the movement takes and how
+          it speeds up and slows down. They were recorded slowly and then sped up to the
+          times shown.
         </p>
       </details>
     </main>
@@ -263,7 +268,9 @@
         if (!button) return;
         const video = button.closest(".timing-candidate")?.querySelector("video");
         try {
-          await video?.requestFullscreen();
+          // Safari on iPhone has no `requestFullscreen` and opens a video in its own player.
+          if (video?.requestFullscreen) await video.requestFullscreen();
+          else video?.webkitEnterFullscreen();
         } catch {
           window.dispatchEvent(
             new CustomEvent("lf-announce", {

@@ -3,7 +3,7 @@
 Work has two sides. A question is on the user: what a widget or an agent's message asks
 them (`questions`). A task is on the agent: what an update the user handed over opened,
 or what the agent opened itself (`tasks`). Every question and task, every update's
-delivery (`workflows`), every plan step, and each thread say where they stand in the
+delivery (`workflows`), and each thread say where they stand in the
 same fields, and no surface reads another vocabulary for them:
 
 - `next_actor`: whose turn it is, `user` or `agent`, or None once nobody owes one.
@@ -13,7 +13,8 @@ same fields, and no surface reads another vocabulary for them:
   externally; `ended` once it has ended. The page, which never ends, reads `idle` while
   no current work is owed (including pages with only `later` own tasks, `activity`).
 - `reason`: what the state alone leaves out. Under `running`: `terminal`, the agent's
-  turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness
+  turn waits on the user in its own window. Under `waiting`: `terminal`, an update that
+  turn has not started waits behind the same window; `handed_back`, the harness
   gave up on it and handed it back. Under `stalled`: `stopped`, the turn that had it
   was seen to end before answering; `quiet`, nothing has renewed it within the working
   grace, so nobody can say whether it moves; `undelivered`, no turn has taken it in
@@ -32,8 +33,8 @@ A start (`tasks`) is the agent's word that it has an item in hand, which stands 
 says otherwise (`activity.start_holds`). Work that outlives the turn that started it, a
 worker, a background command or a wait on CI, has no record of its own: the item it
 carries reads `running` for as long as the start stands, and `stalled` with reason
-`stopped` once the session that wrote it ends, or `quiet` where another session's start
-goes unrenewed.
+`stopped` once the session that wrote it ends or another takes the page, or `quiet`
+where a start by a session that doesn't hold the page goes unrenewed.
 
 A place that holds several records reads the one `leading` picks: the user's move
 ahead of the agent's, then by `strength`. The page reads its own compact headline

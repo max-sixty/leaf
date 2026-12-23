@@ -102,7 +102,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  asReadingRegion,
   Busy,
   defineWidget,
   type DrawnKeys,
@@ -1084,6 +1083,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   const { latest, failure, base, comparing } = open;
   const busy = open.request !== null && writable;
   const name = label(props, open);
+  const folders = name.slice(0, name.lastIndexOf("/") + 1);
   const retryable = Boolean(failure && !latest && writable);
   const status = latest
     ? ""
@@ -1155,9 +1155,14 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
         h.div.class("lf-file-editor-head").children(
           h.span
             .class("lf-file-editor-name")
-            .pipe(asReadingRegion({ name: "" }))
             .attr("data-lf-said", "")
-            .children(name),
+            .children(
+              folders &&
+                h.span
+                  .class("lf-file-editor-folders")
+                  .children(folders.split(/(?<=\/)/).flatMap((part) => [part, h.wbr])),
+              h.span.children(name.slice(folders.length)),
+            ),
           h.span
             .attrs(offerAttributes("span", "lf-file-editor-status"))
             .attr("title", failure?.message)

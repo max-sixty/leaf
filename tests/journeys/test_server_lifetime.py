@@ -25,8 +25,10 @@ from interact_support import (
     read_record,
     stamp_version,
     start_server_command,
+    starting_sockets,
     wait_for,
     woken,
+    write_record,
 )
 
 from leaf.agents import presence as presence_model
@@ -138,7 +140,8 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     A page another live session holds is refused before anything stops, served or
     stopped, since only that session's Leaf changes it (`service.refuse_held`). A
     session service whose session has ended has nobody to come back for, so the
-    re-vendor stops it and leaves it for the next `server start`.
+    re-vendor ends its server and leaves the page to be served, by that session's
+    next prompt or a `server start`.
     """
     stamp_version(page_dir)
     started = start_server_command(page_dir, session_id="other")
@@ -166,7 +169,7 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     assert result.exit_code == 0, result.output
     assert revendored
     assert server_model.running_server(page_dir) is None
-    assert not read_record(page_dir / "service.json")["enabled"]
+    assert read_record(page_dir / "service.json")["enabled"]
     assert "has no live session owner" in result.output
 
 
@@ -231,7 +234,7 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
     assert revendored.exit_code == 0, revendored.output
     layer_5 = layer_record(page_dir)
     assert layer_5 is not None
-    assert layer_5["packages"][-1] == "./packages/.leaf"
+    assert layer_5["packages"][-1] == "./package-copies/.leaf"
     # The old server went down with the restart, and this checkout's came up in its
     # place at the same URL, under the lifetime and claim it had.
     old_server.wait(timeout=STATED_TIMEOUT)
@@ -295,11 +298,20 @@ def test_a_refused_revendor_leaves_the_running_server_alone(page_dir):
             "widget": "d1",
             "verb": "decide",
             "detail": {"decision": "approved"},
+            "facts": {"says": {}, "names": {}, "sent": True},
             "meaning": {
                 "scope": "page",
                 "unit": "d1",
                 "depends": ["d1"],
                 "answer": None,
+                "state": {
+                    "origin": "lf-draft",
+                    "unit": "widget",
+                    "record": None,
+                    "creates": None,
+                    "decides": True,
+                    "detail": True,
+                },
             },
         },
     )
@@ -433,11 +445,15 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
 
     # Replacing a running server also takes ownership only after binding.
     with socket.create_server(("127.0.0.1", 0)) as busy:
+        port = busy.getsockname()[1]
         refused = start_server_command(
-            page_dir, "--port", str(busy.getsockname()[1]), session_id="successor"
+            page_dir, "--port", str(port), session_id="successor"
         )
     assert refused.returncode != 0
-    assert "can't serve" in json.loads(refused.stdout)["error"]
+    assert (
+        f"can't serve {page_dir} at http://127.0.0.1:{port}: "
+        in (json.loads(refused.stdout)["error"])
+    )
     assert service_model.page_claim(page_dir) == claim
     assert server_model.read_service(page_dir) == service
 
@@ -632,7 +648,7 @@ def test_an_abandoned_handoff_does_not_disable_the_server_it_reuses(
     page = codex_claimed_page
     before = server_model.running_server(page)
     assert before is not None
-    caller, child = socket.socketpair()
+    caller, child = starting_sockets()
     task = spawn(
         [
             *LEAF_COMMAND,
@@ -641,7 +657,7 @@ def test_an_abandoned_handoff_does_not_disable_the_server_it_reuses(
             str(page),
             "--harness",
             json.dumps({"name": "codex", "session": "codex-thread", "agent": "Codex"}),
-            "--handshake",
+            "--starter",
             str(child.fileno()),
         ],
         env=codex_env | {"CODEX_THREAD_ID": "codex-thread"},
@@ -777,17 +793,40 @@ def test_server_stop_reports_a_server_that_exits_as_soon_as_it_is_disabled(
     server.wait(timeout=STATED_TIMEOUT)
 
 
-def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
+def test_stating_this_machine_takes_a_running_server_off_the_network(page_dir):
+    """A `--host` that asks for a narrower bind restarts a server its URL already
+    names, so a page open to the network can't be handed over as private."""
+    port = available_loopback_port()
+    exposed = {"host": "localhost", "bind": "::", "port": port}
+    write_record(
+        page_dir / "service.json",
+        {**exposed, "enabled": False, "lifetime": "persistent"},
+    )
+    try:
+        started = start_server_command(page_dir)
+        assert started.returncode == 0, started.stdout
+        assert read_record(page_dir / "service.json").items() >= exposed.items()
+
+        restated = start_server_command(page_dir, "--host", "localhost")
+        assert restated.returncode == 0, restated.stdout
+        assert json.loads(restated.stdout)["url"] == json.loads(started.stdout)["url"]
+        assert read_record(page_dir / "service.json")["bind"] == "127.0.0.1"
+    finally:
+        hosting_model.cmd_stop(page_dir)
+
+
+def test_an_update_in_place_leaves_the_page_working_until_the_next_prompt_moves_it(
     page_dir, tmp_path
 ):
-    """Replacing a plugin directory in place (as Codex and Antigravity updates
-    do) restarts a `--host` (`bind="::"`) server onto the new copy at its
-    recorded URL, even when the server was started from that deleted directory and
-    a client holds a keep-alive connection open across the restart."""
+    """Codex, Pi and Antigravity replace the plugin directory a page's server runs from.
+    The server goes on taking comments, and the session's next prompt, run by the new
+    copy, carries them and restarts the server there at its recorded URL, for a `--host`
+    (`bind="::"`) server too and while a tab holds a connection open."""
     stamp_version(page_dir)
     session_env = harness_model.scrubbed_environment() | {
-        "CLAUDE_CODE_SESSION_ID": "in-place-swap",
-        "CLAUDE_PID": str(os.getpid()),
+        "PI_SESSION_ID": "in-place-swap",
+        "LEAF_PI_PID": str(os.getpid()),
+        "LEAF_PI_WATCH": "1",
     }
     plugin_dir = tmp_path / "plugins" / "leaf"
     install_payload(plugin_dir)
@@ -797,7 +836,7 @@ def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
             "server",
             "start",
             "--host",
-            "127.0.0.1",
+            "0.0.0.0",
             str(page_dir),
         ],
         cwd=plugin_dir,
@@ -831,12 +870,36 @@ def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
         replacement.rename(plugin_dir)
         shutil.rmtree(previous)
 
+        origin = url.partition("/?t=")[0]
+        status, body = fetch(
+            f"{origin}/api/event",
+            data=json.dumps(
+                {"kind": "comment", "revision": 1, "text": "Sent after the update"}
+            ).encode(),
+            token=url.partition("/?t=")[2],
+        )
+        assert status == 200, body
+        assert server_model.running_server(page_dir) == before
+
+        prompted = subprocess.run(
+            [str(plugin_dir / "bin" / "leaf"), "hook", "--harness", "pi"],
+            input=json.dumps(
+                {"hook_event_name": "UserPromptSubmit", "session_id": "in-place-swap"}
+            ),
+            env=session_env,
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert prompted.returncode == 0, prompted.stderr
+        assert "Sent after the update" in prompted.stdout
         after = wait_for(
             lambda: server_model.running_server(page_dir),
             lambda running: bool(
                 running and running["server_id"] != before["server_id"]
             ),
-            failure="in-place plugin update did not restart the page server",
+            failure="the next prompt did not move the page server to the new copy",
         )
         assert after["url"] == url
         state_url = parts._replace(path="/api/state").geturl()

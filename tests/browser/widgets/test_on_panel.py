@@ -20,6 +20,7 @@ from render_cases_navigation import patch_value
 from render_harness import (
     PANEL,
     band_over,
+    expect_key_faces,
     expect_questions_answered,
     holding,
     leaf_page,
@@ -173,11 +174,11 @@ Adds --dry-run to every mutating command.
   <lf-option id="tag-beta" label="Beta"><strong>Beta</strong></lf-option>
 </lf-options></lf-group>
 <lf-group id="tone-ask" label="Which notification?"><h2 id="tone-ask-h">Which notification?</h2>
-<lf-playground id="tone">
-  <aside><fieldset id="format"><legend>Format</legend>
+<lf-playground id="tone" controls="top">
+  <form><fieldset id="format"><legend>Format</legend>
     <label id="format-banner"><input type="radio" name="format" value="banner" checked> Banner</label>
     <label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label>
-  </fieldset></aside>
+  </fieldset><button>Use these settings</button></form>
   <p id="tone-preview">The notification.</p>
   <lf-playground-output>Build the <output for="format"></output>
   notification.</lf-playground-output>
@@ -204,7 +205,11 @@ Adds --dry-run to every mutating command.
         (
             "tone",
             "choose",
-            {"values": {"format": "strip"}, "instruction": "Build the strip one."},
+            {
+                "values": {"format": "strip"},
+                "changed": ["format"],
+                "instruction": "Build the strip one.",
+            },
             True,
         ),
     ]:
@@ -423,9 +428,7 @@ def test_an_on_list_the_page_cannot_read_counts_nothing(browser, serve):
     page.goto(serve_questions(serve), wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     on_me = open_on_me(page)
-    expect(on_me.locator(".lf-rows-empty")).to_have_text(
-        "On Me is unavailable while the server is offline."
-    )
+    expect(on_me.locator(".lf-rows-empty")).to_have_text("On Me couldn't be loaded.")
     for tab in ("On Me", "On the agent", "Threads"):
         expect(panel_tab(page, tab)).to_be_visible()
         expect(panel_tab(page, tab).locator(".lf-fp-count")).to_have_count(0)
@@ -479,7 +482,7 @@ WALKED_PAGE = leaf_page(
             "on-list",
             "Shift+m",
             "refused",
-            "while the server is offline",
+            "couldn't be loaded",
             ".lf-fp-on-item",
         ),
         ("threads", "Shift+t", "held", "Loading current threads", ".lf-fp-thread"),
@@ -1073,8 +1076,8 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
 
 
-def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, serve):
-    """The agent's first plan that names a question groups On Me by its goals, where it
+def test_the_agent_s_first_goal_regroups_on_me_and_moves_no_card_read(browser, serve):
+    """The first question the agent asks under a goal groups On Me by goal, where it
     grouped by place. The reader did not ask for that, so the card they read stays where
     it stood on screen. Their own choice of a grouping shows the list from its top."""
     page = open_page(browser, serve(WALKED_PAGE))
@@ -1085,14 +1088,18 @@ def test_the_agent_s_first_plan_regroups_on_me_and_moves_no_card_read(browser, s
     read = on_card(page, "widget:pick-5")
     view.evaluate("view => { view.scrollTop = 298; }")
     before = read.bounding_box()
-    steps = [
-        {"depth": 0, "title": "Settle the release"},
-        {"depth": 1, "item": "widget:pick-2"},
-    ]
-    planned = CliRunner().invoke(
-        cli_model.cli, ["task", "plan", str(serve.page_dir)], input=json.dumps(steps)
+
+    def opened(*args) -> str:
+        made = CliRunner().invoke(cli_model.cli, [args[0], "create", *args[1:]])
+        assert made.exit_code == 0, made.output
+        return json.loads(made.output.splitlines()[-1])["id"]
+
+    page_dir = str(serve.page_dir)
+    goal = opened("task", page_dir, "page", "--title", "Settle the release")
+    opened(
+        *("thread", page_dir, "--title", "Release day", "--question"),
+        *("--parent", goal, "--text", "Which day?"),
     )
-    assert planned.exit_code == 0, planned.output
     told(page)
     expect(chooser).to_have_value("plan")
     expect(view.locator(".lf-rows-head").first).to_contain_text("Settle the release")
@@ -1327,8 +1334,8 @@ def test_a_choice_asked_in_a_thread_answers_on_its_card(browser, serve):
     page.keyboard.press("ArrowDown")
     card = on_card(page, "widget:ship")
     expect(card).to_be_focused()
-    expect(card.locator("#ship-friday .lf-key-badge")).to_have_text("1")
-    expect(card.locator("#ship-wait .lf-key-badge")).to_have_text("2")
+    expect_key_faces(card.locator("#ship-friday .lf-key-badge"), "1")
+    expect_key_faces(card.locator("#ship-wait .lf-key-badge"), "2")
     # The options themselves, with no second set of choices beside them.
     rendered(page)
     expect(card.locator(".lf-fp-answer:visible")).to_have_count(0)
@@ -1573,6 +1580,34 @@ def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     ).to_be_visible()
 
 
+def test_a_decision_answered_on_its_card_stays_under_the_goal_the_card_carries(
+    browser, serve
+):
+    """A question asked about a page's decision puts the decision's card under its goal,
+    and the card stays there once the decision is answered and the question isn't."""
+    url = serve(TWO_DECISIONS_PAGE)
+
+    def leaf(*args) -> str:
+        made = CliRunner().invoke(
+            cli_model.cli, [*args[:2], str(serve.page_dir), *args[2:]]
+        )
+        assert made.exit_code == 0, made.output
+        return json.loads(made.output.splitlines()[-1])["id"]
+
+    goal = leaf("task", "create", "page", "--title", "Set the timeline")
+    leaf(
+        *("thread", "create", "--element", "timeline-ask", "--title", "Freeze"),
+        *("--question", "--parent", goal, "--text", "When does the freeze start?"),
+    )
+    page = open_page(browser, url)
+    view = open_on_me(page)
+    heads = view.locator(".lf-fp-on-list > .lf-rows-head")
+    expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
+    on_card(page, "widget:timeline").get_by_role("button", name="Land it").click()
+    round_trip(page)
+    expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
+
+
 def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     browser, serve
 ):
@@ -1704,20 +1739,71 @@ def test_work_views_follow_the_same_answer_and_its_delivery(browser, serve):
     expect(agent).to_contain_text("Checking access")
 
 
-def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve):
-    """Work can finish out of order. A dependency can cross goal boundaries."""
+def test_the_agents_work_shows_every_word_of_a_task(browser, serve):
+    """A task's row opens its subject, which doesn't repeat the task's words."""
+    url = serve(
+        leaf_page(
+            "Work",
+            '<h1>Work</h1><p id="orders">Orders to check.</p>'
+            '<lf-agent-work id="agent-work"></lf-agent-work>'
+            '<lf-work-plan id="plan"></lf-work-plan>',
+        ),
+        packages=("work",),
+    )
+    record_claim(serve.page_dir)
+    words = "Reconcile every partially refunded order against the finance export " * 3
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task",
+            "author": "agent",
+            "agent": "Claude",
+            "id": "reconcile",
+            "subject": {"kind": "element", "id": "orders"},
+            "title": words.strip(),
+            "state": "on_hold",
+            "waiting_on": words.strip(),
+        },
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    for part in (".lf-agent-title", ".lf-agent-detail", ".lf-plan-detail"):
+        shown = page.locator(part)
+        expect(shown).to_contain_text("finance export")
+        assert shown.evaluate(
+            """part => {
+              const words = document.createRange();
+              words.selectNodeContents(part);
+              const last = [...words.getClientRects()].at(-1);
+              return last.bottom <= part.getBoundingClientRect().bottom + 1;
+            }"""
+        )
+
+
+def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, serve):
+    """Work can finish out of order. A dependency can cross goal boundaries, and what the
+    page asks, which stands under no goal, shows after them."""
     url = serve(named_source("work-review"))
     record_claim(serve.page_dir, agent="Codex")
     page = open_page(browser, url)
     page.get_by_role("tab", name="By goal").click()
     plan = page.locator("lf-work-plan")
-    expect(plan.locator(".lf-plan-title").first).to_contain_text("Which latency")
-    expect(plan.locator(".lf-plan-title").nth(1)).to_contain_text("Replay last week")
-    expect(plan.locator(".lf-plan-title").nth(2)).to_contain_text(
-        "Who gets the new index"
+    expect(plan.locator(".lf-plan-heading")).to_have_text(
+        [
+            re.compile("^Check the new index.*1 of 3 done$"),
+            re.compile("^Draft the release note.*0 of 1 done.*Later$"),
+            "Outside the plan",
+        ]
     )
-    expect(plan).to_contain_text("2 of 3 done")
-    note = plan.get_by_role("listitem").filter(has_text="Draft the release note")
+    checks, note, outside = plan.locator(".lf-plan-section").all()
+    expect(checks.locator(".lf-plan-title")).to_have_text(
+        [
+            re.compile("^Replay last week"),
+            re.compile("^Check access"),
+            re.compile("^Test the rollback alert"),
+        ]
+    )
+    expect(outside.locator(".lf-plan-title")).to_have_count(4)
     coverage = note.get_by_role("button", name=re.compile("contact after hours"))
     expect(coverage).to_be_visible()
     expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
@@ -1736,9 +1822,65 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
         ],
     )
     assert completed.exit_code == 0, completed.output
-    expect(plan).to_contain_text("1 of 3 done")
+    expect(checks).to_contain_text("2 of 3 done")
     expect(plan).to_contain_text("Access revoked")
     expect(plan).not_to_contain_text("Blocked by")
     expect(launch).to_contain_text("Done · Check access after a member leaves")
     launch.click()
     expect(page.locator("#wr-ship")).to_be_visible()
+
+
+def test_a_plan_row_reads_with_a_long_agent_name_on_a_phone(browser, serve):
+    """The agent's name wraps beside the status rather than squeezing it to a letter a
+    line, and a count reads in its own order on a right-to-left page."""
+    url = serve(
+        leaf_page(
+            "Plan",
+            '<h1>Plan</h1><p id="words">Orders to check.</p>'
+            '<div dir="rtl"><lf-work-plan id="plan"></lf-work-plan></div>',
+        ),
+        packages=("work",),
+    )
+    agent = "Release reconciliation worker for the finance export"
+    record_claim(serve.page_dir, agent=agent)
+    for record in (
+        {
+            "kind": "task",
+            "id": "orders",
+            "subject": {"kind": "page"},
+            "title": "Orders",
+            "state": "later",
+        },
+        {
+            "kind": "task",
+            "id": "replay",
+            "parent_task": "orders",
+            "subject": {"kind": "element", "id": "words"},
+            "title": "Replay the orders",
+            "state": "later",
+        },
+    ):
+        append_carried_log_record(
+            serve.page_dir, {"author": "agent", "agent": agent, **record}
+        )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    status = page.locator("#plan .lf-plan-status")
+    expect(status).to_be_visible()
+    line = status.evaluate("status => parseFloat(getComputedStyle(status).lineHeight)")
+    assert status.bounding_box()["height"] < 2 * line
+    count = page.locator("#plan .lf-plan-count")
+    expect(count).to_contain_text("0 of 1 done")
+    order = count.evaluate(
+        """count => {
+          const words = document.createTreeWalker(count, NodeFilter.SHOW_TEXT).nextNode();
+          const at = (offset) => {
+            const range = document.createRange();
+            range.setStart(words, offset);
+            range.setEnd(words, offset + 1);
+            return range.getBoundingClientRect().left;
+          };
+          return [at(0), at(words.length - 1)];
+        }"""
+    )
+    assert order[0] < order[1], order

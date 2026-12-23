@@ -3,6 +3,7 @@ and reduced motion beyond light DOM, reading regions, and the effective colour
 scheme."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from in_page import startup_presentation
@@ -12,10 +13,13 @@ from render_cases_interaction import live_url
 from render_cases_navigation import data_projection_page
 from render_harness import (
     PANEL,
+    hide_and_show,
     hold_routes,
     holding,
     leaf_page,
     open_page,
+    over_plain_http,
+    prefer_rest,
     rendered,
     stamp_page,
     wait_for_revision,
@@ -98,24 +102,76 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     expect(page.locator(PANEL)).to_be_visible()
 
 
-def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
-    """The panel's rest is the reader's chrome preference for every page on the
-    origin, so folding the panel to the Leaf icon in one tab folds it in another tab
-    already open, which the browser tells of the write, and unfolding it there unfolds
-    it in the first tab again."""
-    url = serve(leaf_page("Two tabs", "<h1>Two tabs</h1><p>Body.</p>", layout="column"))
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    here = open_page(browser, url, context=context)
-    there = open_page(browser, url, context=context)
-    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+@pytest.mark.parametrize("address", ["loopback", "plain http"])
+def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
+    browser, serve, address
+):
+    """The panel's rest is the reader's chrome preference for every page on the host,
+    though `leaf server start` serves each page on a port of its own. Folding the panel
+    to the Leaf icon on one page folds it on a page opened later on another port, and
+    unfolding it there unfolds it on the first page as the reader comes back to that
+    tab. A loopback address is a secure context and a plain `http` address another
+    machine reads is not, and the choice carries at both. The cookies every request to
+    the host carries hold that choice alone."""
+    first, second = (
+        serve(leaf_page(title, f"<h1>{title}</h1><p>Body.</p>", layout="column"))
+        for title in ("First", "Second")
+    )
+    assert urlsplit(first).port != urlsplit(second).port
+    if address == "plain http":
+        context, remote = over_plain_http(browser, first)
+        first, second = remote, second.replace("127.0.0.1", urlsplit(remote).hostname)
+    else:
+        context = browser.new_context(viewport={"width": 1200, "height": 900})
+    here = open_page(browser, first, context=context)
     here.locator("body").focus()
     here.keyboard.press(".")
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    there = open_page(browser, second, context=context)
     expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     there.locator("body").focus()
     there.keyboard.press(".")
     expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    hide_and_show(here)
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    sent = {cookie["name"] for cookie in context.cookies() if not cookie["httpOnly"]}
+    assert sent == {"lf-chrome-rest"}
+
+
+def test_a_page_that_keeps_no_cookie_keeps_the_panel_s_rest_through_a_reload(
+    browser, serve
+):
+    """A browser keeps no cookie for a file, such as an exported page, and still keeps
+    web storage."""
+    page = open_page(
+        browser,
+        serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column")),
+        init_script="""
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
+        """,
+    )
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    page.reload()
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+
+
+def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
+    """A browser ends a cookie a set time after its last write, so a choice the reader
+    leaves alone lasts only if each visit writes it again."""
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    url = serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column"))
+    page = open_page(browser, url, context=context)
+    # `prefer_rest` keeps a cookie that ends with the browser's session.
+    prefer_rest(page, "mark")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    [kept] = [c for c in context.cookies() if c["name"] == "lf-chrome-rest"]
+    assert kept["expires"] > 0
 
 
 def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
@@ -185,8 +241,8 @@ def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
 
 def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve):
     """A data renderer runs after the initial page dressing, and a link it draws wears
-    the mark after a link that leaves the page while its href leaves it, as the page's
-    own links do. The target and rel the renderer wrote stand as written."""
+    the mark after a link that leaves the page while its href leaves it, as a themed
+    page's own links do. The target and rel the renderer wrote stand as written."""
     url = data_projection_page(serve)
     # The page's own module for the family, which takes the package's place.
     module = serve.page_dir / "page" / "widgets" / "lf-feed.js"
@@ -234,6 +290,39 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     expect(page.locator("#dyn-img-external")).not_to_have_attribute(
         "data-lf-external", ""
     )
+
+
+def test_an_authors_external_link_takes_its_mark_from_the_theme(browser, serve):
+    """A link that leaves the page shows only what its author wrote where the page takes
+    no theme, and the mark after its words where a theme draws it, in prose as in the
+    box a widget draws round its author's words. A link holding only a picture takes none
+    on either, and one in a draft, which Leaf draws, takes the mark on both."""
+    source = leaf_page(
+        "outside",
+        '<h1>Outside</h1><p>Read <a id="words" href="https://example.com/">the '
+        'guide</a> <a id="picture" href="https://example.com/"><svg width="16" '
+        'height="16"></svg></a></p>'
+        '<lf-draft id="draft"><pre>Read [the guide](https://example.com/)</pre></lf-draft>',
+    )
+    for packages, reading, content in (
+        ((), False, "none"),
+        (("ui",), False, '""'),
+        ((), True, '""'),
+    ):
+        page = open_page(browser, serve(source, packages=packages, reading=reading))
+        words = page.locator("#words")
+        expect(words).to_have_attribute("target", "_blank")
+        expect(words).to_have_css("content", content, pseudo="after")
+        page.evaluate("""() => {
+          const drawn = document.createElement('div');
+          drawn.dataset.lfGen = '';
+          drawn.innerHTML = '<p data-lf-authored><a id="held" href="https://example.com/">the guide</a></p>';
+          document.querySelector('main').append(drawn);
+        }""")
+        expect(page.locator("#held")).to_have_attribute("data-lf-external", "")
+        expect(page.locator("#held")).to_have_css("content", content, pseudo="after")
+        expect(page.locator("#draft a")).to_have_css("content", '""', pseudo="after")
+        expect(page.locator("#picture")).to_have_css("content", "none", pseudo="after")
 
 
 @pytest.mark.parametrize("initial_motion", ["no-preference", "reduce"])
@@ -344,9 +433,11 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
         )
 
 
-def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
+def test_settled_and_shadow_links_wear_the_external_mark(browser, serve):
     """The widget lifecycle has two presentation boundaries outside authored light DOM:
-    async work finishes after the first dress, and declared shadow words live beyond it."""
+    async work finishes after the first dress, and declared shadow words live beyond it.
+    A link a widget draws in its shadow tree, or marks as
+    generated, wears the mark on a page with no theme."""
     entry = {
         "description": "A project-supplied link.",
         "attributes": {
@@ -380,6 +471,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
                 "lf-settled-link.js": (WIDGET_FIXTURES / "settled-link.js").read_text(),
                 "lf-shadow-link.js": (WIDGET_FIXTURES / "shadow-link.js").read_text(),
             },
+            reading=False,
         )
     )
 
@@ -393,6 +485,7 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
     ):
         expect(link).to_have_accessible_name(name)
         expect(link).to_have_attribute("data-lf-external", "")
+        expect(link).to_have_css("content", '""', pseudo="after")
     # The mark reaches the shadow stage, where it is drawn the em wide its gap and icon
     # take, and at every width that holds the link's last word and the mark, it stays
     # on that word's line.
@@ -1051,11 +1144,7 @@ def test_reader_snapshot_reads_the_documents_forced_scheme(browser, serve):
         '<h1 id="heading">A dark document</h1>',
         head="<style>:root { color-scheme: only dark; }</style>",
     )
-    context = browser.new_context(color_scheme="light")
-    context.add_init_script(
-        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
-    )
-    open_page(browser, serve(source), context=context)
+    open_page(browser, serve(source), color_scheme="light")
     observed = wait_for(
         lambda: reader_model.read_reader(serve.page_dir),
         bool,

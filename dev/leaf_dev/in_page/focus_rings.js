@@ -141,7 +141,7 @@ function stash(boxes           ) {
 // Asked of every box painting one, rather than of the focused one.
 // The two are not the same set: three rules draw the ring on something other than the
 // control holding focus — a decision wears it while the user is on its margin
-// marker, a joined option group wears the one its picks give up, and an element
+// marker, an option wears the one its pick gives up, and an element
 // a focused thread is anchored to wears it with no focus of its own — and a reading that
 // asks only `getComputedStyle(activeElement)` returns `no ring here` for every one, so a
 // cut planted on one of those carriers would pass the entire example corpus.
@@ -547,10 +547,10 @@ export function ringsDrawn(rectangles                  )                {
     // Each run sampled in the middle of the band it is, rather than half a pixel inside
     // its outer edge. Both points are on the ring; the outer one is also the last
     // fraction of a pixel of the control, and hit testing rounds a subpixel edge to the
-    // device pixel it shares with the next box. Butted cells are where that shows: an
-    // options group's rows meet on a fractional line, so the ring on the row the
-    // keyboard is on would report the row below as painting over its bottom edge — the
-    // seam's rounding, not anything drawn there. Floored at half a pixel so a hairline
+    // device pixel it shares with the next box. Butted cells are where that shows:
+    // where rows meet on a fractional line, the ring on the row the keyboard is on would
+    // report the row below as painting over its bottom edge — the seam's rounding, not
+    // anything drawn there. Floored at half a pixel so a hairline
     // ring still samples inside itself.
     const into = Math.max(w / 2, 0.5);
     const samples                             = shownRun

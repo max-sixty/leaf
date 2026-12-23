@@ -35,9 +35,9 @@ from process.website_server import (  # noqa: F401
     write_manifest,
 )
 
-from leaf.base.files import revision_path
+from leaf.base.event_reader import read_events
+from leaf.base.files import revision_name
 from leaf.base.sessions import session_record
-from leaf.log.event_log import read_events
 from leaf.records.reply_phases import turn_phases
 from leaf.serving.served_state.page import tab_events
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS, OUTSTANDING
@@ -347,6 +347,9 @@ class _DeployedContainer:
     def set_default_timeout(self, timeout: int) -> None:
         pass
 
+    def add_init_script(self, script: str) -> None:
+        pass
+
     def new_page(self) -> _DeployedPage:
         self.page.context = self
         return self.page
@@ -391,6 +394,9 @@ class _PreviousImageContainer:
         self.closed = False
 
     def set_default_timeout(self, timeout: int) -> None:
+        pass
+
+    def add_init_script(self, script: str) -> None:
         pass
 
     def new_page(self) -> _DeployedPage:
@@ -867,11 +873,11 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    accept_in_turn("hosted-thread")
+    accept_in_turn(prepared, "hosted-thread")
 
     handling = page_state(page_dir)
     assert handling["activity"]["state"] == "running"
@@ -943,7 +949,7 @@ def test_the_deploy_gate_stops_on_the_first_failure():
         "https://leaf.page/examples/triage-board/",
         "https://leaf.page/examples/triage-board/api/state",
         {"active": {"revision": 1, "url": "revisions/1.html"}},
-        {"Leaf-Layer": "layer", "Leaf-Release": "release"},
+        {"Leaf-Release": "release"},
         None,
     )
     asked = journey.ask_until_answered(journey.BrowserEnd(session, None), "abcd1234")
@@ -1071,7 +1077,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
         "https://leaf.page/examples/triage-board/",
         "https://leaf.page/examples/triage-board/api/state",
         working,
-        {"Leaf-Layer": "layer", "Leaf-Release": "release"},
+        {"Leaf-Release": "release"},
         None,
     )
     turn = journey.await_turn(
@@ -1098,8 +1104,9 @@ def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
     after the reply that ended the turn's wait; the journey reads on for it rather
     than reporting the title as never written. The log it reads is the one a page
     server serves, since the journey reads titles from it."""
+    from interact_support import append_event
+
     from leaf.agents.thread import title_event
-    from leaf.log.event_log import append_event
     from leaf_dev.review_scenario import prepare
     from leaf_dev.serving import PageClient, serving
 
@@ -1627,7 +1634,9 @@ def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     events = {event["id"]: event for event in read_events(private)}
     assert events[seeded["choice"]]["detail"]["value"] == ["heat-opt-window"]
     assert events[seeded["comment"]]["text"] == "Saved before the container stopped."
-    assert seeded["revision_name"] == revision_path(private, seeded["revision"]).name
+    assert seeded["revision_name"] == (
+        revision_name(private, seeded["revision"]) + ".html"
+    )
     assert (private / "page/saved-state-recall.css").read_text() == seeded["stylesheet"]
 
 

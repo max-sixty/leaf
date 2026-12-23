@@ -18,6 +18,7 @@ from pathlib import Path
 import click
 from playwright.sync_api import (
     Browser,
+    BrowserContext,
     CDPSession,
     FrameLocator,
     Locator,
@@ -218,21 +219,23 @@ def launch(engine: str, scheme: str = "light"):
 
 
 @cache
-def shell_executable() -> str:
-    """Ask the installed Playwright registry for its pinned headless shell.
+def shell_executable(*, installed: bool = True) -> str:
+    """Ask the installed Playwright registry for its pinned headless shell, refusing a
+    shell that isn't there unless `installed` is false.
 
     A subprocess works even while the caller already holds sync_playwright open.
     """
     from playwright._impl._driver import compute_driver_executable
 
     node, cli = compute_driver_executable()
+    path = "executablePathOrDie('python')" if installed else "executablePath()"
     return subprocess.run(
         [
             node,
             "-e",
             (
                 "console.log(require(process.argv[1]).registry.registry"
-                ".findExecutable('chromium-headless-shell').executablePathOrDie('python'))"
+                f".findExecutable('chromium-headless-shell').{path})"
             ),
             str(Path(cli).parent / "lib/coreBundle.js"),
         ],
@@ -240,6 +243,16 @@ def shell_executable() -> str:
         stdout=subprocess.PIPE,
         text=True,
     ).stdout.strip()
+
+
+def stand_for_person(opened: Page | BrowserContext) -> None:
+    """Have a page, or each page of a context, stand in for the user's own browser from
+    its next navigation, so that what it shows counts as read. Leaf counts nothing that
+    a browser a script drives shows (`runtime/transport/person-reading.js`), which is
+    how an agent looks over a page without marking the user's messages read."""
+    opened.add_init_script(
+        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
+    )
 
 
 @contextmanager
@@ -250,11 +263,14 @@ def tab(
     *,
     motion="reduce",
     scale=1,
+    person=True,
 ):
     """A fresh blank tab in `window` and `scheme`, with reduced motion so a still
     never catches a transition midway (pass motion="no-preference" for a journey),
     drawing `scale` device pixels to a CSS pixel. It keeps where a mouse last moved over
-    it (`POINTER`), for `settle`. A caller listens on it before it `load`s."""
+    it (`POINTER`), for `settle`. It stands in for the user's browser
+    (`stand_for_person`); pass person=False for a page a user may really have open. A
+    caller listens on it before it `load`s."""
     width, height = window.size
     context = open_render_context(
         browser,
@@ -266,6 +282,8 @@ def tab(
         is_mobile=window.touch,
     )
     context.add_init_script(POINTER)
+    if person:
+        stand_for_person(context)
     try:
         yield open_render_page(context)
     finally:
@@ -641,8 +659,8 @@ def mouse_press(control: Locator) -> None:
 def unfold(page: Page | FrameLocator, press=mouse_press):
     """Unfold a panel folded to the Leaf icon, by `.` or where focus landed on a place
     its row alone would hide (panel/keys.js, `giveWay`), with a press on the
-    Leaf icon. When On Me items wait on the user, that press opens On Me in the same
-    step (panel/leaf-press.js, `press`)."""
+    Leaf icon. When On Me items wait on the user, that press opens On Me over the fold
+    instead (panel/leaf-press.js, `press`), and closing it folds the panel again."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-rest") == "mark":
         press(page.locator(LEAF))
@@ -650,24 +668,16 @@ def unfold(page: Page | FrameLocator, press=mouse_press):
 
 
 def unfold_row(page: Page | FrameLocator, press=mouse_press):
-    """Stand the floating panel at its resting row with no view open above it,
-    unfolding a folded panel and closing any open view (such as On Me opened by
-    unfolding, or a thread left open by an earlier send). When `<lf-leaf-icon>`
-    anchors the panel (`data-lf-anchored`), closing a view folds back to the seat,
-    so close any open view first and press `.` to stand the bare row."""
+    """Stand the floating panel at its resting row with no view open above it. Closing
+    a view (such as a thread left open by an earlier send) can fold the panel, so the
+    view closes first, and `.` then stands the bare row."""
     host = page.locator(PANEL)
-    if host.get_attribute("data-lf-anchored") is not None:
-        if host.get_attribute("data-lf-open") is not None:
-            press(page.locator(".lf-fp-close"))
-            expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
-        if host.get_attribute("data-lf-rest") == "mark":
-            page.locator("body").press(".")
-            expect(host).to_have_attribute("data-lf-rest", "row")
-        return
-    unfold(page, press)
     if host.get_attribute("data-lf-open") is not None:
         press(page.locator(".lf-fp-close"))
         expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
+    if host.get_attribute("data-lf-rest") == "mark":
+        page.locator("body").press(".")
+        expect(host).to_have_attribute("data-lf-rest", "row")
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):

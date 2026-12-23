@@ -4,6 +4,7 @@
    (dom/focus-targets.js), each as a press or the next reading finds it. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { byUser } from "./user-event.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { hearLayers, nativeLayers } from "/runtime/dom/layer-stack.js";
@@ -233,7 +234,9 @@ test("a reading of a box's caret as a key went down follows the next key's caret
   const stop = registry.subscribe(atStart, () => {});
   const press = () =>
     box.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, composed: true }),
+      byUser(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, composed: true }),
+      ),
     );
   try {
     press();

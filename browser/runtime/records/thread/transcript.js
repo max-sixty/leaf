@@ -87,6 +87,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination } from "../../dom/focus.js";
+import { elementBorderFrame } from "../../dom/element-axes.js";
+import { layoutPx } from "../../lib/keeps.js";
+import { sizeObserver } from "../../lib/frame-pass.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes } from "../../readings/authored-tree.js";
 import { MessageCopies, codeBlocks } from "../block-controls.js";
@@ -415,15 +418,39 @@ const MarkdownWords = Mount.make(
     dressEach(text, changes, ({ markup, missing }) => drawWords(text, markup, missing)),
 );
 
+// A step's face keeps the room of the tallest step it has shown at its width, so a
+// shorter one that takes its place leaves the reply box under it where it stands. The
+// steps after one message draw in one face, which goes with the answer.
+function holdStepRoom(face             ) {
+  const words = face.querySelector             (".lf-thread-working-words") ;
+  let width = 0;
+  let tallest = 0;
+  const sizes = sizeObserver(() => {
+    if (face.offsetWidth !== width) tallest = 0;
+    width = face.offsetWidth;
+    tallest = Math.max(tallest, elementBorderFrame(words).height);
+    face.style.setProperty("--lf-step-room", layoutPx(tallest));
+  });
+  sizes.observe(face);
+  return () => sizes.disconnect();
+}
+
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn.
+// already drawn, and holds its room (`holdStepRoom`).
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
   (face             , { tint }                   ) =>
     Effect.acquireRelease(
-      Effect.sync(() => (tint ? arrivalTint(face) : null)),
-      (played) => Effect.sync(() => played?.cancel()),
+      Effect.sync(() => ({
+        played: tint ? arrivalTint(face) : null,
+        letGo: holdStepRoom(face),
+      })),
+      ({ played, letGo }) =>
+        Effect.sync(() => {
+          played?.cancel();
+          letGo();
+        }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
 
@@ -487,7 +514,14 @@ const ThreadMessagePropsSchema = Schema.Struct({
 
 const EnteringEditSchema = Schema.Struct({ walked: Schema.Boolean });
 
-const RewriteAct = Schema.Literals(["edit", "send", "keep", "discard", "previous"]);
+const RewriteAct = Schema.Literals([
+  "edit",
+  "send",
+  "send-away",
+  "keep",
+  "discard",
+  "previous",
+]);
 const ThreadMessageMessage = UiSchema.TaggedEnum({
   RequestedEdit: { walked: Schema.Boolean },
   EnteredEdit: {},
@@ -495,8 +529,8 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   ClaimedCoveredRewrite: { summary: Schema.String },
   ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
   // The rewrite's box asked for an act of the rewrite's: its words changed (`edit`), a
-  // send of them, Escape keeping it, Discard, or ↑ to the message before
-  // (message-edit.js).
+  // send of them (`send-away` where the user has gone elsewhere since they asked for
+  // it), Escape keeping it, Discard, or ↑ to the message before (message-edit.js).
   Rewrote: { act: RewriteAct, value: Schema.String },
   ClickedTask: { task: Schema.String },
   ClickedReaction: { emoji: Schema.String },
@@ -849,7 +883,7 @@ const Rewriting = Command.make(
         said,
         walked,
         land: () => node && commands.edit.land(node),
-        saved: () => node && commands.edit.saved(node),
+        saved: () => node && act !== "send-away" && commands.edit.saved(node),
         closed: (options                                             ) => {
           closing = options;
         },
@@ -859,7 +893,7 @@ const Rewriting = Command.make(
           commands.reply.actions.edit(thread, id, text, options),
         );
       if (act === "edit") saveRewrite(id, value, said, base);
-      else if (act === "send") send(value);
+      else if (act === "send" || act === "send-away") send(value);
       else if (act === "keep") keepRewrite(ending);
       else if (act === "discard") discardRewrite(ending);
       else openWalkedRewrite(commands.edit.previous(id));
@@ -1442,8 +1476,11 @@ const ThreadMessageNoDeps = Html.component({
                     onEmit: {
                       Edited: ({ value }) =>
                         ThreadMessageMessage.Rewrote({ act: "edit", value }),
-                      RequestedSend: ({ raw }) =>
-                        ThreadMessageMessage.Rewrote({ act: "send", value: raw }),
+                      RequestedSend: ({ raw, lands }) =>
+                        ThreadMessageMessage.Rewrote({
+                          act: lands ? "send" : "send-away",
+                          value: raw,
+                        }),
                       PressedKey: ({ command }) =>
                         command === "message.edit.close"
                           ? ThreadMessageMessage.Rewrote({ act: "keep", value: "" })

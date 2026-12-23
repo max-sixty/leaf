@@ -27,6 +27,7 @@ import {
   pageScroller,
   scrollLimit,
 } from "../dom/scrolling.js";
+import { finishGlides } from "../dom/arrivals.js";
 import {
   landingBand,
   layoutWindow,
@@ -94,6 +95,9 @@ import { getService } from "../base/document-context.js";
 
 import { threadTurn } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
+
+
+
 
 
 
@@ -200,6 +204,18 @@ function currentStop(
   return key != null && keys.includes(key) ? key : null;
 }
 
+/** The open thread `t` comes to next from the thread `key`, past any comment draft or
+ *  resolved thread between, or null with no other thread open. */
+export function nextOpenThread(key        ) {
+  const { keys, state } = walkStops();
+  const open = keys.filter((stop) => {
+    const thread = threadNamed(stop, state);
+    return stop === key || (thread && !thread.resolved);
+  });
+  const next = open[ListNavigation.step(open.indexOf(key), open.length - 1, 1)];
+  return next === undefined || next === key ? null : next;
+}
+
 // What a position names its list: by its stops' noun where they are all of one kind,
 // "Thread 2 of 5" or "Draft 1 of 2", and by both kinds where it holds threads and
 // drafts, "2 of 5 threads and drafts" (records/walk-position.js, `beginWalk`).
@@ -246,8 +262,8 @@ export const NEXT_THREAD = Object.freeze({
 // user's current location, or a stop whose place holds where they are, is where they
 // are without being on it, so the press arrives there, unless what the window shows
 // puts them at a stop ahead of it. A general thread has no place and stands after
-// every placed stop. With no stop at all, the press says so, or that the threads can't
-// be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar"). On the
+// every placed stop. With no stop at all, the press says so, or that the threads
+// couldn't be loaded (dom/keyboard/AGENTS.md, "Page grammar"). On the
 // only stop, the walk stays and says `1 of 1`. A press while the last press is still
 // arriving steps on from that stop (`stepWalk`, records/current-target.js).
 function stepThread(
@@ -331,22 +347,21 @@ function stepThread(
   });
 }
 
-// Put the comment the user is on against one edge of its list. This is
-// placement inside the panel, not travel to the passage the comment is about, so it
-// moves only the thread scroller and keeps the card's focus. Native scroll placement
-// reads the list's declared scroll-padding, its focus-ring room, from the same authority
-// the t/T walk uses.
 export function placeThreadEdge(thread                , edge                       ) {
   scrollIntoView(thread, { block: edge });
 }
 
 // j/k take small pixel steps; d/u move 60% of the visible reading page; Go-to's `g g`
-// and `g G` step to an edge. A step waits for the browser's own paging
-// (`afterBrowserScroll`), so fast keys add up like slow ones. At a region's edge
-// they follow its CSS scroll chain (`scrollChainOf`, `stepAlong`), stopping at the
-// same task or modal boundary as native input, so a floating thread's turns, once
-// spent, hand the step to the document, and a sample's to its containing page, as the
-// wheel does. Space, Home/End and PageUp/Down stay the browser's own keys.
+// and `g G` step to an edge. j, k, d and u glide, as the browser's own paging keys do,
+// so the reader's eye follows the line they were on. Go-to's jumps land at once: a
+// glide there has no line to follow, and rows the browser draws on the way move the end
+// it was sent to. A step pressed during a glide goes on from where that glide lands,
+// and one pressed during the browser's own paging waits for it (`afterBrowserScroll`),
+// so fast keys add up like slow ones. At a region's edge they follow its CSS scroll
+// chain (`scrollChainOf`, `stepAlong`), stopping at the same task or modal boundary as
+// native input, so a floating thread's turns, once spent, hand the step to the
+// document, and a sample's to its containing page, as the wheel does. Space, Home/End
+// and PageUp/Down stay the browser's own keys.
 //
 // They move the region the user is reading. A view the floating panel opens is that
 // region when focus stands in it; a nested region keeps its own scrollport. Scrolling a
@@ -510,6 +525,9 @@ function chainStep(
 // does, so a chain spent passes the step on, and the containing page's navigation takes
 // it up from the frame; outside a sample the notice goes nowhere.
 function stepAlong(from         , amount        , unit                  ) {
+  // A key has already landed the glide before it (readings/landing-scroll.js,
+  // `landArrival`). A step from the menu, a sample or the wait below has not.
+  finishGlides();
   const step = chainStep(from, amount, (box) =>
     afterBrowserScroll(box, () => stepAlong(from, amount, unit)),
   );
@@ -517,6 +535,7 @@ function stepAlong(from         , amount        , unit                  ) {
     stepTo(
       step.box,
       step.box.scrollTop + (unit === "page" ? amount * step.height : amount),
+      { glides: Number.isFinite(amount) },
     );
   else if (step === null) sendToHost({ type: "step", detail: { amount, unit } });
 }

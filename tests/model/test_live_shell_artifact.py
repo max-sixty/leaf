@@ -7,9 +7,10 @@ import pytest
 from interact_support import PAGE
 from interact_support import append_carried_log_record as append_event
 
-from leaf.base.files import revision_path
+from leaf.base.files import revision_name
 from leaf.records.revisioning import activate_source
 from leaf.serving.revision_delivery import json_script, layer_import_map
+from leaf.source.registry.contract import browser_registry
 from leaf.source.revision_artifact import read_artifact
 from leaf.source.runtime_selection import executing
 from leaf.source.vocabulary import load_registry, page_layer
@@ -40,7 +41,7 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
     )
     (authored / "image.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
     entry = copy.deepcopy(load_registry(page_dir)["lf-options"])
-    entry["description"] = "First page declaration"
+    entry["space"] = "wide"
     (authored / "registry.json").write_text(json.dumps({"lf-options": entry}))
     source = PAGE.replace(
         "</head>",
@@ -70,7 +71,7 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
     (authored / "nested" / "value.js").write_text("export const value = 2;")
     page_widget = 'import { value } from "../nested/value.js"; window.widget = value;'
     (authored / "widgets" / "lf-options.js").write_text(page_widget)
-    entry["description"] = "Second page declaration"
+    entry["space"] = "available"
     (authored / "registry.json").write_text(json.dumps({"lf-options": entry}))
     (page_dir / "index.html").write_text(source.replace("<title>t", "<title>Second"))
     second = publish(2)
@@ -96,7 +97,7 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         (1, first, first_artifact),
         (2, second, second_artifact),
     ]:
-        marker = revision_path(page_dir, revision).name
+        marker = revision_name(page_dir, revision) + ".html"
         relative = f"revisions/{marker.removesuffix('.html')}"
         root = (asset_root if asset_root is not None else page_root) + "/" + relative
         resources = destination / relative
@@ -111,10 +112,10 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         assert f'href="{page_root}/" data-lf-runtime' in document
         assert additions in document
         # The revision's vocabulary, in the layer its documents run under.
-        assert json.loads((resources / "registry.json").read_text()) == {
-            **artifact.registry,
-            "$layer": page_layer(page_dir, revision),
-        }
+        registry = {**artifact.registry, "$layer": page_layer(page_dir, revision)}
+        assert json.loads(
+            (resources / "registry.json").read_text()
+        ) == browser_registry(registry)
         assert (
             resources / "page" / "nested" / "value.js"
         ).read_text() == f"export const value = {version};"

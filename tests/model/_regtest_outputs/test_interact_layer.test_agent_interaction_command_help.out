@@ -1,14 +1,13 @@
 ## leaf wait --help
-Usage: leaf wait [OPTIONS] PAGE
+Usage: leaf wait [OPTIONS] [PAGE]
 
-  Watch every page this session holds, or observe PAGE without taking ownership.
-  Claim a foreign page explicitly with `leaf page claim`.
+  Wait for the user's next updates on the pages this session holds, or on PAGE
+  alone. Prints one page's updates, as a delivery.
 
-  Print one page's complete ordered batch, thread context, and response
-  requirements as an immutable delivery, whose `acknowledge` says how to confirm
-  it. `leaf delivery read <id>` rereads that same delivery without confirming
-  it. Where the harness's hook carries input into the turn, as in Claude Code,
-  print one line naming the page with new input instead, and end.
+  Its `acknowledge` says how to confirm it; `leaf delivery read <id>` prints it
+  again. Exits 2 without a delivery where the wait can't go on, with the reason
+  in `findings`, as for a PAGE this session doesn't hold. `leaf page events PAGE
+  --follow` watches one another session holds.
 
 Options:
   --help  Show this message and exit.
@@ -16,23 +15,22 @@ Options:
 ## leaf delivery read --help
 Usage: leaf delivery read [OPTIONS] DELIVERY_ID
 
-  Print DELIVERY_ID, or one part of a large one.
+  Print DELIVERY_ID and, with its last part, acknowledge it.
 
-  Follow each part's `next` command. Reading the last part acknowledges it,
-  unless `--no-ack` is given or the delivery's `acknowledge` names its own
-  command, as `leaf wait`'s does.
+  A large delivery prints in parts: run each part's `next` command. Where `ack`
+  is still `required`, as for a delivery `leaf wait` printed, `acknowledge` says
+  what to run.
 
 Options:
-  --part INTEGER RANGE  this numbered part of a large delivery  [x>=1]
-  --no-ack              print without acknowledging it (for read-only
-                        inspection)
+  --part INTEGER RANGE  the part to print, of a large delivery  [x>=1]
+  --no-ack              leave the delivery unacknowledged
   --help                Show this message and exit.
 
 ## leaf delivery ack --help
 Usage: leaf delivery ack [OPTIONS] DELIVERY_ID
 
-  Confirm that every part of DELIVERY_ID is in your context, so its updates read
-  Delivered. Run it where a delivery's `acknowledge` names it.
+  Acknowledge DELIVERY_ID, once every part of it is in your context. Run it
+  where a delivery's `acknowledge` names it.
 
 Options:
   --help  Show this message and exit.
@@ -40,53 +38,58 @@ Options:
 ## leaf page state --help
 Usage: leaf page state [OPTIONS] PAGE [MESSAGE_OR_WIDGET]
 
-  Print the page as it is now, as one JSON object: the active revision's file,
-  the current widget actions and workers' reports, the user's On Me list and
-  yours, open thread summaries, versions, presence, and bound data. By default,
-  whole-page state omits ended questions and tasks and resolved threads (listing
-  omitted counts under `omitted`); pass --all for the complete history. Read the
-  active revision's HTML beside it for the document.
+  Print where the page stands, as one JSON object.
 
-  MESSAGE_OR_WIDGET narrows the output to what it names. A message, or a widget
-  in one, names its thread: the output is that thread with a page of its
-  messages and the state of their widgets, paged by --after and --limit. Each
-  action in force and each message carries what its delivery added to it, such
-  as a choice's words and a message's `unsent`. A widget on the page names
-  itself: its element, its current actions and reports, its questions and tasks,
-  and its workflows.
+  This first activates the saved source, so a valid save goes live even on a
+  page nothing serves; `leaf page events` reads a page without doing so.
+
+  `active` names the live revision and its HTML `file`; `source` has the saved
+  source's `digest`, and its `error` where it can't go live. `state` holds the
+  widget actions in force and `reports` the workers' reports. `on_lists`,
+  `questions` and `tasks` say what waits on the user and on you, and
+  `activity.answers` the answers you owe, each with the `answer.ref` that `leaf
+  thread reply` takes once its update has been delivered. `threads` lists the
+  open threads, each with the ids of your messages the user hasn't read
+  (`unread`). `data_bindings` gives each data source's contract and the elements
+  that read it. `viewed` is when a browser last showed the user the page, in
+  epoch seconds. `omitted` counts the ended questions and tasks and the resolved
+  threads that only --all prints.
+
+  MESSAGE_OR_WIDGET is an id. A message prints its thread, with the messages in
+  it; a widget prints its element, actions, reports, questions and tasks.
 
 Options:
-  --after SEQ            a thread's history after this sequence (default: from
-                         its start)  [x>=0]
-  --limit INTEGER RANGE  how many of a thread's messages to print (default: 50)
-                         [1<=x<=100]
+  --after SEQ            only the thread's messages after this sequence  [x>=0]
+  --limit INTEGER RANGE  how many of the thread's messages to print (default:
+                         50)  [1<=x<=100]
   --all                  include ended questions and tasks and resolved threads
   --help                 Show this message and exit.
 
 ## leaf page claim --help
 Usage: leaf page claim [OPTIONS] PAGE
 
-  Claim PAGE for this session without starting or stopping its server.
+  Claim PAGE for this session, without starting or stopping its server.
 
-  Delivery is ready before ownership moves; renewing an older page protocol
-  still restarts a running server under this Leaf. Also activates saved source
-  and reports `on_user`, `on_agent`, and `source_error`. A watch another session
-  runs on PAGE stops watching it. Refuses while this session already holds
-  another page unless `--alongside` is passed.
+  The user's updates there then come to this session. A session that held PAGE
+  loses it without being asked, so first see in `leaf page list` whether that
+  session is alive (`session_alive`). Activates the saved source, and prints how
+  many items wait on the user (`on_user`) and on you (`on_agent`), and why the
+  saved source can't go live (`source_error`). Refuses while this session holds
+  another page, unless --alongside.
 
 Options:
-  --alongside  claim PAGE while this session holds other pages
+  --alongside  hold PAGE beside the pages this session already holds
   --help       Show this message and exit.
 
 ## leaf page release --help
 Usage: leaf page release [OPTIONS] PAGE
 
-  Drop this session's claim on PAGE, leaving the page's files in place.
+  Drop this session's claim on PAGE, whatever it leaves undone.
 
-  Works on a page this Leaf can't read, as one an earlier Leaf wrote; on a
-  readable page, notes any unacknowledged events, answers owed, or open tasks
-  left behind. A session server stops once no session holds its page; a
-  persistent one keeps running. Refuses while another session holds PAGE.
+  Notes the unread updates, owed answers and open tasks left behind; `leaf page
+  close` refuses while any remain. A session server stops once no session holds
+  its page; a persistent one keeps running. Works on a page this Leaf can't
+  read. Refuses while another session holds PAGE.
 
 Options:
   --help  Show this message and exit.
@@ -94,68 +97,66 @@ Options:
 ## leaf server start --help
 Usage: leaf server start [OPTIONS] PAGE
 
-  Start a page's server and print its URL.
+  Start a page's server in the background and print its `url`.
 
-  Returns once the server and this harness's watcher are ready; the server
-  itself keeps running in a session of its own. `leaf server stop` takes one
-  down, and a session server goes down with the session that claimed it besides.
-  A page already served reconnects delivery and prints that server's URL,
-  restarting it in place where another Leaf started it or `--host`, `--port`, or
-  `--lifetime persistent` changes how it serves. A persistent server claims no
-  page and prepares no agent delivery. Refuses a session claim while this
-  session already holds another page unless `--alongside` is passed. Beside the
-  URL it prints the server's lifetime and the Leaf serving it; a session server
-  also activates saved source and prints `on_user`, `on_agent`, and
-  `source_error`.
+  A page already served keeps its URL unless --host or --port changes it. Its
+  server restarts only where one of those or --lifetime persistent changes how
+  it serves, or where another Leaf started it.
+
+  This session claims the page as `leaf page claim` does, taking it from a
+  session that holds it, and the same counts and `source_error` are printed.
+  With --lifetime persistent it takes no claim, so also run `leaf page claim`
+  for the page's updates to reach you. A claim it already has stands until `leaf
+  page release`.
 
 Options:
   --lifetime [session|persistent]
-                                  session: claimed by this agent session, ending
-                                  when no live session claims the page
+                                  session: this session claims the page, and the
+                                  server stops once no live session holds it
                                   (persistent from a shell outside any session);
-                                  persistent: declines the session claim, so
-                                  only `leaf server stop` ends it, for a page
-                                  kept up across sessions  [default: session]
-  --host NAME                     bind every interface and put NAME in the URL,
-                                  for a user the derived address can't reach;
-                                  recorded in service.json. A page with no
-                                  service.json takes NAME from `host` in
-                                  ~/.config/leaf/config.toml where that is set
-  --port PORT                     listen on PORT instead of an OS-assigned port;
-                                  recorded in service.json  [1<=x<=65535]
-  --alongside                     claim PAGE while this session holds other
-                                  pages
+                                  persistent: claims nothing; only `leaf server
+                                  stop` ends it, and every later start of the
+                                  page is persistent too  [default: session]
+  --host NAME                     put NAME in the URL and listen on every
+                                  network, for a user the default address can't
+                                  reach; localhost or a loopback address listens
+                                  on this machine alone; kept for later starts.
+                                  The default is `host` in
+                                  ~/.config/leaf/config.toml, else the address
+                                  an SSH session arrived at, else loopback
+  --port PORT                     listen on PORT instead of one the system
+                                  picks; kept for later starts  [1<=x<=65535]
+  --alongside                     hold PAGE beside the pages this session
+                                  already holds
   --help                          Show this message and exit.
 
 ## leaf thread summarize --help
 Usage: leaf thread summarize [OPTIONS] PAGE
 
-  Replace --from through --through with a Markdown summary wherever the thread
-  shows.
+  Fold a run of messages in one thread under a summary. The user can unfold
+  them.
 
-  Both name messages in one thread, which is the thread summarized. An empty
-  summary, such as `--text ''`, folds them without prose. The original messages
-  remain in the append-only transcript and can always be revealed. A later
-  overlapping summary replaces this one in full.
+  An empty summary, `--text ''`, folds them without words. A later summary that
+  overlaps this one replaces it.
 
 Options:
-  --from MESSAGE     the first message folded  [required]
-  --through MESSAGE  the last message folded  [required]
+  --from MESSAGE     the first message to fold  [required]
+  --through MESSAGE  the last message to fold  [required]
   --text TEXT        the summary's Markdown
   --file PATH        read the summary's Markdown from PATH, - for stdin; with
                      neither option, from piped stdin
-  --label TEXT       a name for the folded range, leading the summary
+  --label TEXT       a name for the folded messages, shown before the summary
   --help             Show this message and exit.
 
 ## leaf page close --help
 Usage: leaf page close [OPTIONS] PAGE
 
-  Finish PAGE by dropping this session's claim once no work remains.
+  Drop this session's claim on a page whose work is done.
 
-  Refuses while updates, workers' reports or page errors remain unread, updates
-  need an answer, the agent's tasks remain open, or another session holds PAGE.
-  A session server stops once no session holds its page; a persistent one keeps
-  serving the page with no session connected.
+  Refuses while updates, workers' reports or page errors are unread, an answer
+  is owed, a task of yours is open, or another session holds PAGE. Questions on
+  the user stay open and don't prevent it. A session server stops once no
+  session holds its page; a persistent one keeps running.
 
 Options:
   --help  Show this message and exit.
@@ -163,106 +164,107 @@ Options:
 ## leaf thread create --help
 Usage: leaf thread create [OPTIONS] PAGE
 
-  Create a thread as the agent: anchored where --quote or --element points at a
-  passage, a page comment where neither does \u2014 a question about the work as a
-  whole. The text is Markdown, and HTML in it draws, checked here.
+  Open a thread on the words --quote gives or on --element, or, with neither, on
+  the page as a whole. The printed record's `id` is the thread's.
 
-  Use --question when the next move is the user's: an asking widget in the text
-  (such as an `lf-options` choice) waits until they answer it, and plain text
-  waits until their next message in the thread. The browser marks a --quote's
-  words where it can tell which copy is meant. Otherwise the thread stands on
-  its element: the --element named, or else the element around the one copy
-  Leaf's reading of the files finds. Without either, it stands in Threads. The
-  result notes where that reading doesn't find the words once. Refuses an
-  --element the active revision doesn't hold, and a --part the page would show
-  nowhere. The comment's id is the thread's.
+  The text is Markdown. HTML in it draws, and is checked before the thread
+  opens. A --question is answered by a widget in the text that asks (such as an
+  `lf-options` choice), or else by the user's next message in the thread. The
+  saved source goes live first, so --quote its words. A quote Leaf doesn't find
+  exactly once in the page's files is noted; unless the page as drawn shows it
+  once, the thread stands on its element or, with none, in Threads.
 
 Options:
-  --quote TEXT  passage text from the active revision
-  --element ID  element ID to anchor or scope --quote
-  --part ID     a visual part within --element, such as one `page state` lists
-                in its `parts`
+  --quote TEXT  the exact words on the page to anchor the thread to
+  --element ID  the element to anchor to, or to find --quote in
+  --part ID     a part of the picture --element draws, from its `parts` in `page
+                state`
   --text TEXT   the comment's text
   --file PATH   read the comment's text from PATH, - for stdin; with neither
                 option, from piped stdin
-  --title TEXT  a few words naming the thread's subject  [required]
-  --question    put this message on On Me until the user answers
+  --title TEXT  the thread's subject, in a few words  [required]
+  --question    put the message On Me until the user answers it
+  --parent ID   with --question: the task of yours that needs the answer
   --help        Show this message and exit.
 
 ## leaf thread reply --help
 Usage: leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]
 
-  Answer a delivered update by its `answer.ref` alone, or post into the thread
-  PAGE MESSAGE names, which answers nothing that thread owes. The text is
-  Markdown, and HTML in it draws, checked here; --emoji says one emoji in its
-  place, and --no-reply settles the update with no visible message.
+  Answer an update, or add a message to a thread.
 
-  An answer declares what it leaves with --done, --no-reply, --task, or
-  --question; --ephemeral progress declares nothing, and --done and --no-reply
-  need a reference. Add --resolve with --done, --no-reply, or PAGE MESSAGE to
-  resolve the thread atomically. The reply activates your saved source, checked
-  as `page check` checks it without a browser. The Leaf skill's
-  references/threads.md says which to use and what each leaves.
+  leaf thread reply REF ...            answers the update whose `answer.ref` is REF, in
+                                       its delivery and, once you have received that, in
+                                       `activity.answers` in `leaf page state`
+  leaf thread reply PAGE MESSAGE ...   adds to MESSAGE's thread, and answers nothing
+
+  An answer needs exactly one of --done, --no-reply, --task and --question,
+  which say who acts next. PAGE MESSAGE needs none of them, takes --done only
+  where the thread owes no answer, and refuses --no-reply.
+
+  The text is Markdown. HTML in it draws, and is checked before the reply posts.
+  Any reply but --ephemeral activates the saved source, and is refused while
+  that is invalid.
+
+  A message reopens a thread you resolved, unless --resolve closes it again. One
+  the user resolved stays resolved unless the reply asks something or you run
+  `leaf thread reopen`. Only the reply's own record is printed.
 
 Options:
-  --done             the reply delivers what the message asked for
-  --no-reply         settle the update quietly with no visible message, as for a
-                     thumbs-up or thanks
-  --resolve          also resolve the thread in the same step (with --done,
-                     --no-reply, or PAGE MESSAGE)
+  --done             answer: the reply delivers all that was asked
+  --no-reply         answer: settle the update with no message, as for thanks
+  --resolve          then resolve the thread; with --done, --no-reply, or PAGE
+                     MESSAGE
   --text TEXT        the reply's text
   --file PATH        read the reply's text from PATH, - for stdin; with neither
                      option, from piped stdin
-  --emoji EMOJI      the reply as one emoji, a reaction, in place of --text or
-                     --file
-  --task TITLE       work the reply owes and doesn't deliver; opens that task on
-                     the thread, updated by `leaf task status` with the reply's
-                     id
-  --running LINE     with --task: also start the task immediately with LINE as
-                     its status line
-  --later            with --task: defer the task to Later (no reminder until
-                     started or promoted)
-  --on-hold WHAT     with --task: park the task on hold waiting on WHAT
-                     (something you don't control, in a few words); stays on
-                     hold until you change its status or end it
-  --gates WIDGET:ID  with --task: keep this widget question (widget:<id>) off On
-                     Me until the task ends; repeatable
-  --ephemeral        one-line progress, without answering
-  --question [ID]    the next move is the user's \u2014 an asking widget in the text
-                     carries the On Me ask, otherwise the message waits until
-                     they reply; with the ID of a question their reply left
-                     standing, ask that question again, once per question
-  --quote TEXT       new passage text to move this thread onto
-  --element ID       new element ID, or scope for --quote
-  --part ID          a new visual part within --element, such as one `page
-                     state` lists in its `parts`
-  --detach           remove the thread's page target
+  --emoji EMOJI      reply with one emoji, a reaction, in place of text
+  --task TITLE       answer: you owe more work; opens a task of yours under the
+                     reply's id, not yet started, which `leaf task status`
+                     updates
+  --running LINE     with --task: you are on it now; LINE says what you are
+                     doing
+  --later            with --task: put it off, with no reminders
+  --on-hold WHAT     with --task: it waits on WHAT, which you don't control,
+                     with no reminders
+  --gates widget:ID  with --task: keep widget ID's question off On Me until the
+                     task ends; repeat for more
+  --ephemeral        post a one-line progress message, which answers nothing
+  --question [ID]    answer: the reply asks the user something, and stays On Me
+                     until they answer it; with the ID of a question their reply
+                     left standing, ask that again, repeated for more. Write it
+                     after the arguments, or it takes the next one as ID
+  --parent ID        with --task, or --question without an ID: the task of yours
+                     it is a step of
+  --quote TEXT       move the thread onto these exact words on the page
+  --element ID       move it onto this element, or find --quote in it
+  --part ID          move it onto this part of the picture --element draws
+  --detach           take the thread off the page, leaving it in Threads
   --help             Show this message and exit.
 
 ## leaf thread edit --help
 Usage: leaf thread edit [OPTIONS] PAGE MESSAGE
 
-  Replace the visible text of MESSAGE, an agent-authored comment or reply, or
-  with --title rename the thread MESSAGE is in, whoever opened it. --title alone
-  leaves the text as it is.
-
-  The replacement may hold HTML, checked as a new message's is. Keep a title
-  stable unless the thread's subject changes.
+  Replace the text of MESSAGE, which you wrote, rename its thread with --title,
+  or do both. --title alone leaves the text as it is, and takes a message by
+  anyone.
 
 Options:
   --text TEXT   the replacement text
   --file PATH   read the replacement text from PATH, - for stdin; with neither
                 option, from piped stdin
-  --title TEXT  rename MESSAGE's thread: a few words
+  --title TEXT  the thread's new title, in a few words
   --help        Show this message and exit.
 
 ## leaf thread resolve --help
 Usage: leaf thread resolve [OPTIONS] PAGE MESSAGE
 
-  Resolve the thread MESSAGE is in, as the agent.
+  Resolve the thread MESSAGE is in.
 
-  The user ordinarily resolves a thread; the Leaf skill's references/threads.md
-  says when the agent does.
+  This takes the questions asked in it off On Me, as where the user answered one
+  elsewhere, and drops any answer you owe there, until the thread is reopened.
+  The user ordinarily closes a thread; the Leaf skill's references/threads.md,
+  "Keeping a thread current", says when you may. To add a last word in the same
+  step, use `leaf thread reply --resolve` instead.
 
 Options:
   --help  Show this message and exit.
@@ -271,48 +273,35 @@ Options:
 Usage: leaf task status [OPTIONS] PAGE ID
                         {running|waiting|later|on_hold|done|failed|dropped}
 
-  Set the status of ID, an open task's id: the event id of an update you owe an
-  answer, or the id of a task you opened.
+  Say where task ID stands.
 
-  running --text "<line>"   mark the task On it (promotes a later or on_hold
-                            task you opened to waiting)
-  waiting                   move a task you opened to waiting; clears any start
-                            and any on-hold wait
-  later                     defer a task you opened to later (no reminder);
-                            clears any start and any on-hold wait
-  on_hold --text "<what>"   park a task you opened waiting on WHAT (no reminder);
-                            clears any start and keeps it in `on_hold` on deliveries;
-                            add --follow PAGE ID to save a task reference
-  done                      end a task you opened, or settle the task a press on
-                            a page widget opened (optional --text "<detail>")
-  failed|dropped            end a task you opened (optional --text "<detail>")
+  running                   you are on it
+  waiting                   to do, not started
+  later                     put off, with no reminders
+  on_hold                   waits on something you don't control, with no reminders
+  done | failed | dropped   ended for good
 
-  --follow saves the directory and task id without checking either. The
-  directory may be unavailable until handoff. When accessible, `leaf task show
-  PAGE ID` checks the address.
-
-  A question you asked in a thread is the user's to answer, not a task: once
-  they answer it elsewhere, or you see the step it asked for take effect, or it
-  no longer applies, resolve its thread with `leaf thread resolve`.
+  ID is a task you opened, or the id of an update from the user. A message of
+  theirs you owe an answer takes only running, since `leaf thread reply` ends
+  it; a press on a page widget takes running and done. A status replaces the one
+  before, its --text included.
 
 Options:
-  --text TEXT        required with running (what you are doing) and on_hold
-                     (what you wait on); optional with done/failed/dropped
-                     (where the result is, or why); not used with waiting or
-                     later
-  --follow PAGE ID   with on_hold, also save the other task's page directory and
-                     id
-  --gates WIDGET:ID  with waiting, later, or on_hold: set the widget questions
-                     (widget:<id>) gated off On Me while this task is open;
-                     repeatable
+  --text TEXT        a line the user reads: what you are doing, required with
+                     running; what the task waits on, required with on_hold;
+                     where the result is, or why, with an end
+  --follow PAGE ID   with on_hold: the task it waits on, by its page's directory
+                     and id, saved unchecked
+  --gates widget:ID  with waiting, later, or on_hold: keep widget ID's question
+                     off On Me until the task ends, in place of any named
+                     before; repeat for more
   --help             Show this message and exit.
 
 ## leaf task show --help
 Usage: leaf task show [OPTIONS] PAGE ID
 
-  Read ID on PAGE, even after it ends or the server stops. This reads the active
-  revision; it activates no saved source, claims no page and acknowledges no
-  input.
+  Print one task by ID, ended or not, with its `state` and `outcome`. This only
+  reads, so it works on a page another session holds.
 
 Options:
   --help  Show this message and exit.
@@ -322,11 +311,11 @@ Usage: leaf page report [OPTIONS] PAGE WIDGET VERB [NAME=VALUE]...
 
   Report a state change onto a page widget, as a worker.
 
-  VERB is one of the widget's agent-written `verbs`, and each NAME=VALUE one of
-  its fields: `leaf page report <page> t-parser status value=review text="Ready
-  for review"` moves a task. The page shows the report at once, marked
-  provisional, until a stamped version writes it into the markup or overrules
-  it.
+  VERB is one of the widget's `verbs` in `leaf page reference` whose `writer` is
+  `agent`, and each NAME=VALUE one of its fields: `leaf page report <page>
+  t-parser status value=review` moves a task. The page shows the report at once,
+  marked provisional, until a stamped version writes it into the markup or
+  overrules it.
 
 Options:
   --help  Show this message and exit.
@@ -334,35 +323,36 @@ Options:
 ## leaf page check --help
 Usage: leaf page check [OPTIONS] PAGE
 
-  Check PAGE/index.html.
+  Check PAGE/index.html without making it live.
 
-  Runs the markup checks and, where the page has scripts or widgets only a
-  browser can judge, runs them in the host's browser. --render also checks the
-  drawn page. The browser is the executable LEAF_BROWSER_EXECUTABLE or
-  CHROME_PATH or CHROME_BIN names, else the installed Chrome, else the first
-  browser on PATH; a host with none is told why in place of each browser check.
+  Prints `findings`, each an `error`, which exits 1, or `advice`. Reads the
+  markup, then draws the page in a browser, which runs its code and saves a
+  picture of it as the user's window opens it, named in `browser.screens`. The
+  browser is Firefox where the user last viewed the page in it and this host has
+  it, else the executable LEAF_BROWSER_EXECUTABLE or CHROME_PATH or CHROME_BIN
+  names, else the installed Chrome, else the first browser on PATH. `browser`
+  says what ran there, and is null where an error left nothing to draw.
 
 Options:
-  --render  also check the rendered page in the host's browser
+  --render  also check the drawn page's layout, from a phone to a wide window,
+            and save more screens, which takes longer
   --help    Show this message and exit.
 
 ## leaf page stamp --help
 Usage: leaf page stamp [OPTIONS] PAGE
 
-  Stamp PAGE/index.html with a version note.
+  Record the saved source as the page's next version, with a version note.
 
-  Checks the source first, then records it as the next stamped version.
-
-  --replace DIR DIGEST replaces index.html and the whole page/ tree from DIR and
-  stamps them in one step. DIGEST is source.digest from page state before
-  editing; if the source has changed since, the stamp is refused and the page is
-  left as it was.
+  The note is required, and the user reads it beside the version. A save goes
+  live without a stamp. Refuses a source with an error `leaf page check` finds
+  without a browser, or one already stamped, and leaves the page as it was.
 
 Options:
   --text TEXT           the version note
   --file PATH           read the version note from PATH, - for stdin; with
                         neither option, from piped stdin
-  --replace DIR DIGEST  replace index.html and page/ together from candidate
-                        DIR, if the source still has DIGEST, the source.digest
-                        page state printed
+  --replace DIR DIGEST  first replace the page's index.html and its whole page/
+                        with DIR's; refused if the page's source has changed
+                        since `leaf page state` printed DIGEST as its
+                        `source.digest`
   --help                Show this message and exit.

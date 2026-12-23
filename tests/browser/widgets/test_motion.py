@@ -8,18 +8,22 @@ import pytest
 from interact_support import WIDGET_FIXTURES, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_navigation import actions
 from render_harness import (
     example_media,
     leaf_page,
     open_page,
     reported_browser_errors,
     resized,
+    round_trip,
     scroll_settled,
+    sending,
     stamp_page,
     wait_for_revision,
 )
 
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.example_data import named_source
 
 # A drawing a study drives, which moves its authored `#dot` with the study's clock.
 DOT_SKETCH = (WIDGET_FIXTURES / "motion-dot-sketch.js").read_text()
@@ -121,7 +125,7 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
     )
     page.clock.run_for(160)
     stopped = float(
-        page.evaluate("detachedStudy.querySelector('input[name=\"time\"]').value")
+        page.evaluate("detachedStudy.querySelector('input[type=range]').value")
     )
     assert stopped == pytest.approx(current, abs=4)
     page.evaluate("document.getElementById('holder').append(detachedStudy)")
@@ -231,6 +235,33 @@ window.firstPlay = {};
 """
 
 
+def test_a_long_study_s_time_stays_on_one_line_on_a_phone(browser, serve):
+    """The transport runs left to right on a right-to-left page, as the time does."""
+    body = """<h1>Soak</h1><div dir="rtl">
+<lf-motion id="soak" duration="98765432" label="A day of traffic"><p>Traffic</p></lf-motion>
+</div>"""
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(
+        browser, serve(leaf_page("Soak", body), packages=("motion",)), context=context
+    )
+    time = page.get_by_role("slider", name="Time", exact=True)
+    time.press("End")
+    clock = page.locator(".lf-motion-clock")
+    expect(clock).to_have_text("98765432 ms")
+    at_end = clock.bounding_box()
+    assert at_end["x"] + at_end["width"] <= 390, at_end
+    slider = time.bounding_box()
+    assert slider["x"] + slider["width"] <= at_end["x"], (slider, at_end)
+    lines = clock.evaluate(
+        """clock => {
+          const range = document.createRange();
+          range.selectNodeContents(clock);
+          return range.getClientRects().length;
+        }"""
+    )
+    assert lines == 1
+
+
 def test_play_arrives_available_only_where_there_is_something_to_play(browser, serve):
     context = browser.new_context()
     context.add_init_script(FIRST_PAINT_PLAY)
@@ -261,6 +292,45 @@ def test_play_arrives_available_only_where_there_is_something_to_play(browser, s
     # A study with nothing to play takes no press.
     sketch.click(force=True)
     expect(sketch).to_have_accessible_name("Play")
+
+
+def test_playing_a_study_in_a_form_leaves_the_forms_answer_alone(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Timing",
+                """<h1>Timing</h1>
+<lf-playground id="timing" label="Which timing?"><form>
+  <lf-motion id="study" duration="1000" label="Two timings">
+    <label>Crisp <input type="radio" name="timing" value="crisp"></label>
+    <label>Calm <input type="radio" name="timing" value="calm" checked></label>
+  </lf-motion>
+  <button>Use it</button> <button type="reset">Reset</button>
+</form></lf-playground>""",
+            ),
+            packages=("motion", "playground"),
+        ),
+    )
+    time = page.get_by_role("slider", name="Time", exact=True)
+    time.press("End")
+    page.get_by_label("Crisp").check()
+    with sending(page, "the answer"):
+        page.get_by_role("button", name="Use it").click()
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {"timing": "crisp"}
+
+    time.press("ArrowLeft")
+    page.get_by_role("combobox", name="Speed").select_option("0.5")
+    round_trip(page)
+    expect(page.get_by_role("button", name="Use it")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+
+    page.get_by_role("button", name="Reset").click()
+    expect(page.get_by_label("Calm")).to_be_checked()
+    expect(time).to_have_value("999")
+    page.get_by_role("button", name="Undo").and_(page.locator("[type=reset]")).click()
+    expect(page.get_by_label("Crisp")).to_be_checked()
 
 
 def revised_study(added=""):
@@ -532,3 +602,23 @@ def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve)
     expect(page.locator("#dot")).to_have_attribute("cx", "20")
     sketch_slider.press("End")
     expect(page.locator("#dot")).to_have_attribute("cx", "280")
+
+
+def test_enlarge_opens_the_recording_where_only_a_video_can_fill_the_screen(
+    browser, serve
+):
+    """Safari on iPhone has no `requestFullscreen`, and opens a video in its own player."""
+    page = open_page(
+        browser,
+        serve(named_source("motion-playground")),
+        init_script="""
+          delete Element.prototype.requestFullscreen;
+          HTMLVideoElement.prototype.webkitEnterFullscreen = function () {
+            document.body.dataset.enlarged = this.getAttribute("aria-label");
+          };
+        """,
+    )
+    page.get_by_role("button", name="Enlarge crisp recording").click()
+    expect(page.locator("body")).to_have_attribute(
+        "data-enlarged", "Crisp panel animation"
+    )

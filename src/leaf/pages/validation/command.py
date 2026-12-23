@@ -3,12 +3,15 @@
 `page check` returns one JSON object, which the CLI prints and exits with its status
 (`cli.Reported`): `status`, the exit status; `findings`, every finding as
 `findings.Finding.json` gives it, the markup checks' first; and `browser`, the browser
-gates `asked` for and those that `ran` (failing page code ends the check before the
-render check reads anything), in which browser or why none could, with the render
-check's margin widths and saved screens even when it reports findings, unless the page
-was not ready for them. `browser` is null where no gate needed one. The agent's render
-check leaves its reading (`render_reading`) for `page state` and for the page's server
-(`handover_pass`), which runs the same check without its screens
+gates `asked` for and those that `ran`, in which browser or why none could, at which
+window, with the saved screens even where a gate reports findings, unless the page
+was not ready for them: the window as the page opens, and with `--render` the render
+check's. Each gate runs on a page an earlier one failed where the page can still be
+drawn, so one check names every fault it can see. Refused markup that leaves nothing to
+draw ends the check, and `browser` is null: a source with no capture to serve, as one
+naming a file the page lacks, or a page its own markup keeps from getting ready.
+The agent's render check leaves its reading (`render_reading`) for `page state` and for
+the page's server (`handover_pass`), which runs the same check without its screens
 (`check_page`) and keeps its own reading. The render check's findings include each
 open thread on a part its visual didn't draw (`anchor_capture.undrawn_threads`). Beside the source's own findings it names
 the drafts a Leaf of another version left in the page directory
@@ -18,11 +21,11 @@ the drafts a Leaf of another version left in the page directory
 from dataclasses import replace
 from pathlib import Path
 
+from leaf.base.event_reader import read_events
 from leaf.base.files import list_revisions
 from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.schema import DRAFTS_FILE
-from leaf.log.event_log import read_events
 from leaf.log.thread_context import active_threads
 from leaf.records.authored_checks.source import (
     check_source,
@@ -33,7 +36,6 @@ from leaf.records.authored_checks.source import (
 from leaf.records.revision_activation import prospective_activation
 from leaf.serving.handover_pass import remember_reading
 from leaf.source.anchor_capture import undrawn_threads
-from leaf.source.browser_judged import needs_browser
 from leaf.source.layer import selected_layer
 from leaf.source.package_lint import lint_page_packages
 from leaf.source.registry.contract import RegistryError
@@ -65,10 +67,20 @@ def other_version_drafts(page_dir: Path) -> list[Finding]:
 
 
 def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
-    """`page check`'s report, and where a render check ran, the digest of the revision
-    it read and the version of the data it read it with (`data.data_version`), with what
-    the browser read (`render_check.command.BrowserCheck`), else None. Freezes the
-    checked source and data before running slow, read-only browser work."""
+    """`page check`'s report, and where a render check read a source that can go live,
+    the digest of the revision it read and the version of the data it read it with
+    (`data.data_version`), with what the browser read
+    (`render_check.command.BrowserCheck`), else None. Freezes the checked source and data
+    before running slow, read-only browser work. The browser starts while the source is
+    checked."""
+    from leaf.pages.render_check.command import starting_browser, user_engine
+
+    with starting_browser(user_engine(page_dir)) as run:
+        return _check_page(page_dir, render, screens, run)
+
+
+def _check_page(page_dir: Path, render: bool, screens: bool, run):
+    """`check_page`, reading the page in the browser that `run` reads in."""
 
     def reported(status, findings, browser=None):
         return {
@@ -98,12 +110,11 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
             *(lint_page_packages(page_dir) if result.registry is not None else ()),
             *other_version_drafts(page_dir),
         ]
-        if result.errors:
+        # A refused source is drawn for its author, whose next look then has every
+        # fault in it. The page's server, which asks for no screens, reads only what it
+        # serves, and a refused source never goes live.
+        if result.artifact is None or (result.errors and not screens):
             return reported(1, found), None
-        assert result.artifact is not None
-        runs_code = needs_browser(result.document, result.artifact)
-        if not (runs_code or render):
-            return reported(0, found), None
         from leaf.pages.page_snapshot import capture_page_snapshot
 
         # The candidate shows as putting it live would leave the page: with the
@@ -123,10 +134,15 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
     browser = browser_check(
         page_dir,
         snapshot,
-        page_code=runs_code,
+        run,
         render=render,
         screens=screens,
     )
+    read_through = browser.render is not None and browser.render.complete
+    if result.errors and browser.screens is None and not read_through:
+        # The page never got ready, and the refusal is why, as where the page's own
+        # `<base>` sends Leaf's files elsewhere, so what the browser saw is its echo.
+        return reported(1, found), None
     if browser.render is not None and browser.render.visuals:
         # The threads the drawn page held, judged by what it drew: the reading the
         # agent and the page's server keep holds these beside what the browser found.
@@ -136,6 +152,7 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
             browser.render, findings=[*browser.render.findings, *undrawn]
         )
         browser = replace(browser, render=render_reading)
-    report = reported(browser.status, [*found, *browser.findings()], browser)
+    status = 1 if result.errors else browser.status
+    report = reported(status, [*found, *browser.findings()], browser)
     read = (result.artifact.digest, snapshot.context.data["version"], browser)
-    return report, read if render else None
+    return report, read if render and not result.errors else None

@@ -90,7 +90,7 @@
    cut edge; over a bare chevron at the card's side, which looked unpolished to them;
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -392,7 +392,8 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   // stands: a question the user still owes words to, or a task the agent opened itself
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
-  // task's row in On <agent> (messages.js).
+  // task's row in On <agent> (messages.js), unless it is a goal that only waits on one of
+  // its steps, which has none (`goals.waits_on_step`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))
@@ -406,7 +407,9 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   const leaves = (message: ThreadRecord["msgs"][number]) => {
     if (asking.has(message.id)) return { word: leafSays("Waiting on me"), task: null };
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
-    return task ? { word: ownTaskWord(task), task: task.id } : null;
+    if (!task) return null;
+    const listed = task.state !== "waiting" || !task.leading;
+    return { word: ownTaskWord(task), task: listed ? task.id : null };
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn
@@ -458,13 +461,15 @@ export const threadRecordAtom = Atom.family((key: string) =>
 );
 /** The reading every place drawing the thread `key` names draws from, read once as its
  *  record or the page's agent changes, or null once the thread has left the page. It
- *  stays one value while neither changes, whether or not a card reads it, since the
- *  thread's places tell a reading they decided on by it (held-news.ts, `decide`). */
+ *  stays one value while it reads the same, whether or not a card reads it: the
+ *  thread's places tell a reading they decided on by it (held-news.ts, `decide`), and a
+ *  card's reader keeps a shared value while a new one equals it, as `Equal.equals`
+ *  compares them. */
 export const threadReadingAtom = Atom.family((key: string) =>
   Atom.make((get) => {
     const record = get(threadRecordAtom(key));
     return record ? threadReading(record, get(agentAtom)) : null;
-  }).pipe(Atom.keepAlive),
+  }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 
 export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"> & {

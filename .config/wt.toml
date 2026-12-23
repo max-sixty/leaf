@@ -33,12 +33,7 @@ node-checks = "pnpm run check"
 # or `wt merge`), since `agy plugin` has no `update` subcommand and does not
 # auto-update URL installs. No-op where Antigravity or its `leaf` plugin isn't installed.
 #
-# `agy plugin install` replaces the plugin directory in place without `.venv`.
-# An in-flight `uv run` that validated the old `.venv/pyvenv.cfg` before the
-# swap can unpack packages into the new copy's `.venv` without `pyvenv.cfg`,
-# which `uv` then refuses until `.venv` is cleared. Skipping when a refresh is
-# already in flight stops this hook's warm-up sync from racing a second install,
-# and warming `.venv` here keeps `bin/leaf` free of environment management.
+# A refresh is skipped while another is in flight, so two never write the copy at once.
 [[post-merge]]
 agy-plugin = '''
 p="$HOME/.gemini/config/plugins/leaf"
@@ -73,8 +68,4 @@ lint = "uv run pre-commit run -a --hook-stage manual"
 setup = "wt setup"
 
 [[aliases.cloud]]
-tests = '''
-# urllib matches the IPv6 URL's bracketed host literally.
-NO_PROXY="${NO_PROXY:-},${no_proxy:-},[::1]"; export NO_PROXY no_proxy="$NO_PROXY"
-uv run pytest tests {{ args }}
-'''
+tests = "uv run pytest tests {{ args }}"

@@ -170,14 +170,14 @@ CONTROL_STABILITY_PAGE = leaf_page(
 </lf-tabs>
 
 <lf-group id="stable-playground-decision" label="How should the release card look?"><h2 id="stable-playground-decision-h">How should the release card look?</h2>
-<lf-playground id="stable-playground" submit-label="Use these settings">
-  <aside>
+<lf-playground id="stable-playground" controls="top">
+  <form>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button type="reset">Reset</button><button>Use these settings</button></form>
   <div id="stable-playground-preview">
     <article id="stable-playground-card"><strong>Release card</strong><p>The ceiling doubles per approval.</p></article>
   </div>
@@ -197,7 +197,7 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    return "over" if approvals &gt; 12 else limit
 </pre></lf-diff>
 """
-    f"""<lf-shot id="stable-shot" alt="the release card"
+    f"""<lf-shot id="stable-shot" view="slider" alt="the release card"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 """,
 )
@@ -223,12 +223,9 @@ CONTROL_ARCHETYPES = (
         "target": "#stable-tabs .lf-tab-btn:nth-child(2)",
     },
     {
-        # The playground's action row: Reset and the send beside each other under the
-        # controls. The send is the press with something to prove — it posts the
-        # configuration and turns to Undo choice, and a control that changes its own
-        # words on the press is where a neighbour moves.
+        # A playground's Reset and send, beside each other after its fields.
         "name": "playground-actions",
-        "target": "#stable-playground .lf-playground-submit",
+        "target": "#stable-playground [data-lf-playground-submit]",
     },
     {
         # Switching views must not move the buttons under the pointer.
@@ -312,12 +309,11 @@ RING_CASES = (
                 (".lf-diff-search input", FACE_RING),
                 ("lf-diff summary", "[data-lf-mark]"),
             ),
+            "review-parts": (
+                ("#parts-overview-shot .lf-shot-divider-input", FACE_RING),
+            ),
             "release-notes": (
                 ('main p[tabindex="0"]', "[data-lf-mark]"),
-                (
-                    "lf-shot .lf-shotcomparison .lf-shot-divider-input",
-                    FACE_RING,
-                ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
             "wt-merge": (
@@ -406,7 +402,7 @@ RING_CASES = (
         (),
         {
             "current-proposed-comparison": (
-                ("#comparison-policy lf-option .lf-pick", FLOOR_RING),
+                ("#comparison-policy lf-option .lf-pick", FACE_RING),
             )
         },
     ),
@@ -504,7 +500,7 @@ RING_REMOTE_CARRIER = {
 # A surface must open before its sample can count.
 RING_SCOPE_SURFACE = {
     "an inline response": (
-        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft[data-lf-open]'
+        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft'
     ),
     "the Threads view": '.lf-floating-panel[data-lf-open="threads"]',
     "a resolved thread": PANEL_THREAD,
@@ -517,7 +513,7 @@ RING_SCOPE_SURFACE = {
     # rebuilt from nothing on every open, and the bar is in the document from the first
     # frame and shows only for an anchor.
     "target hints": ".lf-select-mode-hint.lf-current",
-    "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
+    "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft",
     "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
     "the Leaf menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
@@ -1326,7 +1322,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
     example = RING_EXAMPLE_FILES[name]
     # Serving the path lays in the example's shipped log and message widgets.
     # The chrome's page also carries a passage's thread, which the Page Map lists.
-    anchored = [("triage-lede", "Migration 0041")] if name == RING_CHROME else ()
+    anchored = [("triage-lede", "The next migration")] if name == RING_CHROME else ()
     url = serve(example, comments=2, anchored=anchored)
     if name == RING_CHROME:
         match = re.search(r"/v(\d+)\.html", url)
@@ -1852,6 +1848,17 @@ def test_a_sample_shown_nowhere_opens_its_panel_thread_without_motion(
     wait_until_ready(page)
 
 
+def sample_log(page, child):
+    """What the log of the sample shown in `child` holds beside the event that put its
+    one revision live and what the user has read."""
+    log = page.request.get(
+        child.locator("body").evaluate(
+            "() => new URL('api/events', document.baseURI).href"
+        )
+    ).json()
+    return [event for event in log if event["kind"] not in ("activation", "read")]
+
+
 def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, serve):
     """Shared authored history starts independent windows before host controls run."""
     source = leaf_page(
@@ -1893,35 +1900,21 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
         expect(
             frame.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')
         ).to_be_visible()
-    first_log = first.locator("body").evaluate(
-        "new URL('api/events', document.baseURI).href"
-    )
     first.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
     wait_for(
-        lambda: [e["kind"] for e in page.request.get(first_log).json()],
+        lambda: [event["kind"] for event in sample_log(page, first)],
         lambda kinds: "resolve" in kinds,
         failure="the first sample's Resolve never reached its own log",
     )
-    other_events = page.request.get(
-        other.locator("body").evaluate("new URL('api/events', document.baseURI).href")
-    ).json()
-    assert [event["kind"] for event in other_events if event["kind"] != "read"] == [
-        "comment",
-        "reply",
-    ]
+    assert [event["kind"] for event in sample_log(page, other)] == ["comment", "reply"]
     assert events_model.read_events(serve.page_dir) == parent_before
     page.locator("#first-history").get_by_role(
         "button", name="Reset", exact=True
     ).click()
     expect(page.locator("#arrivals")).to_have_text("3")
     expect(first.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_visible()
-    log = page.request.get(
-        first.locator("body").evaluate("new URL('api/events', document.baseURI).href")
-    ).json()
-    assert [event["kind"] for event in log if event["kind"] != "read"] == [
-        "comment",
-        "reply",
-    ]
+    log = sample_log(page, first)
+    assert [event["kind"] for event in log] == ["comment", "reply"]
     assert log[1]["parent"] == "question"
     assert events_model.read_events(serve.page_dir) == parent_before
 
@@ -1989,11 +1982,10 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     reset = first.get_by_role("button", name="Reset", exact=True)
     expect(reset).to_be_enabled()
     expect(second.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
-    # The host's controls stand with its label, outside the indented child page.
+    # The host's controls stand with its label, above the child page.
     controls = first.locator(".lf-sample-controls").bounding_box()
     frame = first.locator("iframe").bounding_box()
     assert abs(controls["x"] - first.bounding_box()["x"]) < 1
-    assert controls["x"] < frame["x"]
     assert controls["y"] + controls["height"] <= frame["y"]
     child = first.locator("iframe").element_handle().content_frame()
     other = second.locator("iframe").element_handle().content_frame()
@@ -2038,12 +2030,7 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     state = state_response.json()
     assert [event["kind"] for event in state["events"]] == ["action", "comment"]
     assert state["events"][-1]["text"] == "Keep this draft while I resize the page."
-    assert (
-        page.request.get(
-            other.evaluate("new URL('api/events', document.baseURI).href")
-        ).json()
-        == []
-    )
+    assert sample_log(page, other) == []
     assert events_model.read_events(serve.page_dir) == parent_before
 
     write(page_comment(child), "Discard this unsent practice draft on reset.")
@@ -2603,12 +2590,7 @@ def test_live_samples_preserve_optimistic_refusal_and_child_escape(browser, serv
     )
     round_trip(child)
     expect(choice).to_have_attribute("aria-checked", "false")
-    assert (
-        page.request.get(
-            child.evaluate("new URL('api/events', document.baseURI).href")
-        ).json()
-        == []
-    )
+    assert sample_log(page, child) == []
     page.unroute(event_url)
 
     open_threads(child)

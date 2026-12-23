@@ -6,57 +6,56 @@ Run `leaf page state <page>` and read it beside the active revision's HTML, the 
 `active.file` names. The HTML is what you wrote; `state` lists, by widget, each user
 action still in force, and where the two differ the page shows the user's action.
 
-When `source.live` is false, `index.html` differs from the live revision and
-`source.error` says why; reconcile the two by id and content before editing. When
-`source.error` names `leaf page init`, run that command and read the state again, since
-the rest of the output may be wrong until you do.
-
-`data_bindings` names each external data source and the widgets that read it; change a
-stored source's value with `leaf data set`. `files` names each file bound with
-`leaf file bind`, by its binding: the label the page shows and the path on disk.
+- `source.live` is false where `index.html` differs from the live revision, and
+  `source.error` says why. Reconcile the two by id and content before editing. Where the
+  error names `leaf page init`, run that first and read the state again.
+- `data_bindings` names each data source and the widgets that read it (`leaf data set`
+  changes a stored one's value), and `files` each file bound with `leaf file bind`.
 
 Read the author instructions for the page's packages and the widgets you are revising
-(`page-authoring.md`, "Read the page reference"). They own how each widget keeps the user's
-answer and presents it after you have acted on it.
+(`page-authoring.md`, "Read the page reference"). They own how each widget keeps the
+user's answer and presents it once the question is settled.
 
 ## Stamp several authored files together
 
-When the HTML and its modules must change together, save `source.digest` from
-`leaf page state <page>` before copying or editing the files. It identifies the
-current `index.html` and complete `page/` tree, including an invalid source save.
-Prepare a separate directory holding the replacement `index.html` and whole `page/`
-tree, with any media it uses already in the live page, then stamp it:
+When the HTML and its modules must change together, save `source.digest` from `leaf page
+state <page>` before you copy or edit the files. Prepare the new `index.html` and the
+whole `page/` tree in a separate directory, then replace and stamp them in one step:
 
 ```sh
 leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 ```
 
-A successful stamp adds its version note while preserving the existing event history
-and external data.
-
 ## Revisions and user-owned words
 
-A suggestion is for wording the user has seen and might prefer to keep, such as a
-passage they approved. Write one as an `lf-suggestion`, following its instructions for
-markup and linking a requested fix to its thread, and introduce the first in prose so
-the user knows they can comment on its new words too. Write new content and any other
-rewrite, such as a correction, directly, and name a rewrite in the version note.
-
-Put a passage whose wording belongs to the user in a draft they edit, such as
-`lf-draft`. Their saved words stay in effect across revisions. Follow its registry
-entry for its HTML.
+- **Wording the user has seen and might prefer to keep**, such as a passage they approved:
+  put the change up as an `lf-suggestion`, linked to its thread where one asked for it.
+- **A passage whose wording is theirs**: a draft they edit, such as `lf-draft`. Their saved
+  words stay in effect across revisions.
+- **Anything else**, new content and corrections included: write it directly, and name a
+  rewrite in the version note.
 
 ## Honor user state
 
-The event log is the sole store of the user's choices, added options, edits, moves and
-suggestion outcomes — leave them out of the markup rather than copying them back in.
-Settle a press on a page widget with `leaf task status <page> <event-id> done` once its work
-is finished (with `--text "<where the result is>"` when helpful), and update the page as
-the widget's instructions describe (such as marking a decided `lf-options` `settled` or
-folding a decided suggestion into prose). Revise your own markup when the content needs
-it, keeping the meaning of the user's decisions and the ids of content you retain. To ask
-the user again about a decision, follow the registry's `$restated`. A worker's report
-still stays provisional until the stamped revision its `handling` asks for.
+The event log is the only store of the user's choices, added options, edits, moves and
+suggestion outcomes, so leave them out of the markup.
+
+Change what the user asked for, however they asked, and leave everything else where it
+was, including the options they could still pick. Where the change has to move something
+else, say what you moved.
+
+Show an answer as soon as the user gives it, and add what came of it when the work lands.
+Their own press on a widget shows it at once. Where they answered in words, as in chat or
+another thread, the page goes on asking until a revision settles the widget as its
+instructions describe. If work follows, save that revision by itself before you start,
+and say beside the answer that the work is still to come.
+
+Once you have acted on an answer, say beside it what you did. Where it has led to finished
+work outside the page, such as a fix, bring the rest of the page up to date with that at
+once, a patch it shows included, and keep the options so they can pick again. Once the
+user is done or moves on, settle a widget they pressed or fold a decided suggestion into
+prose. Keep the ids of the content you retain, and the meaning of what the user decided.
+To ask again about a decision, follow the registry's `$restated`.
 
 ## Make changes easy to find
 
@@ -96,20 +95,18 @@ rather than adding the latest change to it, and remove what no longer holds. The
 learns what changed from your reply and the marks beside the change ("Make changes
 easy to find"), so a summary need not carry the news.
 
-A decision the user answered and you have acted on becomes a record. Present it as
-the widget's instructions describe, and say beside it what you did about the choice.
-Anything the choice sets in motion that hasn't happened yet reads as decided, not
-under way. Keep the result and its evidence
-in the current reading flow while the reader still needs them (`page-authoring.md`,
-"Reading cost"); retire the superseded interaction as finished work. Pose anything
-still worth asking as a new decision with new ids. Use `$restated` to ask about the
-decision again.
+Anything a decision sets in motion that hasn't happened yet reads as decided, not under
+way. Keep the decision's result and its evidence in the current reading flow while the
+reader still needs them (`page-authoring.md`, "Reading cost"); retire the superseded
+interaction as finished work. Pose anything still worth asking as a new decision with
+new ids. Use `$restated` to ask about the decision again.
 Keep a section open while the user is still commenting there.
 
 The user reads threads to find out how their input was addressed. When a revision
 resolves the question or completes the work discussed in an open thread, reply there
 with the result and where the page shows it, so the thread is not left looking
-unanswered.
+unanswered. An edit you make right after the answer that promised it needs no second reply:
+end the answer's task.
 
 Before handing the page back, check that its status, open tasks and outstanding work
 agree with what you tell the user.

@@ -16,7 +16,7 @@
 }
 /* How long room takes to go back. Long enough that the eye can follow a paragraph's
    worth of page closing, short enough that the act still reads as having happened at
-   the press: a board card's move uses `--lf-motion-mark` over a card's width, and this
+   the press: a mark's move uses `--lf-motion-mark` over a short way, and this
    is a taller distance travelled by the whole column below it. A decided suggestion's
    retired slot folds over it, a frame returns from its editor to its shorter reading
    over it, and a picture's zoom (runtime/records/media.js) takes the same time. */
@@ -30,7 +30,7 @@
   inherits: true;
   initial-value: 120ms;
 }
-/* How long a mark or card takes to move into place. */
+/* How long a mark or row takes to move into place. */
 @property --lf-motion-mark {
   syntax: "<time>";
   inherits: true;
@@ -107,7 +107,9 @@
 :root {
   --lf-safe-top: env(safe-area-inset-top, 0px);
   --lf-safe-right: env(safe-area-inset-right, 0px);
-  --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* An on-screen keyboard drawn over the page takes the window's foot as a phone's own
+     edge does (dom/on-screen-keyboard.ts). */
+  --lf-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--lf-keyboard, 0px));
   --lf-safe-left: env(safe-area-inset-left, 0px);
   /* The window's head and foot as the chrome sees them, stated in the render-blocking
      theme so the initial document and the eventual chrome share one box. At the head
@@ -189,8 +191,8 @@
      colourful palette's neutrals stay neutral and a grey one's stay grey. The steps and
      factors are those that give the reading theme the palette it was tuned to by hand,
      each colour within two levels of one channel. The axes are scaled rather than
-     `oklch()`'s chroma because Chromium reads a near-grey colour's hue as none there,
-     which drew these neutrals pink (browser/browser-support.md). */
+     `oklch()`'s chroma because Chromium 158 and 159 read a near-grey colour's hue as
+     none there, which drew these neutrals pink. */
   --lf-paper: Canvas;
   --lf-ink: CanvasText;
   /* The accent marks where the machinery points — a link, the active milestone,
@@ -372,7 +374,9 @@
      past the window's safe area at its foot, where a phone draws its home indicator. A
      phone's and a block sample's are smaller (base.css). */
   --lf-page-pad-start: 72px;
-  --lf-page-pad-end: calc(96px + var(--lf-safe-bottom));
+  /* The window's own safe area, without the keyboard: Safari lets the page scroll its
+     last lines clear of that, and a longer page would shrink under them as it does. */
+  --lf-page-pad-end: calc(96px + env(safe-area-inset-bottom, 0px));
   /* A pane's insets: its header and footer's, and its body's on every side, stepped from
      the public spacing scale so any theme tightening `--lf-sp-*` tightens panes cleanly
      without exposing private layout tokens. */
@@ -543,9 +547,9 @@
      - A drawing's part, a shape or a group of them: any tier along the contour of each
        shape it draws (element-marks.css).
 
-     Where a box's band stands, which the box decides and the mark never does. The box
-     states it once, as `--lf-ring-at`, in the rule that draws its face rather than one
-     that waits for focus. Every mark is the box's own outline standing at it
+     Where it stands: the box decides where its band stands, and the mark never does.
+     The box states it once, as `--lf-ring-at`, in the rule that draws its face rather
+     than one that waits for focus. Every mark is the box's own outline standing at it
      (element-marks.css), so focus and references share one perimeter. A box that states
      none stands its focus ring and its marks at a control's gap if it takes a press and
      at a region's gap if not. A rule names the token of the box's kind, never a length
@@ -619,11 +623,10 @@
   --lf-series-5: light-dark(#8c2d2a, #b13d54);
   /* `position-visibility`'s value that hides a box once its anchor is out of sight, in
      the spelling this engine reads. The CSS working group renamed `anchors-visible` to
-     `anchor-visible`: Chromium 157 and WebKit 27 read both, Chromium 158 warns on the
-     plural in the console, where `page check --render` reports it against the page, and
-     Firefox 159 reads only the plural. A custom property's value is parsed only where a
-     declaration uses it, so no engine meets the spelling it doesn't take
-     (browser/browser-support.md, "Two spellings of position-visibility"). */
+     `anchor-visible`. Older browsers, such as Firefox 159, read only the plural, and
+     Chromium from 158 warns on the plural in the console, where `page check --render`
+     reports it against the page. A custom property's value is parsed only where a
+     declaration uses it, so no engine meets the spelling it doesn't take. */
   --lf-anchor-visible: anchors-visible;
 }
 @supports (position-visibility: anchor-visible) {
@@ -783,12 +786,12 @@
   );
   --lf-link-underline: color-mix(in srgb, var(--lf-accent) 35%, transparent);
   /* A pressable never wears the accent as a solid fill: the accent is its ink and its
-     hairline, and this tint is the disc or ground that rises under it on hover, or that
-     a reaction the user added rests on. It is the card with a tenth of the accent in
-     it, and the accent goes in at several times its chroma, so the tint keeps the
-     accent's hue: mixed in as it stands, a blue and a cream card cancel to grey,
-     which reads as a disabled control. The chroma is capped at the reading accent's,
-     so a vivid brand colour tints no more strongly than the default does. */
+     hairline, and this tint is the disc or ground that rises under it on hover. It is
+     the card with a tenth of the accent in it, and the accent goes in at several times
+     its chroma, so the tint keeps the accent's hue: mixed in as it stands, a blue and a
+     cream card cancel to grey, which reads as a disabled control. The chroma is capped
+     at the reading accent's, so a vivid brand colour tints no more strongly than the
+     default does. */
   --lf-accent-tint: light-dark(
     color-mix(
       in oklab,
@@ -875,7 +878,7 @@
   --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
   /* The corners stepped from --lf-r: half it for a mark, twice it for a floating
      surface, and the frame's less its hairline for a box that meets a hairline frame's
-     edge from inside, such as a toolbar's end mark or an option group's corner cell, so
+     edge from inside, such as a toolbar's end mark, so
      the box's edge, and a ring drawn inside it, follows the frame's inner curve
      (browser/AGENTS.md, "A box inside a frame either meets its edge or stands clear of
      it"). */
@@ -937,6 +940,8 @@
   /* The floating panel and its lists, a rung below the chrome's, since the panel
      stands over the page rather than in place of it. */
   --lf-font-compact: var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
+  /* A file's name in a list, whose row holds two lines of it. */
+  --lf-font-file: var(--lf-code-size) / 1.15 var(--lf-sans);
   /* Whatever qualifies another line: a row's end, a status, a description, a time. */
   --lf-font-small: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
   /* A status or reference that names a state rather than qualifying a line: a
@@ -957,7 +962,7 @@
   --lf-font-tip: 500 var(--lf-t-6) / 1.4 var(--lf-sans);
   --lf-font-chip: var(--lf-t-6) / var(--lf-chip-lh) var(--lf-sans); /* a small fact (above) */
   --lf-font-count: 600 var(--lf-t-7) / 1 var(--lf-sans); /* a number on a mark */
-  /* A tooltip's second line, a status under a drawing, or a chart's axes. */
+  /* A tooltip's second line, or a status under a drawing. */
   --lf-font-fine: var(--lf-t-7) / 1.25 var(--lf-sans);
   --lf-font-code: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono); /* an error or a path, verbatim */
   /* An emoji set as a picture at an icon's size, as the reaction palette holds them. */

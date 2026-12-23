@@ -76,9 +76,9 @@ def test_prepared_install_authors_custom_packages_and_exports_without_builds(
     source = source.replace(
         "</main>",
         '<lf-group id="prepared-q" label="Which label?">'
-        '<lf-playground id="prepared-playground">'
-        '<aside><label id="label">Label <input name="label" '
-        'value="Prepared"></label></aside>'
+        '<lf-playground id="prepared-playground" controls="top">'
+        '<form><label id="label">Label <input name="label" '
+        'value="Prepared"></label><button>Use these settings</button></form>'
         "<p>Native initial drawing works.</p>"
         "<lf-playground-output>Use "
         '<output for="label"></output>.'

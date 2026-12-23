@@ -435,6 +435,67 @@ def test_a_document_longer_than_its_bound_scrolls_and_shows_whole_on_a_press(
     assert held[0] == held[1] > bound, held
 
 
+@pytest.mark.parametrize(
+    "top",
+    [200, 40, -60, -200],
+    ids=["in-the-window", "below-the-edge", "cut-by-the-edge", "half-above"],
+)
+@pytest.mark.parametrize("read", [0, 100], ids=["unread", "read-on"])
+@pytest.mark.parametrize("by", ["press", "key"])
+def test_showing_a_whole_document_leaves_its_lines_where_they_were(
+    browser, serve, by, read, top
+):
+    """The user has scrolled a long document up the window, with more of the page under
+    it, and may have read on inside it. Showing it whole adds lines and moves none of
+    those on screen."""
+    filler = "".join(f"<p>Paragraph {n} of the page.</p>" for n in range(40))
+    url = serve(
+        leaf_page(
+            "Long quote",
+            f'<h1>Long quote</h1>{filler}<lf-text-document id="rules" label="RULES.md">'
+            f"<pre>\n{LONG_RULES}\n</pre></lf-text-document>{filler}",
+        )
+    )
+    page = open_page(browser, url)
+    document = page.locator("#rules")
+    listing = document.locator(".lf-text-document-listing > pre")
+    page.mouse.move(5, 300)
+    page.mouse.wheel(0, listing.bounding_box()["y"] - top)
+    scroll_settled(page)
+    assert listing.bounding_box()["y"] == pytest.approx(top, abs=2)
+    if read:
+        listing.hover(position={"x": 40, "y": 100})
+        page.mouse.wheel(0, read)
+        scroll_settled(page)
+        expect(listing).to_have_js_property("scrollTop", read)
+    at = """pre => {
+      const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+      while (words.nextNode()) {
+        const start = words.currentNode.data.indexOf('Paragraph 8 ');
+        if (start < 0) continue;
+        const range = document.createRange();
+        range.setStart(words.currentNode, start);
+        range.setEnd(words.currentNode, start + 9);
+        return range.getBoundingClientRect().top;
+      }
+    }"""
+    press = document.get_by_role("button", name=SHOW_ALL_RULES)
+    if by == "key":
+        press.focus()
+    else:
+        press.hover()
+    rendered(page)
+    before = listing.evaluate(at)
+    if by == "key":
+        page.keyboard.press("Enter")
+    else:
+        press.click()
+    expect(press).to_be_hidden()
+    rendered(page)
+    scroll_settled(page)
+    assert listing.evaluate(at) == pytest.approx(before, abs=2)
+
+
 def test_a_long_document_reloaded_on_its_source_offers_the_press(browser, serve):
     """A long document reloaded on its Source tab, whose preview hasn't shown, offers
     the press under that tab, and switching to the preview moves nothing below it."""
@@ -1910,16 +1971,20 @@ only
           return [[a.left, a.top + a.height / 2], [b.right, b.top + b.height / 2]];
         }"""
     )
-    select(page, *ends)
     # The note words come along on lines of their own. The numbers, the elided mark
-    # and its count stay out of the selection and out of Leaf's passage.
+    # and its count stay out of the selection and out of Leaf's passage, wherever in
+    # the first line the drag starts, on its number too.
     excerpt = (
         "fn merge_sort()\n{\n    let len = v.len();\nSetup, left out.\n"
         "    while end > 0 {\n        let mut start = end - 1;\nOne run per pass.\n"
         "        start -= 1;"
     )
-    assert page.evaluate("getSelection().toString()") == excerpt
-    assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())
+    first, last = ends
+    for start in (first, (gutter[0] + 8, first[1])):
+        page.evaluate("getSelection().removeAllRanges()")
+        select(page, start, last)
+        assert page.evaluate("getSelection().toString()") == excerpt
+        assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2080,27 +2145,57 @@ def ceiling(limit):
     expect(line).to_have_css("overflow-wrap", "anywhere")
 
 
-def test_a_tap_that_shows_a_blocks_toolbar_presses_none_of_its_marks(browser, serve):
-    """A tap on a block shows its toolbar under the finger, so the tap's click can land
-    on a mark the press never touched; only a press that began on the toolbar presses a
-    mark. That holds for a mark whose own view hears its press, as Notes does, as for
-    Copy, a code listing's and a text document's alike."""
+def test_a_long_first_word_starts_beside_its_line_number(browser, serve):
+    """A word too long for the room its indent leaves breaks between the parts of its
+    names, rather than leaving the numbered row empty and starting on the next."""
+    word = "reconcile_settlement_ledger_for_every_region_and_processor"
     url = serve(
         leaf_page(
-            "notes",
-            """
-<h1 id="t">Brackets</h1>
+            "Long first word",
+            f"""
 <lf-code id="walk"><pre><code class="language-python">
-def bracket(temp):
-    if temp &lt; 0:
-        return "steel"
-    return "cedar"
-</code></pre>
-<lf-note id="freeze" at="2">Freezing is the only threshold that matters.</lf-note>
-</lf-code>
-<lf-text-document id="doc" label="capture.log"><pre>first line
+if settled:
+            {word}(ledger)
+</code></pre></lf-code>
+""",
+        )
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    line = (
+        open_page(browser, url, context=context).locator("#walk .lf-code-line").nth(1)
+    )
+    expect(line).to_contain_text(word)
+    rows = line.evaluate(
+        """line => {
+          const at = new Range();
+          const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+          const tops = [];
+          for (let text = texts.nextNode(); text; text = texts.nextNode())
+            for (let i = 0; i < text.data.length; i++) {
+              if (!text.data[i].trim()) continue;
+              at.setStart(text, i);
+              at.setEnd(text, i + 1);
+              tops.push(at.getBoundingClientRect().top);
+            }
+          const { top } = line.getBoundingClientRect();
+          return [tops[0] - top < 12, tops.at(-1) - top > 12];
+        }"""
+    )
+    assert rows == [True, True]
+
+
+def test_a_tap_that_shows_a_documents_toolbar_presses_none_of_its_marks(browser, serve):
+    """A tap on a previewed document's source shows its toolbar under the finger, so the
+    tap's click can land on a mark the press never touched; only a press that began on
+    the toolbar presses a mark."""
+    url = serve(
+        leaf_page(
+            "capture",
+            """
+<h1 id="t">Capture</h1>
+<lf-text-document id="doc" label="capture.md" preview="markdown"><pre>first line
+
 second line</pre></lf-text-document>
-<p id="away">Words away from both blocks.</p>
 """,
         ),
     )
@@ -2112,41 +2207,22 @@ second line</pre></lf-text-document>
         )
     )
     page = open_page(browser, url, context=context)
-    bar = page.locator("#walk .lf-code-bar")
-    toggle = bar.locator(".lf-code-notes-toggle")
-    note = page.locator("#freeze")
-    expect(note).to_be_visible()
-    expect(bar).to_have_css("opacity", "0")
-    box = toggle.bounding_box()
+    page.locator("#doc").get_by_role("tab", name="Source").tap()
+    toolbar = page.locator("#doc .lf-text-document-bar")
+    expect(toolbar).to_be_visible()
+    expect(toolbar).to_have_css("opacity", "0")
+    page.evaluate("navigator.clipboard.writeText('cleared')")
+    copy = toolbar.get_by_role("button", name="Copy code")
+    box = copy.bounding_box()
     assert box
     at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.touchscreen.tap(*at)
-    expect(bar).not_to_have_css("opacity", "0")
+    expect(toolbar).not_to_have_css("opacity", "0")
     rendered(page)
-    expect(note).to_be_visible()
-    expect(toggle).to_have_attribute("aria-label", "Hide notes")
+    assert page.evaluate("navigator.clipboard.readText()") == "cleared"
     page.touchscreen.tap(*at)
-    expect(note).to_be_hidden()
-
-    for block, toolbar in (
-        ("#walk .lf-code-source", bar),
-        ("#doc pre", page.locator("#doc .lf-text-document-bar")),
-    ):
-        # A tap away from the block, where no heading's link can take it, puts it away.
-        page.locator("#away").tap()
-        expect(toolbar).to_have_css("opacity", "0")
-        page.evaluate("navigator.clipboard.writeText('cleared')")
-        copy = toolbar.get_by_role("button", name="Copy code")
-        box = copy.bounding_box()
-        assert box
-        at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.touchscreen.tap(*at)
-        expect(toolbar).not_to_have_css("opacity", "0")
-        rendered(page)
-        assert page.evaluate("navigator.clipboard.readText()") == "cleared", block
-        page.touchscreen.tap(*at)
-        expect(toolbar.get_by_role("button", name="Code copied")).to_have_count(1)
-        assert page.evaluate("navigator.clipboard.readText()") != "cleared", block
+    expect(toolbar.get_by_role("button", name="Code copied")).to_have_count(1)
+    assert page.evaluate("navigator.clipboard.readText()") != "cleared"
 
 
 def test_enter_on_a_code_block_in_a_note_copies_that_code(browser, serve):
@@ -2259,6 +2335,140 @@ print("no notes")
     expect(page.locator("#freeze")).to_be_hidden()
     page.emulate_media(media="print")
     expect(page.locator("#freeze")).to_be_visible()
+
+
+def test_a_table_in_a_code_note_scrolls_inside_its_card(browser, serve):
+    """A note is no wider than its block, so on a phone a table in it keeps each cell's
+    words on one line and scrolls inside the note's card, rather than breaking them a
+    letter to a row or widening the block past its frame."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A table in a note",
+                '<h1>A table in a note</h1><lf-code id="code"><pre>'
+                "def settle(entry):\n    if entry.open:\n        return entry.balance"
+                '</pre><lf-note at="3">What it returned:<table id="table">'
+                "<tr><th>Before</th><th>After</th><th>Difference</th><th>Reference</th></tr>"
+                "<tr><td>1204</td><td>1320</td><td>116</td><td>invoice</td></tr>"
+                "</table></lf-note></lf-code>",
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    reading = page.evaluate(
+        """() => {
+          const spills = (box) => box.scrollWidth - box.clientWidth;
+          const rows = (cell) => {
+            const words = document.createRange();
+            words.selectNodeContents(cell);
+            return new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+          };
+          const table = document.querySelector('#table');
+          return {
+            block: spills(document.querySelector('#code .lf-code-source')),
+            table: spills(table),
+            rows: [...table.querySelectorAll('th, td')].map(rows),
+          };
+        }"""
+    )
+    assert reading["block"] <= 1, reading
+    assert reading["table"] > 1, reading
+    assert set(reading["rows"]) == {1}, reading
+
+
+# Whether an element's one line of text runs left to right, each character past the last.
+RUNS_LEFT_TO_RIGHT = """element => {
+  const lefts = [];
+  const at = new Range();
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let text = texts.nextNode(); text; text = texts.nextNode())
+    for (let i = 0; i < text.data.length; i++) {
+      if (!text.data[i].trim()) continue;
+      at.setStart(text, i);
+      at.setEnd(text, i + 1);
+      lefts.push(at.getBoundingClientRect().left);
+    }
+  return lefts.length > 1 && lefts.every((left, i) => i === 0 || left > lefts[i - 1]);
+}"""
+
+
+def test_code_reads_left_to_right_on_a_right_to_left_page(browser, serve):
+    """Code, paths and counts keep their order in a right-to-left section, while an
+    author's note on a line of code reads in the section's own direction."""
+    note = "هذا السطر يغير الرصيد."
+    patch = (
+        "diff --git a/src/run.py b/src/run.py\n--- a/src/run.py\n+++ b/src/run.py\n"
+        "@@ -1 +1 @@\n-run(old):\n+run(new):\n"
+    )
+    url = serve(
+        leaf_page(
+            "Right to left",
+            '<section dir="rtl" lang="ar">'
+            '<p id="inline">نص <code>/etc/run()</code></p>'
+            '<pre id="plain"><code>run(ledger):</code></pre>'
+            '<pre id="bare">run(ledger):</pre>'
+            f'<lf-code id="listing"><pre>run(ledger):</pre><lf-note at="1">{note}</lf-note>'
+            "</lf-code>"
+            f'<lf-diff id="patch"><pre>{patch}</pre>'
+            f'<lf-diff-note file="src/run.py" side="new" at="1">{note}</lf-diff-note>'
+            "</lf-diff>"
+            '<lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>'
+            '<lf-worktree-diffs id="trees"><lf-worktree id="tree" label="شجرة"'
+            ' path="/workspace/run" branch="fix/run()" status="changed" files="1"'
+            ' additions="3" deletions="2" open></lf-worktree></lf-worktree-diffs>'
+            '<lf-text-document id="log" source="log" label="run.py"></lf-text-document>'
+            "</section>",
+        ),
+        packages=("diff",),
+    )
+    run = {"key": "run", "label": "run()", "status": "added", "children": []}
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "calls",
+        {
+            "mode": "diff",
+            "from": "a",
+            "to": "b",
+            "trees": [{"entry": "run()", "tree": run}],
+        },
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "log", {"name": "run.py", "text": "run(ledger):\n"}
+    )
+    page = open_page(browser, url)
+    for selector in (
+        "#inline code",
+        "#plain",
+        "#bare",
+        "#listing .lf-code-line",
+        "#patch .lf-diff-path",
+        "#patch .lf-diff-head .lf-diff-stat",
+        "#patch [data-line]",
+        "#calls .lf-call-group-summary .lf-call-body",
+        "#tree .lf-worktree-ref",
+        "#tree .lf-worktree-path code",
+        "#tree .lf-worktree-stats .lf-diff-additions",
+        ROWS,
+    ):
+        assert page.locator(selector).first.evaluate(RUNS_LEFT_TO_RIGHT), selector
+    # Each line starts at its block's left, where its number stands.
+    for selector in ("#plain", ROWS):
+        indent = page.locator(selector).first.evaluate(
+            """line => {
+              const words = new Range();
+              words.selectNodeContents(line);
+              return words.getBoundingClientRect().left - line.getBoundingClientRect().left;
+            }"""
+        )
+        assert 0 <= indent < 80, (selector, indent)
+    for selector in ("#listing lf-note", "#patch lf-diff-note"):
+        expect(page.locator(selector)).to_have_css("direction", "rtl")
+    # Copy stands at the block's right, clear of the line numbers.
+    for selector in ("#listing", "#log .lf-text-document-listing"):
+        copy = page.locator(selector).get_by_role("button", name="Copy").bounding_box()
+        block = page.locator(selector).bounding_box()
+        assert copy["x"] > block["x"] + block["width"] / 2, selector
 
 
 def test_plain_text_script_bodies_render_unescaped_across_widgets(browser, serve):

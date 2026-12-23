@@ -120,7 +120,7 @@ export async function sampleKeeps(): Promise<{
     new File([bytes], "practice.png", { type: bytes.type }),
   );
   const image = document.createElement("img");
-  image.src = scopedMediaUrl(path ?? "");
+  image.src = scopedMediaUrl(path);
   document.body.append(image);
   await image.decode();
   return {

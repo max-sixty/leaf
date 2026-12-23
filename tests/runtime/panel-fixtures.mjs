@@ -1,22 +1,41 @@
 /* What the floating panel's lists read, as its view's tests hand it: Versions' reading
    (features/version-picker.js, `versionsAtom`) and rows of the menu (panel/menu.js). */
-import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { attachPrimary, record, release } from "/runtime/records/thread/destination.js";
+import { servedMessage, servedState, servedThread } from "../served.mjs";
 
-/** The box that reads the open thread. */
-const primaryAtom = Atom.make(null);
+// Each reading served here is newer than the last.
+let taken = 1000;
+// The thread `standingPanel` last opened, which the next lets go of.
+let opened = /** @type {string | null} */ (null);
 
-/** The panel (panel-state.js) with nothing open, no box drawn, and `drawn` the thread its
- *  reading draws in the panel, or none. */
-export async function standingPanel({ drawn = null } = /** @type {any} */ ({})) {
-  const { closeRoutes, setQuery, selectOnListTab, readThreadsFrom } =
+/** The panel (panel-state.js) with nothing open and no box drawn, and the thread about
+ *  the whole page named `thread` open in the primary, which the panel's box is once it
+ *  stands (`standingBox`), or no thread open. */
+export async function standingPanel({ thread = null } = /** @type {any} */ ({})) {
+  const { closeRoutes, setQuery, selectOnListTab } =
     await import("/runtime/panel/panel-state.js");
-  readThreadsFrom({
-    drawn: () => drawn,
-    handedOn: () => null,
-    primaryOwner: (get) => get(primaryAtom),
-    leave: () => {},
-  });
+  if (opened) release(opened);
+  opened = thread;
+  if (thread) {
+    applicationState.identify(1);
+    applicationState.adopt(
+      servedState({
+        taken: ++taken,
+        browser: {
+          views: {
+            1: {
+              thread: {
+                threads: [servedThread([servedMessage(thread, { kind: "comment" })])],
+              },
+            },
+          },
+        },
+      }),
+    );
+    record(thread, "primary");
+  }
   closeRoutes();
   selectOnListTab("user");
   setQuery("");
@@ -40,11 +59,16 @@ export async function standingBox(
   document.body.append(host);
   const nodes = { host, card, stage, field, editorSeat, restBox: host };
   const unstand = standNodes(nodes);
-  documentRuntime.registry.set(primaryAtom, host);
+  // The box's host is the page's primary reader while it stands, as the panel's is.
+  const detach = attachPrimary({
+    owner: host,
+    open: () => {},
+    reader: { owner: host, destination: () => null, ownsDestination: () => false },
+  });
   const box = standBox(nodes, (atom) => documentRuntime.registry.get(atom));
   t.after(() => {
     box.release();
-    documentRuntime.registry.set(primaryAtom, null);
+    detach();
     unstand();
     host.remove();
   });

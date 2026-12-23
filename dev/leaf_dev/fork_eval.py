@@ -208,7 +208,7 @@ print(json.dumps(notes[-1] if notes else None))
 SUMMARY = """
 import json, sys
 from pathlib import Path
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 found = [e for e in read_events(Path(sys.argv[1])) if e["id"] == sys.argv[2]]
 print(json.dumps(found[0]["text"] if found else None))
 """
@@ -596,10 +596,10 @@ def transcript(
             follows = next(
                 record for record in reversed(records) if "message" in record
             )
-            event = (
-                "UserPromptSubmit"
+            name, event = (
+                ("prompt.submit", "UserPromptSubmit")
                 if isinstance(follows["message"]["content"], str)
-                else "PostToolBatch"
+                else ("tool.call", "PostToolUse")
             )
             add(
                 {
@@ -607,13 +607,13 @@ def transcript(
                     "attachment": {
                         "type": "hook_additional_context",
                         "content": [turn["leaf"]],
-                        "hookName": event,
+                        "hookName": name,
                         "toolUseID": f"hook-{uuid.uuid4()}",
                         "hookEvent": event,
                     },
                     "rendered": [
                         {
-                            "content": f"<system-reminder>\n{event} hook additional "
+                            "content": f"<system-reminder>\n{name} hook additional "
                             f"context: {turn['leaf']}\n</system-reminder>"
                         }
                     ],

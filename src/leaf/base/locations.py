@@ -4,7 +4,6 @@ import contextlib
 import fcntl
 import hashlib
 import os
-import stat
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -133,49 +132,10 @@ def locations_overlap(left: PathLocation, right: PathLocation) -> bool:
     return location_is_within(left, right) or location_is_within(right, left)
 
 
-def located(paths) -> list:
-    """Each path beside its location, for a caller about to compare it many times.
-
-    The paths are usually a package's files, most of them in a few directories, so
-    each directory is resolved and its lineage read once for all the paths beneath
-    it, and an existing file that is no symlink costs one `lstat`. Any other path, a
-    symlink or one that doesn't exist yet, is read alone (`path_location`)."""
-    resolved: dict[Path, Path] = {}
-    lineages: dict[Path, tuple] = {}
-
-    def resolve_directory(directory: Path) -> Path:
-        if directory not in resolved:
-            resolved[directory] = directory.resolve()
-        return resolved[directory]
-
-    def lineage(directory: Path) -> tuple:
-        # `directory` is resolved and exists, as is each of its ancestors.
-        if directory not in lineages:
-            identity = directory.stat()
-            parent = directory.parent
-            lineages[directory] = ((identity.st_dev, identity.st_ino),) + (
-                lineage(parent) if parent != directory else ()
-            )
-        return lineages[directory]
-
-    def location(path: Path) -> PathLocation:
-        if path.name in ("", ".", ".."):
-            return path_location(path)
-        try:
-            info = path.lstat()
-        except (FileNotFoundError, NotADirectoryError):
-            return path_location(path)
-        if stat.S_ISLNK(info.st_mode):
-            return path_location(path)
-        parent = resolve_directory(path.parent)
-        return PathLocation(((info.st_dev, info.st_ino),) + lineage(parent), ())
-
-    return [(path, location(path)) for path in paths]
-
-
 def first_overlap(lefts: list, rights: list):
-    """The first `(left, right)` pair of two `located` lists whose locations overlap,
-    in the order a loop over `lefts` holding a loop over `rights` meets them, or None.
+    """The first `(left, right)` pair of two lists of paths, each path beside its
+    location, whose locations overlap, in the order a loop over `lefts` holding a loop
+    over `rights` meets them, or None.
 
     Containment of an existing path is membership of its identity in the other's
     lineage, so the rights are indexed by identity and by every identity above them,

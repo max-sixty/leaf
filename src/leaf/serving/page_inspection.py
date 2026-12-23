@@ -49,9 +49,9 @@ from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument, links_with_rel, script_kind
 from leaf.source.styles import (
     css_block,
-    css_dependencies,
+    css_drops,
     css_stylesheet,
-    css_syntax_errors,
+    read_css,
 )
 from leaf.source.vocabulary import read_page_registry
 
@@ -162,9 +162,7 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
                 # not the guarantee a refusal tells the agent it keeps.
                 "syntax_errors": [
                     finding.json() | {"text": finding.said}
-                    for finding in css_syntax_errors(
-                        css, f"{path}:{line}", kind == "inline"
-                    )
+                    for finding in css_drops(css, f"{path}:{line}", kind == "inline")
                 ],
             }
         )
@@ -194,15 +192,13 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
             add_source(
                 sheet["css"], "index.html", sheet["line"], "style", "page", [name]
             )
-            for specifier in css_dependencies(sheet["css"], "/index.html"):
+            for specifier in read_css(sheet["css"]).references:
                 pending.append((resolve_dependency(specifier, "/index.html"), name))
         for inline in authoring.inline_styles:
             add_source(
                 inline["style"], "index.html", inline["line"], "inline", "page", [name]
             )
-            for specifier in css_dependencies(
-                inline["style"], "/index.html", declarations=True
-            ):
+            for specifier in read_css(inline["style"], True).references:
                 pending.append((resolve_dependency(specifier, "/index.html"), name))
         for link in links_with_rel(authoring.links, "stylesheet"):
             href = link["attrs"].get("href", "")
@@ -306,7 +302,7 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
 def compare_artifacts(
     before: RevisionArtifact, after: RevisionArtifact
 ) -> dict[str, dict]:
-    """Changed sources by path. The immutable bundle records every digest."""
+    """Changed sources by path. Each manifest records every digest."""
 
     def files(artifact: RevisionArtifact):
         manifest = json.loads(artifact.manifest)
@@ -315,9 +311,9 @@ def compare_artifacts(
             **{
                 path.lstrip("/"): {
                     "bytes": artifact.resources[path].size,
-                    "digest": record["digest"],
+                    "digest": digest,
                 }
-                for path, record in manifest["resources"].items()
+                for path, digest in manifest["resources"].items()
             },
         }
 

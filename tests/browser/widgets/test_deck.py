@@ -23,8 +23,9 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import devtools, text_field
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -520,6 +521,50 @@ def test_an_answer_read_back_late_moves_the_card_and_not_the_page(browser, serve
     assert page.evaluate("() => scrollY") == 0
 
 
+def test_an_answer_from_another_window_leaves_a_page_a_finger_scrolled(browser, serve):
+    """A card answered in another window moves on in this one, and the words the user
+    reads stay put where the scroll that took them from the deck was a finger's, begun
+    on the deck itself."""
+    below = "".join(f'<p id="below-{i}">{SENTENCE * 3}</p>' for i in range(20))
+    url = live_url(serve(TALL_DECK_PAGE.replace("<p>After the deck.</p>", below)))
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, url, context=context)
+    deck = page.locator("lf-deck")
+    deck.evaluate("node => scrollBy(0, node.getBoundingClientRect().bottom - 300)")
+    scroll_settled(page)
+    cdp = devtools(page)
+
+    def touch(kind, *points):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": kind, "touchPoints": [{"x": 195, "y": at} for at in points]},
+        )
+
+    touch("touchStart", 280)
+    for y in range(260, -220, -20):
+        touch("touchMove", y)
+    touch("touchEnd")
+    scroll_settled(page)
+    # Any of the deck left in the window would hold the page's place, and the next card's
+    # height would move the words under it.
+    assert deck.evaluate("node => node.getBoundingClientRect().bottom") < 0
+    reading = page.evaluate(
+        """() => [...document.querySelectorAll("[id^=below-]")]
+          .find((node) => node.getBoundingClientRect().top > 0).id"""
+    )
+    read = page.locator(f"#{reading}")
+    before = read.bounding_box()["y"]
+
+    answering = open_page(browser, url)
+    answer(answering, "store-no")
+    open_card(page, "tall-ask")
+    page.wait_for_function(LANDED)
+    scroll_settled(page)
+    assert read.bounding_box()["y"] == pytest.approx(before, abs=1)
+
+
 def test_a_scroll_as_the_card_moves_on_keeps_the_page(browser, serve):
     """An answer by key brings up the next card, and a wheel the user turns while it
     comes up leaves the page where the wheel took it: the card's landing scroll does
@@ -544,7 +589,8 @@ def test_a_scroll_as_the_card_moves_on_keeps_the_page(browser, serve):
     page.wait_for_function(
         "() => !document.querySelector('lf-deck [data-lf-deck-settling]')"
     )
-    page.evaluate("() => new Promise((then) => setTimeout(then))")
+    # Firefox draws the wheel's scroll over several frames, which can outlast the landing.
+    scroll_settled(page)
     assert page.evaluate("() => scrollY") == 0
 
 
@@ -650,6 +696,29 @@ def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_vie
     )
 
 
+def test_each_tap_through_a_pass_on_a_phone_brings_up_the_next_question(browser, serve):
+    """A card longer than a phone's window is answered with its question scrolled away.
+    The tap brings up the next question from its start, and the last one the list of
+    answers."""
+    page = open_page(
+        browser,
+        serve(named_source("catch-up")),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        ),
+    )
+    for left in range(7, 0, -1):
+        page.locator(f"{SHOWN} lf-option strong").first.tap()
+        bar = page.locator("lf-deck .lf-deck-bar")
+        expect(bar).to_contain_text(
+            f"{left - 1} left to answer" if left > 1 else "All 7 answered"
+        )
+        page.wait_for_function(LANDED)
+        shown = f"{SHOWN} :is(h2, hgroup)" if left > 1 else ".lf-deck-recap"
+        expect(page.locator(shown).first).to_be_in_viewport(ratio=1)
+        expect(page.locator("lf-deck [data-lf-deck-settling]")).to_have_count(0)
+
+
 def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     """A digit that answers a card brings the user to the next card's question once it
     has settled, so its digits answer it. Once the pass is over, the end frame says what
@@ -666,7 +735,7 @@ def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     page.keyboard.press("2")
     round_trip(page)
     end = page.locator("lf-deck .lf-deck-end")
-    expect(end).to_contain_text("One card still waits on you.")
+    expect(end).to_contain_text("1 card waiting on me.")
     again = end.get_by_role("button", name="Review 1 remaining card")
     expect(again).to_be_focused()
     page.keyboard.press("Enter")
@@ -895,6 +964,47 @@ def test_revealing_a_third_card_during_exit_keeps_the_revealed_card(
     expect(card_c).not_to_have_attribute("inert", "")
     page.wait_for_function(LANDED)
     open_card(page, "notes-ask")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_the_link_of_a_title_that_slides_in_under_the_pointer_stands_before_it(
+    request, serve, engine
+):
+    """The user goes to the next card with the pointer where its title arrives. The
+    title's link shows while the card still slides, and stands in the gutter before the
+    title once it has landed."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(DECK_PAGE)))
+    page.emulate_media(reduced_motion="no-preference")
+    page.locator("#store-ask-h").click()
+    page.evaluate(
+        """() => {
+      const deck = document.querySelector('lf-deck');
+      deck.addEventListener('transitionrun', ({ target }) => {
+        if (target.parentElement !== deck) return;
+        for (const slide of target.getAnimations()) {
+          slide.pause();
+          slide.currentTime = slide.effect.getTiming().duration * 0.5;
+        }
+      });
+    }"""
+    )
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function(FLYING)
+    title = page.locator("#beta-ask-h")
+    box = title.bounding_box()
+    page.mouse.move(max(box["x"], 0) + 20, box["y"] + box["height"] / 2)
+    link = page.locator(".lf-chrome .lf-heading-link")
+    expect(link).to_have_count(1)
+    rendered(page)
+    page.evaluate(FINISH_DECK_TRANSITIONS)
+    page.wait_for_function(LANDED)
+    box = title.bounding_box()
+    page.mouse.move(box["x"] + 24, box["y"] + box["height"] / 2)
+    rendered(page)
+    stands = link.bounding_box()
+    assert stands["x"] + stands["width"] <= box["x"] + 1, (stands, box)
+    middle = stands["y"] + stands["height"] / 2
+    assert middle == pytest.approx(box["y"] + box["height"] / 2, abs=3), (stands, box)
 
 
 def test_a_swipe_stays_held_until_the_fingers_lift(browser, serve):
@@ -1378,7 +1488,7 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
       const betaAnchor = getComputedStyle(document.querySelector("#beta-ask")).anchorName;
       return betaAnchor && betaAnchor !== "none"
         && getComputedStyle(box).positionAnchor === betaAnchor
-        && !box.hasAttribute("data-lf-withheld")
+        && box.hasAttribute("data-lf-placement")
         && Math.abs(Math.round(box.getBoundingClientRect().left) - x) <= 1;
     }""",
         arg=before["boxX"],

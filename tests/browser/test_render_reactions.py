@@ -348,11 +348,19 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     assert withdrawn["kind"] == "undo" and withdrawn["undoes"] == sent["id"], withdrawn
 
 
+@pytest.mark.parametrize("annotations", ["overlay", "page"])
 def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
-    browser, serve
+    browser, serve, annotations
 ):
-    """The shortcut unfolds the comment's reactions before digits become live."""
-    page = open_page(browser, serve(PANEL_PAGE))
+    """The shortcut unfolds the comment's reactions before digits become live, whether
+    the box stands beside the selected words or, on a page that draws its own
+    annotations, the words are offered to the panel's field."""
+    source = (
+        PANEL_PAGE
+        if annotations == "overlay"
+        else PANEL_PAGE.replace("<body>", '<body data-annotations="page">', 1)
+    )
+    page = open_page(browser, serve(source))
     select_paragraph(page, "#how-cap")
     focus.release_focus(page)
     page.keyboard.press("e")
@@ -366,6 +374,44 @@ def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
     sent = events_model.read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment" and sent["emoji"] == "❌"
     assert sent["anchor"]["element"] == "how-cap"
+
+
+def test_e_with_a_picture_alone_selected_reacts_on_the_focused_item(browser, serve):
+    """A drag across a picture selects no words to react on, so `e` still raises the
+    reactions on the item the user has gone on to."""
+    picture = (
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
+        "width='200' height='120'%3E%3Crect width='200' height='120' "
+        "fill='teal'/%3E%3C/svg%3E"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A picture alone",
+                '<h1>A picture alone</h1><p id="before">Words before it.</p>'
+                f'<p id="picture"><img src="{picture}" alt="A teal field" '
+                'draggable="false"></p>'
+                '<p id="after">Words after it, with <a href="#before">a link</a>.</p>',
+            )
+        ),
+    )
+    box = page.locator("#picture img").bounding_box()
+    middle = box["y"] + box["height"] / 2
+    select(page, (box["x"] + box["width"] + 40, middle), (box["x"] + 4, middle))
+    page.keyboard.press("Tab")
+    expect(page.locator("#after a")).to_be_focused()
+    selected = page.evaluate(
+        "() => { const range = getSelection().getRangeAt(0);"
+        " return [range.collapsed, range.cloneContents().textContent.trim()]; }"
+    )
+    assert selected == [False, ""], "the picture alone stands selected"
+    page.keyboard.press("e")
+    expect(page.locator(f"{MARGIN_RESPONSES}:visible").first).to_be_visible()
+    with sending(page, "the reaction 2 chose"):
+        page.keyboard.press("2")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["emoji"], sent["anchor"]["element"]) == ("❌", "after")
 
 
 def test_comment_reaction_digits_stop_at_nine_for_a_larger_vocabulary(browser, serve):
@@ -2810,10 +2856,6 @@ def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
     expect(strip.locator(".lf-react-palette")).to_have_count(0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
     browser, serve
 ):

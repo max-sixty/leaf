@@ -59,7 +59,7 @@ def _gates_error(gates: list[str] | None, work) -> Finding | None:
 
 
 def task_error(event: dict, readings) -> Finding | None:
-    """Check the subject, gates and requested change against the work the page holds."""
+    """Check the thread, gates and requested change against the work the page holds."""
     if start := start_reading(event):
         event = start
     elif event["kind"] not in {"task", "task_status"} and not (
@@ -75,16 +75,6 @@ def task_error(event: dict, readings) -> Finding | None:
         subject = event["subject"]
         if subject["kind"] == "thread" and subject["id"] not in work.threads:
             return Finding("missing-thread", values={"thread": subject["id"]})
-        if subject["kind"] == "widget":
-            widget = subject["id"]
-            page = work.page
-            rec = page.document.by_id.get(widget) if page is not None else None
-            if rec is None or rec["tag"] not in page.registry:
-                return Finding("not-a-widget", values={"widget": widget})
-        if subject["kind"] == "element" and (
-            work.page is None or subject["id"] not in work.page.document.ids
-        ):
-            return Finding("not-an-element", values={"element": subject["id"]})
         return _gates_error(event.get("gates"), work)
     identity = event["item"]
     named = {"task": identity}
@@ -101,28 +91,33 @@ def task_error(event: dict, readings) -> Finding | None:
         return _gates_error(event.get("gates"), work)
 
     target = event["state"]
-    page_batches = page_action_batches(
-        work, done_item=identity if target == "done" else None
-    )
-    if (settle_id := page_batches.get(identity)) is not None:
+    if (settle_id := page_action_batches(work).get(identity)) is not None:
         if target == "done" and settle_id == identity:
             return None
         return Finding("update-status", values={"item": identity, "settle": settle_id})
     if identity in agent_inputs(work):
         return Finding("update-status", values={"item": identity})
-    if any(
-        logged["id"] == identity
-        and logged["kind"] == "action"
-        and logged.get("author") == "user"
-        for logged in work.events
-    ):
-        return Finding("unowed-update", values={"item": identity})
-    item = next(
-        (item for item in work.questions["all"] if identity == item["id"]), None
+    press = next(
+        (
+            logged
+            for logged in work.events
+            if logged["id"] == identity
+            and logged["kind"] == "action"
+            and logged.get("author") == "user"
+        ),
+        None,
     )
-    if item is not None:
-        return Finding(
-            "question-end",
-            values={**named, "message": item["message"]},
-        )
+    if press is not None:
+        # An agent that applies the user's answer by folding its widget into prose has
+        # settled the press by the revision (`workflows`), and then says where the
+        # result is, as after any press.
+        if (
+            target == "done"
+            and "answer" in press["meaning"]
+            and press["meaning"]["scope"] == "page"
+            and work.page is not None
+            and press["widget"] not in work.page.document.by_id
+        ):
+            return None
+        return Finding("unowed-update", values={"item": identity})
     return Finding("unknown-task", values=named)

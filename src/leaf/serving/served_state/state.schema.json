@@ -6,7 +6,7 @@
   "$ref": "#/$defs/Reading",
   "properties": {
     "layer": {
-      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity the tab speaks, and the serving Leaf that composes it, its producer (`served_state.service.PageStateService.page_state`).",
+      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity a tab compares with each answer's, and the serving Leaf that composes it, its producer (`served_state.service.PageStateService.page_state`).",
       "type": "object",
       "properties": {
         "identity": { "type": "string" },
@@ -58,7 +58,7 @@
                 "type": "integer"
               },
               "url": {
-                "description": "The version's address.",
+                "description": "The version's address below the page's root, as `/versions/v2.html`.",
                 "type": "string"
               }
             },
@@ -73,6 +73,10 @@
         },
         "seen": {
           "description": "The newest revision a tab showed the user while they were there, posted as they left (`read_state.seen_revision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
+          "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
+        },
+        "last_visit": {
+          "description": "The newest revision older than the live one that the user saw, from which the browser counts what changed where no version is stamped at or before it (host/since-seen.js). Null where there is none, and on a hosted copy.",
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
         "source_error": {
@@ -136,6 +140,10 @@
           "description": "Whether a wait lease on the page is held: the active claimant session's, or the page's own where no session claims it.",
           "type": "boolean"
         },
+        "unanswered_wake": {
+          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
+          "type": ["string", "null"]
+        },
         "session_alive": {
           "description": "Whether the claimant's lifetime stands, or null where nothing claimed the page.",
           "type": ["boolean", "null"]
@@ -191,8 +199,16 @@
           "description": "When the claimant's session's current generation began (`sessions.SESSION`), from which on a start of its holds, or null where nothing claims the page.",
           "type": ["string", "null"]
         },
+        "claimed_at": {
+          "description": "When the claimant took the page, which ended every start another session had written by then (`activity._lapse`), or null where nothing claims the page.",
+          "type": ["string", "null"]
+        },
         "turn_takes_input": {
           "description": "Whether an open turn of the claimant's takes new input before it ends (`Harness.turn_takes_input`).",
+          "type": "boolean"
+        },
+        "input_reaches": {
+          "description": "Whether Leaf brings the claimant's session its input (`Harness.input_reaches`).",
           "type": "boolean"
         },
         "input_wakes": {
@@ -217,7 +233,7 @@
           "anyOf": [{ "$ref": "#/$defs/Browser" }, { "type": "null" }]
         },
         "events": {
-          "description": "The events of the log a tab reads, as logged (`served_state.page.tab_events`): each widget event and undo, which the view's applied stamp and terminal classification count, and each event carrying an `attempt` that the agent didn't write, the receipt of the event a tab sent with it. Every other fact of the log reaches a tab through the readings made of it, and the whole log through `GET /api/events`. The wire adds nothing, so the only vocabulary a page's frozen layer has to keep speaking is the log's own, which `$events` already stamps.",
+          "description": "The events of the log a tab reads, as logged but for the `facts` only the server reads (`served_state.page.tab_events`): each widget event and undo, which the view's applied stamp and terminal classification count, and each event carrying an `attempt` that the agent didn't write, the receipt of the event a tab sent with it. Every other fact of the log reaches a tab through the readings made of it, and the whole log through `GET /api/events`. The wire adds nothing, so the only vocabulary a page's frozen layer has to keep speaking is the log's own, which `$events` already stamps.",
           "type": "array",
           "items": { "$ref": "#/$defs/Event" }
         },
@@ -275,11 +291,13 @@
         "versions",
         "revision_labels",
         "seen",
+        "last_visit",
         "source_error",
         "data",
         "files",
         "handover",
         "listening",
+        "unanswered_wake",
         "session_alive",
         "live_turn",
         "cursor",
@@ -291,7 +309,9 @@
         "turn_closed",
         "turn_opened",
         "session_began",
+        "claimed_at",
         "turn_takes_input",
+        "input_reaches",
         "input_wakes",
         "session_cwd",
         "activity",
@@ -341,7 +361,10 @@
           "description": "The version that stamped it, or null for a draft.",
           "type": ["integer", "null"]
         },
-        "url": { "description": "The revision's address.", "type": "string" },
+        "url": {
+          "description": "The revision's address below the page's root, as `/revisions/r2-<digest>.html`.",
+          "type": "string"
+        },
         "label": {
           "description": "Its name, `vN` or a draft's (`files.revision_labels`).",
           "type": "string"
@@ -387,19 +410,19 @@
       "enum": ["stopped", "quiet", "undelivered"]
     },
     "Intervention": {
-      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
-      "enum": ["terminal", "nudge", "reclaim", null]
+      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `relay` when updates wait that Leaf can't bring the agent's session, so the user has it read them, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+      "enum": ["terminal", "relay", "nudge", "reclaim", null]
     },
     "WorkflowState": {
       "description": "Where an open workflow stands (`standing.py`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
       "enum": ["waiting", "running", "stalled"]
     },
     "RecordState": {
-      "description": "Where a question, task or plan step stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.py` is the one producer of `running` and `stalled`.",
+      "description": "Where a question or task stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.py` is the one producer of `running` and `stalled`.",
       "enum": ["waiting", "running", "stalled", "later", "on_hold", "ended"]
     },
     "WorkReason": {
-      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
       "enum": ["terminal", "stopped", "quiet", "undelivered", "handed_back", null]
     },
     "Outcome": {
@@ -464,7 +487,7 @@
           "properties": {
             "state": { "const": "stalled" },
             "reason": { "$ref": "#/$defs/StallReason" },
-            "intervention": { "enum": ["nudge", "reclaim", null] },
+            "intervention": { "enum": ["relay", "nudge", "reclaim", null] },
             "observed": { "const": "" },
             "observed_kind": { "type": "null" }
           }
@@ -473,7 +496,7 @@
           "properties": {
             "state": { "const": "waiting" },
             "reason": { "type": "null" },
-            "intervention": { "enum": ["reclaim", null] },
+            "intervention": { "enum": ["relay", "reclaim", null] },
             "observed": { "const": "" },
             "observed_kind": { "type": "null" }
           }
@@ -689,60 +712,8 @@
       "required": ["id", "item", "text", "seq", "ts", "agent", "session", "turn"],
       "additionalProperties": false
     },
-    "PlanStep": {
-      "description": "One step of the plan (`plans.plan_reading`): a heading, which names no `item` and reads its standing from the records its steps name, or a step naming a question or task, whose title and standing it shows, with the words a finished task's end gave as `detail`; `done` of `total` counts its steps that ended done, dropped ones left out.",
-      "type": "object",
-      "properties": {
-        "title": { "type": ["string", "null"] },
-        "next_actor": { "enum": ["user", "agent", null] },
-        "state": { "$ref": "#/$defs/RecordState" },
-        "reason": { "$ref": "#/$defs/WorkReason" },
-        "outcome": { "$ref": "#/$defs/Outcome" },
-        "item": {
-          "description": "The question or task the step names, by its id and its side: a `question` the user answers or a `task` the agent owes. Null on a heading.",
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "kind": { "enum": ["question", "task"] },
-                "id": { "type": "string" }
-              },
-              "required": ["kind", "id"],
-              "additionalProperties": false
-            },
-            { "type": "null" }
-          ]
-        },
-        "start": {
-          "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
-        },
-        "detail": { "type": ["string", "null"] },
-        "waiting_on": {
-          "description": "On an own task's step, or a heading whose leading step is on hold: what the work waits on, as its record says (`tasks`), or null.",
-          "type": ["string", "null"]
-        },
-        "steps": { "type": "array", "items": { "$ref": "#/$defs/PlanStep" } },
-        "done": { "type": "integer" },
-        "total": { "type": "integer" }
-      },
-      "required": [
-        "title",
-        "next_actor",
-        "state",
-        "reason",
-        "outcome",
-        "item",
-        "start",
-        "detail",
-        "waiting_on",
-        "steps",
-        "done",
-        "total"
-      ],
-      "additionalProperties": false
-    },
     "ActionWords": {
-      "description": "What an action did, in its record form's terms and its own document's words (`action_words.ActionWords.action`).",
+      "description": "What an action did, in its record form's terms and its own document's words (`action_words.action`).",
       "type": "object",
       "properties": {
         "form": {
@@ -890,27 +861,6 @@
           "type": "object",
           "additionalProperties": { "$ref": "#/$defs/View" }
         },
-        "plan": {
-          "description": "The agent's outline of the work, its steps naming questions and tasks by id (`plans.plan_reading`), or null.",
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "id": { "type": "string" },
-                "ts": { "type": "string" },
-                "agent": { "type": ["string", "null"] },
-                "session": { "type": ["string", "null"] },
-                "steps": {
-                  "type": "array",
-                  "items": { "$ref": "#/$defs/PlanStep" }
-                }
-              },
-              "required": ["id", "ts", "agent", "session", "steps"],
-              "additionalProperties": false
-            },
-            { "type": "null" }
-          ]
-        },
         "thread_memberships": {
           "description": "Every thread whose history each logged event changes (`thread_context.thread_memberships`), which the browser reads for the event an unsent undo withdraws or an unsent action replaces.",
           "type": "object",
@@ -925,14 +875,7 @@
           "additionalProperties": { "type": "string" }
         }
       },
-      "required": [
-        "basis",
-        "history",
-        "views",
-        "plan",
-        "thread_memberships",
-        "version_notes"
-      ],
+      "required": ["basis", "history", "views", "thread_memberships", "version_notes"],
       "additionalProperties": false
     },
     "View": {
@@ -1317,6 +1260,15 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "steps": {
+          "description": "On an own task: the ids of the questions and tasks opened under it, in order, which make it a goal (`goals.goal_steps`).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "leading": {
+          "description": "On an own task: the id of the open record under it that speaks for it, or null where it speaks for itself (`goals.goal_leads`).",
+          "type": ["string", "null"]
+        },
         "start": {
           "description": "On an own task: the start in force on it, whose text is the line the agent last said of it, or null.",
           "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
@@ -1367,6 +1319,8 @@
           },
           "required": [
             "waiting_on",
+            "steps",
+            "leading",
             "gates",
             "start",
             "seq",
@@ -1418,11 +1372,10 @@
       "additionalProperties": false
     },
     "Anchor": {
-      "description": "Where a thread stands on the page, as a comment, reply or reanchor names it, or null.",
+      "description": "Where a thread stands on the page, as a comment, reply or revision places it, or null.",
       "anyOf": [
         { "$ref": "leaf:event/comment#/properties/anchor" },
-        { "$ref": "leaf:event/reply#/properties/anchor" },
-        { "$ref": "leaf:event/reanchor#/properties/anchor" }
+        { "$ref": "leaf:event/reply#/properties/anchor" }
       ]
     },
     "MessageEdited": {
@@ -1784,6 +1737,10 @@
           "description": "The claimant session's id in its harness, or null, by which a reader can tell which running session the page belongs to.",
           "type": ["string", "null"]
         },
+        "session_name": {
+          "description": "What the claimant session's harness calls it (`Harness.session_name`), or null where the harness names it nothing, by which a reader can name the session.",
+          "type": ["string", "null"]
+        },
         "session_cwd": {
           "description": "The claimant session's working directory, or null.",
           "type": ["string", "null"]
@@ -1837,6 +1794,7 @@
       "required": [
         "title",
         "claim_session",
+        "session_name",
         "session_cwd",
         "agent",
         "activity",
@@ -1934,13 +1892,6 @@
       "type": "object",
       "properties": { "error": { "type": "string" } },
       "required": ["error"],
-      "additionalProperties": false
-    },
-    "LayerResponse": {
-      "description": "A write held because the tab speaks another layer (`http_routes.layer_gate`): the layer identity it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
-      "type": "object",
-      "properties": { "layer": { "type": "string" } },
-      "required": ["layer"],
       "additionalProperties": false
     }
   }

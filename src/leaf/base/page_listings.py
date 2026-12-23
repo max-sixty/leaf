@@ -66,7 +66,7 @@ PAGE_LISTING = Record(
         )
         | {"$defs": _LISTING_DEFS},
     ),
-    since=5,
+    since=7,
 )
 
 

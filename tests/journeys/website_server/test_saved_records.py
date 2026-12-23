@@ -30,13 +30,15 @@ from process.website_server.test_saved_records import (
 )
 
 from leaf.agents.delivery import receive_batch
-from leaf.base.files import latest_revision, revision_path
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
+from leaf.base.files import latest_revision, revision_name
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.records.transaction import PageTransaction, acknowledged, unacknowledged
 from leaf.serving import media as media_model
 from leaf.serving.drafts import read_drafts, write_draft
 from leaf.source.file_bindings import unbind_file
+from leaf.source.revision_artifact import revision_path
 from leaf.source.runtime_selection import serving_runtime
 from leaf.source.vocabulary import page_layer
 from leaf_dev.page_fixtures import example_media
@@ -102,6 +104,15 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
                 "text": "Retain this reply",
             },
         )
+        append_command(
+            private,
+            {
+                "kind": "task_status",
+                "author": "agent",
+                "item": chosen["id"],
+                "state": "done",
+            },
+        )
         with (
             PageTransaction(private) as page,
             receive_batch(page, {"events": [chosen, comment, reply]}, session_id=None),
@@ -133,12 +144,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
             request = urllib.request.Request(
                 f"http://127.0.0.1:{httpd.server_address[1]}/example/api/media",
                 data=media,
-                headers={
-                    "Content-Type": "image/png",
-                    "Leaf-Layer": page_layer(private, latest_revision(private))[
-                        "identity"
-                    ],
-                },
+                headers={"Content-Type": "image/png"},
             )
             with urllib.request.urlopen(request) as response:
                 media_answer = json.load(response)
@@ -209,9 +215,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         assert read_drafts(recovered) == drafts
         assert (recovered / media_path.lstrip("/")).read_bytes() == media
         assert not (recovered / "page" / "obsolete.txt").exists()
-        recovered_state = website_server.initial_state(
-            recovered, "/example", manifest["release"]
-        )
+        recovered_state = website_server.initial_state(recovered, manifest["release"])
         assert {
             key: view["document"]
             for key, view in recovered_state["browser"]["views"].items()
@@ -284,13 +288,14 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
         manifest["release"] = release
         entry = manifest["pages"]["/example"]
         entry["assets"] = f"/_leaf-release/{release}/example"
-        entry["revisions"] = [revision_path(page, 1).stem]
+        entry["revisions"] = [revision_name(page, 1)]
+        entry["layer"] = page_layer(page, 1)["identity"]
         manifest_path.write_text(json.dumps(manifest))
         return site, entry
 
     stamp_version(page_dir)
     earlier, _ = release_site("earlier", page_dir, "0" * 64)
-    visited = revision_path(earlier / "page", 1).stem
+    visited = revision_name(earlier / "page", 1)
     republished = initialized_page(
         tmp_path / "republished",
         page_packages(),
@@ -303,7 +308,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
     )
     stamp_version(republished)
     later, entry = release_site("later", republished, "1" * 64)
-    assert revision_path(later / "page", 1).stem != visited
+    assert revision_name(later / "page", 1) != visited
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)
         publications = serving(restore(earlier), monkeypatch)
@@ -325,7 +330,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
         # saving its responses for this release.
         publications = serving(restore(later), monkeypatch)
         restored = later / "page"
-        assert revision_path(restored, 1).stem == visited
+        assert revision_name(restored, 1) == visited
         assert b"Plan, republished" not in revision_path(restored, 1).read_bytes()
         assert any(
             event.get("text") == "Kept across the deploy"
@@ -351,7 +356,7 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    activation = website_server.activate_source(private)
+    activation = revisioning.activate_source(private)
     assert activation.error is None
     assert activation.revision is not None
     os.utime(
@@ -367,9 +372,7 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
         replacement = tmp_path / "replacement"
         shutil.copytree(site, replacement)
         restore(replacement)
-    recovered = website_server.initial_state(
-        replacement / "page", "/example", "release"
-    )
+    recovered = website_server.initial_state(replacement / "page", "release")
     assert recovered["active"]["activated_at"] == expected
 
 
@@ -387,7 +390,10 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
     write_manifest(site, {"/example": ("page", "example")})
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
-    manifest["pages"]["/example"]["revisions"] = [revision_path(private, 1).stem]
+    manifest["pages"]["/example"].update(
+        revisions=[revision_name(private, 1)],
+        layer=page_layer(private, 1)["identity"],
+    )
     manifest_path.write_text(json.dumps(manifest))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)

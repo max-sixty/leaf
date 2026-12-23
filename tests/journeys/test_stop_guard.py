@@ -61,6 +61,7 @@ from interact_support import (
 
 from leaf.agents import thread as thread_model
 from leaf.base import leases as leases_model
+from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
@@ -100,19 +101,21 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
         # The existing one-shot escape still prevents a hook recursion.
         assert hook(stop_hook_active=True) is None
 
+        sessions_model.prompt_turn("codex-thread")
         comment = append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Check this."}
         )
-        # Pending output still has to cross context: the remedy is to poll the wait
-        # already running, and nothing tells this task to start one in the background.
-        # The delivery the poll yields says how this harness acknowledges it.
-        observations["direct wait has input"] = hook()
-        reason = observations["direct wait has input"]["reason"]
+        # Input goes into the turn whole, beside the remedy: nothing tells this task to
+        # start a wait in the background. The delivery its own wait printed says how
+        # this harness acknowledges it.
+        reason = hook()["reason"]
+        [batch] = inlined(reason)["batches"]
+        assert [event["id"] for event in batch["events"]] == [comment["id"]]
         assert "running `leaf wait`, alone or after `leaf delivery ack`" in reason
         assert "background" not in reason
         acknowledge = session_model.wait_acknowledgement(
-            codex_model.CodexHarness("codex-thread", "Codex"), page
-        )("0a1b2c3d")
+            codex_model.CodexHarness("codex-thread", "Codex"), page, "0a1b2c3d"
+        )
         assert "run `leaf delivery ack 0a1b2c3d`" in acknowledge
         assert "run `leaf wait` in unified exec" in acknowledge
         assert "background" not in acknowledge
@@ -120,7 +123,7 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
         # later turn. With that adapter alive, this turn may end normally.
         adapter = adapter_lease("codex-thread")
         try:
-            observations["adapter carries input"] = hook()
+            observations["adapter live"] = hook()
         finally:
             adapter.close()
     finally:

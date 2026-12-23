@@ -3,10 +3,19 @@
 import itertools
 import json
 import re
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
-from interact_support import PAGE, ROOT, append_command, fresh_process, stamp_version
+from interact_support import (
+    PAGE,
+    ROOT,
+    append_command,
+    checked_package,
+    fresh_process,
+    model_layer,
+    stamp_version,
+)
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.leases import lock_is_held
@@ -19,7 +28,9 @@ from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.command import (
     PIN_VARIABLE,
     BrowserCheck,
+    Desktop,
     WidgetQuality,
+    browser_check,
     desktop_viewport,
     user_engine,
     user_scheme,
@@ -33,8 +44,38 @@ from leaf.pages.validation.command import check_page
 from leaf.serving import reader
 from leaf.serving.served_state.service import PageStateService
 from leaf.source import render_probes, revision_artifact
+from leaf.source.browser_judged import places_judged_widget
 from leaf.source.structure import SourceDocument
 from model.test_reader import CHROME, snapshot
+
+
+@pytest.mark.parametrize(
+    ("controls", "judged"),
+    [
+        ('<input type="range" name="warmth">', True),
+        ('<input type="range">', True),
+        ('Warmth <output for="warmth"></output>', True),
+        ("Warmth", False),
+    ],
+)
+def test_a_native_control_in_a_widget_needs_a_browser(controls, judged):
+    """Only a widget's module says whether the native controls it holds make sense
+    together, so any of them sends the page to the browser: a slider that lacks its
+    `name`, and an `<output for>` left with no field, as much as a field written right.
+    The same control outside a widget is the page's own."""
+    registry = model_layer("playground")
+
+    def judges(markup):
+        return places_judged_widget(SourceDocument(markup), registry)
+
+    aside = f"<aside><p>{controls}</p></aside>"
+    assert (
+        judges(
+            f'<lf-playground id="pg"><form>{aside}<button>Use these settings</button></form></lf-playground>'
+        )
+        is judged
+    )
+    assert not judges(f"<main>{aside}</main>")
 
 
 def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
@@ -240,8 +281,6 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
         "<div id=ghost> shows 40x18px of words, but neither it nor anything inside it"
         " draws a box; put the words in an element that takes a box"
     )
-    tiny = Finding("tiny-boxes", values={"boxes": [{"at": "<lf-x>"}]})
-    assert tiny.severity == "advice"
     duplicate = Finding("duplicate-ids", values={"ids": ["a"]})
     assert str(duplicate).endswith(
         "(refused so that each id names one element for comments and commands to reach)"
@@ -251,29 +290,29 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
 
 
 def test_page_check_json_names_only_the_gates_that_read_the_page():
-    """Failing page code ends the check before the render check reads anything, so
-    `--json` says the render check was asked for and did not run. A gate whose browser
+    """Page code that keeps the page from getting ready leaves the render check nothing
+    to read, so the report says it was asked for and did not run. A gate whose browser
     could not read the page, as one that crashed, ran no more than one no browser ran,
     and its finding fails nothing."""
     failed = Finding("page-report", values={"text": "leaf: <lf-x> failed"})
     gates = ["page code", "render check"]
-    check = BrowserCheck(gates, "Chrome", page_code=[failed]).json()
+    window = Desktop(1280, 720, "fixed")
+    check = BrowserCheck(gates, window, "Chrome", page_code=[failed]).json()
     assert (check["asked"], check["ran"]) == (gates, ["page code"])
     crashed = Finding("browser-error", values={"error": "Target closed"})
-    stopped = Finding("server-stopped", values={"error": "Timeout 30000ms"})
     unread = BrowserCheck(
         gates,
+        window,
         "Chrome",
-        page_code=[],
-        render=render_check_model.RenderReading([stopped], []),
+        render=render_check_model.RenderReading([crashed], []),
     )
     assert (unread.ran, unread.status) == (["page code"], 0)
-    assert BrowserCheck(["page code"], "Chrome", page_code=[crashed]).ran == []
+    assert BrowserCheck(["page code"], window, "Chrome", page_code=[crashed]).ran == []
     # A thread the page can't open is the page's own failure, read once the browser
     # has read the rest, so it fails the render check rather than leaving it unread.
     undrawn = Finding("thread-not-drawn", values={"thread": "t1", "error": "no card"})
     reading = render_check_model.RenderReading([undrawn], [])
-    drawn = BrowserCheck(gates, "Chrome", page_code=[], render=reading)
+    drawn = BrowserCheck(gates, window, "Chrome", render=reading)
     assert (drawn.ran, drawn.status) == (gates, 1)
     # No browser at all reads the same way, and says what went unchecked for it.
     missing = Finding("no-browser", values={"error": "no browser launched: none."})
@@ -290,7 +329,9 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
 def test_a_package_with_no_worked_examples_gets_no_screens():
     """A theme with no widgets of its own draws nothing in `package check --render`,
     so the check saves no screens and opens no browser page for them."""
-    assert save_example_screens(None, ROOT / "packages/reading") is None
+    assert (
+        save_example_screens(None, *checked_package(ROOT / "packages/reading")) is None
+    )
 
 
 def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
@@ -307,14 +348,15 @@ def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
     ]
     asked = []
 
-    def screens(*args):
+    def screens(*args, **_kwargs):
         asked.append(args)
         return page_dir, []
 
+    monkeypatch.setattr(render_check_command, "browser_check", browser_check)
     monkeypatch.setattr(
         render_check_command,
-        "run_in_browser",
-        lambda read, engine: (read(None), "none"),
+        "starting_browser",
+        lambda engine: nullcontext(lambda read: (read(None), "none")),
     )
     monkeypatch.setattr(
         render_check_command, "render_revision", lambda *args, **kwargs: readings.pop(0)
@@ -386,11 +428,11 @@ def test_a_messages_render_check_parses_none_of_the_pages_versions(
 
     captured = []
 
-    def browser_check(page_dir, snapshot, **_):
+    def browser_check(page_dir, snapshot, run, **_):
         captured.append(len(parsed))
         PageStateService(page_dir, source=snapshot).page_state()
         captured.append(len(parsed))
-        return BrowserCheck(["page code"], "Chrome", page_code=[])
+        return BrowserCheck(["page code"], Desktop(1280, 720, "fixed"), "Chrome")
 
     monkeypatch.setattr(revision_artifact, "SourceDocument", Parsed)
     monkeypatch.setattr(render_check_command, "browser_check", browser_check)
@@ -560,76 +602,6 @@ def test_a_handover_that_replaces_the_document_waits_on_in_the_new_one():
     assert next(page.readings, None) is None
 
 
-def test_a_resize_notice_fails_only_when_a_complete_confirmation_repeats_it(
-    monkeypatch,
-):
-    """The retry policy over whole attempts (`render_revision`): a notice fails the
-    check only when a later complete attempt repeats it and is ignored when that
-    attempt is clean, ordinary failures from both attempts stand once each, and a
-    notice no complete attempt settles is dropped for what stopped that attempt.
-    Advice is the first attempt's. What an attempt hears is the browser's half, read by
-    `test_a_recurring_resize_notice_fails_the_render_check`."""
-    notice = Finding("resize-loop", values={"text": "ResizeObserver loop completed"})
-    error = Finding("console-error", values={"text": "first attempt"})
-    later = Finding("console-error", values={"text": "later"})
-    failed = Finding("page-exception", values={"text": "confirming attempt"})
-    first = Finding(
-        "grows-with-content",
-        "<lf-x id=a>",
-        {"layout": "column", "box": "div", "height": 20},
-    )
-
-    def attempt(failures=(), notices=(), complete=True, advice=()):
-        reading = render_check_model.RenderReading([*failures, *advice], [], complete)
-        return reading, list(notices)
-
-    def policy(*attempts):
-        left = list(attempts)
-        monkeypatch.setattr(
-            render_check_model,
-            "_render_revision_attempt",
-            lambda browser, url, desktop, served_timeout_ms=None, page_declarations=None, page_code=None, scheme="light": (
-                left.pop(0)
-            ),
-        )
-        reading = render_check_model.render_revision(None, "http://page")
-        assert not left, f"{len(left)} attempts were never made"
-        return reading
-
-    def confirmed(how):
-        return notice.but(values={"confirmation": how})
-
-    # A notice once, under load, and a clean confirmation: nothing to report.
-    transient = policy(attempt(notices=[notice], advice=[first]), attempt())
-    assert (transient.failures, transient.advice) == ([], [first])
-    # The confirmation pardons the notice and nothing else, and says it once.
-    assert policy(attempt([error], [notice]), attempt([error, later])).failures == [
-        error,
-        later,
-    ]
-    # On every rendering, which is a layout feedback loop.
-    recurring = policy(attempt(notices=[notice]), attempt(notices=[notice])).failures
-    assert recurring == [confirmed("recurred")]
-    assert recurring[0].said == (
-        "window error: ResizeObserver loop completed"
-        " (recurred on the confirming render attempt)"
-    )
-    # A confirmation that did not finish settles nothing: what stopped it stands, a
-    # crash leaving the page unread and the page's own failure failing it, each once.
-    crashed = Finding("browser-error", values={"error": "Target closed"})
-    unread = policy(attempt([error], [notice]), attempt([crashed], complete=False))
-    assert unread.findings == [error, crashed]
-    assert policy(
-        attempt([error], [notice]), attempt([failed], complete=False)
-    ).findings == [error, failed]
-    # The reading is still the first attempt's, which read the page through.
-    assert unread.complete
-    # Nor can an attempt that did not finish ask for one, and its reading says the
-    # page was never read through.
-    stopped = policy(attempt([error], [notice], complete=False))
-    assert (stopped.findings, stopped.complete) == ([error], False)
-
-
 def test_output_contract_failures_refuse_page_and_package_checks():
     from leaf.pages.render_check.version import RenderReading
     from leaf.source.data_contracts import output_findings
@@ -664,69 +636,10 @@ def test_output_contract_failures_refuse_page_and_package_checks():
         "<lf-counter id=count> (package producer): output 'total' value is invalid "
         "for contract 'counts' at $.count: 'wrong' is not of type 'integer'"
     )
-    assert BrowserCheck(["render check"], render=RenderReading(found, [])).status == 1
+    window = Desktop(1280, 720, "fixed")
+    drawn = BrowserCheck(["render check"], window, render=RenderReading(found, []))
+    assert drawn.status == 1
     assert WidgetQuality(1, findings=tuple(found)).status == 1
-
-
-def test_a_failed_request_names_the_document_that_made_it_without_its_marks():
-    """A failed request names the frame's document as the user sees it, read as the
-    failure arrives: neither the bootstrap's marks, which a failure can reach the
-    check ahead of, nor a document the frame navigated to before collection."""
-    from leaf.pages.render_check.page_code import _failed_requests
-
-    frame = SimpleNamespace(url="http://leaf.test/v1.html?view=a&t=key&_leaf-recovered")
-    handlers = {}
-    page = SimpleNamespace(
-        on=lambda event, handler: handlers.setdefault(event, handler)
-    )
-    failures = _failed_requests(page)
-
-    request = SimpleNamespace(
-        frame=frame,
-        failure="net::ERR_FAILED",
-        resource_type="script",
-        url="http://leaf.test/page/helper.js",
-    )
-    handlers["requestfailed"](request)
-    frame.url = "http://leaf.test/b.html"
-    # The frame has moved on to another document; a later failure names that one.
-    handlers["response"](SimpleNamespace(status=404, request=request))
-
-    assert [failure.values["frame"] for failure in failures] == [
-        "http://leaf.test/v1.html?view=a",
-        "http://leaf.test/b.html",
-    ]
-
-
-def test_a_marked_address_reads_as_the_address_the_bootstrap_leaves():
-    """The bootstrap rewrites the address with `URLSearchParams`, so a failure that
-    arrives before the rewrite names the same address as one that arrives after."""
-    from leaf.pages.render_check.page_code import frame_address
-
-    marked = "http://leaf.test/v1.html?q=~*%20+a!%27()%C3%A9&t=key&_leaf-recovered#f"
-    rewritten = "http://leaf.test/v1.html?q=%7E*++a%21%27%28%29%C3%A9#f"
-    assert frame_address(marked) == rewritten
-    assert frame_address(rewritten) == rewritten
-
-
-def test_a_marked_address_keeps_an_empty_fragment():
-    from leaf.pages.render_check.page_code import frame_address
-
-    rewritten = "http://leaf.test/v1.html?q=%7E*#"
-    assert frame_address("http://leaf.test/v1.html?q=~*&t=key#") == rewritten
-    assert frame_address(rewritten) == rewritten
-    assert (
-        frame_address("http://leaf.test/v1.html?t=key#") == "http://leaf.test/v1.html#"
-    )
-
-
-def test_the_address_marks_are_the_ones_the_bootstrap_takes_off():
-    from leaf.base.schema import ASSETS
-
-    bootstrap = (ASSETS / "runtime" / "bootstrap.js").read_text()
-    marks = re.search(r"const marks = \[([^\]]*)\]", bootstrap)
-    assert marks, "bootstrap.js no longer lists its marks as `const marks = [...]`"
-    assert set(json.loads(f"[{marks.group(1)}]")) == render_probes.ADDRESS_MARKS
 
 
 @pytest.mark.parametrize("code", ["clipped-content", "past-column"])
@@ -779,7 +692,7 @@ def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatc
         def screenshot(self, *, path):
             path.write_bytes(b"png")
 
-    def fake_open(browser, url, viewport, scheme, which, phone=False):
+    def fake_open(browser, url, viewport, scheme, which, phone=False, known=()):
         opened.append((scheme, which, phone))
         return FakeContext(), FakePage(viewport)
 
@@ -934,18 +847,15 @@ def test_rendered_timeout_names_whether_a_frame_arrived(presented, expected):
 
 def test_page_scrolls_names_its_widest_elements_when_present():
     """`page-scrolls` keeps its `past` count and names the widest overflowing elements
-    at the run's narrowest width when reported, leaving empty or omitted widest lists
-    plain."""
+    at the run's narrowest width, or none where the reading found none."""
     empty = {"misplaced": [], "contained": [], "clipped": [], "covered": []}
-    plain = render_check_readings.swept_faults([(400, empty | {"overflow": 206})])
+    # With no `widest`, another finding names what takes the page out of the window.
+    assert not render_check_readings.swept_faults([(400, empty | {"overflow": 206})])
+    plain = render_check_readings.swept_faults(
+        [(400, empty | {"overflow": 206, "widest": []})]
+    )
     assert plain == [Finding("page-scrolls", values={"past": 206}, widths=(400, 400))]
     assert str(plain[0]) == "at 400px wide, the page scrolls sideways by 206px"
-    assert (
-        render_check_readings.swept_faults(
-            [(400, empty | {"overflow": 206, "widest": []})]
-        )
-        == plain
-    )
 
     widest_440 = [{"at": "<pre id=capture-lines>", "past": 643}]
     widest_360 = [
@@ -961,7 +871,7 @@ def test_page_scrolls_names_its_widest_elements_when_present():
     assert (named.at, named.widths, named.values["past"]) == ("", (360, 440), 723)
     assert str(named) == (
         "at 360–440px wide, the page scrolls sideways by 723px"
-        " (widest: <pre id=capture-lines> 723px past, <table id=runs> 180px past)"
+        " (past the window: <pre id=capture-lines> by 723px, <table id=runs> by 180px)"
     )
 
 

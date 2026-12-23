@@ -8,23 +8,31 @@ exit: 0
 
 $ leaf thread reply /page --text Answer --done
 exit: 1
-{"error": "invalid delivery id '/page'", "findings": []}
+{"error": "unknown answer reference '/page'; `leaf page state <page>` lists the one for each answer you owe", "findings": []}
+
+$ leaf thread reply /page user-1 --text Answer --done
+exit: 1
+{"error": "thread 'user-1' still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: `leaf thread reply user-1:e8bc163c:/page` (refused so that an answer settles only the input the agent was shown)", "findings": [{"code": "done-while-owed", "severity": "error", "values": {"thread": "user-1", "answer": "`leaf thread reply user-1:e8bc163c:/page`"}}]}
 
 $ leaf thread reply /page user-1 --text Answer
 exit: 0
-{"kind": "reply", "parent": "user-1", "notes": ["Leaf's note on `leaf thread reply` (own-id): thread 'user-1' still owes the user an answer, which this message doesn't give; `leaf thread reply response-ref` answers it"]}
+{"kind": "reply", "parent": "user-1", "notes": ["Leaf's note on `leaf thread reply` (own-id): thread 'user-1' still owes the user an answer, which this message doesn't give; `leaf thread reply user-1:e8bc163c:/page` answers it"]}
 
-$ leaf thread reply response-ref --text Answer --done
+$ leaf thread reply user-1:e8bc163c:/page --text Answer --done
 exit: 0
 {"kind": "reply", "parent": "user-1", "notes": []}
 
-$ leaf thread reply response-ref --text Answer --done
+$ leaf thread reply user-1:e8bc163c:/page --text Answer --done
 exit: 0
 {"kind": "reply", "parent": "user-1", "notes": []}
+
+$ leaf thread reply /page user-1 --no-reply
+exit: 1
+{"error": "thread 'user-1' has no unanswered update there, and `--no-reply` only settles an update you owe an answer (refused so that the questions, tasks and changes a message carries stay shown in its thread)", "findings": [{"code": "no-reply-nothing-owed", "severity": "error", "values": {"thread": "user-1"}}]}
 
 $ leaf thread reply /page user-1 --text Follow-up --done
-exit: 2
-{"error": "leave out --done: a reply at PAGE MESSAGE answers no update, so it has nothing to declare. To answer an update the thread still owes, give its `answer.ref` in place of PAGE MESSAGE", "findings": [], "usage": "leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]"}
+exit: 0
+{"kind": "reply", "parent": "user-1", "notes": []}
 
 $ leaf thread reply /page user-1 --text Follow-up --question
 exit: 0
@@ -32,7 +40,7 @@ exit: 0
 
 $ leaf thread reply not-a-response-ref --text Answer --done
 exit: 1
-{"error": "invalid delivery id 'not-a-response-ref'", "findings": []}
+{"error": "unknown answer reference 'not-a-response-ref'; `leaf page state <page>` lists the one for each answer you owe", "findings": []}
 
 $ leaf thread resolve /page user-3
 exit: 0

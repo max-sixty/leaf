@@ -32,8 +32,8 @@ most on room, in the wide and narrow windows.
 
 Each case is visited in each window on each arm through `leaf_dev.visits`, the loop
 `leaf-dev probe` runs, so a case reads what Leaf draws on its own: it sets only the
-page, the thread's words and the reader's input. `--base` adds the merge base with
-`main`, or REF, beside this working tree.
+page, the thread's words and the reader's input. `--base` adds the merge base,
+or REF, beside this working tree.
 
 Where the reader comments, the gallery draws the box as it opens and once their
 comment is typed, beside the card Send opens, so a box that opens at another width or
@@ -83,7 +83,7 @@ from tempfile import TemporaryDirectory
 import click
 from playwright.sync_api import Page
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import base_option, choose_arms, run_directory
@@ -510,8 +510,8 @@ cost.</lf-option>
 </lf-options>
 </lf-group>
 <lf-group id="toolbar-q" label="Which bar design?">
-<lf-playground id="toolbar-playground" data-width="available">
-<aside id="toolbar-axes">
+<lf-playground id="toolbar-playground" data-width="available" controls="top">
+<form id="toolbar-axes">
 <fieldset id="toolbar-lens">
 <legend>Scenario</legend>
 <label><input type="radio" name="scenario" value="ab" checked> In-place A/B</label>
@@ -528,7 +528,7 @@ cost.</lf-option>
 <label><input type="radio" name="look" value="capsules" checked> Capsules</label>
 <label><input type="radio" name="look" value="tracks"> Tracks</label>
 </fieldset>
-</aside>
+<button>Use these settings</button></form>
 <div class="toolbar-stage"><p>Live preview canvas below the sticky top bar.</p></div>
 <lf-playground-output>Use <output for="look"></output>.</lf-playground-output>
 </lf-playground>

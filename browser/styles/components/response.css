@@ -49,7 +49,7 @@ leaf-composition-field,
   --lf-compose-pad-block: 8px;
   --lf-compose-pad-inline-start: 10px;
   /* A field: the ring a surface draws round it for the words being typed stands on
-     its edge (base.css, "Where it stands"). */
+     its edge (tokens.css, "Where it stands"). */
   --lf-ring-at: 0px;
   position: relative;
   display: grid;
@@ -524,7 +524,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   inset-inline-end: calc(-1 * var(--lf-mark-overhang));
 }
 .lf-compose-media-item > .lf-compose-drawing-undo {
-  inset-inline: calc(-1 * var(--lf-mark-overhang)) auto;
+  inset-inline-start: calc(-1 * var(--lf-mark-overhang));
+  inset-inline-end: auto;
 }
 @media (hover: hover) {
   .lf-compose-media-item:not(:hover, :focus-within) > [data-lf-corner] {
@@ -634,7 +635,10 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     (var(--lf-response-height, var(--lf-line)) - 2px - 1lh) / 2
   );
   margin-inline-start: calc(-1 * var(--lf-thread-text-inset));
-  margin-block: calc(
+  margin-block-start: calc(
+    var(--lf-thread-text-pad-block, 0px) - var(--lf-compose-pad-block) - 1px
+  );
+  margin-block-end: calc(
     var(--lf-thread-text-pad-block, 0px) - var(--lf-compose-pad-block) - 1px
   );
   /* The frame's room is padding, and the frame a shadow inside it, which the focus
@@ -674,7 +678,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   padding-block-end: var(--lf-thread-text-pad-block, 0px);
 }
 .lf-msg-editor leaf-composition-field > .lf-compose-field > .lf-msg-media {
-  margin-inline: calc(var(--lf-thread-text-inset) - 1px) -1px;
+  margin-inline-start: calc(var(--lf-thread-text-inset) - 1px);
+  margin-inline-end: -1px;
   padding-block-end: var(--lf-compose-pad-block);
 }
 /* Its foot stands for its last line, whose height a reveal clears above it. */
@@ -856,7 +861,10 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   margin-block-start: calc(
     var(--lf-media-gap) + var(--lf-mark-overhang) - var(--lf-media-room)
   );
-  padding-inline: calc(
+  padding-inline-start: calc(
+    var(--lf-media-room) + var(--lf-thread-pad) + var(--lf-thread-text-inset)
+  );
+  padding-inline-end: calc(
     var(--lf-media-room) + var(--lf-thread-pad) + var(--lf-thread-text-inset)
   );
 }
@@ -896,10 +904,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    caret, and the card Send opens grows out of it with no word moving. The user chose
    this over a box at the card's padding a field's height tall, shorter than the reply
    box of the card it becomes. */
-.lf-anchored-comment-box:not([data-lf-target-only], [data-lf-presentation="inline"])
-  .lf-compose-field,
-.lf-anchored-comment-box:not([data-lf-target-only], [data-lf-presentation="inline"])
-  .lf-response-control {
+.lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-field,
+.lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-response-control {
   --lf-compose-pad-block: calc(
     var(--lf-thread-text-pad-block) - 1px + var(--lf-thread-frame)
   );
@@ -918,21 +924,33 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
      words end where Send's room starts, or under a mouse, where Send takes only a free
      corner, as far from the field's end as they start from its start. */
 leaf-text.lf-response-control {
-  display: none;
   width: 100%;
   min-width: 0;
-  padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-send-end);
+  padding-inline-start: var(--lf-compose-pad-inline-start);
+  padding-inline-end: var(--lf-compose-send-end);
   overflow-y: auto;
 }
+/* Under a mouse the words keep the room Send takes beyond their end padding as a margin,
+   which the box's own sizing counts and their width doesn't, since a percentage reads
+   as `auto` there. So a box as wide as its words (annotation-chrome.css) widens by
+   their width and Send's room, and a first line stays short of Send while the box can
+   still grow. At the measure the words fill the field, as the card's do, and a line
+   reaching Send's corner hides it as in any field (above). Rejected: a box exactly as
+   wide as its words, which hid Send for as long as a first line widened the box, so a
+   mouse found no Send; and Send's room at the end of every line, as under a finger,
+   which ends each line short of where the card Send opens ends it. */
 @media (hover: hover) and (pointer: fine) {
   leaf-text.lf-response-control {
+    margin-inline-end: calc(
+      var(--lf-compose-send-end) - var(--lf-compose-pad-inline-start)
+    );
     padding-inline-end: var(--lf-compose-pad-inline-start);
   }
 }
 /* Other responses stands one action further in, while the field holds no words
    (`data-lf-words`, field-frame.js), and the hint stops short of it. A draft's first word
    takes it away and gives its room back to the words, so nothing moves under the caret
-   (annotations/composing/selection.js). */
+   (annotations/composing/box-view.js). */
 .lf-anchored-comment-box .lf-compose-field > .lf-response-trigger {
   position: absolute;
   z-index: 1;
@@ -953,16 +971,12 @@ leaf-text.lf-response-control {
 .lf-response-action-glyph {
   line-height: 1;
 }
-.lf-response-action-space {
-  white-space: pre;
-}
-.lf-anchored-comment-box:not([data-lf-target-only]) > .lf-anchored-comment-box-comment,
 .lf-anchored-comment-box:not([data-lf-rest]) > .lf-anchored-comment-box-rest {
   display: none;
 }
 /* Other responses, the kit's popover over the field's end, where the ⋯ that opens them
    stands, or the words that took its place, in the top layer so it stays out of each
-   anchored comment box's layout and clipping on every seat (annotations/composing/anchored-comment-box.ts).
+   anchored comment box's layout and clipping on every seat (annotations/composing/box-view.ts).
    The row has no backing box: each choice's own button face stands on the page, as the
    field does. The user rejected a box, a bordered, shadowed card behind the row, as
    unneeded. The padding stays, clear, as room for each choice's focus ring inside the
@@ -997,29 +1011,18 @@ leaf-text.lf-response-control {
    widget supplies only the layout location; these rules carry the canonical anchored comment box
    into the same trees as the Thread view around it. */
 .lf-anchored-comment-box-draft {
-  display: none;
-}
-.lf-anchored-comment-box-draft[data-lf-open] {
   display: contents;
 }
-.lf-anchored-comment-box-draft[data-lf-open] leaf-text.lf-response-control {
-  display: grid;
-}
-/* The target-only control and its open anchored comment box are its two presentations.
-   Both are local mechanical state; the stylesheet also reads them in widget seats.
-   Either shows only on screen: paper has no press to answer with, so a box open in a
-   widget's seat prints as nothing, as the chrome holding a floating one does. */
+/* The box shows while it holds a draft or rests, and only on screen: paper has no press to
+   answer with, so a box open in a widget's seat prints as nothing, as the chrome holding a
+   floating one does. */
 .lf-anchored-comment-box {
   display: none;
   font: var(--lf-font-ui);
 }
 @media screen {
-  .lf-anchored-comment-box:is(
-    [data-lf-target-only],
-    [data-lf-rest],
-    :has(> .lf-anchored-comment-box-draft[data-lf-open])
-  ) {
-    display: var(--lf-response-display, inline-flex);
+  .lf-anchored-comment-box:is([data-lf-rest], :has(> .lf-anchored-comment-box-draft)) {
+    display: inline-flex;
   }
 }
 .lf-anchored-comment-box[data-lf-presentation="inline"] {
@@ -1032,7 +1035,8 @@ leaf-text.lf-response-control {
      sideways, as a margin comment box keeps its words where its card shows them
      (annotation-chrome.css). */
   width: 100%;
-  padding-inline: var(--lf-thread-frame);
+  padding-inline-start: var(--lf-thread-frame);
+  padding-inline-end: var(--lf-thread-frame);
   white-space: nowrap;
   color: var(--lf-ink);
 }

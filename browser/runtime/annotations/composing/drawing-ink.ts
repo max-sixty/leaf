@@ -24,9 +24,10 @@
  * it resizes.
  *
  * What the page shows (`inkAtom`): the sent drawings, on a page whose annotations Leaf
- * presents (state/context.js, `annotationMode`), each where placement stands its thread
+ * presents (state/context.js, `annotationMode`) while they aren't hidden
+ * (annotations/annotation-layer.js), each where placement stands its thread
  * (records/thread/anchor-placement.js); every draft holding a drawing, the open box's as
- * pending and the others parked (composing/anchored-comment-box.js, `heldDrawings`), and
+ * pending and the others parked (composing/box.js, `heldDrawings`), and
  * a draft whose element a revision took away parked in the section that held it, where
  * the element stood (the record's `at`), which placement says again as it places the
  * draft; and the stroke being drawn (`liveStroke`), with the drawing it adds to, in
@@ -49,12 +50,7 @@ import { drawStands, paintHomes } from "../../readings/target-paint-geometry.js"
 import { exactTarget } from "../../readings/resolved-target.js";
 import { elementOf, resolveAnchor } from "../../readings/anchor-resolution.js";
 import { elementFrame } from "../../dom/element-frame.js";
-import {
-  createStateAtom,
-  invalidate,
-  invalidation,
-  type AtomRead,
-} from "../../base/state-atom.js";
+import { invalidate, type AtomRead } from "../../base/state-atom.js";
 import { annotationMode } from "../../state/context.js";
 import { threadList } from "../../records/thread/state.js";
 import {
@@ -63,29 +59,15 @@ import {
   savedDraftPlace,
 } from "../../records/thread/anchor-placement.js";
 import { anchoredCommentBoxCtx } from "../../records/drafts.js";
-import { heldDrawings } from "./anchored-comment-box.js";
+import { annotationsHiddenAtom } from "../annotation-layer.js";
+import { pageMoved } from "../page-geometry.js";
+import { heldDrawings } from "./box.js";
 import { resolveDrawingFrame } from "./drawing-geometry.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { DrawingInk as Ink } from "./drawing-record.js";
+import { liveStroke } from "./drawing.js";
 
 const FRAME_MIN = 1;
-
-/** The stroke being drawn, as the drawing it adds to will stand once it lifts: the draft
- *  it goes to (`anchor`), what it is drawn on, and the drawing's strokes with its own.
- *  The drawing controller alone sets it (drawing.js). */
-export const liveStroke = createStateAtom<{
-  readonly anchor: Anchor | null;
-  readonly target: Element;
-  readonly drawing: Ink;
-} | null>(null);
-
-// What moves the page under the ink, which the page's geometry says of a scroll, a
-// layout change, a resize and the page's shell (panel/page-geometry.js), and the ink's
-// placement of a change in a target's size: each mark stands again, and a draft's is
-// read again where it stands, as a picture inside its element replaced may park it.
-const inkMoved = invalidation();
-/** The page moved under the ink: stand each mark again. */
-export const inkShifted = () => invalidate(inkMoved);
 
 // A mark: what the view draws (its class, the thread it is the drawing of, its strokes'
 // extent and path), and where it stands, on `target`'s frame (`frame`), or carried into
@@ -193,11 +175,11 @@ function draftMark(
 /** The marks the page shows, in paint order: the sent drawings, the drafts, and the
  *  stroke being drawn over them. */
 const inkAtom = Atom.make((get): readonly Mark[] => {
-  get(inkMoved);
+  get(pageMoved);
   const live = get(liveStroke.atom);
   const adding = live && anchoredCommentBoxCtx(live.anchor);
   const posted =
-    annotationMode === "overlay"
+    annotationMode === "overlay" && !get(annotationsHiddenAtom)
       ? threadList(get).flatMap((thread) => {
           if (thread.resolved || !thread.root.drawing) return [];
           const target = exactTarget(placedThread(get, thread.id));
@@ -287,14 +269,14 @@ function standing({ box, target, frame, at }: Mark) {
 }
 
 // The ink's placement: every mark stood over its frame in a rendering pass, again as the
-// marks change and as the page moves under them (`inkShifted`), which may leave every
+// marks change and as the page moves under them (`pageMoved`), which may leave every
 // mark as it was and move where its frame stands, both of which `inkAtom` reads.
 const PlaceInk = Mount.make("DrawingInk.place", {}, (layer: HTMLElement) =>
   Effect.gen(function* () {
     let marks: readonly Mark[] = [];
     let frame = 0;
     let observed = new Set<Element>();
-    const sizes = sizeObserver(inkShifted);
+    const sizes = sizeObserver(() => invalidate(pageMoved));
     const place = () => {
       frame = 0;
       const items = marks.flatMap((mark) => {

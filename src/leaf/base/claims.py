@@ -3,7 +3,10 @@
 `CLAIM` is the persisted record for the session receiving a page's updates. Payloads
 live flat under `<state-home>/claims/` by page key, and each session keeps a
 directory of symlink locators (`session_claims`) so a session can discover its own
-pages without scanning unrelated claims. `claims_lock` serializes payload and locator
+pages without scanning unrelated claims. Every Leaf reads a locator at every shape
+(`pages_at_another_shape`), so its directory (`session_claims`), its name (`page_key`,
+`Record.file`) and its target, the page directory, stay as they are through any change to
+`CLAIM`. `claims_lock` serializes payload and locator
 updates together. Higher-level claim reading, liveness, ownership arbitration and
 publication live in `service.py`."""
 
@@ -34,7 +37,11 @@ CLAIM = Record(
         object_schema(
             {
                 "page": described("The page directory.", STRING),
-                "ts": described("When the claim was published.", TIME),
+                "ts": described(
+                    "When the session took the page, which publishing its claim "
+                    "again keeps (`service.publish_claim`).",
+                    TIME,
+                ),
                 "id": described("The claimant session (`sessions.SESSION`).", STRING),
                 "generation": described(
                     "The generation of the session this claim names.", STRING
@@ -123,6 +130,30 @@ def held_claims(session_id: str | None = None) -> list[dict]:
         elif claim_path(Path(stored["page"])) == payload:
             held.append(stored)
     return held
+
+
+def pages_at_another_shape(session_id: str) -> list[Path]:
+    """The pages the session holds by a claim of another shape, told by its locators
+    and by which payloads stand, with no payload of that shape read.
+
+    A takeover or release removes the page's payload at every shape, so a locator it
+    left behind names none. Where two sessions have a locator for the payload, or the
+    page has a claim of a second shape, the session may not be the holder, so the page
+    is left out."""
+    home = claims_home()
+    pages = []
+    for locator in CLAIM.others(session_claims(session_id) / "*.json"):
+        # An older Leaf may be removing the locator.
+        with contextlib.suppress(FileNotFoundError):
+            page = locator.readlink()
+            payload = claim_path(page)
+            if (
+                CLAIM.read(payload) is None
+                and CLAIM.others(payload) == [home / locator.name]
+                and list(home.glob(f"*/{locator.name}")) == [locator]
+            ):
+                pages.append(page)
+    return pages
 
 
 def known_pages() -> list[Path]:

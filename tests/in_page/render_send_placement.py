@@ -5,7 +5,6 @@ from leaf_dev.in_page import InPage
 
 card_minimum = InPage("tests/in_page/render_send_placement.js", "cardMinimum")
 comment_room = InPage("tests/in_page/render_send_placement.js", "commentRoom")
-opening_above = InPage("tests/in_page/render_send_placement.js", "openingAbove")
 note_expansion = InPage("tests/in_page/render_send_placement.js", "noteExpansion")
 expansion = InPage("tests/in_page/render_send_placement.js", "expansion")
 room_under = InPage("tests/in_page/render_send_placement.js", "roomUnder")

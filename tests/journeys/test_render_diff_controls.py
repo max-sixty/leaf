@@ -436,7 +436,7 @@ def test_worktree_disclosures_keep_diff_reading_state_and_unknown_totals(
     expect(overview).to_contain_text("2 files")
     expect(overview).to_contain_text("+2")
     expect(overview).to_contain_text("−2")
-    expect(overview).to_contain_text("1 unavailable")
+    expect(overview).to_contain_text("1 not counted")
     expect(page.locator("#empty").get_by_text("No worktrees supplied")).to_be_visible()
     expect(
         page.locator("#empty").get_by_text("0 files", exact=True)
@@ -687,6 +687,8 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             f"@@ -1 +1 @@\n-old\n+{value}\n"
         )
 
+    # Enough files after the two the test reads that the navigator scrolls.
+    others = "".join(patch(f"vendor/{n:02}.py", "same") for n in range(20))
     url = serve(
         leaf_page(
             "Browse patch files",
@@ -701,6 +703,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
         patch_manifest(
             patch("src/importer.py", "keep_names = True")
             + patch("tests/importer.py", "assert keep_names")
+            + others
         ),
     )
     page = open_page(browser, url)
@@ -731,7 +734,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     search.fill("")
     search.press("Tab")
     expect(row).to_be_focused()
-    folder = tree.get_by_role("treeitem", name=re.compile(r"^src,"))
+    folder = tree.get_by_role("treeitem", name="src", exact=True)
     page.keyboard.press("ArrowLeft")
     expect(folder).to_be_focused()
     page.keyboard.press("ArrowLeft")
@@ -747,23 +750,23 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     page.keyboard.press("ArrowDown")
     expect(row).to_be_focused()
     page.keyboard.press("ArrowDown")
-    expect(tree.get_by_role("treeitem", name=re.compile(r"^tests,"))).to_be_focused()
+    expect(tree.get_by_role("treeitem", name="tests", exact=True)).to_be_focused()
     page.keyboard.press("ArrowDown")
-    other = tree.get_by_role("treeitem", name=re.compile(r"importer\.py")).last
+    other = tree.get_by_role("treeitem", name=re.compile(r"importer\.py")).nth(1)
     expect(other).to_be_focused()
     page.keyboard.press("Enter")
-    expect(folds.last).to_have_attribute("open", "")
-    expect(folds.last.locator("pre")).to_contain_text("assert keep_names")
+    expect(folds.nth(1)).to_have_attribute("open", "")
+    expect(folds.nth(1).locator("pre")).to_contain_text("assert keep_names")
     expect(other).to_be_focused()
     if view == "file":
         expect(folds.first).not_to_be_visible()
-        expect(folds.last).to_be_visible()
+        expect(folds.nth(1)).to_be_visible()
         expect(other).to_have_attribute("aria-selected", "true")
         # Enter in search selects the focused match and opens it while keeping
         # the field's text and focus; Escape closes search and leaves it shown.
         for path, visible in [
             ("src/importer.py", folds.first),
-            ("tests/importer.py", folds.last),
+            ("tests/importer.py", folds.nth(1)),
         ]:
             match = tree.locator(f'[data-item-path="{path}"]')
             search.fill(path)
@@ -777,27 +780,28 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             expect(visible).to_be_visible()
             search.press("Tab")
             expect(match).to_be_focused()
-        folds.last.locator("summary").press("{")
+        folds.nth(1).locator("summary").press("{")
         expect(folds.first).to_be_visible()
-        expect(folds.last).not_to_be_visible()
+        expect(folds.nth(1)).not_to_be_visible()
         expect(row).to_have_attribute("aria-selected", "true")
         expect(other).to_have_attribute("aria-selected", "false")
         # Drawing new evidence does not take ownership of a selection made while that
         # drawing is in flight. Hold the drawing to make the ordering exact.
-        diff_holds.hold_diffs(page, None)
+        diff_holds.hold_diffs(page)
         page_data_model.cmd_data_set(
             serve.page_dir,
             "change",
             patch_manifest(
                 patch("src/importer.py", "new_names = True")
                 + patch("tests/importer.py", "assert new_names")
+                + others
             ),
         )
-        diff_holds.holds.wait(page, None)
+        diff_holds.holds.wait(page, 1)
         folds.first.locator("summary").press("}")
         diff_holds.release_diffs(page)
-        expect(folds.last.locator("pre")).to_contain_text("assert new_names")
-        expect(folds.last).to_be_visible()
+        expect(folds.nth(1).locator("pre")).to_contain_text("assert new_names")
+        expect(folds.nth(1)).to_be_visible()
         expect(folds.first).not_to_be_visible()
         expect(other).to_have_attribute("aria-selected", "true")
         expect(row).to_have_attribute("aria-selected", "false")

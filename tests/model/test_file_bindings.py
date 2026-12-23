@@ -16,7 +16,7 @@ from interact_support import (
     PAGE,
     STATED_TIMEOUT,
     TOKEN,
-    check_findings,
+    declare_data_input,
     fetch,
     lock_contention,
     read_page_data,
@@ -27,7 +27,7 @@ from interact_support import (
 
 from leaf.base.files import latest_revision
 from leaf.base.locations import PATH_LOCKS, path_lock_key
-from leaf.base.state import state_home
+from leaf.base.state import page_key, state_home
 from leaf.commands.cli import cli
 from leaf.log.construction import input_readings
 from leaf.records.page_data import cmd_data_clear, cmd_data_set
@@ -42,6 +42,7 @@ from leaf.source.file_bindings import (
     bind_file,
     bound_files,
     bound_paths,
+    granted_files,
     labels,
     read_file,
     save_file,
@@ -64,9 +65,9 @@ def test_explicit_cli_binding_and_lossless_save(page_dir, tmp_path):
         "label": "notes.md",
         "bytes": target.stat().st_size,
     }
-    assert BINDINGS.read(page_dir / "files.json") == {
-        "bindings": {"notes": str(target.resolve())}
-    }
+    kept = state_home() / "file-bindings" / f"{page_key(page_dir)}.json"
+    for record in (page_dir / "files.json", kept):
+        assert BINDINGS.read(record) == {"bindings": {"notes": str(target.resolve())}}
     original = read_file(page_dir, "notes")
     assert original is not None
     assert original["text"] == "# café\n\nhello\n"
@@ -164,6 +165,80 @@ def test_a_file_in_the_page_directory_moves_with_the_page(page_dir, tmp_path):
     assert target.read_text() == "replicas: 3\n"
 
 
+def test_the_pages_own_record_grants_only_files_in_its_directory(
+    server, page_dir, tmp_path
+):
+    """Whoever writes the page can write its `files.json`, so a path there that leaves
+    the page's directory, however it is spelled, names no file to read, save or name
+    others by. A file it names inside the directory reaches only that directory."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("kept\n")
+    (page_dir / "linked.txt").symlink_to(outside)
+    (page_dir / "linked").symlink_to(tmp_path)
+    (page_dir / "notes.txt").write_text("notes\n")
+    (page_dir / "beside.txt").write_text("beside\n")
+    written = {
+        "absolute": str(outside),
+        "climbing": os.path.relpath(outside, page_dir),
+        "winding": f"page/../{os.path.relpath(outside, page_dir)}",
+        "link": "linked.txt",
+        "through": "linked/outside.txt",
+        "notes": "notes.txt",
+    }
+    BINDINGS.write(page_dir / "files.json", {"bindings": written})
+
+    for binding in written.keys() - {"notes"}:
+        for path in ("", "/beside?path=outside.txt", f"/beside?path={outside}"):
+            _status, raw = fetch(f"{server}/api/files/{binding}{path}")
+            assert b"kept" not in raw, (binding, path)
+        with pytest.raises(FileBindingError):
+            save_file(page_dir, binding, {"revision": "0" * 64, "text": "changed\n"})
+    sources = json.loads(fetch(f"{server}/api/state")[1])["data"]["sources"]
+    assert "kept" not in json.dumps(sources)
+    assert sources["notes"]["value"]["text"] == "notes\n"
+    beside = f"{server}/api/files/notes/beside?path="
+    assert fetch(f"{beside}beside.txt") == (200, b"beside\n")
+    for name in (str(outside), os.path.relpath(outside, page_dir), "linked.txt"):
+        assert fetch(beside + urllib.parse.quote(name))[0] == 404
+    assert outside.read_text() == "kept\n"
+
+
+def test_a_grant_outside_the_page_stays_with_the_page_it_was_given_to(
+    page_dir, tmp_path
+):
+    """A copy of the page holds none of its grants of files outside it, and the agent
+    hears how to give it one. Neither does a new page made where a deleted one stood, or
+    a page moved there. A binding names one file: moving it into the page's directory
+    and out again leaves no grant behind."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside\n")
+    inside = page_dir / "inside.txt"
+    inside.write_text("inside\n")
+    bind_file(page_dir, "notes", outside)
+    copy = tmp_path / "copy"
+    shutil.copytree(page_dir, copy)
+    assert bound_paths(copy) == {}
+    named = granted_files(copy)["notes"]
+    assert named["path"] == str(outside.resolve())
+    assert f"leaf file bind {copy} notes {outside.resolve()}" in named["error"]
+
+    bind_file(page_dir, "notes", inside)
+    assert bound_paths(page_dir) == {"notes": inside.resolve()}
+    bind_file(page_dir, "notes", outside)
+    assert bound_paths(page_dir) == {"notes": outside.resolve()}
+
+    (copy / "own.txt").write_text("own\n")
+    bind_file(copy, "notes", copy / "own.txt")
+    page_dir.rename(tmp_path / "aside")
+    copy.rename(page_dir)
+    assert bound_paths(page_dir) == {"notes": page_dir.resolve() / "own.txt"}
+
+    shutil.rmtree(page_dir)
+    result = CliRunner().invoke(cli, ["page", "init", str(page_dir)])
+    assert result.exit_code == 0, result.output
+    assert bound_paths(page_dir) == {}
+
+
 def test_file_saves_preserve_special_permission_bits(page_dir, tmp_path):
     target = tmp_path / "executable"
     target.write_text("original\n")
@@ -205,9 +280,11 @@ def test_cli_unbinding_revokes_open_editor_access_only_for_its_grant(
     posted = json.dumps(
         {"revision": original["revision"], "text": "old draft\n"}
     ).encode()
-    status, raw = fetch(url, data=posted, headers={"Origin": server})
+    status, raw = fetch(url, data=posted)
     assert status == 400
-    assert json.loads(raw)["error"] == "No file is bound as 'notes'."
+    assert json.loads(raw)["error"] == (
+        "No file is bound as 'notes'. Run `leaf file bind` to choose one."
+    )
     assert target.read_text() == "saved work\n"
     assert read_file(page_dir, "other") == original
 
@@ -321,10 +398,10 @@ def test_two_pages_share_one_target_write_lock(tmp_path, monkeypatch):
     assert target.read_text() == "first\n"
 
 
-def test_http_file_door_requires_key_and_origin(server, page_dir, tmp_path):
-    """A save of a bound file needs the page's key and the page's own origin. Bound
-    files stand outside revisions, so a tab yet to take in the newest revision saves
-    as any other tab does."""
+def test_the_file_door_requires_the_key(server, page_dir, tmp_path):
+    """A save of a bound file needs the page's key. Bound files stand outside
+    revisions, so a tab yet to take in the newest revision saves as any other tab
+    does."""
     target = tmp_path / "notes.txt"
     target.write_text("hello\n")
     bind_file(page_dir, "notes", target)
@@ -337,34 +414,24 @@ def test_http_file_door_requires_key_and_origin(server, page_dir, tmp_path):
     # A binding the page lacks reads as no file, and only a save against it refuses.
     assert fetch(f"{server}/api/files/unbound") == (200, b"null")
     posted = json.dumps({"revision": original["revision"], "text": "edited\n"}).encode()
-    assert (
-        fetch(f"{server}/api/files/unbound", data=posted, headers={"Origin": server})[0]
-        == 400
-    )
-    assert fetch(url, data=posted, headers={})[0] == 403
-    assert (
-        fetch(url, data=posted, headers={"Origin": "https://untrusted.example"})[0]
-        == 403
-    )
-    assert fetch(url, data=b"[]", headers={"Origin": server})[0] == 400
+    assert fetch(f"{server}/api/files/unbound", data=posted)[0] == 400
+    assert fetch(url, data=b"[]")[0] == 400
     shown = latest_revision(page_dir)
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", "<p>Later.</p></main>")
     )
     activation = activate_source(page_dir)
     assert activation.error is None and activation.revision != shown, activation
-    status, raw = fetch(
-        url, data=posted, headers={"Origin": server, "Leaf-View-Revision": str(shown)}
-    )
+    status, raw = fetch(url, data=posted, headers={"Leaf-View-Revision": str(shown)})
     assert status == 200, raw
     assert json.loads(raw)["text"] == "edited\n"
     assert target.read_text() == "edited\n"
-    status, raw = fetch(url, data=posted, headers={"Origin": server})
+    status, raw = fetch(url, data=posted)
     assert status == 409
     assert json.loads(raw)["current"]["text"] == "edited\n"
 
     target.unlink()
-    for operation in ({}, {"data": posted, "headers": {"Origin": server}}):
+    for operation in ({}, {"data": posted}):
         status, raw = fetch(url, **operation)
         assert status == 400
         assert json.loads(raw)["error"].startswith("Could not access the bound file:")
@@ -387,12 +454,7 @@ def test_http_file_door_requires_key_and_origin(server, page_dir, tmp_path):
         address = f"http://127.0.0.1:{preview.server_address[1]}"
         assert fetch(f"{address}/files.json")[0] == 404
         assert fetch(f"{address}/api/files/notes") == (200, b"null")
-        assert (
-            fetch(
-                f"{address}/api/files/notes", data=posted, headers={"Origin": address}
-            )[0]
-            == 403
-        )
+        assert fetch(f"{address}/api/files/notes", data=posted)[0] == 403
 
 
 def test_a_live_page_answers_the_files_a_bound_file_names_sandboxed(
@@ -431,7 +493,7 @@ def test_a_bound_file_write_moves_the_page_reading_and_its_source_s_run(
     """An editor reads its file only when the state answer's source for the binding
     names another write, so a write outside Leaf moves the reading a visible tab polls
     and that source's run, and so do rewriting the same bytes, a same-size rewrite that
-    puts the old modification time back, and a file becoming unreadable, which the
+    puts the old modification time back, and a file going missing, which the
     source then reports, and a symlink put in its path, which a read refuses, and
     taken out again."""
     folder = tmp_path / "notes"
@@ -466,14 +528,13 @@ def test_a_bound_file_write_moves_the_page_reading_and_its_source_s_run(
         os.utime(target, ns=(written.st_atime_ns, written.st_mtime_ns))
 
     assert moves(same_size_at_the_old_time)["value"]["text"] == "BRAVO\n"
-    try:
-        unreadable = moves(lambda: target.chmod(0))
-        assert (
-            unreadable["error"] == "Could not access the bound file: Permission denied."
-        )
-    finally:
-        target.chmod(0o644)
-    assert source()["value"]["text"] == "BRAVO\n"
+    aside = tmp_path / "aside"
+    missing = moves(lambda: target.rename(aside))
+    assert (
+        missing["error"]
+        == "Could not access the bound file: No such file or directory."
+    )
+    assert moves(lambda: aside.rename(target))["value"]["text"] == "BRAVO\n"
 
     moved = tmp_path / "moved"
 
@@ -594,29 +655,18 @@ def test_a_bound_file_is_the_page_s_source_under_its_binding(
 
 def test_an_input_of_another_contract_can_t_take_a_bound_file(page_dir, tmp_path):
     """A widget input reading another contract than a file's draws nothing from it, so
-    `page check` refuses markup that binds a file's id there, and the widget's
-    construction says the input has no value it can draw."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "</main>",
-            '<p><lf-num id="count-num" source="count" run="r1">3</lf-num></p>\n</main>',
-        )
-    )
+    the widget's construction says the input has no value it can draw."""
+    declare_data_input(page_dir, "count", {"type": "number"}, activate=False)
     target = tmp_path / "count.txt"
     target.write_text("3\n")
     bind_file(page_dir, "count", target)
-    status, findings = check_findings(page_dir)
-    assert status != 0
-    assert [finding.code for finding in findings if finding.refuses] == [
-        "file-contract"
-    ]
 
     registry = read_page_registry(page_dir).registry
-    measurement = input_readings(
-        {"id": "count-num", "source": "count", "run": "r1"},
-        registry["lf-num"],
+    reading = input_readings(
+        {"id": "test-data", "source": "count"},
+        registry["lf-test-data"],
         read_page_data(page_dir),
         page_dir,
         bound_paths(page_dir),
-    )["measurement"]
-    assert (measurement["available"], "value" in measurement) == (False, False)
+    )["data"]
+    assert (reading["available"], "value" in reading) == (False, False)

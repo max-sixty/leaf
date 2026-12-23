@@ -19,21 +19,22 @@ from journeys.test_render_read_state import (
     _thread_row,
 )
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, panel_comment
+from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_layout import overlapped_words
 from render_harness import (
     NO_ANSWER_CONSOLE,
+    SHOW_AS,
     CutOff,
     _traffic,
     consume_browser_errors,
     expect_preview_words,
     fetch_whole_state,
+    hide_and_show,
     holding,
     http_error_console,
     open_page,
     open_threads,
     panel_settled,
-    reopen_news,
     reported_browser_errors,
     resized,
     round_trip,
@@ -103,6 +104,38 @@ def test_opening_threads_acknowledges_the_first_visible_answer(
     ]
 
 
+def test_a_browser_a_script_drives_marks_nothing_read_or_seen(browser, serve):
+    """An agent opens the user's page in a browser it drives, to check its work. What
+    that browser shows stays unread, and the revision it shows doesn't count as one the
+    user saw. The user's own browser, taken through the same thread, marks both, so the
+    driven one had in view everything that marking them takes."""
+    url = live_url(serve(PANEL_PAGE))
+    root = panel_comment(
+        serve.page_dir, "An answer the user hasn't seen.", author="agent"
+    )
+
+    def read_and_leave(page):
+        open_panel_thread(page, root)
+        rendered(page)
+        page.evaluate(SHOW_AS, "hidden")
+        round_trip(page)
+        return [
+            event["kind"]
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] in ("read", "seen")
+        ]
+
+    driven = browser.unwatched.new_page(viewport={"width": 1200, "height": 900})
+    driven.goto(url)
+    wait_until_ready(driven)
+    assert read_and_leave(driven) == []
+
+    page = open_page(browser, url)
+    _expect_news(page)
+    assert read_and_leave(page) == ["read", "seen"]
+    _expect_news(page, False)
+
+
 def test_authored_reply_is_read_when_its_visible_body_is_shown(browser, serve):
     url = serve(PANEL_PAGE)
     root = thread_model.cmd_comment(
@@ -127,23 +160,21 @@ def test_authored_reply_is_read_when_its_visible_body_is_shown(browser, serve):
     expect(view.locator("#read-choice")).to_be_visible()
 
 
-def test_a_wide_code_reply_is_acknowledged_once_shown(browser, serve):
-    """Content inside a message that scrolls on its own, like a code block that keeps
-    its long line, is part of what was shown; it does not hold the message unread."""
+def test_a_wide_table_reply_is_acknowledged_once_shown(browser, serve):
+    """Content inside a message that scrolls on its own, like a table of many columns,
+    is part of what was shown; it does not hold the message unread."""
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "The earlier user thread.")
     root = panel_comment(
         serve.page_dir,
-        'Run this:\n\n<pre style="white-space: pre"><code>'
-        + "leaf page state --json " * 40
-        + "</code></pre>",
+        "The runs:\n\n" + "\n".join(["| run " * 40 + "|", "| --- " * 40 + "|"]),
         author="agent",
     )
     page = open_page(browser, url)
     with sending(page, "wide reply read"):
         view = open_panel_thread(page, root)
-    code = view.locator(f'.lf-msg[data-lf-message="{root}"] pre').first
-    assert code.evaluate("element => element.scrollWidth > element.clientWidth")
+    table = view.locator(f'.lf-msg[data-lf-message="{root}"] table')
+    assert table.evaluate("element => element.scrollWidth > element.clientWidth")
     assert _read_events(serve.page_dir)[-1]["messages"] == [
         {"message": root, "version": root}
     ]
@@ -213,7 +244,7 @@ def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, ser
 
     page.route("**/api/**", fail_api)
     # A server that went down ends the news stream the page already holds.
-    reopen_news(page)
+    hide_and_show(page)
     try:
         # Opening the thread while the server is down may fire at most one read
         # attempt before reach flips unreachable, and must not spin across frames.
@@ -367,7 +398,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
 
     mark = _leaf(page)
     expect(mark).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · 1 thread with news · ")
+        "aria-label", re.compile(r"^Threads · 1 unread thread · ")
     )
     expect(mark.locator(".lf-fp-news-dot")).to_be_visible()
     thread_control_width = mark.bounding_box()["width"]

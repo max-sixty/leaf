@@ -1,12 +1,12 @@
 """What registry validation refuses in a widget declaration: detail schemas, extensions,
 formats, patterns, rendering owners, questions, retirement and references."""
 
+import json
 from copy import deepcopy
 
 import pytest
 from interact_support import (
     _agent_verb_answers,
-    _body_record_with_nested_widget,
     _body_record_with_prose,
     _mutated_registry_check,
     _report_authored_detail,
@@ -20,6 +20,8 @@ from interact_support import (
     element_declaration,
     found,
     registry_refusal,
+    stamped,
+    state_json,
 )
 
 from leaf.base.schema import DATA_CONTRACT_NAME, DATA_SOURCE_NAME, ELEMENT_ID
@@ -224,7 +226,7 @@ def test_check_refuses_malformed_registry_extensions(page_dir, key, value):
         # The gate compares record forms, so a recordless report declares
         # nothing a version could be checked against.
         (_report_no_record, "invalid-declaration", {}),
-        (_report_undeclared_attr, "record-undeclared", {"attr": "phase"}),
+        (_report_undeclared_attr, "record-type", {"attr": "phase"}),
         # The destination owns the payload schema; a report cannot author another.
         (_report_authored_detail, "invalid-declaration", {}),
         # Reports replay through the widget's render(), so the widget needs a module.
@@ -234,7 +236,6 @@ def test_check_refuses_malformed_registry_extensions(page_dir, key, value):
         # The user answers their own question; the agent's news never does.
         (_agent_verb_answers, "awaits-value", {}),
         (_body_record_with_prose, "body-content", {}),
-        (_body_record_with_nested_widget, "body-nested", {}),
         (
             lambda r: r["lf-options"].__setitem__("content", "empty"),
             "attribute-content",
@@ -361,16 +362,12 @@ def test_patterns_read_as_the_browser_reads_them(page_dir):
         ("optional-words", "creates-detail"),
         ("extra-field", "creates-detail"),
         ("widget-unit", "creates-unit"),
-        ("wrong-owner", "creates-owner"),
-        ("non-markup", "creates-content"),
-        ("extra-required", "creates-required"),
         ("report-creates", "invalid-declaration"),
     ],
 )
 def test_generated_child_declaration_closes_its_boundary(page_dir, mutation, code):
     registry = vocabulary(page_dir)
     add = registry["lf-options"]["verbs"]["add"]
-    option = registry["lf-option"]
     if mutation == "missing-member":
         del add["creates"]["child"]
     elif mutation == "unknown-child":
@@ -380,13 +377,12 @@ def test_generated_child_declaration_closes_its_boundary(page_dir, mutation, cod
     elif mutation == "extra-field":
         add["detail"]["properties"]["note"] = {"type": "string"}
     elif mutation == "widget-unit":
+        # Each child the user adds would replace the one before.
         add["unit"] = "widget"
-    elif mutation == "wrong-owner":
-        option["owners"] = ["lf-board"]
-    elif mutation == "non-markup":
-        option["content"] = "members"
-    elif mutation == "extra-required":
-        option["attributes"]["required"].append("for")
+        add["detail"]["properties"]["widget"] = add["detail"]["properties"].pop(
+            "option"
+        )
+        add["detail"]["required"] = ["widget", add["creates"]["words"]]
     elif mutation == "report-creates":
         registry["lf-test-worker"]["verbs"]["state"]["creates"] = {
             "child": "lf-option",
@@ -419,7 +415,7 @@ def test_composition_writes_the_grammar_of_each_name_leaf_looks_up(page_dir):
         shape={"type": "string"},
     )
     named["refers"] = {"about": {}}
-    named["inputs"] = {"feed": {"contract": "measured-scalar", "source": "source"}}
+    named["inputs"] = {"feed": {"contract": "text-document", "source": "source"}}
     named["verbs"] = {
         "submit": {
             "unit": "widget",
@@ -619,6 +615,18 @@ def test_runtime_features_require_a_module(page_dir, tag, key, fallback):
     assert key in refused.values["keys"]
 
 
+def test_a_picture_with_parts_needs_no_module(page_dir):
+    """A page's own script can name the parts of a canvas the page declares."""
+    declare_vocabulary(
+        page_dir,
+        vocabulary(page_dir)
+        | {"lf-bare": {"description": "x", "visual": {"prefixes": ["cell:"]}}},
+    )
+
+    _, findings = check_findings(page_dir)
+    assert not found(findings, "needs-module")
+
+
 def test_a_fact_read_through_another_names_the_one_it_lacks(page_dir):
     """A retiring member is read through its owners, so a declaration without them
     is refused naming both facts."""
@@ -651,6 +659,41 @@ def test_check_refuses_a_retirement_outcome_its_parent_does_not_decide(page_dir)
     assert found(
         findings, "retired-when", "<lf-old>", outcome="approve", owner="lf-suggestion"
     )
+
+
+@pytest.mark.parametrize(
+    ("declarations", "code"),
+    [
+        ([], "registry-json"),
+        (
+            {"lf-local": {"description": "x", "flow": {"when": {"pick": [True]}}}},
+            "undeclared-attributes",
+        ),
+        (
+            {
+                "lf-local": {
+                    "description": "x",
+                    "owners": ["lf-suggestoin"],
+                    "retired-when": "accept",
+                }
+            },
+            "retired-when",
+        ),
+    ],
+)
+def test_a_broken_page_registry_leaves_the_live_revision_served(
+    page_dir, declarations, code
+):
+    """The page server reads the saved registry as the agent edits it, so a fault there
+    is a finding `page check` reports while the page keeps its last revision."""
+    stamped(page_dir)
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page" / "registry.json").write_text(json.dumps(declarations))
+
+    status, findings = check_findings(page_dir)
+    assert status != 0
+    assert found(findings, code), findings
+    assert state_json(page_dir)["active"]["revision"] == 1
 
 
 @pytest.mark.parametrize("fault", ["per-part", "agent-written"])
@@ -690,13 +733,13 @@ def test_a_boolean_attribute_schema_is_refused_beside_a_layer_fault(page_dir, sc
     fact's problem."""
     registry = deepcopy(read_page_registry(page_dir).registry)
     registry["lf-pane"]["attributes"]["properties"]["label"] = schema
-    registry["$languages"]["paths"][".zz"] = "unnamed"
+    registry[".callout"] = {"description": "A callout."}
 
     with pytest.raises(registry_contract.RegistryError) as refused:
         registry_validation.validate_registry(registry, "test registry")
 
     assert [(f.code, f.at) for f in refused.value.findings] == [
-        ("undeclared-language", ""),
+        ("layer-idiom", ""),
         ("reading-role-attr", "<lf-pane>"),
     ]
 
@@ -724,22 +767,8 @@ def test_a_deciding_verb_without_outcomes_is_reported_by_each_reader(page_dir):
             "lf-options",
             "awaits",
             {"when": {"pick": [True]}},
-            "predicate-attribute",
-            {"key": "awaits", "attr": "pick"},
-        ),
-        (
-            "lf-options",
-            "exhibit",
-            {"when": {"pick": [True]}},
-            "predicate-attribute",
-            {"key": "exhibit", "attr": "pick"},
-        ),
-        (
-            "lf-options",
-            "flow",
-            {"when": {"pick": [True]}},
-            "predicate-attribute",
-            {"key": "flow", "attr": "pick"},
+            "undeclared-attributes",
+            {"key": "awaits", "names": ["pick"]},
         ),
         (
             "lf-options",
@@ -765,9 +794,9 @@ def test_a_deciding_verb_without_outcomes_is_reported_by_each_reader(page_dir):
         (
             "lf-options",
             "exhibit",
-            {"when": {"id": ["NOT-VALID"]}},
+            {"when": {"id": ["not:valid"]}},
             "predicate-schema",
-            {"key": "exhibit", "attr": "id", "value": "NOT-VALID"},
+            {"key": "exhibit", "attr": "id", "value": "not:valid"},
         ),
         (
             "lf-suggestion",

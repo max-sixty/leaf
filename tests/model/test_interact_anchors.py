@@ -23,6 +23,7 @@ from interact_support import (
     found,
     fresh_process,
     leaf,
+    moved_threads,
     owed_answers,
     page_state,
     questions_on_user,
@@ -44,6 +45,8 @@ from leaf.commands import hook_transport as hook_transport_model
 from leaf.log import event_log as events_model
 from leaf.log.events import build_threads, logged_fragment
 from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check import command as render_command_model
+from leaf.pages.render_check.command import starting_browser
 from leaf.records import render_reading as render_reading_model
 from leaf.records.revisioning import activate_source
 from leaf.serving.served_state.context import read_page
@@ -757,6 +760,7 @@ def test_a_part_no_browser_could_check_is_taken_with_a_note(
     for variable in browser_model.VARIABLES:
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv(browser_model.VARIABLE, str(tmp_path / "not-a-browser"))
+    monkeypatch.setattr(render_command_model, "starting_browser", starting_browser)
     (page_dir / "index.html").write_text(FLOW_PAGE)
     stamped(page_dir)
 
@@ -910,7 +914,7 @@ def test_reply_replacement_precedes_automatic_fallback_for_other_threads(page_di
     threads = {t["id"]: t for t in state_json(page_dir)["threads"]}
     assert threads[roots[0]["id"]]["anchor"] == reply["anchor"]
     assert threads[roots[1]["id"]]["anchor"] == {"element": "wording"}
-    moves = [e for e in events_model.read_events(page_dir) if e["kind"] == "reanchor"]
+    moves = moved_threads(events_model.read_events(page_dir))
     assert [e["thread"] for e in moves] == [roots[1]["id"]]
 
 
@@ -973,7 +977,7 @@ def test_a_revision_leaves_a_thread_whose_section_a_decision_hides(page_dir):
         {"kind": "undo", "author": "user", "undoes": accepted["id"], "answered": False},
     )
     events = events_model.read_events(page_dir)
-    assert not any(event["kind"] == "reanchor" for event in events)
+    assert not moved_threads(events)
     assert build_threads(events, {})[root["id"]]["anchor"] == root["anchor"]
 
 
@@ -1131,11 +1135,9 @@ def test_page_check_names_no_move_of_a_withdrawn_reaction(page_dir):
         original.replace('<p id="wording">Alpha and Gamma</p>', "")
     )
     assert activate_source(page_dir).created
-    assert [
-        e["thread"]
-        for e in events_model.read_events(page_dir)
-        if e["kind"] == "reanchor"
-    ] == [root["id"]]
+    assert [m["thread"] for m in moved_threads(events_model.read_events(page_dir))] == [
+        root["id"]
+    ]
     append_carried_log_record(
         page_dir, {"kind": "undo", "author": "user", "undoes": root["id"]}
     )
@@ -1180,7 +1182,7 @@ def test_a_stamp_preserves_threads_its_restatement_reopens(page_dir):
     events = events_model.read_events(page_dir)
     thread = build_threads(events, {})[root["id"]]
     assert not thread["resolved"] and thread["anchor"] == {"element": "wording"}
-    assert events[-1]["kind"] == "reanchor" and events[-1]["revision"] == 3
+    assert events[-1]["moved"] and events[-1]["revision"] == 3
 
 
 def test_quote_preservation_reads_restated_body_at_the_candidate_revision(page_dir):
@@ -1237,7 +1239,7 @@ def test_a_stamp_detaches_a_reopened_quote_without_a_surviving_section(page_dir)
     thread = build_threads(events, {})[root["id"]]
     assert not thread["resolved"]
     assert thread["anchor"] is None
-    assert events[-1]["kind"] == "reanchor" and events[-1]["revision"] == 3
+    assert events[-1]["moved"] and events[-1]["revision"] == 3
 
 
 def _without_flag_first(page: str) -> str:
@@ -1308,7 +1310,7 @@ def test_a_thread_placed_from_an_earlier_version_names_its_removed_element(page_
         },
     )
 
-    assert root["element"] == FLAG_FIRST
+    assert root["facts"]["element"] == FLAG_FIRST
     [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
     assert thread["gone_element"] == FLAG_FIRST
 
@@ -1385,7 +1387,7 @@ def test_a_warm_state_read_parses_no_earlier_revision(page_dir, monkeypatch):
     assert activate_source(page_dir).created
     latest = files_model.latest_revision(page_dir)
     assert latest is not None
-    size = files_model.revision_path(page_dir, latest).stat().st_size
+    size = artifact_model.revision_path(page_dir, latest).stat().st_size
     # Room for one revision's parse.
     monkeypatch.setattr(artifact_model._Readings, "BUDGET", size + size // 2)
     parsed = []
@@ -1454,151 +1456,8 @@ def test_a_refused_stamp_does_not_publish_quote_fallbacks(page_dir):
     accepted = stamp(page_dir, "Revised")
     assert accepted.exit_code == 0, accepted.output
     events = events_model.read_events(page_dir)
-    assert events[-1]["kind"] == "reanchor" and events[-1]["thread"] == root["id"]
-    assert events[-2]["kind"] == "version" and events[-2]["revision"] == 2
-
-
-def test_an_interrupted_stamp_recovers_the_exact_journaled_revision(
-    page_dir, monkeypatch
-):
-    from leaf.records import revision_activation
-    from leaf.records.transaction import PageTransaction
-
-    original = PAGE.replace(
-        "<h2>Plan</h2>", '<h2>Plan</h2><p id="alpha">Alpha</p><p id="gamma">Gamma</p>'
-    )
-    (page_dir / "index.html").write_text(original)
-    stamp_version(page_dir)
-    roots = [
-        json.loads(comment(page_dir, "--quote", quote, "--text", "Keep this").output)
-        for quote in ("Alpha", "Gamma")
-    ]
-    both = '<p id="alpha">Alpha</p><p id="gamma">Gamma</p>'
-    revised = original.replace(both, "<p>Beta Delta</p>")
-    (page_dir / "index.html").write_text(revised)
-    append = revision_activation.append_admitted
-
-    def interrupted(page, event, **kwargs):
-        accepted = append(page, event, **kwargs)
-        if event["kind"] == "version":
-            raise RuntimeError("interrupted after durable note")
-        return accepted
-
-    with monkeypatch.context() as fault:
-        fault.setattr(revision_activation, "append_admitted", interrupted)
-        refused = stamp(page_dir, "Revised")
-        assert isinstance(refused.exception, RuntimeError)
-    assert files_model.latest_revision(page_dir) == 1
-    pending = events_model.read_events(page_dir)
-    assert pending[-1]["kind"] == "version" and pending[-1]["revision"] == 2
-    assert not any(e["kind"] == "reanchor" for e in pending)
-    (page_dir / "index.html").write_text(
-        original.replace(both, "<p>Later unrelated edit</p>")
-    )
-    with PageTransaction(page_dir) as page:
-        assert files_model.latest_revision(page_dir) == 2
-        assert files_model.revision_path(page_dir, 2).read_text() == revised
-        moves = [event for event in page.events if event["kind"] == "reanchor"]
-        assert {event["thread"] for event in moves} == {root["id"] for root in roots}
-    recovered = events_model.read_events(page_dir)
-    with PageTransaction(page_dir):
-        pass
-    assert events_model.read_events(page_dir) == recovered
-
-
-def test_an_explicit_replacement_is_durable_before_its_revision_appears(
-    page_dir, monkeypatch
-):
-    from leaf.records import revision_activation
-    from leaf.records.transaction import PageTransaction
-
-    original = PAGE.replace("</main>", "<p>Alpha</p></main>")
-    (page_dir / "index.html").write_text(original)
-    stamp_version(page_dir)
-    root = json.loads(
-        comment(page_dir, "--quote", "Alpha", "--text", "Keep this").output
-    )
-    revised = original.replace("Alpha", "Beta")
-    (page_dir / "index.html").write_text(revised)
-    args = [
-        "thread",
-        "reply",
-        str(page_dir),
-        root["id"],
-        "--quote",
-        "Beta",
-        "--text",
-        "Revised this.",
-    ]
-
-    def interrupted(*args, **kwargs):
-        raise RuntimeError("interrupted before required reply")
-
-    with monkeypatch.context() as fault:
-        fault.setattr(revision_activation, "append_admitted", interrupted)
-        refused = leaf(*args)
-        assert isinstance(refused.exception, RuntimeError)
-    with PageTransaction(page_dir) as page:
-        assert files_model.latest_revision(page_dir) == 1
-        assert not any(event["kind"] == "reply" for event in page.events)
-
-    with monkeypatch.context() as fault:
-        fault.setattr(revision_activation, "activate_artifact", interrupted)
-        refused = leaf(*args)
-        assert isinstance(refused.exception, RuntimeError)
-    assert files_model.latest_revision(page_dir) == 1
-    pending = events_model.read_events(page_dir)
-    assert pending[-1]["kind"] == "reply" and pending[-1]["anchor"]["quote"] == "Beta"
-    (page_dir / "index.html").write_text(original.replace("Alpha", "Gamma"))
-    with PageTransaction(page_dir) as page:
-        assert files_model.latest_revision(page_dir) == 2
-        assert files_model.revision_path(page_dir, 2).read_text() == revised
-        assert page.events == pending
-
-
-def test_an_interrupted_activation_finishes_all_anchor_transitions(
-    page_dir, monkeypatch
-):
-    from leaf.records import revision_activation, revisioning
-
-    original = PAGE.replace(
-        "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha Gamma</p>'
-    )
-    (page_dir / "index.html").write_text(original)
-    stamp_version(page_dir)
-    roots = [
-        json.loads(comment(page_dir, "--quote", q, "--text", q).output)
-        for q in ("Alpha", "Gamma")
-    ]
-    (page_dir / "index.html").write_text(original.replace("Alpha Gamma", "Beta Delta"))
-    append = revision_activation.append_admitted
-
-    def interrupted(page, event, **kwargs):
-        append(page, event, **kwargs)
-        raise RuntimeError("interrupted after the first append")
-
-    with monkeypatch.context() as fault:
-        fault.setattr(revision_activation, "append_admitted", interrupted)
-        import pytest
-
-        with pytest.raises(RuntimeError, match="interrupted after"):
-            revisioning.activate_source(page_dir)
-    assert files_model.latest_revision(page_dir) == 1
-    # The activation naming the bundle is the publication's prerequisite; neither
-    # anchor has moved yet.
-    pending = events_model.read_events(page_dir)
-    assert pending[-1]["kind"] == "activation" and pending[-1]["revision"] == 2
-    assert not any(e["kind"] == "reanchor" for e in pending)
-    recovered = revisioning.activate_source(page_dir)
-    assert recovered.error is None and recovered.revision == 2 and not recovered.created
-    threads = {t["id"]: t for t in state_json(page_dir)["threads"]}
-    assert all(
-        threads[root["id"]]["anchor"] == {"element": "wording"} for root in roots
-    )
-    assert (
-        len([e for e in events_model.read_events(page_dir) if e["kind"] == "reanchor"])
-        == 2
-    )
+    assert events[-1]["kind"] == "version" and events[-1]["revision"] == 2
+    assert list(events[-1]["moved"]) == [root["id"]]
 
 
 def test_detach_is_a_distinct_reply_target_transition(page_dir):
@@ -1951,32 +1810,6 @@ def test_a_restated_draft_takes_the_pen_back_whichever_command_publishes_it(
     assert unplaced(gone) == 0
     kept = comment(page_dir, "--quote", "the rest apply live", "--text", "x")
     assert unplaced(kept) is None
-
-
-def test_repeating_restatement_retracts_a_new_edit_without_blocking_revision(page_dir):
-    """Each revision may restate its draft, including after a fresh user edit."""
-    drafted(page_dir)
-    edit(page_dir, "Adds --dry-run to purge and rebuild only.")
-    (page_dir / "index.html").write_text(RESTATED)
-    assert stamp(page_dir, "took the pen back").exit_code == 0
-    edit(page_dir, "Keep a fresh dry-run choice.", version=2)
-    assert (
-        unplaced(comment(page_dir, "--quote", "fresh dry-run choice", "--text", "x"))
-        is None
-    )
-
-    (page_dir / "index.html").write_text(
-        RESTATED.replace("<title>t</title>", "<title>t · again</title>")
-    )
-    repeated = stamp(page_dir, "again")
-    assert repeated.exit_code == 0, repeated.output
-    assert files_model.latest_revision(page_dir) == 3
-    assert (
-        unplaced(comment(page_dir, "--quote", "the rest apply live", "--text", "x"))
-        is None
-    )
-    gone = comment(page_dir, "--quote", "fresh dry-run choice", "--text", "x")
-    assert unplaced(gone) == 0
 
 
 def test_a_record_without_captured_state_does_not_block_or_rewrite_a_revision(page_dir):
@@ -2542,8 +2375,7 @@ def test_page_state_holds_a_decision_made_on_a_widget_an_agent_sent(page_dir):
 @pytest.mark.parametrize("native", [False, True])
 def test_message_html_may_not_declare_the_document(page_dir, native):
     """A message renders in every revision of its page, so a base, header, or import
-    map in one would redirect, navigate, or break that page for good. Handlers are the
-    author's to write, as in the page itself."""
+    map in one would redirect, navigate, or break that page for good."""
     stamped(page_dir)
     widget = (
         '<lf-group id="d1-decision" label="Choose one">\n<h3 id="d1-decision-h">Choose one</h3><lf-options id="d1">'
@@ -2559,8 +2391,6 @@ def test_message_html_may_not_declare_the_document(page_dir, native):
         refused = comment(page_dir, "--text", f"look:\n\n{declaration}\n\n{widget}")
         assert refused.exit_code != 0, declaration
         assert "document-declaration" in refused.output, refused.output
-    handled = '<p onclick="this.hidden = true">Hide me</p>\n\n' + widget
-    assert comment(page_dir, "--text", f"look:\n\n{handled}").exit_code == 0
 
 
 def test_data_widget_prose_members_are_quotable_without_admitting_source():

@@ -16,6 +16,7 @@ import { isPagePaint } from "../../readings/declared-marks.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { keeps } from "../../lib/keeps.js";
 import { registered } from "../../lib/effect-helpers.js";
+import { builtIn } from "../../lib/shadow-tree.js";
 import { Effect, Layer } from "/vendor/effect-ui.js";
 
 /** The coverage stamp, kept for as long as the document's root stands. */
@@ -73,11 +74,12 @@ export const projectionStamp = Layer.effectDiscard(
 export function shallowSigs(root         ) {
   const sigs = new Map();
   const siblingPositions = new Map                                      ();
-  const isAuthored = (node         ) => Boolean(node.id) && authored(node)(node);
+  const isAuthored = (node         ) =>
+    Boolean(builtIn(node, "id")) && authored(node)(node);
   for (const node of [root, ...root.querySelectorAll("[id]")]) {
     if (!isAuthored(node)) continue;
     const attrs = Object.fromEntries(
-      [...node.attributes]
+      [...builtIn(node, "attributes")]
         .filter((attribute) => !isPagePaint(attribute.name))
         .map((attribute) => ({ name: attribute.name, value: attribute.value }))
         .sort((left, right) => left.name.localeCompare(right.name))
@@ -87,16 +89,16 @@ export function shallowSigs(root         ) {
     let positions = siblingPositions.get(parent);
     if (!positions) {
       positions = new Map();
-      for (const sibling of parent?.children ?? [])
+      for (const sibling of parent ? builtIn(parent, "children") : [])
         if (isAuthored(sibling)) positions.set(sibling, positions.size);
       siblingPositions.set(parent, positions);
     }
     sigs.set(
-      node.id,
+      builtIn(node, "id"),
       JSON.stringify({
         tag: node.tagName,
         attrs,
-        parent: parent && isAuthored(parent) ? parent.id : "",
+        parent: parent && isAuthored(parent) ? builtIn(parent, "id") : "",
         index: positions.get(node) ?? -1,
       }),
     );

@@ -5,7 +5,7 @@ import re
 
 import pytest
 from in_page import drafts_reply_sessions
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, panel_comment
 from render_cases_layout import solid_png
@@ -13,6 +13,7 @@ from render_cases_navigation import patch_value
 from render_harness import (
     FAKE_RECOGNITION,
     LONG_PAGE,
+    PANEL,
     holding,
     leaf_page,
     margins_laid_out,
@@ -256,18 +257,7 @@ def send_button(page, surface, thread):
 
 
 @pytest.mark.parametrize(
-    "surface, answer",
-    [
-        pytest.param(
-            "panel",
-            "refused",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-            ),
-        ),
-        ("margin", "accepted"),
-    ],
+    "surface, answer", [("panel", "refused"), ("margin", "accepted")]
 )
 def test_reply_admission_finishes_or_restores_its_native_session(
     browser, serve, one_user, surface, answer
@@ -284,7 +274,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     card, field = open_reply(page, surface, root)
     words = "This reply still belongs to the resolved thread."
     write(field, words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -338,7 +328,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     next_words = "A saved reply written in the other tab."
     write(other, next_words)
     expect(field).to_have_js_property("value", next_words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -390,7 +380,7 @@ def test_the_caret_an_opening_places_begins_no_reply(browser, serve, threads):
     card moves on to the next thread, and at a solo passage it closes. It doesn't stand
     on the resolved thread over its empty box (replies.js)."""
     page, card, _box, roots = opened_by_a_click(browser, serve, threads)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
@@ -423,7 +413,7 @@ def test_the_user_s_own_act_in_an_opened_box_begins_their_reply(browser, serve, 
             while not box.evaluate("box => box.matches(':focus')"):
                 page.keyboard.press("Tab")
     expect(box).to_be_focused()
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
@@ -445,7 +435,7 @@ def test_a_tab_within_an_empty_reply_begins_no_reply(browser, serve):
     )
     page.keyboard.press("Shift+Tab")
     expect(box).to_be_focused()
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
@@ -473,7 +463,7 @@ def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_resolution(
     words = "A reply, typed without leaving the box."
     page.keyboard.type(words)
     expect(field).to_have_js_property("value", words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -511,7 +501,7 @@ def test_reply_editing_and_saved_words_have_separate_resolution_lifetimes(
         if resolution == "inactive-agent":
             page.keyboard.press("Escape")
             assert take_browser_errors(page) == []
-        events_model.append_event(
+        append_event(
             serve.page_dir,
             {
                 "kind": "resolve",
@@ -571,7 +561,7 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
     thread, field = open_reply(page, surface, root)
     words = "I still need to send this reply."
     write(field, words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -707,7 +697,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
     )
     url = serve(source)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -728,7 +718,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     words = "I still need to send my answer about that line."
     write(inline.locator("leaf-text"), words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -760,7 +750,7 @@ def test_a_reply_a_closed_disclosure_hides_dots_the_leaf_grey(browser, serve):
     )
     url = serve(source)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -806,7 +796,7 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
     )
     url = serve(source)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -832,7 +822,7 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
         page.keyboard.press("Backspace")
         words = ""
     if resolved:
-        events_model.append_event(
+        append_event(
             serve.page_dir,
             {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
         )
@@ -881,7 +871,7 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
         packages=("diff", "file-tree"),
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -905,13 +895,12 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     caret = reply.evaluate("node => node.selectionStart")
-    search = page.locator("#files").get_by_role("textbox")
+    first = page.locator("#files").get_by_role("treeitem").first
     for _ in range(20):
         page.keyboard.press("Tab")
-        if search.evaluate('node => node.matches(":focus")'):
+        if first.evaluate('node => node.matches(":focus")'):
             break
-    expect(search).to_be_focused()
-    page.keyboard.press("Tab")
+    expect(first).to_be_focused()
     page.keyboard.press("End")
     target = page.locator("#files").get_by_role(
         "treeitem", name=re.compile(r"^tests\.py,")
@@ -935,10 +924,6 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
     expect(resumed).to_have_js_property("selectionStart", caret)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     browser, serve
 ):
@@ -954,7 +939,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     source = source.replace("<body>", '<body data-annotations="page">', 1)
     url = serve(source)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -979,7 +964,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     write(inline.locator("leaf-text"), words)
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -1057,12 +1042,19 @@ def narrowed(page):
     return page.locator(".lf-fp-field leaf-text")
 
 
+def widened(page):
+    """Cross back to the wide window and take the panel's thread to its card."""
+    resized(page, 1440, 900)
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
+
+
 def test_a_reply_dictated_in_a_card_keeps_listening_as_the_panel_takes_its_thread(
     browser, serve
 ):
     """The user dictates a reply in a margin card and the window narrows: the panel
     takes the card's thread, and the microphone goes on writing what it hears into the
-    panel's box, and into the card's again as the window widens."""
+    panel's box, and into the card's again once the window widens and the user presses
+    Show on page."""
     page, card, reply = card_reply(browser, serve, init_script=FAKE_RECOGNITION)
     card.locator(".lf-thread-reply .lf-compose-dictate").click()
     page.wait_for_function("() => window.lfRecognizers.length === 1")
@@ -1076,7 +1068,7 @@ def test_a_reply_dictated_in_a_card_keeps_listening_as_the_panel_takes_its_threa
     page.evaluate(heard, "Keep the reaper")
     expect(field).to_have_js_property("value", "Keep the reaper")
 
-    resized(page, 1440, 900)
+    widened(page)
     expect(card).to_be_visible()
     page.evaluate(heard, "Keep the reaper running")
     expect(card.locator("leaf-text")).to_have_js_property(
@@ -1091,9 +1083,9 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     """A picture the user pastes into a margin card's reply is still uploading as the
     window narrows and the panel takes the thread. The upload belongs to the reply, not
     to the card's box: the panel's box shows it busy, the picture lands there beside
-    the words, and the page settles only once it stands in the shelf. Back in the card
-    as the window widens, Undo takes the picture back and leaves the words, and Redo
-    puts it back."""
+    the words, and the page settles only once it stands in the shelf. Back in the card,
+    by Show on page once the window widens, Undo takes the picture back and leaves the
+    words, and Redo puts it back."""
     page, card, reply = card_reply(browser, serve)
     reply.click()
     page.keyboard.type("Keep the reaper")
@@ -1117,7 +1109,7 @@ def test_a_picture_pasted_into_a_card_s_reply_lands_as_the_panel_takes_its_threa
     kept = reply_draft(page)
     assert kept.startswith("Keep the reaper\n\n![Attached image](/media/"), kept
 
-    resized(page, 1440, 900)
+    widened(page)
     expect(card).to_be_visible()
     typed = card.locator("leaf-text")
     expect(typed).to_be_focused()

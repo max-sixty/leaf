@@ -108,6 +108,7 @@ test("a file closed across a revision opens without the rows its earlier parse d
         digits: 1,
         columns: 2,
         rows: [],
+        coloured: true,
       };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
       s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
@@ -116,6 +117,116 @@ test("a file closed across a revision opens without the rows its earlier parse d
     },
     { collapsed: true },
   ));
+
+/** Draws `path` as the story's Subscription for its rows would. @param {any} s
+ *  @param {string} path @param {{coloured?: boolean, expandedKey?: string}} [given] */
+const draw = (s, path, { coloured = false, expandedKey = "" } = {}) =>
+  s.send(
+    DiffMessage.RenderedFile({
+      path,
+      rendering: {
+        fileKey: parseOf(s, path),
+        expandedKey,
+        digits: 1,
+        columns: 2,
+        rows: [],
+        coloured,
+      },
+    }),
+  );
+/** The parse, by `fileKey`, a story's Subscription for `path` names. @param {any} s
+ *  @param {string} path */
+const parseOf = (s, path) =>
+  s.subscriptions
+    .find((/** @type {string} */ key) => key.includes(path))
+    .replaceAll("::", ":")
+    .replace(/^[a-z]+:(.*\.py)(:.*)?$/, "$1");
+/** The files a story has a Subscription of `kind` open for. @param {any} s
+ *  @param {string} kind */
+const under = (s, kind) =>
+  s.subscriptions.flatMap((/** @type {string} */ key) =>
+    key.startsWith(`${kind}:`) ? (key.match(/[a-z]\.py/) ?? []) : [],
+  );
+/** @param {any} s @param {string} path */
+const highlight = (s, path) =>
+  s.send(DiffMessage.Highlighted({ fileKey: parseOf(s, path) }));
+/** @param {string[]} paths */
+const patches = (...paths) => ({
+  value: { value: paths.map((path) => patch(path)).join(""), origin: null },
+});
+
+test("open files are highlighted once their plain rows stand, and land in batches", () =>
+  story(
+    (s) => {
+      const paths = ["a.py", "b.py", "c.py", "d.py", "e.py", "f.py"];
+      assert.deepEqual(under(s, "highlight"), []);
+      for (const path of paths) draw(s, path);
+      assert.deepEqual(under(s, "highlight"), paths);
+      // A closed file is highlighted no more.
+      s.send(DiffMessage.ToggledFile({ path: "f.py", open: false }));
+      assert.deepEqual(under(s, "highlight"), paths.slice(0, 5));
+      highlight(s, "a.py");
+      assert.deepEqual(under(s, "colour"), ["a.py"]);
+      highlight(s, "b.py");
+      assert.deepEqual(under(s, "colour"), ["a.py", "b.py"]);
+      // A file the user holds back stays due as others become ready.
+      draw(s, "b.py", { coloured: true });
+      highlight(s, "c.py");
+      assert.deepEqual(under(s, "colour"), ["a.py"]);
+      assert.deepEqual(under(s, "highlight"), ["d.py", "e.py"]);
+      highlight(s, "e.py");
+      assert.deepEqual(under(s, "colour"), ["a.py", "c.py", "e.py"]);
+    },
+    patches("a.py", "b.py", "c.py", "d.py", "e.py", "f.py"),
+  ));
+
+test("files opened after others are coloured land from the first again", () => {
+  const paths = ["a.py", "b.py", "c.py", "d.py"];
+  story(
+    (s) => {
+      for (const path of paths) {
+        s.send(DiffMessage.ToggledFile({ path, open: true }));
+        draw(s, path);
+        highlight(s, path);
+        draw(s, path, { coloured: true });
+        s.send(DiffMessage.ToggledFile({ path, open: false }));
+      }
+      for (const path of ["e.py", "f.py"]) {
+        s.send(DiffMessage.ToggledFile({ path, open: true }));
+        draw(s, path);
+      }
+      highlight(s, "e.py");
+      assert.deepEqual(under(s, "colour"), ["e.py"]);
+    },
+    { ...patches(...paths, "e.py", "f.py"), collapsed: true },
+  );
+});
+
+test("the files that are ready land once the last one still waiting is closed or fails", () => {
+  const paths = ["a.py", "b.py", "c.py", "d.py"];
+  /** @param {(s: any) => void} end */
+  const last = (end) =>
+    story(
+      (s) => {
+        for (const path of paths) draw(s, path);
+        for (const path of paths.slice(0, 3)) highlight(s, path);
+        assert.deepEqual(under(s, "colour"), ["a.py", "b.py"]);
+        end(s);
+        assert.deepEqual(under(s, "colour"), ["a.py", "b.py", "c.py"]);
+      },
+      patches(...paths),
+    );
+  last((s) => s.send(DiffMessage.ToggledFile({ path: "d.py", open: false })));
+  last((s) =>
+    s.send(
+      DiffMessage.FailedRenderFile({
+        path: "d.py",
+        fileKey: parseOf(s, "d.py"),
+        message: "no rows",
+      }),
+    ),
+  );
+});
 
 test("file view renders the file it shows, and the one a reveal selects", () =>
   story(
@@ -165,6 +276,7 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
               digits: 1,
               columns: 2,
               rows: [],
+              coloured: true,
             },
           }),
         );
@@ -258,7 +370,7 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
   story((s) => {
     s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
     s.send(DiffMessage.PressedFoldAll())
-      .expectExact(Announce.make({ words: "Collapsed all files" }))
+      .expectExact(Announce.make({ words: "Collapsed the files shown" }))
       .resolve(Announce, Component.noop);
     assert.deepEqual(s.model.folds, { "a.py": false });
     assert.deepEqual(foldsOf(s.model, props), { "a.py": false });
@@ -521,6 +633,7 @@ const drawn = (lines, gap) => ({
   shown: { before: "v1", after: "v1" },
   expandedKey: "",
   digits: 2,
+  coloured: true,
   columns: 2,
   rows: [
     ...lines.map((line) => ({

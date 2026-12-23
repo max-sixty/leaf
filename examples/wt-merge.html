@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Explain how wt merge works</title>
+    <title>What wt merge does</title>
     <meta
       name="description"
-      content="An interactive film of Worktrunk's wt merge, drawn live from flags and a scenario, beside the steps it runs. Flip a flag to re-plot the run, and comment on any commit, branch or hook."
+      content="Watch a Git command run step by step. Tick a flag, or make a test fail, and see what it would do instead."
     />
     <style>
       /* The film beside the steps it plays, stacked where the workspace flows. */
@@ -422,7 +422,7 @@
   <body>
     <main class="layout-workspace" id="merge-workspace">
       <header>
-        <h1>Explain how <code>wt merge</code> works</h1>
+        <h1>What <code>wt merge</code> does</h1>
       </header>
       <div id="merge-regions">
         <lf-pane id="merge-film-pane" label="Film">
@@ -432,11 +432,10 @@
           <header><h2>Steps in the selected run</h2></header>
           <div>
             <p id="lede">
-              Worktrunk's <code>wt merge</code> takes a finished branch to main in one
-              command. The film draws each step from the flags below it, so ticking
-              <code>--no-ff</code> or a failing test re-plots the run. Tap or hover a
-              commit, branch, worktree or hook to read its details; Inspect cycles
-              through them. Alt-click a part to comment on it.
+              <code>wt merge</code>, from the Git tool Worktrunk, lands a finished
+              branch on main in one command. Press Play to watch a run. Tick a flag, or
+              make a test fail, to see what changes. Point at a commit, branch or
+              worktree for its details, and Alt-click it to comment.
             </p>
             <lf-merge-steps id="merge-steps" for="merge-film">
               <ol>
@@ -470,7 +469,8 @@
                   </h3>
                   <p>
                     Uncommitted edits become a commit of their own. The default run
-                    skips this, because the squash stages them itself.
+                    skips this step, because the squash picks up uncommitted edits
+                    itself.
                   </p>
                   <p class="this-run"></p>
                 </li>

@@ -112,6 +112,7 @@ GLOBAL_ATTRIBUTES = "|".join(
 # anchors". Widgets aren't listed because the registry's schemas already demand ids
 # wherever pointing at one matters.
 SECTION_TAGS = {"section", "article"}
+HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 WHOLE_BLOCK_TAGS = {"aside", "pre", "table", "figure", "img", "svg", "video", "canvas"}
 # Where an aim that found no tighter id has escaped to: naming one of these is
 # naming most of the page.
@@ -295,11 +296,27 @@ def _local_resource(value: str) -> tuple[str, str] | None:
 
     A pure reading of the value, asked of every attribute a document carries, so it
     is kept by value: a layer's examples and a page's revisions repeat the same
-    attributes, each of which costs two WHATWG parses."""
+    attributes, each of which costs a WHATWG parse."""
     try:
         return resource_reference(value, "/index.html")
     except ReferenceError:
         return None
+
+
+# Each attribute by which HTML or SVG opens a document at a URL: a link, a form, or a
+# page set inside this one.
+_OPENS = frozenset(
+    {
+        ("a", "href"),
+        ("a", "xlink:href"),
+        ("area", "href"),
+        ("button", "formaction"),
+        ("form", "action"),
+        ("iframe", "src"),
+        ("input", "formaction"),
+        ("object", "data"),
+    }
+)
 
 
 def attribute_references(tag: str, name: str, value: str):
@@ -309,10 +326,13 @@ def attribute_references(tag: str, name: str, value: str):
     `src` or `srcset`, a poster, an SVG image, filter image, or use `href`, and a
     `<link>`'s `href` whatever relation it declares, such as a stylesheet, an icon, a
     preload or a prefetch.
+    An attribute that opens a document (`_OPENS`) carries a reference where it names a
+    file of the page's, under `/page/` or `/media/`. It may as well name another site,
+    an email address or a place in this page, so any other value stands as written.
     Any other attribute whose whole value is a page media path names that media — a
-    link to a screenshot, a widget's before and after shot. Capture keeps what these
-    name and delivery re-addresses exactly these, so a revision's record and its
-    delivered document agree about which references it has.
+    widget's before and after shot. Capture keeps what these name and delivery
+    re-addresses exactly these, so a revision's record and its delivered document agree
+    about which references it has.
     """
     normalized_tag = tag.lower()
     if name == "srcset":
@@ -327,11 +347,17 @@ def attribute_references(tag: str, name: str, value: str):
             and normalized_tag in {"feimage", "image", "use"}
         )
         or (
-            # A path under `/media/` takes a separator, written or escaped, that an
-            # id or a word lacks, so only a value holding one is parsed as a URL.
+            # A path under either directory takes a separator, written or escaped,
+            # that an id or a word lacks, so only a value holding one is parsed as a URL.
             any(separator in value for separator in "/\\%")
             and (reference := _local_resource(value)) is not None
-            and reference[0].startswith(f"/{MEDIA_DIR}/")
+            and (
+                reference[0].startswith(f"/{MEDIA_DIR}/")
+                or (
+                    (normalized_tag, name) in _OPENS
+                    and reference[0].startswith("/page/")
+                )
+            )
         )
     ):
         yield 0, len(value)
@@ -400,7 +426,7 @@ class SourceDocument:
     TurboHTML owns HTML recovery and source locations. This class retains Leaf's
     authoring-specific indexes and its stricter errors for ambiguous source constructs:
     element ids and their enclosing widget, external assets and metadata, each lf-*
-    element's attributes and direct contents, title and styles, and the
+    element's attributes and direct contents, styles, and the
     exact authored construction. It does not maintain a second element stack or
     tree-building grammar, and it keeps foreign SVG as exact source rather than
     reconstructing it.
@@ -420,6 +446,8 @@ class SourceDocument:
         self.data = source.encode("utf-8")
         self.digest = f"sha256:{hashlib.sha256(self.data).hexdigest()}"
         self.all_ids = []
+        # Ids this revision marks `restated`.
+        self.restated = set()
         # {tag, line, attrs, parent, direct, children, text, body, holder}
         self.lf_elements = []
         self.samples = []
@@ -435,6 +463,8 @@ class SourceDocument:
         # The record of each lf-* element, by where its start tag begins, for the
         # authoring walk: the parser hands out a new object per visit of an element.
         self._records = {}
+        self._controls = []
+        self._forms = {}
         tree = (
             turbohtml.parse_fragment(
                 source, context="template", scripting=True, source_locations=True
@@ -447,6 +477,21 @@ class SourceDocument:
         for child in self.tree.children:
             if isinstance(child, turbohtml.Element):
                 self._index(child, holder=None, in_svg=False)
+        if self.lf_elements:
+            for control in self._controls:
+                self._sends(control)
+
+    @property
+    def title(self) -> str:
+        """What the page is called: the text of its first `<title>`, as a browser's
+        `document.title` reads it, which passes by a drawing's and a template's."""
+        for title in self.tree.find_all("title"):
+            if title.namespace is turbohtml.Namespace.HTML and not title.closest(
+                "template"
+            ):
+                words = re.split(f"[{''.join(ASCII_WHITESPACE)}]", title.text)
+                return " ".join(filter(None, words))
+        return ""
 
     @cached_property
     def authoring(self) -> "Authoring":
@@ -471,10 +516,6 @@ class SourceDocument:
                 return current.position
             current = current.parent
         return (1, 0)
-
-    def line_of(self, element) -> int:
-        """The 1-based source line where `element` opens."""
-        return self._position(element)[0]
 
     def offsets(self, span) -> tuple[int, int]:
         """Where one of the parser's source spans starts and ends in this source, so
@@ -504,6 +545,8 @@ class SourceDocument:
             if identity:
                 self.all_ids.append(identity)
                 self.holders[identity] = holder
+                if "restated" in attrs:
+                    self.restated.add(identity)
             if tag.startswith("lf-"):
                 parent = element.parent
                 record = {
@@ -519,11 +562,17 @@ class SourceDocument:
                     "text": False,
                     "body": "",
                     "holder": holder,
+                    "sends": [],
                 }
                 self.lf_elements.append(record)
                 self._records[_start(element)] = record
                 if identity:
                     self.holders[identity] = record
+
+        if located and tag in ("button", "input"):
+            self._controls.append(element)
+        if located and tag == "form" and (named := element.attrs.get("id")):
+            self._forms.setdefault(named, element)
 
         if in_svg or (located and tag == "svg"):
             for child in element.children:
@@ -539,6 +588,58 @@ class SourceDocument:
 
         if tag == "template" and "data-sample" in element.attrs:
             self._sample_resources(element)
+
+    def _sends(self, control) -> None:
+        """Note on each lf-* element round both a submit button and its form where the two
+        stand (`sends`, which `sends_form` reads against a vocabulary). HTML decides which
+        buttons submit, except that an image button doesn't count here, and in which form:
+        the one its `form` names, or else the one around it. `method="dialog"` closes a
+        dialog and sends nothing. `lf-playground.ts` (`sends`) reads the same fact as it
+        draws."""
+        kind = (control.attrs.get("type") or "").lower()
+        invokes = "command" in control.attrs or "commandfor" in control.attrs
+        if (
+            kind in ("button", "reset")
+            or (control.tag == "input" and kind != "submit")
+            or (kind != "submit" and invokes)
+        ):
+            return
+        around = [at for at in control.ancestors if isinstance(at, turbohtml.Element)]
+        form = (
+            self._forms.get(control.attrs["form"])
+            if "form" in control.attrs
+            else next((at for at in around if at.tag == "form"), None)
+        )
+        if form is None:
+            return
+        method = control.attrs.get("formmethod", form.attrs.get("method")) or ""
+        if method.lower() == "dialog":
+            return
+        within = [at for at in form.ancestors if isinstance(at, turbohtml.Element)]
+        holders = tuple(
+            next((rec for at in found if (rec := self._record_of(at))), None)
+            for found in (within, around)
+        )
+        if None in holders or any(
+            at.tag == "template" and self._source_element(at) for at in within + around
+        ):
+            return
+        for record in self._chain(holders[0]):
+            if any(record is other for other in self._chain(holders[1])):
+                record["sends"].append(holders)
+
+    def _record_of(self, element) -> dict | None:
+        return (
+            self._records.get(_start(element))
+            if self._source_element(element)
+            else None
+        )
+
+    @staticmethod
+    def _chain(record: dict | None):
+        while record is not None:
+            yield record
+            record = record["holder"]
 
     @staticmethod
     def _record_direct_contents(record: dict, element) -> None:
@@ -605,16 +706,6 @@ class SourceDocument:
         return {r["attrs"]["id"]: r for r in self.lf_elements if r["attrs"].get("id")}
 
     @property
-    def restated(self) -> set:
-        """Ids this revision declares it has rewritten, which the user's decisions
-        resting on them lose (`events.md`, "Widget answers")."""
-        return {
-            rec["attrs"]["id"]
-            for rec in self.lf_elements
-            if rec["attrs"].get("id") and "restated" in rec["attrs"]
-        }
-
-    @property
     def overruled(self) -> set:
         """Ids this revision declares it keeps its own state on, over a worker's
         report in force — the agent writer's mirror of `restated`."""
@@ -635,11 +726,6 @@ class SourceDocument:
     def reserved_ids(self) -> list:
         """Ids that trespass on the runtime's own namespace (see id_errors)."""
         return sorted({i for i in self.all_ids if i.startswith("lf-")})
-
-    @property
-    def spaced_ids(self) -> list:
-        """Ids holding ASCII whitespace, which HTML forbids in one (see id_errors)."""
-        return sorted({i for i in self.all_ids if not ASCII_WHITESPACE.isdisjoint(i)})
 
 
 def enclosing_widgets(rec: dict):
@@ -663,12 +749,27 @@ def shown_in(rec: dict, registry: dict) -> bool:
     )
 
 
+def sends_form(rec: dict, registry: dict) -> bool:
+    """Whether the user can send a form from inside this element by its own submit button.
+    A form or button that stands in an exhibit, or in another element of the same kind,
+    is that element's."""
+
+    def owns(holder: dict) -> bool:
+        while holder is not rec:
+            entry = registry.get(holder["tag"], {})
+            if holder["tag"] == rec["tag"] or entry.get("exhibit"):
+                return False
+            holder = holder["holder"]
+        return True
+
+    return any(all(map(owns, holders)) for holders in rec["sends"])
+
+
 def quoted_in(rec: dict, registry: dict) -> bool:
     """Inside an element the registry marks `exhibit` where its condition holds, a
     widget is a mention rather than a use: it takes no input and asks nothing.
 
-    The holder chain answers it, which is the walk `projection.enclosing_slot` makes
-    and the one `quotedBy` makes over the DOM for a descriptor's own `quoted` flag.
+    The holder chain answers it, the walk `quotedBy` makes over the DOM for a descriptor's own `quoted` flag.
     Asked of `spoken` instead, containment became a question about the page's words:
     the reading that says what stands around one widget walks every character of the
     document to do it, so an action POST on a 90KB page spent forty milliseconds
@@ -678,6 +779,23 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     return any(
         exhibits(node["attrs"], registry.get(node["tag"], {}))
         for node in enclosing_widgets(rec)
+    )
+
+
+NAMING_TAGS = HEADINGS | {"hgroup", "figcaption"}
+UNDRAWN_TAGS = {"script", "source", "style", "template"}
+
+
+def _holds_only(parent, child) -> bool:
+    return all(
+        node is child
+        or (
+            node.tag in NAMING_TAGS | UNDRAWN_TAGS
+            or (node.tag == "header" and _holds_only(node, None))
+            if isinstance(node, turbohtml.Element)
+            else not (isinstance(node, turbohtml.Text) and node.data.strip())
+        )
+        for node in parent.children
     )
 
 
@@ -728,7 +846,6 @@ class Authoring:
         # {tag, id, line, attr, value, in_template, content} per authored allocation
         # (`AUTHORED_ALLOCATIONS`).
         self.authored_allocations = []
-        self.title = ""  # what <title> says, for the transcript's heading
         # {tag, line, under, holds} per id-less pointable block, where under is the
         # nearest ancestor carrying an id, which is where a user's aim would otherwise
         # land, and holds says something inside it takes an aim: a whole block that
@@ -928,7 +1045,9 @@ class Authoring:
         to the id its aim lands on, each whole block around it learns that it holds
         another, as it does from an element inside it that has an id. A whole block
         whose own attributes mark it as decoration, `aria-hidden` as an icon carries
-        or an image's empty `alt`, is nothing a reader points at."""
+        or an image's empty `alt`, is nothing a reader points at. A block alone with its
+        heading or caption in the element with that id (`_holds_only`) needs none of its
+        own, except a section that opens with a heading, whose link then needs one."""
         whole = element.tag in WHOLE_BLOCK_TAGS
         named = bool(attrs.get("id"))
         if not (named or whole or element.tag in SECTION_TAGS):
@@ -936,10 +1055,21 @@ class Authoring:
         decoration = attrs.get("aria-hidden") == "true" or attrs.get("alt") == ""
         if whole and not named and decoration:
             return
-        under = None
+        opens = next(
+            (node for node in element.children if isinstance(node, turbohtml.Element)),
+            None,
+        )
+        unlinked = (
+            element.tag in SECTION_TAGS
+            and opens is not None
+            and opens.tag in HEADINGS | {"hgroup"}
+            and not element_attrs(opens).get("id")
+        )
+        under, lone, inside = None, not unlinked, element
         for ancestor in element.ancestors:
             if not isinstance(ancestor, turbohtml.Element):
                 continue
+            lone, inside = lone and _holds_only(ancestor, inside), ancestor
             ancestor_id = element_attrs(ancestor).get("id")
             if ancestor_id:
                 under = (ancestor.tag, ancestor_id)
@@ -948,7 +1078,7 @@ class Authoring:
                 holder = self._bare_wholes.get(_start(ancestor))
                 if holder:
                     holder["holds"] = True
-        if named:
+        if named or (under and lone):
             return
         block = {"tag": element.tag, "line": line, "under": under, "holds": False}
         self.bare_blocks.append(block)
@@ -1045,8 +1175,6 @@ class Authoring:
             self.style_blocks.append(
                 {"css": element.text, "line": line, "attrs": attrs}
             )
-        elif element.tag == "title":
-            self.title += element.text
 
 
 def rel_tokens(attrs: dict) -> frozenset[str]:

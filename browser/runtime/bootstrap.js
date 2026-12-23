@@ -7,16 +7,26 @@
 // The server places this script before any loadable page resource.
 // It must run even when the entry module or one of its dependencies cannot load.
 (() => {
+  // The oldest browsers a page needs, as the notice to an older one names them. The site
+  // (docs/how-it-works.html) and browser/browser-support.md name them too.
+  const NEEDS =
+    "An iPhone or iPad needs iOS 18.6; elsewhere, use Safari 26.2, Chrome 132 or a current Firefox.";
   // The one rename this script makes of the entry the user is on: to `url`, keeping the
   // entry's own state, the record of where the user was on it, which a reload returns
   // them to (records/history.js) and `replaceState` alone drops. A sandboxed sample's document
   // keeps no entries.
   const rename = (url     ) => {
-    const state = window.navigation.currentEntry?.getState();
+    const state = window.navigation?.currentEntry?.getState();
     history.replaceState(history.state, "", url);
     if (state !== undefined) window.navigation.updateCurrentEntry({ state });
   };
   const root = document.documentElement;
+  const script = (() => {
+    const entry = document.currentScript;
+    if (!(entry instanceof HTMLScriptElement))
+      throw new Error("The Leaf bootstrap needs its HTML script entry");
+    return entry;
+  })();
   const arrived = new URL(location.href);
   // `_leaf-recovered` is the mark recovery puts on the one document it asks for, so a
   // document that comes back on the same dead release, or fails to load again from the
@@ -26,17 +36,20 @@
   // a link the user can copy, share, or screen without handing out every page on the
   // machine. All three leave before the user sees them.
   const recovered = arrived.searchParams.has("_leaf-recovered");
-  const marks = ["_leaf-revision", "_leaf-recovered", "t"];
-  if (marks.some((mark) => arrived.searchParams.has(mark))) {
-    for (const mark of marks) arrived.searchParams.delete(mark);
-    rename(arrived);
-  }
-  const script = (() => {
-    const entry = document.currentScript;
-    if (!(entry instanceof HTMLScriptElement))
-      throw new Error("The Leaf bootstrap needs its HTML script entry");
-    return entry;
-  })();
+  const marks = ["_leaf-revision", "_leaf-recovered", "t"].filter((mark) =>
+    arrived.searchParams.has(mark),
+  );
+  for (const mark of marks) arrived.searchParams.delete(mark);
+  // A page opened at the server's root, or at an address that isn't its own, takes its
+  // own (`page_root` in src/leaf/base/server.py). A redirect would do that too, but
+  // Firefox makes a redirected reload a new entry, which drops the record the old one
+  // held.
+  const pageRoot = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
+  const away = !arrived.pathname.startsWith(pageRoot);
+  if (away)
+    arrived.pathname =
+      pageRoot + (/(?:versions|revisions)\/[^/]+$/.exec(arrived.pathname)?.[0] ?? "");
+  if (away || marks.length) rename(arrived);
   // runtime/base/ids.js's randomId, which this classic script cannot import: a sample
   // child served by `leaf --host` over plain HTTP has no crypto.randomUUID, nor does a
   // site build served that way.
@@ -52,14 +65,13 @@
   // keeps the page from starting, as an entry module that never loaded, and its
   // departure. The runtime takes the port from there (base/sample-port.js).
   if (root.hasAttribute("data-lf-sample")) {
-    const sample = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
     const nonce = randomId();
     const connection                            = new Promise((connected) => {
       const connect = (event                                       ) => {
         const port = event.ports[0];
         if (
           event.source !== window.parent ||
-          event.data?.sample !== sample ||
+          event.data?.sample !== pageRoot ||
           event.data.nonce !== nonce ||
           !port
         )
@@ -77,7 +89,10 @@
     // (host/sample-child.js, `WearAppearance`). A document opened as a window has no
     // containing page and paints at once.
     root.toggleAttribute("data-lf-sample-connecting", window.parent !== window);
-    window.parent.postMessage({ type: "leaf-sample-connect", sample, nonce }, "*");
+    window.parent.postMessage(
+      { type: "leaf-sample-connect", sample: pageRoot, nonce },
+      "*",
+    );
     // A frame's own navigation never keeps its document in the page cache, so a
     // persisted pagehide is the containing page's, which takes this document and its
     // port along and brings both back together (host/sample.js keeps the host then).
@@ -134,9 +149,12 @@
     status.className = "lf-chrome";
     status.setAttribute("data-lf-runtime", "");
     status.setAttribute("role", "status");
-    status.textContent = page
-      ? "Leaf couldn't start: this page has a problem its author needs to fix."
-      : "Leaf couldn't start. Waiting for Leaf to update.";
+    status.textContent = root.hasAttribute("data-lf-outdated")
+      ? `This browser is too old for Leaf. ${NEEDS} You can read this page, but not comment or answer on it.`
+      : page
+        ? "Leaf couldn't start: this page has a problem its author needs to fix."
+        : "Leaf couldn't start. This page reloads when it can.";
+    status.style.paddingInline = "1rem";
     // Reload asks for the page now, rather than when a server that can start it answers.
     if (!page) {
       const reload = document.createElement("button");
@@ -183,7 +201,9 @@
         const probe = script.getAttribute("data-lf-probe");
         if (probe === null)
           throw new Error("Startup recovery requires its delivery probe");
-        const response = await fetch(probe, { cache: "no-store" });
+        // Unlike every other request (transport/http.js, `pageFetch`), this names no
+        // page: a document that hasn't started asks whichever server stands here now.
+        const response = await window.fetch(probe, { cache: "no-store" });
         // The release this document names is gone, so nothing this document can load
         // will come back and only a newer one can start the page. A marked document
         // that arrives still naming the dead release says something between here and

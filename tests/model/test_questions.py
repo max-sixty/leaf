@@ -7,15 +7,16 @@ from pathlib import Path
 import model_folds as model
 import pytest
 from interact_support import (
-    refused_on,
     served_questions,
 )
 
+from leaf.base import schema as schema_model
 from leaf.base import standing as standing_model
 from leaf.log.projection import page_reading
 from leaf.log.replaced_revisions import replaced
 from leaf.records.work_state import work_state
 from leaf.serving.served_state.browser import browser_state
+from leaf.source import question_sources
 from leaf.source import structure as structure_model
 from leaf.source.passages import element_name
 from leaf.source.reading import SourceReading
@@ -329,8 +330,7 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
         events,
         4,
         {3, 4},
-        readings.__getitem__,
-        work_state(events, readings[4], 4, model.UNCLAIMED, model.NOW),
+        work_state(Path("page"), events, readings[4], 4, model.UNCLAIMED, model.NOW),
     )
     for revision in (3, 4):
         [item] = page_questions(state, revision)["all"]
@@ -399,8 +399,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         events,
         2,
         {1, 2},
-        readings.__getitem__,
-        work_state(events, readings[2], 2, model.UNCLAIMED, model.NOW),
+        work_state(Path("page"), events, readings[2], 2, model.UNCLAIMED, model.NOW),
     )
 
     def read(revision):
@@ -877,7 +876,7 @@ def test_a_page_listing_names_the_rows_on_me_holds():
 
 FRAMED = model.leaf_page(
     "Questions",
-    '<p id="intro">Context.</p><section id="case">'
+    '<p id="intro">Context.</p><section id="case"><p>Two weeks of work.</p>'
     '<lf-group id="frame" label="Two routes"><h2 id="head">Two routes</h2><div id="first">'
     + OPTIONS.format(attrs="")
     + "</div>"
@@ -895,9 +894,20 @@ FRAMED = model.leaf_page(
         ({"element": "shown-a", "quote": "A"}, ["widget:choice", "widget:y-choice"]),
         ({"element": "first"}, ["widget:choice"]),
         ({"element": "case"}, ["widget:choice", "widget:y-choice"]),
+        ({"element": "case", "quote": "Two weeks"}, []),
+        ({"element": "case", "datum": "row-1"}, []),
         ({"element": "intro", "quote": "Context"}, []),
     ],
-    ids=["option", "name", "display-only", "part", "section", "elsewhere"],
+    ids=[
+        "option",
+        "name",
+        "display-only",
+        "part",
+        "section",
+        "section-words",
+        "section-row",
+        "elsewhere",
+    ],
 )
 def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     anchor, held
@@ -908,7 +918,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     that reply opens a `--task`. A comment on one question, or on the part of
     the group holding it, leaves its sibling in the group with the user; one on the
     heading naming the group, on a widget there that asks nothing or on the section
-    holding the group is about both, and one elsewhere about none."""
+    holding the group is about both, and one elsewhere, on that section's own words or on
+    a row it draws about none."""
     comment = {
         "kind": "comment",
         "id": "c1",
@@ -1109,49 +1120,6 @@ def test_settled_request_repicks_keep_the_new_user_gesture_as_provenance():
     assert standing_model.answered(item)
     assert item["answer"]["value"] == ["b"]
     assert item["answer"]["event"]["id"] == "e2"
-
-
-def test_a_task_status_names_only_a_task():
-    """`task_status` refuses a question's question id with how the question ends, and
-    an id that names neither a task nor a question as unknown."""
-    from interact_support import ModelPage
-
-    from leaf.records.event_contracts import EventRefused, admitted_event
-
-    document = page()
-    door = ModelPage(
-        documents={1: SourceDocument(document)}, registry=model.model_layer()
-    )
-    events: list[dict] = [
-        admitted_event(
-            door,
-            [],
-            {
-                "kind": "comment",
-                "id": "prompt",
-                "seq": 1,
-                "ts": model.NOW,
-                "author": "agent",
-                "revision": 1,
-                "text": "Which path?",
-                "question": True,
-            },
-        )
-    ]
-    command = {
-        "kind": "task_status",
-        "id": "end",
-        "author": "agent",
-        "item": "message:prompt",
-        "state": "done",
-    }
-    for own_task, code in (
-        ("message:prompt", "question-end"),
-        ("prompt", "unknown-task"),
-    ):
-        with pytest.raises(EventRefused) as refused:
-            admitted_event(door, events, {**command, "item": own_task})
-        assert refused_on(refused.value).code == code
 
 
 def test_repicking_a_withdrawn_request_records_provenance_without_reclosing_thread():
@@ -1413,3 +1381,63 @@ def test_markup_alone_answers_no_question():
     )["all"]
     assert not standing_model.answered(item)
     assert item["next_actor"] == "user"
+
+
+@pytest.mark.parametrize(
+    ("markup", "asks"),
+    [
+        ("<form><button>Send</button></form>", True),
+        ("<form id=f></form><input type=submit form=f>", True),
+        ('<form method="dialog"><button formmethod="post">Send</button></form>', True),
+        (
+            "<form><button type=button>Try</button><button type=reset>R</button></form>",
+            False,
+        ),
+        ('<form method="dialog"><button>Close</button></form>', False),
+        (
+            '<form><button commandfor="d" command="show-modal">More</button></form>',
+            False,
+        ),
+        ("<button>No form</button>", False),
+        # What a quotation or a playground inside this one sends is not this one's.
+        ("<lf-sample id=s><form><button>Send</button></form></lf-sample>", False),
+        (
+            "<form></form><lf-playground id=in><form><button>S</button></form></lf-playground>",
+            False,
+        ),
+        (
+            "<form id=f></form><lf-playground id=in><button form=f>S</button></lf-playground>",
+            False,
+        ),
+        ("<template><form><button>Send</button></form></template>", False),
+    ],
+)
+def test_a_widget_that_submits_asks_while_its_own_form_can_be_sent(markup, asks):
+    """A button outside the widget counts for nothing either: the widget couldn't hear it
+    in its own markup."""
+    registry = {
+        "lf-playground": {"awaits": {"value": "choose", "submits": True}},
+        "lf-sample": {"exhibit": True},
+    }
+    document = SourceDocument(
+        f"<button form=f>Outside</button><lf-playground id=p>{markup}</lf-playground>"
+    )
+    asked = question_sources.asking_ids(
+        question_sources.question_sources(document, registry), registry
+    )
+    assert ("p" in asked) is asks
+
+
+@pytest.mark.parametrize(("attrs", "asks"), [("", True), (" settled", False)])
+def test_settled_ends_a_forms_question(attrs, asks):
+    """As it does an `lf-options`', where the user answered in chat."""
+    registry = json.loads(
+        (schema_model.BUNDLED_PACKAGES / "playground/registry.json").read_text()
+    )
+    document = SourceDocument(
+        f"<lf-playground id=p{attrs}><form><button>Send</button></form></lf-playground>"
+    )
+    asked = question_sources.asking_ids(
+        question_sources.question_sources(document, registry), registry
+    )
+    assert ("p" in asked) is asks

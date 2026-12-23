@@ -53,15 +53,18 @@
    ask their own container; device typography asks the window
    (references/extending-leaf.md).
 
-   Text may break at any character needed to keep the page inside its column.
-   `overflow-wrap` is inherited from the page. Any token that must remain one unit, such
-   as a small badge or key chip, declares `white-space: nowrap` locally. Test long
-   identifiers and paths, not only ordinary prose.
+   On a page with a Layout, text may break at any character needed to stay inside its box.
+   Without one the author's words stay whole, so a widget that can hold a long name or
+   path sets `overflow-wrap` on its own text. Any token that must remain one unit, such as
+   a small badge or key chip, declares `white-space: nowrap` locally. Test long identifiers
+   and paths, not only ordinary prose.
 
    A spatial element reads the room past the measure declared by `space`:
 
    - `wide` takes the shared capped width (`--lf-wide`) from the prose's start edge;
-   - `available` takes all room the page can give it.
+   - `available` takes all room the page can give it;
+   - `content` is as wide as what it holds, as a plain code block is, from the column's
+     width up to `--lf-wide`.
 
    The runtime paints it as `data-lf-space`, and CSS computes room after chrome strips and
    occupied margins. An element read as lines of text keeps to the reading measure in
@@ -157,19 +160,19 @@
   initial-value: 0;
 }
 /* A box that holds its own height and scrolls inside it says so, as a bounded block
- * below does: a widget in ordinary flow grows with its content, so a scroller nobody
- * declared is the defect the widget quality check `grows-with-content` names
- * (browser/AGENTS.md, "The page holds still under the user's aim"). It does not inherit, so a box inside a
- * declared one answers for its own scroll. */
+ * below does: a widget in ordinary flow grows with its content, so the suite reports a
+ * scroller nobody declared (browser/AGENTS.md, "The page holds still under the user's
+ * aim"). It does not inherit, so a box inside a declared one answers for its own
+ * scroll. */
 @property --lf-holds-height {
   syntax: "<integer>";
   inherits: false;
   initial-value: 0;
 }
-/* Where a box's marks stand (:root, "Where it stands"). It has no initial value, so a
- * box that states none reads as stating none, which `outline-offset`'s initial 0 could
- * not say: a field's edge would read as nothing stated, and a mark would stand out
- * round a field whose focus ring replaces its border. It does not inherit, so a box
+/* Where a box's marks stand (tokens.css, "Where it stands"). It has no initial value,
+ * so a box that states none reads as stating none, which `outline-offset`'s initial 0
+ * could not say: a field's edge would read as nothing stated, and a mark would stand
+ * out round a field whose focus ring replaces its border. It does not inherit, so a box
  * inside a stated one answers for itself. */
 @property --lf-ring-at {
   syntax: "*";
@@ -253,16 +256,16 @@
 body {
   box-sizing: border-box !important;
 }
-/* A run with nothing to break on breaks anyway rather than painting outside the box that
- * was holding it, over whatever stands beside that box or past the window, where the
- * page would scroll sideways, which the render check refuses. It reaches everything by
- * inheritance and does nothing anywhere a line already can't wrap, so the widgets
- * that scroll instead (lf-board, lf-diff) are untouched. A metric's headline has
- * no width to spare at all, and without this a long value runs out of its card and
- * across whatever the grid put beside it.
- */
-:root {
+html[data-lf-layout] {
   overflow-wrap: break-word;
+}
+:where(pre) {
+  overflow: auto hidden;
+}
+/* Safari on an iPhone enlarges the text of a box wider than the window, line by line, so
+ * the lines of one code block come out in two sizes. Text keeps the size its rule gives. */
+:root {
+  -webkit-text-size-adjust: 100%;
 }
 /* The room the root's landings keep above the chrome standing at the window's foot
  * (dom/geometry.js, `footCover`): the gap a landing keeps above the panel's box with the
@@ -289,12 +292,11 @@ body {
  * document
  * scrollport on both axes. A page wider than the window scrolls sideways to its far
  * side, as on the open web; a root that clipped sideways left that side out of reach.
- * `page check --render` refuses such a page (`page-scrolls`). Document layouts keep a
- * scrollbar to prevent a later height change from recentering the page; a workspace
- * scrolls its own regions and needs a root scrollbar only when it flows. A served
- * page's delivery marks it live on its root (`page_delivery` in
- * src/leaf/serving/http_assets.py); an export draws no chrome, and paper has no fixed
- * chrome. */
+ * `page check --render` tells the author what takes it out. The reading column keeps a
+ * scrollbar to prevent a later height change from recentering the page; any other page
+ * shows one only when it flows past the window. A served page's delivery marks it live on
+ * its root (`page_delivery` in src/leaf/serving/http_assets.py); an export draws no
+ * chrome, and paper has no fixed chrome. */
 @media screen {
   html[data-lf-live] {
     /* The head's room pads the root rather than `body`, so a page's `body { padding: 0 }`
@@ -306,7 +308,7 @@ body {
      * where it covers what the user reads. */
     box-sizing: border-box;
     padding-top: var(--lf-head-room);
-    overflow-y: scroll;
+    overflow-y: auto;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
      * `--lf-root-headers` (dom/root-headers.js). Stated without `!important` in
      * `lf-theme`, so a page's own `scroll-padding-top` on the root wins for the browser
@@ -336,8 +338,8 @@ body {
       scroll-padding: calc(0 * var(--lf-landing-top)) !important;
     }
   }
-  html[data-lf-live][data-lf-layout~="workspace"] {
-    overflow-y: auto;
+  html[data-lf-live][data-lf-layout="column"] {
+    overflow-y: scroll;
   }
   /* A block sample stands in its containing page, and its frame takes the body's
    * height (runtime/host/sample.js). So the body keeps to its content rather than filling the
@@ -374,9 +376,10 @@ body {
  * The same rank makes `hidden` hide whatever display another rule states for the
  * element, which the UA's own rule loses to, so no rule restores it per selector.
  * Templates carry their future content's layout classes but never generate a box. A box
- * shown without its contents takes another state than `hidden`; `until-found` keeps its
- * box for find-in-page, and the owner of that box states it. Shadow trees repeat this
- * (styles/shadow-leading.css).
+ * shown without its contents takes another state than `hidden`. `until-found` has to keep
+ * a box for find-in-page and links to open, so that box takes no room. It stays in the
+ * flow, since a box leaving it ends the browser's scroll anchoring and moves what the
+ * user reads. Shadow trees repeat this (styles/shadow-leading.css).
  *
  * Paper has no tab to press, so it prints every member of a view (`data-lf-view`) in
  * document order, as it prints a shut <details> open (controls.css). A hidden member
@@ -392,6 +395,15 @@ body {
   @media not print {
     [data-lf-view][hidden] {
       display: none !important;
+    }
+    [hidden="until-found"] {
+      inline-size: 0 !important;
+      min-inline-size: 0 !important;
+      block-size: 0 !important;
+      min-block-size: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
     }
   }
   @media print {
@@ -613,7 +625,7 @@ body {
 @media screen and (width <= 40rem) {
   :root {
     --lf-page-pad-start: 28px;
-    --lf-page-pad-end: calc(72px + var(--lf-safe-bottom));
+    --lf-page-pad-end: calc(72px + env(safe-area-inset-bottom, 0px));
   }
 }
 /* Media fits its container on every page, with a Layout or without, and in a thread: an
@@ -637,15 +649,4 @@ video {
 /* Where its container is narrower, such an image draws whole within the height. */
 img:where([height]:not([width])) {
   object-fit: contain;
-}
-/* An image's width and height attributes already hold its box open before it loads,
- * but Chrome flags a lazy image as unsized unless a stylesheet gives its height or
- * ratio, and `height: auto` above overrides the attribute. Restating the attributes
- * as a ratio keeps that DevTools issue to images that really load into no room,
- * which is what lets the render check refuse every issue Chrome raises. The ratio
- * holds after loading too, so attributes that misstate an image's shape draw it at
- * theirs. A browser without typed attr() drops the line and keeps the attribute
- * ratio it maps, which yields to the loaded image. */
-img {
-  aspect-ratio: attr(width type(<number>)) / attr(height type(<number>));
 }

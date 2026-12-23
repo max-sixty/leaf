@@ -29,6 +29,28 @@ from render_harness import (
 from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS
 
+# The records name each sample by its template, which only a full trace keeps.
+pytestmark = pytest.mark.usefixtures("full_trace")
+
+
+def test_a_sample_in_its_own_tab_keeps_its_frames_sandbox(browser, serve):
+    """A sample's address opened by itself runs apart from the page, as its frame does."""
+    source = leaf_page(
+        "Sample in a tab",
+        '<h1>Sample in a tab</h1><lf-sample id="practice" label="Practice">'
+        '<template id="practice-source" data-sample><h1>Practice</h1></template>'
+        "</lf-sample>",
+    )
+    context = browser.new_context()
+    page = open_page(browser, serve(source), context=context)
+    expect(page.locator("#practice")).to_have_attribute("data-lf-load-state", "ready")
+    frame = page.locator("#practice iframe")
+    tab = context.new_page()
+    answer = tab.goto(frame.element_handle().content_frame().url)
+    policy = answer.headers["content-security-policy"]
+    assert policy == f"sandbox {frame.get_attribute('sandbox')}"
+    assert tab.evaluate("self.origin") == "null"
+
 
 @pytest.mark.parametrize("surface", ["panel", "page"])
 @pytest.mark.parametrize("newer_input", [False, True])

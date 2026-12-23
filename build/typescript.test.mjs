@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -219,27 +219,18 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
   );
   assert.deepEqual(missedAttr, []);
 
-  const rgProbe = spawnSync(
-    "rg",
-    [
-      "--files",
-      "browser/",
-      "packages/",
-      "tests/in_page/",
-      "tests/fixtures/widgets/",
-      "tests/fixtures/packages/",
-      "dev/leaf_dev/in_page/",
-    ],
-    {
+  // Git reads the patterns, which it and ripgrep interpret alike: given several
+  // directories, `rg --files` applies a parent's ignore file to an arbitrary subset.
+  const hidden = new Set(
+    execFileSync("git", ["ls-files", "-ci", "--exclude-from=.rgignore"], {
       cwd: repoRoot,
       encoding: "utf8",
-    },
+    })
+      .trim()
+      .split("\n"),
   );
-  if (rgProbe.status === 0) {
-    const visible = new Set(rgProbe.stdout.trim().split("\n"));
-    const falseHidden = tracked.filter((file) => !isHidden(file) && !visible.has(file));
-    assert.deepEqual(falseHidden, []);
-    const missedRg = tracked.filter((file) => isHidden(file) && visible.has(file));
-    assert.deepEqual(missedRg, []);
-  }
+  const falseHidden = tracked.filter((file) => !isHidden(file) && hidden.has(file));
+  assert.deepEqual(falseHidden, []);
+  const missedRg = tracked.filter((file) => isHidden(file) && !hidden.has(file));
+  assert.deepEqual(missedRg, []);
 });

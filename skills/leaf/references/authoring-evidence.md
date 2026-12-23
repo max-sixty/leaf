@@ -1,11 +1,5 @@
 # Interactive and external evidence
 
-## Measured facts
-
-Keep current numbers aligned with their latest measurement. For values you will remeasure
-while the page is open, bind them through a widget taking the `measured-scalar` contract
-so `page check` flags stale runs automatically.
-
 ## Interactive and visual evidence
 
 Capture an existing interface with enough surrounding background to keep its shadow,
@@ -24,8 +18,8 @@ carries meaning, `svg.lf-drawing` follows the page’s theme. Size the `viewBox`
 near the display width so labels stay legible.
 
 To make parts of an inline `<svg>` commentable, give each shape+label `<g>` a meaningful
-`id`. For moving parts whose marks must follow motion, use a widget declaring `visual`
-parts (`extending-leaf.md`, "Threads, visual parts, and margin contributions").
+`id`. For parts whose marks must follow motion, and for a canvas or a photo, see
+`picture-parts.md`.
 
 ## Source files and media
 

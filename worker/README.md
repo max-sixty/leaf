@@ -105,20 +105,16 @@ this dispatch supplies the same check when a reproduction needs its own runner.
 
 For a quicker check of the agent alone, `uv run leaf-dev journey run website-adapter` runs
 one real agent turn against the adapter on this machine, without the Worker, container
-limits, credential proxy or Docker. It uses a temporary `CODEX_HOME` with the
-website's Codex config and shares the host's Codex login. It prints the container's
+limits, credential proxy or Docker. It prints the container's
 records and keeps them, with the plugin install's output, under
-`.tmp/site-verify/run-*/` (`website-adapter.log`, `plugin-install.log`). In its JSON
-result, `sinceSendMs.responseVisible` is when the
-open Threads view first showed a non-empty agent reply; `milestones.answered` is
-when the container admitted that reply, not when the user could see it.
+`.tmp/site-verify/run-*/` (`website-adapter.log`, `plugin-install.log`).
 
 ## Dev environment
 
 `leaf-website-dev`, at <https://leaf-website-dev.maxsixty.workers.dev>, runs the same
 Worker, container image, credential proxy, and agent journey as production. It has its
 own Worker, container application, Durable Objects, and Analytics Engine dataset
-(`leaf_website_events_dev`), and shares only the rate-limit namespace with production.
+(`leaf_website_events_dev`), and shares only its rate-limit namespaces with production.
 
 Deploy the current checkout, uncommitted changes included:
 
@@ -140,30 +136,17 @@ CLOUDFLARE_API_TOKEN=... OPENAI_API_KEY=... pnpm run deploy:dev
 ## Production deploy
 
 A push to `main` that changes the site runs `publish-site`; the workflow's `paths`
-list says which files count. To redeploy `main` without a new commit:
+list says which files count. Just before the deploy it adds the files of the release
+leaf.page answers as, which that release's own run saved as an artifact
+(`leaf-dev site carry`). The new version answers as that release for its first five
+minutes, while the upload reaches Cloudflare's edges, and holds both releases' files
+until the next deploy. If those files are missing, the deploy goes out without them,
+opens at once, and leaves most visitors who arrive during it on a page that couldn't
+start; its run then fails, saying so. To redeploy `main` without a new commit:
 
 ```sh
 gh workflow run publish-site.yaml --repo max-sixty/leaf --ref main
 ```
-
-The workflow:
-
-- builds the site with a release id unique to the commit and run attempt;
-- runs `pnpm run check:worker` and `leaf-dev site verify website-worker`;
-- deploys the Worker (`worker/wrangler-deploy.sh`), which builds the container image
-  and names it by its registry digest in that Worker version's image map;
-- runs `leaf-dev site verify --release <id> --wait 900` against <https://leaf.page/>,
-  which passes only once Chrome sees that release in the edge document, its module
-  URLs, and a newly started private container, with no browser errors;
-- runs `leaf-dev journey run https://leaf.page --release <id>`, which needs a hosted agent
-  to answer a real turn with a reply and a published revision.
-
-A session object starts its container from the image map of the Worker version it
-runs (`LeafSession` in `worker/src/index.ts`), so every container started after the
-deploy runs the new image. The deploy's first request to a session stops a container
-still on the previous image, ending any agent turn it was running, and starts one on
-the new image; the visitor's open tab reloads onto the new release at that answer.
-Until then the page store refuses the older container (`worker/src/storage.ts`).
 
 ### One-time setup
 
@@ -230,8 +213,16 @@ against the rate limits below.
 
 Revert the change on `main` and land the revert. The revert touches the same files, so
 its push runs `publish-site`, which deploys it as a new release through the same checks.
+A deploy reaches an open tab only once its visitor reloads or acts, and for its first five
+minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert moves the page
-protocol or the session store's format (`STORE_FORMAT`).
+protocol or the session store's format (`worker/src/store-format.json`).
+
+Where the change added a session class, keep that class in the revert: every class
+`worker/src/index.ts` exports, every migration in `worker/wrangler.toml`, and the
+container and `PAGES` bindings that name the new one. Cloudflare refuses a deploy that
+stops exporting a class whose objects it holds. Delete the class it replaced later, in a
+deploy of its own.
 
 Do not use `wrangler rollback`. It reactivates an earlier Worker version without its
 Durable Object migrations, so a version from before a migration names a session class
@@ -242,11 +233,12 @@ the migration removed.
 Workers Observability holds the operational logs; Analytics Engine holds only
 aggregate product events. Each record type below has a `component` field:
 
-| `component`        | Written by           | One record per                                                       |
-| ------------------ | -------------------- | -------------------------------------------------------------------- |
-| `leaf-page-error`  | Worker               | Runtime fault reported from a page the visitor has not changed yet   |
-| `leaf-interaction` | Worker               | Batch of browser interaction metadata                                |
-| `leaf-agent`       | Worker and container | Step of a request or hosted turn, and each `500` the adapter answers |
+| `component`        | Written by           | One record per                                                                |
+| ------------------ | -------------------- | ----------------------------------------------------------------------------- |
+| `leaf-page-error`  | Worker               | Runtime fault reported from a page the visitor has not changed yet            |
+| `leaf-interaction` | Worker               | Batch of browser interaction metadata                                         |
+| `leaf-agent`       | Worker and container | Step of a request or hosted turn, and each `500` the adapter answers          |
+| `leaf-container`   | Worker               | Forwarded 5xx response (`http_error`) or container exit (`container_stopped`) |
 
 Workers Logs keeps records for at most seven days; a page directory's own `events.jsonl`
 lasts as long as its container. TODO: Export interaction records to durable
@@ -274,6 +266,8 @@ endpoint accepts it as identity. Start from it:
    request across the Worker and container datasets.
 4. For the model calls of a turn, take `turnId` from that request's
    `turn_start_acknowledged` record and query with `lookup_key=turnId`.
+5. For a live sample, an embedded child page, take `sampleReference` from its parent's
+   `leaf-interaction` lifecycle entry and query with `lookup_key=sampleReference`.
 
 ```sh
 account_id=ece2539b9b32ab59dd74aa6b6285e5db
@@ -353,102 +347,13 @@ ORDER BY events DESC
 
 ### Browser evidence
 
-Cloudflare's native invocation record owns the request headers. For a passive
-page-fault record, take `$metadata.traceId`, then query that trace's
-`cf-worker-event` record. Its `$workers.event.request.headers` holds the raw
-`user-agent` and any `sec-ch-ua`, `sec-ch-ua-platform`, and `sec-ch-ua-mobile` values.
-Interpret those as reported evidence: UA tokens need not identify a unique browser,
-client hints may be absent, and hint brand lists may contain synthetic brands.
-Leaf derives no browser family, version or platform and requests no extra hints.
-
-Using the token and account from [Find a session's records](#find-a-sessions-records),
-query a narrow window around the diagnostic's timestamp:
-
-```sh
-trace_id=...
-from_ms=...
-to_ms=...
-
-jq -n \
-  --arg trace_id "$trace_id" \
-  --argjson from "$from_ms" \
-  --argjson to "$to_ms" \
-  '{queryId:"leaf-browser-evidence",timeframe:{from:$from,to:$to},view:"events",limit:100,parameters:{datasets:[],filterCombination:"and",filters:[{key:"$metadata.traceId",operation:"eq",type:"string",value:$trace_id},{key:"$metadata.type",operation:"eq",type:"string",value:"cf-worker-event"}]}}' \
-| curl --fail-with-body --silent --show-error \
-    --request POST \
-    --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-    --header "Content-Type: application/json" \
-    --data-binary @- \
-    "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/observability/telemetry/query"
-```
-
-The native headers are at
-`.result.events.events[]["$workers"].event.request.headers` in the response. To start
-with a browser instead, use a substring filter on native
-`$workers.event.request.headers.user-agent` or a client-hint header, then query their
-trace IDs for fault records. These occasional investigations take two
-queries; the semantic records do not duplicate the headers.
-
-Production and `dev` enable [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)
-and explicitly keep invocation logs enabled in `worker/wrangler.toml`; head
-sampling defaults to 100%. All logs for a sampled request are collected together and share the same retention
-(at most seven days). Check `result.statistics.abr_level` is `1` and narrow the
-query window if needed; a sampled query, a truncated log, or an expired record is
-not evidence that a browser sent no header. Request headers can contain OS,
-device and full-version detail; they are client-reported, not verified identity.
-
-### Page faults
-
-A runtime fault after startup, such as a code block that fails to highlight, reaches
-the server as a page `error` event (`reportPageError`). While the session has not
-changed the page, the Worker logs it as `component=leaf-page-error`,
-`event=browser_page_error` and starts no container. The record carries `reference`,
-`route`, the document's `release`, the edge's `currentRelease`, the document
-`revision` and the first 300 characters of the runtime's message as
-`reason`, which may contain user text as above. The agent never sees these faults, even
-after the visitor's first comment activates the session. Once the page is active, its
-faults go to the container like any other event.
-
-### Interaction batches
-
-The Worker accepts `POST api/interaction` and logs each valid batch as one
-`component=leaf-interaction`, `event=client_batch` record. A batch holds at most 100
-entries and 128 KiB of JSON, which leaves room for request metadata under Cloudflare's
-[256 KiB log
-limit](https://developers.cloudflare.com/workers/platform/limits/#log-size).
-`worker/src/interactions.ts` lists exactly which fields a record keeps.
-
-A record carries the session `reference`, page `route`, site `release`, the `tab` id,
-and the ordered interaction metadata: event type, browser `observed_at` and
-`monotonic_ms`, sequence, visibility, pointer coordinates, element tags and positions,
-per-tab node ids, command ids and bindings, and response kinds and statuses. The
-Cloudflare record supplies receipt time. Timing entries retain generated input/reply
-identities, command attempts, presentation kind and surface without message text.
-Sample lifecycle entries keep their phase, host, allocation and
-revisions, elapsed time, admission status, reload flag, retirement reason, release
-operation, and error name and status. The Worker drops element ids and names, labels,
-typed, pasted and selected text, URL details, template ids, exception messages, stacks,
-response bodies, and fields it does not recognize. An observation over 40 KB becomes one
-`interaction_omitted` entry with its original type, byte count and reason. No
-transport or reader splits or reconstructs diagnostic observations; the page's
-`events.jsonl` owns admitted message content.
-
-A live sample, an embedded child page, sends its batches to its container first, which
-checks the sample's capability. The Worker logs the batch only after the container
-answers `204`, and the record carries `sampleReference` in place of `reference`. A
-batch the container refuses writes no record; a batch the container accepted but the
-Worker finds out of bounds also writes none, and the browser still gets the `204`, so it
-does not retry. Follow a parent's lifecycle entry to its child's batches with
-`lookup_key=sampleReference`; a nested sample's lifecycle entry names the next child's
-reference the same way.
-
-`sampleReference` and `documentReference` are 12-digit support handles, as the session
-reference is: the Worker reads the 32-hex sample capability or private document UUID as
-a hexadecimal integer, takes it modulo 1,000,000,000,000, and pads it to 12 digits.
-Neither raw identity is logged, and no endpoint accepts a handle as a capability. The
-container also keeps each child's full interaction records in the parent page's
-directory, where each record's `page` is the child's full path relative to that
-directory.
+Cloudflare's own invocation record holds the request headers. For a page fault, take
+`$metadata.traceId` from its record, and run the query above filtered on that
+`$metadata.traceId` and on `$metadata.type` equal to `cf-worker-event`. The headers,
+`user-agent` and any `sec-ch-ua` ones, are at
+`.result.events.events[]["$workers"].event.request.headers`. To start with a browser
+instead, filter on `$workers.event.request.headers.user-agent`, then query the trace IDs
+it gives for fault records.
 
 ### Hosted turns
 
@@ -456,17 +361,14 @@ directory.
 request's path carries its event id, and the Worker's records also carry `reference` and
 `route`. Leaf's fields never include message text, prompts, item content, source
 addresses, cookies, or private session ids; Cloudflare wraps each record in its own
-invocation metadata. The container's records follow the event through App Server
-startup, task and turn start, each App Server item's start and completion (type,
-duration, and command outcome, without content), each run of the Leaf plugin's hooks
-the turn's follower sees (`turn_hook_completed`: the hook's event, status and
-duration), and turn completion.
+invocation metadata.
 
 The records to read first:
 
 | Record                                                                   | Says                                                                                                                                                                         |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `event_accepted`                                                         | The Worker accepted an event that needs a reply and is dispatching it; carries `eventId`                                                                                     |
+| `container_request_lost`                                                 | A request to the container got no answer, as when an upload stops it; `action` names it. After the first loss the Worker sends it again                                      |
 | `container_start_failed`                                                 | The turn could not be started; the Worker and the container each write one from their side                                                                                   |
 | `turn_start_acknowledged`                                                | App Server started the turn; carries Codex's `turnId`                                                                                                                        |
 | `turn_delivery_bound`                                                    | The Leaf turn opened for that Codex turn                                                                                                                                     |
@@ -481,116 +383,15 @@ The records to read first:
 | `container_stalled`                                                      | Nothing in the adapter ran for `stalledMs`, with the CPU, steal and stall time the container's VM spent meanwhile (`worker/leaf_website/stalls.py`)                          |
 | `container_unresponsive`                                                 | The adapter ran, but its server took `durationMs` to answer a health check, with the serving thread's frames (`worker/leaf_website/stalls.py`)                               |
 
-The session's `component=leaf-container`, `event=http_error` records identify
-forwarded HTTP 5xx responses by status, method, `source` and `retried`:
-`adapter` means the response carried Python's `Leaf-Session` stamp; `start` means
-the container failed to start or never answered its health route; `disconnected`
-means the connection to a started container failed; `corrupted` means the response
-body failed its `Leaf-Body-SHA256` digest check across the container TCP relay;
-`unclassified` means a 5xx answer without Python's stamp. A `start`, `disconnected`
-or `corrupted` record's `detail` is the runtime's error message or digest mismatch
-summary, such as `Network connection lost.` for a connection lost mid-request. A
-`disconnected` or `corrupted` `GET`, `HEAD` or `POST` to `api/reader` is sent
-once more (`retried: true`), and the visitor sees the second answer; no other
-write is resent. Apart from `detail`, these records retain no URL or response
-body. A `component=leaf-container`, `event=container_stopped` record notes each
-container's exit, with the runtime's reason, such as an exit code, as `detail` where
-it gives one. Use their native trace ID to join the request's invocation
-records, and the container's `container_stalled` and `container_unresponsive`
-records (below) to tell a container the host stopped running from one whose
-server stopped answering.
+The `http_error` record of a `leaf-container` says in `source` where a 5xx response came
+from (`HttpFailure` in `worker/src/index.ts`). Read it beside the container's
+`container_stalled` and `container_unresponsive` records to tell a container the host
+stopped running from one whose server stopped answering.
 
-The page's private `observations.jsonl` also records these hosted-turn boundaries.
-Developer response evals query that file through `read_observations`; they install
-no observer inside the adapter. `turn_stream_completed` precedes failure-answer accounting;
-`turn_following_ended` follows cleanup and scheduling, so the former alone does not
-establish completion.
-
-A failure record carries `error`, the exception's class, and `detail`, the message the
-refusing code wrote, cut to its last 500 characters with a leading ellipsis. A
-`thread_title_failed` record cuts `detail` to its last 500 characters with no ellipsis,
-and a title request the page refused carries no `detail`, because the refusal can quote
-the title, whose words come from the user's. A
-`page_fault` `detail` can quote a value the user entered, so treat it as possibly
+A failure record's `detail` can quote a value the user entered, so treat it as possibly
 containing user text.
 
-The outbound model handler adds `model_request_started`, `model_response_headers`,
-`model_response_first_byte`, `model_response_first_output`, and
-`model_response_completed`, `model_response_cancelled` or `model_request_failed`, each
-with Codex's thread and turn ids, a per-request id, status, and byte count. A body Codex
-cancels, as when the container ends a turn whose stream went silent, logs
-`model_response_cancelled` with `idleMs`, the time since its last chunk, which tells a
-stream still sending keepalives from one that stopped. The hosted Codex provider uses HTTP
-directly (`codex-config.toml`).
-
-When a hosted turn cannot answer, the user's update gets a failure answer: a reply
-carrying `failure` in its thread for a message, or a failed pickup for an answer to an
-ask, which leaves the answer in force and lets the user answer again
-(`fail_answer` in `src/leaf/agents/thread.py`). The answer's `failure` field holds one of three codes, and
-`worker/leaf_website/server.py` declares the words the user reads for each in
-`FAILURE_ANSWERS`:
-
-| Code             | Written by                                                           | When                                             |
-| ---------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
-| `rate_limited`   | Worker                                                               | The source address was over its task-start limit |
-| `startup_failed` | Worker, or the container for a message it took up after a turn ended | The turn could not be started                    |
-| `turn_failed`    | Container                                                            | A turn it followed ended without an answer       |
-
-`leaf-dev journey run`, the deploy's last check, fails on the first failure answer.
-
-The Worker starts each turn inside the request's `waitUntil`, which Cloudflare allows
-30 seconds. The accepted event is durable; the running turn is not, and nothing
-recovers a start that outlasts that window.
-
-## Configuration
-
-### Saved state and capacity
-
-Read-only visits do not prewarm a container. Focusing a text box does: the tab's
-interaction log reports the focus within a quarter second, and the Worker posts
-`/_leaf/agent/prewarm` to the session's container (`prewarmContainer` in
-`worker/src/agent.ts`). That starts the container and has it compose the page's layer,
-so both overlap the visitor's typing. Opening a thread focuses its comment box, so it
-prewarms too. The existing session Durable Object
-serves saved documents, comments, choices, drafts and private resources while compute is
-stopped. A write or a missing saved response starts Python, which restores the
-canonical page record before accepting requests. The container's server publishes
-canonical files and matching Python-produced responses atomically
-(`leaf_website.storage.Publications`): before it answers a request that changed the
-page, so a failed publication fails the request and permits an idempotent retry, and
-as each later change to the page lands, which is how the hosted agent's edits and
-replies reach the object. No other process in the container publishes. A page's drafts
-store is saved on its own: each draft write replaces the Durable Object's copy before
-the container answers it (`Publications.hold_drafts`), no page publication carries
-it, and the object serves that copy in place of the drafts a publication captured.
-The object takes a write only over the store it replaces, so a write that reaches it
-late changes nothing, and the container works from the store the object answers with.
-The Durable Object serves each saved response with the headers Python gave it,
-so the browser caches it as it would the live answer, and Back restores a page the
-visitor has acted on from the back/forward cache, as it does a locally served page
-([browser support](../browser/browser-support.md), "Page cache"). File modification
-dates survive restore, including the publication date of an unstamped revision. A deploy keeps every session's records until the page
-protocol or the store's format moves (`worker/src/storage.ts`), and so does
-container replacement. `docs/website.html`, **Private sessions**, owns the
-storage and identity contract.
-
-The server publishes each page one publication at a time (`Publications`), so the store
-holds at most one staged successor per page. Preparation stores its descriptor
-and returns its content identity plus missing chunk digests. Commit names that identity;
-the stored descriptor supplies every file and response reference. Identical preparations
-share an identity; different content replaces it. Preparation refuses a page the current
-site manifest doesn't name. Replacing or committing it
-collects chunks no committed record, staged successor, delivery stream or restore
-snapshot uses.
-An interrupted upload therefore retains at most one successor until that page
-retries; other pages' concurrent uploads and readers remain protected.
-
-Each container is a custom instance of one vCPU and 3 GiB (`CONTAINER_INSTANCE` in
-`worker/src/index.ts` gives the reason). The account's default limit of 1,500
-concurrent vCPU bounds how many run at once, production's and `dev`'s together. A
-container with no requests stops after ten minutes (`CONTAINER_IDLE_MS`).
-
-### Sandbox and rate limits
+## Sandbox and rate limits
 
 The container pins the Codex version in `package.json` and runs `HOSTED_MODEL`
 (`worker/leaf_website/server.py`) at low reasoning effort. The per-user container is
@@ -605,8 +406,11 @@ container. A change of model changes the handler's `HOSTED_MODEL` with the serve
 a Codex release that sends one of the fields the handler refuses fails the deploy's
 agent journey.
 
-One Cloudflare rate limiter, `SOURCE_AGENT_RATE_LIMITER`, allows twenty per minute in
-each Cloudflare location, counted separately for each key: task starts per source
-address, prewarms per source address, and model calls per container. An over-limit
-start gets the `rate_limited` failure answer and an over-limit model call a `429`, and neither
-reaches OpenAI. There is no site-wide quota.
+Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
+allows twenty task starts a minute per source address, and
+`MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
+the `rate_limited` failure answer and an over-limit model call a `429`, and neither
+reaches OpenAI. There is no site-wide quota. When the OpenAI account's own limit runs
+out, the Worker answers Codex with a `429` whose `retry-after` spreads the visitors out
+(`retrySeconds` in `worker/src/model-proxy.ts`), and each comment the turn holds says that its
+answer will take longer (`HostedTurn.observe`).

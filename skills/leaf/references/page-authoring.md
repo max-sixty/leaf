@@ -3,25 +3,29 @@
 ## Design
 
 What would make this page exceptionally useful to the person opening it?
-Someone choosing a typeface could try each face on their own words at the
-size they’ll print them. Someone checking a service all day needs to spot
-the one thing that changed without hunting for it each time.
+Someone checking a service all day needs to spot the one thing that changed
+without hunting for it each time.
 
 Give that experience the best space on the page. Keep titles, introductions,
 callouts, and navigation compact so the first screen on desktop shows the
-main finding, visual, comparison, or decision controls. Choose type,
+main finding, visual, comparison, or decision controls. Let size, weight and
+space say what matters most, not a coloured edge on a box. Choose type,
 colour, spacing and tone that belong to the subject. A draft or screenshot can
 tell you exactly what the page must hold while leaving its whole design open.
 
 ## Show the subject
 
 Give people the thing they came to judge. Let them try a proposed interaction,
-see a change on a real example, or read the exact words in question. A drawing
-can make a relationship apparent that would take paragraphs to explain. A few
-well-chosen words can make a drawing unnecessary.
+see a change on a real example, or read the exact words in question. A draft of
+a screen that exists holds everything that screen holds, at its real size. A
+drawing can make a relationship apparent that would take paragraphs to explain. A
+few well-chosen words can make a drawing unnecessary.
 
 Arrange the page around the comparisons people make. What should they see
-together? What should hold still as they change one thing? Let them see the
+together? What should hold still as they change one thing? Put what they
+compare side by side in a container with the class `lf-compare` (its entry in
+the page reference says how), which keeps matching parts, such as captions and
+pictures, level when one side’s text wraps to more lines. Let them see the
 effect where they act, and make it clear which action sends you an answer.
 For a decision you need to receive, see `authoring-on-me.md`.
 A control for exploring the page can stay local.
@@ -96,11 +100,15 @@ open pages in place without reloading. Past a short single-file draft, keep CSS 
 scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits touch
 only the changed file.
 
-A theme gives ordinary HTML a coordinated look that page styles can override. Without
-one, start from browser defaults. Leaf’s widgets, classes and panel keep their styling
-either way. Scope page CSS rules to your own classes or widget ids (`#triage button`).
-Leaf’s panel and thread cards resist selectors up to one class (`button`, `.card`),
-while heavier selectors (`button:hover`, `!important`) reach them unless scoped. Set
+Where the page has no theme, choose the type, colours and spacing that suit this subject,
+in the page's own CSS. A theme gives ordinary HTML a look that page styles override.
+Leaf’s widgets, classes and panel keep their styling
+either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
+those Leaf draws, in a widget as in its panel and thread cards. A heavier selector
+(`button:hover`, `.card button`) or an `!important` reaches them, so give your own
+controls a class and name it (`.card .action`), or name a widget’s id to restyle that
+widget (`#triage button`). A rule for your drawings, such as `svg` or `.story svg`,
+leaves Leaf’s icons in the page as they are. Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
 through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
 single-scheme palette so controls, status text and syntax colours match. The font tokens

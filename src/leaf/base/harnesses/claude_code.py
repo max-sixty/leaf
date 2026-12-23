@@ -13,13 +13,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from leaf.base.files import read_json
-from leaf.base.harnesses.base import EnvironmentHarness
+from leaf.base.files import file_stamp, read_json
+from leaf.base.harnesses.base import EnvironmentHarness, lines_holding
 from leaf.base.machine import pid_alive, process_argv
 from leaf.base.page_memory import REGISTRY_READ_S, Slot
 from leaf.base.refusals import Refused
 from leaf.base.sessions import (
     advance_turn,
+    hooks_ran,
     session_live,
     session_lock_path,
     session_record,
@@ -39,14 +40,14 @@ class ClaudeCodeHarness(EnvironmentHarness):
 
     A subagent the session spawns runs its shell commands in the session's own
     environment, with nothing that names the subagent (measured at 2.1.317), so a
-    command it runs acts for the session; only a hook's payload names it
-    (`agent_id`, `hooks.worker_tool_batch`), a fork of the conversation's too
-    (measured at 2.1.329)."""
+    command it runs acts for the session; only the events of a hooks module name it,
+    a fork of the conversation's too (measured at 2.1.329)."""
 
     job: str | None = None
 
     name = "claude-code"
     default_agent = "Claude"
+    updates_in_place = False
     session_variables = ("CLAUDE_CODE_SESSION_ID",)
     identity_variables = (
         *session_variables,
@@ -60,6 +61,8 @@ class ClaudeCodeHarness(EnvironmentHarness):
     # sleeping 6 s). No hook says the output was taken; the transcript does
     # (`entered_context`).
     delivery_ack = "transcript"
+    # Leaf's hooks module runs it as the turn completes, too late to add to the turn.
+    stop_continues = False
     # It writes a larger hook context to a file and hands the turn a 2 KB preview
     # and the path instead: measured at 2.1.283 with ASCII, 9,990 characters
     # arrived whole and 10,010 did not. Which unit it counts is unmeasured, so the
@@ -233,6 +236,17 @@ class ClaudeCodeHarness(EnvironmentHarness):
         minutes, the hook still running)."""
         return pid_alive(int(os.environ["CLAUDE_PID"]))
 
+    def hooks_silent(self) -> bool:
+        """Leaf's hooks module names Claude Code's process in the environment of what
+        the session starts, while it delivers (`announce` in `hooks/claude-code.ts`).
+        Without the name the module paused, or never loaded, as where an organization
+        refuses the modules its people install (`allowManagedModsOnly`) or a setting
+        turns every hook off (`disableAllHooks`)."""
+        return os.environ.get("LEAF_DELIVERS") != os.environ.get("CLAUDE_PID")
+
+    def input_reaches(self) -> bool:
+        return hooks_ran(self.session)
+
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "Leaf's hook puts them in your context at your next turn."
 
@@ -315,31 +329,9 @@ def claude_code_entered(transcript: Path, marker: str) -> list[str]:
     the conversation, and none for a prompt Escape dropped with its hooks' output;
     Escape during a tool boundary's hooks keeps that boundary's context and its
     record (measured at 2.1.310). So the record, not a later hook running, says the
-    model read a handover. A missing or unreadable transcript shows nothing.
-
-    Every hook of a session holding a page reads it, and a long session's
-    transcript runs to hundreds of MB, so this maps the file and parses only the
-    lines holding `marker`: 34 ms on a 200 MB transcript, where reading and
-    splitting it took 105 ms and 500 MB of memory."""
-    found = marker.encode()
-    lines = []
-    try:
-        with (
-            transcript.open("rb") as file,
-            mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
-        ):
-            at = 0
-            while (hit := mapped.find(found, at)) != -1:
-                start = mapped.rfind(b"\n", 0, hit) + 1
-                end = mapped.find(b"\n", hit)
-                end = len(mapped) if end == -1 else end
-                lines.append(mapped[start:end])
-                at = end
-    except (OSError, ValueError):
-        # mmap refuses an empty file with ValueError.
-        return []
+    model read a handover. A missing or unreadable transcript shows nothing."""
     entered = []
-    for line in lines:
+    for line in lines_holding(transcript, marker):
         if b'"hook_additional_context"' not in line:
             continue
         try:
@@ -520,7 +512,7 @@ def claude_code_live_turn(records: list[dict]) -> dict | None:
     moment (measured at Claude Code 2.1.283). `busy` is weaker: a background job's
     record stays `busy` across turn endings while its background work runs, so it
     does not prove a turn is running. It says the session works, in its turn or,
-    after the turn ends, in the background (`activity.Turn.busy`). The record belongs to the
+    after the turn ends, in the background (`activity.Turn.step`). The record belongs to the
     worker hosting the session's current sitting, so a background job whose worker has
     retired has none."""
     record = claude_code_current_record(records)
@@ -567,24 +559,34 @@ def claude_code_session_records(session_id: str) -> list[dict]:
 _registry_listing = Slot()
 
 
+# Each registry record as last read, by path, beside the stamp it was read at.
+_registry_records: dict[Path, tuple] = {}
+
+
 def claude_code_registry() -> list[dict]:
-    """Every record in Claude Code's session registry, read now.
+    """Every record in Claude Code's session registry, as it stands now.
 
     Each session writes `sessions/<pid>.json` in its config directory, carrying
     `sessionId`, `pid`, its live `status` and when it last changed
     (`statusUpdatedAt`, epoch milliseconds), and `messagingSocketPath`. Each
     record is another program's live file, and a session can exit between
     listing and reading it, so a file that vanished or was caught mid-write is
-    passed over."""
-    records = []
-    for record_path in claude_code_sessions().glob("*.json"):
-        try:
-            record = json.loads(record_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(record, dict):
-            records.append(record)
-    return records
+    passed over. Every page's server asks this for as long as it runs, and the
+    registry holds every session the user has open, so a record is parsed again only
+    once its stamp moves."""
+    global _registry_records
+    current = {}
+    for path in claude_code_sessions().glob("*.json"):
+        stamp = file_stamp(path, changed=True)
+        kept = _registry_records.get(path)
+        if kept is None or kept[0] != stamp:
+            try:
+                kept = (stamp, json.loads(path.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                continue
+        current[path] = kept
+    _registry_records = current
+    return [record for _stamp, record in current.values() if isinstance(record, dict)]
 
 
 def desktop_session_record(host_session: str) -> Path | None:

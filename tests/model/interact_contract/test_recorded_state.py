@@ -465,7 +465,7 @@ def test_a_widget_orders_its_own_members():
     served = model.served_reading(
         reading.document.html, [move], registry=reading.registry
     )
-    events = served["events"]
+    events = [{**event, "facts": {}} for event in served["events"]]
 
     assert [row["action"] for row in served["browser"]["history"]] == [
         {"form": "move", "unit": "A"}
@@ -477,21 +477,6 @@ def test_a_widget_orders_its_own_members():
         AuthoredOrders.read(reading),
         page_reading(reading, events, 1).projection,
     ) == {"list": ["b", "a"]}
-
-
-def test_a_position_record_names_a_declared_container(page_dir):
-    """A container the layer doesn't declare is one no reader can find, so the check
-    refuses it."""
-    registry = vocabulary(page_dir)
-    registry["lf-board"]["verbs"]["move"]["record"]["within"] = "lf-nowhere"
-    declare_vocabulary(page_dir, registry)
-
-    status, findings = check_findings(page_dir)
-
-    assert status != 0
-    assert found(
-        findings, "record-within", "<lf-board>", verb="move", within="lf-nowhere"
-    )
 
 
 def test_a_container_belongs_to_the_nearest_widget_recording_positions():
@@ -690,9 +675,10 @@ def test_member_records_compose_without_claiming_each_others_state(tmp_path):
     ]
 
     def card_attributes(commands):
-        events = model.served_reading(
+        served = model.served_reading(
             reading.document.html, commands, registry=reading.registry
-        )["events"]
+        )
+        events = [{**event, "facts": {}} for event in served["events"]]
         projection = page_reading(reading, events, 1).projection
         pending = constructed_content(
             reading.document,

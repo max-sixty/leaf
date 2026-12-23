@@ -23,6 +23,14 @@ html[data-lf-interactive] lf-dial[inert]::before {
   min-block-size: calc(var(--lf-line) + var(--lf-sp-2));
   anchor-scope: --lf-dial-skim, --lf-dial-read, --lf-dial-all;
 }
+/* Under a finger the bar spans the column, since a phone's is little wider than the bar
+   and would show the first letters of each line passing beside it. */
+@media (pointer: coarse) {
+  .lf-dial-bar,
+  .lf-dial-depths {
+    inline-size: auto;
+  }
+}
 /* The three depths are one width, the widest one's, so the row reads as one control
    and what stands under each depth lines up with it. In a column too narrow for that,
    each keeps its words whole and the others share what is left. */
@@ -44,17 +52,6 @@ html[data-lf-interactive] lf-dial[inert]::before {
 }
 .lf-dial-depth[data-lf-dial="all"] {
   anchor-name: --lf-dial-all;
-}
-
-/* A block Skim folds takes no room. Until-found keeps it findable but keeps its
-   size, margins, padding and borders, which the page's or its package's own rules set
-   (a diagram reserves its drawing's height) and this state must override. */
-[data-lf-dial-folded][hidden="until-found"] {
-  block-size: 0 !important;
-  min-block-size: 0 !important;
-  margin-block: 0 !important;
-  padding-block: 0 !important;
-  border-block-width: 0 !important;
 }
 
 /* Where a run of blocks is folded: a quiet mark the reader can press to show it. It

@@ -1,0 +1,565 @@
+/* The look of payment-retry.html. One charge is a white slip and a second is its pink
+ * carbon copy, so pink means "charged twice" everywhere on the page and nothing else is
+ * pink. The page's palette is in its own <style>, scoped to its document. */
+
+/* The verdict, and beside it how to use the figure under both. */
+.retry-opening {
+  display: grid;
+  grid-template-columns: minmax(0, 45rem) minmax(0, 1fr);
+  gap: 0 3.5rem;
+  align-items: end;
+  margin-block-end: 1.5rem;
+}
+.retry-page hgroup p {
+  margin: 0 0 4px;
+  color: var(--lf-ink-2);
+  font: 500 var(--lf-t-5) / 1.4 var(--lf-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.retry-page hgroup h1 {
+  margin: 0;
+  font: 760 clamp(1.9rem, 1.3rem + 1.7vw, 2.5rem) / 1.06 var(--lf-sans);
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+.retry-page h2 {
+  font: 700 1.4rem / 1.2 var(--lf-sans);
+  letter-spacing: -0.02em;
+}
+.retry-page :is(section, lf-group) > p,
+.retry-page > p,
+.retry-page .lf-lede {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.retry-page .lf-lede {
+  margin-block: 0.75rem;
+  font-size: 1.0625rem;
+  color: var(--lf-ink);
+}
+.retry-page > :is(section, lf-group) {
+  margin-block-start: 3.5rem;
+}
+.retry-page .retry-example {
+  margin-block: 0 0.75rem;
+  color: var(--lf-ink-2);
+  font-size: var(--lf-t-5);
+}
+#retry-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-end: 0;
+}
+#retry-map > :is(h2, p) {
+  margin-block: 0;
+}
+#retry-map > p {
+  margin-block-start: 0.4rem;
+  font-size: var(--lf-t-5);
+}
+.retry-page details > summary {
+  padding-block: 3px;
+}
+
+/* ---------- Versions ---------- */
+
+.retry-versions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+
+  & > label {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    padding: 9px 12px 10px;
+    border: 1px solid var(--lf-rule);
+    border-radius: 6px;
+    color: var(--lf-ink-2);
+    font: var(--lf-t-6) / 1.35 var(--lf-sans);
+    cursor: pointer;
+  }
+  & strong {
+    color: var(--lf-ink);
+    font-size: var(--lf-t-5);
+  }
+  & input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & > label:hover {
+    border-color: var(--lf-accent);
+  }
+  & > label:has(:checked) {
+    border-color: var(--lf-ink);
+    background: var(--lf-card);
+    box-shadow: inset 0 0 0 1px var(--lf-ink);
+  }
+  & > label:has(:focus-visible) {
+    outline: var(--lf-focus-ring);
+    outline-offset: var(--lf-focus-ring-gap);
+  }
+}
+
+/* ---------- The stage: the code, and what a failure in it does ---------- */
+
+#retry-runs > form {
+  container: retry-runs / inline-size;
+}
+.retry-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(22.5rem, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "code result" "code after";
+  column-gap: 28px;
+  align-items: start;
+}
+.retry-listings {
+  grid-area: code;
+  min-inline-size: 0;
+}
+.retry-result {
+  grid-area: result;
+}
+.retry-after {
+  grid-area: after;
+}
+
+.retry-listing {
+  display: none;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 6px 0;
+  border: 1px solid var(--lf-rule);
+  border-radius: 6px;
+  background: var(--lf-card);
+  overflow: clip;
+}
+#retry-runs[data-lf-playground-field-version="before"] #retry-code-before,
+#retry-runs[data-lf-playground-field-version="pr"] #retry-code-pr,
+#retry-runs[data-lf-playground-field-version="send"] #retry-code-send,
+#retry-runs[data-lf-playground-field-version="save"] #retry-code-save,
+#retry-runs:not([data-lf-playground-field-version]) #retry-code-pr {
+  display: block;
+}
+
+.retry-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.6rem 2rem 0.9rem minmax(0, 1fr);
+  align-items: start;
+  padding: 1px 10px 1px 0;
+  color: var(--lf-ink);
+  font: 0.75rem / 1.5 var(--lf-mono);
+
+  &.gap {
+    block-size: 0.55rem;
+    padding: 0;
+  }
+  &.quiet {
+    color: var(--lf-ink-2);
+  }
+  & > * {
+    grid-row: 1;
+  }
+  & > .retry-src {
+    grid-column: 4;
+  }
+  &::before {
+    grid-area: 1 / 2;
+    padding-inline-end: 8px;
+    color: var(--lf-muted);
+    text-align: end;
+    content: attr(data-line);
+  }
+  &[data-new]::after {
+    grid-area: 1 / 3;
+    color: var(--lf-ok-ink);
+    content: "+";
+  }
+  & > input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+label.retry-line {
+  cursor: pointer;
+
+  &.twice {
+    background: var(--retry-pink-wash);
+  }
+  &:hover {
+    background: color-mix(in srgb, var(--lf-accent) 9%, var(--lf-card));
+  }
+  &.twice:hover {
+    background: color-mix(in srgb, var(--retry-pink) 55%, var(--lf-card));
+  }
+  &:has(:checked) {
+    box-shadow:
+      inset 0 1px 0 var(--lf-ink),
+      inset 0 -1px 0 var(--lf-ink),
+      inset 5px 0 0 var(--lf-ink);
+  }
+  &:has(:focus-visible) {
+    outline: var(--lf-focus-ring);
+    outline-offset: -3px;
+  }
+  &.event > .retry-src {
+    font: italic var(--lf-t-5) / 1.4 var(--lf-sans);
+  }
+}
+
+/* A small slip per charge: one white, or a white one with its pink copy behind it. */
+.retry-mark {
+  position: relative;
+  block-size: 1.5em;
+  margin-inline-start: 14px;
+
+  &::before,
+  .twice > &::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 0.24em;
+    inset-inline-start: 0;
+    inline-size: 25px;
+    block-size: 1.02em;
+    border: 1px solid var(--lf-ink-2);
+    border-radius: 1.5px;
+    background:
+      linear-gradient(currentcolor, currentcolor) 4px 38% / 15px 1px no-repeat,
+      linear-gradient(currentcolor, currentcolor) 4px 68% / 9px 1px no-repeat,
+      light-dark(#fff, #2a2e57);
+    color: var(--lf-ink-2);
+  }
+  .twice > &::after {
+    inset-inline-start: 30px;
+    border-color: var(--retry-pink-ink);
+    background-color: var(--retry-pink);
+    color: var(--retry-pink-ink);
+  }
+}
+/* The file's name, at the end of the row that opens the function. */
+.retry-file {
+  grid-column: 4;
+  justify-self: end;
+  color: var(--lf-muted);
+}
+.retry-src {
+  min-inline-size: 0;
+
+  & > code {
+    display: block;
+    padding: 0 0 0 calc(var(--in) * 1ch + 1.5ch);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-indent: -1.5ch;
+    overflow-wrap: anywhere;
+  }
+  & > code.note {
+    color: var(--lf-accent);
+  }
+}
+
+/* ---------- The slips ---------- */
+
+.retry-heading {
+  margin: 0 0 10px;
+  min-block-size: 3.25rem;
+  font: 700 1.2rem / 1.3 var(--lf-sans);
+  letter-spacing: -0.015em;
+
+  & > small {
+    display: block;
+    margin-block-start: 3px;
+    color: var(--lf-ink-2);
+    font: 400 var(--lf-t-5) / 1.4 var(--lf-sans);
+    letter-spacing: 0;
+  }
+}
+.retry-slips {
+  display: flex;
+  min-block-size: 9.4rem;
+  padding-inline-start: 2px;
+  isolation: isolate;
+  /* On the pad rather than each slip, whose torn edge masks a shadow of its own. */
+  filter: drop-shadow(0 1px 1.5px rgb(20 24 60 / 0.28));
+}
+.retry-slip {
+  --slip: light-dark(#fff, #2a2e57);
+  --tear: 7px;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 11rem;
+  block-size: 8.8rem;
+  padding: 12px 14px;
+  background: var(--slip);
+  color: var(--lf-ink);
+  font: 0.78125rem / 1.5 var(--lf-mono);
+  /* Torn along the foot, as a slip leaves its pad. The teeth repeat in the foot alone,
+   * since Firefox shows a seam between the repeats on the tilted slip. */
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear)) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom /
+      calc(2 * var(--tear)) calc(2 * var(--tear)) repeat-x;
+
+  & > dl {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    margin: 0;
+  }
+  & dt {
+    font-weight: 400;
+  }
+  & dd {
+    margin: 0;
+    text-align: end;
+  }
+  & > strong {
+    display: block;
+    margin-block: 6px 4px;
+    font: 700 1.55rem / 1.1 var(--lf-mono);
+    letter-spacing: -0.04em;
+  }
+}
+.retry-slip.copy {
+  --slip: var(--retry-pink);
+  z-index: 0;
+  margin: 9px 0 0 -8px;
+  padding-inline-start: 20px;
+  color: var(--retry-pink-ink);
+  rotate: 1.6deg;
+}
+/* A pick slides the second slip out from under the first. */
+.retry-slips.changed > .copy {
+  animation: retry-copy 260ms ease-out;
+}
+@keyframes retry-copy {
+  from {
+    opacity: 0;
+    translate: -60px -6px;
+    rotate: 0deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .retry-slips.changed > .copy {
+    animation: none;
+  }
+}
+
+.retry-after {
+  & > table {
+    display: table;
+    inline-size: 100%;
+    margin: 6px 0 12px;
+    font-size: var(--lf-t-5);
+  }
+  & :is(td, th) {
+    padding: 6px 8px 6px 0;
+    vertical-align: top;
+  }
+  & th {
+    font-weight: 500;
+  }
+  & td {
+    font-family: var(--lf-mono);
+    font-size: 0.78125rem;
+  }
+  & td.second {
+    color: var(--retry-pink-ink);
+    font-weight: 700;
+  }
+}
+
+/* ---------- Recorded logs ---------- */
+
+.retry-log {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 0.78125rem / 1.5 var(--lf-mono);
+
+  & > li {
+    display: grid;
+    grid-template-columns: 3.4rem 5.6rem minmax(0, 1fr);
+    gap: 0 8px;
+    margin: 0;
+    padding: 1px 8px;
+  }
+  & > li > :first-child {
+    color: var(--lf-muted);
+    text-align: end;
+  }
+  & > li > :nth-child(2) {
+    color: var(--lf-ink-2);
+  }
+  & > li.copy {
+    background: var(--retry-pink);
+    color: var(--retry-pink-ink);
+  }
+  & > li.copy > * {
+    color: inherit;
+  }
+}
+
+/* ---------- The results table and the options ---------- */
+
+#retry-tried-table {
+  & td {
+    font-variant-numeric: tabular-nums;
+  }
+  & td.twice {
+    background: var(--retry-pink);
+    color: var(--retry-pink-ink);
+    font-weight: 600;
+  }
+}
+/* Each option's three figures stand in one row at its foot. */
+#retry-decision-options dl.lf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  float: none;
+  gap: 4px 22px;
+  inline-size: auto;
+  margin: 10px 0 0;
+
+  & > div {
+    display: block;
+  }
+  & dt {
+    margin: 0;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  & dd {
+    font-weight: 600;
+  }
+}
+
+/* ---------- Narrow ---------- */
+
+@container (width < 60rem) {
+  .retry-opening {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 1.75rem;
+  }
+}
+/* On a phone each result's name stands over its four cells, so every version shows. */
+@container (width < 40rem) {
+  #retry-tried-table {
+    & tr {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    & tr > :first-child {
+      grid-column: 1 / -1;
+      border-block-end: 0;
+      padding-block-end: 0;
+    }
+    & thead tr > :first-child {
+      display: none;
+    }
+    & :is(td, th) {
+      padding-inline: 5px;
+      font-size: var(--lf-t-6);
+    }
+    & tr > th:first-child {
+      max-inline-size: none;
+      font-size: var(--lf-t-5);
+    }
+  }
+}
+
+@container retry-runs (width < 60rem) {
+  .retry-versions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .retry-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "result" "code" "after";
+    row-gap: 12px;
+  }
+  /* The slips stay in view while the reader picks lines further down. */
+  .retry-result {
+    position: sticky;
+    top: var(--lf-top);
+    z-index: 1;
+    padding-block: 8px;
+    background: var(--lf-paper);
+  }
+}
+@container retry-runs (width < 34rem) {
+  .retry-heading {
+    min-block-size: 3.2rem;
+    margin-block-end: 6px;
+    font-size: 1.05rem;
+  }
+  .retry-slips {
+    min-block-size: 5rem;
+  }
+  .retry-slip {
+    inline-size: 9.6rem;
+    block-size: 4.8rem;
+    padding: 8px 10px;
+
+    & > dl {
+      display: none;
+    }
+    & > strong {
+      margin-block: 0 2px;
+      font-size: 1.25rem;
+    }
+  }
+  .retry-line {
+    grid-template-columns: 2.35rem 1.75rem 0.75rem minmax(0, 1fr);
+    font-size: 0.71875rem;
+    padding-block: 2px;
+  }
+  /* idempotency_keys stays on one line. */
+  .retry-after th > code {
+    font-size: 0.6875rem;
+  }
+  .retry-file {
+    grid-row: 2;
+    justify-self: start;
+    padding-inline-start: 1.5ch;
+  }
+  /* The function's own indent, which every line shares, gives way on a phone. */
+  .retry-src > code {
+    padding-inline-start: calc((max(var(--in), 4) - 4) * 1ch + 1.5ch);
+  }
+  .retry-mark {
+    margin-inline-start: 9px;
+
+    &::before,
+    .twice > &::after {
+      inline-size: 12px;
+      background-size:
+        6px 1px,
+        4px 1px;
+      background-position:
+        2px 38%,
+        2px 68%;
+    }
+    .twice > &::after {
+      inset-inline-start: 14px;
+    }
+  }
+}

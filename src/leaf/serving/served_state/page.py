@@ -20,10 +20,11 @@ Nobody has looked at it as a whole in a while."""
 
 from typing import NamedTuple
 
-from leaf.base.files import revision_labels
+from leaf.base.files import revision_labels, version_descriptors
 from leaf.records.read_state import seen_revision
 from leaf.serving.served_state.browser import BrowserReading, project_browser_state
 from leaf.serving.served_state.context import PageRead
+from leaf.serving.served_state.wire import served_event
 from leaf.source.registry.kernel import verb_writers
 
 
@@ -60,7 +61,7 @@ def read_served_page(
         "now": context.now,
         "taken": context.taken,
         "active": active,
-        "versions": list(context.versions),
+        "versions": version_descriptors(context.events),
         "revision_labels": {
             str(revision): label
             for revision, label in revision_labels(
@@ -79,6 +80,13 @@ def read_served_page(
         "seen": (
             context.descriptor(seen)
             if not publication and (seen := seen_revision(context.events)) is not None
+            else None
+        ),
+        "last_visit": (
+            context.descriptor(left)
+            if not publication
+            and active
+            and (left := seen_revision(context.events, active["revision"])) is not None
             else None
         ),
         "source_error": source_error,
@@ -115,7 +123,7 @@ def tab_events(events: list[dict]) -> list[dict]:
     agent's replies carry an `attempt` as a retry key, which no tab's gesture names."""
     counted = verb_writers().keys() | {"undo"}
     return [
-        event
+        served_event(event)
         for event in events
         if event["kind"] in counted
         or ("attempt" in event and event["author"] != "agent")

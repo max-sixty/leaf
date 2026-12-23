@@ -1,17 +1,15 @@
-"""The prompts Leaf sends a model in Claude Code, for How it works to show beside the
-prose that describes each (`docs.compose`, `lf-text-document[data-prompt]`).
+"""The prompts Leaf sends a model in Claude Code, for the site's internals page
+(`docs/internals.html`) to show beside the prose that describes each (`docs.compose`,
+`lf-text-document[data-prompt]`).
 
 Each entry of `PROMPTS` calls the function that writes its prompt, so the page shows
 Leaf's text, and the references it quotes, as the code has them now. This module
 supplies only the values a prompt is written around. The messages of a fork journey
-(`line`, `delivery`), which How it works' "Anatomy of a fork journey" shows
+(`line`, `delivery`), which that page's "Anatomy of a fork journey" shows
 beside the timings and Claude Code's text of one recorded run, are written around that
 run's own values (`JOURNEY`). The rest come from one
 illustrative scenario: a page, a thread on it, the user's newest message there and a
-page's facts. A delivery's handling clauses and envelope are derived from its batch
-(`delivery`). The values take the shapes Leaf gives them, and
-`test_how_it_works_shows_each_prompt_as_leaf_writes_it` holds each delivery to the
-schema a stored one meets (`delivery.DELIVERY`).
+page's facts. A delivery's handling clauses are derived from its batch (`delivery`).
 
 Leaf's other model requests carry text a page supplies, such as a widget's
 instructions (`llm.py`), which the page leaves out.
@@ -20,11 +18,15 @@ instructions (`llm.py`), which the page leaves out.
 import json
 from pathlib import Path
 
-from leaf.agents import forks, instructions, summary_fork, thread_titles, turn_end_check
+from leaf.agents import (
+    forks,
+    instructions,
+    page_repair,
+    summary_fork,
+    thread_titles,
+    turn_end_check,
+)
 from leaf.agents.delivery import (
-    DELIVERY,
-    confirmed_envelope,
-    envelope,
     handled,
     inline_context,
 )
@@ -34,14 +36,13 @@ from leaf.base.state import kernel_registry
 # The values Leaf wrote each of its messages around in the 10:55 PT run of the
 # claude-code agent journey on 20 November 2026 (`leaf-dev journey run claude-code`),
 # under Claude Code 2.1.329: the batch the line fork read and what the session was
-# running (`line`), and the id, time and batch of the delivery that gave the session
+# running (`line`), and the id and batch of the delivery that gave the session
 # the message, with the line already among its thread's messages (`delivery`). Each
 # batch is the page's events as `delivery.batch_data` captured them, with no
 # handling, which `delivery` derives.
 JOURNEY = json.loads(Path(__file__).with_name("fork-journey.json").read_text())
 
 PAGE = "/home/you/.local/state/leaf/pages/importer-review"
-SESSION = "0c7e4b1e-5d2a-4f6b-9a31-2f8d64c1b7a9"
 THREAD = "9d3c8e8c"
 
 
@@ -107,8 +108,6 @@ def batch(earlier: list[dict], newest: dict) -> dict:
     whose other messages are `earlier` (`delivery.batch_data`, `whole`)."""
     return {
         "page": PAGE,
-        "claim": SESSION,
-        "through_seq": newest["seq"],
         "threads": [
             {
                 "id": THREAD,
@@ -143,19 +142,18 @@ def batch(earlier: list[dict], newest: dict) -> dict:
     }
 
 
-def delivery(identity: str, captured: dict, created: float = 1795050000.0) -> dict:
-    """The delivery `identity`, made at `created`, that Leaf freezes from the batch
-    `captured` (`delivery.freeze_delivery`), with the handling the kernel registry
-    gives its events."""
-    handling = handled(captured, kernel_registry(), identity, 0)
-    return DELIVERY.stored(envelope(identity, created, [handling]))
+def delivery(identity: str, captured: dict) -> dict:
+    """The delivery `identity` of the batch `captured`, with the handling the kernel
+    registry gives its events, which are messages rather than commands."""
+    batch = handled(captured, kernel_registry(), commands=set())
+    return {"id": identity, "batches": [batch]}
 
 
 def journey_delivery() -> dict:
     """The delivery that gave the recorded journey's session its message
     (`JOURNEY`)."""
     step = JOURNEY["delivery"]
-    return delivery(step["id"], step["batch"], step["created_at"])
+    return delivery(step["id"], step["batch"])
 
 
 # The batch the summary fork reads.
@@ -169,7 +167,7 @@ def line() -> str:
 
 
 def delivery_context() -> str:
-    return inline_context(confirmed_envelope(journey_delivery()))
+    return inline_context(journey_delivery())
 
 
 def summary() -> str:
@@ -218,9 +216,8 @@ ASK = {
     "text": "Question: should the page say what happens to a worker that renews its "
     "lease late?\nAnswers: add the agent's sentence after the poll line, which tells "
     "readers why a 5 s poll is safe; or leave the page as it is.\nAdvice: the agent "
-    "said \"I'd add it, since it's the reason a 5 s poll is safe.\"\nMaterial: the "
-    "page's line \"The importer polls every 2 s, matching the lease's renewal.\" The "
-    'sentence the agent proposed, drafted: "A worker that renews late loses its '
+    "said \"I'd add it, since it's the reason a 5 s poll is safe.\"\nThe sentence "
+    'the agent proposed, drafted: "A worker that renews late loses its '
     "lease: another worker takes its batch, and the late worker's writes are "
     'refused."',
 }
@@ -237,6 +234,21 @@ def turn_end_writer_system() -> str:
 
 def turn_end_writer_request() -> str:
     return turn_end_writer()["prompt"]
+
+
+def repair() -> str:
+    # A finding of the turn-end check on the same page, with the words of the
+    # conversation it rests on.
+    return page_repair.prompt(
+        Path(PAGE),
+        [
+            {
+                "summary": 'The page says "Next: measure the load at 5 s.", which the '
+                "agent has since done.",
+                "quote": "At 5 s the load is 136 requests a minute.",
+            }
+        ],
+    )
 
 
 def title_system() -> str:
@@ -264,7 +276,7 @@ def references() -> list[Path]:
     ]
 
 
-# Each prompt by the name its slot on How it works gives (`data-prompt`).
+# Each prompt by the name its slot on the page gives (`data-prompt`).
 PROMPTS = {
     "line": line,
     "delivery": delivery_context,
@@ -272,6 +284,7 @@ PROMPTS = {
     "turn-end": turn_end,
     "turn-end-writer-system": turn_end_writer_system,
     "turn-end-writer-request": turn_end_writer_request,
+    "repair": repair,
     "title-system": title_system,
     "title-request": title_request,
 }

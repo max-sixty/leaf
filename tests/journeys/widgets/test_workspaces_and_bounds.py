@@ -98,13 +98,14 @@ def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_page_up_in_a_log_a_stream_feeds_leaves_its_end(engine, aim, request, serve):
     """u, PageUp or a wheel aimed up a log following its end takes the reader up while
-    entries stream in, and a wheel across its long lines takes them across, at its end.
-    `u` moves away from the end immediately. Firefox applies a wheel's or PageUp's scroll a frame or
-    more after the input, and a keeper's write of the end meanwhile would cancel it, a
-    wheel across as well; the scroll is the reader's from the input (dom/scrolling.js,
-    `aimScroll`). PageUp on a link in the log, read as a key the link took, would be
-    left to the keeper (dom/scrolling.js, `scrollsFor`). Each trial aims once in the middle
-    of a stream of an entry every 4ms."""
+    entries stream in, and a wheel across its long lines takes them across, at its
+    end. Firefox applies a wheel's or PageUp's scroll a frame or more after the
+    input, and a keeper's write of the end meanwhile would cancel it, a wheel across
+    as well; the scroll is the reader's from the input (dom/scrolling.js,
+    `aimScroll`). For `u` the keeper reads where its glide is headed
+    (dom/arrivals.js, `glideGoal`). PageUp on a link in the log, read as a key the
+    link took, would be left to the keeper (dom/scrolling.js, `scrollsFor`). Each
+    trial aims once in the middle of a stream of an entry every 4ms."""
     if aim != "u":
         # A browser starved of CPU can apply a key's or wheel's scroll after the 80ms
         # the reader's scroll waits for it to move the page (dom/arrivals.js), so the log

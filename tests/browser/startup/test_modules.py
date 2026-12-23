@@ -2,7 +2,6 @@
 and placement, and startup that proceeds while the registry waits."""
 
 import re
-from urllib.parse import urlparse
 
 import pytest
 from click.testing import CliRunner
@@ -22,6 +21,7 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
+    page_path,
     panel_view,
     refuse,
     round_trip,
@@ -60,7 +60,7 @@ def test_startup_continues_while_the_registry_fetch_is_held(browser, serve):
           return window.lfRegistryGate.then(() => nativeFetch(...args));
         }
         const response = await nativeFetch(...args);
-        if (path === '/api/state') window.lfInitialStateReceived = true;
+        if (path.endsWith('/api/state')) window.lfInitialStateReceived = true;
         return response;
       };
     """
@@ -136,7 +136,7 @@ def _asked(context):
     paths = []
 
     def record(request):
-        path = urlparse(request.url).path
+        path = page_path(request.url)
         paths.append(re.sub(r"^/revisions/[0-9a-f]+|^/[0-9a-f]+", "", path))
 
     context.on("request", record)
@@ -182,7 +182,7 @@ def test_a_page_loads_only_the_widget_modules_its_markup_uses(browser, serve):
 
 def test_comment_boxes_take_their_fields_when_they_first_open(browser, serve):
     """The anchored comment box holds no field on the page until it first opens, since a
-    field on the page builds its editor (annotations/composing/selection.js). Its open, and `c` into
+    field on the page builds its editor (annotations/composing/box-acts.js). Its open, and `c` into
     the panel's page comment, place the caret in the same turn, so the words typed
     straight after land there, and a draft kept from before a reload reaches the field
     when its anchored comment box opens again."""

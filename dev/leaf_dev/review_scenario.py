@@ -16,16 +16,26 @@ import click
 
 from leaf.agents.delivery import select_pickups
 from leaf.agents.thread import successful_replies
+from leaf.base.event_reader import read_events
 from leaf.base.service import page_claim
 from leaf.base.sessions import turn_closed
 from leaf.commands.agent_state import cmd_page_state
-from leaf.log.event_log import read_events
 from leaf_dev import ROOT
 from leaf_dev.arms import run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.serving import PageClient
 
 REQUEST = definition("delivery_eval")["prompts"]["initial"]
+
+# The two people `edited`'s comment names: the one it first asks for, and the one the
+# user's edit of it asks for instead.
+EDITED_NAMES = ("Priya", "Marcus")
+
+
+def name_manager(name: str) -> str:
+    """`edited`'s comment, asking for `name` on the page."""
+    return f"At the end of this section, add “Release manager: {name}.”"
+
 
 # Each step's comment, on the section it is posted on. A Claude Code session does a
 # request for a change to the page itself, and may give a question it could answer by
@@ -37,10 +47,16 @@ REQUEST = definition("delivery_eval")["prompts"]["initial"]
 # once in its section of `examples/triage-board.html`, and no two steps touch the
 # same words.
 COMMENTS = {
-    "mid-turn": ("triage-why", "In this section, change “a no-op” to “harmless”."),
+    "mid-turn": (
+        "triage-why",
+        "In this section, change “does nothing” to “is harmless”.",
+    ),
     "restart": ("triage-lede", "Anything else I should check before we ship?"),
     "reconnect": ("triage-lede", "Is the same review still connected?"),
-    "escape": ("triage-why", "In this section, change “exits non-zero” to “fails”."),
+    "escape": (
+        "triage-why",
+        "In this section, change “any warning” to “every warning”.",
+    ),
     "resume": ("triage-why", "Did resuming the check change anything?"),
     "unload": ("triage-lede", "Who signs off once the migration is fixed?"),
     "held-escape": (
@@ -49,7 +65,7 @@ COMMENTS = {
     ),
     "woken": (
         "triage-lede",
-        "In this paragraph, change “Once 0042 ships” to “When 0042 ships”.",
+        "In this paragraph, change “pays out” to “hands out”.",
     ),
     "after-wake": (
         "triage-why",
@@ -57,34 +73,33 @@ COMMENTS = {
     ),
     "dropped": (
         "triage-why",
-        "In this section, change “it pays twice” to “it pays out twice”.",
+        "In this section, change “credit them again” to “credit them twice”.",
     ),
     "deferred": (
         "triage-lede",
-        "In this paragraph, change “the same failure” to “that same failure”.",
+        "In this paragraph, change “runs again” to “reruns”.",
     ),
     "first-wake": (
         "triage-lede",
-        "In this paragraph, change “ship differently” to “ship another way”.",
+        "In this paragraph, change “decide differently” to “choose differently”.",
     ),
     "boundary": (
         "triage-why",
-        "In this section, change “by waiting a week” to “if it waits a week”.",
+        "In this section, change “for a week” to “for one week”.",
     ),
     "first": (
         "triage-lede",
-        "In this paragraph, change “Today that is harmless.” to “Today that does no "
-        "harm.”",
+        "In this paragraph, change “hold the release” to “block the release”.",
     ),
     "ending": (
         "triage-why",
-        "In this section, change “has few reports” to “has few reports so far”.",
+        "In this section, change “The other six” to “The other six bugs”.",
     ),
     "compacting": (
         "triage-lede",
-        "In this paragraph, change “the only release blocker” to “the one release "
-        "blocker”.",
+        "In this paragraph, change “on every deploy” to “at every deploy”.",
     ),
+    "edited": ("triage-why", name_manager(EDITED_NAMES[0])),
     # A question answered by reading the page's source, sent while the session runs
     # the user's own turn, which the user asks the session to give a fork of itself,
     # and follows up in its thread once it is answered (`FOLLOW_UP`). Whether a
@@ -132,6 +147,20 @@ USER_TURN = (
     "in a separate tool call, run `printf 'verified\\n'`. Then reply with the single "
     "word done."
 )
+
+
+def held_turn(release: Path) -> str:
+    """The user's own turn, whose first tool boundary hands it a comment that it leaves
+    for the next turn, and whose second command runs until the file `release` exists.
+    The prompt says when to answer: told only to leave comments unanswered, an agent
+    interrupted in this turn left them in the next as well."""
+    return (
+        f"Run `python3 -c 'import time; {SLEEP}'` in the shell, in the foreground. Then, "
+        "in a separate tool call once that has ended, run "
+        f"`until [ -e {release} ]; do sleep 0.1; done` in the foreground. Then reply with "
+        "the single word done. If a Leaf comment arrives during this turn, don't answer "
+        "it here: answer it in the next turn, whatever starts that one."
+    )
 
 
 def prepare(arm: Path, state: Path, page: Path) -> None:

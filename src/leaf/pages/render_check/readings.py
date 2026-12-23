@@ -13,17 +13,10 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from leaf.base.findings import Finding
-from leaf.log.projection import (
-    page_reading,
-    retirement_holders,
-    retirement_outcomes,
-)
 from leaf.pages.render_check.scheme import holding_presses, unready_finding
-from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     element_declarations,
     is_element_name,
-    retirement_slots,
 )
 from leaf.source.render_probes import (
     PageNotReady,
@@ -33,108 +26,7 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_for_probe,
 )
-from leaf.source.structure import GLOBAL_ATTRIBUTES, SourceDocument
-
-# A probe's arguments cross as JSON, so a node only CDP can name is handed to the
-# `issueNode` probe as the receiver of a call made on the node itself. A cross-origin
-# frame withholds where its node stands, so the page's issue there has no place.
-_ISSUE_NODE = (
-    "function () { const view = (this.ownerDocument ?? this).defaultView;"
-    " let driver; try { driver = view.top.__leafRenderDriver; } catch (error) {"
-    " if (error.name === 'SecurityError') return {at: '', owned: true}; throw error; }"
-    " return driver.call({name: 'issueNode', args: [this]}); }"
-)
-
-
-def _issue_fields(value, key=""):
-    """Every scalar in an issue's details as (key, value), however deeply nested."""
-    if isinstance(value, dict):
-        for inner, item in value.items():
-            yield from _issue_fields(item, inner)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _issue_fields(item, key)
-    else:
-        yield key, value
-
-
-class DevtoolsIssues:
-    """The issues Chrome raises in DevTools' Issues panel for one page.
-
-    Chrome says some things only there and never in the console: a lazy image that
-    holds no room, a blocked or mixed-content request, a deprecated API, a form field
-    autofill cannot identify. The headless shell the suite runs raises Blink's issues
-    but not the autofill layer's.
-    Listening starts before navigation; the reading is taken once the page settles,
-    when the probe that locates a node has loaded. Each is advice: an issue's code
-    names Chrome's lint, and a request that actually fails also reaches the console
-    as an error, which refuses the page. An issue about a node that has left the page
-    is about nothing the reader sees, so it is passed over: Leaf's root draws the body
-    again in place of the one the browser parsed (`runtime/records/leaf-root.js`), and
-    Chrome raises the issue again on the node it draws. Firefox keeps no such panel,
-    so a page the check draws in Firefox (`browser.launch_browser`) reads none."""
-
-    def __init__(self, page):
-        self._raised = []
-        if page.context.browser.browser_type.name != "chromium":
-            return
-        self._cdp = page.context.new_cdp_session(page)
-        self._cdp.on(
-            "Audits.issueAdded", lambda event: self._raised.append(event["issue"])
-        )
-        self._cdp.send("Audits.enable")
-
-    def _node(self, backend_id: int) -> dict | None:
-        """Where the node is and whether the page owns it, or None where it has left
-        the page, as a node of a frame that no longer stands has."""
-        from playwright.sync_api import Error as PlaywrightError
-
-        try:
-            node = self._cdp.send("DOM.resolveNode", {"backendNodeId": backend_id})
-        except PlaywrightError:
-            return None
-        # Preserve the actual node for the ownership reading. Lifting a shadow
-        # input to its iframe first would turn a control's issue into the page's.
-        return self._call(node["object"], _ISSUE_NODE, by_value=True)["value"]
-
-    def _call(self, receiver: dict, function: str, *, by_value: bool) -> dict:
-        answer = self._cdp.send(
-            "Runtime.callFunctionOn",
-            {
-                "objectId": receiver["objectId"],
-                "functionDeclaration": function,
-                "returnByValue": by_value,
-            },
-        )
-        if "exceptionDetails" in answer:
-            raise RuntimeError(
-                "locating a DevTools issue's node failed: "
-                + answer["exceptionDetails"]["exception"]["description"]
-            )
-        return answer["result"]
-
-    def findings(self) -> list[Finding]:
-        """Each issue about something the page owns, where it is and what it names.
-
-        Details differ by issue type, so every scalar is kept except the protocol's
-        handles, which name nothing a reader can find in the source; the first node
-        handle is located instead."""
-        found = []
-        for issue in self._raised:
-            fields = list(_issue_fields(issue["details"]))
-            nodes = [v for k, v in fields if k == "nodeId" or k.endswith("NodeId")]
-            details = [[k, v] for k, v in fields if not k.endswith("Id") and v != ""]
-            node = self._node(nodes[0]) if nodes else None
-            if nodes and (node is None or not node["owned"]):
-                continue
-            found.append(
-                Finding(
-                    "devtools-issue",
-                    node["at"] if node else "",
-                    {"issue": issue["code"], "details": details},
-                )
-            )
-        return list(dict.fromkeys(found))
+from leaf.source.structure import GLOBAL_ATTRIBUTES
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,83 +35,18 @@ class _PageContext:
     errors: list
     registry: dict
     declarations: dict
-    # The page's log as logged (`GET /api/events`), which the state answer holds only
-    # the part of a tab reads.
-    log: list
-    markup: str
-    here: int
     replayed: bool
     unsettled: list
-    devtools: DevtoolsIssues
-
-
-def _retired_holders(context: _PageContext) -> list[dict]:
-    """Each settlement holder on the page with the outcome the file's reading gives it
-    and the slots that outcome retires, for `retiredSlots` to hold the page to.
-
-    The expected outcomes are the file's, scoped to each holder's own relation:
-    `retirement_outcomes` folds any verb that retires somewhere in the vocabulary, so a
-    verb of that name on a family it settles nothing of decides nothing here — the
-    browser's write reads the per-holder relation, and a comparison against anything
-    wider would fail a page both sides are right about."""
-    slots = retirement_slots(context.registry)
-    if not slots:
-        return []
-    reading = page_reading(
-        SourceReading(SourceDocument(context.markup), context.registry),
-        context.log,
-        context.here,
-    )
-    outcomes = retirement_outcomes(reading.projection.actions)
-    holders = []
-    for h in retirement_holders(reading.document, context.registry):
-        declared = slots[h["tag"]]
-        outcome = outcomes.get(h["id"])
-        if outcome not in declared:
-            outcome = None
-        holders.append(
-            {
-                "tag": h["tag"],
-                "id": h["id"],
-                "outcome": outcome,
-                "slots": sorted(declared.get(outcome, ())),
-            }
-        )
-    return holders
 
 
 def _page_findings(context: _PageContext) -> list[Finding]:
     """Every finding read from the settled page."""
     page = context.page
     unmarkable = evaluate_probe(page, "unmarkableElements")
-    retired = []
-    # Behind the caught-up wait: the settlement mark is replay's own write, so a
-    # reading taken earlier asks after paint the page has not been asked to make
-    # yet. Before the widget readings, whose replay is the last.
-    if context.replayed and (holders := _retired_holders(context)):
-        retired = evaluate_probe(page, "retiredSlots", holders)
     found = [*context.errors, *_widget_findings(context)]
     found += map(Finding.read, unmarkable)
-    found += context.devtools.findings()
-    found += map(Finding.read, retired)
+    found += map(Finding.read, evaluate_probe(page, "deadLabels"))
     found += context.unsettled
-    found += _unreduced_motion(page)
-    return found
-
-
-def _unreduced_motion(page) -> list[Finding]:
-    """Advice naming page content that keeps animating once the reader asks for less
-    motion, which Leaf leaves to the page (state.css). Read last, since setting the
-    preference stops Leaf's own motion for the readings after it. Read in Chromium
-    only: Playwright 1.65 sets no reduced-motion preference in Firefox over WebDriver
-    BiDi, whose `matchMedia` goes on answering no, and refuses the call outright on a
-    page holding a frame ("invalid argument")."""
-    if page.context.browser.browser_type.name != "chromium":
-        return []
-    page.emulate_media(reduced_motion="reduce")
-    one_frame(page)
-    found = [Finding.read(m) for m in evaluate_probe(page, "unreducedMotion")]
-    page.emulate_media(reduced_motion="null")
     return found
 
 
@@ -230,7 +57,6 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
     declarations = context.declarations
     replayed = context.replayed
     invalid_paints = evaluate_probe(page, "invalidPaints")
-    tiny = evaluate_probe(page, "tinyBoxes", declarations)
     # Words a widget's own chrome holds with nothing saying whose they are.
     unreachable = evaluate_probe(page, "unreachableWords")
     undeclared_attrs = []
@@ -246,13 +72,10 @@ def _widget_findings(context: _PageContext) -> list[Finding]:
         evaluate_probe(page, "replayStates")
         wait_for_probe(page, "replayDrawn")
         relative = evaluate_probe(page, "relativeReplays")
-    # The replay above can resize what an observer watches. Chrome
-    # delivers that notice in the next rendering turn, so closing on the write
-    # would call an attempt complete before its last error channel had spoken.
+    # The replay above can resize what an observer watches, which runs in the next
+    # rendering turn, before the readings that follow.
     one_frame(page)
     found = list(map(Finding.read, invalid_paints))
-    if tiny:
-        found.append(Finding("tiny-boxes", values={"boxes": tiny}))
     found += map(Finding.read, unreachable)
     # One mistake is on every instance, so one finding per tag and attribute.
     found += {(u["tag"], u["attr"]): Finding.read(u) for u in undeclared_attrs}.values()
@@ -314,11 +137,11 @@ def _keyed(records: list) -> dict[tuple[str, str], Finding]:
 
 
 def _overflow(
-    overflow: int, misplaced: list, widest: list[dict] | None = None
+    overflow: int, misplaced: list, widest: list[dict] | None
 ) -> dict[tuple[str, str], Finding]:
     """The sideways readings at one width, each keyed by its element's place and kind."""
     found = {}
-    if overflow > 0:
+    if widest is not None:
         values = {"past": overflow, **({"widest": widest} if widest else {})}
         found["<root scrollport>", "page-scrolls"] = Finding(
             "page-scrolls", values=values
@@ -468,7 +291,7 @@ def swept_faults(samples) -> list[Finding]:
     the geometry and overlap readings report as advice for the author to judge.
 
     `samples` are (width, `geometryReading`) pairs, two at the desktop's width, read as
-    the page loaded and again in the sweep (`version._render_revision_attempt`). A fault any
+    the page loaded and again in the sweep (`version.render_revision`). A fault any
     of them reads stands at that width, as the first of them to read it says, so a
     fault read at several is one run."""
 

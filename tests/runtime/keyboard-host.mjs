@@ -12,6 +12,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
@@ -22,9 +23,17 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 export const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Host the keyboard for the length of the test `t`, with a `view` that reports to it as
- *  the chrome draws one, and the `layer` its presses run in, and read what it reads now.
- * @param {{ after: (fn: () => unknown) => void }} t @param {any} [view] @param {any} [layer] */
-export async function hostKeyboard(t, view = null, layer = Layer.empty) {
+ *  the document's root draws one, drawn in `at`, and the `layer` its presses run in, and
+ *  read what it reads now. A view that reports keys draws here: the keyboard hears only
+ *  the views its own root draws.
+ * @param {{ after: (fn: () => unknown) => void }} t @param {any} [view] @param {any} [layer]
+ * @param {Element} [at] */
+export async function hostKeyboard(
+  t,
+  view = null,
+  layer = Layer.empty,
+  at = document.createElement("div"),
+) {
   const Root = Html.component({
     name: "Root",
     model: Schema.Null,
@@ -35,12 +44,15 @@ export async function hostKeyboard(t, view = null, layer = Layer.empty) {
     view: (h) =>
       contents(h, [Keys(h, { key: "keys" }), view && view(h, { key: "view" })]),
   });
-  const at = document.createElement("div");
-  document.body.append(at);
+  if (!at.isConnected) document.body.append(at);
   const root = Effect.runFork(
     Layer.launch(
       BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(Layer.merge(documentRuntime.layer, layer))),
+    ).pipe(
+      Effect.provide(Layer.merge(documentRuntime.layer, layer)),
+      // The services the document's root draws its views with, as a box's needs.
+      Effect.provideContext(documentContextFor(document)),
+    ),
   );
   t.after(async () => {
     await Effect.runPromise(Fiber.interrupt(root));

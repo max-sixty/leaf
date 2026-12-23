@@ -560,7 +560,7 @@
         "unit": "/min"
       },
       "backup_base_age": {
-        "value": 45340.0,
+        "value": 26600.0,
         "unit": "s"
       },
       "wal_archive_lag": {
@@ -568,7 +568,7 @@
         "unit": "s"
       },
       "restore_test_age": {
-        "value": 468300.0,
+        "value": 446700.0,
         "unit": "s"
       }
     }

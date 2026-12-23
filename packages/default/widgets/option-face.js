@@ -32,22 +32,18 @@ export const SECTION = "In the options";
 
 /** The face of an option's digit, which the group's keys fill (`withKeys`, `badge`). */
 export const KeyBadge =      (h             ) =>
-  h.span
-    .attrs(offerAttributes("span", "lf-key-badge"))
-    .attr("aria-hidden", "true")
-    .attr("part", "key");
+  h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's words, and its § reference. */
+ *  pick, or nothing, with the mark's name, whether the agent has the pick, and its §
+ *  reference. */
 export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
-  word: Schema.String,
+  delivered: Schema.Boolean,
   name: Schema.String,
   available: Schema.Boolean,
   ref: Schema.NullOr(Schema.Struct({ target: Schema.String, text: InlineSchema })),
-  form: Schema.Literals(["card", "row"]),
-  settled: Schema.Boolean,
 });
 
 
@@ -167,7 +163,8 @@ const PopMark = Mount.make(
     }),
 );
 
-/** Pressable checkbox mark for one option, owning its keyboard walk and thread reply. */
+/** Pressable checkbox mark for one option, which holds no text, so an option's text is its
+ *  author's words. It owns its keyboard walk and thread reply. */
 const OptionMark = Html.component({
   name: "OptionMark",
   props: Schema.Struct({
@@ -210,19 +207,16 @@ const OptionMark = Html.component({
         .onMount(PopMark({ checked: face.checked }))
         .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
-        .attr("part", "mark press")
+        .attr("part", face.delivered ? "mark press delivered" : "mark press")
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
-        .attr(
-          "data-lf-focus-face",
-          face.mark === "press" && !face.settled ? "control" : undefined,
-        )
+        .attr("data-lf-focus-face", "control")
         .attr("role", "checkbox")
         .attr("aria-label", face.name)
+        .attr("title", face.delivered ? "Delivered" : undefined)
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
-        .attr("tabindex", face.available ? "0" : "-1")
-        .children(face.word);
+        .attr("tabindex", face.available ? "0" : "-1");
     });
   },
 });
@@ -234,8 +228,7 @@ const StaticMark =      (h             , face      ) =>
     .attr("part", "mark")
     .attr("data-lf-gen", "1")
     .attr("role", "img")
-    .attr("aria-label", face.name)
-    .children(face.word);
+    .attr("aria-label", face.name);
 
 // The block this option is about. A pointer, not a voice: it names the block by the name
 // the chrome gives it (`nameOf`), else by its word, and by the id only where no block in
@@ -293,12 +286,12 @@ export const OptionItem =      (
     selected: face.checked ? "" : undefined,
     hidden: collapsed || filteredOut ? "until-found" : undefined,
     "data-lf-filter-hidden": filteredOut ? key : undefined,
-    "data-lf-form": face.form,
-    "data-lf-settled": face.settled ? "" : undefined,
-    "data-lf-focus-face": pressable && !face.settled ? "" : undefined,
+    "data-lf-focus-face": pressable ? "" : undefined,
   };
   const children = [
-    pressable ? keys.badge(KeyBadge(h).key("key"), answer) : null,
+    // The digit covers the mark while the user is in the question, so it goes once the
+    // mark has two ticks to show.
+    pressable && !face.delivered ? keys.badge(KeyBadge(h).key("key"), answer) : null,
     pressable
       ? OptionMark(h, {
           // Each mark's own key, so each holds a scope of keys of its own.

@@ -21,20 +21,20 @@
    by the words it replaced, a message by the words it was sent with and a reaction by
    where it stands, all of which the page already holds. An action's ids are words only
    in the document it was made in, so the server serves what the head did in that
-   document's words (`action`, `ActionWords.action`), and the widget goes by its name
+   document's words (`action`, `action_words.action`), and the widget goes by its name
    on this page.
    An exact control's older entry carries no such reading, so its undo names only the
    widget. The age is the gesture's own `ts`, worded by the page's one clock (`ago`).
 
    ⌘Z takes the gesture back in the press, as an editor's undo does, and then leaves the
-   user at its place: the thread a resolution or reaction is in, the message a rewrite
-   changed or a reply the user sent, the element changed on the page or in a message,
-   or the passage a comment was on, since taking a comment back may remove its thread.
+   user at its place: the thread a resolution, a reaction or a reply is in, the message a
+   rewrite changed, the element changed on the page or in a message, or the passage a
+   comment was on, since taking a comment back may remove its thread.
    If that place was out of view when the user pressed, the page shows it once it
    presents the withdrawal, without adding a Back step. A widget can be hidden even
    when its thread is visible or a closed disclosure leaves the widget a layout box.
    Undo reveals the widget itself, opening its message if needed, as Show in message
-   does (thread/destination.js, `showElement`). Rejected:
+   does (features/thread-routes.js, `showElement`). Rejected:
    travelling to the element as a link to its fragment does, with a Back step. That
    landing puts the element's start at the window's top even where it already shows, so
    undoing an answer in a deck scrolled the card coming back where it stood up by most
@@ -345,7 +345,7 @@ function reactionPlace(event
 
 
  )         {
-  if (event.kind === "reply") return "the reply";
+  if (event.kind === "reply") return "the message";
   if (!event.anchor) return "the page";
   return anchorLabel(event.anchor, event.about);
 }
@@ -762,7 +762,7 @@ export function createUndo({
  ) {
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,
   // otherwise the delivery, which yields the admitted undo or null.
-  function withdraw(event           ) {
+  function withdraw(event           , about                = "undo") {
     if (!withdrawable(readAtom, event)) {
       getService(Errors).raiseError(WAIT);
       return null;
@@ -773,9 +773,7 @@ export function createUndo({
       if (accepted) {
         getService(Notifications).notice(
           inlineWords(joinInline(["Undone: ", taken], "")),
-          {
-            holds: true,
-          },
+          { holds: true, about },
         );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
@@ -841,20 +839,29 @@ export function createUndo({
   const resolvedHere = (event           ) =>
     Boolean(event.attempt && gestures.peek().get(event.attempt)?.resolution);
 
+  // The thread `event` was in, which a reply taken back leaves in its place.
+  const threadOf = (event           , place           ) =>
+    place.thread ??
+    (event.kind === "reply" && event.parent
+      ? threadIdNamed(event.parent, readAtom(threadStateAtom))
+      : null);
+
   // Go to what the gesture changed, under the intent of the press that asked for it,
   // travelling there where `travel` says the place stood out of view. Neither route
   // adds a Back step, and an element is arrived at where it stands (the header).
   function show(event           , intent            , travel          = true) {
     const place = placeOf(event);
-    if (place?.id) return showElement(place, intent);
-    if (place?.message)
+    if (!place) return;
+    if (place.id) return showElement(place, intent);
+    const thread = threadOf(event, place);
+    if (thread) return returnToThread(thread, intent, { travel });
+    if (place.message)
       return openThread(place.message, {
         part: "message",
         intent,
         travel,
         history: false,
       });
-    if (place?.thread) return returnToThread(place.thread, intent, { travel });
   }
 
   // Tint what taking `event` back changed, as the page draws it now (the header): the
@@ -863,11 +870,7 @@ export function createUndo({
     const place = placeOf(event);
     if (!place) return;
     const drawn = place.nodes.filter((node) => node?.isConnected);
-    const thread =
-      place.thread ??
-      (event.kind === "reply" && event.parent
-        ? threadIdNamed(event.parent, readAtom(threadStateAtom))
-        : null);
+    const thread = threadOf(event, place);
     for (const node of new Set(drawn.length ? drawn : thread ? drawingsOf(thread) : []))
       if (node) backgroundFlash(node);
   }
@@ -899,7 +902,7 @@ export function createUndo({
     const away = outOfView(event);
     const travels = resolved || away;
     const intent = retainUserIntent();
-    const answer = withdraw(event);
+    const answer = withdraw(event, null);
     if (!answer) return null;
     owed = { event, travels, away, intent };
     shows.set(String(event.id));
@@ -1002,6 +1005,7 @@ export function createUndo({
         const event = next(get);
         return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
       },
+      foundBy: "Undo",
       value: (get) => {
         const event = next(get);
         return event ? ago(get, event.ts) : "";

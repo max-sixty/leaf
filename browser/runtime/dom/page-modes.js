@@ -84,6 +84,9 @@ const standing = createStateAtom                     ([]);
 export const pageModeStands = (get          , id            ) =>
   get(standing.atom).some((mode) => mode.id === id);
 
+/** Whether any page mode stands. */
+export const pageModesStand = (get          ) => get(standing.atom).length > 0;
+
 /** Stand mode `id`, exiting each incompatible mode standing first, innermost first,
  *  then drawing the mode's stance (`stand`), and then having open surfaces give way
  *  to it. Passing `nestIn` keeps that mode standing underneath `id`. Entering the mode

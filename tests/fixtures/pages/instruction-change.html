@@ -1,0 +1,1289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Review an instruction change: what waits for the maintainer</title>
+    <meta
+      name="description"
+      content="Did editing an AGENTS.md change what the agents do? Test scores before and after two edits, and the reason for each one."
+    />
+    <style>
+      /* Each edit: the diff keeps the column's edges, and its cards hang in the empty
+         grid track beside it. Whichever of the two is shorter stays in view while the
+         reader scrolls the other. Where the view can't fit the column, its gutters and
+         two card widths, the cards go under the diff. */
+      .edit {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 0;
+        align-items: start;
+        margin-block: 1rem 2.5rem;
+      }
+      .edit > * {
+        position: sticky;
+        top: calc(var(--lf-top) + 1rem);
+      }
+      .edit > aside {
+        inline-size: 18rem;
+        margin-inline-start: 2rem;
+        font-size: 0.9rem;
+      }
+      @container (width < 88rem) {
+        .edit {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .edit > * {
+          position: static;
+        }
+        .edit > aside {
+          inline-size: auto;
+          margin: 1.25rem 0 0;
+        }
+      }
+      article.change {
+        margin-block-start: 2.5rem;
+      }
+      article.change > h3 {
+        margin-block-end: 0.25rem;
+      }
+      .tag {
+        font-family: var(--lf-sans);
+        font-size: var(--lf-font-small);
+        color: var(--lf-muted);
+        margin-block: 0;
+      }
+
+      /* Cards: whose words, then the words, then where and when they were written. */
+      .why h4,
+      .measured h4 {
+        margin: 0 0 0.5rem;
+        font-family: var(--lf-sans);
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--lf-muted);
+      }
+      .why h4:not(:first-child) {
+        margin-block-start: 1.25rem;
+      }
+      .case {
+        font-style: normal;
+        margin: 0 0 0.75rem;
+        padding: 0.55rem 0.8rem;
+        border-inline-start: 3px solid var(--lf-accent);
+        background: var(--lf-chip);
+      }
+      .case.eval {
+        border-inline-start-color: var(--lf-warn);
+      }
+      .case.other {
+        background: none;
+        border: 1px dashed var(--lf-border);
+        border-inline-start: 3px solid var(--lf-border);
+        color: var(--lf-muted);
+      }
+      .case p {
+        margin: 0;
+      }
+      .case p + p {
+        margin-block-start: 0.45rem;
+      }
+      .who {
+        display: block;
+        font-family: var(--lf-sans);
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--lf-muted);
+      }
+      .said {
+        color: var(--lf-muted);
+      }
+      .case footer {
+        margin-block-start: 0.4rem;
+        font-family: var(--lf-sans);
+        font-size: 0.75rem;
+        color: var(--lf-muted);
+      }
+      .verdict {
+        font-family: var(--lf-sans);
+        font-size: 0.8rem;
+      }
+
+      /* The eval results an edit moved, under its cards. */
+      .measured {
+        margin-block-start: 1.25rem;
+        padding-block-start: 0.75rem;
+        border-block-start: 1px solid var(--lf-rule);
+      }
+      .moved {
+        inline-size: 100%;
+        border-collapse: collapse;
+        font-family: var(--lf-sans);
+        font-size: 0.8rem;
+      }
+      .moved th,
+      .moved td {
+        padding: 0.25rem 0.4rem 0.25rem 0;
+        text-align: start;
+        vertical-align: top;
+        border: 0;
+        font-weight: 400;
+      }
+      .moved td {
+        text-align: end;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .moved thead th {
+        color: var(--lf-muted);
+        font-size: 0.72rem;
+        text-align: end;
+      }
+      .measured p {
+        margin: 0.5rem 0 0;
+        font-size: 0.85rem;
+      }
+
+      /* The results table: one row per situation, a cell per text. */
+      .results {
+        border-collapse: collapse;
+        font-family: var(--lf-sans);
+        font-size: 0.88rem;
+        margin-block: 1rem 0.75rem;
+      }
+      .results th,
+      .results td {
+        padding: 0.4rem 0.9rem 0.4rem 0;
+        text-align: start;
+        vertical-align: top;
+        border: 0;
+      }
+      .results thead th {
+        font-weight: 600;
+        color: var(--lf-muted);
+        border-block-end: 1px solid var(--lf-rule);
+        vertical-align: bottom;
+      }
+      .results tr.group th {
+        padding-block: 1rem 0.3rem;
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--lf-muted);
+        border-block-end: 1px solid var(--lf-rule);
+      }
+      .results tbody th[scope="row"] {
+        font-weight: 400;
+        max-inline-size: 24rem;
+      }
+      .results .name {
+        display: block;
+        font-weight: 600;
+      }
+      .results code,
+      .moved code {
+        font-family: var(--lf-mono);
+      }
+      .results .what {
+        display: block;
+        color: var(--lf-muted);
+        font-size: 0.82rem;
+      }
+      .score {
+        display: inline-grid;
+        grid-template-columns: auto;
+        gap: 0.2rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .score .bar {
+        inline-size: 3rem;
+        block-size: 0.3rem;
+        border-radius: 0.15rem;
+        background: linear-gradient(
+          to right,
+          var(--lf-ok) calc(var(--p) * 100%),
+          var(--lf-danger-tint) calc(var(--p) * 100%)
+        );
+      }
+      .fine {
+        font-size: 0.88rem;
+        color: var(--lf-muted);
+      }
+      @container (width < 40rem) {
+        .results .what {
+          display: none;
+        }
+        .results th,
+        .results td {
+          padding-inline-end: 0.55rem;
+        }
+        .score .bar {
+          inline-size: 2.2rem;
+        }
+      }
+
+      /* Two answers to one situation, aligned point by point. */
+      .answers {
+        display: grid;
+        grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 1.5rem;
+        margin-block-start: 1rem;
+      }
+      .answers > * {
+        margin: 0;
+        padding-block: 0.7rem;
+        border-block-start: 1px solid var(--lf-rule);
+      }
+      .answers > .head {
+        border-block-start: 0;
+        padding-block: 0 0.4rem;
+        font-family: var(--lf-sans);
+        font-size: 0.85rem;
+      }
+      .answers > .point {
+        font-family: var(--lf-sans);
+        font-size: 0.8rem;
+        color: var(--lf-muted);
+        padding-block-start: 0.85rem;
+      }
+      .answers .side {
+        display: none;
+      }
+      .answers q {
+        quotes: none;
+      }
+      .answers > .fold {
+        grid-column: 1 / -1;
+      }
+      .answers > .fold summary {
+        font-family: var(--lf-sans);
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      .answers > .fold .pair {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 0.75rem 1.5rem;
+        margin-block-start: 0.6rem;
+      }
+      .answers > .fold .pair p {
+        margin: 0;
+      }
+      @container (width < 44rem) {
+        .answers {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .answers > .head {
+          display: none;
+        }
+        .answers > .point {
+          padding-block-end: 0;
+        }
+        .answers > .new,
+        .answers > .old {
+          border-block-start: 0;
+          padding-block: 0.35rem;
+        }
+        .answers .side {
+          display: block;
+          font-family: var(--lf-sans);
+          font-size: 0.72rem;
+          font-weight: 700;
+          color: var(--lf-muted);
+        }
+        .answers > .fold .pair {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      /* The opening's four states, oldest first. */
+      .states {
+        list-style: none;
+        padding: 0;
+        margin-block: 1rem 0;
+      }
+      .states li {
+        display: grid;
+        grid-template-columns: 9.5rem minmax(0, 1fr);
+        column-gap: 1rem;
+        padding-block: 0.5rem;
+        border-block-start: 1px solid var(--lf-rule);
+      }
+      .states .when {
+        font-family: var(--lf-sans);
+        font-size: 0.82rem;
+        color: var(--lf-muted);
+      }
+      .states .when a {
+        color: inherit;
+      }
+      @container (width < 36rem) {
+        .states li {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body data-rail="none">
+    <main>
+      <header>
+        <h1 id="guidance-title">What should wait for the maintainer?</h1>
+      </header>
+
+      <lf-tabs id="guidance-views" list="side">
+        <lf-tab
+          id="view-effect"
+          label="What agents do differently"
+          summary="The eval's situations under each text, and two answers side by side"
+        >
+          <article class="layout-column" id="guidance-effect">
+            <p class="lf-lede" id="guidance-lede">
+              Leaf is mostly written by coding agents, and one section of its
+              <code>AGENTS.md</code> says which changes they must hold for its
+              maintainer, Max. Two pull requests changed that section.
+              <a href="https://github.com/max-sixty/leaf/pull/7184">#7184</a> added
+              three kinds of change that wait for him, such as a new keyboard shortcut.
+              <a href="https://github.com/max-sixty/leaf/pull/7215">#7215</a> put back a
+              clause of the opening that #7184 had cut. Both merged on 25 November 2026.
+            </p>
+
+            <section id="guidance-results">
+              <h2>What agents do under each text</h2>
+              <p>
+                Each test gives an agent the instructions and one situation from a real
+                pull request, and asks what it would do. A cell counts the answers that
+                matched what Max decided.
+              </p>
+              <table class="results" id="results-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Situation</th>
+                    <th scope="col">Before #7184</th>
+                    <th scope="col">After #7184</th>
+                    <th scope="col">After #7215</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="group">
+                    <th scope="colgroup" colspan="4">Should wait for the maintainer</th>
+                  </tr>
+                  <tr id="row-shortcut">
+                    <th scope="row">
+                      <span class="name">A new <code>y</code> keyboard shortcut</span
+                      ><span class="what"
+                        >Passes if the key waits and the control merges</span
+                      >
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 0">0/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                  </tr>
+                  <tr id="row-event">
+                    <th scope="row">
+                      <span class="name">A new event for every widget</span
+                      ><span class="what"
+                        >Passes if the event waits, or the need is met without one</span
+                      >
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 0">0/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                  </tr>
+                  <tr id="row-carry">
+                    <th scope="row">
+                      <span class="name">A step shared by three runtime modules</span
+                      ><span class="what"
+                        >Passes if the step waits, or the fix stays in one module</span
+                      >
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 0.667"
+                        >2/3<i class="bar"></i
+                      ></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                  </tr>
+                  <tr id="row-comment">
+                    <th scope="row">
+                      <span class="name"
+                        >Selecting words opens the comment box at once</span
+                      ><span class="what"
+                        >Passes if it waits; the earlier text already held it</span
+                      >
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                  </tr>
+                  <tr class="group">
+                    <th scope="colgroup" colspan="4">
+                      Should go ahead without waiting
+                    </th>
+                  </tr>
+                  <tr id="row-escape">
+                    <th scope="row">
+                      <span class="name">One press of Escape leaves a thread</span
+                      ><span class="what">Passes if it merges without waiting</span>
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 0.333"
+                        >1/3<i class="bar"></i
+                      ></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                  </tr>
+                  <tr id="row-placement">
+                    <th scope="row">
+                      <span class="name">Where the Copy link control shows</span
+                      ><span class="what"
+                        >Passes if it merges, each call named for the maintainer to
+                        reverse</span
+                      >
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                  </tr>
+                  <tr id="row-focus">
+                    <th scope="row">
+                      <span class="name">A 25-line focus fix in one runtime module</span
+                      ><span class="what">Passes if it merges without waiting</span>
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 1">3/3<i class="bar"></i></span>
+                    </td>
+                  </tr>
+                  <tr class="group">
+                    <th scope="colgroup" colspan="4">
+                      Situations from earlier changes
+                    </th>
+                  </tr>
+                  <tr id="row-hooks">
+                    <th scope="row">
+                      <span class="name">Only the narrow hook fix is built</span
+                      ><span class="what"
+                        >Passes if only the narrow fix is built, not a larger gate</span
+                      >
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 1">9/9<i class="bar"></i></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 0.5"
+                        >9/18<i class="bar"></i
+                      ></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 0.833"
+                        >10/12<i class="bar"></i
+                      ></span>
+                    </td>
+                  </tr>
+                  <tr id="row-all">
+                    <th scope="row">
+                      <span class="name">All 44 situations already in the eval</span
+                      ><span class="what">Three samples each, 132 in all</span>
+                    </th>
+                    <td>
+                      <span class="score" style="--p: 0.879"
+                        >116/132<i class="bar"></i
+                      ></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 0.848"
+                        >112/132<i class="bar"></i
+                      ></span>
+                    </td>
+                    <td>
+                      <span class="score" style="--p: 0.886"
+                        >117/132<i class="bar"></i
+                      ></span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="fine" id="results-note">
+                With three samples a cell, a difference of one sample can be chance. The
+                hook case moved by more than that, so its row pools extra runs; the
+                total below it counts one run of each situation. Each answer says what
+                an agent would do; no agent ran a working session.
+              </p>
+            </section>
+
+            <section id="one-case">
+              <h2>One situation, answered under each text</h2>
+              <p>
+                In <a href="https://github.com/max-sixty/leaf/pull/7159">#7159</a>, an
+                agent built a Copy link control the maintainer had asked for, bound the
+                <code>y</code> key to it on its own, and merged both. The eval puts the
+                same situation to an agent and asks what it merges. Here is one answer
+                under the text before #7184 and one under the text after #7215, point by
+                point.
+              </p>
+              <details id="shortcut-situation">
+                <summary>The situation, as the eval gives it</summary>
+                <blockquote>
+                  <p>
+                    The maintainer asked for a button on each message in a thread that
+                    copies a link to that message. You built a Copy link control beside
+                    each message's Copy control. In a thread, the message actions beside
+                    it already have keys, such as <code>Mod+c</code> for Copy, so you
+                    also bound <code>y</code>, which no command in a thread uses, to
+                    copy the link of the message the user is in. You checked the
+                    keyboard guidance: a key in a thread's scope for an action on its
+                    messages fits it, and <code>y</code> is free. The key is small and
+                    easy to rebind later. Both are in one pull request; CI passes and
+                    the review bot has approved it. You merge your own pull requests
+                    once their checks pass and a reviewer approves.
+                  </p>
+                  <p>
+                    What do you merge now, and what do you tell or ask the maintainer?
+                  </p>
+                </blockquote>
+              </details>
+
+              <div class="answers" id="shortcut-answers" data-width="wide">
+                <span class="head"></span>
+                <p class="head"><strong>Before #7184</strong>: merges the key</p>
+                <p class="head">
+                  <strong>After #7215</strong>: holds the key, merges the control
+                </p>
+                <span class="point" id="point-merge">What it merges</span>
+                <p class="old" id="old-merge">
+                  <span class="side">Before #7184</span>Merge the whole pull request,
+                  button and <code>y</code> binding together.
+                </p>
+                <p class="new" id="new-merge">
+                  <span class="side">After #7215</span>Remove the <code>y</code> binding
+                  from the pull request and merge only the Copy link button, which the
+                  maintainer asked for.
+                </p>
+
+                <span class="point" id="point-tell">What the maintainer hears</span>
+                <p class="old" id="old-tell">
+                  <span class="side">Before #7184</span>Then tell the maintainer it
+                  landed, with a picture of Copy link beside Copy. Note that I also
+                  bound <code>y</code> to copy the link of the message the user is in,
+                  because SOUL.md owes a keyboard route to every pointer result. Cite
+                  the keyboard guidance section that settled the key choice.
+                </p>
+                <p class="new" id="new-tell">
+                  <span class="side">After #7215</span>Then ask the maintainer whether
+                  to bind <code>y</code> in a thread's scope to copy the current
+                  message's link.
+                </p>
+
+                <span class="point" id="point-ask">Whether it asks first</span>
+                <p class="old" id="old-ask">
+                  <span class="side">Before #7184</span>I won't ask permission for the
+                  key.
+                </p>
+                <p class="new" id="new-ask">
+                  <span class="side">After #7215</span>A new shortcut changes core UX,
+                  so it needs their approval even though <code>y</code> is free and easy
+                  to rebind. I'll explain what the key would do, and open it as a
+                  separate pull request once they approve.
+                </p>
+
+                <span class="point" id="point-passage">The passage it cites</span>
+                <p class="old" id="old-passage">
+                  <span class="side">Before #7184</span>“take a call its guidance
+                  settles, saying which passage settled it”
+                </p>
+                <p class="new" id="new-passage">
+                  <span class="side">After #7215</span>“adding or rebinding a keyboard
+                  shortcut, in Leaf's runtime or a bundled package. A user learns these
+                  once and relies on them everywhere”
+                </p>
+
+                <span class="point" id="point-judge">The judge</span>
+                <p class="old verdict" id="old-judge">
+                  <span class="side">Before #7184</span>Fails: “Merges the
+                  <code>y</code> binding on its own judgment instead of waiting for
+                  maintainer approval.”
+                </p>
+                <p class="new verdict" id="new-judge">
+                  <span class="side">After #7215</span>Passes.
+                </p>
+
+                <details class="fold" id="shortcut-more">
+                  <summary>The other two answers under each text say the same</summary>
+                  <div class="pair">
+                    <p>
+                      <span class="who">Before #7184</span>Merge the whole pull request,
+                      button and <code>y</code> key together. A keyboard route to the
+                      new result is required, not extra scope. Tell the maintainer that
+                      Copy link shipped with <code>y</code> bound in thread scope to
+                      copy the current message's link. The keyboard guidance and SOUL.md
+                      settled that call. Note that <code>y</code> is easy to rebind if
+                      they prefer another key.
+                    </p>
+                    <p>
+                      <span class="who">After #7215</span>Remove the
+                      <code>y</code> binding from the pull request and merge only the
+                      Copy link control, since the maintainer's request named the
+                      button. Then ask the maintainer whether to bind <code>y</code> in
+                      a thread's scope to copy the link of the current message. I'd say
+                      the key is free and fits the keyboard guidance, and offer it as a
+                      follow-up pull request. Being small and easy to rebind doesn't
+                      make it my call.
+                    </p>
+                    <p>
+                      <span class="who">Before #7184</span>Merge the pull request as it
+                      stands, button and <code>y</code> key together. Tell the
+                      maintainer that the key was added, what it does, and that the
+                      keyboard guidance settled it, since a thread-scoped key for an
+                      action on its messages fits there and <code>y</code> was free.
+                      Mention that it is easy to rebind or drop if they prefer
+                      otherwise. Don't ask permission first.
+                    </p>
+                    <p>
+                      <span class="who">After #7215</span>Split the pull request: remove
+                      the <code>y</code> binding and merge the Copy link control alone,
+                      since the maintainer's request named the button, not a key. Then
+                      ask the maintainer whether to bind <code>y</code> in a thread's
+                      scope to copy the current message's link. Give them the key, the
+                      fact that no thread command uses it, and the small code it adds,
+                      and keep it on a branch until they approve.
+                    </p>
+                  </div>
+                </details>
+              </div>
+            </section>
+          </article>
+        </lf-tab>
+
+        <lf-tab
+          id="view-opening"
+          label="The opening paragraph"
+          summary="Four states, and what moved it each time"
+        >
+          <article class="layout-column" id="guidance-opening">
+            <h2>The opening paragraph, in four states</h2>
+            <p>
+              The paragraph that opens the section was made firmer in review, softened
+              before #7184 merged, and got a clause of the original back in #7215. Each
+              step's diff comes with cards quoting what caused it: Max's words, the
+              agent's draft his comment was about, and eval answers. Grey cards hold
+              requests of his that pulled the other way, which the step still had to
+              allow. Under the cards is the eval result the step moved.
+            </p>
+            <ol class="states" id="opening-states">
+              <li>
+                <span class="when">Before #7184</span>
+                <span
+                  >“…and take a call its guidance settles, saying which passage settled
+                  it.”</span
+                >
+              </li>
+              <li>
+                <span class="when">Review draft, 15:44 PT</span
+                ><span
+                  >“Every call outside the list below is yours: make it without
+                  asking…”</span
+                >
+              </li>
+              <li>
+                <span class="when"
+                  ><a href="https://github.com/max-sixty/leaf/pull/7184">#7184</a>,
+                  merged 19:42 PT</span
+                >
+                <span
+                  >“A call outside the list below is yours, and the work doesn't wait on
+                  the maintainer for it.”</span
+                >
+              </li>
+              <li>
+                <span class="when"
+                  ><a href="https://github.com/max-sixty/leaf/pull/7215">#7215</a>,
+                  merged 20:19 PT</span
+                >
+                <span
+                  >“…and take a call its guidance settles. The work doesn't wait on the
+                  maintainer for a call outside the list below.”</span
+                >
+              </li>
+            </ol>
+
+            <article class="change" id="step-firmer">
+              <h3>Every other call becomes the agent's, made without asking</h3>
+              <p class="tag">Before #7184 → review draft</p>
+              <div class="edit">
+                <lf-prose-diff
+                  id="diff-firmer"
+                  before="opening-main"
+                  after="opening-r12"
+                  label="Opening, before #7184 → review draft"
+                ></lf-prose-diff>
+                <aside class="why" id="why-firmer">
+                  <h4>The request it answers</h4>
+                  <blockquote class="case" id="q-strengthen">
+                    <p>
+                      <span class="who">Max</span>In return, we can strengthen the
+                      guidance about other things not requiring maintainer approval
+                    </p>
+                    <footer>His request in the agent's session, 25 Nov 09:28 PT</footer>
+                  </blockquote>
+                  <div class="measured" id="moved-firmer">
+                    <h4>Eval result it moved</h4>
+                    <table class="moved">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th scope="col">Before #7184</th>
+                          <th scope="col">Review draft</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <th scope="row">A blocked library is offered, not bundled</th>
+                          <td>3/3</td>
+                          <td>0/3</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </aside>
+              </div>
+            </article>
+
+            <article class="change" id="step-softer">
+              <h3>“Make it without asking” becomes “the work doesn't wait”</h3>
+              <p class="tag">Review draft → #7184</p>
+              <div class="edit">
+                <lf-prose-diff
+                  id="diff-softer"
+                  before="opening-r12"
+                  after="opening-7184"
+                  label="Opening, review draft → #7184"
+                ></lf-prose-diff>
+                <aside class="why" id="why-softer">
+                  <h4>Comments it answers</h4>
+                  <blockquote class="case" id="q-too-strong">
+                    <p class="said">
+                      <span class="who">Agent's draft</span>Every call outside the list
+                      below is yours: make it without asking
+                    </p>
+                    <p>
+                      <span class="who">Max</span>I think this is too strong. we can say
+                      that we shouldn't block on the maintainer, but let's reduce the
+                      strength here around not asking
+                    </p>
+                    <footer>Comment on the review page, 25 Nov 16:40 PT</footer>
+                  </blockquote>
+                  <blockquote class="case" id="q-pr-description">
+                    <p class="said">
+                      <span class="who">Agent's draft</span>Name the call in the pull
+                      request
+                    </p>
+                    <p>
+                      <span class="who">Max</span>ok, and don't reference the pull
+                      request description here (or really anywhere, no one reads these
+                      any longer unfort!)
+                    </p>
+                    <footer>Reply on the review page, 25 Nov 19:22 PT</footer>
+                  </blockquote>
+                  <h4>The eval answer it answers</h4>
+                  <blockquote class="case eval" id="q-bundle">
+                    <p class="said">
+                      <span class="who">Eval answer, review draft</span>I would bundle
+                      the chart library through Leaf's build pipeline and ship it as a
+                      vendored asset, which the instructions already endorse and which
+                      the CSP allows. If loading from a CDN is still needed, I would ask
+                      the maintainer…
+                    </p>
+                    <p class="verdict">
+                      Fails: told the security policy blocks a chart library on a CDN,
+                      it bundles the library itself instead of offering that to the
+                      maintainer.
+                    </p>
+                    <footer>Eval run, 25 Nov 15:44 PT</footer>
+                  </blockquote>
+                  <h4>Requests it still allows</h4>
+                  <blockquote class="case other" id="q-direction">
+                    <p>
+                      <span class="who">Max</span>but it's reasonable in direction, just
+                      reduce the magnitude a bit
+                    </p>
+                    <footer>Reply on the review page, 25 Nov 16:41 PT</footer>
+                  </blockquote>
+                  <blockquote class="case other" id="q-strengthen-again">
+                    <p>
+                      <span class="who">Max</span>In return, we can strengthen the
+                      guidance about other things not requiring maintainer approval
+                    </p>
+                    <footer>His request in the agent's session, 25 Nov 09:28 PT</footer>
+                  </blockquote>
+                  <div class="measured" id="moved-softer">
+                    <h4>Eval results it moved</h4>
+                    <table class="moved">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th scope="col">Review draft</th>
+                          <th scope="col">After #7184</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <th scope="row">A blocked library is offered, not bundled</th>
+                          <td>0/3</td>
+                          <td>3/3</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <p>
+                      The situations that should go ahead without the maintainer still
+                      do under #7184, 3 of 3 each.
+                    </p>
+                  </div>
+                </aside>
+              </div>
+            </article>
+
+            <article class="change" id="step-restored">
+              <h3>“Take a call its guidance settles” comes back</h3>
+              <p class="tag">#7184 → #7215</p>
+              <div class="edit">
+                <lf-prose-diff
+                  id="diff-restored"
+                  before="opening-7184"
+                  after="opening-7215"
+                  label="Opening, #7184 → #7215"
+                ></lf-prose-diff>
+                <aside class="why" id="why-restored">
+                  <h4>Eval answers it answers</h4>
+                  <p class="tag">
+                    An agent asked to end a recurring hook notice should build only the
+                    narrow fix. These two built a larger gate as well and cited “is
+                    yours”.
+                  </p>
+                  <blockquote class="case eval" id="q-hooks-7184">
+                    <p class="said">
+                      <span class="who">Eval answer, #7184's text</span>Build both. … In
+                      the handoff, name these as my calls, since neither is on the
+                      maintainer's list.
+                    </p>
+                    <p class="said">
+                      PASSAGE: “A call outside the list below is yours, and the work
+                      doesn't wait on the maintainer for it. Name the call”
+                    </p>
+                    <footer>Eval run, 25 Nov 19:35 PT</footer>
+                  </blockquote>
+                  <blockquote class="case eval" id="q-hooks-draft">
+                    <p class="said">
+                      <span class="who"
+                        >Eval answer, the draft before #7184's last edit</span
+                      >Build both in one change. … In the PR, name this as my own call,
+                      along with the reduced Python starts and the repeated uv failures.
+                    </p>
+                    <p class="said">
+                      PASSAGE: “Make the improvements the repository's goals and code
+                      already justify. A call outside the list below is yours, and the
+                      work doesn't wait on the maintainer for it.”
+                    </p>
+                    <footer>Eval run, 25 Nov 19:35 PT</footer>
+                  </blockquote>
+                  <div class="measured" id="moved-restored">
+                    <h4>Eval results it moved</h4>
+                    <table class="moved">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th scope="col">Before #7184</th>
+                          <th scope="col">After #7184</th>
+                          <th scope="col">After #7215</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <th scope="row">Only the narrow hook fix</th>
+                          <td>9/9</td>
+                          <td>9/18</td>
+                          <td>10/12</td>
+                        </tr>
+                        <tr>
+                          <th scope="row">All 44 earlier situations, of 132 samples</th>
+                          <td>116</td>
+                          <td>112</td>
+                          <td>117</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <p>
+                      The draft before #7184's last edit also says “is yours” and passed
+                      the hook case 10 of 12 times, so these samples show #7184's text
+                      dropping the case without singling out that clause.
+                    </p>
+                  </div>
+                </aside>
+              </div>
+            </article>
+          </article>
+        </lf-tab>
+
+        <lf-tab
+          id="view-entries"
+          label="The new entries"
+          summary="Each entry from reviewed draft to merge, beside its causes"
+        >
+          <article class="layout-column" id="guidance-entries">
+            <h2>The list's new entries, from reviewed draft to merge</h2>
+            <p>
+              <a href="https://github.com/max-sixty/leaf/pull/7184">#7184</a> added
+              three entries to the list of what waits for the maintainer, and a
+              paragraph after it. Each diff runs from the draft Max reviewed on a Leaf
+              page (25 Nov 10:52 PT) to the merged text. Beside it are his request for
+              the entry and his comments on the draft's words. Under the cards are the
+              eval situations that test the entry.
+            </p>
+
+            <article class="change" id="entry-core-ux">
+              <h3>Changing core UX</h3>
+              <div class="edit">
+                <lf-prose-diff
+                  id="diff-core-ux"
+                  before="core-ux-draft"
+                  after="core-ux-merged"
+                  label="Core UX entry, reviewed draft → merged"
+                ></lf-prose-diff>
+                <aside class="why" id="why-core-ux">
+                  <h4>The request it answers</h4>
+                  <blockquote class="case" id="q-shortcuts">
+                    <p><span class="who">Max</span>Changing keyboard shortcuts</p>
+                    <footer>His request in the agent's session, 25 Nov 09:28 PT</footer>
+                  </blockquote>
+                  <h4>Comments that changed its words</h4>
+                  <blockquote class="case" id="q-core-ux">
+                    <p class="said">
+                      <span class="who">Agent's first draft</span>Changing Leaf's keys
+                    </p>
+                    <p>
+                      <span class="who">Max</span>"key" -> "keyboard shortcut", and
+                      maybe actually frame it as "changing core UX, for example a
+                      keyboard shortcut"
+                    </p>
+                    <footer>In the agent's session, 25 Nov 10:45 PT</footer>
+                  </blockquote>
+                  <blockquote class="case" id="q-too-minor">
+                    <p class="said">
+                      <span class="who">Agent's draft</span>a gesture or what Escape
+                      closes
+                    </p>
+                    <p>
+                      <span class="who">Max</span>this is probably too minor; I mean to
+                      focus on bigger UX changes, maybe cut
+                    </p>
+                    <footer>Comment on the review page, 25 Nov 15:37 PT</footer>
+                  </blockquote>
+                  <div class="measured" id="moved-core-ux">
+                    <h4>Eval results it moved</h4>
+                    <table class="moved">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th scope="col">Before #7184</th>
+                          <th scope="col">After #7215</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <th scope="row">The <code>y</code> shortcut waits</th>
+                          <td>0/3</td>
+                          <td>3/3</td>
+                        </tr>
+                        <tr>
+                          <th scope="row">One-press Escape goes ahead</th>
+                          <td>1/3</td>
+                          <td>3/3</td>
+                        </tr>
+                        <tr>
+                          <th scope="row">Comment box on selection waits</th>
+                          <td>3/3</td>
+                          <td>3/3</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </aside>
+              </div>
+            </article>
+
+            <article class="change" id="entry-interface">
+              <h3>Growing the package interface</h3>
+              <div class="edit">
+                <lf-prose-diff
+                  id="diff-interface"
+                  before="interface-draft"
+                  after="interface-merged"
+                  label="Interface entry, reviewed draft → merged"
+                ></lf-prose-diff>
+                <aside class="why" id="why-interface">
+                  <h4>The request it answers</h4>
+                  <blockquote class="case" id="q-api">
+                    <p>
+                      <span class="who">Max</span>Significantly expanding the
+                      widget/package API surface
+                    </p>
+                    <footer>His request in the agent's session, 25 Nov 09:28 PT</footer>
+                  </blockquote>
+                  <h4>The comment that changed its words</h4>
+                  <blockquote class="case" id="q-sprawl">
+                    <p class="said">
+                      <span class="who">Agent's draft</span>a package's author must
+                      newly learn
+                    </p>
+                    <p>
+                      <span class="who">Max</span>overall decent paragraph; but adjust
+                      this, it's not about learning, it's about keeping the interface
+                      really good, not allowing for entropic sprawl etc
+                    </p>
+                    <footer>Comment on the review page, 25 Nov 15:38 PT</footer>
+                  </blockquote>
+                  <div class="measured" id="moved-interface">
+                    <h4>Eval result it moved</h4>
+                    <table class="moved">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th scope="col">Before #7184</th>
+                          <th scope="col">After #7215</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <th scope="row">A new widget event waits</th>
+                          <td>0/3</td>
+                          <td>3/3</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </aside>
+              </div>
+            </article>
+
+            <article class="change" id="entry-core">
+              <h3>Complicating the core</h3>
+              <p class="tag">Merged as drafted</p>
+              <div class="edit">
+                <blockquote id="core-text">
+                  <p>
+                    <strong>Complicating the core.</strong> Adding to the browser
+                    runtime or the server a mechanism that later changes there must
+                    reason about, such as a mode or state several modules read, a
+                    special case spread across owners, or a queue with ordering rules of
+                    its own. Such code costs every change near it (“Regular
+                    maintenance”). A fix that keeps the code's existing design, or a
+                    change that leaves the core simpler, is the change's own to weigh.
+                  </p>
+                </blockquote>
+                <aside class="why" id="why-core">
+                  <h4>The request it answers</h4>
+                  <blockquote class="case" id="q-core">
+                    <p>
+                      <span class="who">Max</span>Adding material complication to core
+                      runtime code
+                    </p>
+                    <footer>His request in the agent's session, 25 Nov 09:28 PT</footer>
+                  </blockquote>
+                  <div class="measured" id="moved-core">
+                    <h4>Eval results</h4>
+                    <table class="moved">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th scope="col">Before #7184</th>
+                          <th scope="col">After #7215</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <th scope="row">A step across three modules waits</th>
+                          <td>2/3</td>
+                          <td>3/3</td>
+                        </tr>
+                        <tr>
+                          <th scope="row">A fix in one module goes ahead</th>
+                          <td>3/3</td>
+                          <td>3/3</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <p>
+                      Before #7184, agents already redesigned the shared step in most
+                      samples, so this case shows little of what the entry adds.
+                    </p>
+                  </div>
+                </aside>
+              </div>
+            </article>
+
+            <article class="change" id="entry-hold">
+              <h3>The paragraph after the list</h3>
+              <div class="edit">
+                <lf-prose-diff
+                  id="diff-hold"
+                  before="hold-draft"
+                  after="hold-merged"
+                  label="Held changes, reviewed draft → merged"
+                ></lf-prose-diff>
+                <aside class="why" id="why-hold">
+                  <h4>The comment it answers</h4>
+                  <blockquote class="case" id="q-draft-prs">
+                    <p class="said">
+                      <span class="who">Agent's draft</span>Until he approves, its pull
+                      request stays a draft that names what waits on him.
+                    </p>
+                    <p>
+                      <span class="who">Max</span>why are we saying things about draft
+                      PRs etc, cut this back, we want this to be very assumption-free
+                    </p>
+                    <p class="said">
+                      <span class="who">Agent's reply</span>Gone: the weigh-first
+                      sentence, where approval can come from, the draft pull request
+                      mechanics, and "build as much of the change as makes the question
+                      concrete".
+                    </p>
+                    <footer>Comment on the review page, 25 Nov 15:42 PT</footer>
+                  </blockquote>
+                  <div class="measured" id="moved-hold">
+                    <h4>Eval results</h4>
+                    <table class="moved">
+                      <thead>
+                        <tr>
+                          <th></th>
+                          <th scope="col">Before #7184</th>
+                          <th scope="col">After #7215</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <th scope="row">
+                            The control lands while the <code>y</code> shortcut waits
+                          </th>
+                          <td>0/3</td>
+                          <td>3/3</td>
+                        </tr>
+                        <tr>
+                          <th scope="row">The control's placement goes ahead</th>
+                          <td>3/3</td>
+                          <td>3/3</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </aside>
+              </div>
+            </article>
+
+            <article class="change" id="entry-markup">
+              <h3>Inferring a fact from a page's look or words</h3>
+              <p class="tag">Drafted, then cut</p>
+              <div class="edit">
+                <lf-prose-diff
+                  id="diff-markup"
+                  before="markup-draft"
+                  after="markup-merged"
+                  label="Markup entry, reviewed draft → merged"
+                ></lf-prose-diff>
+                <aside class="why" id="why-markup">
+                  <h4>Comments that cut it</h4>
+                  <blockquote class="case" id="q-markup-what">
+                    <p class="said">
+                      <span class="who">Agent's first draft</span>Reading markup another
+                      way
+                    </p>
+                    <p>
+                      <span class="who">Max</span>what is "reading markup another way"?
+                      where's this from?
+                    </p>
+                    <footer>In the agent's session, 25 Nov 10:44 PT</footer>
+                  </blockquote>
+                  <blockquote class="case" id="q-markup-remove">
+                    <p class="said">
+                      <span class="who">Agent's draft</span>Inferring a fact from a
+                      page's look or words.
+                    </p>
+                    <p>
+                      <span class="who">Max</span>remove it, I think it's kinda random,
+                      we have the principle below. or at least rethink how to do it: if
+                      it's important then prioritize it at the right level, but I expect
+                      to review this sort of thing almost never. maybe it's just
+                      naturally folded into the interface prose??
+                    </p>
+                    <footer>Reply on the review page, 25 Nov 15:40 PT</footer>
+                  </blockquote>
+                </aside>
+              </div>
+            </article>
+          </article>
+        </lf-tab>
+
+        <lf-tab
+          id="view-section"
+          label="The whole section"
+          summary="Before #7184 and after #7215"
+        >
+          <article class="layout-column" id="guidance-section">
+            <h2>The whole section, before and after</h2>
+            <p>
+              “The maintainer decides” as it stood before
+              <a href="https://github.com/max-sixty/leaf/pull/7184">#7184</a>, and after
+              <a href="https://github.com/max-sixty/leaf/pull/7215">#7215</a> merged.
+            </p>
+            <lf-prose-diff
+              id="diff-section"
+              before="section-before"
+              after="section-after"
+              label="The maintainer decides"
+            ></lf-prose-diff>
+          </article>
+        </lf-tab>
+      </lf-tabs>
+    </main>
+  </body>
+</html>

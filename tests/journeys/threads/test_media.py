@@ -13,6 +13,7 @@ from render_harness import (
     leaf_page,
     mode_exit,
     open_page,
+    page_path,
     press_visible,
     resized,
 )
@@ -141,7 +142,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         if not offline and width == 1440:
             page.keyboard.press("?")
             help_dialog = page.get_by_role(
-                "dialog", name="Command reference", exact=True
+                "dialog", name="Keyboard shortcuts", exact=True
             )
             expect(help_dialog).to_be_visible()
             search = help_dialog.get_by_role("combobox", name="Search commands")
@@ -258,8 +259,10 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
         )
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
-    expect(attachment).to_be_visible()
-    image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
+    image = Image.open(
+        serve.page_dir / page_path(attachment.get_attribute("src")).lstrip("/")
+    )
     assert image.size == (360, 260)
     # Which element each part of the removal tap reached, for the reading below.
     page.evaluate("""() => {

@@ -113,9 +113,9 @@ def worktree_summaries(page: Page) -> None:
     expect(worktree.locator(".lf-worktree-disclosure")).not_to_have_attribute("open")
 
 
-def plan_execution(page: Page) -> None:
-    """The execution step with its security qualification in view."""
-    page.locator("#plan-execute > h3").evaluate(
+def plan_erase(page: Page) -> None:
+    """The erase step with the invoices it leaves out in view."""
+    page.locator("#plan-erase > h3").evaluate(
         "element => element.scrollIntoView({block: 'start', behavior: 'instant'})"
     )
     scroll_settled(page)
@@ -461,7 +461,7 @@ def diff_file_comment(page: Page) -> None:
     file.locator(".lf-diff-file-comment").click()
     expect(
         page.locator(
-            ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open] leaf-text"
+            ".lf-anchored-comment-box .lf-anchored-comment-box-draft leaf-text"
         )
     ).to_be_focused()
     settle(page)
@@ -545,44 +545,96 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
-    raised_errors.raise_passed(page, "That writing place is unavailable")
+    raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
 
 
-def panel_unreachable(page: Page) -> None:
-    """The panel's status once the server of a page its agent holds stops answering, a
-    report that the page is reconnecting on its own. An unheld page reports instead that
-    its agent left (activity-words.js, `pageStatus`), so the page first reads its agent
-    as here."""
+def without_news(page: Page) -> None:
+    """Reload the page without its news stream. A route can't end a stream the page
+    already holds, so one set after this reaches everything the page asks."""
+    page.route("**/api/news*", lambda route: route.abort())
+    page.reload()
+
+
+def panel_status_terminal(page: Page) -> None:
+    """The Leaf menu while the agent's turn waits on a dialog the user answers in the
+    agent's own window, which leads the line the agent wrote before it."""
+    asked = PageClient(served_page.get().address).post(
+        {
+            "kind": "comment",
+            "attempt": "stills-status-terminal",
+            "text": ASKED_README,
+        }
+    )
+    as_agent("task", "status", asked["id"], "running", "--text", "Cutting the README")
+
+    def waits(state: dict) -> None:
+        state["activity"] |= {
+            "presence": "here",
+            "state": "running",
+            "intervention": "terminal",
+            "observed_kind": "terminal",
+        }
 
     def held(route):
         response = route.fetch()
         state = response.json()
-        state["activity"]["presence"] = "here"
+        if "activity" in state:  # an answer leaves out what the page already holds
+            waits(state)
+        route.fulfill(response=response, json=state)
+
+    state = PageClient(served_page.get().address).state()
+    waits(state)
+    page.route("**/api/state*", held)
+    without_news(page)
+    wait_until_ready(page, state)
+    more_menu(page)
+
+
+def panel_unreachable(page: Page) -> None:
+    """The panel's status once the server of a page its agent holds stops answering. An
+    unheld page reports it in the calm tone (activity-words.js, `pageStatus`), so the
+    page first reads its agent as here."""
+
+    def held(route):
+        response = route.fetch()
+        state = response.json()
+        if "activity" in state:  # an answer leaves out what the page already holds
+            state["activity"]["presence"] = "here"
         route.fulfill(response=response, json=state)
 
     state = PageClient(served_page.get().address).state()
     state["activity"]["presence"] = "here"
     page.route("**/api/state*", held)
-    page.reload()
+    without_news(page)
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "Lost the connection"
-    )
+    expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
+
+
+def panel_unsent(page: Page) -> None:
+    """A comment sent while the server doesn't answer, which waits in this tab."""
+    panel_unreachable(page)
+    page.locator(".lf-fp-field leaf-text").click()
+    page.keyboard.insert_text("Could the second phase start in March?")
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_be_visible()
+    settle(page)
 
 
 def panel_refused(page: Page) -> None:
     """The panel's status once the server refuses this tab's key, which asks the user
     to open the page's link again."""
+    without_news(page)
+    wait_until_ready(page, PageClient(served_page.get().address).state())
     page.route(
         "**/api/**",
         lambda route: route.fulfill(status=401, json={"error": "Key refused"}),
     )
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "This tab lost access"
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile("This tab lost access")
     )
 
 
@@ -711,24 +763,27 @@ def on_agent_plan(page: Page) -> None:
     """On the agent's tab, headed by the agent's plan: one step done with what its end
     said, one under way with its running line, one waiting on the user, one ahead."""
     served = served_page.get()
-    made = served.leaf(
-        "task",
-        "plan",
-        str(served.directory),
-        "--text",
-        '[{"depth": 0, "title": "Ship the resend"},'
-        ' {"depth": 1, "task": "Reproduce the stall"},'
-        ' {"depth": 1, "task": "Patch the retry loop"},'
-        ' {"depth": 1, "item": "widget:off-release"},'
-        ' {"depth": 1, "task": "Write the release note"}]',
+
+    def opened(*args: str) -> str:
+        made = served.leaf(args[0], "create", str(served.directory), *args[1:])
+        return json.loads(made.stdout.strip().splitlines()[-1])["id"]
+
+    goal = opened("task", "page", "--title", "Ship the resend")
+    under = ("--parent", goal)
+    reproduce = opened("task", "page", "--title", "Reproduce the stall", *under)
+    patch = opened("task", "page", "--title", "Patch the retry loop", *under)
+    opened(
+        *("thread", "--title", "Release window", "--question", *under),
+        *("--text", "Can the resend ship on Friday?"),
     )
-    _, reproduce, patch, _, _ = json.loads(made.stdout.strip().splitlines()[-1])[
-        "steps"
-    ]
+    opened(
+        *("task", "page", "--title", "Write the release note", "--status", "later"),
+        *under,
+    )
     as_agent(
         "task",
         "status",
-        reproduce["item"],
+        reproduce,
         "done",
         "--text",
         "Reproduced in tests/test_resend.py",
@@ -736,7 +791,7 @@ def on_agent_plan(page: Page) -> None:
     as_agent(
         "task",
         "status",
-        patch["item"],
+        patch,
         "running",
         "--text",
         "Backing off the resend on a stalled socket",
@@ -892,9 +947,9 @@ def timeline_steps(page: Page) -> None:
 
 
 def timeline_step_list(page: Page) -> None:
-    """The step list under a timeline that compares two runs, one step past the
-    first, so it shows the current row between a past one and the steps ahead."""
-    page.locator("#race").get_by_role("button", name="Next").click()
+    """The step list under a timeline that compares two runs, at its second step, so
+    it shows the current row between two others."""
+    page.locator("#race").get_by_role("button", name="Next").click(click_count=2)
     page.mouse.move(0, 0)
     page.locator("#race .lf-timeline-steps").scroll_into_view_if_needed()
 
@@ -937,14 +992,14 @@ def word_lines(page: Page, words: str) -> list[dict]:
     return state_drives.word_lines(page, words)
 
 
-STOP_PASSAGE = "The trusted supervisor owns shutdown."
+BACKUPS_PASSAGE = "Each backup keeps a copy for 35 days."
 
 
 def thread_preview(page: Page) -> None:
     """The open thread's passage mark under a resting pointer, which previews who wrote
     its last message and when, that message's opening line and where the thread stands
     (records/thread/messages.js, `ThreadsSay`)."""
-    line = word_lines(page, STOP_PASSAGE)[0]
+    line = word_lines(page, BACKUPS_PASSAGE)[0]
     page.mouse.move(line["left"] - 20, line["top"] - 20)
     page.mouse.move(line["left"] + 10, line["top"] + line["height"] / 2, steps=3)
     rest_past_dwell(page)
@@ -952,9 +1007,9 @@ def thread_preview(page: Page) -> None:
 
 def passage_reaction(page: Page) -> None:
     """A passage the user reacted to, selected by pointer and answered with `e` and
-    `1`, in the item below the stop thread's commented passage, so a reaction's thread
+    `1`, in the item below the backups thread's commented passage, so a reaction's thread
     and a comment's stand at rest side by side."""
-    lines = word_lines(page, "reject symlink path components")
+    lines = word_lines(page, "asks each to delete it")
     first, last = lines[0], lines[-1]
     page.mouse.move(first["left"] + 1, first["top"] + first["height"] / 2)
     page.mouse.down()
@@ -965,11 +1020,11 @@ def passage_reaction(page: Page) -> None:
     page.keyboard.press("1")
     page.wait_for_function(
         """() => [...(CSS.highlights.get('lf-mark') ?? [])]
-          .some((range) => range.toString().includes('symlink'))"""
+          .some((range) => range.toString().includes('asks each'))"""
     )
     page.keyboard.press("Escape")
     page.mouse.move(0, 0)
-    word_lines(page, STOP_PASSAGE)
+    word_lines(page, BACKUPS_PASSAGE)
     settle(page)
 
 
@@ -1017,8 +1072,8 @@ def open_card(page: Page, marker: Locator) -> float:
     return before
 
 
-def summarize_plan_stop() -> None:
-    """The plan's stop thread with a summary of its opening messages, and the agent's
+def summarize_plan_backups() -> None:
+    """The plan's backups thread with a summary of its opening messages, and the agent's
     latest reply after it."""
     root = "9303f850cbdc9b9f79f1725011251d36"
     as_agent(
@@ -1026,7 +1081,7 @@ def summarize_plan_stop() -> None:
         "reply",
         root,
         "--text",
-        "Export now checks the sandbox first.",
+        "The restore test passes.",
     )
     as_agent(
         "thread",
@@ -1034,10 +1089,10 @@ def summarize_plan_stop() -> None:
         "--from",
         root,
         "--through",
-        "sandbox-shutdown-reply",
+        "restored-backup-reply",
         "--text",
-        "The supervisor reaps every child before export, so an empty sandbox is "
-        "its precondition.",
+        "A restored backup would bring erased accounts back, so restore.sh "
+        "deletes them again.",
         voiced=True,
     )
 
@@ -1045,24 +1100,26 @@ def summarize_plan_stop() -> None:
 def summary_card(page: Page) -> None:
     """A margin card a summary of the thread's opening messages opens, under its
     actions, and the agent's latest reply after it."""
-    summarize_plan_stop()
+    summarize_plan_backups()
     wait_until_ready(
         page, PageClient(served_page.get().address).state(), through="state"
     )
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     page.mouse.move(0, 0)
 
 
 def summary_panel(page: Page) -> None:
     """The same thread opened from Threads in the floating panel by a user who chose the
     panel for threads, its summary over the agent's latest reply."""
-    summarize_plan_stop()
+    summarize_plan_backups()
     wait_until_ready(
         page, PageClient(served_page.get().address).state(), through="state"
     )
     threads_in_panel.choose(page)
     go_to_threads(page)
-    page.locator(".lf-fp-thread", has_text="background children").click()
+    page.locator(".lf-fp-thread", has_text="old backup").click()
     expect(
         page.locator(f"{panel_view('thread')} .lf-summary-checkpoint")
     ).to_be_visible()
@@ -1078,28 +1135,30 @@ def summary_card_opened(page: Page) -> None:
 
 
 def rewritten_quote_card(page: Page) -> None:
-    """The plan's stop thread once a version rewrote the words its comment quoted, which
+    """The plan's backups thread once a version rewrote the words its comment quoted, which
     leaves the thread on their item: its margin card quotes the words the bracket no
     longer marks, under its actions, marked as changed."""
     source = served_page.get().directory / "index.html"
     source.write_text(
         source.read_text(encoding="utf-8").replace(
-            "The trusted supervisor owns shutdown.",
-            "Shutdown belongs to the supervisor.",
+            "Each backup keeps a copy for 35 days.",
+            "Backups expire after 35 days.",
             1,
         ),
         encoding="utf-8",
     )
-    as_agent("page", "stamp", "--text", "Reworded who owns shutdown")
+    as_agent("page", "stamp", "--text", "Reworded how long backups last")
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     page.mouse.move(0, 0)
 
 
 def thread_by_marker(page: Page) -> None:
-    """The plan's stop thread, opened by a press on its marker: a margin card on a
+    """The plan's backups thread, opened by a press on its marker: a margin card on a
     window wider than 640px, the floating panel's view of it on a phone."""
-    marker = page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker')
+    marker = page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
     marker.evaluate("m => scrollBy(0, m.getBoundingClientRect().top - innerHeight / 3)")
     settle(page)
     marker.click()
@@ -1396,14 +1455,14 @@ def proxy_note_own_annotations(page: Page) -> None:
 
 def proxy_drawing(page: Page) -> None:
     """A diagram's own response proxy focused, which rings the diagram."""
-    page.get_by_role("tab", name="Behavior diff").click()
+    page.get_by_role("tab", name="Selecting a row").click()
     focus_proxy(page, PROXY_OF, "PreparedDiff", "whole")
 
 
 def proxy_part(page: Page) -> None:
     """The response proxy of one of a diagram's declared parts focused, which rings the
     part in its own contour."""
-    page.get_by_role("tab", name="Behavior diff").click()
+    page.get_by_role("tab", name="Selecting a row").click()
     focus_proxy(page, PROXY_OF, "PreparedDiff")
 
 
@@ -1466,6 +1525,49 @@ def card_reply_large(page: Page) -> None:
     """A pasted reply exhausting the room below the thread, with its caret at the end."""
     card_reply(page)
     page.keyboard.insert_text("\n" + "\n".join(f"Reply line {n}" for n in range(40)))
+
+
+def card_reply_narrowed(page: Page) -> None:
+    """The first margin card with a reply being typed, once the window narrows to a
+    phone's: no card stands there, so the thread goes to the floating panel with the
+    user in its reply, words and caret and all (features/thread-routes.js, passive
+    moves)."""
+    card_reply(page)
+    page.set_viewport_size({"width": 390, "height": 844})
+    settle(page)
+
+
+def card_reply_hidden(page: Page) -> None:
+    """The first margin card with a reply being typed, once a revision hides the
+    passage it stands at: the card has nothing to stand beside, so the thread goes to
+    the floating panel with the user in its reply, words and caret and all
+    (features/thread-routes.js, passive moves)."""
+    card_reply(page)
+    source = served_page.get().directory / "index.html"
+    source.write_text(
+        source.read_text(encoding="utf-8").replace(
+            '<li id="plan-stop">', '<li id="plan-stop" hidden>', 1
+        ),
+        encoding="utf-8",
+    )
+    as_agent("page", "stamp", "--text", "Hid the stop step")
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    settle(page)
+
+
+def card_reply_hidden_resumed(page: Page) -> None:
+    """The hidden passage's reply after the user stepped out of it, resumed with
+    Resume writing (`g i`): in the floating panel, where the page draws the thread now,
+    with its words and caret."""
+    card_reply_hidden(page)
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    page.wait_for_function(
+        "() => document.activeElement?.matches('.lf-page-thread leaf-text,"
+        " .lf-fp-field leaf-text')"
+    )
+    settle(page)
 
 
 def card_reply_resolved(page: Page) -> None:
@@ -1564,14 +1666,18 @@ def held_news(page: Page, thread: Locator, *, drafting: bool = True) -> None:
 def card_held_news(page: Page) -> None:
     """A margin card holding a reply and a message from another tab while the user
     drafts a reply in it."""
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     held_news(page, page.locator(".lf-margin-preview .lf-page-thread"))
 
 
 def card_held_step(page: Page) -> None:
     """A margin card holding the agent's progress step while the user drafts a reply
     in it, which its notice doesn't say (held-news.js)."""
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     thread = page.locator(".lf-margin-preview .lf-page-thread")
     text_field(thread, name="Reply", exact=True).click()
     page.keyboard.insert_text("Drafting a reply while the agent works")
@@ -1583,7 +1689,7 @@ def card_held_step(page: Page) -> None:
         root,
         "--ephemeral",
         "--text",
-        "Checking the stop.",
+        "Checking the restore script.",
     )
     state = PageClient(served_page.get().address).state()
     wait_until_ready(page, state, through="state")
@@ -1592,7 +1698,9 @@ def card_held_step(page: Page) -> None:
 def card_own_task(page: Page) -> None:
     """A margin card whose agent reply opens a task with `--task`: its head's
     underlined Still to do, which opens the task's row in On <agent>."""
-    open_card(page, page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker'))
+    open_card(
+        page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
+    )
     thread = page.locator(".lf-margin-preview .lf-page-thread")
     root = thread.get_attribute("data-lf-thread")
     assert root
@@ -1693,9 +1801,9 @@ def seat_comment_box(page: Page) -> None:
 
 
 def option_picked(page: Page) -> None:
-    """The panel's row just after the plan's rollout option is picked and admitted,
+    """The panel's row just after the plan's shared-notebooks option is picked and admitted,
     which the live region alone announces."""
-    option = page.locator("#plan-admin")
+    option = page.locator("#plan-hand-over")
     option.scroll_into_view_if_needed()
     option.click()
     expect(page.locator(".lf-live")).to_contain_text("Chose “")
@@ -1797,7 +1905,7 @@ def panel_draw_mode(page: Page) -> None:
 def panel_selection(page: Page) -> None:
     """The panel's row quoting words a script selected on the page, which a press on the
     field comments on."""
-    page.locator("main p").first.evaluate(
+    page.locator("#plan-status").evaluate(
         """p => {
           const text = [...p.childNodes].find(
             (node) => node.nodeType === Node.TEXT_NODE && node.length > 30,
@@ -1850,7 +1958,7 @@ def settled_option_row_by_keyboard(page: Page) -> None:
     keyboard_modality(page)
     page.locator("#comparison-policy-current .lf-pick").focus()
     expect(
-        page.locator("#comparison-policy-current .lf-key-badge:not(:empty)")
+        page.locator("#comparison-policy-current .lf-key-badge[data-lf-key-face]")
     ).to_have_count(1)
 
 
@@ -1933,13 +2041,13 @@ def on_me_choice_answered(page: Page) -> None:
 
 
 def on_me_long_answer_held(page: Page) -> None:
-    """A card's answer too long for its line, held to one line beside its Undo."""
+    """A card's answer too long for a phone's line, held to one line beside its Undo."""
     on_me(page)
     card = page.locator(
-        '.lf-fp-on-item[data-lf-question-id="widget:release-query-playground"]'
+        '.lf-fp-on-item[data-lf-question-id="widget:cu-nextest-choice"]'
     )
     card.scroll_into_view_if_needed()
-    card.locator(".lf-fp-commit").click()
+    card.locator(".lf-fp-answer", has_text="Ask Tomasz").click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
 
 
@@ -2141,7 +2249,7 @@ def call_tree(page: Page) -> None:
     page.get_by_role("tab", name="CallDiff", exact=True).click()
     widget = page.locator("#pr-call-diagram")
     widget.scroll_into_view_if_needed()
-    widget.locator(".lf-call-root-location a").first.focus()
+    widget.get_by_role("link").first.focus()
 
 
 def diagram_flow(page: Page) -> None:
@@ -2158,51 +2266,38 @@ def diagram_shape_comment(page: Page) -> None:
     )
 
 
-def page_search(page: Page) -> None:
-    """A focused page query and its match count inside the search frame."""
+def search_for(page: Page, words: str) -> None:
+    """Search the page for `words`, which it holds, and wait for their count."""
     page.keyboard.press("Tab")
     page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("review")
+    page.get_by_role("searchbox", name="Search page text").fill(words)
+    expect(page.locator(".lf-page-search-status")).to_have_text(
+        re.compile(r"[1-9]\d* of \d+")
+    )
+
+
+def page_search(page: Page) -> None:
+    """A focused page query and its match count inside the search frame."""
+    search_for(page, "notebooks")
 
 
 def toc_map_search(page: Page) -> None:
     """Page search over a reading-column document with its gutter contents map showing
     matching sections and the active match's stretch."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("policy")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
+    search_for(page, "policy")
 
 
 def tabs_side_search(page: Page) -> None:
-    """Page search over a grouped side-list tab queue, badging matching and active
+    """Page search over a grouped side-list tab queue, marking matching and active
     tabs beside their On Me indicators."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("alert")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
-    page.wait_for_function(
-        "() => !document.querySelector('.lf-tab-matches')"
-        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
-    )
+    search_for(page, "alert")
+    page.wait_for_selector("[data-lf-tab-mark]")
 
 
 def parts_search(page: Page) -> None:
-    """Page search over a multi-part document, badging matching parts and nested tabs."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("check")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
-    page.wait_for_function(
-        "() => !document.querySelector('.lf-tab-matches')"
-        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
-    )
+    """Page search over a multi-part document, marking matching parts and nested tabs."""
+    search_for(page, "check")
+    page.wait_for_selector("[data-lf-tab-mark]")
 
 
 def accepted_page_search(page: Page) -> None:
@@ -2215,7 +2310,6 @@ def accepted_page_search(page: Page) -> None:
 def selected_passage_responses(page: Page) -> None:
     """Other responses beside a comment on a selected search match."""
     page_search(page)
-    expect(page.get_by_role("button", name="Next match", exact=True)).to_be_enabled()
     page.keyboard.press("Enter")
     expect(page.get_by_role("searchbox", name="Search page text")).not_to_be_visible()
     page.keyboard.press("c")
@@ -2340,7 +2434,7 @@ def screenshot_pixels(page: Page) -> None:
 def screenshot_views_keyboard(page: Page) -> None:
     """The comparison's chosen view holding keyboard focus."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).evaluate(
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).evaluate(
         "node => node.focus({focusVisible: true})"
     )
     page.keyboard.press("Shift")  # keyboard modality, which Chromium's focus reads
@@ -2366,12 +2460,14 @@ def dial_keyboard(page: Page) -> None:
 def screenshot_view_hover(page: Page) -> None:
     """An unchosen view under the pointer, beside the chosen one."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).hover()
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).hover()
 
 
 def dial_press(page: Page) -> None:
-    """An unchosen depth held down under the pointer, before it is chosen."""
+    """An unchosen depth held down under the pointer, before it is chosen, with the
+    depths' pages hanging."""
     dial_depth(page, "Skim").hover()
+    page.locator(".lf-dial-hang-panel[data-lf-open]").wait_for(state="attached")
     page.mouse.down()
 
 
@@ -2655,7 +2751,8 @@ def error_about(page: Page, box: str) -> None:
     """An error about the anchored comment box `box` names, standing over its words: an error about
     the draft its field writes."""
     raised_errors.raise_about(
-        page.locator(f"{box} leaf-text"), "That writing place is unavailable"
+        page.locator(f"{box} leaf-text"),
+        "Draft kept; can't be edited here",
     )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 
@@ -2736,7 +2833,7 @@ def card_grabbed(page: Page) -> None:
 
 def card_dragged(page: Page) -> None:
     """A board card dragged by its grip into the column left of it and held there: the
-    card stands as the slot the drop would fill, and its label follows the pointer."""
+    column and a line mark where it would land, and its name follows the pointer."""
     grip = page.locator("#card-tz .lf-grip").bounding_box()
     blocking = page.locator("#col-blocking").bounding_box()
     assert grip and blocking
@@ -2747,31 +2844,8 @@ def card_dragged(page: Page) -> None:
         blocking["y"] + blocking["height"] - 8,
         steps=12,
     )
-    expect(page.locator("#col-blocking #card-tz.lf-ghost")).to_be_visible()
-    expect(page.locator("lf-board .lf-motion-preview")).to_be_visible()
-
-
-def card_moved(page: Page) -> None:
-    """A board card carried one column left by keyboard and dropped, its receipt pinned
-    by it, where the next column's card stands across the gap."""
-    card_grabbed(page)
-    page.keyboard.press("Enter")
-    expect(page.locator("#col-blocking #card-tz")).to_be_visible()
-    expect(
-        page.locator('.lf-margin-cluster[data-lf-margin-for="card-tz"]')
-    ).to_be_visible()
-
-
-def card_moved_by_destination(page: Page) -> None:
-    """A board card moved by a tap on its Move to button, as a phone offers it, its
-    receipt pinned by it."""
-    page.locator(
-        '#card-tz .lf-board-destination[data-lf-board-target="col-blocking"]'
-    ).tap()
-    expect(page.locator("#col-blocking #card-tz")).to_be_visible()
-    expect(
-        page.locator('.lf-margin-cluster[data-lf-margin-for="card-tz"]')
-    ).to_be_visible()
+    expect(page.locator("#card-tz.lf-inhand")).to_be_visible()
+    expect(page.locator("#col-blocking.lf-lands-in")).to_be_visible()
 
 
 def activity_feed(page: Page) -> None:
@@ -2828,8 +2902,8 @@ def into_the_body(page: Page) -> None:
 
 
 def plan_caveat(page: Page) -> None:
-    """The plan's network caveat, visible between the prose of two steps."""
-    page.locator("#plan-network").evaluate(
+    """The plan's note on invoices, visible between the prose of two steps."""
+    page.locator("#plan-invoices").evaluate(
         "node => node.scrollIntoView({block: 'center'})"
     )
 
@@ -3120,7 +3194,7 @@ def diff_line_comment(page: Page) -> None:
     under the card."""
     diff_line_threads(page)
     # Clear of the panel at the window's foot, which would keep the box from a seat
-    # under it (annotations/composing/surface.js, `admits`).
+    # under it (annotations/composing/box-acts.js, `admits`).
     page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it").evaluate(
         "thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"
     )
@@ -3222,10 +3296,10 @@ def agent_at_work(page: Page) -> None:
         {
             "kind": "comment",
             "attempt": "stills-marks-at-work",
-            "text": "Can this say what the supervisor owns?",
+            "text": "Can this say which services?",
             "anchor": {
                 "element": "plan-result",
-                "quote": "give a trusted supervisor control of the whole run",
+                "quote": "the other services we use",
             },
         }
     )
@@ -3235,7 +3309,7 @@ def agent_at_work(page: Page) -> None:
         asked["id"],
         "running",
         "--text",
-        "Rewriting the supervisor's paragraph",
+        "Naming the services",
     )
     wait_until_ready(page, client.state(), through="state")
     page.locator(".lf-at-work-bar").wait_for()
@@ -3392,8 +3466,8 @@ def element_thread_open(page: Page) -> None:
 
 
 def option_thread_open(page: Page) -> None:
-    """A thread on the chosen card of a joined option group, opened from its margin
-    card: the contour standing on a cell its group's frame clips."""
+    """A thread on the chosen option of a question, opened from its margin
+    card: the contour standing on the option."""
     as_agent(
         "thread",
         "create",
@@ -3463,7 +3537,7 @@ def versions_menu(page: Page) -> None:
     source = served_page.get().directory / "index.html"
     source.write_text(
         source.read_text(encoding="utf-8").replace(
-            "remaining decision", "one decision left", 1
+            "One question is", "One choice is", 1
         ),
         encoding="utf-8",
     )
@@ -3471,8 +3545,8 @@ def versions_menu(page: Page) -> None:
         "page",
         "stamp",
         "--text",
-        "Moved the self-hosted runner decision into its own section and reordered "
-        "shutdown so cleanup runs after the supervisor collects output",
+        "Moved the question about shared notebooks into its own section and put "
+        "the backup list ahead of the other services in step three",
     )
     wait_until_ready(page, PageClient(served_page.get().address).state())
     more_menu(page)
@@ -3496,8 +3570,8 @@ def versions_last_seen(page: Page) -> None:
         page.wait_for_timeout(50)
     source = served_page.get().directory / "index.html"
     for old, new, note in (
-        ("remaining decision", "one decision left", "Named the decision left"),
-        ("one decision left", "last decision", "Shortened the status line"),
+        ("One question is", "One choice is", "Called the question a choice"),
+        ("One choice is", "Only one choice is", "Reworded the status line"),
     ):
         source.write_text(
             source.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8"
@@ -3606,7 +3680,7 @@ def card_go_to(page: Page) -> None:
 def contents_by_keyboard(page: Page) -> None:
     """The contents map revealed by focus on its first section link."""
     page.keyboard.press("Tab")
-    page.locator("lf-toc li a").first.focus()
+    page.locator("lf-toc li:not(.lf-toc-start) a").first.focus()
 
 
 def contents_marks(page: Page) -> None:
@@ -3640,14 +3714,12 @@ def topic_contents(page: Page) -> None:
     page.evaluate("document.getElementById('bg-topic-contents').ready")
 
 
-def overflowing_tabs(page: Page) -> None:
-    """Reveal the far end of a boxed tab strip through its overflow arrow."""
+def wrapped_tabs(page: Page) -> None:
+    """A boxed tab strip whose names take more than one row."""
     page.locator("#bg-gallery-tabs").get_by_role(
         "tab", name="Page & layout", exact=True
     ).click()
-    strip = page.locator("#bg-rollout-tabs [role=tablist]").first
-    strip.scroll_into_view_if_needed()
-    strip.locator('.lf-tabstrip-scroll[data-lf-to="end"] > span').click()
+    page.locator("#bg-rollout-tabs [role=tablist]").first.scroll_into_view_if_needed()
     scroll_settled(page)
 
 
@@ -3733,7 +3805,7 @@ def playground_controls(page: Page) -> None:
     control = page.get_by_role("slider", name="Concurrent release events")
     control.focus()
     control.press("ArrowRight")
-    page.locator("#notification-playground aside").scroll_into_view_if_needed()
+    page.locator("#notification-playground > form").scroll_into_view_if_needed()
 
 
 def playground_explanation(page: Page) -> None:
@@ -3754,10 +3826,18 @@ def playground_option_tip(page: Page) -> None:
 
 
 def playground_instruction(page: Page) -> None:
-    """The playground's instruction opened over the page, with its copy."""
-    page.get_by_role("button", name="Show instruction").click()
+    """The playground's instruction opened under its preview."""
+    page.get_by_text("Instruction to agent", exact=True).click()
     expect(page.locator("lf-playground-output")).to_be_visible()
     page.mouse.move(0, 0)
+
+
+def playground_sent(page: Page) -> None:
+    """A playground's form sent, its button and instruction in the look of a choice."""
+    page.get_by_role("button", name="Build query").click()
+    expect(page.locator("lf-playground")).to_have_attribute(
+        "data-lf-playground-chosen", re.compile(".")
+    )
 
 
 def playground_tall_stage(page: Page) -> None:
@@ -3775,7 +3855,7 @@ def page_end(page: Page) -> None:
 
 def code_reader_feedback(page: Page) -> None:
     """The built reader and the place where its author receives design feedback."""
-    page.get_by_role("tab", name="Comment on the reader").click()
+    page.get_by_role("tab", name="Comment on the code").click()
     settle(page)
     page.locator("#code-reader-feedback").scroll_into_view_if_needed()
 
@@ -3797,20 +3877,9 @@ def trace_controls(page: Page) -> None:
     page.wait_for_function(
         "() => !!document.querySelector('#release-trace .lf-trace-action')?.textContent"
     )
-    page.locator("#release-trace .lf-trace-controls").evaluate(
-        "controls => controls.scrollIntoView({block: 'start'})"
+    page.locator("#release-trace .lf-trace-bookmark-list").evaluate(
+        "moments => moments.scrollIntoView({block: 'start'})"
     )
-
-
-def trace_image_scale(page: Page) -> None:
-    """A recording's image scale with its choices open, hung below their trigger."""
-    trace = page.locator("#release-trace")
-    scale = trace.get_by_role("button", name=re.compile(r"^Image scale, "))
-    expect(scale).to_be_enabled()
-    scale.evaluate("node => node.scrollIntoView({block: 'center'})")
-    scale.click()
-    expect(trace.locator(".lf-trace-scale-options:popover-open")).to_be_visible()
-    page.mouse.move(0, 0)
 
 
 def trace_comparison(page: Page) -> None:
@@ -3911,16 +3980,29 @@ def deck_card_by_keyboard(page: Page) -> None:
     settle(page)
 
 
-def fleet_row(origin, key, title, agent, on_user, unread, **activity) -> dict:
+def fleet_row(
+    origin,
+    key,
+    title,
+    agent,
+    on_user,
+    unread,
+    *,
+    session=None,
+    name=None,
+    **activity,
+) -> dict:
     """One row of a fixture listing of Fleet's other live pages, as a `pages` event of
-    the news stream sends it, framed as a blank document (`serve_fleet_listing`)."""
+    the news stream sends it, framed as a blank document (`serve_fleet_listing`). The
+    page is its own session's unless `session` names one, which `name` names."""
     an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
     return {
         "page_key": key,
         "url": f"{origin}/fleet-listing/{key}",
         "title": title,
-        "claim_session": f"session-{key}",
-        "session_cwd": f"/Users/max/workspace/aviary.{key}",
+        "claim_session": session or f"session-{key}",
+        "session_name": name,
+        "session_cwd": f"/Users/max/workspace/aviary.{session or key}",
         "agent": agent,
         "activity": {
             "presence": "here",
@@ -3976,8 +4058,11 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
     )
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
+    # A row for each page, and one more for each session holding several.
+    held = [row["claim_session"] for row in pages]
+    sessions = {session for session in held if held.count(session) > 1}
     rows = page.locator(".lf-fleet-row-shell:not(.lf-fleet-request)")
-    expect(rows).to_have_count(len(pages))
+    expect(rows).to_have_count(len(pages) + len(sessions))
 
 
 def fleet_row_marks(page: Page) -> None:
@@ -4066,8 +4151,9 @@ def fleet_requests(page: Page) -> None:
 
 
 def fleet_row_popover(page: Page) -> None:
-    """A Fleet row's `···` popover, open on what waits on the user in its page and on
-    the row's own actions: Park, End session and Open tab."""
+    """A Fleet row's `···` popover for a session holding one page, open on what waits
+    on the user in its page and on the row's own actions: Park, End session and Open
+    tab."""
     fleet_row_marks(page)
     title = "Cut the importer over"
     # The row shows its `···` to a pointer over it.
@@ -4078,6 +4164,14 @@ def fleet_row_popover(page: Page) -> None:
         page.get_by_role("dialog", name=f"Details and actions for {title}")
     ).to_be_visible()
     settle(page)
+
+
+def fleet_row_tooltip(page: Page) -> None:
+    """The tooltip of the middle of three Fleet rows, as the pointer rests on it, with
+    the rows above and below it."""
+    fleet_row_marks(page)
+    page.locator(".lf-fleet-row", has_text="Cut the importer over").hover()
+    rest_past_dwell(page)
 
 
 def fleet_composer_picture(page: Page) -> None:
@@ -4097,16 +4191,22 @@ def fleet_composer_picture(page: Page) -> None:
 
 
 def fleet_agent_order(page: Page) -> None:
-    """Fleet's rail ordered by its agent (`fleet.data.json`): two sessions idle until
-    the user answers above the one whose agent works with a question waiting and the
-    one with only unread threads, each group in the agent's rank, and each row in Needs
-    attention with the agent's reason as its second line; below them, one working with
-    nothing waiting."""
+    """Fleet's rail ordered by its agent (`fleet.data.json`): a session idle until the
+    user answers above one whose agent works on one of its two pages, each page with a
+    question, and one with only unread threads, each group in the agent's rank, and each
+    session in Needs attention with the agent's reason as its second line, the one with
+    two pages over a one-line row for each; below them, one working with nothing
+    waiting."""
     origin = page.evaluate("location.origin")
     working = {"state": "running"}
+    importer = {"session": "importer", "name": "Importer release"}
     pages = [
-        fleet_row(origin, "release", "Ship the importer release", "Claude", 1, 0),
-        fleet_row(origin, "schema", "Schema review", "Codex", 1, 0, **working),
+        fleet_row(
+            origin, "release", "Ship the importer release", "Claude", 1, 0, **importer
+        ),
+        fleet_row(
+            origin, "schema", "Schema review", "Claude", 1, 0, **importer, **working
+        ),
         fleet_row(origin, "notes", "Feeder survey notes", "Claude", 0, 2, state="idle"),
         fleet_row(origin, "fitting", "Fit the squirrel baffles", "Claude", 2, 0),
         fleet_row(
@@ -4116,17 +4216,37 @@ def fleet_agent_order(page: Page) -> None:
     serve_fleet_listing(page, pages)
 
 
+def fleet_session_menu(page: Page) -> None:
+    """The `···` of a Fleet session holding two pages, open on its Park and on its End
+    session, which says how many pages it takes."""
+    fleet_agent_order(page)
+    row = page.locator('lf-fleet [data-lf-row="session"]').first
+    if not row.is_visible():
+        # A phone folds the sidebar behind the shown page's title.
+        page.locator(".lf-fleet-ribbon-trigger").click()
+    row.hover()
+    row.get_by_role("button", name="Details and actions for Importer release").click()
+    expect(
+        page.get_by_role("dialog", name="Details and actions for Importer release")
+    ).to_be_visible()
+    settle(page)
+
+
 def fleet_sessions(page: Page) -> None:
     """Fleet's Sessions without a page, opened at the foot of the sidebar: the running
-    sessions `fleet.data.json` lists that no row names as its page's session, each with
-    its Ask for a page, and the first one asked."""
+    sessions `fleet.data.json` lists that no row names as its page's session, each as a
+    session's row with nothing beneath, and the first one asked for a page from its
+    `···`."""
     fleet_agent_order(page)
     group = page.get_by_role("button", name=re.compile(r"^Sessions without a page"))
     if not group.is_visible():
         # A phone folds the sidebar behind the shown page's title.
         page.locator(".lf-fleet-ribbon-trigger").click()
     group.click()
-    page.locator(".lf-fleet-ask-btn").first.click()
+    first = group.locator("xpath=..").locator(".lf-fleet-row-shell").first
+    first.hover()
+    first.get_by_role("button", name=re.compile(r"^Details and actions for")).click()
+    page.get_by_role("button", name="Ask for a page").click()
     settle(page)
 
 
@@ -4147,7 +4267,12 @@ class State:
 
 STATES = (
     State("deck-card-keyboard", "catch-up", deck_card_by_keyboard, region="#cu-deck"),
-    State("fleet-row-marks", "fleet", fleet_row_marks, region=".lf-fleet-band"),
+    State(
+        "fleet-row-marks",
+        "fleet",
+        fleet_row_marks,
+        region=".lf-fleet-band:has(.lf-fleet-band-head)",
+    ),
     State("fleet-requests", "fleet", fleet_requests, region=".lf-fleet-list"),
     State(
         "fleet-row-popover",
@@ -4155,7 +4280,14 @@ STATES = (
         fleet_row_popover,
         region=".lf-fleet-popover:visible",
     ),
+    State("fleet-row-tooltip", "fleet", fleet_row_tooltip, region="lf-fleet"),
     State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
+    State(
+        "fleet-session-menu",
+        "fleet",
+        fleet_session_menu,
+        region=".lf-fleet-popover:visible",
+    ),
     State("fleet-sessions", "fleet", fleet_sessions, region=".lf-fleet-list"),
     State(
         "fleet-composer-picture",
@@ -4257,8 +4389,10 @@ STATES = (
     State("panel-tab-hover", "ship-review", panel_tab_hover),
     State("message-copy-hover", "ship-review", message_copy_hover),
     State("panel-status-cut", "review-a-plan", panel_status_cut),
+    State("panel-status-terminal", "review-a-plan", panel_status_terminal),
     State("panel-errors", "review-a-plan", panel_errors, region=".lf-floating-panel"),
     State("panel-unreachable", "review-a-plan", panel_unreachable, region=PANEL),
+    State("panel-unsent", "review-a-plan", panel_unsent, region=PANEL),
     State("panel-refused", "review-a-plan", panel_refused, region=PANEL),
     State(
         "panel-errors-list",
@@ -4315,7 +4449,7 @@ STATES = (
         "plan-option-card-picked",
         "review-a-plan",
         option_picked,
-        region="lf-options:has(#plan-admin)",
+        region="lf-options:has(#plan-hand-over)",
     ),
     State(
         "ship-option-references",
@@ -4607,7 +4741,6 @@ STATES = (
         trace_controls,
         region=".lf-trace-pace",
     ),
-    State("trace-image-scale", "playwright-trace-gallery", trace_image_scale),
     State(
         "motion-controls",
         "motion",
@@ -4660,9 +4793,10 @@ STATES = (
     State("playground-explanation", "notification-playground", playground_explanation),
     State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
+    State("playground-sent", "release-query", playground_sent),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
-        "playground-short-window", "data-explorer", page_end, window=Window((844, 390))
+        "playground-short-window", "release-query", page_end, window=Window((844, 390))
     ),
     State(
         "margin-gallery",
@@ -4678,9 +4812,9 @@ STATES = (
     State("release-draft-hover", "release-notes", draft_hover, region="#rn-cli"),
     State("release-draft-aim", "release-notes", draft_aim, region="#rn-cli"),
     State(
-        "gallery-tabs-overflow",
+        "gallery-tabs-wrapped",
         "feature-gallery",
-        overflowing_tabs,
+        wrapped_tabs,
         region="#bg-rollout-tabs",
     ),
     State("gallery-tab-focus", "feature-gallery", tab_by_keyboard),
@@ -4740,8 +4874,8 @@ STATES = (
         window=Window((1726, 900)),
     ),
     State("gallery-multiline-passage", "feature-gallery", multiline_passage),
-    State("plan-execution", "review-a-plan", plan_execution, region="#plan-execute"),
-    State("plan-caveat", "review-a-plan", plan_caveat, region="#plan-network"),
+    State("plan-erase", "review-a-plan", plan_erase, region="#plan-erase"),
+    State("plan-caveat", "review-a-plan", plan_caveat, region="#plan-invoices"),
     State("page-search", "review-a-plan", page_search, region=PANEL),
     State("toc-map-search", "security-boundary", toc_map_search),
     State("tabs-side-search", "alert-review", tabs_side_search),
@@ -4885,14 +5019,14 @@ STATES = (
         "plan-card-held-news",
         "review-a-plan",
         card_held_news,
-        window=Window((1200, 900)),
+        window=Window((1000, 900)),
         region=".lf-margin-preview",
     ),
     State(
         "plan-card-held-step",
         "review-a-plan",
         card_held_step,
-        window=Window((1200, 900)),
+        window=Window((1000, 900)),
         region=".lf-margin-preview",
     ),
     State(
@@ -5016,6 +5150,9 @@ STATES = (
     State("proxy-part", "pr-walkthrough", proxy_part),
     State("proxy-gloss", "pr-walkthrough", proxy_gloss),
     State("plan-card-reply-resolved", "review-a-plan", card_reply_resolved),
+    State("plan-card-reply-narrowed", "review-a-plan", card_reply_narrowed),
+    State("plan-card-reply-hidden", "review-a-plan", card_reply_hidden),
+    State("plan-card-reply-hidden-resumed", "review-a-plan", card_reply_hidden_resumed),
     State("section-ring-keyboard", "review-a-plan", section_ring_by_keyboard),
     State("plan-marks", "review-a-plan", plan_marks),
     State("plan-marks-draft", "review-a-plan", plan_marks_draft),
@@ -5132,14 +5269,6 @@ STATES = (
     ),
     State("triage-grabbed", "triage-board", card_grabbed),
     State("triage-dragged", "triage-board", card_dragged),
-    State("triage-moved", "triage-board", card_moved, region="#release-board"),
-    State(
-        "triage-moved-touch",
-        "triage-board",
-        card_moved_by_destination,
-        window=WINDOWS["phone"],
-        region="#col-blocking",
-    ),
     State("walkthrough-body", "pr-walkthrough", into_the_body),
     State(
         "progress-body-short", "live-progress", into_the_body, window=Window((900, 600))
@@ -5225,7 +5354,12 @@ STATES = (
     State("hub-choice", "command-hub", on_me_choice),
     State("hub-choice-answered", "command-hub", on_me_choice_answered),
     State("hub-on-agent", "command-hub", on_agent),
-    State("explorer-answer-held", "data-explorer", on_me_long_answer_held),
+    State(
+        "on-me-answer-held",
+        "catch-up",
+        on_me_long_answer_held,
+        window=WINDOWS["phone"],
+    ),
     State("hub-workers", "command-hub", hub_workers),
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),

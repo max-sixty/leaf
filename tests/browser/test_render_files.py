@@ -718,8 +718,11 @@ def test_file_editor_takes_in_an_outside_write_to_other_lines(browser, serve, tm
     written = editor.locator(".cm-line.lf-written")
     expect(written).to_have_text(["  minReplicas: 4"])
     # A later write with nothing unsaved moves the mark to the line it changed, and
-    # the reader's edit there takes it off.
-    file.write_text("replicas: 4\n\nautoscaling:\n  minReplicas: 2\n")
+    # the reader's edit there takes it off. It lands whole, since a page that read the
+    # file emptied for rewriting would then take every line as written elsewhere.
+    later = tmp_path / "later.yaml"
+    later.write_text("replicas: 4\n\nautoscaling:\n  minReplicas: 2\n")
+    later.replace(file)
     expect(written).to_have_text(["  minReplicas: 2"])
     written.click()
     page.keyboard.press("End")
@@ -972,13 +975,36 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
     page.unroute("**/api/files/notes", fail_write)
-    with receipt("Baseline notes.\nDraft."):
+    # The save's own write moves the file's run, so the page reads the file back, which
+    # can be the save's follow-up. That read has to end before the next write: one that
+    # brought in the new text would make the words watch take Ctrl+S, whose work it is,
+    # as what put the saved words away.
+    with (
+        receipt("Baseline notes.\nDraft.") as saved,
+        page.expect_response(
+            lambda response: (
+                response.request.method == "GET"
+                and response.url.endswith("/api/files/notes")
+                and saved.is_done()
+            )
+        ),
+    ):
         page.keyboard.press("ControlOrMeta+s")
+    expect(widget.locator(".lf-file-editor-retry")).not_to_have_attribute(
+        "aria-disabled", "true"
+    )
     expect(retry).to_be_hidden()
 
-    # A clean refresh replaces earlier acknowledged editing history too.
+    # A clean refresh replaces earlier acknowledged editing history too. The watch
+    # judges the saved words' going before the undo, a key it could take the same way.
     file.write_text("Latest file version.\n")
     expect(editor).to_contain_text("Latest file version.")
+    page.evaluate("lfWordsJudged()")
+    consume_browser_errors(
+        page,
+        NO_ANSWER_CONSOLE,
+        {"code": "words-left-screen", "words": "Baseline notes.Draft."},
+    )
     page.keyboard.press("ControlOrMeta+z")
     rendered(page)
     expect(editor).to_have_text("Latest file version.")
@@ -992,16 +1018,101 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     with receipt("Latest file version.\nNew draft."):
         page.keyboard.press("ControlOrMeta+Shift+z")
         page.keyboard.press("ControlOrMeta+s")
-    page.evaluate("lfWordsJudged()")
-    consume_browser_errors(
-        page,
-        NO_ANSWER_CONSOLE,
-        {"code": "words-left-screen", "words": "Baseline notes.Draft."},
+
+
+@pytest.mark.parametrize("width", [320, 390])
+def test_a_phone_shows_a_file_s_whole_path_in_every_status(
+    browser, serve, tmp_path, width
+):
+    """Every character of the open file's path is in view, its own name on a row to
+    itself, so files that differ only in a folder read differently. The heading keeps
+    its height as a save fails and as the file changes on disk."""
+    files = {
+        "production": "services/receipts_worker/overlays/production/values.yaml",
+        "staging": "services/receipts_worker/overlays/staging/values.yaml",
+        "java": "src/main/java/com/acme/receipts/ReceiptsBacklogMonitor.java",
+        "runbook": "runbook.md",
+    }
+    links = "".join(f'<a href="#config:{name}">{name}</a> ' for name in files)
+    url = serve(
+        leaf_page(
+            "Deploy files",
+            f'<p>{links}</p><lf-file-editor id="config" source="{" ".join(files)}">'
+            "</lf-file-editor>",
+        ),
+        packages=["file-editor"],
     )
+    for binding, path in files.items():
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("replicas: 3\n")
+        bind_file(serve.page_dir, binding, file)
+    context = browser.new_context(viewport={"width": width, "height": 844})
+    page = open_page(browser, live_url(url), context=context)
+    widget = page.locator("lf-file-editor")
+    head = widget.locator(".lf-file-editor-head")
+
+    def shown():
+        return head.evaluate(
+            """head => {
+              const name = head.querySelector('.lf-file-editor-name');
+              const at = new Range();
+              const rows = (node) => {
+                const tops = new Set();
+                let text = '';
+                const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+                for (let t = texts.nextNode(); t; t = texts.nextNode())
+                  for (let i = 0; i < t.data.length; i++) {
+                    at.setStart(t, i);
+                    at.setEnd(t, i + 1);
+                    const { left, right, top, bottom } = at.getBoundingClientRect();
+                    const hit = document.elementFromPoint(
+                      (left + right) / 2, (top + bottom) / 2);
+                    if (name.contains(hit)) text += t.data[i];
+                    tops.add(Math.round(top));
+                  }
+                return { text, tops: [...tops] };
+              };
+              const own = rows(name.lastElementChild);
+              const folders = name.children.length > 1
+                ? rows(name.firstElementChild) : { text: '', tops: [] };
+              return {
+                path: folders.text + own.text,
+                alone: own.tops.length === 1 && !folders.tops.includes(own.tops[0]),
+              };
+            }"""
+        )
+
+    for binding, path in files.items():
+        page.get_by_role("link", name=binding).click()
+        expect(widget.locator(".lf-file-editor-name")).to_have_text(path)
+        assert shown() == {"path": path, "alone": True}
+
+    page.get_by_role("link", name="production").click()
+    expect(widget.locator(".lf-file-editor-name")).to_have_text(files["production"])
+    resting = head.bounding_box()["height"]
+
+    def fail_write(route):
+        route.abort() if route.request.method == "POST" else route.continue_()
+
+    page.route("**/api/files/production", fail_write)
+    widget.get_by_role("textbox", name="File contents", exact=True).click()
+    page.keyboard.insert_text("# draft")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    assert head.bounding_box()["height"] == resting
+    assert shown()["path"] == files["production"]
+    page.unroute("**/api/files/production", fail_write)
+    (tmp_path / files["production"]).write_text("# from elsewhere\n")
+    retry.click()
+    expect(widget.locator(".lf-file-editor-conflict")).to_be_visible()
+    assert head.bounding_box()["height"] == resting
+    assert shown()["path"] == files["production"]
+    consume_browser_errors(page, NO_ANSWER_CONSOLE, http_error_console(409))
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):
-    """The full filename scrolls within its line, leaving the editor its room, and the
+    """The longest filename wraps and leaves ten lines of the editor in view, and the
     rows a long line wraps onto hang past its indent, so none reads as a line of its
     own."""
     file = tmp_path / ("research-notes-" * 16 + ".md")
@@ -1028,7 +1139,8 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     expect(editor).to_have_attribute("aria-readonly", "false")
     name = widget.locator(".lf-file-editor-name")
     expect(name).to_have_text(file.name)
-    assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 300
+    line = editor.locator(".cm-line").first.bounding_box()["height"]
+    assert widget.locator(".lf-file-editor-edit").bounding_box()["height"] > 10 * line
     assert widget.locator(".lf-file-editor-head").bounding_box()["width"] < 320
     # Where each row of the long line starts its words.
     rows = editor.locator(".cm-line", has_text="a long indented line").evaluate(
@@ -1050,8 +1162,6 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     assert len(rows) > 2 and all(start > rows[0] for start in rows[1:]), rows
     editor.click()
     expect(editor).to_be_focused()
-    page.keyboard.press("Shift+Tab")
-    expect(name).to_be_focused()
 
 
 def test_a_file_editor_wraps_a_long_indented_line_inside_it(
@@ -1260,8 +1370,11 @@ def test_a_page_presents_without_a_file_whose_first_read_has_waited_a_second(
     expect(page.locator("body[data-lf-presented]")).to_have_count(1)
     expect(placeholder).to_have_text("Loading file…")
     expect(editor).to_have_attribute("aria-readonly", "true")
+    numbers = widget.locator(".cm-lineNumbers")
+    expect(numbers).to_have_count(0)
     held[0].continue_()
     expect(editor).to_have_text("Notes.")
+    expect(numbers).to_be_visible()
     expect(placeholder).to_have_count(0)
     wait_until_ready(page)
 
@@ -1271,8 +1384,8 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
 ):
     """In an ordinary CSS Grid or Flex container with a definite height, lf-file-tree
     and lf-file-editor grow and shrink to fill the cell and scroll internally without
-    layout-workspace, lf-pane, or --lf-full-height; in document flow each keeps its
-    bounded height."""
+    layout-workspace, lf-pane, or --lf-full-height; in document flow the tree ends at
+    its last row and the editor keeps its bounded height."""
     lines = "\n".join(f"line_{i} = {i}" for i in range(120)) + "\n"
     for name in ("alpha", "beta"):
         (tmp_path / f"{name}.toml").write_text(f"# {name}\n{lines}")
@@ -1337,6 +1450,10 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
         edShortScrolls: scrolls("ed-short"),
         treeFlex: box("tree-flex"),
         treeFlow: box("tree-flow"),
+        treeRows: [
+          ...document.querySelector("#tree-flow .lf-file-tree-rows").shadowRoot
+            .querySelectorAll('[role="treeitem"]'),
+        ].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0),
         edFlow: box("ed-flow"),
         edFlowScrolls: scrolls("ed-flow"),
       };
@@ -1349,6 +1466,6 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
     assert measured["edShort"] == pytest.approx(210, abs=1), measured
     assert measured["edShortScrolls"], measured
     assert measured["treeFlex"] == pytest.approx(440, abs=1), measured
-    assert measured["treeFlow"] == pytest.approx(260, abs=1), measured
+    assert measured["treeFlow"] == pytest.approx(measured["treeRows"], abs=1), measured
     assert measured["edFlow"] == pytest.approx(300, abs=1), measured
     assert measured["edFlowScrolls"], measured

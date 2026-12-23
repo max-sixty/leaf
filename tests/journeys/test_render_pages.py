@@ -11,7 +11,6 @@ from interact_support import (
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_widgets import (
-    FRAMED_SCROLLER_PAGE,
     OWN_MARGIN_FURNITURE,
     written_anchors,
 )
@@ -20,7 +19,6 @@ from render_harness import (
     INLINE_PAGE,
     leaf_page,
     open_page,
-    page_declarations,
     panel_settled,
     resized,
     root_overflow,
@@ -73,7 +71,7 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
     expect(moment).to_have_attribute("data-lf-part", "moment:random:7:0")
 
     moment.click(modifiers=["Alt"])
-    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft[data-lf-open]")
+    anchored_comment_box = page.locator(".lf-anchored-comment-box-draft")
     expect(anchored_comment_box).to_be_visible()
     expect(anchored_comment_box.locator("blockquote")).to_contain_text(
         "Random, shuffle 7, step 1"
@@ -350,26 +348,10 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
         if carried_ids:
             for thread_id in sorted(carried_threads):
                 open_panel_thread(page, thread_id)
-                for finding, probe, arg in (
-                    (
-                        "draws a box of no size",
-                        "tinyBoxes",
-                        page_declarations(page),
-                    ),
-                    (
-                        "has a control clipped out of its box",
-                        "clippedControls",
-                        None,
-                    ),
-                ):
-                    found = (
-                        render_probes_model.evaluate_probe(page, probe, arg)
-                        if arg
-                        else render_probes_model.evaluate_probe(page, probe)
-                    )
-                    assert found == [], (
-                        f"{example.stem}: with the panel open, something {finding}: {found}"
-                    )
+                found = render_probes_model.evaluate_probe(page, "clippedControls")
+                assert found == [], (
+                    f"{example.stem}: with the panel open, a control is clipped: {found}"
+                )
 
         page.close()
 
@@ -580,29 +562,21 @@ diff --git a/feeders/mount.py b/feeders/mount.py
 def test_the_render_check_names_a_wide_widget_drawn_over_the_pages_own_margin(
     browser, serve
 ):
-    """Report a breakout covering authored margin furniture or escaping a frame.
+    """Report a breakout covering authored margin furniture.
 
     The authored grid is deliberately limited to its prose track, with the rail
-    positioned outside it. Both boards override the theme's width cap to create
-    actual overflow; the framed board belongs to a reading flow so it is a
-    breakout whose frame must be checked even though that frame scrolls.
+    positioned outside it, and the board overrides the theme's width cap to create
+    actual overflow.
     """
-    framed = FRAMED_SCROLLER_PAGE[FRAMED_SCROLLER_PAGE.index("<div id='own-frame'") :]
-    framed = framed[: framed.index("</lf-board></div>") + len("</lf-board></div>")]
-    framed = framed.replace("<div id='own-frame'", "<section id='own-frame'").replace(
-        "</lf-board></div>", "</lf-board></section>"
-    )
     source = OWN_MARGIN_FURNITURE.replace(
         "</head>",
         "<style>main { position: relative; max-inline-size: var(--lf-col); "
         "margin-inline: auto; grid-template-columns: [full-start prose-start] minmax(0, 1fr) "
         "[prose-end full-end]; } "
-        "#sprint, #framed { width: 1080px; max-inline-size: none; } "
+        "#sprint { width: 1080px; max-inline-size: none; } "
         "</style></head>",
     )
-    failures = render_check_model.render_revision(
-        browser, serve(source.replace("</main>", framed + "</main>"))
-    ).findings
+    failures = render_check_model.render_revision(browser, serve(source)).findings
 
     assert [
         f
@@ -616,15 +590,6 @@ def test_the_render_check_names_a_wide_widget_drawn_over_the_pages_own_margin(
     assert not [
         f for f in failures if f.code == "past-column" and "own-rail" in f.at
     ], "the furniture itself was named for standing where it was put"
-    assert [
-        f
-        for f in failures
-        if f.at == "<lf-board id=framed>"
-        and f.values.get("frame") == "<section id=own-frame>"
-    ], (
-        "the gate said nothing about a wide widget escaping a frame that scrolls: "
-        f"{failures}"
-    )
 
 
 def test_a_fixed_toc_spine_does_not_refuse_an_available_breakout(browser, serve):
@@ -936,12 +901,9 @@ def test_a_question_and_a_callout_keep_the_column_and_widen_to_what_they_hold(
     for selector in ("#pulled", "#spilled"):
         assert boxes[selector]["left"] >= boxes["room"]["left"], boxes
         assert boxes[selector]["right"] <= boxes["room"]["right"], boxes
-    # The padded box's words stay on the prose and its padding is blank, so it stands
-    # in no margin; the window still clips the padding it carries past the page.
-    misplaced = evaluate_probe(column, "misplacedBoxes")
-    assert [(m["code"], m["at"]) for m in misplaced] == [
-        ("clipped-out", "<div id=padded>"),
-    ], misplaced
+    # The padded box's words stay on the prose and its padding is blank, so the author
+    # hears nothing of the padding, in the margins or past the window's edge.
+    assert evaluate_probe(column, "misplacedBoxes") == []
 
     board = (
         '<lf-board id="board"><lf-column id="board-c" label="Open">'

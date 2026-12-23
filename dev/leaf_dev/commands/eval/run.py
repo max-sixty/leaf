@@ -2,9 +2,9 @@
 
 This command does only what Promptfoo cannot: it builds each Leaf arm (`head` from the
 working tree, and with `--base` a `base` at the merge base or a ref, as
-`choose_arms(payload=True)` copies them), gives each provider a home of its own seeded
-with the harness's login, and expands the catalog's and named case files' task/context
-addresses into Promptfoo tests.
+`choose_arms(payload=True)` copies them), and expands the catalog's and named case
+files' task/context addresses into Promptfoo tests. Each child that authors a page gets
+a home of its own, seeded with the harness's login (`sessions.py`, `eval_codex.py`).
 Short authoring cases (`metadata.authoring: true`) use isolated tool-capable children and
 grade the saved page; complete tasks (`metadata.executor`) run multi-turn workflows.
 Promptfoo owns the rest: repetition, concurrency, assertions, the console table, and
@@ -272,6 +272,14 @@ def _agent_judge(
     return provider
 
 
+# Whether one of a sample's `checks` holds, and any reason it gives for failing.
+CHECK = """
+const { checks, reasons } = context.providerResponse.metadata ?? {};
+const pass = checks?.[NAME] === true;
+return { pass, score: Number(pass), reason: reasons?.[NAME] ?? `${NAME}: ${pass}` };
+""".strip()
+
+
 def grading(
     test: dict,
     condition: str,
@@ -301,7 +309,7 @@ def grading(
         *(
             {
                 "type": "javascript",
-                "value": f"context.providerResponse.metadata?.checks?.[{json.dumps(check)}] === true",
+                "value": CHECK.replace("NAME", json.dumps(check)),
                 "metric": check,
             }
             for check in checks

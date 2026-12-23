@@ -26,18 +26,19 @@
      under its own scopes (`PanelThread`). An answer to the user's last turn shows at
      once there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
-     in a box of the reader's.
+     where the reader's view draws its part.
 
-   The card's Mount measures each reading against what the card draws once its view has
-   drawn it, since only the drawn transcript says whether the news would move what the
-   reader sees: the news, whether growth where it lands is seen, where the user stands,
-   and the summaries arriving over the message they are on (`Measured`). The thread's
-   places owner decides from that what the card shows (held-news.ts, `decide`), and the
-   view draws it in the next flush, before the frame. The card measures again as it
-   leaves the reader's sight or the reading breaks, which ends its own hold alone, and as
-   a press puts the user in it. The user arriving at the card from outside it, a press on
+   The card's Mount measures each reading as it comes against what the card draws, since
+   only the drawn transcript says whether the news would move what the reader sees: the
+   news, whether growth where it lands is seen, where the user stands, and the summaries
+   arriving over the message they are on (`Measured`). The thread's places owner decides
+   from that what the card shows (held-news.ts, `decide`) before the flush that draws
+   the reading, so that flush draws the card, and the panel's head line and field that
+   read what it shows, from one decided reading. The card measures again as it leaves
+   the reader's sight or the reading breaks, which ends its own hold alone, and as a
+   press puts the user in it. The user arriving at the card from outside it, a press on
    its notice or resolution, a reply's reactions and opening a rewrite show what every
-   place of the thread holds (`ShowHeld`). */
+   place of the thread holds (`showHeld`). */
 import {
   Atom,
   AtomRegistry,
@@ -59,7 +60,7 @@ import {
 import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
-import { contents, strictRef } from "../../lib/effect-helpers.js";
+import { contents, registered, strictRef } from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen } from "../../dom/geometry.js";
@@ -186,13 +187,14 @@ export const cardsDrawnAtom = invalidation();
 /** What a card that floats over the page, as a margin card does, reads of the surface
  *  that places it: whether growth at the thread's end moves nothing the user is on,
  *  which the edge the surface keeps still says (margin-card.ts, `endNewsMoves`), and
- *  each time the surface stands the card at its size (`placements`), whether or not
- *  the card's box changed. */
+ *  the surface's placement of the card, a value of its own each time it stands the card
+ *  at its size, whether or not the card's box changed, and null while it stands none
+ *  (`placement`). */
 export class FloatingThread extends Context.Service<
   FloatingThread,
   Readonly<{
     endNewsMoves: () => boolean;
-    placements: Stream.Stream<void>;
+    placement: Atom.Atom<object | null>;
   }>
 >()("leaf/FloatingThread") {}
 
@@ -232,7 +234,6 @@ export class PanelThread extends Context.Service<
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 const ShownSchema = strictRef((value): value is ShownThread => isObject(value));
-const ChangeSchema = strictRef((value): value is ThreadChange => isObject(value));
 
 /** What the card acts by beside its view (`CardWork`): its rewrites of the user's own
  *  messages, and what its transcript acts by. */
@@ -256,25 +257,6 @@ const CardRef = Html.ref("ThreadCard.node", "div");
 
 const ReadingSchema = strictRef((value): value is ThreadReading => isObject(value));
 const ThreadCardMessage = UiSchema.TaggedEnum({
-  // What the card's Mount `by` measured of `reading` against what the card draws,
-  // `against` (held-news.ts, `Measured`), and whether the user stands in the card and
-  // sees it.
-  Measured: {
-    by: Schema.String,
-    reading: ReadingSchema,
-    against: Schema.NullOr(ShownSchema),
-    change: Schema.NullOr(ChangeSchema),
-    measure: Schema.Struct({
-      moves: Schema.Boolean,
-      resolution: Schema.Boolean,
-      inside: Schema.Boolean,
-      folded: Schema.Boolean,
-      kept: Schema.Array(Schema.String),
-    }),
-    seen: Schema.Boolean,
-  },
-  // The user acted in the card or arrived at it, which shows what the thread holds.
-  Released: {},
   // What the thread's places show changed.
   PlacesChanged: {},
   // What the card acts by stands (`CardWork`).
@@ -389,13 +371,18 @@ const boxed = (args: { readonly region: string | null; readonly surface: string 
      goes on being written where it stands next. The box's empty words say the thread as
      the card draws it, held news included. In the panel's view the box stands in the
      field and says what the field says (`PanelThread`);
-   - it measures each reading against what the card draws (the header), once its view
-     has drawn the thread, and again while it holds news as growth of the card comes to
-     move nothing the reader sees, the reading the hold protects ends, or a press puts
-     the user in the card; and it tells the thread's places as it ends (`Left`);
+   - it measures each reading against what the card draws (the header) and tells the
+     thread's places (held-news.ts, `Measured`). It measures a reading as it comes, as
+     a view's message parts are measured (message-part.ts, `MeasureParts`), so the draw
+     that shows the reading also shows what the places decide. It measures once a draw
+     stands where it has yet to measure the reading drawn, as after its first draw, and
+     again while it holds news as growth of the card comes to move nothing the reader
+     sees, the reading the hold protects ends, or a press puts the user in the card.
+     The user acting in the card or arriving at it shows what the thread holds
+     (`showHeld`), and the card tells the thread's places as it ends (`Left`);
    - where a box scrolls its transcript (`boxed`), it places the answer to the user's
      turn (answers.ts) each time the surface has stood the card at its size: the margin
-     as it says (`FloatingThread`, `placements`), where the card also keeps the reader at
+     as it says (`FloatingThread`, `placement`), where the card also keeps the reader at
      the transcript's end as it grows and asks once, as the first placement stands,
      whether this opening offers Next unread; the panel's view once the card has drawn a
      reading and the view has landed it (`PanelThread`, `drawn`). A floating card reads
@@ -436,7 +423,7 @@ const CardWork = Mount.makeStream(
             const { key } = args;
             const offer = (message: Msg) => Queue.offerUnsafe(queue, message);
             // The user acting in the thread shows what it holds.
-            const release = () => offer(ThreadCardMessage.Released());
+            const release = () => showHeld(key);
             nameDrawing(node, args.scope);
             invalidate(cardsDrawnAtom);
             // The card's own name among the drawings of its thread, which signs what it
@@ -557,41 +544,42 @@ const CardWork = Mount.makeStream(
               const place = focusPlace();
               return Boolean(place && node.contains(place));
             };
-            // Reports what the card measures of `next.reading` against what it draws.
+            // Tells the thread's places what the card measures of `next.reading` against
+            // what it draws, `next.shown`.
             const report = (next: typeof args) => {
               decided = next.reading;
               const drawn = next.shown;
               const change = drawn ? threadChange(drawn, next.reading) : null;
               const resolution = node.querySelector(THREAD_SAY_ROW);
-              offer(
-                ThreadCardMessage.Measured({
-                  by,
-                  reading: next.reading,
-                  against: drawn,
-                  change,
-                  measure: {
-                    moves: Boolean(
-                      drawn &&
-                      change &&
-                      (floating
-                        ? floatingMoves(node, change, drawn, floating)
-                        : transcriptMoves(node, replyRow(), change)),
-                    ),
-                    resolution: Boolean(
-                      change?.news.settled && resolution && growthIsSeen(resolution),
-                    ),
-                    inside: currentLocationIn(readAtom, node),
-                    folded: next.folded,
-                    kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
-                  },
+              registry.set(placesAtom(key), {
+                _tag: "Measured",
+                place: next.surface,
+                by,
+                reading: next.reading,
+                against: drawn,
+                change,
+                measure: {
+                  moves: Boolean(
+                    drawn &&
+                    change &&
+                    (floating
+                      ? floatingMoves(node, change, drawn, floating)
+                      : transcriptMoves(node, replyRow(), change)),
+                  ),
+                  resolution: Boolean(
+                    change?.news.settled && resolution && growthIsSeen(resolution),
+                  ),
+                  inside: currentLocationIn(readAtom, node),
                   seen: seen(),
-                }),
-              );
+                  folded: next.folded,
+                  kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
+                },
+              });
             };
-            // The card measures once its view has drawn the thread: each new reading, and
-            // the reading as it stands where the thread's places hold no measure of it
-            // from this card, as a card drawn anew takes up a hold from elsewhere. While
-            // it holds news it watches for that hold's end.
+            // The card measures once its view has drawn the thread: each reading it has
+            // yet to measure, and the reading as it stands where the thread's places hold
+            // no measure of it from this card, as a card drawn anew takes up a hold from
+            // elsewhere. While it holds news it watches for that hold's end.
             const decideFor = (next: typeof args) => {
               watchHeld(Boolean(next.shown?.held));
               if (!transcript()) return;
@@ -709,12 +697,27 @@ const CardWork = Mount.makeStream(
               ),
               (stop) => Effect.sync(stop),
             );
-            // Heard from the card's start, so no placement lands unheard.
+            // Heard from the card's start, so no placement lands unheard, and in the task
+            // it lands in.
             if (floating && surface)
-              yield* Stream.runForEach(surface.placements, () =>
-                Effect.sync(settle),
-              ).pipe(Effect.forkScoped({ startImmediately: true }));
-            decideFor(args);
+              yield* registered(() =>
+                registry.subscribe(surface.placement, (placed) => {
+                  if (placed) settle();
+                }),
+              );
+            // Each reading as it comes, before the draw that shows it, against what the
+            // card draws now. A reading that comes before the card has drawn the places'
+            // last decision is measured against a drawing they no longer show, so they
+            // drop that measure (held-news.ts, `decide`), and the card measures the
+            // reading again once that draw stands (`run`).
+            yield* Effect.acquireRelease(
+              Effect.sync(() =>
+                registry.subscribe(threadReadingAtom(key), (reading) => {
+                  if (reading) decideFor({ ...current, reading });
+                }),
+              ),
+              (stop) => Effect.sync(stop),
+            );
             yield* Stream.runForEach(changes, (next) => Effect.sync(() => run(next)));
           }),
         );
@@ -905,10 +908,8 @@ const ThreadCardNoDeps = Html.component({
   model: Schema.Struct({
     helpers: Schema.NullOr(HelpersSchema),
     // Whether the thread stood resolved as the card last told its surface, null
-    // before it first shows the thread, and whether the user stood in the card and saw
-    // it as it last measured.
+    // before it first shows the thread.
     told: Schema.NullOr(Schema.Boolean),
-    seen: Schema.Boolean,
     // Whether this opening offers Next unread, in a head line (`CardWork`).
     unreadSeat: Schema.Boolean,
     // The latest press the card's Mount answers (`Asked`), and the latest send from its
@@ -933,37 +934,26 @@ const ThreadCardNoDeps = Html.component({
   init: () => ({
     helpers: null,
     told: null,
-    seen: false,
     unreadSeat: false,
     asked: null,
     sent: null,
     arrived: false,
   }),
   update: {
-    // What the Mount measured goes to the thread's places, which decide what the card
-    // shows (held-news.ts, `decide`).
-    Measured: ($, { by, reading, against, change, measure, seen }) =>
-      $.evolve({ seen: () => seen }).run(
-        ThreadPlaces.set($.props.thread, {
-          _tag: "Measured",
-          place: $.props.surface,
-          by,
-          reading,
-          against,
-          change,
-          measure,
-        }),
-      ),
-    Released: ($) => $.run(ShowHeld.make({ thread: $.props.thread })),
-    // The card tells its surface whether the thread it shows stands resolved.
+    // The card tells its surface whether the thread it shows stands resolved, and
+    // whether the user saw it from inside it as it last measured.
     PlacesChanged: ($) => {
       const live = $.reads.source.reading;
       if (!live) return $.model;
-      const { resolved } = shownIn($.reads.places, $.props.surface) ?? live;
+      const { places } = $.reads;
+      const { resolved } = shownIn(places, $.props.surface) ?? live;
       return $.model.told === resolved
         ? $.model
         : $.evolve({ told: () => resolved }).emit(
-            ThreadCardEvents.Shown({ resolved, seen: $.model.seen }),
+            ThreadCardEvents.Shown({
+              resolved,
+              seen: places.places[$.props.surface]?.seen ?? false,
+            }),
           );
     },
     // The view first draws the thread in the draw this update starts; once that draw

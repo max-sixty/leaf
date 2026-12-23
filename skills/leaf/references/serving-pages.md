@@ -1,23 +1,23 @@
 # Serving pages
 
 Serve and hand over a page as `handoff.md` says, keeping the exact keyed URL
-`leaf server start` prints. This reference covers offline export, host binding, Leaf
-updates, lifetimes, and resuming a page.
+`leaf server start` prints. `leaf server start --help` and `leaf page export --help` give
+the flags; this reference says when to use them and what the user should know.
 
 ## Exported files
 
-When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Check
-and review" in `SKILL.md`), then run `leaf page export <page> -o <file>` (see `--help`
-for `--version` and `--draft`). Hand back the `file://` URL without starting a server
-or waiting; write the file where the project keeps user files. Exporting a live page
-does not end its loop, and a page with a live sample cannot be exported.
+When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Check and
+review" in `SKILL.md`), then run `leaf page export <page> -o <file>`, writing the file
+where the project keeps user files. Hand back the `file://` URL without starting a
+server or waiting. Exporting a live page does not end its loop, and a page with a live
+sample cannot be exported.
 
-The default static export draws the page in the host's browser (as `page check --render`
-needs) with widgets in their recorded state, disclosures openable, and images/fonts
-embedded, with no script — small enough to attach, though controls do not respond. Add
-`--runtime` (~11 MB) when the reader should operate controls such as a playground;
-recording new Leaf choices, updates, and Undo still require a served page (though not an
-active agent).
+The default export has no script, so its controls don't respond, and it shows every tab,
+under its name, and every deck card one after another. Add `--runtime` (~15 MB) when the
+reader should operate the controls, such as a playground, and will open the file in a
+browser. An iPhone opens a file in a preview that runs no script, and there a
+`--runtime` file lacks its images and whatever a script draws, which can be the part the
+reader needs. Neither file records a new choice; that needs a served page.
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
 source — no threads, attachments, tasks, plan, or version notes. Everything written into
@@ -26,79 +26,74 @@ be shared.
 
 ## Address and authentication
 
-For a new page with no service record yet, Leaf serves on `host` from
-`~/.config/leaf/config.toml` (binding every interface as `--host` does), else the SSH
-destination in an SSH session, else loopback. The URL's key (kept in a browser cookie)
-covers every page on the machine, so sharing one page's URL gives access to all of them.
-Leaf opens no public tunnel; binding beyond loopback exposes the port to that network.
+The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
+the URL is the page's own address, which the tab keeps and which opens the page again in
+that browser. Leaf opens no public tunnel.
 
-A page keeps its host and port in its directory's service record, so restarting,
-changing packages, and reviving keep the same URL. `--host` changes the hostname and
-keeps the port. `--port` chooses a specific port, restarting a running server in place
-when changed, and serving refuses if another listener already holds that port. Behind a
-reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
-`X-Forwarded-Host`, and `X-Forwarded-Prefix`; for path-mounted pages, the proxy must
-strip the mount prefix and send `X-Forwarded-Prefix` (proxies that strip the prefix
-without sending that header, such as `tailscale serve --set-path`, need one port per
-page instead). A visible page holds `/api/news` open as a stream of its updates, so the
-proxy must pass that answer through as it arrives; nginx does, since the server asks
-it to with `X-Accel-Buffering: no`.
+A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
+on the address an SSH session arrived at, else on loopback. A name set there or with
+`--host` opens the port on every interface, except that `localhost` or a loopback
+address opens it to no network. An SSH address opens it only on the network the session
+crossed. A page keeps its host and port across restarts, so its URL stays the same.
+
+Behind a reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
+`X-Forwarded-Host` and `X-Forwarded-Prefix`. A proxy that mounts pages by path must
+strip the prefix and send `X-Forwarded-Prefix`. One that strips it without that header,
+such as `tailscale serve --set-path`, needs a port for each page (`--port`). A visible
+page holds `/api/news` open as a stream of its updates, so the proxy must pass that
+answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
-When a server binds only loopback, `server start` notes that it does (`loopback-only`,
-the default for non-SSH or background sessions without `host` configured). If you see it and
-the user is not at this machine, ask for a reachable hostname or export the page.
+Where a URL that doesn't load is on the address an SSH session arrived at, offer the user a
+forward to run on their own machine, with PORT and ADDRESS from the URL:
+`ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`. While it runs, the URL opens there with
+`127.0.0.1` in place of its address.
 
-Otherwise only the user can report an unreachable URL. Restart in place on a hostname
-their browser can reach (binds every interface; overlay-network hostnames work without
-local resolution), or export if no route works:
-
-```bash
-leaf server start <page> --host <reachable-name>
-```
+Or ask, as "Hand over the page" in `handoff.md` says, and restart with `--host` and a
+name their browser can reach: an overlay-network name works even where this machine
+can't resolve it, and a container with a published port takes the name of the machine
+that runs it. Export the page if no route works.
 
 A user who always opens pages by the same name can set `host = "<reachable-name>"` once
 in `~/.config/leaf/config.toml`.
 
 ## Leaf updates
 
-A running server keeps the Leaf it started under until the holding session loads an
-update, the harness updates its copy in place (Codex, Pi, Antigravity), or
-`leaf server start` runs from another Leaf — restarting at the same URL and reloading
-open tabs.
+A running server keeps the Leaf it started under, and goes on taking the user's input,
+until the holding session's next prompt after an update or a `leaf server start` from
+another Leaf restarts it at the same URL and reloads open tabs. In Codex, a prompt does
+that only once the user has trusted the updated hooks. No prompt restarts a page no
+session holds, so run `leaf server start <page>` for a persistent one.
 
 After a page protocol change, Leaf upgrades the page for the holding session at its next
-turn or write command (read-only commands such as `leaf page state` leave it at the old
-protocol), keeping its log and source. A page held by another live session, or
-initialized by a newer Leaf, is refused with its recovery command. Run `leaf page check`
-(with `--render` for page widgets) to catch schema or API changes after an update.
-`page init` restarts a running server at the same URL when packages or protocol change
-(a stopped server or dead holder stays stopped).
+turn or write command, keeping its log and source; a read-only command such as `leaf
+page state` doesn't. A page whose log the new Leaf can't read has to be made again, and
+the refusal says how. Leaf won't upgrade a page that another live session holds, that a
+newer Leaf initialized, or whose session's hooks run an older Leaf, and prints the
+recovery command. Run `leaf page check` after an update (with `--render` for page
+widgets) to catch schema or API changes. `page init` also restarts a running server at
+the same URL, when it changes the page's packages or protocol.
 
 ## Page lifetime
 
-The first serve sets a page's lifetime (`--lifetime session` default vs `--lifetime
-persistent`; see `leaf server start --help`). Session pages stop when no live session
-holds them (terminal harness exit, or desktop Codex chat archived or deleted).
-Persistent pages claim no session, prepare no agent delivery, and run until
-`leaf server stop <page>` — tell the user when handing one over.
+The first serve sets a page's lifetime. A session page, the default, stops when no live
+session holds it, and `leaf server start <page>` in a later session brings it back with
+all that was recorded on it, so a user needn't be warned that it stops. A page served
+with `--lifetime persistent` runs until `leaf server stop <page>`. That start claims
+nothing, so the page's input reaches an agent only if a session already holds the page
+or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle
 session's process, stays down until the watcher runs again or `leaf server start
-<page>` restarts it. `leaf server stop <page>` disables the server while a watcher
-keeps watching until `leaf page close <page>` (`page-checkpoints.md`, "Ending").
+<page>` restarts it.
 
-A page's event log and revisions are append-only and never compacted. If a long-running
-persistent page accumulates enough history that loads or state reads become noticeably
-slow, roll over to a fresh page directory at a clean boundary: act on or settle pending
-user choices first, carry any still-needed outcomes and open work into the new page's
-initial markup, and link the old page for history, since a fresh directory starts with an
-empty log and does not carry over recorded widget state or open threads. Serve the new
-page (`--lifetime persistent`, or `--alongside` if claiming it while this session still
-holds the old page), hand the user its URL, then close and stop the old page
-(`leaf page close` and `leaf server stop`).
+A page's log and revisions are never compacted. If a long-running page's history makes
+loads noticeably slow, start a fresh page. Act on the user's pending choices first. Then
+write the outcomes still needed and the open work into the new page's markup, since
+recorded widget state and threads don't carry over. Link the old page for its history,
+serve the new one with the same lifetime, and close and stop the old one.
 
 ## Resuming a persistent or foreign page
 
@@ -106,8 +101,6 @@ Resume a page from one session only:
 
 1. Run `leaf page list` to find the page and check `session_name` and `session_alive`
    before claiming it.
-2. Read `leaf page state <page>`, `active.file`, open questions and tasks, threads, and
-   `measurement_lag` (`authoring-revisions.md`, "Read before editing").
-3. Run `leaf page claim <page>` (add `--alongside` if this session already holds another
-   page) to transfer ownership and prepare delivery without starting or stopping the
-   server.
+2. Read `leaf page state <page>` and the file `active.file` names
+   (`authoring-revisions.md`, "Read before editing").
+3. Run `leaf page claim <page>`, with `--alongside` if this session already holds another.

@@ -34,12 +34,13 @@ import { readPageSourceIndex } from "../../state/widget-output.js";
 import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
+import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
-import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
+import { alreadyShown, fitsWhole, runsPast } from "../../readings/landing-scroll.js";
 import {
   targetElement,
   targetPlace,
+  targetRange,
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
@@ -116,21 +117,35 @@ const pagePlace = (
 // page (records/thread/anchor-placement.js), read through `get`.
 export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
-// Travel reads the first passage segment or semantic element from canonical placement,
-// independently of whether the selected presentation paints a mark. A thread pointed
-// into its target is travelled to at the row its own margin row stands by
-// (readings/pointed-place.js), which a target taller than the window would otherwise
-// leave off screen.
-export function threadDestination(id: string) {
+function threadSubject(id: string) {
   const placement = placedThread(readAtom, id);
+  const passage = targetRange(placement);
+  return {
+    placement,
+    passage: passage && !passage.collapsed ? passage : null,
+    holder: targetElement(placement) ?? targetPlace(placement),
+  };
+}
+
+// Travel reads the passage or semantic element from canonical placement, independently of
+// whether the selected presentation paints a mark. A thread pointed into its target is
+// travelled to at the row its own margin row stands by (readings/pointed-place.js), which a
+// target taller than the window would otherwise leave off screen. A landing takes all of a
+// passage where its height and width both fit, and otherwise its first line, as it does for
+// a passage running into a shadow tree, whose range is collapsed.
+export function threadDestination(id: string) {
+  const { placement, passage, holder } = threadSubject(id);
   const start = passageStart(targetSegments(placement));
-  const where = start.length
-    ? rangeOf(start)
-    : (targetElement(placement) ?? targetPlace(placement));
-  return (
-    livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
-    where
-  );
+  const where =
+    passage && fitsWhole(passage) ? passage : start.length ? rangeOf(start) : holder;
+  return livePoint(holder, placement?.point) ?? where;
+}
+
+/** Whether what a thread is about is taller than a landing can show at once. */
+export function threadRunsPast(id: string) {
+  const { passage, holder } = threadSubject(id);
+  const whole = passage ?? holder;
+  return whole !== null && runsPast(whole);
 }
 
 // Where an arrival at a thread lands: on `target`, a node of the thread's or in its
@@ -244,9 +259,10 @@ export function filedForRegions<T>(
             seenSource.add(src);
             push(bySource, src, item);
           }
-          if (node.id && !seenId.has(node.id)) {
-            seenId.add(node.id);
-            push(byId, node.id, item);
+          const id = builtIn(node, "id");
+          if (id && !seenId.has(id)) {
+            seenId.add(id);
+            push(byId, id, item);
           }
         }
       }
@@ -287,7 +303,11 @@ export function nodeInRegion(node: Node | null, region: ThreadRegion): boolean {
   if (typeof region !== "string" && !("tag" in region)) return under(node, region);
   for (let cur: Node | null = node; cur; cur = composedParentNode(cur)) {
     if (!(cur instanceof Element)) continue;
-    if (typeof region === "string" ? cur.id === region : drawnFrom(cur) === region)
+    if (
+      typeof region === "string"
+        ? builtIn(cur, "id") === region
+        : drawnFrom(cur) === region
+    )
       return true;
   }
   return false;

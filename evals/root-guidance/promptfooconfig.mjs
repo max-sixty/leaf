@@ -4,10 +4,9 @@
  * and read the results.
  *
  * A column is one arm, a version of the root text: `head` is this working tree's, and
- * `base` is the text at the merge base with the local `main`, declared only where it
- * differs from `head`. A row is one situation in `situations.json`, or in the file
- * `ROOT_GUIDANCE_SITUATIONS` names, which holds a change's own situations while it
- * scores them.
+ * `base` is the text at the merge base, declared only where it differs from `head`. A
+ * row is one situation in `situations.json`, or in the file `ROOT_GUIDANCE_SITUATIONS`
+ * names, which holds a change's own situations while it scores them.
  *
  * This is a JavaScript config because the arms are read from the tree.
  */

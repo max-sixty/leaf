@@ -47,6 +47,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 from html.parser import HTMLParser
 from pathlib import Path
@@ -71,7 +72,7 @@ from leaf_dev.example_data import catalog_sources, document_metadata, published_
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import prepare_page, read_fixture
 from leaf_dev.website import asset_site, install_tree, site_lock
-from leaf_website import SITE_MANIFEST
+from leaf_website import HOSTED_PACKAGE, SITE_MANIFEST
 from leaf_website.live_shell import write_live_shell
 from leaf_website.server import (
     SITE_ORIGIN,
@@ -81,6 +82,7 @@ from leaf_website.server import (
 )
 
 BUNDLE_RUNTIME = ROOT / "worker" / "bundle-runtime.mjs"
+STORE_FORMAT = ROOT / "worker" / "src" / "store-format.json"
 
 # The card a link to a product page unfurls into, shot at the 1.91:1 an unfurler draws
 # by `leaf_dev.commands.site._demo`, relative to the asset tree. An example names its own
@@ -175,7 +177,7 @@ def check_links(out: Path) -> None:
             continue  # a layer file linked into every page that selects it
         read.add((stat.st_dev, stat.st_ino))
         public_module = "/" + module.relative_to(assets).as_posix()
-        imports = javascript_imports(module.read_bytes(), public_module, [])
+        imports = javascript_imports(module.read_bytes())
         for target in dict.fromkeys(target for _start, _end, target in imports):
             if target.startswith(release) and not resolves(target):
                 dead.append(f"{public_module} → {target}")
@@ -288,9 +290,10 @@ def publish_pages(
     pages = {}
 
     def publish(source: Path, target: Path, root: str) -> None:
+        fixture = read_fixture(source)
         prepare_page(
             target,
-            read_fixture(source),
+            replace(fixture, packages=(*fixture.packages, HOSTED_PACKAGE)),
             run,
             current_note="As published",
             assets=assets,
@@ -330,9 +333,10 @@ def publish_live_shells(
     # The Worker routes a page's namespace from here rather than from copies of its own.
     manifest = {
         "release": release,
-        # The Worker keys a visitor's private record by it, so the record outlives a
-        # deploy until the protocol moves (`worker/src/index.ts`).
-        "protocol": kernel_protocol(),
+        # The Worker keys a visitor's private record by the protocol and its own store's
+        # format, so the record outlives a deploy until either moves
+        # (`worker/src/routing.ts`).
+        "scope": f"{kernel_protocol()}.{STORE_FORMAT.read_text().strip()}",
         # The Worker keys a page's drafts store by it, so a release reads and replaces
         # only the stores written at its own drafts shape (`worker/src/storage.ts`).
         "drafts_format": DRAFTS.format,
@@ -353,7 +357,7 @@ def publish_live_shells(
         # The active revision comes last, so its initial state supplies the manifest.
         for revision in revisions:
             state_path = f"/_leaf/state/{key}--r{revision}.json"
-            state = initial_state(page_dir, page_root, release, revision)
+            state = initial_state(page_dir, release, revision)
             state_file = assets / state_path.lstrip("/")
             state_file.parent.mkdir(parents=True, exist_ok=True)
             state_file.write_text(

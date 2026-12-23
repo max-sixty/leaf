@@ -9,7 +9,7 @@ the tree (`pinned_copy`):
   and `examples/traces/` the Playwright archives the examples link and the manifests
   imported from them, which an example names as an `asset` capture
   (`leaf_dev.example_data`);
-- `demo/` holds the README's recording and stills and the site's card
+- `demo/` holds the README's recording and the site's card
   (`leaf_dev.commands.site._demo`, published by `site demo` and `site previews`);
 - `evals/<case>/` holds what an instruction case hands its child
   (`leaf_dev.commands.eval.run`).

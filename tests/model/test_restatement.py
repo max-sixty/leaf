@@ -12,6 +12,7 @@ Every reader of what stands agrees: the served projection the browser folds, the
 question and the undo list."""
 
 import model_folds as model
+import pytest
 
 from leaf.base import standing as standing_model
 
@@ -111,7 +112,8 @@ def test_a_rewritten_option_leaves_a_single_choice_unpicked():
     """The user picked a, then b in its place, and a version rewrote b. Nothing is
     picked and the question asks again: the pick of a, which the user replaced, does
     not come back. Undo then takes back the pick of b, the user's newest gesture,
-    which brings back the pick before it."""
+    which brings back the pick before it, and the question still asks: that pick was
+    made on the question the version rewrote."""
     documents = {1: group(), 2: group(restated=("b",))}
     events = [picked("a", answered=True), picked("b", answered=True), rewrote("b")]
     state = model.reading(documents, events)
@@ -123,7 +125,7 @@ def test_a_rewritten_option_leaves_a_single_choice_unpicked():
         documents, [*events, {"kind": "undo", "undoes": "e2", "answered": True}]
     )
     assert standing(undone, CHOOSE) == ["a"]
-    assert standing_model.answered(question(undone))
+    assert asks(undone)
 
 
 def test_a_rewritten_option_the_user_moved_away_from_asks_again_with_the_pick_kept():
@@ -227,6 +229,30 @@ def test_restating_a_group_asks_again_with_every_pick_kept():
     )
 
 
+def test_restating_a_group_keeps_the_option_the_user_wrote():
+    """The user writes an option of their own and picks it, and a version restates the
+    group: their option stays on the page, still picked."""
+    documents = {1: group(), 2: group(restated=("choice",))}
+    added = {
+        "kind": "action",
+        "widget": "choice",
+        "verb": "add",
+        "detail": {"option": "choice-own", "text": "Ask the neighbours"},
+        "answered": False,
+    }
+    state = model.reading(
+        documents, [added, picked("choice-own", answered=True), rewrote("choice")]
+    )
+    assert standing(state, CHOOSE) == ["choice-own"]
+    added_option = ("choice", "choice-own", "add")
+    assert added_option in {
+        tuple(entry["coordinate"])
+        for entry in model.projected(state, 2)["entries"]
+        if entry["in_force"]
+    }
+    assert asks(state)
+
+
 def test_the_last_of_two_crossing_gestures_says_whether_the_question_is_answered():
     """Tab B picks a and presses Done; tab A, which has seen neither, picks a too, and
     its pick lands last saying the question is open. Its word stands: the question
@@ -256,3 +282,107 @@ def test_a_pick_from_a_tab_on_the_older_version_asks_again():
     )
     assert standing(state, CHOOSE) == ["a"]
     assert asks(state)
+
+
+def test_a_late_pick_holding_a_rewritten_option_keeps_the_rest():
+    """A version rewrote b. A tab still showing the version before then picks a and b:
+    the pick is taken, and a alone stands."""
+    documents = {1: group(multiple=True), 2: group(multiple=True, restated=("b",))}
+    state = model.reading(documents, [rewrote("b"), picked("a", "b", answered=False)])
+    assert standing(state, CHOOSE) == ["a"]
+    assert asks(state)
+
+
+def test_undoing_every_pick_since_a_question_was_asked_again_leaves_it_asked():
+    """The user picked a, a version rewrote b, and the user picked b on it. Undoing that
+    pick brings a back, whose word was worked out on the question the version rewrote,
+    so the question asks again. The view of the version before still reads it answered."""
+    documents = {1: group(), 2: group(restated=("b",))}
+    asked_again = [picked("a", answered=True), rewrote("b")]
+    pick_b = {**picked("b", answered=True), "revision": 2}
+    pick_c = {**picked("c", answered=True), "revision": 2}
+    undo = lambda event: {"kind": "undo", "undoes": event, "answered": True}
+
+    events = [*asked_again, pick_b, undo("e3")]
+    state = model.reading(documents, events)
+    assert standing(state, CHOOSE) == ["a"]
+    assert asks(state)
+    before = model.reading(documents, events, view_revision=1)
+    assert standing_model.answered(question(before, 1))
+
+    # With two picks made since, the first undo brings back the other, an answer to the
+    # question as it is now asked, and the second leaves none.
+    events = [*asked_again, pick_c, pick_b, undo("e4")]
+    state = model.reading(documents, events)
+    assert standing(state, CHOOSE) == ["c"]
+    assert standing_model.answered(question(state))
+    assert asks(model.reading(documents, [*events, undo("e3")]))
+
+    # A pick of c from a tab on the older version stands, and is no answer either.
+    late = [*asked_again, pick_b, picked("c", answered=True), undo("e3")]
+    state = model.reading(documents, late)
+    assert standing(state, CHOOSE) == ["c"]
+    assert asks(state)
+
+    # Asked a second time, the question is open whichever earlier pick an undo takes back.
+    twice = [*asked_again, pick_b, {**rewrote("b"), "revision": 3}, undo("e3")]
+    state = model.reading({**documents, 3: group(restated=("b",))}, twice)
+    assert standing(state, CHOOSE, 3) == ["a"]
+    assert asks(state, 3)
+
+
+SENT = {"worktop": "quartz", "tap": "brass"}
+
+
+def form(verb: str, values: dict, revision: int = 1) -> dict:
+    """The user's `tune` of the kitchen form, or their `choose`, which sends it."""
+    sent = {"changed": list(values), "instruction": "Build it."}
+    return {
+        "kind": "action",
+        "widget": "choice",
+        "verb": verb,
+        "revision": revision,
+        "detail": {"values": values, **(sent if verb == "choose" else {})},
+        "answered": True,
+    }
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_a_rewritten_form_keeps_what_changed_since_it_was_sent(late):
+    """The user sent a kitchen, asking for oak in their words, then changed only its
+    tap, and a version rewrote the form on oak. The new tap stands and the worktop they
+    sent goes, whether the change reached the log before the version or after it, from a
+    tab still showing the form it replaced. A change they then send goes with a later
+    rewrite like the rest of what they sent, unless they take the send back."""
+    page = lambda worktop, restated="": model.leaf_page(
+        "Kitchen",
+        f'''<lf-playground id="choice"{restated}><form>
+<label>Worktop <input name="worktop" value="{worktop}"></label>
+<label>Tap <input name="tap" value="brass"></label></form>
+<lf-playground-output>Build it.</lf-playground-output></lf-playground>''',
+    )
+    documents = {1: page("laminate"), 2: page("oak", " restated")}
+    registry = model.model_layer("playground")
+    changed = form("tune", {"worktop": "quartz", "tap": "copper"})
+    arrivals = [rewrote("choice"), changed] if late else [changed, rewrote("choice")]
+    events = [form("tune", SENT), form("choose", SENT), *arrivals]
+
+    def tuned(documents, events):
+        projection = model.projected(
+            model.reading(documents, events, registry=registry), max(documents)
+        )
+        return [
+            entry["event"]["detail"]["values"]
+            for entry in projection["entries"]
+            if entry["event"]["id"] in projection["desired"]
+            and entry["event"]["verb"] == "tune"
+        ]
+
+    assert tuned(documents, events) == [{"tap": "copper"}]
+    again = {**rewrote("choice"), "version": 2, "revision": 3}
+    sent = form("choose", {"worktop": "oak", "tap": "copper"}, 2)
+    documents[3] = documents[2]
+    assert tuned(documents, [*events, again]) == [{"tap": "copper"}]
+    assert tuned(documents, [*events, sent, again]) == []
+    unsent = {"kind": "undo", "undoes": f"e{len(events) + 1}", "answered": True}
+    assert tuned(documents, [*events, sent, unsent, again]) == [{"tap": "copper"}]

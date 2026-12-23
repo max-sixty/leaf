@@ -4,20 +4,19 @@
     <title>Catch up on a week of notifications</title>
     <meta
       name="description"
-      content="Back from a week away, clear the seven notifications only the maintainer can answer, one card at a time: answer one and the next comes up, or leave it for the end."
+      content="Back from a week away, an open-source maintainer has seven decisions waiting, one card at a time. The agent has dealt with the other 36."
     />
   </head>
   <body>
     <main class="layout-column">
       <header>
         <hgroup id="cu-title">
-          <p>marram · notifications since Nov 7</p>
+          <p>marram, a link checker · notifications since Nov 7</p>
           <h1>Seven notifications need your call</h1>
         </hgroup>
         <p class="lf-lede" id="cu-lede">
-          I handled 36 of the 43 notifications from your week away, and these seven need
-          you. I post, merge or close nothing on them until you answer, and act on each
-          answer as it comes in.
+          I handled 36 of the 43 notifications from your week away. These seven need
+          you, and I won’t post, merge or close anything on them until you answer.
         </p>
         <details id="cu-handled">
           <summary>The 36 I handled without you</summary>
@@ -48,27 +47,27 @@
             <h2>Close the Windows config report as a duplicate?</h2>
           </hgroup>
           <p>
-            marram ignores Rhea's <code>~/.config/marram/marram.toml</code> on Windows.
-            That's #397, which #402 fixed on main by reading
-            <code>%APPDATA%\marram</code>; it ships in 1.7.3. Either way I post:
+            On Windows, marram ignores Rhea’s <code>~/.config/marram/marram.toml</code>.
+            #397 reports the same thing, and its fix ships in 1.7.3. Either way I’ll
+            post:
           </p>
           <lf-draft id="cu-windows-reply">
             <pre>
 Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\marram\marram.toml` on Windows. Until then, pass that path with `--config`.</pre>
           </lf-draft>
-          <p>I'd close it: #397 tracks the fix, and the reply names the release.</p>
+          <p>I’d close it. The reply already tells Rhea which release to wait for.</p>
           <lf-options id="cu-windows-choice">
             <lf-option id="cu-windows-open" label="Leave #423 open until 1.7.3 ships">
-              <small class="lf-tag">Rhea hears at 1.7.3</small>
               <strong>Leave #423 open until 1.7.3 ships</strong>
+              <small class="lf-tag">reply again at 1.7.3</small>
             </lf-option>
             <lf-option
               id="cu-windows-close"
               label="Close #423 as a duplicate of #397"
               recommended
             >
-              <small class="lf-tag">Rhea follows #397</small>
               <strong>Close #423 as a duplicate of #397</strong>
+              <small class="lf-tag">nothing more to do</small>
             </lf-option>
           </lf-options>
         </lf-group>
@@ -96,17 +95,17 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
           </p>
           <lf-options id="cu-reqwest-choice">
             <lf-option id="cu-reqwest-close" label="Close #421 and stay on 0.12">
-              <small class="lf-tag">reopens at 0.13.2</small>
               <strong>Close #421 and stay on 0.12</strong>
+              <small class="lf-tag">reopens at 0.13.2</small>
             </lf-option>
             <lf-option
               id="cu-reqwest-merge"
               label="Push the rename to #421 and merge it"
               recommended
             >
+              <strong>Push the rename to #421 and merge it</strong>
               <small class="lf-tag">1 line</small>
               <small class="lf-tag">1,212 links pass</small>
-              <strong>Push the rename to #421 and merge it</strong>
             </lf-option>
           </lf-options>
         </lf-group>
@@ -143,15 +142,16 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
               id="cu-nextest-port"
               label="Ask Tomasz to give each test a free port first"
             >
+              <strong>Ask Tomasz to give each test a free port first</strong>
               <small class="lf-tag">CI 6m 40s</small>
               <small class="lf-tag">no workaround</small>
-              <strong>Ask Tomasz to give each test a free port first</strong> #419 waits
-              for that change.
+              <p>#419 waits for that change.</p>
             </lf-option>
             <lf-option id="cu-nextest-approve" label="Approve #419" recommended>
+              <strong>Approve #419</strong>
               <small class="lf-tag">CI 3m 10s</small>
               <small class="lf-tag">1 serial test</small>
-              <strong>Approve #419</strong> I'll open an issue for the free ports.
+              <p>I'll open an issue for the free ports.</p>
             </lf-option>
           </lf-options>
         </lf-group>
@@ -181,12 +181,13 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
               label="Post it without the date"
               recommended
             >
+              <strong>Post it without the date</strong>
               <small class="lf-tag">promises the format</small>
-              <strong>Post it without the date</strong> I'll drop the first sentence.
+              <p>I'll drop the first sentence.</p>
             </lf-option>
             <lf-option id="cu-roadmap-dated" label="Post it as written">
-              <small class="lf-tag">promises Q1 too</small>
               <strong>Post it as written</strong>
+              <small class="lf-tag">promises Q1 too</small>
             </lf-option>
           </lf-options>
         </lf-group>
@@ -208,9 +209,9 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
             <code>docs/ja/入門.md</code> arrives as
             <code>"docs/ja/\345\205\245\351\226\200.md"</code> and fails to open.
             <code>git ls-files -z</code> writes each path whole, ended by a NUL byte,
-            the way <code>xargs -0</code> reads them. I'd ask for it before merging: a
-            translated docs tree hits this on its first run, and the change is a few
-            lines. The review I'd post:
+            the way <code>xargs -0</code> reads them. I'd ask for it before merging:
+            anyone with file names like that hits this on their first run, and the
+            change is a few lines. The review I'd post:
           </p>
           <lf-draft id="cu-stdin-review">
             <pre>
@@ -222,15 +223,15 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
               label="Post the review asking for -0"
               recommended
             >
+              <strong>Post the review asking for <code>-0</code></strong>
               <small class="lf-tag">1 more round</small>
               <small class="lf-tag">all paths open</small>
-              <strong>Post the review asking for <code>-0</code></strong>
             </lf-option>
             <lf-option id="cu-stdin-merge" label="Approve and merge #418">
+              <strong>Approve and merge #418</strong>
               <small class="lf-tag">merged today</small>
               <small class="lf-tag">ASCII paths only</small>
-              <strong>Approve and merge #418</strong> I'll open an issue for
-              NUL-separated input.
+              <p>I'll open an issue for NUL-separated input.</p>
             </lf-option>
           </lf-options>
         </lf-group>
@@ -253,25 +254,27 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
           </p>
           <lf-options id="cu-anchors-choice">
             <lf-option id="cu-anchors-decline" label="Decline it as out of scope">
+              <strong>Decline it as out of scope</strong>
               <small class="lf-tag">0 days</small>
               <small class="lf-tag">never ships</small>
-              <strong>Decline it as out of scope</strong> Close #424 and point to anchor
-              checking in a site generator's build.
+              <p>
+                Close #424 and point to anchor checking in a site generator's build.
+              </p>
             </lf-option>
             <lf-option id="cu-anchors-help" label="Label it help wanted">
+              <strong>Label it help wanted</strong>
               <small class="lf-tag">0 days</small>
               <small class="lf-tag">if contributed</small>
-              <strong>Label it help wanted</strong> With a note on where the parser
-              would hook in.
+              <p>With a note on where the parser would hook in.</p>
             </lf-option>
             <lf-option
               id="cu-anchors-milestone"
               label="Put it on the 1.8 milestone"
               recommended
             >
+              <strong>Put it on the 1.8 milestone</strong>
               <small class="lf-tag">3 days</small>
               <small class="lf-tag">ships in 1.8</small>
-              <strong>Put it on the 1.8 milestone</strong>
             </lf-option>
           </lf-options>
         </lf-group>
@@ -303,28 +306,33 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
           </dl>
           <p>
             I'd open the advisory: the fix is small, and 1.7.3 ships on Nov 27, before
-            Nadia's date. A team whose public links redirect into its own network, such
-            as a sign-on page, would need the flag.
+            Nadia's date. Some teams have public links that redirect to a sign-on page
+            inside their own network, and they would need the flag.
           </p>
           <lf-options id="cu-ssrf-choice">
             <lf-option
               id="cu-ssrf-expected"
               label="Reply that this is expected behavior"
             >
+              <strong>Reply that this is expected behavior</strong>
               <small class="lf-tag">0 days</small>
               <small class="lf-tag">still probeable</small>
-              <strong>Reply that this is expected behavior</strong> Document that marram
-              follows redirects, and leave CI runners to restrict their network.
+              <p>
+                Document that marram follows redirects, and leave CI runners to restrict
+                their network.
+              </p>
             </lf-option>
             <lf-option
               id="cu-ssrf-advisory"
               label="Open a private advisory and fix it in 1.7.3"
               recommended
             >
+              <strong>Open a private advisory and fix it in 1.7.3</strong>
               <small class="lf-tag">1 day</small>
               <small class="lf-tag">SSO needs flag</small>
-              <strong>Open a private advisory and fix it in 1.7.3</strong> Request a
-              CVE, credit Nadia, and publish the advisory with the release.
+              <p>
+                Request a CVE, credit Nadia, and publish the advisory with the release.
+              </p>
             </lf-option>
           </lf-options>
         </lf-group>

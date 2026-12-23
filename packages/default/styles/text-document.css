@@ -272,6 +272,7 @@ lf-text-document .lf-text-document-view[hidden] {
    frame's ring. The ring stands inside, since the figure clips at its edge. */
 lf-text-document .lf-text-document-listing {
   position: relative;
+  direction: ltr;
 }
 lf-text-document .lf-text-document-listing > pre {
   position: relative;
@@ -283,7 +284,9 @@ lf-text-document .lf-text-document-listing::after {
 /* The listing's Copy, a toolbar of one mark just inside its top-right corner, over the
    lines and the ring, which the listing shows while a pointer is over it or the user is
    in it (integration.css seats the mark). Hidden, it takes no presses, so the words
-   beneath it take them. */
+   beneath it take them. Under a finger it always shows, on a row under the listing as
+   tall as a finger's target, except beside a preview, whose height the Source tab takes
+   (`holdSource`) with no row to spare. */
 lf-text-document .lf-text-document-bar {
   position: absolute;
   z-index: 2;
@@ -297,6 +300,18 @@ lf-text-document
   > .lf-text-document-bar {
   opacity: 1;
   pointer-events: auto;
+}
+@media screen and (hover: none) {
+  lf-text-document:not([preview]) .lf-text-document-listing {
+    padding-block-end: var(--lf-aim-floor);
+  }
+  lf-text-document:not([preview]) .lf-text-document-bar {
+    inset-block: auto calc(var(--lf-aim-floor) / 2);
+    inset-inline-end: calc(var(--lf-aim-floor) / 2);
+    translate: 50% 50%;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /* Source and preview share one inspection viewport, whose height the preview sets

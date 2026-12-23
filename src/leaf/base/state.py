@@ -27,25 +27,6 @@ from typing import cast
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
-def _open_dir(path: Path) -> int | None:
-    with contextlib.suppress(FileNotFoundError):
-        return os.open(path, os.O_RDONLY)
-    return None
-
-
-def copy_descriptors(root: Path) -> tuple[int | None, int | None]:
-    """Open directory descriptors for `root` and (in a git clone) its `.venv`."""
-    return (
-        _open_dir(root),
-        _open_dir(root / ".venv") if (root / ".git").exists() else None,
-    )
-
-
-# Capture this copy's directory identity on first import, before later modules
-# load, so an in-place update landing during process startup is still detected.
-LOADED_COPY_FDS = copy_descriptors(PLUGIN_ROOT)
-
-
 def launcher() -> Path:
     """Path to this Leaf install's `bin/leaf` launcher, read from `PLUGIN_ROOT`."""
     return PLUGIN_ROOT / "bin" / "leaf"
@@ -72,9 +53,12 @@ def state_home() -> Path:
     the mode holds whichever Leaf or tool made the directory."""
     root = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
     home = Path(root) / "leaf"
-    if not home.is_dir():
+    # Reading the mode, not `is_dir`, tells a missing home from one a sandbox hides,
+    # whose refusal the command words with the way out (`machine.sandbox_refusal`).
+    try:
+        hold_mode(home, 0o700)
+    except FileNotFoundError:
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    hold_mode(home, 0o700)
     return home
 
 
@@ -132,7 +116,7 @@ def flocked(path: Path, *, deadline: float | None = None):
     What the block wrote through the file is flushed before the lock is let go
     (`flocked_descriptor`).
 
-    A `deadline`, a `time.monotonic()` reading, bounds the wait: a lock not taken
+    A `deadline`, a `time.monotonic()` reading, bounds the wait: a lock still held
     by then raises TimeoutError, for a taker that must finish by a harness's
     deadline more than it must take the lock."""
     events = path.name == EVENTS_FILE
@@ -157,17 +141,7 @@ def flocked_descriptor(path: Path, flags: int, *, deadline: float | None = None)
     thread starts meanwhile holds a copy of the descriptor until its exec, and
     closing alone would keep the next taker waiting on that child
     (`release_lease`)."""
-    while True:
-        held = os.open(path, flags, 0o666)
-        try:
-            acquire(held, path, deadline)
-            if still_named(held, path):
-                break
-            fcntl.flock(held, fcntl.LOCK_UN)
-        except BaseException:
-            os.close(held)
-            raise
-        os.close(held)
+    held = _locked(path, flags, deadline)
     try:
         yield held
     finally:
@@ -175,19 +149,49 @@ def flocked_descriptor(path: Path, flags: int, *, deadline: float | None = None)
         os.close(held)
 
 
+@contextlib.contextmanager
+def flocked_for_start(path: Path, *, deadline: float | None = None):
+    """`flocked`, yielding a descriptor the block may hand to a process it starts
+    (`detached.starting_detached`). The lock then stands until both this block and
+    that process have closed it, so it is closed here without unlocking, which would
+    end that process's hold too."""
+    held = _locked(path, os.O_RDWR | os.O_CREAT, deadline)
+    try:
+        yield held
+    finally:
+        os.close(held)
+
+
+def _locked(path: Path, flags: int, deadline: float | None) -> int:
+    """`path` opened under `flags` and exclusively locked (`flocked_descriptor`)."""
+    while True:
+        held = os.open(path, flags, 0o666)
+        try:
+            acquire(held, path, deadline)
+            if still_named(held, path):
+                return held
+            fcntl.flock(held, fcntl.LOCK_UN)
+        except BaseException:
+            os.close(held)
+            raise
+        os.close(held)
+
+
 def acquire(f, path: Path, deadline: float | None) -> None:
     """Take `f`'s exclusive lock, `f` a file or a descriptor, before `deadline`
-    where one is given (`flocked`); a deadline already past takes no lock at all."""
+    where one is given (`flocked`); a deadline already past still takes a free lock."""
     if deadline is None:
         fcntl.flock(f, fcntl.LOCK_EX)
         return
     while True:
-        if time.monotonic() >= deadline:
-            raise TimeoutError(f"{path} could not be acquired before the deadline")
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return
         except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"{path} could not be acquired before the deadline"
+                ) from None
             time.sleep(0.01)
 
 
@@ -304,15 +308,15 @@ def kernel_protocol() -> int:
     return kernel_registry()["$events"]["protocol"]
 
 
-def installed_protocol() -> int:
-    """The protocol of the kernel registry on disk now. It moves past
+def installed_protocol(root: Path = PLUGIN_ROOT) -> int:
+    """The protocol of the kernel registry on disk now in the copy of Leaf at `root`,
+    this one or another (`sessions.hooks_behind`). This copy's moves past
     `kernel_protocol` when the checkout a long-running process loaded moves on under
     it, as a worktree's does when its branch is updated: the process still speaks the
     protocol it loaded, and the newer Leaf the session's hooks now run reads that
     process's leases as no one's (`leases.lease_speaks_here`)."""
-    return json.loads(KERNEL_REGISTRY.read_text(encoding="utf-8"))["$events"][
-        "protocol"
-    ]
+    registry = root / KERNEL_REGISTRY.relative_to(PLUGIN_ROOT)
+    return json.loads(registry.read_text(encoding="utf-8"))["$events"]["protocol"]
 
 
 # Every declared `Record` by its kind, which names one shape.

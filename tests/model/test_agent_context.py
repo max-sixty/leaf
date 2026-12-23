@@ -9,7 +9,6 @@ notices, Stop/prompt remedies, the lines that wake a session, and
 background fork prompts.
 """
 
-import importlib
 import json
 import re
 from datetime import UTC, datetime, timedelta
@@ -37,7 +36,7 @@ from leaf.agents import wake as wake_model
 from leaf.base import machine as machine_model
 from leaf.base import schema as schema_model
 from leaf.base import state as state_model
-from leaf.base.harness import HARNESSES, HOOK_HARNESSES, hook_harness
+from leaf.base.harness import hook_harness
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.sessions import STATUS_RENEWAL
 from leaf.commands import cli as cli_model
@@ -191,19 +190,14 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
 def _measure_envelope(
     page: Path, batch_events: list[dict], delivery_id: str
 ) -> dict[str, int]:
-    """Freeze a real delivery envelope for `batch_events` on `page` and measure
+    """Build a real delivery envelope for `batch_events` on `page` and measure
     its serialized size (exact `json_block.json_block`) broken down by section."""
     with transaction_model.PageTransaction(page) as txn:
-        raw_batch = delivery_model.batch_data(page, txn, batch_events)
-    env = delivery_model.freeze_delivery(
-        [raw_batch],
-        delivery_id=delivery_id,
-        created_at=1790096400.0,
-    )
-    [handled] = env["batches"]
-    # Normalize variable-length path, claim id, and timestamps for stable byte counts.
+        captured = delivery_model.batch_data(page, txn, batch_events)
+    env = {"id": delivery_id, "batches": [captured]}
+    handled = captured
+    # Normalize variable-length path and timestamps for stable byte counts.
     handled["page"] = "<page>"
-    handled["claim"] = "claim-0000"
     for thread in handled.get("threads", ()):
         for msg in thread.get("messages", ()):
             if "ts" in msg:
@@ -216,7 +210,7 @@ def _measure_envelope(
             event["ts"] = "2026-11-30T12:00:00.000Z"
         if isinstance(event.get("answer"), dict) and "ref" in event["answer"]:
             event["answer"]["ref"] = event["answer"]["ref"].replace(str(page), "<page>")
-    inline = delivery_model.inline_context(delivery_model.confirmed_envelope(env))
+    inline = delivery_model.inline_context(env)
 
     def section_bytes(value: object) -> int:
         return len(json.dumps(value, ensure_ascii=False, indent=1).encode())
@@ -378,10 +372,6 @@ _NON_CONTEXT_HOOK_EVENTS = frozenset({"PreToolUse", "SessionEnd", "Interrupt"})
 _NON_CONTEXT_PI_EVENTS = frozenset(
     {"session_start", "session_shutdown", "tool_result", "agent_start", "agent_settled"}
 )
-# `_hook_bounds_take_the_suites_deadline` (interact_support.py) raises
-# `CONFIRM_WITHIN` to `STATED_TIMEOUT` during each test; capture its shipped
-# value at import time so the map check reads what production runs.
-_SHIPPED_CONFIRM_WITHIN = hook_transport.CONFIRM_WITHIN
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _AGENT_CONTEXT_MAP = _REPO_ROOT / "src" / "leaf" / "agent-context.md"
 
@@ -395,35 +385,6 @@ def _section_text(markdown: str, heading: str) -> str:
     )
     assert match is not None, f"missing section ## {heading} in {_AGENT_CONTEXT_MAP}"
     return match.group(1)
-
-
-def _markdown_table_rows(section: str) -> list[list[str]]:
-    """Parse data rows (excluding header and divider) from the first Markdown
-    table in `section`."""
-    lines = [
-        line.strip() for line in section.splitlines() if line.strip().startswith("|")
-    ]
-    assert len(lines) >= 3, f"expected Markdown table in section:\n{section}"
-    rows: list[list[str]] = []
-    for line in lines[2:]:
-        cells = [cell.strip().strip("`") for cell in line.strip("|").split("|")]
-        rows.append(cells)
-    return rows
-
-
-def _format_bound(value: object) -> str:
-    if isinstance(value, timedelta):
-        total = value.total_seconds()
-        if total >= 60 and total % 60 == 0:
-            return f"{int(total // 60)}m"
-        assert total == int(total), f"expected whole-second timedelta, got {value!r}"
-        return f"{int(total)}s"
-    if isinstance(value, float):
-        assert value == int(value), f"expected whole-second float, got {value!r}"
-        return f"{int(value)}s"
-    if isinstance(value, int) and not isinstance(value, bool):
-        return str(value)
-    raise AssertionError(f"unsupported bound constant type: {value!r}")
 
 
 def _resolve_cli_command(invocation: str) -> None:
@@ -446,64 +407,14 @@ def _resolve_cli_command(invocation: str) -> None:
 
 
 def test_agent_context_map_matches_code():
-    """`src/leaf/agent-context.md` stays in step with harness hook limits,
-    named bound constants, registered context-carrying hooks (including Pi),
-    catalogue sections, CLI pull commands, and referenced repository paths."""
+    """`src/leaf/agent-context.md` names every registered hook that carries context
+    (Pi's included) and every catalogue section, and each path, module, function,
+    constant and `leaf` command it cites exists."""
     text = _AGENT_CONTEXT_MAP.read_text(encoding="utf-8")
 
-    # 1. Harness hook limits table matches HOOK_HARNESSES live attributes,
-    #    each registration file registers that harness, and non-hook HARNESSES
-    #    (`EmbeddedHarness`) are accounted for.
-    harness_section = _section_text(text, "Harness hook limits")
-    harness_rows = _markdown_table_rows(harness_section)
-    documented_harnesses: dict[str, tuple[str, str, str]] = {}
-    for name, limit, ack, reg_path in harness_rows:
-        assert name not in documented_harnesses, f"duplicate harness row {name!r}"
-        documented_harnesses[name] = (limit, ack, reg_path)
-    assert set(documented_harnesses) == set(HOOK_HARNESSES)
-    for name, cls in HOOK_HARNESSES.items():
-        limit, ack, reg_path = documented_harnesses[name]
-        expected_limit = (
-            "none" if cls.hook_context_bytes is None else str(cls.hook_context_bytes)
-        )
-        assert limit == expected_limit, (
-            f"{name}: hook_context_bytes is {expected_limit}, map says {limit}"
-        )
-        assert ack == cls.delivery_ack, (
-            f"{name}: delivery_ack is {cls.delivery_ack}, map says {ack}"
-        )
-        reg_file = _REPO_ROOT / reg_path
-        assert reg_file.exists(), f"missing hook file {reg_path}"
-        reg_text = reg_file.read_text(encoding="utf-8")
-        assert (
-            f"--harness {name}" in reg_text or f'"--harness", "{name}"' in reg_text
-        ), f"{reg_path} does not register harness {name!r}"
-    extra_harnesses = set(HARNESSES) - set(HOOK_HARNESSES)
-    assert extra_harnesses == {"embedded"}
-    assert "`EmbeddedHarness`" in harness_section
-
-    # 2. Every constant listed in Bounds resolves to its live value.
-    bound_rows = _markdown_table_rows(_section_text(text, "Bounds"))
-    documented_bounds: dict[str, str] = {}
-    for symbol, documented_value, _desc in bound_rows:
-        assert symbol not in documented_bounds, f"duplicate bound row {symbol!r}"
-        documented_bounds[symbol] = documented_value
-    assert documented_bounds, "Bounds table must list named constants"
-    for symbol, documented_value in documented_bounds.items():
-        module_name, attr_name = symbol.rsplit(".", 1)
-        module = importlib.import_module(module_name)
-        live_value = (
-            _SHIPPED_CONFIRM_WITHIN
-            if symbol == "leaf.commands.hook_transport.CONFIRM_WITHIN"
-            else getattr(module, attr_name)
-        )
-        assert documented_value == _format_bound(live_value), (
-            f"{symbol}: live value is {_format_bound(live_value)}, map says {documented_value}"
-        )
-
-    # 3. `Hook events` lines in Delivery paths match every context-carrying hook
-    #    event registered across JSON hook configs, Claude Code's module and
-    #    `hooks/pi.ts` (two-way).
+    # 1. The events after each hook's name in Delivery paths match every
+    #    context-carrying hook event registered across JSON hook configs, Claude
+    #    Code's module and `hooks/pi.ts` (two-way).
     delivery_paths = _section_text(text, "Delivery paths")
     registered_events: set[str] = set()
     for rel_path, key in (
@@ -514,7 +425,7 @@ def test_agent_context_map_matches_code():
         payload = json.loads((_REPO_ROOT / rel_path).read_text(encoding="utf-8"))
         registered_events.update(payload[key].keys())
     module_text = (_REPO_ROOT / "hooks" / "claude-code.ts").read_text(encoding="utf-8")
-    registered_events.update(re.findall(r'on\("classic\.([^"]+)"', module_text))
+    registered_events.update(re.findall(r'deliver\(\$, "(\w+)"', module_text))
     pi_text = (_REPO_ROOT / "hooks" / "pi.ts").read_text(encoding="utf-8")
     pi_events = set(re.findall(r'pi\.on\("([^"]+)"', pi_text))
     assert pi_events, "expected pi.on(...) registrations in hooks/pi.ts"
@@ -522,9 +433,7 @@ def test_agent_context_map_matches_code():
         pi_events - _NON_CONTEXT_PI_EVENTS
     )
     hook_event_blocks = re.findall(
-        r"^- \*\*Hook events\*\*:\s*(.*?)(?=^- \*\*|\Z)",
-        delivery_paths,
-        flags=re.MULTILINE | re.DOTALL,
+        r"^- \*\*[^*]+\*\* \(([^)]+)\)", delivery_paths, flags=re.MULTILINE
     )
     documented_hook_events = {
         token
@@ -536,14 +445,13 @@ def test_agent_context_map_matches_code():
         f"registered context hooks {sorted(expected_hook_events)}"
     )
 
-    # 4. Budget and wording review bullets match `_CATALOGUE_SECTIONS` (two-way).
+    # 2. Budget and wording review names `_CATALOGUE_SECTIONS` (two-way).
     review_section = _section_text(text, "Budget and wording review")
-    documented_sections = re.findall(
-        r"^- `([^`]+)`:", review_section, flags=re.MULTILINE
-    )
+    documented_sections = re.findall(r"`(\w+)`", review_section)
     assert documented_sections == list(_CATALOGUE_SECTIONS)
 
-    # 5. Every backticked repository path exists and every `leaf <cmd>` resolves.
+    # 3. Every backticked repository path, `module.py` and `module.name` exists,
+    #    and every `leaf <cmd>` resolves.
     path_prefixes = ("src/", "browser/", "hooks/", "skills/", "tests/", "worker/")
     cited_code = re.findall(r"`([^`]+)`", text)
     repo_paths = {
@@ -556,6 +464,18 @@ def test_agent_context_map_matches_code():
         assert (_REPO_ROOT / rel_path).exists(), (
             f"cited path {rel_path!r} in {_AGENT_CONTEXT_MAP} does not exist"
         )
+    names = set(re.findall(r"`([a-z_]+)\.(\w+)`", text))
+    assert names, "expected cited names in agent-context.md"
+    for module, name in sorted(names):
+        sources = [
+            path.read_text(encoding="utf-8")
+            for path in (_REPO_ROOT / "src/leaf").rglob(f"{module}.py")
+        ]
+        assert sources, f"{module}.py is no module of Leaf's"
+        assert name == "py" or any(
+            re.search(rf"^(?:def {name}\(|{name}\b.* = )", source, re.MULTILINE)
+            for source in sources
+        ), f"no {module}.py defines {name}"
     cli_invocations = {item for item in cited_code if item.startswith("leaf ")}
     assert cli_invocations, "expected cited `leaf ...` CLI commands in agent-context.md"
     for invocation in sorted(cli_invocations):
@@ -592,18 +512,16 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             }
         ),
         "pointer_xml": delivery_model.delivery_pointer_xml("1111111122222222"),
-        "pointer_acknowledgement": delivery_model.pointer_acknowledgement(
-            "1111111122222222"
+        "wait_ack_claude": session_model.wait_acknowledgement(
+            claude, page, "1111111122222222"
         ),
-        "wait_ack_claude": session_model.wait_acknowledgement(claude, page)(
-            "1111111122222222"
+        "wait_ack_codex": session_model.wait_acknowledgement(
+            codex, page, "1111111122222222"
         ),
-        "wait_ack_codex": session_model.wait_acknowledgement(codex, page)(
-            "1111111122222222"
+        "wait_ack_bare": session_model.wait_acknowledgement(
+            None, page, "1111111122222222"
         ),
-        "wait_ack_bare": session_model.wait_acknowledgement(None, page)(
-            "1111111122222222"
-        ),
+        "cut_short": delivery_model.CUT_SHORT,
     }
 
     # 3. Non-delivery lifecycle hook notices.
@@ -744,7 +662,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                     "kind": "reply",
                     "parent": "c1",
                     "responds": "c1",
-                    "ref": "<delivery>:0:c1",
+                    "ref": "/pages/plan:c1:5f2c9ab1",
                 },
                 "started_by": [],
             }
@@ -768,7 +686,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                 "kind": "reply",
                 "parent": "u1",
                 "responds": "u1",
-                "ref": "<delivery>:0:u1",
+                "ref": "/pages/plan:u1:5f2c9ab1",
             },
         }
     ]
@@ -812,7 +730,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     )
     owed_update = {
         "input": asked["id"],
-        "answer": {"kind": "reply", "ref": "<delivery>:0:c1"},
+        "answer": {"kind": "reply", "ref": "/pages/plan:c1:5f2c9ab1"},
     }
     active_todo = {"id": "t1", "prompt": {"text": "Rebuild the banner"}}
     with transaction_model.PageTransaction(page) as txn:

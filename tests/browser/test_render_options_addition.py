@@ -22,6 +22,7 @@ from render_harness import (
     consume_browser_errors,
     example_media,
     expect_error_waits_in_menu,
+    expect_key_faces,
     expect_questions_answered,
     holding,
     http_error_console,
@@ -92,7 +93,10 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
              return range.getBoundingClientRect().x;
            }"""
     )
-    assert abs(field.bounding_box()["x"] - option_text_x) < 0.5
+    words_open = """el => el.getBoundingClientRect().x
+      + parseFloat(getComputedStyle(el).paddingInlineStart)
+      + parseFloat(getComputedStyle(el).borderInlineStartWidth)"""
+    assert abs(field.evaluate(words_open) - option_text_x) < 0.5
     inner_height = """el => { const s = getComputedStyle(el);
                                return el.getBoundingClientRect().height
                                  - parseFloat(s.borderTopWidth)
@@ -102,7 +106,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     card_words = page.locator("#br-steel strong")
     card_field = page.locator("#bracket .lf-another leaf-text")
     assert same_face(card_field.evaluate(typography), card_words.evaluate(typography))
-    assert abs(card_field.bounding_box()["x"] - card_words.bounding_box()["x"]) < 0.5
+    assert abs(card_field.evaluate(words_open) - card_words.bounding_box()["x"]) < 0.5
 
     expect(add).to_have_text("")
     expect(add.locator('svg[data-lf-icon="add"]')).to_have_count(1)
@@ -116,7 +120,6 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     aim_floor = page.locator("html").evaluate(
         "el => parseFloat(getComputedStyle(el).getPropertyValue('--lf-aim-floor'))"
     )
-    form_box = form.bounding_box()
     field_box = field.bounding_box()
     assert field_box == empty_field_box
     add_box = add.bounding_box()
@@ -126,20 +129,14 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     assert add_box["y"] + add_box["height"] / 2 == pytest.approx(
         field_box["y"] + field_box["height"] / 2, abs=0.5
     )
-    assert 0 < form_box["y"] + form_box["height"] - add_box["y"] - add_box["height"] < 8
     write(field, "First line\nSecond line\nThird line")
     expect(field).to_have_js_property("value", "First line Second line Third line")
     pasted_form_box = form.bounding_box()
     pasted_field_box = field.bounding_box()
     pasted_add_box = add.bounding_box()
     assert pasted_field_box["height"] == field_box["height"]
-    assert (
-        0
-        < pasted_form_box["y"]
-        + pasted_form_box["height"]
-        - pasted_add_box["y"]
-        - pasted_add_box["height"]
-        < 8
+    assert pasted_add_box["y"] + pasted_add_box["height"] / 2 == pytest.approx(
+        pasted_form_box["y"] + pasted_form_box["height"] / 2, abs=0.5
     )
     face = glyph_action_face(add)
     circle_radius = page.locator("#br-steel .lf-pick").evaluate(
@@ -533,7 +530,7 @@ def test_on_a_phone_options_draw_no_keys_and_return_adds_a_written_one(browser, 
     page.locator("#br-steel").tap()
     round_trip(page)
     expect(page.locator("#br-steel")).to_have_attribute("selected", "")
-    faces = page.locator(".lf-key-badge:not(:empty), .lf-command-binding-badge")
+    faces = page.locator(".lf-key-badge[data-lf-key-face], .lf-command-binding-badge")
     expect(faces).to_have_count(0)
     # A tap on a mark takes the user into the group, where a keyboard would show its
     # digits. The mark names its keys, its digit among them, so a keyboard someone
@@ -607,7 +604,7 @@ def test_a_closed_group_answers_only_from_its_options(browser, serve):
     assert below_last_cell <= 2, below_last_cell
     # Nor does it keep the field's number: Done takes the one after the last option.
     page.keyboard.press("m")
-    expect(page.locator("#jobs lf-options-done .lf-key-badge")).to_have_text("4")
+    expect_key_faces(page.locator("#jobs lf-options-done .lf-key-badge"), "4")
 
 
 def test_firefox_s_copy_of_a_group_builds_no_add_field(firefox_browser, serve):

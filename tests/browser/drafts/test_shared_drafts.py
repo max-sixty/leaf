@@ -22,6 +22,7 @@ from render_harness import (
     heard_draft,
     heard_draft_settled,
     held_stale,
+    hide_and_show,
     hold_routes,
     holding,
     http_error_console,
@@ -32,7 +33,6 @@ from render_harness import (
     post_event,
     press_draft_control,
     refuse,
-    reopen_news,
     resized,
     restarting,
     round_trip,
@@ -1113,8 +1113,13 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     # News of the accepted write can start an ordinary retry before pagehide.
     # Leave the tab unaware of that write until it resends the latest words.
     deafen(page)
-    held = []
-    page.route("**/api/draft", held.append)
+    held, says = [], defaultdict(list)
+
+    def hold(route):
+        held.append(route)
+        says[_says(route)].append(route)
+
+    page.route("**/api/draft", hold)
     page.keyboard.insert_text(" O")
     holding(page, held, 1, "the write still out")
     page.keyboard.type("r the east.")
@@ -1123,12 +1128,14 @@ def test_words_typed_while_a_write_is_out_survive_the_page_going_away(
     assert out.fetch().json()["record"]["text"] == "Fit the south bracket. O"
     refuse(out)
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide'))")
-    holding(page, held, 2, "the resend as the page goes away")
-    _land(held[1])
+    words = "Fit the south bracket. Or the east."
+    holding(page, says[f"resent {words}"], 1, "the resend as the page goes away")
+    # The page's clock may have sent the words again first, naming only the generation
+    # the page last heard of, which the server refuses.
+    for route in held[1:]:
+        _land(route)
 
-    assert drafts_on_server(page)["general"]["text"] == (
-        "Fit the south bracket. Or the east."
-    )
+    assert drafts_on_server(page)["general"]["text"] == words
 
 
 def _says(route):
@@ -1415,7 +1422,7 @@ def deafen(page):
     news of a drafts store the test is about to replace."""
     refused = []
     page.route("**/api/news", lambda route: (refused.append(route), refuse(route)))
-    reopen_news(page)
+    hide_and_show(page)
     holding(page, refused, 1, "the news the page asked for as it showed")
 
 
@@ -1442,6 +1449,60 @@ def test_a_reload_into_a_replaced_store_keeps_its_words_beside_another_device_s(
     expect(page_comment(page)).to_have_js_property("value", both)
     assert stored_draft_text(page, "general") == both
     page.unroute("**/api/news")
+
+
+def test_words_a_replaced_store_never_took_return_to_their_box_unsent(
+    browser, serve, one_user
+):
+    """A comment sent as leaf.page moves to a new store is refused, and the page reloads
+    into a store that holds neither the comment nor its draft. The words return to
+    their box, and the new store takes them as a draft."""
+    page = open_page(browser, serve(LONG_PAGE), context=one_user)
+    write(page_comment(page), "Kept")
+    assert stored_draft_text(page, "general") == "Kept"
+    # No news tells the page of the new store before it reloads.
+    deafen(page)
+    sends = _send_cut_short(page)
+    DRAFTS.file(serve.page_dir / "drafts.json").unlink()
+    with restarting(page):
+        page.reload()
+    refuse(sends[0])
+
+    expect(page_comment(page)).to_have_js_property("value", "Kept")
+    assert stored_draft_text(page, "general") == "Kept"
+    assert not [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    page.unroute("**/api/news")
+
+
+@pytest.mark.parametrize("replaced", [False, True], ids=["same store", "new store"])
+def test_a_send_the_log_took_as_its_page_went_leaves_its_box_empty(
+    browser, serve, one_user, replaced
+):
+    """A reload can go before the page hears that the log took its comment, whose last
+    words no draft write had landed. The words the reload carries settle against the
+    log, whichever drafts store the page has by then, so they leave their box and stand
+    once, as the comment."""
+    page = open_page(browser, serve(LONG_PAGE), context=one_user)
+
+    def send():
+        _send_cut_short(page)[0].fetch()
+        if replaced:
+            DRAFTS.file(serve.page_dir / "drafts.json").unlink()
+
+    writes, _, reads = _reload_while_writing(page, before_reload=send)
+    _land_in_order(page, writes, reads)
+    until_draft_settled(page, "general")
+    expect(page_comment(page)).to_have_js_property("value", "")
+    comments = [
+        event["text"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert comments == ["Kept"]
 
 
 def test_a_reload_gives_a_replaced_store_its_words_with_a_write_or_two_each(
@@ -1492,7 +1553,8 @@ def test_a_reload_gives_a_replaced_store_its_words_with_a_write_or_two_each(
     # at most one more over the resend landing first.
     assert len(posts) <= 5, [request.post_data_json for request in posts]
     after = "Held, and waiting, and typed after the reload"
-    write(page_comment(page), after)
+    page_comment(page).press("ControlOrMeta+End")
+    page.keyboard.insert_text(after.removeprefix("Held, and waiting"))
     assert stored_draft_text(page, "general") == after
     assert len(posts) <= 6, [request.post_data_json for request in posts]
     page.unroute("**/api/news")

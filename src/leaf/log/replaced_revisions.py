@@ -1,9 +1,8 @@
 """What the log records of a page's earlier revisions, so that no reading of current
 state parses one (root `AGENTS.md`, "The document starts state; the log changes it").
 
-Every revision but a page's first replaces another, and the event that names its
-bundle (`revision_activation`), an `activation` or the reply or `version` event that
-activates it, carries `replaced`: what the revision it replaces held that the new one
+Every revision but a page's first replaces another, and the event that puts it live
+(`revision_activation`) carries `replaced`: what the revision it replaces held that the new one
 doesn't.
 
 - `asked` lists the widgets that asked the user there and don't ask in the new one
@@ -22,7 +21,7 @@ widgets that once asked the user (`once_asked`), every id a revision authored
 (`replaced_bindings`).
 
 A record says what the revision held as the Leaf that replaced it read it, as
-admission records an event's meaning (`event_contracts.append_admitted`), so a
+admission records an event's meaning (`event_contracts.admitted_events`), so a
 later Leaf whose vocabulary reads old markup differently reads the same history.
 """
 

@@ -2,12 +2,17 @@
    line. The gutter is as wide as the block's widest number (--lf-code-digits, which the
    module sets), and never narrower than two digits' worth. Registered as a length so it
    resolves in the code's face on the source and a note inherits that width, not its own
-   face's `ch`. The rendered lines own the block's containment.
+   face's `ch`.
 
-   The rendered source and its docked notes share the light DOM. The original pre
-   shows while the view waits for syntax coloring. */
+   The block is sized by its content (`space`, layouts.css). A note counts toward that
+   width only up to its own measure (`.lf-code-note`), and the row for omitted lines not
+   at all.
+
+   The rendered source and its docked notes share the light DOM. */
 lf-code {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
+  border: 1px solid var(--lf-code-border);
+  border-radius: var(--lf-r);
   contain: inline-size;
   --lf-code-gap: 8px;
   --lf-code-inset-inline: 14px;
@@ -28,8 +33,9 @@ lf-code {
 }
 .lf-code-frame {
   position: relative;
+  direction: ltr;
 }
-/* The source wears a code block's frame and type (code-face.css, `pre`), which are the
+/* The source wears a code block's type (code-face.css, `pre`), which is the
    widget's own whatever look the page takes. The gutter's ground runs the block's full
    height, notes included, so a note stands inside one block of code rather than cutting
    it in two. The lines paint the same ground in their own gutter cells, over a
@@ -41,8 +47,7 @@ lf-code {
   display: block;
   margin: 0;
   padding: var(--lf-code-inset-block) 0;
-  border: 1px solid var(--lf-code-border);
-  border-radius: var(--lf-r);
+  border-radius: inherit;
   overflow: auto hidden;
   background-color: var(--lf-pre-bg);
   color: var(--lf-code-ink);
@@ -54,16 +59,24 @@ lf-code {
   --lf-block-frame: 1;
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
-  --lf-code-gutter-dir: right;
   background-image: linear-gradient(
-    to var(--lf-code-gutter-dir),
+    to right,
     var(--lf-code-chrome) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
   background-attachment: local;
 }
-.lf-code-source[data-lf-scroll-direction="rtl"] {
-  --lf-code-gutter-dir: left;
+/* The author's source while the module loads, in the columns it will be drawn in, so its
+   words stand where the drawn lines will. */
+lf-code[inert][aria-busy] > pre {
+  padding-block: var(--lf-code-inset-block);
+  padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
+    var(--lf-code-inset-inline);
+  border-radius: inherit;
+  background: var(--lf-pre-bg);
+  &::after {
+    content: none;
+  }
 }
 /* A line wraps inside the frame, on screen as on paper. Scrolled, a line longer than the
    frame hid its end behind a scrollbar at the block's foot, and the end is where a log
@@ -99,11 +112,14 @@ lf-code {
   color: var(--lf-code-muted);
   font-variant-numeric: tabular-nums;
 }
+/* A press on the number reaches the line, whose text a drag from there selects: Firefox
+   starts no selection on generated content. */
 .lf-code-line::before {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
   text-indent: 0;
+  pointer-events: none;
 }
 /* The lines an excerpt leaves out: a row of its own with a mark in the gutter and the
    count beside it, both painted, so the copy and the anchors see only quoted source.
@@ -113,6 +129,7 @@ lf-code {
 .lf-code-elided {
   display: flex;
   align-items: baseline;
+  contain: inline-size;
   padding-block: 0;
   padding-inline: 0 var(--lf-code-inset-inline);
   color: var(--lf-code-muted);
@@ -143,10 +160,9 @@ lf-code {
 .lf-code-caption > lf-note::before {
   content: "—\00a0";
 }
-/* The lines the widget a block follows is at (`playhead`): an accent bar at the gutter's
-   outer edge and an accent number, so they read apart from an hi line by shape as well
-   as hue, and an accent wash that an hi line's own tint keeps. The bar is the gutter's,
-   not the line's, because the gutter's own background paints over an inset on the line. */
+/* The lines the widget a block follows is at (`playhead`): the number reversed out of an
+   accent cell, so they read apart from an hi line by more than hue, and an accent wash
+   that an hi line's own tint keeps. */
 :is(.lf-code-line, .lf-code-elided)[data-lf-at] {
   background: var(--lf-accent-tint);
 }
@@ -161,8 +177,8 @@ lf-code {
   }
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
-  box-shadow: inset 3px 0 0 var(--lf-accent);
-  color: var(--lf-accent);
+  background: var(--lf-accent);
+  color: var(--lf-pre-bg);
   font-weight: 600;
 }
 /* A note is the author's prose about a source line, not another source line. It is a
@@ -184,23 +200,28 @@ lf-code {
    line's hang does so a deep note in a narrow frame keeps room for its words. A note
    with no line to stand under, at the block's foot, takes an unindented line's hang, 2,
    and so stands at the code's first column. The card fits its words, up to a measure
-   that keeps a long note readable at its size, so a short note is a short card. */
-.lf-code-note {
-  --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
+   that keeps a long note readable at its size, so a short note is a short card. Its one
+   column can shrink to nothing, so the card is never wider than its block has room for,
+   and a table in it scrolls inside it. */
+.lf-code-note,
+lf-code[inert][aria-busy] > lf-note {
   --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
-  display: block;
-  position: relative;
-  isolation: isolate;
   box-sizing: border-box;
-  inline-size: fit-content;
-  max-inline-size: min(
-    100% - var(--lf-code-note-indent),
-    calc(var(--lf-code-note-at) + 24px + 66ch + var(--lf-code-inset-inline))
+  max-inline-size: calc(
+    var(--lf-code-note-at) + 24px + 66ch + var(--lf-code-inset-inline)
   );
-  margin: 0;
-  margin-inline-start: var(--lf-code-note-indent);
   color: var(--lf-code-ink);
   font: var(--lf-font-small);
+}
+.lf-code-note {
+  --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  position: relative;
+  isolation: isolate;
+  inline-size: fit-content;
+  margin: 0;
+  margin-inline-start: var(--lf-code-note-indent);
   white-space: normal;
   --lf-block-frame: 1;
   --lf-code-inline-size: 94%;
@@ -208,10 +229,13 @@ lf-code {
 /* A docked note's authored element is a block, in a card or a caption: the rows around
    it are spans, and Firefox ends a native selection's text with a line break after a
    span only where something inside it other than a span is a block. */
-:is(.lf-code-note, .lf-code-caption) > lf-note {
+:is(.lf-code-note, .lf-code-caption, lf-code[inert][aria-busy]) > lf-note {
   display: block;
 }
-.lf-code-note > lf-note {
+lf-code lf-note:dir(rtl) {
+  direction: rtl;
+}
+:is(.lf-code-note, lf-code[inert][aria-busy]) > lf-note {
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
     calc(var(--lf-code-note-at) + 12px);
 }
@@ -245,21 +269,37 @@ lf-code lf-note code {
 }
 /* A block draws Copy, and its notes mark where it has notes, on one toolbar
    (integration.css, `.lf-mark-bar`) in the seat a lone Copy takes, inside the block's
-   top-right corner, taking no room, and shows it as Copy shows: while the pointer or focus is on the
-   block, or after a tap stands the user there. Hidden, the notes leave the code whole
-   and each annotated line keeps its number in the accent, so the reader can see where
-   they were. Paper shows the notes whatever the screen chose. */
+   top-right corner, taking no room, and shows it as Copy shows: while the pointer or
+   focus is on the block. Under a finger, which can't rest there, it always shows, in
+   room of its own under the last line, as tall as a finger's target. Hidden, the notes
+   leave the code whole and each annotated line keeps its number in the accent, so the
+   reader can see where they were. Paper shows the notes whatever the screen chose. */
 .lf-code-bar {
   position: absolute;
   z-index: 1;
-  inset-block-start: var(--lf-block-control-inset);
-  inset-inline-end: var(--lf-block-control-inset);
+  inset-block-start: calc(var(--lf-block-control-inset) - 1px);
+  inset-inline-end: calc(var(--lf-block-control-inset) - 1px);
   opacity: 0;
   pointer-events: none;
 }
 .lf-code-frame:is(:hover, :focus-within) > .lf-code-bar {
   opacity: 1;
   pointer-events: auto;
+}
+@media screen and (hover: none) {
+  .lf-code-source {
+    padding-block-end: var(--lf-aim-floor);
+  }
+  .lf-code-bar {
+    inset-block: auto calc(var(--lf-aim-floor) / 2 - 1px);
+    translate: 0 50%;
+    opacity: 1;
+    pointer-events: auto;
+    &:has(> :only-child) {
+      inset-inline-end: calc(var(--lf-aim-floor) / 2 - 1px);
+      translate: 50% 50%;
+    }
+  }
 }
 @media screen {
   .lf-code-source[data-lf-code-folded] > .lf-code-note,
@@ -277,8 +317,11 @@ lf-code lf-note code {
    single-column `minmax(max-content, 1fr)` grid stretches short lines and row tints
    across the full scroll width so every line's sticky gutter stays pinned at the start
    edge, while `container-type: inline-size` keeps elided rows and docked notes pinned
-   inside the visible `100cqw` scrollport (matching `lf-diff`). Paper includes line
-   endings even when the reader panned the source on screen. */
+   inside the visible `100cqw` scrollport (matching `lf-diff`). A size container's lines
+   count for nothing in its own width, so in a column the block takes the wide room, which
+   lines long enough to wrap had already taken. A block of shorter lines widens to
+   it too. Paper includes line endings even when the reader panned the source on
+   screen. */
 @media screen {
   .lf-code-source[data-lf-reader-wrap="wrap"] > .lf-code-line {
     white-space: pre-wrap !important;
@@ -288,6 +331,7 @@ lf-code lf-note code {
     display: grid;
     grid-template-columns: minmax(max-content, 1fr);
     container-type: inline-size;
+    contain-intrinsic-inline-size: var(--lf-wide);
     --lf-more-fade-start: 0px;
     background-attachment: scroll;
   }

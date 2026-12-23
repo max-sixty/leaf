@@ -1,9 +1,9 @@
-/* How the runtime draws a view of its own chrome (`mountChrome`, readings/effect-root.js):
-   drawn at once into the node the runtime gives it from its props atom, and in the flush
-   on each atom update, each view its own root whose events reach only its owner, keeping
-   the user's place across each draw, put away by `close`, and, where the view fails, an
-   empty box in its place with the failure reported, so the page goes on without it;
-   and that a presentation region whose paint updates a view commits with that draw. */
+/* How a root Leaf mounts draws (readings/effect-root.js, `mountRoot`), through the view
+   the tests draw alone (chrome-root.mjs, `mountChrome`): drawn at once into the node it
+   is given from its props atom, and in the flush on each atom update, each view its own
+   root whose events reach only its owner, keeping the user's place across each draw, put
+   away by `close`, and, where the view fails, an empty box in its place with the failure
+   reported; and how the document's root mounts, draws and closes (document-root.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -61,17 +61,8 @@ const noPanel = FloatingPanel.toLayer(
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
 // What the application supplies the chrome beyond the core services: the margin's
 // chrome, none here, as on a page that presents its own annotations
-// (annotations/margin-chrome.js), the floating panel, none here, and what the
-// reactions' and Capture area's Commands act through, which the document's root
-// provides (document-root.js, `mountDocument`); these roots use neither.
-const withChrome = (layer) =>
-  Layer.mergeAll(
-    layer,
-    noMarginChrome,
-    noPanel,
-    Layer.succeed(MarginReactionsHost, { putAway: () => {}, choices: () => [] }),
-    Layer.succeed(CapturePage, { targets: () => [], attach: () => {} }),
-  );
+// (annotations/margin-chrome.js), and the floating panel, none here.
+const withChrome = (layer) => Layer.mergeAll(layer, noMarginChrome, noPanel);
 
 const unframed = {
   authored: { lang: null, dir: null, title: "" },
@@ -80,14 +71,9 @@ const unframed = {
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
-import { MarginReactionsHost } from "/runtime/annotations/reactions.js";
-import { CapturePage } from "/runtime/annotations/composing/capture-area.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
-import {
-  mountChrome,
-  mountRoot,
-  withDevToolsFrame,
-} from "/runtime/readings/effect-root.js";
+import { mountRoot, withDevToolsFrame } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });
@@ -186,8 +172,8 @@ test("a draw's promise settles once its Mounts have written what it gave them", 
   await view.committed();
   const words = () => [...box.querySelectorAll("p")].map((p) => p.textContent);
   // A Mount given new args, and one a new row starts, as a thread's message words are
-  // written (records/thread/transcript.ts, `Words`), have written by then, so what
-  // reads the draw reads their words.
+  // written (records/thread/transcript.ts, `MarkdownWords`), have written by then, so
+  // what reads the draw reads their words.
   props.set({ words: ["second"] });
   await view.committed();
   assert.deepEqual(words(), ["second"]);

@@ -88,9 +88,6 @@
       "/vendor/array-diff.esm.js": [
         "../../build/entries/array-diff/entry.mjs"
       ],
-      "/vendor/density-clustering.esm.js": [
-        "../../build/entries/density-clustering/entry.mjs"
-      ],
       "/vendor/plot.esm.js": [
         "../../build/entries/plot/entry.mjs"
       ],
@@ -119,6 +116,7 @@
         "../../packages/playground/vendor/*",
         "../../packages/playwright/vendor/*",
         "../../packages/reading/vendor/*",
+        "../../packages/table/vendor/*",
         "../../packages/timeline/vendor/*",
         "../../packages/ui/vendor/*",
         "../../packages/work/vendor/*"
@@ -139,6 +137,7 @@
         "../../packages/playground/widgets/*",
         "../../packages/playwright/widgets/*",
         "../../packages/reading/widgets/*",
+        "../../packages/table/widgets/*",
         "../../packages/timeline/widgets/*",
         "../../packages/ui/widgets/*",
         "../../packages/work/widgets/*"

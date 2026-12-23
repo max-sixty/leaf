@@ -14,13 +14,15 @@ session is doing.
 
 The page's reading is a lossy headline over the agent's side of all of it, in the same
 words: `running` while its turn is at work (including while held by a dialog in its own
-window), `stalled` when what it had in hand has stopped or gone quiet or when nothing
-takes input and an update's task is stranded (named in `reason`: `stopped`, `quiet`, or
-`undelivered`), `waiting` while current work (an update or non-deferred own task) is owed
-and unstarted, and `idle` when no current work is owed (including pages with only `later`
-own tasks). Its `intervention` says explicitly when the page asks an operational action of
+window) or anything stands in hand, `stalled` when the turn holding an update has gone
+silent (`reason` `quiet`) or when nothing takes input and an update's task is stranded
+(`stopped` or `undelivered`), `waiting` while any other current work (an update or
+non-deferred own task) is owed, and `idle` when none is (including pages with only `later`
+own tasks). A start that no longer stands shows on its own item and says nothing of the
+page. Its `intervention` says explicitly when the page asks an operational action of
 the user—independent of On Me and never hidden behind a stall reason: `terminal` for a
-dialog in the agent's own window, `nudge` when away with a stranded update, `reclaim`
+dialog in the agent's own window, `relay` when updates wait that Leaf can't bring the
+session, `nudge` when away with a stranded update, `reclaim`
 when no session holds the page while updates still await an answer, or None. `presence`
 says whether anyone is there to take input: `here`, `away` between turns, or `gone` when
 no session holds the page. Every reader—browser chrome, Fleet, hooks and agent-facing
@@ -29,24 +31,26 @@ state—takes this one answer.
 
 from collections import Counter
 from datetime import datetime, timedelta
+from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
-from leaf.records.tasks import answer_address, last_start
+from leaf.records.goals import goal_leads, waits_on_step
+from leaf.records.tasks import answer_address, answer_ref, last_start
 
 if TYPE_CHECKING:
     from leaf.records.work_reading import WorkReading
 
 WORKING_GRACE = timedelta(minutes=15)
 PICKUP_GRACE = timedelta(minutes=2)
-# The step that waits on the user in the agent's own terminal, a dialog whose kind,
-# approval or question, the harness does not say (the served state's `WorkKind`, and
-# `Harness.live_turn`'s state).
+# The steps the harness's own record can say the session is at (`Turn.step`, and the
+# served state's `WorkKind`): at work, or waiting on the user in the agent's own
+# terminal, at a dialog whose kind, approval or question, the harness does not say.
+WORKING = "working"
 TERMINAL = "terminal"
-# The step a Working status shows while the claimant's session works on after its
-# turn ended (`Turn.busy`).
+# What a Working status adds while the session works on after its turn ended.
 BACKGROUND_DETAIL = "in the background"
 
 
@@ -69,29 +73,6 @@ def _quiet(ts: str | None, now: datetime, grace: timedelta) -> bool:
     return bool(written and now - written >= grace)
 
 
-def _dropped(ts: str | None, ended: datetime | None) -> bool:
-    """Whether a claim was written before the turn whose ending was seen: that turn
-    no longer stands behind it."""
-    written = _moment(ts)
-    return bool(written and ended and written <= ended)
-
-
-def _answer_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
-    """Take each workflow's `pickup_refs` off it, and return, by input, the `ref`
-    recorded under the page's current claim (`workflows`, `pickup_refs`) where there
-    is one.
-
-    A reference authorizes only the claim its delivery was captured under, and
-    `post_reply` refuses it once another session claims the page, so a ref
-    captured under an earlier owner is withheld. The update is then deliverable to
-    the new owner again (`delivery.deliverable`), whose pickup records its ref."""
-    bindings = {}
-    for item in workflows:
-        usable = item.pop("pickup_refs", {}).get(present.get("claim_session"))
-        bindings[item["input"]] = {"ref": usable} if usable is not None else {}
-    return bindings
-
-
 def answer_command(answer: dict, page_dir: Path) -> str:
     """The one operation that settles an update's task on the page at `page_dir`, as
     every refusal and reminder naming one says it."""
@@ -103,12 +84,10 @@ def answer_command(answer: dict, page_dir: Path) -> str:
 def reply_command(answer: dict, page_dir: Path) -> str:
     """The `leaf thread reply` that answers a reply `answer`.
 
-    It names the exact `ref` its update's pickup recorded where the page's owner can
-    still use it (`_answer_bindings`). An update the owner holds no ref for, as one
-    the page has not received or one another session received before the page
-    changed hands, is deliverable (`delivery.deliverable`). Minting a ref here would
-    deliver the page's whole pending batch and mark its other input Delivered
-    unseen, so the command names the `leaf wait` that delivers it, after the claim
+    It names the `ref` the page's owner answers at, where the owner has been handed the
+    update (`canonical_activity`). One it has not, as one another session received
+    before the page changed hands, is deliverable (`delivery.deliverable`), so the
+    command names the `leaf wait` that delivers it, after the claim
     its ack needs where this command's session does not hold the page
     (`service.may_receive`)."""
     if "ref" in answer:
@@ -144,7 +123,7 @@ def unanswered(answers: list[dict], page_dir: Path, of: str = "") -> str:
 
 def acknowledged_answers(state: dict) -> list[dict]:
     """The answers owed whose updates the page cursor has passed. A delivery brings
-    one back only to an owner holding no usable ref for it (`delivery.unreferenced`)."""
+    one back only to an owner that has not been handed it (`delivery.deliverable`)."""
     return [
         item for item in state["activity"]["answers"] if item["seq"] <= state["cursor"]
     ]
@@ -155,16 +134,15 @@ def blocking_answers(state: dict) -> list[dict]:
     the Stop hook takes the ones that hold its turn (`turn_answers`).
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
-    else is set to answer. An update the adapter queued is answered by the later turn
-    the queue opens, where the turn's `leaf delivery read` (or `leaf delivery ack`) of
-    the queued pointer records it `opened` (`codex.confirm_codex_pointer`) and it
-    blocks from then on."""
+    else is set to answer. An update in Codex's queue is unread until a turn reads it, as
+    its own `leaf delivery read` or that turn's hooks record, and counts from then
+    on."""
     return [item for item in acknowledged_answers(state) if not item["queued"]]
 
 
 def start_holds(start: dict, present: dict) -> bool:
     """Whether `start`, written by the claimant's session, is still active under the
-    session's current generation (`sessions.SESSION`, `began`, `_start_age`, `in_hand`).
+    session's current generation (`sessions.SESSION`, `began`, `_lapse`, `in_hand`).
 
     See `src/leaf/session-lifetime.md` ("Workflows and tasks") for when a start
     ends (`tasks.item_starts`, `workflows.handed_over`), why turns and harness
@@ -215,7 +193,7 @@ def item_ids(item: dict) -> set[str]:
 
 def answers_left(state: dict) -> list[dict]:
     """The answers owed that the claimant's closed turn left (`turn_answers`) with a
-    ref the owner can use. An update with no usable ref is input again, which wakes a
+    ref. An update the owner has not been handed is input again, which wakes a
     turn as input does (`delivery.deliverable`)."""
     return [item for item in turn_answers(state) if "ref" in item["answer"]]
 
@@ -223,11 +201,12 @@ def answers_left(state: dict) -> list[dict]:
 def due_own_tasks(state: dict) -> list[dict]:
     """Open own tasks that are ready or stalled (`waiting` or `stalled`: never started,
     or whose start no longer holds, `stopped`, or another session's went `quiet`),
-    excluding `running` (including `terminal`), `later`, and `on_hold`."""
+    excluding `running` (including `terminal`), `later`, `on_hold`, and a goal that
+    only waits on one of its steps (`goals.waits_on_step`)."""
     return [
         task
         for task in state["activity"]["own_tasks"]
-        if task["state"] in {"waiting", "stalled"}
+        if task["state"] in {"waiting", "stalled"} and not waits_on_step(task)
     ]
 
 
@@ -337,17 +316,15 @@ def turn_answers(state: dict) -> list[dict]:
 class Turn(NamedTuple):
     """The claimant session's current turn, as the one reading every rule of the
     fold takes: whether it is running; when it was seen to end, where something saw
-    that; until when a running turn is believed on its stamps alone; an observed
-    step while it waits on the user in its own window, with when that wait began;
-    and whether the harness's own record says the session works, in its open turn
-    or, after the turn ended, in the background."""
+    that; when an open turn was last renewed, from which its stamps alone are believed
+    for the working grace; and the step the harness's own record says the session is at
+    (`WORKING` or `TERMINAL`), with when that began."""
 
     running: bool
     ended: datetime | None = None
-    until: datetime | None = None
+    renewed: datetime | None = None
     step: str | None = None
     step_since: datetime | None = None
-    busy: bool = False
 
 
 def claimant_turn(present: dict, events: list, now: datetime) -> Turn:
@@ -359,54 +336,53 @@ def claimant_turn(present: dict, events: list, now: datetime) -> Turn:
     hook or an App Server client closes it. Not every harness runs a hook on
     interruption, so an open stamp is believed only while something in that turn
     renewed it within the working grace: its last opening, or the agent's newest
-    declaration (a handover or a start written during it). Past that
-    nothing says whether it runs, which reads as not running without calling it
-    ended.
+    declaration (a handover, or a start the claimant wrote). Past that nothing says
+    whether it runs, which reads as not running without calling it ended.
 
-    The harness's own record (`Harness.live_turn`) adds the two things no hook
-    sees, each only when newer than what it contradicts: an `idle` newer than
-    every renewal ends the open turn at that moment (an interrupt), and a
-    `terminal` newer than the stamps is a dialog open now, a step shown whether or
-    not the stamps say a turn is open. Its `busy` never says a turn runs, since
-    the harness keeps it across turn endings while background work runs, so it
-    keeps no delivery in a turn past the grace. It says the session works
-    (`Turn.busy`): in the open turn, past the grace too, and after a turn the
-    stamps closed, in the background for as long as the record keeps it. A command
-    left running, such as a dev server or a Monitor, reads `idle`, and isn't
-    `Turn.busy`, so the page doesn't read working for as long as one runs while the
-    agent waits on the user. The page reads working through a command only by a
-    start."""
+    The harness's own record (`Harness.live_turn`) adds what no hook sees. Its `idle`,
+    where newer than the turn's opening, ends the turn at that moment (an interrupt),
+    whatever is written on the page afterwards. Its `terminal`, where newer than the
+    stamps, is a dialog open now, whether or not the stamps say a turn is open. Its
+    `busy` says the session works: in the open turn, past the grace too, and after a
+    turn the stamps closed. It never says a turn runs, since the harness keeps it
+    across turn endings while background work runs, so it keeps no delivery in a turn
+    past the grace. An open turn dates it by the turn's opening, since the harness's own
+    date starts again as the user answers each dialog. After a turn the stamps closed,
+    its own beginning dates it where that is newer, as when a comment wakes an idle
+    session and no hook has opened the turn yet. A command left running, such as a dev
+    server or a Monitor, reads `idle`, so the page doesn't read working for as long as
+    one runs while the agent waits on the user. The page reads working through a command
+    only by a start."""
     opened = _moment(present.get("turn_opened"))
     closed = _moment(present.get("turn_closed"))
     if present["session_alive"] is not True:
         return Turn(False, ended=closed)
-    live = present.get("live_turn") or {}
-    since = _moment(live.get("since"))
-    stamped = max((moment for moment in (opened, closed) if moment), default=None)
-    dialog = live.get("state") == TERMINAL and since and since >= (stamped or since)
-    step = TERMINAL if dialog else None
-    step_since = since if dialog else None
-    busy = live.get("state") == "busy"
+    live = present.get("live_turn") or {"state": None, "since": None}
+    said, since = live["state"], _moment(live["since"])
+    newest = max(filter(None, (opened, closed, since)), default=None)
+    step = step_since = None
+    if said == "busy":
+        step, step_since = WORKING, newest
+    elif said == TERMINAL and since == newest:
+        step, step_since = TERMINAL, since
     if not turn_open(present) or opened is None:
-        return Turn(
-            False,
-            ended=closed,
-            busy=busy and closed is not None,
-            step=step,
-            step_since=step_since,
-        )
-    if dialog:
+        return Turn(False, ended=closed, step=step, step_since=step_since)
+    if step == TERMINAL:
         return Turn(True, step=step, step_since=step_since)
-    renewals = [
+    if said == "idle" and since and since >= opened:
+        return Turn(False, ended=since)
+    renewals = (
         opened,
         _moment(present["handover"].get("ts")),
-        _moment(last_start(events)),
-    ]
-    renewed = max(moment for moment in renewals if moment is not None)
-    if live.get("state") == "idle" and since and since >= renewed:
-        return Turn(False, ended=since)
-    until = renewed + WORKING_GRACE
-    return Turn(now < until, until=until, busy=busy)
+        _moment(last_start(events, present["claim_session"])),
+    )
+    renewed = max(filter(None, renewals))
+    return Turn(
+        now - renewed < WORKING_GRACE,
+        renewed=renewed,
+        step=step,
+        step_since=opened if step else None,
+    )
 
 
 def takes_input(present: dict, turn: Turn) -> bool:
@@ -445,19 +421,19 @@ def source_handed_over(present: dict, turn: Turn, saved: int) -> bool:
     )
 
 
-def _start_age(start: dict, present: dict, now: datetime) -> tuple[bool, bool]:
-    """How quiet a start is, and whether dropped: a start of the claimant's session
-    that no longer holds what it took in hand (`start_holds`), or another session's
-    start unheard for the working grace. A start of the claimant's that holds never
-    goes quiet: the agent's word stands, and the page shows how old it is."""
-    same_session = bool(
-        start.get("session") and start["session"] == present.get("claim_session")
-    )
-    if not same_session:
-        return _quiet(start["ts"], now, WORKING_GRACE), False
-    if not start_holds(start, present):
-        return True, True
-    return False, False
+def _lapse(start: dict, present: dict, now: datetime) -> str | None:
+    """Why `start` no longer stands, as its item's `reason`, or None while it does. The
+    claimant's own stands until its session's generation ends (`start_holds`), and the
+    page shows how old it is. Another session's stopped as the claimant took the page,
+    and one written since goes quiet once unheard for the working grace. The claim is
+    the evidence because nothing tells the page what became of the other session: one
+    that has let the page go can live on for days."""
+    if start.get("session") and start["session"] == present.get("claim_session"):
+        return None if start_holds(start, present) else "stopped"
+    written, taken = datetime.fromisoformat(start["ts"]), present.get("claimed_at")
+    if taken and written < datetime.fromisoformat(taken):
+        return "stopped"
+    return "quiet" if _quiet(start["ts"], now, WORKING_GRACE) else None
 
 
 def _stand_workflows(
@@ -469,16 +445,14 @@ def _stand_workflows(
     turn: Turn,
     owed: set[str],
     on_it: dict[str, str],
-) -> tuple[list[dict], dict[str, tuple[dict, bool, bool]], list[str]]:
+) -> tuple[list[dict], dict[str, dict], list[str]]:
     """Say where each workflow stands (`standing`) from its delivery evidence and the
-    claimant's turn. Returned beside them: for each update a start holds, that start
-    and how quiet and whether dropped it is, which the page reading below dates by;
-    and when each update no harness has carried was sent, whose pickup grace is a
-    moment the reading changes at.
+    claimant's turn. Returned beside them: for each update a start holds, that start,
+    whose line the page reading below shows; and when each update no harness has carried
+    was sent, whose pickup grace is a moment the reading changes at.
 
-    A start that stands is the agent at work. One gone quiet or dropped leaves the
-    update `stalled`, `stopped` where it no longer holds what it took in hand
-    (`start_holds`) and `quiet` where nothing says. Without a start, an update a turn
+    A start that stands is the agent at work. One that lapsed leaves the update
+    `stalled` with the reason (`_lapse`). Without a start, an update a turn
     took in waits while that turn runs; once it was seen to end with an answer still
     owed (`owed`, the records the agent owes) the update is `stopped`, and taken in by
     any other turn, `quiet`. One no harness has carried is `undelivered` past the
@@ -493,7 +467,7 @@ def _stand_workflows(
     them covers the rest: an input a turn took in is no more stopped than the work on
     its answer is, and waits, delivered, while that work runs."""
     result = []
-    aging = {}
+    starts = {}
     sent = []
     left = []
     for raw in evidence:
@@ -505,14 +479,12 @@ def _stand_workflows(
         if item.pop("handed_back"):
             state, reason, taken_in = "waiting", "handed_back", True
         elif start is not None and held:
-            quiet, dropped = _start_age(start, present, now)
-            aging[item["id"]] = (start, quiet, dropped)
             item["ts"] = start["ts"]
             taken_in = True
-            if quiet:
-                state, reason = "stalled", "stopped" if dropped else "quiet"
-            else:
+            state, reason = "stalled", _lapse(start, present, now)
+            if reason is None:
                 state = "running"
+                starts[item["id"]] = start
         else:
             if start is not None:
                 item.update(detail=None, detail_seq=None, agent=None, session=None)
@@ -543,15 +515,11 @@ def _stand_workflows(
             handling=handling,
         )
         result.append(item)
-    covered = {
-        item["task"]
-        for item in result
-        if item["state"] == "running" and item["id"] in aging
-    }
+    covered = {item["task"] for item in result if item["id"] in starts}
     for item in left:
         if item["task"] in covered:
             item["state"], item["reason"] = "waiting", None
-    return result, aging, sent
+    return result, starts, sent
 
 
 def _stand_own_tasks(
@@ -560,30 +528,27 @@ def _stand_own_tasks(
     now: datetime,
     *,
     held: bool,
-) -> tuple[list[dict], dict[str, tuple[dict, bool, bool]]]:
+) -> tuple[list[dict], dict[str, dict]]:
     """Say where each open own task stands as an update a start holds does, and
-    return beside them, for each own task a start ran on, that start and how quiet and
-    whether dropped it is. An own task nothing has started keeps its durable state
-    (`waiting`, `later`, or `on_hold`); one whose start went quiet or was dropped is
-    `stalled` and keeps the line it last said. Nobody holding the page has nothing in
-    hand, so an unheld page's own tasks keep their durable state with no start."""
+    return beside them, for each own task a start holds, that start. An own task
+    nothing has started keeps its durable state (`waiting`, `later`, or `on_hold`); one
+    whose start lapsed is `stalled` and keeps the line it last said. Nobody holding the
+    page has nothing in hand, so an unheld page's own tasks keep their durable state with
+    no start."""
     result = []
-    aging = {}
+    starts = {}
     for raw in own_tasks:
         task = dict(raw)
         start = task["start"]
         if start is not None and held:
-            quiet, dropped = _start_age(start, present, now)
-            aging[task["id"]] = (start, quiet, dropped)
-            task["state"], task["reason"] = (
-                ("stalled", "stopped" if dropped else "quiet")
-                if quiet
-                else ("running", None)
-            )
+            task["state"], task["reason"] = "stalled", _lapse(start, present, now)
+            if task["reason"] is None:
+                task["state"] = "running"
+                starts[task["id"]] = start
         else:
             task["start"] = None
         result.append(task)
-    return result, aging
+    return result, starts
 
 
 def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
@@ -609,6 +574,7 @@ def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
 
 
 def canonical_activity(
+    page_dir: Path,
     present: dict,
     work: "WorkReading",
     now: datetime,
@@ -623,9 +589,9 @@ def canonical_activity(
     `answers` are the answers the agent owes: for each update's task whose next
     actor is the agent, the workflow of the input it names, carrying the task's id as
     `task`, whether a harness queue holds it (`queued`) and, as `answer`, the
-    operation that answers it (`tasks.answer_address`) with what its workflow
-    gives it: the markup a stamped version must hold, and its pickup's `ref`
-    (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
+    operation that answers it (`tasks.answer_address`), with the `ref` to answer at
+    (`tasks.answer_ref`) once the page's owner has been handed the update: its newest
+    pickup is the owner's. `on_it` are the waiting turns a progress message of the
     agent's came after, each with when that message was said (`work_state.lined`).
 
     `counts` are the answers owed, each counted once: as `undelivered` where no turn has
@@ -638,37 +604,17 @@ def canonical_activity(
     by matching the displayed words."""
     handed = present["handover"]
     updates = work.updates["all"]
-    # What the harness observed the agent doing now: its own word that the turn waits
-    # on the user in its window, or its word that the session is busy. Claude Code
-    # says busy while a turn runs, outside its dialogs, whatever the agent has started
-    # or still owes, and after a turn ends while work it left, such as a
-    # coordinator's workers, still runs.
-    observed = None
-    if turn.step is not None:
-        assert turn.step_since is not None
-        observed = {"kind": turn.step, "detail": "", "ts": turn.step_since.isoformat()}
-    elif turn.busy:
-        observed = (
-            {"kind": "working", "detail": "", "ts": present["turn_opened"]}
-            if turn.ended is None
-            else {
-                "kind": "working",
-                "detail": BACKGROUND_DETAIL,
-                "ts": turn.ended.isoformat(),
-            }
-        )
     owing = {
         record["source"]["id"]: record
         for record in updates
         if record["next_actor"] == "agent"
     }
     owed = {record["id"] for record in owing.values()}
-    handover_dropped = _dropped(handed.get("ts"), turn.ended)
     unheld = present["session_alive"] is False or (
         present["session_alive"] is None and not present["listening"]
     )
     held = not unheld
-    workflows, aging, sent = _stand_workflows(
+    workflows, starts, sent = _stand_workflows(
         work.workflows,
         present,
         now,
@@ -677,52 +623,57 @@ def canonical_activity(
         owed=owed,
         on_it=on_it,
     )
-    own_tasks, own_task_aging = _stand_own_tasks(
+    own_tasks, own_starts = _stand_own_tasks(
         work.log.open_own_tasks, present, now, held=held
     )
-    bindings = _answer_bindings(workflows, present)
+    owner = present.get("claim_session")
+    handed_over = {
+        item["input"]
+        for item in work.workflows
+        if item["pickup"] is not None and item["delivery_session"] == owner
+    }
 
     def owed_answer(item: dict) -> dict:
-        return {
-            **answer_address(owing[item["input"]]),
-            **bindings[item["input"]],
-        }
+        address = answer_address(owing[item["input"]])
+        if item["input"] in handed_over:
+            address["ref"] = answer_ref(page_dir, item["input"], owner)
+        return address
 
-    # The items in hand: each update a start holds, unless a harness failed it, and
-    # each own task a start runs on, each beside how quiet and whether dropped that start
-    # is. Their newest start is the line the page's status shows.
-    in_hand: list[tuple[dict, tuple[bool, bool]]] = [
-        (aging[item["id"]][0], aging[item["id"]][1:])
-        for item in workflows
-        if item["id"] in aging
-    ] + [(start, (quiet, dropped)) for start, quiet, dropped in own_task_aging.values()]
+    # The agent's word on each item it has in hand.
+    in_hand = {**starts, **own_starts}
 
     # A dialog in the agent's own window holds whatever its turn has in hand: the
     # user's answer there is the move that frees it, while the turn stays `running`.
-    terminal = bool(observed and observed["kind"] == TERMINAL)
-    if terminal:
+    # It holds each update the agent has not started too, since nothing reaches the
+    # agent before that answer.
+    if turn.step == TERMINAL:
         for item in (*workflows, *own_tasks):
-            start = (
-                aging.get(item["id"]) or own_task_aging.get(item["id"]) or (None,)
-            )[0]
+            start = in_hand.get(item["id"])
             if (
-                item["state"] == "running"
-                and start is not None
+                start is not None
                 and start.get("session") == present.get("claim_session")
                 and start.get("turn") == present["turn"]
             ):
-                item["reason"] = "terminal"
+                item["reason"] = TERMINAL
+        for item in workflows:
+            if item["reason"] == "undelivered" or (
+                item["state"] == "waiting" and item["reason"] is None
+            ):
+                item["state"], item["reason"] = "waiting", TERMINAL
+    leads = goal_leads(work.steps, [*own_tasks, *work.questions["all"]])
+    for task in own_tasks:
+        task["leading"] = leads.get(task["id"])
 
     # Every moment at which some belief above lapses, each as a moment and the
     # grace that runs from it. Consumers decide nothing locally and ask this fold
     # for the next complete reading when it arrives. A live harness's word moves
     # without a deadline, and the presence token carries it.
     lapses = [
-        (turn.until, timedelta()),
+        (turn.renewed, WORKING_GRACE),
         *((_moment(ts), PICKUP_GRACE) for ts in sent),
         *(
             (_moment(start["ts"]), WORKING_GRACE)
-            for start, _age in in_hand
+            for start in in_hand.values()
             if start.get("session") != present.get("claim_session")
         ),
     ]
@@ -736,7 +687,6 @@ def canonical_activity(
     # answer the user must resend are no work the status may promise the agent
     # picks up.
     answers = [item for item in workflows if item["input"] in owing]
-    in_hand_now = [(start, age) for start, age in in_hand if not age[0]]
     # The updates the claimant's running turn took in and has not started.
     handling = [item for item in answers if item["handling"]]
     # Updates' tasks that stalled with the agent to act: left by a turn seen to end
@@ -756,77 +706,76 @@ def canonical_activity(
     # question such as the Stop hook's still asks for the lease.
     # Nor is the agent away where the nudge the next input gets starts a turn
     # (`Harness.input_wakes`).
-    taking_input = takes_input(present, turn) or (
-        nudge_due(present, turn) and present["input_wakes"]
+    # An update that the last wake didn't bring the agent isn't reaching it, though a
+    # watch may run or a nudge be possible.
+    woken = _moment(present["unanswered_wake"])
+    missed = woken is not None and any(
+        not item["taken_in"] and _quiet(item["ts"], woken, timedelta())
+        for item in answers
+    )
+    taking_input = not missed and (
+        takes_input(present, turn)
+        or (nudge_due(present, turn) and present["input_wakes"])
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
-    state = (
-        "waiting"
-        if answers or any(task["state"] != "later" for task in own_tasks)
-        else "idle"
-    )
-    reason = None
-    detail = ""
-    detail_source = None
-    ts = handed.get("ts")
-    dropped = handover_dropped
-    if attended and in_hand_now:
+    # What the agent took in and left. Where its turn went quiet with nothing to say it
+    # ended, that is so whoever takes the next input: it doesn't await the user.
+    silent = turn.renewed is not None and not turn.running
+    left = [
+        item
+        for item in answers
+        if item["state"] == "stalled"
+        and (silent if item["reason"] == "quiet" else presence != "here")
+    ]
+    reason, detail, detail_source, ts = None, "", None, handed.get("ts")
+    if attended and in_hand:
         # What the work *is* comes from the agent, on every harness: the line of the
-        # newest item it has in hand. An observed step says a session is alive and
-        # moving; it cannot say what the user is waiting for, and a step that replaced
-        # the line would trade the one reading written for them for the one that
-        # happens to be newest. So it stands beside the line as `observed`.
-        start, (_, dropped) = max(in_hand_now, key=lambda pair: pair[0]["seq"])
+        # newest item it has in hand. The step the harness observes says a session is
+        # alive and moving and cannot say what the user is waiting for, so it stands
+        # beside the line as `observed`.
+        start = max(in_hand.values(), key=itemgetter("seq"))
         state, detail, ts = "running", start["text"], start["ts"]
         detail_source = {"event_id": start["id"], "item": start["item"]}
-    elif attended and observed is not None:
-        # A step the harness observed is Leaf's account, not the agent's line, so it
-        # stands only as `observed` and the line stays empty for the agent to write.
-        state, dropped, ts = "running", False, observed["ts"]
+    elif attended and turn.step is not None:
+        # Leaf's account, not the agent's line, which stays empty for it to write.
+        assert turn.step_since is not None
+        state, ts = "running", turn.step_since.isoformat()
     elif attended and handling:
-        # Opening an exact delivery into the claimant's running turn proves generic
-        # page work even before the agent starts an item. It does not bind that
-        # execution state back onto any other interaction; each update keeps its own
-        # standing.
-        latest = max(handling, key=lambda item: item.get("delivery_seq") or 0)
-        state, ts, dropped = "running", latest["ts"], False
-    elif attended and in_hand:
-        # Items still in hand whose turn has gone quiet or ended: the page is stalled
-        # on the newest one's line.
-        start, (_, dropped) = max(in_hand, key=lambda pair: pair[0]["seq"])
-        state, detail, ts = "stalled", start["text"], start["ts"]
-        detail_source = {"event_id": start["id"], "item": start["item"]}
-    elif presence == "here":
-        dropped = False
+        # A delivery opened into the claimant's running turn is page work even before
+        # the agent starts an item.
+        latest = max(handling, key=lambda item: item["delivery_seq"] or 0)
+        state, ts = "running", latest["ts"]
+    elif left:
+        # Dated by when the agent was last seen there: as it handed the page over, or
+        # as its turn ended or, where nothing saw that, was last renewed.
+        state, reason = "stalled", max(left, key=strength)["reason"]
+        seen = max(
+            filter(None, (_moment(ts), turn.ended or turn.renewed)), default=None
+        )
+        ts = seen and seen.isoformat()
+    elif answers or any(
+        task["state"] != "later" and not waits_on_step(task) for task in own_tasks
+    ):
+        state = "waiting"
+    else:
+        state = "idle"
     working = state == "running"
-    if not working:
-        # The stranded update the page is stalled on where nothing is in hand: the
-        # page says why in that update's own reason, as its thread does.
-        lead = None
-        if presence != "here" and stranded:
-            state = "stalled"
-            if not in_hand:
-                lead = max(stranded, key=strength)
-        if state == "stalled":
-            reason = "stopped" if dropped else lead["reason"] if lead else "quiet"
-        if dropped:
-            # A belief that lapsed is dated by when it lapsed, not by the start's own
-            # last word: "last checked in just now" beside an amber dot would argue
-            # with the dot. That is the turn's seen ending, or, for a start an earlier
-            # generation of the session wrote, this turn's opening, by which it had
-            # lapsed.
-            ts = turn.ended.isoformat() if turn.ended else present["turn_opened"]
-        elif lead and lead["reason"] != "undelivered":
-            # So is an update a turn left: by that turn's ending where it was seen,
-            # else by the update's own last evidence.
-            ts = turn.ended.isoformat() if turn.ended is not None else lead["ts"]
+    # A session the harness has called busy since before its turn ended works on in the
+    # background, as a coordinator does while its workers run.
+    background = turn.step == WORKING and turn.step_since == turn.ended
     # Explicit operational intervention asked of the user, kept separate from On Me and
-    # never hidden behind a stall reason: a terminal dialog holds the turn, a stranded
+    # never hidden behind a stall reason: a terminal dialog holds the turn, updates Leaf
+    # can't bring the session need the user to have the agent read them, a stranded
     # update while away needs a nudge, and owed updates on an unheld page need a claim.
     intervention = (
         "terminal"
-        if working and terminal
+        if working and turn.step == TERMINAL
+        else "relay"
+        if not working
+        and presence == "away"
+        and answers
+        and not present["input_reaches"]
         else "nudge"
         if not working and presence == "away" and stranded
         else "reclaim"
@@ -862,8 +811,8 @@ def canonical_activity(
         # Only while the turn is at work or held by its own dialog: a step standing
         # beside "last checked in 30m ago" would argue with the amber dot the rest of
         # that reading wears.
-        "observed": (observed.get("detail", "") if observed and working else ""),
-        "observed_kind": observed["kind"] if observed and working else None,
+        "observed": BACKGROUND_DETAIL if working and background else "",
+        "observed_kind": turn.step if working else None,
         "counts": {
             kind: counts[kind]
             for kind in ("running", "waiting", "stalled", "undelivered")

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Keep most raw request logs for 45 days</title>
+    <meta
+      name="description"
+      content="A proposal to delete old request logs. The user’s comment showed that one kind has to stay longer, and the second version says so."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <hgroup>
+        <p>retention · raw request logs</p>
+        <h1 id="ret-title">Keep most raw request logs for 45 days</h1>
+      </hgroup>
+      <p class="lf-lede" id="ret-lede">
+        We keep every raw request log for 400 days and rarely read one older than six
+        weeks. I propose 45 days for most, and 120 for requests that failed with a 5xx.
+        That frees about 18 TB and saves about £3,100 a month. Comment on anything that
+        looks wrong; otherwise I’ll start the dry run on Monday.
+      </p>
+
+      <section id="ret-what">
+        <h2>What doesn’t change</h2>
+        <p id="ret-what-body">
+          We still keep 400 days of per-minute totals by status, latency, route and
+          region, and seven years of audit records.
+        </p>
+      </section>
+
+      <section id="ret-why">
+        <h2>How old the logs we read are</h2>
+        <p id="ret-why-body">
+          Across eighteen months of query history, 90% of reads touch logs less than a
+          week old and 95% stay within 42 days. That only counts the searches people
+          ran, so I also read two years of incident write-ups.
+        </p>
+      </section>
+
+      <section id="ret-cost">
+        <h2>What older incidents needed</h2>
+        <p id="ret-cost-body">
+          Two years of incident write-ups name a log older than six weeks exactly twice.
+          The per-minute totals gave the error rate each time, but couldn’t say who was
+          affected. In March, only a raw log had the request id that led to the four
+          accounts.
+        </p>
+        <p id="ret-cost-keep">
+          So 5xx logs stay for 120 days. The logs those two incidents needed were 58 and
+          94 days old. 5xx logs are 4% of the volume.
+        </p>
+      </section>
+
+      <section id="ret-steps">
+        <h2>Rollout</h2>
+        <ul id="ret-steps-list">
+          <li id="ret-steps-shadow">
+            Week one: do a dry run, and tell each team what would be deleted.
+          </li>
+          <li id="ret-steps-quiet">
+            Week one: find the dashboards that read raw logs.
+          </li>
+          <li id="ret-steps-carve">
+            Week two: turn on the 120-day rule for 5xx logs before deleting anything.
+          </li>
+          <li id="ret-steps-cut">
+            Week two: delete the oldest logs over four days, and watch for queries that
+            fail.
+          </li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

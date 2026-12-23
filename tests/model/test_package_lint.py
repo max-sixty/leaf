@@ -1,6 +1,6 @@
 """Unit and integration tests for Leaf's canonical CSS and JS linter.
 
-Covers all 10 CSS rules, all 17 JS rules (including package widget contract checks),
+Covers the CSS rules, the JS rules (including those of a package's widgets),
 `leaf package check` end-to-end integration on starter, author, and fixture packages,
 and parity between bundled packages and external author packages.
 """
@@ -16,6 +16,7 @@ from leaf.base.state import PLUGIN_ROOT
 from leaf.pages.packages import cmd_package_check, cmd_package_init
 from leaf.source.css_lint import CssLintOptions, lint_css
 from leaf.source.js_lint import JsLintOptions, lint_js
+from leaf.source.package import read_package
 from leaf.source.package_lint import lint_package
 
 
@@ -302,13 +303,7 @@ def test_js_migrated_runtime_and_package_rules():
         )
     ] == ["js-scroll-write"]
 
-    # History, rendering globals, randomUUID, top-level await, children spread
-    assert [f.code for f in _js('history.pushState({}, "", "#x");')] == [
-        "js-history-write"
-    ]
-    assert [f.code for f in _js('history["replaceState"]({}, "", "#x");')] == [
-        "js-history-write"
-    ]
+    # Rendering globals, randomUUID, top-level await, children spread
     assert [f.code for f in _js("requestAnimationFrame(fn);")] == [
         "js-rendering-global"
     ]
@@ -321,12 +316,6 @@ def test_js_migrated_runtime_and_package_rules():
     assert _js("async function go() { await fetchData(); }") == []
     assert [f.code for f in _js("h.div.children(...rows);")] == ["js-children-spread"]
     assert _js("h.div.children(rows);") == []
-
-    # Layout isolation, controls-by-role, focus listeners
-    assert [f.code for f in _js('el.closest(".layout-workspace");')] == [
-        "js-layout-isolation"
-    ]
-    assert [f.code for f in _js('btn.className = "lf-btn";')] == ["js-controls-by-role"]
 
     # A listener on the document or window that hears an element's focus reads where the
     # user is on the page; a component hears focus on its own elements, and the window's
@@ -450,13 +439,13 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     # 4. Copying a bundled package (`default`) elsewhere produces the exact same 0 findings.
     copied_default = tmp_path / "default-copy"
     shutil.copytree(BUNDLED_PACKAGES / "default", copied_default)
-    assert lint_package(copied_default) == []
+    assert lint_package(read_package(copied_default)) == []
 
     # 5. Author-style test fixtures pass without false positives on plain custom elements
     #    or combobox key handlers.
     fixtures = PLUGIN_ROOT / "tests/fixtures/packages"
     for pkg in sorted(p for p in fixtures.iterdir() if p.is_dir()):
-        findings = lint_package(pkg)
+        findings = lint_package(read_package(pkg))
         false_positives = [
             f for f in findings if f.code in {"js-widget-keyboard", "js-widget-state"}
         ]
@@ -468,6 +457,17 @@ def test_package_check_and_copy_parity(tmp_path: Path):
                 pkg.name,
                 findings,
             )
+
+
+def test_package_check_names_a_declaration_a_browser_drops(tmp_path: Path):
+    """The widget it styles can stay hidden or unreadable with nothing else saying so,
+    and the rest of the sheet still composes."""
+    package = tmp_path / "kit"
+    cmd_package_init(package, ("lf-choice",))
+    (package / "defaults.css").write_text("lf-choice { color red; margin: 0; }\n")
+    checked = cmd_package_check(package, render=False)
+    assert checked["status"] == 0
+    assert [f["code"] for f in checked["findings"]] == ["css-dropped"]
 
 
 def test_bound_end_registry_from_composition(tmp_path: Path):
@@ -522,7 +522,7 @@ def test_page_check_lints_local_packages_and_page_widgets(tmp_path: Path, monkey
     page = tmp_path / "demo-page"
     assert cmd_init(page, ("reading", "./demo-kit"))["packages"] == [
         "reading",
-        "./packages/demo-kit",
+        "./package-copies/demo-kit",
     ]
     (page / "index.html").write_text(
         "<!doctype html><html><head><title>Demo</title></head><body><main>"

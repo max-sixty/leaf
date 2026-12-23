@@ -13,13 +13,13 @@
    Its listeners start at import, from focus.ts (`startPressTracking`), at the place in
    the window's capture order that focus.ts's own listeners rely on: after the press's
    place input and before the label press. They move into the root's scope with
-   focus.ts's listeners, once the last of the items that move focus.ts's readers into
-   components (notes/effect-ui-transition.md, items 2, 8 to 11 and 13) has done so.
+   focus.ts's listeners (notes/effect-ui-transition.md).
 
    Depends only on input observation, pointer activation classification, and composed
    ancestry. */
 import { onUserInput } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { createStateAtom,               } from "../base/state-atom.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 
 
@@ -46,8 +46,10 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // the nodes under its start, read after the event has gone, when the platform no longer
 // reports its path. `onPress(start, path)` hears each press begin and returns what
 // hears it end, as `end(event, completed)`, which may in turn return what hears it be
-// over. Only an unclaimed release completes it. A touch scroll can cancel a press,
-// a native menu can swallow its release, and the window can lose the press altogether.
+// over. Only an unclaimed release completes it, or its click where Safari on iOS 27
+// holds a finger's release back until the next finger lands. A touch scroll can cancel a
+// press, a native menu can swallow its release, and the window can lose the press
+// altogether.
 // A gesture judged where it starts and acted on where it ends reads both from one press.
 //
 // An ended press is `released` and still the one `pressing()` returns until the browser
@@ -64,6 +66,11 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // widget's listener runs first.
 let press               = null;
 export const pressing = () => press;
+const held = createStateAtom(false);
+/** Whether the user is pressing, a mouse release's click included, read through `get`.
+ *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
+ *  iPhone sends none for a tap on plain words. */
+export const pressHeld = (get          ) => get(held.atom);
 const pressReaders
 
 
@@ -92,7 +99,7 @@ export function pressRecords   ()                  {
   const records = new WeakMap           ();
   return {
     keep(event, value) {
-      if (press?.pointerId === event.pointerId && !press.released)
+      if (press?.start.pointerId === event.pointerId && !press.released)
         records.set(press, value);
       return value;
     },
@@ -103,11 +110,12 @@ export function pressRecords   ()                  {
 // down, and the release or cancel that ends it, but not that pointer hovering on after.
 export const pressHolds = (event              ) =>
   press !== null &&
-  press.pointerId === event.pointerId &&
+  press.start.pointerId === event.pointerId &&
   (event.type !== "pointermove" || !press.released);
 function overPress(ended       ) {
   if (press !== ended) return;
   press = null;
+  held.set(false);
   for (const over of ended.overs) over();
 }
 const overSoon = (ended       ) => setTimeout(() => overPress(ended));
@@ -180,6 +188,7 @@ function endPress(event       , completed         ) {
   }
   if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
     overSoon(ended);
+  else held.set(false);
 }
 
 let started = false;
@@ -222,8 +231,9 @@ export function startPressTracking(hooks                     ) {
     addEventListener(
       type,
       (event) => {
-        if (press?.released && event.isTrusted && !pressIsKeyboardActivation(event))
-          overSoon(press);
+        if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
+        if (type === "click") endPress(event, true);
+        if (press.released) overSoon(press);
       },
       { capture: true, passive: true },
     );
@@ -244,7 +254,7 @@ export function startPressTracking(hooks                     ) {
       }
       const path = event.composedPath();
       const begun        = {
-        pointerId: event.pointerId,
+        start: event,
         path,
         ends: [],
         overs: [],
@@ -252,6 +262,7 @@ export function startPressTracking(hooks                     ) {
         clickClaimed: false,
       };
       press = begun;
+      held.set(true);
       const firstEnd = hooks.onBegin(event, path);
       if (firstEnd) begun.ends.push(firstEnd);
       for (const read of pressReaders) {
@@ -270,7 +281,8 @@ export function startPressTracking(hooks                     ) {
       type,
       (event) => {
         hooks.onPointerEnd(event, type);
-        if (event.pointerId === press?.pointerId) endPress(event, type === "pointerup");
+        if (event.pointerId === press?.start.pointerId)
+          endPress(event, type === "pointerup");
       },
       { capture: true, passive: true },
     );

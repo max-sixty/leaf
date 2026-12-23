@@ -26,9 +26,7 @@ lf-prose-diff {
 
 .lf-prose-diff-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--lf-sp-2);
   padding: var(--lf-sp-2) var(--lf-sp-3);
   border-bottom: 1px solid var(--lf-rule);
@@ -39,6 +37,7 @@ lf-prose-diff {
 }
 
 .lf-prose-diff-title {
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -48,6 +47,7 @@ lf-prose-diff {
 
 .lf-prose-diff-name {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .lf-prose-diff-summary {
@@ -211,10 +211,10 @@ lf-prose-diff {
   }
 }
 
-/* Where the tint drops, as on paper or under forced colours, a bar at its start marks a
+/* Where the tint drops, as on paper or under forced colours, a frame marks a
  * whole formula or rule, which carries no strike-through. */
 @media print, (forced-colors: active) {
   .lf-prose-diff-block {
-    border-inline-start: 3px solid;
+    border: 1px solid;
   }
 }

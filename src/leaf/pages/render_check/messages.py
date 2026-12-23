@@ -18,7 +18,7 @@ import turbohtml
 
 from leaf.base.files import latest_revision
 from leaf.base.findings import Rejected, note
-from leaf.records.authored_checks.documents import message_static_stages
+from leaf.records.authored_checks.documents import message_static_findings
 from leaf.source.browser_judged import places_judged_widget
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.revision_artifact import capture_artifact
@@ -32,13 +32,16 @@ def message_page(markup: str) -> SourceDocument:
     A message's widgets stand in its thread rather than the page, where a chart in a
     shut panel has no room to draw, so the run gives them the column the page's own
     widgets have. The page's document stays out of it, so an error here is the
-    message's. A thread inserts markup through `template.innerHTML`, which never runs
-    a script in it, so the page leaves out every script a browser would run: the run is
-    for the widgets the markup places (`browser_judged.places_judged_widget`), and a
-    script there would refuse a message for code the user never runs, or change what
-    the run reads."""
+    message's. A thread draws none of the markup's scripts or handlers
+    (`browser/runtime/records/thread/messages.ts`, `authoredFragment`), so the page
+    leaves out every script a browser would run and its policy admits only the runtime's
+    own and a widget's body: the run is for the widgets the markup places
+    (`browser_judged.places_judged_widget`), and other code there would refuse a message
+    for what the user never runs, or change what the run reads."""
     source = (
-        '<!doctype html><html lang="en"><head><title>Message</title></head>'
+        '<!doctype html><html lang="en"><head><title>Message</title>'
+        '<meta http-equiv="Content-Security-Policy"'
+        " content=\"script-src 'self' 'unsafe-eval'; frame-src 'self'\"></head>"
         f'<body><main class="layout-column">{markup}</main></body></html>'
     )
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
@@ -71,9 +74,7 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
         return
     fragment = SourceDocument(markup, fragment=True)
     if any(
-        finding.refuses
-        for stage in message_static_stages(fragment, layer.registry)
-        for finding in stage
+        found.refuses for found in message_static_findings(fragment, layer.registry)
     ):
         # Markup the static gate already refuses is that gate's to report with its
         # own drawn-HTML lines, where a browser run would report only the downstream
@@ -86,19 +87,23 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
         # Markup that names what no page may load, such as the theme's stylesheet,
         # is the markup gate's to refuse, in its own words, under the page lease.
         return
-    if not places_judged_widget(document, artifact):
+    if not places_judged_widget(document, artifact.registry):
         return
     from leaf.pages.page_snapshot import capture_page_snapshot
-    from leaf.pages.render_check.command import browser_check
+    from leaf.pages.render_check.command import (
+        browser_check,
+        starting_browser,
+        user_engine,
+    )
 
     revision = (latest_revision(page_dir) or 0) + 1
     snapshot = capture_page_snapshot(
         page_dir, document, revision, url="/", artifact=artifact, log=[]
     )
-    ran = browser_check(page_dir, snapshot, page_code=True, render=False)
-    # What explains a failure without deciding one, such as a request that failed,
-    # and a run the browser couldn't finish, which posts the message as a host with
-    # no browser does, go beside the result.
+    with starting_browser(user_engine(page_dir)) as run:
+        ran = browser_check(page_dir, snapshot, run, render=False, screens=False)
+    # A run the browser couldn't finish posts the message, as a host with no browser
+    # does, and is noted beside the result.
     note(*(f for f in ran.findings() if not f.refuses))
     if ran.status:
         raise Rejected(

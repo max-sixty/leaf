@@ -69,8 +69,8 @@ def test_a_render_of_an_external_links_words_keeps_its_mark(browser, serve):
     rendered(page)
     expect(link).to_have_attribute("data-lf-external", "")
 
-    # A source revision compares authored hrefs, not the marker prepaint lent the
-    # first document. An unrelated edit leaves the same link and its mark.
+    # A source revision compares authored hrefs, not the mark the runtime put on
+    # the link. An unrelated edit leaves the same link and its mark.
     page.evaluate("window.keptLink = document.getElementById('ext')")
     (serve.page_dir / "index.html").write_text(
         source.replace("Other words.", "Revised other words.")
@@ -159,7 +159,7 @@ def test_generated_hints_include_links_revealed_by_a_page_widget(browser, serve)
     nav = page.get_by_role("navigation", name="On this page")
     links = nav.get_by_role("link")
     expect(links).to_have_count(4)
-    expect(nav.locator(".lf-toc-labels")).to_have_css("opacity", "0")
+    expect(links.first).to_have_css("opacity", "0")
 
     page.keyboard.press("g")
     chips = page.locator(f'{CHIPS}[data-lf-go-to-kind="Link"]')
@@ -232,7 +232,7 @@ def test_go_to_skips_targets_whose_chip_corner_is_covered(browser, serve):
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-fold"]')).to_have_count(1)
     expect(page.locator(f'{CHIPS}[data-lf-go-to-target="wide-field"]')).to_have_count(1)
     assert page.evaluate(
-        """() => document.querySelector('#contents .lf-toc-labels')
+        """() => document.querySelector('#contents li a')
           .getBoundingClientRect().right
           < document.getElementById('wide-fold').getBoundingClientRect().left"""
     )
@@ -642,9 +642,9 @@ def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
     """Go-to stands over the page and claims every key while focus stays on the page, so
     its keys are Leaf's before any listener of the page's: a code typed under it takes
     its link past a listener on `body` that prevents every letter but `g`, and a miss
-    puts it away, and neither reaches that listener or a slide deck's on the document,
-    which would act on a key whether or not Leaf had."""
-    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS, spares=("g",))))
+    puts it away, and neither reaches that listener. The `g` that opens it does, and
+    Leaf takes it after, so a slide deck's listener on the document hears nothing."""
+    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS)))
     resized(page, 1280, 900)
     page.evaluate(
         """() => {
@@ -668,7 +668,7 @@ def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [
         ["g", "g"],
-        ["g", "g"],
+        [],
     ]
 
 

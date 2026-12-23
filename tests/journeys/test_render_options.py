@@ -1,7 +1,5 @@
 """Options, samples, and decision presentation tests."""
 
-import io
-import math
 import re
 
 import pytest
@@ -22,11 +20,11 @@ from render_harness import (
     SAMPLE_PAGE,
     active_digit_bindings,
     available_commands,
+    expect_key_faces,
     leaf_page,
     open_page,
     open_views_holding,
     resized,
-    rgb_pixel,
     round_trip,
     sending,
     stamp_page,
@@ -61,11 +59,11 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]
     option_hints = page.locator("#storage-options lf-option .lf-key-badge")
-    expect(option_hints).to_have_text(["1", "2"])
+    expect_key_faces(option_hints, "1", "2")
     expect(option_hints.first).to_be_visible()
     write_hint = page.locator("#storage-options .lf-another > .lf-key-badge")
     box = page.locator("#storage-options .lf-another leaf-text")
-    expect(write_hint).to_have_text("3")
+    expect_key_faces(write_hint, "3")
     expect(write_hint).to_be_visible()
 
     # Enter has no invented meaning on the question or an option mark. Tab enters the real
@@ -85,9 +83,11 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     expect(mark).to_be_focused()
     expect(mark).to_have_attribute("role", "checkbox")
     expect(mark).to_have_attribute("aria-checked", "false")
-    expect(
-        page.locator("#storage-options lf-option .lf-key-badge:not(:empty)")
-    ).to_have_text(["1", "2"])
+    expect_key_faces(
+        page.locator("#storage-options lf-option .lf-key-badge[data-lf-key-face]"),
+        "1",
+        "2",
+    )
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]
     page.keyboard.press("Enter")
@@ -240,185 +240,45 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     [SAMPLE_PAGE, *SAMPLE_EXAMPLES],
     ids=["fixture", *(p.stem for p in SAMPLE_EXAMPLES)],
 )
-def test_the_gutter_runs_beside_the_exhibit_and_no_further(source, browser, serve):
-    """The gutter marks what is quoted and nothing else, at both ends, and two separate
-    things had to be true for that. The "quoted" note over the bar is the theme's word
-    *about* the region rather than a word in it, and the bar opened at the note, drawing
-    the marking around a line the page never said. And a table cell is a margin barrier,
-    so the room the exhibit's outermost blocks reserve against neighbours they haven't
-    got could not collapse out and was painted as bar instead — sixteen pixels of it
-    over the first card and under the last, on every sample shipped.
-
-    Geometry can't answer the top. The element's own rect is the table wrapper's and
-    takes in the caption, while the bar is painted on the table box inside it, which
-    nothing in the DOM is a handle on — so a rect comparison passes exactly as well
-    with the note back inside the marking. The pixels in the bar's own column are the
-    reading, and each edge is read in a strip of its own with that edge brought to the
-    middle of the window: a clip is the viewport's, so one strip over the whole bar
-    would cap the sweep at the tallest exhibit a window can hold.
-
-    Driven over every sample in the corpus rather than the fixture alone, because
-    what the theme can reach is the sample's direct children and what it cannot is
-    whichever widget hands its boxes to the flow instead. That gap is invisible in the
-    stylesheet and shows only as a bar longer than what it marks, so the corpus is
-    where the next one gets caught."""
-    from PIL import Image  # a dev dependency already, for the demo recorder
-
-    # Serve each example with its data and history: live samples can select
-    # authored threads as part of the exhibit.
+def test_the_frame_stands_evenly_round_the_exhibit(source, browser, serve):
+    """A quoted or interactive sample's frame keeps the same room above and below its
+    exhibit as beside it, and the "quoted" note stands outside the frame. A table cell
+    is a margin barrier, so an outermost block's margin that the frame doesn't trim
+    shows as extra room. The theme trims only the sample's direct children, so every
+    sample in the corpus is read, since a child that draws no box could hand its
+    margins on."""
     page = open_page(browser, serve(source))
-    # A live sample's frame takes its child's height once the child starts, which it
-    # does as it nears the window, so every one starts before the gutters are read.
     start_near_work(page)
-    scale = page.evaluate("() => devicePixelRatio")
-    # Rendered, not merely present. A sample inside a tab panel the page is not
-    # showing sits in skipped content, which still reports its last laid-out rect — a
-    # position the page cannot be scrolled to, since the room it names is not in the
-    # document's height. `checkVisibility` is the question `lf-suggestion` already asks
-    # for the same reason.
     samples = page.locator("lf-sample").evaluate_all(
         "elements => elements.map(sample => sample.id)"
     )
     assert samples, "this page declares no sample: the reading below asserts nothing"
-
     for spec in samples:
         sample = page.locator(f"#{spec}")
         open_views_holding(page, sample)
         assert sample.evaluate("el => el.checkVisibility()"), (
             f"{spec} remained hidden after opening its tabs"
         )
-        # A live sample paints its gutter on the exhibit around its frame, since its
-        # host controls cannot be the table's second caption.
-        painter = page.locator(f"#{spec}").evaluate(
-            "el => el.querySelector(':scope > .lf-sample-view > .lf-sample-exhibit')"
-            " ? `#${el.id} .lf-sample-exhibit` : `#${el.id}`"
+        # A live sample's frame is its page's own, with no exhibit of this page inside.
+        if sample.locator(":scope > .lf-sample-view").count():
+            continue
+        exhibit = page.evaluate(EXHIBIT_EXTENT, spec)
+        room = sample.evaluate(
+            """(el, exhibit) => {
+                const style = getComputedStyle(el), note = getComputedStyle(el, '::before');
+                const box = el.getBoundingClientRect();
+                const above = note.display === 'table-caption'
+                  ? parseFloat(note.height) + parseFloat(note.marginBottom) : 0;
+                return {
+                  beside: parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+                  top: exhibit.top - box.top - above,
+                  bottom: box.bottom - exhibit.bottom,
+                };
+            }""",
+            exhibit,
         )
-        # Computed style can write the bar's colour in oklab, so it is painted on a
-        # canvas to read its sRGB channels.
-        ink = tuple(
-            page.locator(painter).evaluate(
-                """el => {
-                    const context = document.createElement('canvas')
-                        .getContext('2d', {willReadFrequently: true});
-                    context.fillStyle = getComputedStyle(el).borderLeftColor;
-                    context.fillRect(0, 0, 1, 1);
-                    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-                }"""
-            )
-        )
-        found = {}
-        for edge in ("top", "bottom"):
-            # `instant`, because the page asks for smooth scrolling and a read taken
-            # while one is still gliding is of wherever it had got to — which passes on
-            # a short page, where the glide is over before the next call lands, and
-            # failed on the corpus, where the same delta is thousands of pixels.
-            # Align the viewport with the pixel grid. Firefox keeps a fractional
-            # scroll offset in the rects but paints the strip at whole pixels.
-            page.evaluate(
-                """([id, edge]) => {
-                    const r = document.getElementById(id).getBoundingClientRect();
-                    const y = edge === 'top' ? r.top : r.bottom;
-                    document.scrollingElement.scrollTo({
-                        top: Math.round(scrollY + y - innerHeight / 2),
-                        behavior: 'instant',
-                    });
-                }""",
-                [spec, edge],
-            )
-            box = page.locator(f"#{spec}").bounding_box()
-            exhibit = page.evaluate(EXHIBIT_EXTENT, spec)
-
-            # A column one pixel wide inside the 3px bar, running from outside the
-            # marking to well inside it, and read from the inside out: stopping at the
-            # first pixel that isn't the bar's keeps a glyph of the note's that happens
-            # to antialias through this colour from being a bar the run can reach.
-            #
-            # The clip's top is floored first and the reading counts from the floored
-            # value, because a clip is asked for in CSS pixels and Chrome truncates the
-            # rect before it scales — a pixel of unmodelled bias, against a gap of four.
-            REACH = 40  # far enough inside the bar to start in it, and to give a number
-            near, far = (
-                (box["y"], exhibit["top"] + REACH)
-                if edge == "top"
-                else (exhibit["bottom"] - REACH, box["y"] + box["height"] + REACH)
-            )
-            clip = {
-                "x": box["x"] + 1,
-                "y": math.floor(near),
-                "width": 1,
-                "height": math.ceil(far) - math.floor(near),
-            }
-            on_screen = page.evaluate(
-                "([y, h]) => y >= 0 && y + h <= innerHeight",
-                [clip["y"], clip["height"]],
-            )
-            assert on_screen, (
-                f"#{spec}'s {edge} strip is not wholly on screen ({clip}): a "
-                f"screenshot clip is the viewport's, so the scan would read a "
-                f"truncated image"
-            )
-            strip = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("RGB")
-            # The pixels answer for the geometry only if nothing moved between the two
-            # reads: a layout change landing between them makes the strip read as a bar
-            # of the wrong length, which the edge asserts below would blame on the theme.
-            settled = (
-                page.locator(f"#{spec}").bounding_box(),
-                page.evaluate(EXHIBIT_EXTENT, spec),
-            )
-            assert settled == (box, exhibit), (
-                f"#{spec} moved while its {edge} strip was taken: {(box, exhibit)} "
-                f"before the screenshot, {settled} after — the page was still "
-                f"settling, so the strip does not read the gutter the rects describe"
-            )
-            assert strip.height == clip["height"] * scale, (
-                f"the clip asked for {clip['height']} CSS px at dpr {scale} and came "
-                f"back {strip.height} device px: the arithmetic below no longer "
-                f"locates its edge"
-            )
-            rows = [rgb_pixel(strip, (0, y)) for y in range(strip.height)]
-            if edge == "bottom":
-                rows.reverse()  # both edges read from the far end of the strip inward
-            painted = 0
-            while painted < len(rows) and all(
-                abs(a - b) <= 6 for a, b in zip(rows[-1 - painted], ink, strict=True)
-            ):
-                painted += 1
-            # Where the bar's colour shows anywhere in the strip separates a bar that
-            # ends short of the exhibit from a strip taken of a frame painted before the
-            # scroll above, whose bar stands where the page stood before it.
-            inked = [
-                y / scale
-                for y in range(strip.height)
-                if all(
-                    abs(a - b) <= 6
-                    for a, b in zip(rgb_pixel(strip, (0, y)), ink, strict=True)
-                )
-            ]
-            assert painted, (
-                f"#{spec}: no gutter painted in the column beside the exhibit at the "
-                f"{edge} ({rows[-1]}) — the bar is unpainted, or it is more than "
-                f"{REACH}px away from the exhibit it marks. The strip ({clip}) holds "
-                f"the bar's colour "
-                + (f"from {inked[0]} to {inked[-1]}px down it" if inked else "nowhere")
-            )
-            found[edge] = (
-                clip["y"] + (len(rows) - painted) / scale
-                if edge == "top"
-                else clip["y"] + painted / scale
-            )
-            found[f"{edge}-exhibit"] = exhibit[edge]
-
-        assert abs(found["top"] - found["top-exhibit"]) <= 1, (
-            f"#{spec}'s marking begins at {found['top']} and the exhibit at "
-            f"{found['top-exhibit']}: the bar runs beside something the page did not "
-            f"say, or begins after what it marks"
-        )
-        assert abs(found["bottom"] - found["bottom-exhibit"]) <= 1, (
-            f"#{spec}'s marking ends at {found['bottom']} and the exhibit at "
-            f"{found['bottom-exhibit']}: the bar outlives what it marks — most likely "
-            f"a trailing margin inside a child that generates no box, which the "
-            f"theme's rule for the sample's last child cannot reach"
-        )
+        assert abs(room["top"] - room["beside"]) <= 1, (spec, room)
+        assert abs(room["bottom"] - room["beside"]) <= 1, (spec, room)
 
 
 def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(

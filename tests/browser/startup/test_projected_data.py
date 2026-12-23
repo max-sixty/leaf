@@ -24,12 +24,12 @@ from render_harness import (
     consume_browser_errors,
     expect_comment_notes,
     fetch_whole_state,
+    hide_and_show,
     holding,
     leaf_page,
     nudge,
     open_page,
     open_threads,
-    reopen_news,
     reported_browser_errors,
     round_trip,
     said,
@@ -350,7 +350,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
         f"""
 <h1 id="title">Leaf skill</h1>
 <lf-text-document id="skill-source" source="leaf-skill" label="{long_label}" class="language-markdown"></lf-text-document>
-<p id="latency-line">Import latency: <lf-num source="import-latency" run="a41f103e236c985b">10 ms</lf-num>.</p>
+<p id="latency-line">Import latency: 10 ms.</p>
 """,
     )
     url = live_url(serve(source_page))
@@ -387,7 +387,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
         serve.page_dir,
         2,
         current.replace('source="leaf-skill"', 'source="leaf-skill-reviewed"').replace(
-            ">10 ms</lf-num>", ">11 ms</lf-num>"
+            "10 ms.</p>", "11 ms.</p>"
         ),
         "pinned the reviewed source",
     )
@@ -458,7 +458,7 @@ QUEUED_STATE_READS = """() => {
   window.fetch = async (...args) => {
     const input = args[0];
     const url = typeof input === 'string' ? input : input.url;
-    if (new URL(url, location.href).pathname !== '/api/state') return native(...args);
+    if (!new URL(url, location.href).pathname.endsWith('/api/state')) return native(...args);
     window.__leafStateRequests += 1;
     while (!window.__leafStateReads.length)
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -643,7 +643,7 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     # for news shows. Hidden and shown, the page asks for its news through the route.
     page.route("**/api/state*", crossed_state)
     page.route("**/api/news*", said_news)
-    reopen_news(page)
+    hide_and_show(page)
     holding(page, asked, 1, "the crossed state read")
     holding(page, agreed, 2, "a second stream after the origin agreed")
     asked[0].fulfill(json=stale["state"])
@@ -1044,7 +1044,7 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
         const revision = document.querySelector('meta[name="lf-revision"]')?.content;
         if (
           revision === '2' &&
-          path.startsWith('/revisions/') &&
+          path.includes('/revisions/') &&
           path.endsWith('/registry.json')
         ) {
           window.__lfRevisionRegistryBlocked = true;

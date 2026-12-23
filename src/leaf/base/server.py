@@ -6,6 +6,7 @@ the address and URL a page is reached at, and whether its server runs
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import os
 import re
@@ -25,6 +26,7 @@ from leaf.base.state import (
     flocked,
     hold_mode,
     object_schema,
+    page_key,
     state_home,
 )
 
@@ -65,12 +67,14 @@ SERVICE: Record[ServiceRecord] = Record(
                     {"type": "object"},
                 ),
                 "server_id": described(
-                    "The serving incarnation the server lease names.", STRING
+                    "The serving incarnation the server lease names. A server ends "
+                    "once this names another.",
+                    STRING,
                 ),
             },
         ),
     ),
-    since=14,
+    since=15,
 )
 ACCESS: Record[AccessRecord] = Record(
     "access",
@@ -114,7 +118,7 @@ def running_server(page_dir: Path) -> RunningService | None:
         return None
     return {
         **service,
-        "url": page_url(service["host"], service["port"], host_key()),
+        "url": page_url(page_dir, service["host"], service["port"], host_key()),
     }
 
 
@@ -142,28 +146,17 @@ def served_lifetime(page_dir: Path) -> str:
     return service["lifetime"] if service else "session"
 
 
-def loopback_only(page_dir: Path) -> bool:
-    """Whether the URL just printed stays on this machine, said before it is handed
-    over rather than after the user reports a dead link.
-
-    A derived address is loopback whenever SSH_CONNECTION is absent, and that is
-    not only a session sitting with its user: a scheduler, a daemon, or a
-    detached background job is remote from the user without having arrived over
-    SSH, and takes the same branch. Neither the URL nor the lifetime says
-    the address is machine-local, so the one user who cannot report it is the
-    one who receives it.
-
-    Read from the recorded bind rather than from SSH_CONNECTION, because the
-    record is what the server bound: a restart re-serving a loopback record says
-    the same thing in an environment that would derive something else. A stated
-    host binds the wildcard, which is not loopback, and says nothing."""
-    service = read_service(page_dir)
-    if service is None:
-        return False
+def is_loopback(host: str) -> bool:
+    """Whether `host` is an address only this machine reaches; a name is not one."""
     try:
-        return ipaddress.ip_address(service["bind"]).is_loopback
+        address = ipaddress.ip_address(host)
     except ValueError:
         return False
+    # Python 3.12.0–3.12.3 (Ubuntu 24.04) returns False for `::ffff:127.0.0.1`
+    # in `IPv6Address.is_loopback` (fixed in 3.12.4, CPython gh-117566).
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return address.is_loopback
 
 
 def page_access(
@@ -177,8 +170,9 @@ def page_access(
     field is this machine as the client just reached it: a route the session
     carrying the request has already demonstrated, rather than a guess about what
     resolves from where. No SSH_CONNECTION is the same answer for a user on
-    this machine: loopback. The server binds that address alone, so the open port
-    faces only the network the session crossed.
+    this machine: loopback. So is one that names no address, as an sshd run over a
+    pipe sets it. The server binds that address alone, so the open port faces only
+    the network the session crossed.
 
     But a route the session demonstrated is not one the user's browser
     shares: a jump host or NAT between them and this machine leaves it
@@ -189,7 +183,9 @@ def page_access(
     NAT'd public IP), let alone say which family the user reaches it by. An
     overlay network the machine has joined (a tailnet) is just one more
     interface. That widens exposure to the machine's other networks and no
-    further — leaf never creates a route that didn't exist.
+    further — leaf never creates a route that didn't exist. `localhost` and the
+    loopback addresses name this machine alone, so stating one binds that alone, for
+    a user on this machine or on a tunnel to it.
 
     A user who reaches every page by one name, such as a phone on their tailnet,
     states it once as the `host` setting (`machine.settings`), which a page with no
@@ -225,10 +221,12 @@ def page_access(
         # is reached, and the record's other facts — the exact port an open tab
         # polls, the persistent lifetime — restate nothing and must survive, or
         # the recovery this flag exists for demotes the dashboard it recovers.
-        access = {**(access or {}), "host": stated, "bind": "::"}
+        address = "127.0.0.1" if stated.lower() == "localhost" else stated
+        bind = address if is_loopback(address) else "::"
+        access = {**(access or {}), "host": stated, "bind": bind}
     else:
         ssh = os.environ.get("SSH_CONNECTION", "").split()
-        addr = ssh[2] if len(ssh) == 4 else "127.0.0.1"
+        addr = ssh[2] if len(ssh) == 4 and ssh[2] != "UNKNOWN" else "127.0.0.1"
         access = {"host": addr, "bind": addr}
     if port is not None:
         access = {**access, "port": port}
@@ -240,7 +238,8 @@ def host_key() -> str:
     `server run` and kept in the state home. It rides in the URL Claude hands
     over, `authorized` puts it in a cookie on arrival, and the runtime's bootstrap
     takes it back out of the address bar, so the link a user copies from the tab
-    is the bare address and reaches only a browser already holding the cookie.
+    is the page's own address (`page_root`) and opens only in a browser already
+    holding the cookie.
 
     The key exists because serving anywhere but loopback puts an unauthenticated
     writer on whatever network reached us, and `POST /api/event` appends to a log
@@ -271,11 +270,10 @@ def host_key() -> str:
     on a name other servers don't share (--host).
 
     The cookie outlives the browser session (`KEY_COOKIE_MAX_AGE`), because the
-    address bar no longer holds the key: a restored tab or a bookmarked bare
-    address after a restart would otherwise be refused. Each handover link and
-    bare `GET /` document load renews it, so the added cost is that same-host
-    servers keep receiving the key for that long after the last visit, rather
-    than until the browser quits.
+    address bar no longer holds the key: a restored tab or a bookmark would
+    otherwise be refused after a restart. Each handover link and each load of the
+    page renews it, so the added cost is that same-host servers keep receiving the
+    key for that long after the last visit, rather than until the browser quits.
 
     Minted under a lock, so two first serves racing on a fresh machine agree on
     whichever won. Each keeping its own would refuse the tabs that arrived with only
@@ -299,6 +297,15 @@ def page_origin(host: str, port: int) -> str:
     return f"http://{host}:{port}"
 
 
-def page_url(host: str, port: int, token: str) -> str:
-    """The handover URL."""
-    return f"{page_origin(host, port)}/?t={token}"
+def page_root(page_dir: Path, token: str) -> str:
+    """The path a page is served under: an address of its own, which stays the same
+    as long as the page's directory and the key do. A tab that opens the page at any
+    other address takes this one (`bootstrap.js`), so a bookmark and a copied link name
+    the page as well as the port it is served on."""
+    tag = hmac.new(token.encode(), page_key(page_dir).encode(), "sha256").hexdigest()
+    return f"/{tag[:16]}"
+
+
+def page_url(page_dir: Path, host: str, port: int, token: str) -> str:
+    """The handover URL: the page's own address, carrying the key."""
+    return f"{page_origin(host, port)}{page_root(page_dir, token)}/?t={token}"

@@ -55,12 +55,11 @@ from pathlib import Path
 import pytest
 from render_harness import ROOT
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.version import render_revision
 from leaf.records.authored_checks.source import check_source
-from leaf.source.browser_judged import needs_browser
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import devtools
 
@@ -572,14 +571,14 @@ def checked(browser, page_dir: Path):
     )
     with preview_server(page_dir, snapshot) as url:
         assert result.artifact is not None
-        page_code = [] if needs_browser(result.document, result.artifact) else None
+        page_code = []
         reading = render_revision(
             browser,
             url,
             page_declarations=result.artifact.page_declarations,
             page_code=page_code,
         )
-        found = page_code or reading.failures
+        found = [*page_code, *reading.failures]
         yield [(f.code, f"{f.code} {f.at}", str(f)) for f in found], url
 
 

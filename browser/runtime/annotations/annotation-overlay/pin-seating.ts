@@ -42,8 +42,9 @@ import {
 import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
-import { overlaps, shifted, union } from "../../lib/rect.js";
+import { hasArea, overlaps, shifted, union } from "../../lib/rect.js";
 import { createStateAtom } from "../../base/state-atom.js";
+import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
 import type { ClipCache } from "../../dom/geometry.js";
@@ -338,8 +339,39 @@ function stillBox(target: Element) {
   return null;
 }
 
+// The sticky box around `target`, and where the shown top would stand against it once
+// that box sticks, which is the same at every scroll.
+function stickyAround(target: Element) {
+  for (let at: Element | null = target; at; at = renderedParent(at)) {
+    const style = getComputedStyle(at);
+    const inset = Number.parseFloat(style.top);
+    if (style.position === "sticky" && !Number.isNaN(inset)) {
+      const box = at.getBoundingClientRect();
+      return { node: at, box, shownTop: box.top - inset };
+    }
+  }
+  return null;
+}
+
+// What of `box` stands clear of `over`, as the bands past each of its sides.
+function clearOf(box: Box, over: Box) {
+  if (!overlaps(box, over)) return [box];
+  const level = {
+    ...box,
+    top: Math.max(box.top, over.top),
+    bottom: Math.min(box.bottom, over.bottom),
+  };
+  return [
+    { ...box, bottom: over.top },
+    { ...box, top: over.bottom },
+    { ...level, right: over.left },
+    { ...level, left: over.right },
+  ].filter(hasArea);
+}
+
 // `standing` is where the block controls stand (`blockControlBoxes`); `children` is the
-// pass's index of what each parent holds.
+// pass's index of what each parent holds. What else scrolls beneath `sticky`, the sticky box
+// the target stands in, counts as far as it shows past that box.
 function coverIn(
   root: Element,
   band: Pick<Box, "top" | "bottom">,
@@ -348,7 +380,16 @@ function coverIn(
   stop: Element,
   standing: readonly DOMRect[],
   children: ReturnType<typeof childIndex>,
+  sticky: ReturnType<typeof stickyAround>,
 ) {
+  const inSight = (shown: Box | null, node: Element): Box[] =>
+    !shown
+      ? []
+      : !sticky || renderedUnder(node, sticky.node)
+        ? [shown]
+        : clearOf(shown, sticky.box);
+  const shownOf = (box: Box, node: Element) =>
+    inSight(clippedRect(box, node, bands, stop), node);
   const cover: Box[] = [];
   const controls: Box[] = [];
   const boxes: { node: Element; box: Box }[] = [];
@@ -371,11 +412,10 @@ function coverIn(
     const rect = left
       ? { left: box.left - left, right: box.left, top, bottom }
       : { left: box.right, right: box.right + right, top, bottom };
-    const shown = clippedRect(rect, node, bands, stop);
-    if (!shown) return;
-    cover.push(shown);
-    words.push(shown);
-    drawnWords += 1;
+    const shown = shownOf(rect, node);
+    cover.push(...shown);
+    words.push(...shown);
+    drawnWords += shown.length;
   };
   // What `node` draws inside it: nothing where it skips its children, bare text
   // included, which has no element to ask `skipped` of; and of a closed disclosure only
@@ -396,11 +436,12 @@ function coverIn(
     let drawn: boolean | undefined;
     for (const line of lines) {
       if (line.bottom <= band.top || line.top >= band.bottom) continue;
-      const shown = clippedContents(line, holder, bands, stop);
-      if (!shown || shown.right - shown.left <= 1 || shown.bottom - shown.top <= 1)
-        continue;
-      into?.push(shown);
-      words.push(shown);
+      const shown = inSight(clippedContents(line, holder, bands, stop), holder).filter(
+        (part) => part.right - part.left > 1 && part.bottom - part.top > 1,
+      );
+      if (!shown.length) continue;
+      into?.push(...shown);
+      words.push(...shown);
       if ((drawn ??= drawsText(holder))) drawnWords += 1;
     }
   };
@@ -439,10 +480,10 @@ function coverIn(
         (sealed || node.matches(DRAWING) || control) &&
         node.checkVisibility()
       ) {
-        const shown = clippedRect(box, node, bands, stop);
-        if (shown) cover.push(shown);
-        if (shown && control) {
-          controls.push(shown);
+        const shown = shownOf(box, node);
+        cover.push(...shown);
+        if (shown.length && control) {
+          controls.push(...shown);
           // A direct press whose focus a box around it shows (`data-lf-focus-face`,
           // dom/focus-box.js), as an `lf-option` tile shows its checkbox mark's, keeps pins off
           // that whole box, its face: the ring tells the user that box is the control.
@@ -459,10 +500,9 @@ function coverIn(
           ) {
             for (const rect of face.getClientRects()) {
               if (!rect.width || !rect.height) continue;
-              const faceBox = clippedRect(rect, face, bands, stop);
-              if (!faceBox) continue;
-              cover.push(faceBox);
-              controls.push(faceBox);
+              const faceBox = shownOf(rect, face);
+              cover.push(...faceBox);
+              controls.push(...faceBox);
             }
           }
         }
@@ -473,8 +513,7 @@ function coverIn(
           const inside = drawnIn(node);
           for (const inner of inside.controls) {
             if (!inner.checkVisibility()) continue;
-            const part = clippedRect(inner.getBoundingClientRect(), inner, bands, stop);
-            if (part) controls.push(part);
+            controls.push(...shownOf(inner.getBoundingClientRect(), inner));
           }
           // Words in skipped content have no boxes to read without laying it out.
           for (const text of inside.texts) {
@@ -546,10 +585,8 @@ function coverIn(
         (drawnWords + controls.length === read || !renderedUnder(node, target)) &&
         paints(node, style) &&
         node.checkVisibility()
-      ) {
-        const shown = clippedRect(box, node, bands, stop);
-        if (shown) cover.push(shown);
-      }
+      )
+        cover.push(...shownOf(box, node));
     }
   };
   visit(root, () => drawnChildren(root));
@@ -563,8 +600,7 @@ function coverIn(
       if (!overlaps(box, seat) || getComputedStyle(node).display === "inline")
         return false;
       if (renderedUnder(node, target) || !node.checkVisibility()) return false;
-      const shown = clippedRect(box, node, bands, stop);
-      return shown !== null && overlaps(shown, seat);
+      return shownOf(box, node).some((shown) => overlaps(shown, seat));
     });
   return { cover, words, controls, beside };
 }
@@ -602,7 +638,8 @@ function standFolded(row: Element, on: boolean) {
 // walk crosses the target's own shadow tree and those of the hosts holding it, so their
 // words and controls bound its seat just as the document's do.
 //
-// A pin's seats, in the order it takes them, all touch its target (`seatRow`): just
+// A pin's seats, in the order it takes them, all touch its target or the lane its bars
+// stand in (`seatRow`): just
 // outside the target's top-right corner; for a run of text or a quoted passage, whose
 // corner is its own words' rather than the block's, just after its last word, where a
 // reader finishes it (each of these two only where no other block stands level with
@@ -762,6 +799,7 @@ export function pinSeating(
     // page reads nothing standing still in the window, and one in such a box reads only
     // that box, where the window shows it (`stillBox`).
     const still = stillBox(target);
+    const sticky = still ? null : stickyAround(target);
     const room = coverIn(
       still ?? (stop === pageScroller ? page : stop),
       band,
@@ -770,6 +808,7 @@ export function pinSeating(
       stop,
       still ? [] : standing,
       children,
+      sticky,
     );
     const { cover, controls } = room;
     const end = parts.at(-1);
@@ -802,18 +841,23 @@ export function pinSeating(
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
     const clipped = clippedRect(EVERYWHERE, target, bands, stop);
+    const shownTop = still ? shown.top : (sticky?.shownTop ?? null);
     const edgeGap = Math.max(0, pinInset - inset);
     const bounds = {
       left: Math.max(within.left ?? 0, clipped?.left ?? 0) + edgeGap,
       right: Math.min(within.right ?? shell, clipped?.right ?? shell) - edgeGap,
-      top: Math.max(within.top + headCut, clipped?.top ?? -Infinity),
+      top: Math.max(
+        shownTop === null ? within.top + headCut : shownTop + gap,
+        clipped?.top ?? -Infinity,
+      ),
       bottom: Math.min(
         (within.bottom ?? Infinity) - footCut,
         clipped?.bottom ?? Infinity,
       ),
     };
+    const lane = barLane(target, read.extent);
     const seatsAt = (size: number) => {
-      const space = { size, gap, inset, bounds };
+      const space = { size, gap, inset, bounds, lane };
       const seats = seatsBy(parts, home, inline, Boolean(words), room, {
         ...space,
         floor,

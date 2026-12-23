@@ -1,4 +1,4 @@
-"""Fast keys reach the same controls as keys separated by a paint."""
+"""Fast keys use the same focus and scroll position as keys separated by a paint."""
 
 import pytest
 from render_harness import LONG_PAGE, held_frames, open_page, scroll_settled
@@ -110,7 +110,6 @@ def test_a_key_after_a_move_acts_from_the_landing(engine, move, follow, request,
             if when != "after":
                 page.keyboard.press(follow)
         if when == "after":
-            scroll_settled(page)
             rendered(page)
             page.keyboard.press(follow)
         scroll_settled(page)
@@ -125,11 +124,12 @@ def test_a_key_after_a_move_acts_from_the_landing(engine, move, follow, request,
     pressed_at, quick, sequence = run("at once")
     log = f"\nafter painting: {after}\nbefore painting: {sequence}"
     # An instant move has already landed when the next key reaches the window.
-    if move not in ("t", "m"):
+    if move == "g g":
         assert pressed_at == pytest.approx(landing, abs=2), log
     assert quick["focus"] == settled["focus"], log
     assert quick["seen"] == settled["seen"], log
-    # The browser can still be scrolling a walk when the next key arrives.
-    # Tab may reveal the same control at a different height as its card moves.
-    if move not in ("t", "m"):
+    # Chromium reveals the card's button from where the card stood before the walk landed
+    # (browser/browser-support.md, "A reveal of an anchored fixed box before the next
+    # frame in Chromium").
+    if (engine, move, follow) != ("browser", "t", "Tab"):
         assert quick["top"] == pytest.approx(settled["top"], abs=2), log

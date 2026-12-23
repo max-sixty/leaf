@@ -62,13 +62,12 @@ def markdown_advice(parser: SourceDocument) -> list[Finding]:
         if "`" not in text and "**" not in text and "](" not in text:
             return False
         return any(
-            token.type == "code_inline"
-            or (token.type == "strong_open" and token.markup == "**")
+            token.type in {"code_inline", "strong_open"}
             or (
                 token.type == "link_open"
                 and token.markup not in {"linkify", "autolink"}
             )
-            for token in markdown_dialect(True).parseInline(text)[0].children or ()
+            for token in markdown_dialect().parseInline(text)[0].children or ()
         )
 
     elements = []
@@ -101,21 +100,14 @@ def markup_advice(parser) -> list[Finding]:
 
 
 def id_errors(parser) -> list[Finding]:
-    """What a parsed markup's own names must not do: repeat, hold whitespace, or trespass
-    on the runtime's own namespace — its ids, and its markers. One reader, because every
-    gate that decides this is asking the same thing of the same parser: a revision, a
-    catalog example, which is markup an author writes from, and a message's widget
+    """What a parsed markup's own names must not do: repeat, or trespass on the runtime's
+    own namespace — its ids, and its markers. One reader, because every gate that decides
+    this is asking the same thing of the same parser: a revision and a message's widget
     markup, since page ids and a reply's are one universe. Written twice, the second
     gate is the one that goes on not asking whatever the first one learns to."""
     errors = []
     if parser.duplicate_ids:
         errors.append(Finding("duplicate-ids", values={"ids": parser.duplicate_ids}))
-    # HTML forbids whitespace in an id, and nothing downstream refuses one: the browser
-    # still finds the element, so a comment anchors on the whole string and the page
-    # reads as working. The id is then a thread's address, and renaming it means moving
-    # the thread first; authoring is the one moment the fix costs nothing.
-    if parser.spaced_ids:
-        errors.append(Finding("spaced-ids", values={"ids": parser.spaced_ids}))
     # leaf.js coins document ids under `lf-` (`lf-anchored-comment-box-quote`) and points ARIA at
     # them, so an authored id there redirects the reference to the page.
     if parser.reserved_ids:
@@ -128,8 +120,9 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
 
     A reader can select words directly. An image, table or other block needs
     a single target. An enclosing id serves unless it names an entire section
-    or several blocks share it. Only count the innermost targets, so a figure
-    holding an image needs one id and a table of images needs one per image.
+    or several blocks share it, and any id does where it encloses nothing else but a
+    heading or caption (`Authoring._note_aim`). Only count the innermost targets, so a
+    figure holding an image needs one id and a table of images needs one per image.
     Markup tells us which element a comment names, not how tightly its box
     fits the subject.
     """

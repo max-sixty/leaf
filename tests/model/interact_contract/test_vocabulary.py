@@ -2,12 +2,14 @@
 keeps history and wakeups under each revision's captured vocabulary."""
 
 import json
+import re
 import shutil
 from copy import deepcopy
 from pathlib import Path
 
 import model_folds as model
 import pytest
+import tinycss2
 from interact_support import (
     PAGE,
     append_command,
@@ -23,6 +25,7 @@ from interact_support import (
 )
 
 from leaf.base import files as files_model
+from leaf.base.schema import ASSETS, BUNDLED_PACKAGES
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import page_view as page_view_model
@@ -34,6 +37,7 @@ from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import runtime_selection as runtime_model
 from leaf.source import structure as structure_model
+from leaf.source import styles
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from leaf.source.registry import layer as registry_layer
@@ -51,6 +55,42 @@ def layer_widget_paths(page_dir) -> set[str]:
     assert record is not None
     vocabulary = layer_model.selected_vocabulary(record, page_dir)
     return set(layer_model.layer_widgets(vocabulary))
+
+
+def test_a_page_loads_each_fact_the_browser_reads(page_dir):
+    """A page is served its vocabulary without what only commands and the agent read.
+    The browser reads a layer-wide fact it wasn't served as one the layer never
+    declared, and says nothing."""
+    sources = [
+        path.read_text()
+        for root in (ASSETS / "runtime", BUNDLED_PACKAGES)
+        for path in root.rglob("*.ts")
+    ]
+    read = {
+        fact
+        for source in sources
+        for fact in re.findall(r"\bregistry\??\.(\$\w+)", source)
+    }
+    whole = vocabulary_model.load_registry(page_dir)
+    whole["$layer"] = {"identity": "one"}
+    # An attribute or a field may share its name with what a declaration tells the agent.
+    whole["lf-local"] = {
+        **element_declaration("lf-local"),
+        "attributes": {
+            "properties": {
+                "description": {"type": "string", "description": "What it shows."}
+            },
+            "required": ["description"],
+        },
+    }
+    served = registry_contract.browser_registry(whole)
+    assert read and read <= served.keys()
+    assert served.keys() - whole.keys() == set()
+    assert {name for name in whole if not name.startswith("$")} <= served.keys()
+    assert served["lf-local"]["attributes"] == {
+        "properties": {"description": {"type": "string"}},
+        "required": ["description"],
+    }
 
 
 def test_page_registry_composes_declarations_and_implementations_independently(
@@ -245,7 +285,7 @@ def test_a_composed_vocabulary_carries_each_verbs_writer_and_definition(page_dir
     ("declarations", "code", "at"),
     [
         ("{broken", "registry-json", ""),
-        ("[]", "registry-not-object", ""),
+        ("[]", "registry-json", ""),
         ('{"lf-local": null}', "declaration-not-object", ""),
         ('{"$layer": {"identity": "authored"}}', "page-layer", ""),
         (
@@ -284,37 +324,6 @@ def _faulty(tag: str, *, upgrade: bool = False, **keys) -> dict:
     return {**element_declaration(tag, upgrade=upgrade), **keys}
 
 
-def test_one_check_advises_on_each_example_a_page_could_not_hold(page_dir):
-    """An example is documentation no reader the user relies on needs valid, so
-    `page check` passes a page whose declarations' examples break and names each, by
-    the first refusal a page holding it would meet."""
-    (page_dir / "page").mkdir(exist_ok=True)
-    (page_dir / "page" / "registry.json").write_text(
-        json.dumps(
-            {
-                "lf-gamma": _faulty(
-                    "lf-gamma", example='<lf-gamma id="g" tone="x">G</lf-gamma>'
-                ),
-                "lf-delta": _faulty(
-                    "lf-delta", example='<lf-delta id="d" tone="x">D</lf-delta>'
-                ),
-            }
-        )
-    )
-
-    status, findings = check_findings(page_dir)
-
-    assert status == 0
-    assert [
-        (finding.code, finding.at, finding.values["registry"])
-        for finding in findings
-        if "registry" in finding.values
-    ] == [
-        ("invalid-example", "<lf-gamma>", str(page_dir / "page" / "registry.json")),
-        ("invalid-example", "<lf-delta>", str(page_dir / "page" / "registry.json")),
-    ]
-
-
 @pytest.mark.parametrize(
     ("declarations", "expected"),
     [
@@ -350,7 +359,6 @@ def test_one_check_advises_on_each_example_a_page_could_not_hold(page_dir):
                 "lf-eps": _faulty(
                     "lf-eps",
                     **{
-                        "content": "empty",
                         "reading-role": "pane",
                     },
                 ),
@@ -359,7 +367,7 @@ def test_one_check_advises_on_each_example_a_page_could_not_hold(page_dir):
             },
             [
                 ("undeclared-attributes", "<lf-beta>"),
-                ("requires", "<lf-eps>"),
+                ("reading-role-attr", "<lf-eps>"),
                 ("needs-module", "<lf-delta>"),
             ],
         ),
@@ -755,8 +763,6 @@ def test_a_fresh_server_does_not_revalidate_the_active_revisions_inputs(
     declaring its own widget has the revision's own composition validated once under
     this Leaf's layer, though its candidate's authored entry is unstamped where the
     revision's composed one is stamped."""
-    from leaf.source import styles
-
     if declares:
         (page_dir / "page").mkdir(exist_ok=True)
         (page_dir / "page" / "registry.json").write_text(
@@ -764,9 +770,9 @@ def test_a_fresh_server_does_not_revalidate_the_active_revisions_inputs(
         )
     (page_dir / "index.html").write_text(styled("main { color: red; }"))
     assert revisioning_model.activate_source(page_dir).error is None
-    validated, linted = [], []
+    validated, parsed = [], []
     real_validate = registry_validation.validate_registry
-    real_lint = styles.dropped_css
+    real_parse = tinycss2.parse_stylesheet
     monkeypatch.setattr(
         registry_validation,
         "validate_registry",
@@ -776,17 +782,19 @@ def test_a_fresh_server_does_not_revalidate_the_active_revisions_inputs(
     )
     # The source check reads the document's sheets and each file under page/.
     monkeypatch.setattr(
-        styles,
-        "dropped_css",
-        lambda css, where, **kw: linted.append(where) or real_lint(css, where, **kw),
+        tinycss2,
+        "parse_stylesheet",
+        lambda css, **kw: parsed.append(css) or real_parse(css, **kw),
     )
 
     # What a newly started server holds: none of this test's readings.
+    styles._read_css.cache_clear()
+    styles.package_css.cache_clear()
     with fresh_process():
         assert revisioning_model.activate_source(page_dir).error is None
     # The revision composes with the default source; the candidate names its file.
     assert validated == (["page/registry.json"] if declares else [])
-    assert linted == ["page <style> (line 5)"]
+    assert parsed == ["main { color: red; }"]
 
 
 @pytest.mark.parametrize(

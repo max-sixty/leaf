@@ -1,19 +1,18 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Choose ideas to implement</title>
+    <title>Choose what to build next</title>
     <meta
       name="description"
-      content="Review four independent product improvements, choose the final implementation set."
+      content="Four small improvements an agent proposes, each with its reason and its cost. Tick the ones to build."
     />
   </head>
   <body>
     <main class="layout-column">
-      <h1>Ideas to implement</h1>
+      <h1>Four ideas for the reports page</h1>
       <p class="lf-lede" id="ideas-premise">
-        Select the ideas to build this round and leave the others unchecked. Each can
-        ship on its own. Choose none if none merit the work. Press Done to send the
-        implementation set.
+        These came out of last week’s support tickets. Each can ship on its own. Tick
+        the ones you want, or none, and press Done.
       </p>
       <lf-group id="ideas-decision" label="Which ideas should we implement?">
         <h2>Which ideas should we implement?</h2>
@@ -21,30 +20,30 @@
           <lf-option id="idea-shared-filters" label="Keep filters in shared links">
             <strong>Keep filters in shared links</strong>
             <p>
-              Shared analytics links currently reopen unfiltered. Put the existing team,
-              date, and status filters in the URL. Frontend only; about half a day.
+              A link to a filtered report opens with the filters gone. I’d put the team,
+              date and status filters in the URL. About half a day.
             </p>
           </lf-option>
           <lf-option id="idea-draft-warning" label="Protect unsaved drafts">
             <strong>Protect unsaved drafts</strong>
             <p>
-              Closing the editor can silently discard local text. Warn only when the
-              draft differs from the saved version. Frontend only; about half a day.
+              Closing the editor throws away unsaved text without a word. I’d ask first,
+              but only when something has changed. About half a day.
             </p>
           </lf-option>
           <lf-option id="idea-csv-export" label="Export the filtered table">
             <strong>Export the filtered table</strong>
             <p>
-              Operations copies this view into a spreadsheet each Friday. Export the
-              visible rows and columns with the current permission checks. One API
-              endpoint; about two days.
+              Every Friday the operations team copies this table into a spreadsheet by
+              hand. I’d add a button that exports the rows and columns on screen. About
+              two days, since it needs a new API endpoint.
             </p>
           </lf-option>
           <lf-option id="idea-report-prefetch" label="Preload the next report">
             <strong>Preload the next report</strong>
             <p>
-              After a report opens, fetch the next one in the list during browser idle.
-              The next switch is faster, but one request may go unused; about one day.
+              While you read one report, I’d load the next in the background, so that
+              moving on feels instant. Some of those loads will be wasted. About a day.
             </p>
           </lf-option>
         </lf-options>

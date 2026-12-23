@@ -16,6 +16,8 @@ import {
 import { clippingAxes } from "/runtime/lib/rect.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import {
+  builtIn,
+  closings,
   isSVG,
   openRoot,
   renderedParent,
@@ -42,9 +44,15 @@ const MAX_OVERFLOWING = 3;
 // The deepest drawn page elements reaching farthest past the root scrollport's
 // scrollable edge (at scroll position zero), skipping elements clipped horizontally
 // by an ancestor, fixed to the viewport, or inside an SVG (whose overflow is ink-only
-// and does not expand `scrollWidth`). Called only when `rootOverflow() > 0`.
-/** @param {Element[]} drawn @returns {{at: string, past: number}[]} */
-function overflowCulprits(drawn) {
+// and does not expand `scrollWidth`). Leaves out what stops at the edge of a box that
+// `named` already reports, and is null where that is all of it. Called only when
+// `rootOverflow() > 0`.
+/**
+ * @param {Element[]} drawn
+ * @param {Element[]} named
+ * @returns {{at: string, past: number}[] | null}
+ */
+function overflowCulprits(drawn, named) {
   const rtl = getComputedStyle(pageScroller).direction === "rtl";
   const scrollLeft = pageScroller.scrollLeft;
   const edge = rtl ? -scrollLeft : pageScroller.clientWidth - scrollLeft;
@@ -73,7 +81,7 @@ function overflowCulprits(drawn) {
     skip.set(el, out);
     return out;
   };
-  /** @type {{el: Element, past: number, innerPast: number}[]} */
+  /** @type {{el: Element, past: number, boxFar: number, innerPast: number}[]} */
   const hits = [];
   for (const el of drawn) {
     if (el === pageScroller || !inPage(el) || excluded(el)) continue;
@@ -99,7 +107,12 @@ function overflowCulprits(drawn) {
     const inset = rtl
       ? parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
       : parseFloat(style.borderRightWidth) + parseFloat(style.paddingRight);
-    hits.push({ el, past, innerPast: Math.round(Math.max(boxFar - inset, textFar)) });
+    hits.push({
+      el,
+      past,
+      boxFar,
+      innerPast: Math.round(Math.max(boxFar - inset, textFar)),
+    });
   }
   /** @type {Map<Element, number>} */
   const deepest = new Map();
@@ -112,11 +125,19 @@ function overflowCulprits(drawn) {
   const leaves = hits
     .filter(({ el, innerPast }) => (deepest.get(el) ?? -Infinity) < innerPast - 1)
     .sort((a, b) => b.past - a.past);
+  const edges = new Map(hits.map(({ el, boxFar }) => [el, boxFar]));
+  const unnamed = leaves.filter(
+    ({ el, past }) =>
+      !named.some(
+        (box) => renderedUnder(el, box) && (edges.get(box) ?? -Infinity) >= past - 1,
+      ),
+  );
+  if (leaves.length && !unnamed.length) return null;
   /** @type {{at: string, past: number}[]} */
   const widest = [];
   /** @type {Element[]} */
   const picked = [];
-  for (const { el, past } of leaves) {
+  for (const { el, past } of unnamed) {
     if (picked.some((p) => renderedUnder(el, p))) continue;
     picked.push(el);
     const name = at(el);
@@ -125,6 +146,22 @@ function overflowCulprits(drawn) {
     if (widest.length === MAX_OVERFLOWING) break;
   }
   return widest;
+}
+
+// What a reader at this width has to scroll the page sideways for, or can't reach at all.
+// It names a wide box `misplacements` would report too, since the caller takes no other
+// reading.
+export function outOfReach() {
+  const past = rootOverflow();
+  const scrolls = past > 0 && {
+    code: "page-scrolls",
+    past,
+    widest: overflowCulprits(drawnPage(), []),
+  };
+  const cut = misplacements()
+    .found.filter(({ code }) => code === "clipped-out" || code === "clipped-content")
+    .map(({ place: _place, ...found }) => found);
+  return scrolls ? [scrolls, ...cut] : cut;
 }
 
 // One settled-size geometry sample: every reading that moves with the window, which the
@@ -138,10 +175,12 @@ function overflowCulprits(drawn) {
 export function geometryReading(open) {
   const drawn = drawnPage();
   const overflow = rootOverflow();
+  const { found: misplaced, named } = misplacements();
+  const widest = overflow > 0 ? overflowCulprits(drawn, named) : null;
   return {
     overflow,
-    ...(overflow > 0 ? { widest: overflowCulprits(drawn) } : {}),
-    misplaced: misplacedBoxes(),
+    ...(widest ? { widest } : {}),
+    misplaced,
     contained: containedSpace(),
     arrangement: arrangedBoxes(open),
     labels: shrunkLabelReading(drawn),
@@ -165,7 +204,7 @@ function takesItsWords(el) {
   const prose = rtl
     ? box.right - parseFloat(style.paddingRight)
     : box.left + parseFloat(style.paddingLeft);
-  return [...el.children].some((child) => {
+  return [...builtIn(el, "children")].some((child) => {
     if (
       child.matches("figcaption") ||
       (child.localName.includes("-") && child.hasAttribute("data-lf-space")) ||
@@ -181,11 +220,16 @@ function takesItsWords(el) {
 // Advice about a declared space that doesn't do what it asks. A block breaks out only
 // from the column or a flow in it, so a holder can keep it in, and one that does break
 // out can take the words it holds off the column. Either may be deliberate, so this
-// reading never refuses a page.
+// reading never refuses a page. It leaves out a `content` block, which asks only for
+// the room its content needs and in a holder takes the holder's width, as a plain code
+// block does.
 function containedSpace() {
   const page = pageDocument();
   if (!page) return [];
-  return [...page.querySelectorAll("[data-lf-space]")].filter(inPage).flatMap((el) => {
+  const asking = page.querySelectorAll(
+    '[data-lf-space]:not([data-lf-space="content"])',
+  );
+  return [...asking].filter(inPage).flatMap((el) => {
     if (skipped(el) || !el.checkVisibility()) return [];
     if (breaksOut(getComputedStyle(el)) && takesItsWords(el))
       return [{ code: "words-off-column", at: at(el), place: place(el) }];
@@ -224,6 +268,8 @@ function containedSpace() {
 // to what the browser draws, leaving out skipped content such as a tab not chosen: a
 // reading of the view the user has asks nothing of it, and asking would make the
 // browser style and lay out each such subtree first (runtime/lib/shadow-tree.js, `skipped`).
+// Either way it stops at a closed box, such as a disclosure, whose arrangement no window
+// shows until the user opens it.
 /** @param {string[]} open */
 export function arrangedBoxes(open, { shown = false } = {}) {
   const page = pageDocument();
@@ -246,7 +292,7 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     ) {
       const parent = at.parentElement;
       if (!parent) return basePath;
-      const idx = [...parent.children].indexOf(at);
+      const idx = [...builtIn(parent, "children")].indexOf(at);
       if (idx < 0) return basePath;
       steps.push(` > :nth-child(${idx + 1})`);
     }
@@ -261,9 +307,10 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     const authored = widget ? authoredIn(el) : null;
     const container = authored ?? el;
     const basePath = authored ? pathBetween(el, authored, path) : path;
-    [...container.children].forEach((child, i) =>
-      walk(child, `${basePath} > :nth-child(${i + 1})`),
-    );
+    [...builtIn(container, "children")].forEach((child, i) => {
+      if (!closings(container, child).length)
+        walk(child, `${basePath} > :nth-child(${i + 1})`);
+    });
   };
   walk(page, "body");
   return boxes.flatMap(([box, path]) => {
@@ -401,8 +448,9 @@ export function overflowingRegions() {
 // or floated clear of the column — for `misplacedBoxes`, deciding whether a wide widget
 // was drawn over one. Margin content is whatever answered for itself out there, so a
 // project hanging its own furniture in the margin is covered without declaring anything.
-// A fixed box answers for itself through `pinned` below: it overlaps every breakout
-// that scrolls under it, so one reading at the top cannot tell which is at fault.
+// A fixed box, with what stands in it, answers for itself through `pinned` below: it
+// overlaps every breakout that scrolls under it, so one reading at the top cannot tell
+// which is at fault.
 
 /**
  * @param {Element} main
@@ -446,14 +494,14 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
     return floatSide(s) === "left" ? b.right <= colLeft + 1 : b.left >= colRight - 1;
   };
   const marginElements = [...descendants].filter((el) => {
-    // A map's labels have boxes while its spine is at rest, but opacity and
-    // pointer events keep them from occupying the margin until it opens.
     if (
       !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
       breaksOut(styleOf(el)) ||
       !isMarginContent(el)
     )
       return false;
+    for (let a = el.parentElement; a && a !== main; a = a.parentElement)
+      if (styleOf(a).position === "fixed") return false;
     // Clipped to nothing is not standing in the margin: the words a page paints for
     // whoever is listening are a pixel wide and under a user's notice, so a widget
     // drawn across one has taken nothing from anybody.
@@ -468,11 +516,12 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
 // `misplacedBoxes`, `clippedControls`, and `coveredWords` enforce the distinct geometry,
 // interaction, and text consequences.
 //
-// `tinyBoxes` ensures each declared widget upgrades to a usable box. `unreachableWords`
-// catches undeclared text nodes under widget chrome. `misplacedBoxes` asks each container's
+// `unreachableWords` catches undeclared text nodes under widget chrome. `misplacedBoxes` asks each container's
 // actual overflow behavior. Do not exempt a box merely because an ancestor declares
 // `overflow`.
-export function misplacedBoxes() {
+export const misplacedBoxes = () => misplacements().found;
+
+function misplacements() {
   // shownBand is the runtime's own: what a container lets the user see of what it
   // holds, or nothing where it shows all of it. Imported rather than restated, so the
   // band a handover is refused against and the band the page paints to cannot come
@@ -480,10 +529,10 @@ export function misplacedBoxes() {
   // (`trappedMargins`, framing.js, reads `contain` for the neighbouring question:
   // which margins a formatting context keeps in.)
   const main = layoutBox();
-  if (!main) return [];
+  if (!main) return { found: [], named: [] };
   const styleOf = memo((el) => getComputedStyle(el));
   const rectOf = memo((el) => el.getBoundingClientRect());
-  const visible = memo((el) => el.checkVisibility());
+  const visible = memo((el) => el.checkVisibility({ visibilityProperty: true }));
   const bandOf = memo((el) => shownBand(el));
   // The column belongs to the page. Visible Leaf chrome still has to fit it, but chrome
   // hidden with opacity or visibility has no box a user can lose. checkVisibility()
@@ -514,10 +563,11 @@ export function misplacedBoxes() {
     descendants,
     { styleOf, rectOf },
   );
-  const wides = new Set(
-    [...main.querySelectorAll("[data-lf-space]")].filter((el) =>
-      breaksOut(styleOf(el)),
-    ),
+  // Asked only of a box the page draws and those it stands in: the style of one in a
+  // closed disclosure makes the browser lay out all the disclosure holds to answer
+  // (`skipped`, runtime/lib/shadow-tree.js), again at every width.
+  const isWide = memo(
+    (el) => el.hasAttribute("data-lf-space") && breaksOut(styleOf(el)),
   );
   // A widget the registry declares wide is answered for out here, the way
   // absolutely-positioned margin content is: standing past the column is what it was
@@ -557,20 +607,12 @@ export function misplacedBoxes() {
   // and wrong in the direction that costs: a child that paints past its own widget's
   // box does not grow that box, so exempting the subtree makes the widget's rect prove
   // something about itself alone.
-  /** @param {Element} el */
-  const insideWide = (el) => {
-    if (!wides.size) return null;
-    for (let a = el.parentElement; a && a !== main; a = a.parentElement)
-      if (wides.has(a)) return a;
-    return null;
-  };
-  // What a wide widget may not escape, whatever the page has room for: the nearest
-  // thing between it and the column that draws a box of its own. Asked of the drawing
-  // rather than of a list of tags, because the fault is visual and so is the property
-  // — a widget that stands outside a frame, a tint or a fill reads as a broken page,
-  // and one that grows through a transparent wrapper (a section, a tab's panel) reads
-  // as the exhibit it is. Only a flow hands its room on (layouts.css), so a widget
-  // escapes a frame that is one: a section, article or disclosure that draws.
+  /** @type {(el: Element) => Element | null} */
+  const insideWide = memo((el) => {
+    const a = el.parentElement;
+    if (!a || a === main) return null;
+    return isWide(a) ? a : insideWide(a);
+  });
   /** @param {Element} el */
   const draws = (el) => {
     const s = styleOf(el);
@@ -583,12 +625,6 @@ export function misplacedBoxes() {
           s.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none",
       )
     );
-  };
-  /** @param {Element} el */
-  const framing = (el) => {
-    for (let a = el.parentElement; a && a !== main; a = a.parentElement)
-      if (draws(a)) return a;
-    return null;
   };
   // How far a box stands past the band from `start` to `end`.
   /** @param {{left: number, right: number}} box @param {number} start @param {number} end */
@@ -626,23 +662,21 @@ export function misplacedBoxes() {
     }
     return { left, right };
   };
-  /** @type {Map<Element, [number, boolean, Element | null, Element | null]>} */
+  /** @type {Map<Element, [number, boolean, Element | null]>} */
   const over = new Map();
   for (const el of descendants) {
-    const wide = wides.has(el);
+    if (!pageBox(el) || !visible(el)) continue;
+    const wide = isWide(el);
     // A wide widget is asked whatever it stands in, where everything else is excused
     // by a scroll container above it. The excuse is about the column — a box inside a
     // scroller is drawn only as far as the scroller reaches, so it cannot spill onto
     // the page — and a wide widget's question is a different one: it is measured
-    // against the box that frames it, and a board scrolls, so the excuse would spare
-    // every card on every board the only reading that applies to it, and a diagram in
-    // a card drawn across the neighbouring column would read as clean.
-    if (!pageBox(el) || !visible(el) || (!wide && answeredFor(el))) continue;
+    // against the room the page has.
+    if (!wide && answeredFor(el)) continue;
     const b = rectOf(el);
     if (b.width < 1) continue;
-    const frame = wide ? framing(el) : null;
     const host = wide ? null : insideWide(el);
-    const bound = frame ? rectOf(frame) : host ? rectOf(host) : undefined;
+    const bound = host ? rectOf(host) : undefined;
     let past =
       wide || host
         ? outside(b, bound?.left ?? roomLeft, bound?.right ?? roomRight)
@@ -664,7 +698,7 @@ export function misplacedBoxes() {
           ? 0
           : outside({ left: visibleLeft, right: visibleRight }, left, right);
     }
-    if (past > 1) over.set(el, [past, wide, frame, host]);
+    if (past > 1) over.set(el, [past, wide, host]);
   }
   // A flex or grid item is by default no narrower than its content's minimum
   // (`min-width: auto`), so a table or a box that scrolls sideways widens the item, and
@@ -718,12 +752,16 @@ export function misplacedBoxes() {
   // (locate.js) beside its code, so a reader that takes this pass at several widths
   // (the gate's sweep) can tell one fault met again from a new one by those two,
   // whatever pixel count the width gives it.
-  /** @typedef {{past: number, item?: string, kind?: "inline" | "inline-child" | "svg-child", child?: string, built?: boolean, host?: string, frame?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
+  /** @typedef {{past: number, item?: string, kind?: "inline" | "inline-child" | "svg-child", child?: string, built?: boolean, host?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
   /** @type {(Misplacement & {code: string, at: string, place: ReturnType<typeof place>})[]} */
   const found = [];
+  /** @type {Element[]} */
+  const standingOut = [];
   /** @param {Element} el @param {string} code @param {Misplacement} values */
-  const report = (el, code, values) =>
+  const report = (el, code, values) => {
     found.push({ code, at: at(el), place: place(el), ...values });
+    if ("past" in values) standingOut.push(el);
+  };
   // A box the page's source didn't write is a module's, so the remedy for it is the
   // package's (`built`): the page's own scroll class names the page's boxes only. With
   // no version source to read, every box counts as the page's.
@@ -731,20 +769,19 @@ export function misplacedBoxes() {
   /** @param {Element} el */
   const built = (el) =>
     served.size && el !== pageScroller && !served.has(el) ? { built: true } : {};
-  for (const [el, [past, wide, frame, host]] of over) {
+  for (const [el, [past, wide, host]] of over) {
     if ([...over.keys()].some((other) => other !== el && other.contains(el))) continue;
     if (host) report(el, "outside-part", { past, host: at(host) });
     else if (!wide)
       report(el, "past-column", { past, ...asItem(el), ...boxKind(el), ...built(el) });
-    else if (frame) report(el, "outside-frame", { past, frame: at(frame) });
     else report(el, "past-room", { past });
   }
   // Authored furniture may occupy room outside its parent, as an absolutely
   // positioned label does. Report a wide exhibit that crosses that occupied room.
   // Blocks in the document's native flow own their boxes; this reading covers only
   // furniture `marginReading` finds outside the column.
-  for (const el of wides) {
-    if (!visible(el)) continue;
+  for (const el of main.querySelectorAll("[data-lf-space]")) {
+    if (!visible(el) || !isWide(el)) continue;
     const b = rectOf(el);
     const hit = marginElements.find((r) => {
       if (el.contains(r) || r.contains(el)) return false;
@@ -788,6 +825,7 @@ export function misplacedBoxes() {
   // the page scrolls, cannot see one. Wholly inside, because a box half
   // in the clip is half unreadable: the group above leaves 7px of a 192px note
   // showing, which is nothing an "overlaps at all" reading would have objected to.
+  // A box's blank padding is no loss, so what is asked is where its content stands.
   /** @param {CSSStyleDeclaration} s */
   const scrolls = (s) => userScrollport(s.overflowX);
   const lost = new Map();
@@ -840,19 +878,21 @@ export function misplacedBoxes() {
     // way --lf-block-frame is declared where the frame is drawn. The box itself still
     // answers here on its own turn.
     if (s.textOverflow !== "clip") continue;
-    const overL = band.left - b.left,
-      overR = b.right - band.right;
     // A scroller reaches its whole content on the side it scrolls toward, so only
     // its leading edge is asked — and asked from scroll position zero, since where
     // the container happens to be scrolled while the gate reads it says nothing
     // about where its content ends.
-    const past = Math.round(
-      !scrolls(s)
-        ? Math.max(overL, overR)
-        : s.direction === "rtl"
-          ? overR + a.scrollLeft
-          : overL - a.scrollLeft,
-    );
+    /** @param {{left: number, right: number}} box */
+    const pastClip = ({ left, right }) =>
+      Math.round(
+        !scrolls(s)
+          ? Math.max(band.left - left, right - band.right)
+          : s.direction === "rtl"
+            ? right - band.right + a.scrollLeft
+            : band.left - left - a.scrollLeft,
+      );
+    if (pastClip(b) <= 1) continue;
+    const past = pastClip(contentBounds(el, b));
     if (past > 1) lost.set(el, [past, a]);
   }
   for (const [el, [past, a]] of lost) {
@@ -904,8 +944,9 @@ export function misplacedBoxes() {
   }
   // One finding per fault where two elements share a name, as their words would be.
   const seen = new Set();
-  return found.filter(({ place: _place, ...finding }) => {
+  const distinct = found.filter(({ place: _place, ...finding }) => {
     const key = JSON.stringify(finding);
     return !seen.has(key) && seen.add(key);
   });
+  return { found: distinct, named: standingOut };
 }

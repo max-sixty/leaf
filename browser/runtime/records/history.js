@@ -28,9 +28,11 @@
  * entry's state (prepaint.js, `lfCheckpoint`).
  *
  * The record holds the page, by what stood on screen (readings/reading-place.js,
- * `capturePlace`); the reply or summary at the top of the open thread's view and how far
- * into it (thread/reply-landing.js, `readingIn`), since the view a return opens is a
- * new drawing of the thread; focus, where it is in a draft's own box, as a new
+ * `capturePlace`), and, leaving the document, each reading region's place as an
+ * in-place revision reads it (features/version-continuity.js, `captureView`); the reply
+ * or summary at the top of the open thread's view and how far into it
+ * (thread/reply-landing.js, `readingIn`), since the view a return opens is a new drawing
+ * of the thread; whether focus showed, and focus, where it is in a draft's own box, as a new
  * comment's or a message's being rewritten, by that draft (draft-editors.js, `draftFocus`),
  * since the arriving document draws that box only once its owner's route reopens it,
  * and anywhere else, a thread's reply included, by the identity a revision's reload
@@ -77,10 +79,10 @@
  * Every reload returns to this one record, the checkpoint, whoever asked for it: the
  * user, or Leaf for an update, a revision it can't patch in place, startup recovery or
  * the root's own failure (`reloadAt`, transport/server-client.js `reloadDocument`). What
- * the record doesn't hold, such as a reading region's own place, an open popover, the
- * comparison or the pointer, a reload loses whoever asked for it (the maintainer's
- * pick). The record's thread opens where the user stands, moving
- * no scroller, so a card whose passage the revision hid opens in the floating panel
+ * the record doesn't hold, such as an open popover, the comparison or the pointer, a
+ * reload loses whoever asked for it (the maintainer's pick). The record's thread opens
+ * where the user stands, moving no scroller, so a card whose passage the revision hid
+ * opens in the floating panel
  * (thread/address.js, `claim`). The panel's hold of where the user stepped in from
  * (`readPlace`) reads the same page place, focus identity and thread reading, and stays
  * apart from this record: it is read as the user steps into the panel and used while
@@ -89,7 +91,7 @@
  * name only what the arriving document draws.
  *
  * Chrome's native restoration can lose the saved offset when Back interrupts a smooth
- * arrival; its pending compositor update can also overwrite an immediate restoration.
+ * scroll; its pending compositor update can also overwrite an immediate restoration.
  * A traversal cancels the outgoing placement, waits for that cancellation's rendering
  * update, then places the page. The browser applies the traversal some time after its
  * navigate event, and Firefox and WebKit change the page as they do, even though the
@@ -115,26 +117,25 @@
  * `history.scrollRestoration = "manual"`, under which Firefox put a traversal Leaf had
  * no record for at the top of the page.
  * Nested reading regions stop with that placement but keep their current offsets;
- * a record restores the document viewport.
+ * a record restores the document viewport on a step within the document.
  *
  * Without a record, the browser restores its saved offset, except that
  * Chrome answers a traversal to an entry whose fragment names an element by scrolling to that element
  * instead (measured: Back to `#s2` after reading 3000px down landed on `#s2` at 666).
  * So every same-document traversal comes through here, through the Navigation API.
- * Where the entry's fragment names a place in another of the page's views, such as a
- * root view holder's, that view is revealed first (`mountHistory`'s `view`, views.js), and
- * the entry's record then returns the user to where they were in it. Travel takes the
- * traversal after that (`mountHistory`'s `returnToFragment`, features/anchor-travel.js)
- * where the entry's fragment still names a place the page doesn't show, such as a
- * widget's key whose part the widget no longer draws inside the view just
- * opened: the record was read over a page that has changed, so travel reveals
- * the place and lands on it. Any other traversal is
- * intercepted to restore its record, or the browser's saved offset
- * for an entry without one. Back and Forward restore that place after the
- * view is shown, so the next command reads the returned place from the browser.
- * A record is where the user was, never a reading of where they are now; a newer
- * gesture cancels a delayed return, and what it names that the page no longer draws
- * is not returned to.
+ * Where the entry's fragment names a `<details>` closed since the user left, or a place
+ * in another of the page's views, such as a root view holder's, that is revealed first
+ * (`mountHistory`'s `view`, views.js), and the entry's record then returns the user to
+ * where they were in it. Travel takes the traversal after that (`mountHistory`'s
+ * `returnToFragment`, features/anchor-travel.js) where the entry's fragment still names
+ * a place the page doesn't show, such as a widget's key whose part the widget no longer
+ * draws inside the view just opened: the record was read over a page that has changed,
+ * so travel reveals the place and lands on it. Any other traversal is intercepted to
+ * restore its record, or the browser's saved offset for an entry without one. Back and
+ * Forward restore that place after the view is shown, so the next command reads the
+ * returned place from the browser. A record is where the user was, never a reading of
+ * where they are now; a newer gesture cancels a delayed return, and what it names that
+ * the page no longer draws is not returned to.
  *
  * A fragment navigation, a followed `#id` link, is not a traversal: it adds its entry
  * and is a navigation step to the element it names. Travel claims it (`followFragment`) where the
@@ -142,10 +143,24 @@
  * fragment placement rule once travel has cleared and revealed the way; any other fragment
  * keeps native landing. An entry this document writes through `pushEntry` or
  * `replaceEntry`, as travel and a switch between the page's views do, is not a fragment
- * navigation and is never claimed. */
+ * navigation and is never claimed.
+ *
+ * A page that shows a view for each address draws it on `hashchange`, which engines
+ * leave out of most steps Leaf intercepts (Playwright's Chromium 160, Firefox 162 and
+ * WebKit 27.2):
+ *
+ *                             Chromium      Firefox                   WebKit
+ *     Back, Forward           popstate      popstate, hashchange      popstate
+ *     a followed fragment     popstate      neither                   neither
+ *
+ * So Leaf fires `hashchange` for each, and stops the one Firefox adds, without which a
+ * page there would draw every Back and Forward twice. A page that draws on `popstate`
+ * alone still misses a followed fragment in Firefox and WebKit: firing that one too
+ * means stopping Chromium's. */
 
 import {
   drawnEnds,
+  nodeLength,
   pageRange,
   selectEnds,
   selectionBackward,
@@ -153,7 +168,14 @@ import {
 import { setScroll } from "../dom/arrivals.js";
 import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
 import { entryInputCount } from "../dom/user-inputs.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  onCurrentLocation,
+  onPressTurn,
+  resumePress,
+  visibleFocus,
+} from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -164,7 +186,7 @@ import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
 import { targetShown } from "../readings/landing-scroll.js";
-import { unconcealedReadingRegions } from "../readings/reading-regions.js";
+import { stopReadingScrolls } from "../readings/reading-regions.js";
 import {
   capturePlace,
   hasLandmark,
@@ -172,7 +194,7 @@ import {
   readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
-import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
+import { pageScroller } from "../dom/scrolling.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { readingIn, showReading } from "./thread/reply-landing.js";
 import {
@@ -202,6 +224,7 @@ import { nextRender } from "../lib/frame-pass.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
+import { fragmentId } from "../base/anchor-coordinate.js";
 import { getService } from "../base/document-context.js";
 import { ServerClient } from "../transport/server-client.js";
 
@@ -226,6 +249,19 @@ import { ServerClient } from "../transport/server-client.js";
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+// Where the user stands on the page and in each reading region
+// (features/version-continuity.js, `captureView`).
 
 
 
@@ -328,17 +364,26 @@ function returnSelection(ends                                                   
 function returnEnd([ref, offset]                  )                      {
   const node = ref.deref();
   if (!node || !drawn(node instanceof Element ? node : upFrom(node))) return null;
-  const length = node instanceof CharacterData ? node.length : node.childNodes.length;
+  const length = nodeLength(node);
   return [node, Math.min(offset, length)];
 }
 
 // ---------- an entry's record ----------
+// Whether the user's focus shows, or did as the window last held focus: no engine
+// matches `:focus-visible` while the window is away, as while the user talks to the agent.
+let showed = false;
+const focusShows = () => {
+  if (document.hasFocus()) showed = visibleFocus() !== null;
+  return showed;
+};
 // Before the page's words can be anchored, the page has no place to read, and
 // its entry comes back where the browser restores it. While a restoration still owes the
 // user its record, that record is where they are (`beginRestoration`).
-function readRecord()              {
+function readRecord(
+  readView                     = () => ({ page: capturePlace(null) }),
+)              {
   if (restoring?.owes()) return restoring.record               ;
-  const page = anchoringIsReady() ? capturePlace(null) : null;
+  const view = anchoringIsReady() ? readView() : { page: null };
   const open = threadParts?.open() ?? null;
   const drawing = open && threadParts?.focusTarget(open.id, "thread");
   const reading = drawing && readingIn(drawing);
@@ -347,12 +392,19 @@ function readRecord()              {
   // as its route reopens it; its words stay in the drafts store.
   const focus = draftFocus(at) ?? focusKey(at);
   return {
-    page,
+    ...view,
     // The open view's thread is the one the entry's URL names (the header).
     focus: unnamed(focus, open),
+    shown: focusShows(),
     selection: anchoringIsReady() ? unnamed(readSelection(), open) : null,
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
+    folded: Boolean(
+      location.hash &&
+      document
+        .getElementById(fragmentId(location.hash))
+        ?.matches("details:not([open])"),
+    ),
   };
 }
 
@@ -592,10 +644,6 @@ function passageReading([head, ...rest]                    ) {
 const placesPage = (page              ) =>
   Boolean(page.start) || hasLandmark(page) || rawOffsetFits(page, pageScroller);
 
-// Whether this document is writing an entry itself. The Navigation API fires `navigate`
-// synchronously inside `pushState` and `replaceState`, and those events look like a
-// press on a link to the fragment the page already shows: both are a same-document
-// `replace` or `push` with no hash change. Only the writer can tell them apart.
 let writing = false;
 function write(
   method                              ,
@@ -632,7 +680,7 @@ export function pushEntry(url                                 , state          =
 // refuses over its rate limit, as Safari does by throwing past 100 in 30 seconds, is
 // dropped, since the next write names the entry again.
 export function replaceEntry(url                                  , state          ) {
-  const transition = window.navigation.transition;
+  const transition = window.navigation?.transition;
   if (transition) {
     const asked = window.navigation.currentEntry?.key;
     const rename = () => {
@@ -662,7 +710,7 @@ export function replaceEntry(url                                  , state       
  *  `popstate`, which counts as the user's step (dom/user-inputs.js), so it keeps
  *  no target. */
 export function retarget() {
-  if (!window.navigation.currentEntry) return;
+  if (!window.navigation?.currentEntry) return;
   const state = history.state;
   writing = true;
   try {
@@ -758,13 +806,17 @@ export function prepareNavigationStep(url      )                 {
   };
 }
 
-// The view of the page a traversal's entry names (views.js, `entryView`): the handler
-// that reveals it, or nothing where the entry names none or it already shows. A
-// handler places the viewport itself unless it resolves to false, handing placement
-// back to the entry's record (or the browser for an entry without one), as this one
-// does. Travel follows it where the entry's fragment names a place the view doesn't
-// show.
+// The view of the page, or the `<details>` closed since, a traversal's entry names
+// (views.js, `entryView`): the handler that reveals it, or nothing where the entry
+// names none or it already shows. A handler places the viewport itself unless it
+// resolves to false, handing placement back to the entry's record (or the browser for
+// an entry without one), as this one does. Travel follows it where the entry's fragment
+// names a place the view doesn't show.
 let entryView
+
+
+
+
 
          = null;
 
@@ -868,7 +920,7 @@ function beginRestoration(
 // intent still. Its intent counts the user's inputs within the entry from the document's
 // start, as a document arrival's does (dom/user-intent.js).
 export function beginArrival(navigation                 = readNavigationKind()) {
-  const { currentEntry } = window.navigation;
+  const currentEntry = window.navigation?.currentEntry;
   const { arrived, arrivedAt } = window.lfCheckpoint;
   // The entry's state holds its record: the checkpoint the document arriving there
   // moved in (prepaint.js), or what a step within the document wrote, as when the user
@@ -905,17 +957,23 @@ export const arrivedControls = (navigation                ) =>
 // calls for it (`returnToRecord`), then settled.
 export const arrive = (
   restoration             ,
-  land                                                        ,
-) => restoration.run(() => land(() => returnToRecord(restoration)));
+  land                                                                                ,
+) => restoration.run(() => land((restore) => returnToRecord(restoration, restore)));
 
 // Return to an arrival's record once the page has presented, as a traversal within the
-// document returns to its destination's: the page placed by its record, the thread or
+// document returns to its destination's: the page and its reading regions placed by its
+// record (features/version-continuity.js, `restoreView`), the thread or
 // list the entry shows opened by the URL's claim (thread/address.js), then where the user
 // was in it (`returnTo`).
-async function returnToRecord({ record, intent }             ) {
+
+async function returnToRecord(
+  { record, intent }             ,
+  restoreView             ,
+) {
   await afterPresentation(() => undefined);
   if (!record || !intent()) return;
-  if (record.page && placesPage(record.page)) restorePlace(record.page, null, intent);
+  if ((record.focus || record.list) && !record.shown) resumePress();
+  restoreView(record, intent);
   await claimAndReturn(new URL(location.href), record, intent);
 }
 // The thread view `url` names opened or put away by its claim (thread/address.js), then
@@ -940,12 +998,21 @@ let mounted = false;
 export function mountHistory({
   followFragment,
   returnToFragment,
+  returnUnder,
   view,
   thread,
   list,
   draft,
+  place,
   controls,
 }
+
+
+
+
+
+
+
 
 
 
@@ -978,14 +1045,19 @@ export function mountHistory({
   draftReturn = draft;
   // A document the browser keeps no entries for, as a sample's sandboxed frame, whose
   // origin is opaque, has no entry to keep a record in.
-  if (!window.navigation.currentEntry) return;
+  if (!window.navigation?.currentEntry) return;
   // Leaving for another document, by a reload or a link out of the page, leaves the
   // entry too, and hiding the page may be the last the page sees of it (the header):
   // each writes the checkpoint, the record with the page's controls (never during a
   // step within the document, where live controls stay mounted), whether or not the
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
+  showed = (window.lfCheckpoint.arrived                      )?.shown ?? false;
+  const readShown = () => nextRender(focusShows);
+  onCurrentLocation(readShown);
+  onPressTurn(readShown);
+  addEventListener("focus", readShown);
   readCheckpoint = () => {
-    const record = readRecord();
+    const record = readRecord(place);
     const held = controls();
     return held.length ? { ...record, controls: held } : record;
   };
@@ -994,41 +1066,59 @@ export function mountHistory({
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") keep();
   });
+  // The addresses of the last traversal Leaf told the page of. Firefox's own `hashchange`
+  // for it comes after, in a task queued as the step applies, and stops here, ahead of the
+  // page's listeners, since Leaf mounts before any script of the page runs. It goes by the
+  // addresses, since a page may answer the step by moving on, and hears of that step too.
+  let told = "";
+  addEventListener(
+    "hashchange",
+    (event) => {
+      if (event.isTrusted && told === `${event.oldURL} ${event.newURL}`)
+        event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
   window.navigation.addEventListener("navigate", (event) => {
     if (!event.destination.sameDocument || !event.canIntercept) return;
     const url = new URL(event.destination.url);
+    // False for `pushState` and `replaceState`, for which no browser fires `hashchange`.
+    const { hashChange, signal } = event;
+    const step = { oldURL: location.href, newURL: url.href };
+    const tellHash = () =>
+      window.dispatchEvent(new window.HashChangeEvent("hashchange", step));
+    if (hashChange) told = "";
     if (event.navigationType !== "replace")
       window.navigation.updateCurrentEntry({ state: leaving ?? readRecord() });
     // Any navigation but this document's own rename ends the restoration under way.
     if (!writing || event.navigationType !== "replace") restoring?.abort();
     if (event.navigationType === "traverse") {
-      const record = event.destination.getState()                           ;
       const applied = traversalApplied(event.signal);
       // The return reads the user's intent once the step has committed, from where
       // that leaves them: a layer that belongs to the place the step leaves closes as
       // it commits, returning them to where they stood as it opened, as the command
       // reference does (panel/page-keys/command-reference.js, `KeepPlace`).
       const start = () => {
-        const restoration = beginRestoration(
-          record ?? null,
-          event.signal,
-          entryInputCount(),
+        // WebKit gives a traversal's destination no state; the entry itself has it once
+        // the step commits.
+        const record = (event.destination.getState() ??
+          window.navigation.currentEntry?.getState() ??
+          null)                      ;
+        const restoration = beginRestoration(record, event.signal, entryInputCount());
+        return returnUnder(restoration.intent, () =>
+          restoration.run(traverse(restoration)),
         );
-        return restoration.run(traverse(restoration.intent));
       };
-      const traverse = (mayReturn                       ) => async () => {
-        const claim = entryView?.(url, mayReturn) ?? null;
+      const traverse = (restoration             ) => async () => {
+        const { intent: mayReturn, record } = restoration;
+        const claim = entryView?.(url, mayReturn, record?.folded ?? false) ?? null;
         // A traversal taken while the page still starts returns once it has presented.
         if (!pagePresented()) await afterPresentation(() => undefined);
         if (!mayReturn()) return;
         // Stop native scrolling, including in nested reading regions.
         // The browser's compositor update can outlive this task, so restore only after
         // a complete rendering update has carried the cancellation to the browser.
-        const scrollers = new Set([
-          pageScroller,
-          ...unconcealedReadingRegions().map((region) => region.body),
-        ]);
-        await stopBrowserScroll(scrollers);
+        await stopReadingScrolls();
         if (!mayReturn()) return;
         // The view the entry names is revealed first, so travel reads the place the
         // fragment names in the page that view leaves. Either one places the viewport
@@ -1060,7 +1150,7 @@ export function mountHistory({
         // the page moved back. What it does is decided then too, from the views the
         // earlier steps left open: revealing the fragment can put away the panel's
         // view of the very thread the entry names.
-        await claimAndReturn(url, record ?? null, mayReturn);
+        await claimAndReturn(url, record, mayReturn);
         if (!mayReturn() || (!placed && !record)) return;
         // Firefox also drops focus to the body as it applies the traversal (Firefox
         // 160), and collapses the page's selection, so the node the return put the
@@ -1094,20 +1184,29 @@ export function mountHistory({
           );
       };
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
+      // Every engine fires `popstate` as it applies the step, before any `hashchange`.
+      const tellTraversal = () => {
+        tellHash();
+        told = `${step.oldURL} ${step.newURL}`;
+      };
+      if (hashChange)
+        addEventListener("popstate", tellTraversal, { once: true, signal });
       return;
     }
     // A followed link again to the fragment already shown is a `replace` with no hash
     // change, and still a navigation step: its target may have been shut since.
-    if (writing || event.formData || !url.hash) return;
+    if (event.formData || !(hashChange || event.sourceElement)) return;
     const handler = followFragment(url);
-    if (handler)
-      event.intercept({
-        scroll: "manual",
-        focusReset: "manual",
-        handler: async () => {
-          await handler();
-        },
-      });
+    if (!handler) return;
+    event.intercept({
+      scroll: "manual",
+      focusReset: "manual",
+      handler: async () => {
+        // The browser's own waits for the script that set the address, so this does too.
+        if (hashChange) queueMicrotask(tellHash);
+        await handler();
+      },
+    });
   });
 }
 

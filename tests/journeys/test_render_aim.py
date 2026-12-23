@@ -414,6 +414,9 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#path", 1)
 
+    # The sent comment's card stands under its box, over the next diagram.
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview-card")).to_be_hidden()
     aim(page.locator('#exchange g[data-id="User"]:not(.pele-actor-footer)'))
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · User"
@@ -426,6 +429,8 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#exchange", 1)
 
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview-card")).to_be_hidden()
     aim(page.locator('#model g[data-id="Job"]'))
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · Job"
@@ -528,13 +533,17 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                 assert panel_field.evaluate("el => el.selectionStart") == len(words) - 1
                 assert _draft_in_view(page, words, panel_field)
                 continue
+            if reply:
+                # Show on page takes the thread to its card from the floating panel,
+                # which took it on the narrow window.
+                page.get_by_role("button", name="Show on page", exact=True).click()
             expect(field).to_have_js_property("value", words)
             if target == contents and width == 480:
-                # Authored CSS hides the contents at this width. The editor retains
-                # its native node and draft until the page gives the target room.
+                # Authored CSS hides the contents at this width. The box stands at the
+                # window's corner with its native node, draft and the user in it until
+                # the page gives the target room.
                 expect(page.locator(target).first).not_to_be_visible()
-                expect(field).not_to_be_visible()
-                assert not _draft_in_view(page, words, field)
+                assert _draft_in_view(page, words, field)
             else:
                 if not reply:
                     # The box stands on its target's plane: the page for a paragraph,
@@ -543,9 +552,8 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                         "data-lf-plane", "window" if target == contents else "page"
                     )
                 else:
-                    # The thread shows once: the floating panel, which took it on the
-                    # narrow window, gives it back to the card, and the user goes on
-                    # writing with their caret and undo history.
+                    # The thread shows once, and the user goes on writing in its card
+                    # with their caret and undo history.
                     expect(page.locator(".lf-fp-view")).to_have_count(0)
                     expect(field).to_be_focused()
                     assert field.evaluate("el => el.selectionStart") == len(words) - 1

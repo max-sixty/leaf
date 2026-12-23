@@ -4,7 +4,7 @@
     <title>Orders store dashboard</title>
     <meta
       name="description"
-      content="Watch a sharded orders database's readings and slow-query log from two sources a feeder keeps current, choose the fix the agent proposes for a lagging replica, and ask about any reading."
+      content="A production database on one page. The agent has spotted a replica falling behind, put a note beside it, and asks which fix you want."
     />
     <style>
       @import url("/page/style.css");
@@ -21,7 +21,7 @@
           </p>
         </div>
         <p class="fresh" id="fresh">
-          <span class="pulse" aria-hidden="true"></span>One recorded poll, read
+          <span class="pulse" aria-hidden="true"></span>Recorded data, last updated
           <lf-metric source="orders" view="age" warn="20" danger="60"></lf-metric>
         </p>
       </header>
@@ -370,19 +370,16 @@
           <section class="panel" id="agent" aria-labelledby="agent-h">
             <header class="ph">
               <h2 id="agent-h">Agent</h2>
-              <p>Watches this page with you</p>
+              <p>Reads the same data as you</p>
             </header>
             <lf-orders-ask class="ask-all" id="ask-all" label="the orders store"
               ><span class="ask-all-text">Ask about anything here</span></lf-orders-ask
             >
             <ul class="agent-does" id="agent-does">
+              <li>When a reading turns red, it adds a note like the one on s5.</li>
               <li>
-                It reads the same two sources as this board, and writes a note on it
-                when a reading passes its danger line, as on s5.
-              </li>
-              <li>
-                To ask about one reading, point at it and press the bubble at its end,
-                or select its words and press <kbd>c</kbd>.
+                To ask about a reading, point at it and press the speech bubble, or
+                select the words and press <kbd>c</kbd>.
               </li>
             </ul>
           </section>

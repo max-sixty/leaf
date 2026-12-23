@@ -21,14 +21,6 @@ ANSWER_INSTRUCTION = (
     "`leaf page state <page>` lists what is owed, and "
     "`leaf page state <page> <message>` reads a thread's history."
 )
-WAIT_BATCH_OUTPUT_INSTRUCTION = (
-    "Print one page's complete ordered batch, thread context, and response "
-    "requirements as an immutable delivery, whose `acknowledge` says how to confirm "
-    "it. `leaf delivery read <id>` rereads that same delivery without confirming it. "
-    "Where the harness's hook carries input into the turn, as in Claude Code, print "
-    "one line naming the page with new input instead, and end."
-)
-
 # The name grammars, declared in the kernel registry's `$names`, which the browser
 # reads too.
 _NAMES = kernel_registry()["$names"]
@@ -42,8 +34,9 @@ WIDGET_NAME_RULE = (
 # The grammars of the names Leaf looks up from a widget's attributes: an element id, a
 # data source and a data contract. Composition writes each into the attributes that
 # hold one (`registry.contract.stamp_grammars`), so no package declaration restates
-# one. The browser checks none of them.
-ELEMENT_ID = r"[a-z0-9][a-z0-9-]*"
+# one. The browser checks none of them. An id takes no `:`, which parts it from a key in
+# a link (`#<id>:<key>`).
+ELEMENT_ID = r"[A-Za-z0-9][A-Za-z0-9_-]*"
 DATA_SOURCE_NAME = HTML_NAME
 DATA_CONTRACT_NAME = r"[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*"
 # A prop name Seat passes to a widget component for a bound input. It is never `state`,
@@ -225,7 +218,8 @@ VERBS_SCHEMA = {
     "propertyNames": {"pattern": f"^{HTML_NAME}$"},
     "additionalProperties": VERB_SCHEMA,
 }
-# A widget's question: the attributes that make it ask (`when`), the verb whose state
+# A widget's question: the attributes that make it ask (`when`), whether it asks only
+# round a form with a submit button (`submits`), the verb whose state
 # is its typed answer (`value`), and the outcome a blanket answer gives (`all`). Whether
 # it is answered is the widget's own word, carried on its actions
 # (`questions.action_answers`).
@@ -233,8 +227,10 @@ AWAITS_SCHEMA = {
     "type": "object",
     "properties": {
         "when": AWAITING_CONDITION,
+        "submits": {"const": True},
         "value": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         "all": {"type": "string", "pattern": f"^{HTML_NAME}$"},
+        "receipt": {"const": True},
     },
     "required": ["value"],
     "additionalProperties": False,
@@ -271,9 +267,6 @@ DATA_INPUTS_SCHEMA = {
             # The element property the runtime sets to the delivered value
             # (host/widget-seat.js).
             "property": _SET_PROPERTY,
-            # The widget attribute holding the receipt of the source's run that
-            # produced the value written in the element's content.
-            "measured": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         },
         "required": ["contract"],
         "anyOf": [{"required": [key]} for key in INPUT_BINDINGS],
@@ -351,7 +344,7 @@ FACTS: dict[str, dict] = {
         "required": ["members"],
         "additionalProperties": False,
     },
-    "space": {"enum": ["wide", "available"]},
+    "space": {"enum": ["content", "wide", "available"]},
     "bound": {"enum": ["start", "end"]},
     "flow": _conditional({"const": True}),
     "inputs": DATA_INPUTS_SCHEMA,
@@ -521,8 +514,8 @@ LAYER_TOP_FILES = (
     "registry.json",
     "icon.svg",
 )
-# The kernel's sheets that `layer.composed_sheets` reads, and every file of the
-# kernel's a layer names (`layer.input_paths`).
+# The kernel's sheets that `layer.composed_sheets` places, and every top-level file the
+# kernel gives a layer (`layer.kernel_package`).
 KERNEL_STYLES = (
     "shadow.css",
     "base.css",
@@ -589,14 +582,19 @@ MEDIA_TYPES = {
 # browser and the Worker know the directory and never the name.
 MEDIA_DIGEST = 16
 NO_KEY = "open the link your agent gave you; it carries the key"
+ANOTHER_PAGE = "another page is served at this address now"
 FILE_BINDINGS_FILE = "files.json"
 DATA_DIR = "data"
 # The page's copies of the packages it selects by path (`vendoring`), which every
 # Leaf reading the page composes in place of a directory only `page init` could see.
-PACKAGES_DIR = "packages"
+# `page init` replaces each whole, and a page's directory can be a project's own, so the
+# name is none a project gives its own packages, as `packages/` is.
+PACKAGES_DIR = "package-copies"
 # The diagnostic request and interaction trace (`observation_log.py`).
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
+# What every revision of the page holds (`revision_artifact.py`).
+REVISIONS_DIR = "revisions"
 PREVIEW_FILE = "preview.json"
 READER_FILE = "reader.json"
 DRAFTS_FILE = "drafts.json"
@@ -638,13 +636,15 @@ PAGE_STATE_FILES = (
 )
 PAGE_OWNED_FILES = ("index.html", *PAGE_STATE_FILES)
 PAGE_OWNED_DIRS = (
-    "revisions",
+    REVISIONS_DIR,
     MEDIA_DIR,
     DATA_DIR,
     "page",
     PACKAGES_DIR,
     OBSERVATIONS_ARCHIVE_DIR,
 )
+# The names in a page's directory that Leaf alone writes (`files.stray_link`).
+PAGE_WRITTEN = {*PAGE_STATE_FILES, *PAGE_OWNED_DIRS} - {"page"}
 # A revision's and a version's file name, without `.html`.
 REVISION_NAME = r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}"
 VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"
@@ -656,7 +656,7 @@ VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"
 # `leaf-dev site build` writes: a static miss under a session directory is a file the
 # page's container has. `api` is the page server's protocol prefix, which the Worker
 # names with the endpoints under it.
-SESSION_ROUTE_DIRS = (MEDIA_DIR, "revisions", "versions", RENDER_PROBES_DIR)
+SESSION_ROUTE_DIRS = (MEDIA_DIR, REVISIONS_DIR, "versions", RENDER_PROBES_DIR)
 PAGE_ROUTE_DIRS = ("api", *BROWSER_DIRS, *SESSION_ROUTE_DIRS)
 CONTENT_TYPES = {
     ".js": "application/javascript",
@@ -698,7 +698,6 @@ SERVED_PATH = re.compile(
     )
     + ")"
 )
-BINARY_TYPES = frozenset(MEDIA_TYPES.values()) - {"image/svg+xml"}
 
 
 def agent_name(event: dict) -> str | None:

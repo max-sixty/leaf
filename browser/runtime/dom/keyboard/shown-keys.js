@@ -140,8 +140,9 @@ export const AdvertisesKeys = UiAtom.share(
  *  scope's where it names none, and which command it is where it names one; `keys` gives
  *  a command's keys for a tooltip or a control's `aria-keyshortcuts`; `badge` draws the
  *  key that runs a command now in Leaf's key face, naming the command
- *  (`data-lf-key-for`), and draws it empty where none does or the page advertises no
- *  keys, as on a touch screen.
+ *  (`data-lf-key-for`), and draws nothing where none does or the page advertises no
+ *  keys, as on a touch screen. CSS draws the key from `data-lf-key-face`, so an element
+ *  holding a badge has only its own words as its text.
  *  `answers` is the address of the question its owner asks, whose commands' keys these
  *  give too (state/work/source.ts, `questionScope`). */
 export const ScopeKeys = Html.component({
@@ -171,15 +172,11 @@ export const ScopeKeys = Html.component({
       }),
       badge: p.part(["span", "kbd"], (element, command        ) => {
         const [binding] = p.reads.advertises ? keys(command) : [];
-        return (
-          element
-            .class("lf-key-badge", "lf-binding-seat")
-            .attr("aria-hidden", "true")
-            // Which command's key it shows, for the render check that every answer a
-            // question takes from elsewhere is shown (`unshownContextKeys`).
-            .attr("data-lf-key-for", command)
-            .children(binding === undefined ? null : spell(binding))
-        );
+        return element
+          .class("lf-key-badge", "lf-binding-seat")
+          .attr("aria-hidden", "true")
+          .attr("data-lf-key-for", command)
+          .attr("data-lf-key-face", binding === undefined ? undefined : spell(binding));
       }),
     };
   },

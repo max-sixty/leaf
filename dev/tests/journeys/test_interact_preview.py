@@ -371,7 +371,7 @@ def test_preview_follows_a_committed_package_after_a_source_refusal(
         else:
             installed = layer_record(page)
             assert installed is not None
-            assert installed["packages"] == ["./packages/package"]
+            assert installed["packages"] == ["./package-copies/package"]
             assert (page / "index.html").read_text() == original
             assert str(theme) in watched.paths
             assert any(
@@ -382,7 +382,7 @@ def test_preview_follows_a_committed_package_after_a_source_refusal(
             # The page's copy of the package takes the edit.
             assert (
                 "--package-proof: 2"
-                in (page / "packages" / "package" / "overrides.css").read_text()
+                in (page / "package-copies" / "package" / "overrides.css").read_text()
             )
 
     monkeypatch.setattr(
@@ -399,10 +399,11 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     tmp_path, spawn, monkeypatch, request
 ):
     """A user slot resumes its durable page rather than replaying its fixture."""
-    from leaf.base.files import latest_revision, revision_path
+    from leaf.base.event_reader import read_events
+    from leaf.base.files import latest_revision
     from leaf.base.harness import session_harness
-    from leaf.log.event_log import read_events
     from leaf.source.data import read_data
+    from leaf.source.revision_artifact import revision_path
     from leaf.source.vocabulary import load_registry
 
     source = tmp_path / "reading.html"
@@ -655,7 +656,7 @@ def test_fresh_preview_preparation_cannot_remove_a_successor(
     )
     (tmp_path / "layer.json").write_text("[]")
     page = tmp_path / "preview"
-    successor = preview.PreviewService(page, user=True)
+    successor = preview.PreviewService(page, True, ROOT / "bin/leaf", ROOT)
     prepare = preview.prepare_page
     held = {}
 

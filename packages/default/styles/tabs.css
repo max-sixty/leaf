@@ -43,6 +43,27 @@ lf-tab::before {
   text-transform: uppercase;
   color: var(--lf-muted);
 }
+/* A stacked queue's panel carries its group before its name, since no list stands over
+ * the panels to say it. */
+lf-tabs[list="side"] > lf-tab[group]::before {
+  content: attr(group) " · " attr(label);
+}
+/* An exported file shows one view of a set a widget made for itself, such as a text
+ * document's Preview, so nothing there needs telling apart. Paper prints them all. */
+@media screen {
+  lf-tabs[data-lf-gen] > lf-tab::before {
+    content: none;
+  }
+}
+/* Stacked page views line up with the page's header: the whole of a view with no Layout,
+ * and the name of one that leaves its padding to its Layout. */
+:where(main[data-lf-layout-shell="views"] > lf-tabs)
+  > lf-tab:not([data-lf-layout-shell]) {
+  padding-inline: var(--lf-col-pad);
+}
+main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::before {
+  margin-inline: var(--lf-col-pad);
+}
 lf-tabs[data-lf-views] > lf-tab {
   margin-top: 14px;
 }
@@ -53,12 +74,10 @@ lf-tabs[data-lf-views] > lf-tab {
   gap: 2px;
   border-bottom: 1px solid var(--lf-border);
 }
-/* A tab never shrinks: doing so would cut its own name beyond the strip's scroll.
- * Padding keeps the name at the aim floor. The name supplies 4px and a horizontal
+/* Padding keeps the name at the aim floor. The name supplies 4px and a horizontal
  * tab's underline another 2px. */
 .lf-tabstrip [role="tab"] {
   min-width: var(--lf-aim-floor);
-  flex: none;
   cursor: pointer;
 }
 /* A horizontal tab marks its name. A side tab wears the shared row face. */
@@ -96,51 +115,41 @@ lf-tabs[data-lf-views] > lf-tab {
 }
 .lf-tabstrip [role="tab"] > .lf-tab-name {
   display: inline-block;
-  padding: 2px 5px;
-  border-bottom: 2px solid transparent;
+  padding: 0 5px 2px;
+  border: 0 solid transparent;
+  border-block-width: 2px;
 }
 .lf-tabstrip .lf-tab-btn[aria-selected="true"] > .lf-tab-name {
   border-bottom-color: currentColor;
 }
 lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
-  border-bottom: 0;
+  padding: 0 5px 0 3px;
+  border-block-width: 0;
+  border-inline-start-width: 2px;
   font: var(--lf-font-title);
 }
 /* Keep selection visible independently of the focus outline, including when focus has
  * moved into the panel. System colors show a transparent rule, so an unopened name's
  * rule takes the system background. A column's rule stays visible in system colours. */
 @media (forced-colors: active) {
-  .lf-tabstrip [aria-selected="false"] > .lf-tab-name {
-    border-bottom-color: Canvas;
-  }
-  .lf-tab-matches[data-lf-tab-match="match"] {
-    forced-color-adjust: none;
-    background: Mark;
-    color: MarkText;
-  }
-  .lf-tab-matches[data-lf-tab-match="active"] {
-    forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
+  .lf-tabstrip [role="tab"] > .lf-tab-name {
+    border-color: Canvas;
   }
 }
-/* A tab counts the changes the version diff marks (chip.css, `.lf-chip`) or,
-   while page search is open (mutually exclusive via `dom/page-modes.js`), the matches
-   its panel holds (`.lf-tab-matches`, toned `warn` for matches and `ok` for the active
-   match's panel). The match chip stays mounted and renders its count from
-   `data-lf-tab-matches` so updating counts never mutates text/child nodes in the page
-   reading (`passages.js`). An empty count takes no room. */
-.lf-tabdiff,
-.lf-tab-matches {
-  font-weight: 400;
-  margin-inline-start: 6px;
+/* A tab whose panel holds changes the version diff marks or, while page search is open
+   (mutually exclusive via `dom/page-modes.js`), matches wears the contents list's
+   stretch (toc.css) in room its name always keeps: over the name in a strip, and before
+   it in a side list. */
+.lf-tabstrip [data-lf-tab-mark] > .lf-tab-name {
+  --lf-tab-mark: var(--lf-muted);
+  border-top-color: var(--lf-tab-mark);
+  border-inline-start-color: var(--lf-tab-mark);
 }
-.lf-tabdiff:empty,
-.lf-tab-matches:not([data-lf-tab-matches]) {
-  display: none;
+.lf-tabstrip [data-lf-tab-mark="match"] > .lf-tab-name {
+  --lf-tab-mark: var(--lf-warn);
 }
-.lf-tab-matches::before {
-  content: attr(data-lf-tab-matches) / "";
+.lf-tabstrip [data-lf-tab-mark="active"] > .lf-tab-name {
+  --lf-tab-mark: var(--lf-ok);
 }
 /* A side list's strip is a column beside the open panel from 41.5rem
  * up, and below that a top-layer popover drawer anchored to its bar (`.lf-tabbar`):
@@ -175,19 +184,9 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       background: var(--lf-ground);
       --lf-block-frame: 1;
     }
-    /* One row of the strip is the stated height a page strip is (`--lf-tabstrip-h`), so
-     * the room the page keeps for it before upgrade (below) is one number.
-     *
-     * A strip is that one row whatever the set, so its names scroll sideways when they
-     * outrun it rather than wrapping onto rows the page could not keep before upgrade,
-     * which push the open panel down. A scrollbar would add to its height, so it draws
-     * none, and a press at either edge scrolls the names that run past it (lf-tabs.js),
-     * shown while the layer reads more that way (`data-lf-more-before`,
-     * `data-lf-more-after`, dom/reach.js). A side list's column runs down instead, and
-     * scrolls down past the window's height (below). The press's own face fades the
-     * names under it into the strip's background, so the layer's edge fade is off. A
-     * finger or a trackpad scrolls the strip itself, and an opened tab brings itself
-     * into view. */
+    /* Names that outrun a strip's row wrap onto more rows, so every one shows. The page
+     * keeps one row's room before upgrade (below), and more rows push the open panel
+     * down as the strip arrives. */
     /* Native layout keeps the strip's room while its controls load, as the set's
      * loading view (`[inert]`) stands in for it. The same stated row height sizes
      * both; side columns reserve no additional row. A set whose module failed draws
@@ -209,13 +208,20 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       border-radius: var(--lf-r-in) var(--lf-r-in) 0 0;
       --lf-tabstrip-bg: var(--lf-card);
       background: var(--lf-tabstrip-bg);
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      overflow-y: hidden;
-      scrollbar-width: none;
-      scroll-padding-inline: var(--lf-tabstrip-press);
-      --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
-      --lf-more-fade-to: #000;
+    }
+    @container (width < 30rem) {
+      .lf-tabstrip {
+        gap: 0;
+        --lf-tabstrip-pad: 2px;
+      }
+      .lf-tabstrip .lf-tab-btn {
+        padding-inline: 1px;
+        font: var(--lf-font-compact);
+        /* The mark stands by its own name, not midway to the next. */
+        & > .lf-tab-status {
+          margin-inline: 0 6px;
+        }
+      }
     }
     /* The strip carries the label: in the panels the set's view draws, each a
      * `[data-lf-view]`, and while the loading view (`[inert]`) keeps the strip's room.
@@ -363,6 +369,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       }
     }
     .lf-tabbar-label {
+      unicode-bidi: plaintext;
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -380,6 +387,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       }
     }
     .lf-tabbar-count {
+      unicode-bidi: plaintext;
       flex: none;
       margin-inline-start: auto;
       font: var(--lf-font-small);
@@ -414,7 +422,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       overflow: hidden auto;
       overscroll-behavior: contain;
       scrollbar-width: thin;
-      scroll-padding-inline: 0;
       scroll-padding-block: 4rem;
       --lf-ground: var(--lf-field);
       background: var(--lf-ground);
@@ -433,14 +440,12 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       grid-column: 1;
       grid-row: 1;
       flex-direction: column;
+      overflow-wrap: anywhere;
       --lf-tabstrip-bg: var(--lf-field);
       position: static;
       gap: 0;
-      /* No press stands at a column's edge, so a landing keeps clear of none, and a run
-       * from its heading to a tab, as wide as the column, fits it (lf-tabs.js,
-       * `showTab`). */
-      scroll-padding-inline: 0;
       padding: 8px;
+      scrollbar-width: none;
       border-bottom: 0;
       border-radius: 0;
       align-self: stretch;
@@ -491,32 +496,20 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
         }
       }
     }
-    /* A side list (`list="side"`, lf-tabs.js) draws each
-     * row as below: its name, then its diff or search chip and status, with the
-     * summary and answer lines under them. The
-     * keyboard rings the whole row, inside its edge, as a list's row is (base.css,
-     * "Where it stands"): round the name alone, the ring ran over the summary under it. */
+    /* A side list (`list="side"`, lf-tabs.js) draws each row as below: its name, then its
+     * status, with its summary under them, or its one question's answer in the summary's
+     * place. The keyboard rings the whole row, inside its edge, as a list's row is
+     * (tokens.css, "Where it stands"): round the name alone, the ring ran over the summary
+     * under it. */
     lf-tabs[list="side"] > .lf-tabstrip [role="tab"] {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto;
-      align-content: start;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-content: center;
       align-items: baseline;
       justify-items: start;
+      min-block-size: var(--lf-aim-floor);
       /* The row face supplies the first 2px of the inset. */
-      padding-inline: 5px 7px;
-      padding-block: max(6px, (var(--lf-aim-floor) - 1lh) / 2 - 2px);
-      /* Group each summary with its name. Lists of names alone stay compact. */
-      &:has(> .lf-tab-summary) {
-        padding-block: 10px;
-      }
-      /* The answer line takes some of the space below the summary. Its arrival
-       * on a revision must leave the name and summary where the reader saw them. */
-      &:has(> .lf-tab-answer) {
-        padding-block-end: 4px;
-      }
-      &:not(:has(> .lf-tab-status)) > .lf-tab-matches {
-        margin-inline-end: 5px;
-      }
+      padding: 6px 7px 6px 5px;
     }
     .lf-tabstrip .lf-tab-status {
       display: inline-flex;
@@ -536,20 +529,22 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     }
     lf-tabs[list="side"] > .lf-tabstrip .lf-tab-status {
       grid-row: 1;
-      grid-column: 3;
+      grid-column: 2;
       align-self: center;
       margin-inline: 6px 5px;
     }
-    /* Only a single question can show the answer's words. Reserve its line so
-     * choosing and undoing leave the rest of the list in place. */
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer {
+    /* A summary is what the reader chooses an item by, read down the list, so it is set
+     * just below the name's size. An answer stands in its place, so the rows below stay. */
+    lf-tabs[list="side"] > .lf-tabstrip :is(.lf-tab-summary, .lf-tab-answer) {
       grid-column: 1 / -1;
-      grid-row: 3;
-      padding-inline: 5px;
+      grid-row: 2;
+      padding: 0 5px;
+      font: var(--lf-font-compact);
+      color: var(--lf-muted);
+    }
+    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer {
       justify-self: stretch;
-      font: var(--lf-font-heading);
       color: var(--lf-ink-2);
-      min-block-size: 1lh;
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -559,16 +554,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
      * answer's title (lf-tabs.js, `TitleWhereCut`). */
     lf-tabs[list="side"] > .lf-tabstrip :focus-visible .lf-tab-answer {
       white-space: normal;
-      overflow-wrap: anywhere;
-    }
-    /* A summary is what the reader chooses an item by, read down the list, so it is set
-     * just below the name's size. */
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-summary {
-      grid-column: 1 / -1;
-      grid-row: 2;
-      padding: 0 5px;
-      font: var(--lf-font-compact);
-      color: var(--lf-muted);
     }
     /* Each run of rows sharing a group, or sharing none, is a box of its own
      * (lf-tabs.js), ruled off from the run before it, so a row's run is the one the
@@ -675,83 +660,29 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
 
     /* Horizontal indexes stay with the panel they identify and pass their stated row
      * height to headers inside the panel (`elements.css` isolates block widgets so a
-     * nested strip releases beneath its enclosing strip). Every set passes on the slot it
-     * met, which a side list's column sticks at (above). */
+     * nested strip releases beneath its enclosing strip). A strip whose names wrap
+     * (`data-lf-wrapped`, lf-tabs.js) scrolls away with the page and passes none. Every
+     * set passes on the slot it met, which a side list's column sticks at (above). */
     lf-tabs {
       --lf-tabs-top-outer: var(--lf-top);
     }
     lf-tabs:not([list="side"]) > lf-tab {
       --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
     }
+    lf-tabs:not([list="side"]) > .lf-tabstrip[data-lf-wrapped] ~ lf-tab {
+      --lf-top: var(--lf-tabs-top-outer);
+    }
     lf-tabs:not([list="side"]) > .lf-tabstrip {
+      flex-wrap: wrap;
       position: sticky;
       top: var(--lf-top);
       --lf-head-inset: 8px;
       z-index: 2;
-      block-size: var(--lf-tabstrip-h);
-    }
-
-    /* Each press stands at its edge without taking room in the row: a box no wider
-     * than nothing, stuck to that edge, whose face lies over the names beside it and
-     * fades into them. Its negative margin returns the strip's gap, so a press coming
-     * and going moves no name. It sticks at the strip's own edge rather than inside the
-     * strip's inline padding (`--lf-tabstrip-pad`), which a sticky box otherwise keeps
-     * clear, so no name shows unfaded beside the face and the face covers exactly the
-     * strip's `scroll-padding`. */
-    .lf-tabstrip-scroll {
-      display: none;
-      position: sticky;
-      z-index: 1;
-      flex: none;
-      inline-size: 0;
-      align-self: stretch;
-    }
-    .lf-tabstrip-scroll[data-lf-to="start"] {
-      inset-inline-start: calc(-1 * var(--lf-tabstrip-pad));
-      margin-inline-end: -2px;
-    }
-    .lf-tabstrip-scroll[data-lf-to="end"] {
-      inset-inline-end: calc(-1 * var(--lf-tabstrip-pad));
-      margin-inline-start: -2px;
-    }
-    .lf-tabstrip-scroll:dir(rtl) .lf-tabstrip-scroll-icon {
-      scale: -1 1;
-    }
-    .lf-tabstrip-scroll > span {
-      position: absolute;
-      inset-block: 0;
-      inline-size: var(--lf-tabstrip-press);
-      padding-inline: 8px;
-      display: flex;
-      align-items: center;
-      color: var(--lf-muted);
-      cursor: pointer;
-    }
-    .lf-tabstrip[data-lf-more-before] > .lf-tabstrip-scroll[data-lf-to="start"],
-    .lf-tabstrip[data-lf-more-after] > .lf-tabstrip-scroll[data-lf-to="end"] {
-      display: block;
-    }
-    @media (hover: hover) {
-      .lf-tabstrip-scroll > span:hover {
-        color: var(--lf-ink);
+      &[data-lf-wrapped] {
+        position: static;
       }
     }
-    .lf-tabstrip-scroll[data-lf-to="start"] > span {
-      inset-inline-start: 0;
-      justify-content: flex-start;
-      background: linear-gradient(to right, var(--lf-tabstrip-bg) 75%, transparent);
-    }
-    .lf-tabstrip-scroll[data-lf-to="end"] > span {
-      inset-inline-end: 0;
-      justify-content: flex-end;
-      background: linear-gradient(to left, var(--lf-tabstrip-bg) 75%, transparent);
-    }
-    .lf-tabstrip-scroll[data-lf-to="start"]:dir(rtl) > span {
-      background: linear-gradient(to left, var(--lf-tabstrip-bg) 75%, transparent);
-    }
-    .lf-tabstrip-scroll[data-lf-to="end"]:dir(rtl) > span {
-      background: linear-gradient(to right, var(--lf-tabstrip-bg) 75%, transparent);
-    }
+
     /* A page tab is a section of the page, not a box on it: like `main`, it trims its
      * edges (so its first line trims under the strip) and draws nothing, so a wide
      * exhibit in a page tab grows out as it would on a page without tabs. */
@@ -890,12 +821,5 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
         }
       }
     }
-  }
-}
-@media print {
-  /* Stacked on paper, a queue's panel carries its group before its name, since no list
-   * stands over the panels to say it. */
-  lf-tabs[list="side"] > lf-tab[group]::before {
-    content: attr(group) " · " attr(label);
   }
 }

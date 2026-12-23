@@ -1,43 +1,20 @@
-/* lf-toc: the page's route. Its form follows the box it sits in. In ordinary flow, as
- * on a narrow screen or under touch, it is a native disclosure. In a reading column
- * (`--lf-allocates-space: 1`) on a screen at least 30rem tall under a mouse, with room
- * in the start gutter (`width >= 55rem`), it is a fixed reading map: each section's
- * marker stands at the section's place on the document's scale (`--lf-toc-at`,
- * lf-toc.js), and the lens on the spine shows the band currently in view. Crowded labels bend that scale just enough
- * to stay distinct, and a route too long for its labels leaves its deepest levels off
- * the map; markers, labels, and lens share the fitted positions. At rest the map shows
- * its spine, markers and marks; pointing at it, focusing a link in it or the go-to
- * sequence fades its labels in over the page, without moving any of them.
+/* lf-toc: a list of the page's sections, and what waits in each marked before its
+ * words. In flow it is a native disclosure, with no line down its side, since the
+ * maintainer doesn't want one on a block. In a reading column with room in its start
+ * gutter, under a mouse, it is a fixed map: each row stands on a rule at `--lf-toc-at`
+ * (lf-toc.ts), the lens on the rule shows the part in view, and the words show over the
+ * page once the map is pointed at, focused or addressed by Go-to.
  *
- * The spine fixes its own placement (below), which holds it still through scroll and
- * macOS overscroll bounce. Rejected: placing the spine in a page's side track,
- * which required core narrow-track overflow, stacking and fixed-track exceptions for one
- * widget. At rest, the spine sits at `z-index: 0`, so a positioned block later in the
- * source that reaches into the start gutter, such as a `data-width="available"`
- * breakout, paints over it and takes the pointer where they overlap; revealed, the map
- * paints over it. The user accepted two costs of that choice: a breakout earlier in the
- * source than `lf-toc` still paints under the spine and takes no pointer there, and a
- * breakout taller than the window takes every pointer hit along the spine, and hides it
- * where the breakout has a background, until Tab or Go-to reveals the map.
- *
- * The start row names the document in that map, by its title or a part's label, and on
- * paper, where the outline is the one reading of the route and keeps every word the map
- * says; the in-flow disclosure leaves it out, since the title stands just above it, and
- * its toggle carries the marks of what stands before the first section instead. It is
- * still navigation apparatus, so weight and ink distinguish it within the same sans face
- * as the section labels. The title and top-level sections use
- * 9px and 7px rings; deeper sections use 3px dots. The current destination fills its
- * marker. All markers share the spine's centre, while depth also changes the labels'
- * inset. Labels stop at two lines, so prose never distorts the document-scale rows. The
- * disclosure and paper forms retain the complete words. A section's mark for its On Me
- * items or threads is a haloed dot on the outline's rule, or a halo round its marker on the map's
- * spine, and its changes are its stretch of that rule or spine; paper leaves them out. */
+ * The maintainer chose these: at rest the map stands under a later breakout that
+ * reaches the gutter, and over it once revealed; an On Me item's marker has a halo
+ * and a thread's has none, so they differ by more than colour; only the section being
+ * read fills its marker in the lens's colour; and every marker is an odd number of
+ * pixels wide, so it centres on the rule. */
 lf-toc {
   display: block;
   margin: var(--lf-sp-4) 0 30px;
 }
-/* The closed native toggle has the same box before its outline arrives: the toggle's
-   face (`.lf-label`) and padding (below). */
+/* The closed toggle's box, before it draws. */
 lf-toc:empty {
   font: var(--lf-font-heading);
   min-block-size: max(calc(1lh + 14px), var(--lf-aim-floor));
@@ -46,9 +23,6 @@ lf-toc[data-lf-toc-empty] {
   display: none;
 }
 lf-toc .lf-toc-nav {
-  position: relative;
-  border-inline-start: 1px solid var(--lf-border);
-  padding-inline-start: var(--lf-sp-3);
   color: var(--lf-muted);
   font: var(--lf-font-ui);
 }
@@ -61,32 +35,15 @@ lf-toc .lf-toc-disclosure {
 }
 lf-toc .lf-toc-toggle {
   margin: 0;
-  padding-block: max(7px, (var(--lf-aim-floor) - 1lh) / 2);
+  padding: max(7px, (var(--lf-aim-floor) - 1lh) / 2) 0;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-lf-toc .lf-toc-disclosure[open] .lf-toc-toggle {
-  margin-bottom: 7px;
-}
-/* On paper the toggle is the outline's label, with nothing to press. */
-@media print {
-  lf-toc .lf-toc-toggle {
-    padding-block: 0;
-    margin-bottom: 7px;
-  }
-}
-lf-toc .lf-toc-start,
-lf-toc .lf-toc-window,
-lf-toc .lf-toc-markers {
-  display: none;
-}
-lf-toc .lf-toc-start {
-  --lf-toc-indent: 0px;
+lf-toc .lf-toc-rows {
   position: relative;
+  isolation: isolate;
 }
-@media print {
-  lf-toc .lf-toc-start {
-    display: block;
-  }
+lf-toc .lf-toc-window {
+  display: none;
 }
 lf-toc ol {
   list-style: none;
@@ -94,37 +51,26 @@ lf-toc ol {
   padding: 0;
 }
 lf-toc li {
-  --lf-toc-indent: 0px;
+  /* The words start where the toggle's do, past its chevron (controls.css), and the
+     marks hang 4px into the margin, clear of them. */
+  --lf-toc-indent: calc(4px + 0.9 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
   position: relative;
+  inset-inline-start: -4px;
   margin: 0;
-  margin-inline-start: var(--lf-toc-indent);
+  padding-inline-start: var(--lf-toc-indent);
 }
-lf-toc li[data-lf-depth="1"] {
-  --lf-toc-indent: 10px;
-}
-lf-toc li[data-lf-depth="2"] {
-  --lf-toc-indent: 20px;
-}
-lf-toc li[data-lf-depth="3"] {
-  --lf-toc-indent: 30px;
-}
-lf-toc li[data-lf-depth="4"] {
-  --lf-toc-indent: 40px;
-}
-/* Each link is a stacked row with no gap to the next, so its box is the whole of its aim:
- * the padding centres its line in the aim floor, 24px under a mouse and 44px under a
- * finger, and keeps 2px where a line stands taller than the floor. */
 lf-toc a {
   display: inline-block;
+  overflow-wrap: anywhere;
   color: inherit;
   text-decoration: none;
-  padding-block: max(2px, (var(--lf-aim-floor) - 1lh) / 2);
+  padding: max(2px, (var(--lf-aim-floor) - 1lh) / 2) 0;
 }
-/* In the list, the section in view and the active search match take the ink; the map
- * draws its own (below). */
+lf-toc .lf-toc-start a {
+  font: var(--lf-font-title);
+}
 @media screen {
-  lf-toc a[aria-current="location"],
-  lf-toc [data-lf-toc-match="active"] > a {
+  lf-toc :is(a[aria-current="location"], [data-lf-toc-match="active"] > a) {
     color: var(--lf-ink);
   }
 }
@@ -136,129 +82,92 @@ lf-toc a:focus {
     color: var(--lf-accent);
   }
 }
-/* A section's mark (lf-toc.js) says it holds an On Me item, in the user's turn's
- * colour, or else an open thread, in a thread's (tokens.css, "Leaf's own marks"); its link's
- * tooltip counts both. It is a small ring of its colour. An On Me item's ring also
- * stands in a soft disc of its colour (`--lf-toc-halo`), so what waits on the user
- * differs from a thread by its shape as well as its colour, which some readers can't
- * tell apart at this size (tokens.css, "Leaf's own marks"); the user chose this over discs
- * on both. The rule, the lens and a changed stretch meet every
- * mark flush, as they meet a plain marker. Rejected: a hairline of paper round each
- * mark, which cut the rule short on both sides of it. The outline draws the ring on its
- * rule, centred on the row's first line in one column at every depth; the map draws the
- * section's marker as that ring (below). Only where you are fills a marker, so no mark
- * reads as the current section. While the changes view is on, a changed section's
- * stretch of the rule wears the change's colour, as its bar in the margin does
- * (chrome.css), and a mark stands over it. The stretch is a change mark, so hiding
- * annotations (`g H`) hides it, as it hides that bar: the map reads the chrome's root
- * (`data-lf-annotations-hidden`, annotations/annotation-layer.js) through `body:has()`, which
- * restyles the stretches alone. Out of the words, no mark reads as part of
- * them, and out of flow, none moves a row. They take no
- * presses: the link is the only thing to press. Rejected: a dash after the words read
- * as an en dash; dashes ticked off the rule, with every label inset 6px further on the
- * map, stacked into a letter E beside a changed row and rewrapped labels on every map;
- * and an upright bar a line tall for each kind in the gutter read as more spine beside
- * the map's spine and lens. The halo was picked over the bar, a
- * ring and dot column, a dot on the marker's shoulder and a filled marker. The rule
- * stands `--lf-sp-3` before each row's indent. */
-lf-toc .lf-toc-mark {
+lf-toc .lf-toc-marker {
+  display: none;
+  --lf-toc-dot: 3px;
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   top: calc(max(2px, (var(--lf-aim-floor) - 1lh) / 2) + 0.5lh);
-  inset-inline-start: calc(-3px - var(--lf-sp-3) - var(--lf-toc-indent));
-  box-sizing: border-box;
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--lf-toc-mark);
-  border-radius: 50%;
+  inset-inline-start: calc((1px - var(--lf-toc-dot)) / 2);
   translate: 0 -50%;
-  background-color: var(--lf-ground);
-  background-clip: padding-box;
-  box-shadow: var(--lf-toc-halo);
+  box-sizing: border-box;
+  width: var(--lf-toc-dot);
+  height: var(--lf-toc-dot);
+  border: 1px solid var(--lf-toc-mark, var(--lf-muted));
+  border-radius: 50%;
+  background: var(--lf-ground) padding-box;
   pointer-events: none;
+}
+lf-toc li[data-lf-toc-mark] > .lf-toc-marker {
+  --lf-toc-dot: 5px;
+}
+lf-toc li[data-lf-depth="0"] > .lf-toc-marker {
+  --lf-toc-dot: 7px;
+}
+lf-toc li.lf-toc-start > .lf-toc-marker {
+  --lf-toc-dot: 9px;
+}
+lf-toc li:not([data-lf-depth="0"], [data-lf-toc-mark]) > .lf-toc-marker {
+  background: var(--lf-muted);
 }
 lf-toc [data-lf-toc-mark="thread"] {
   --lf-toc-mark: var(--lf-accent);
-  --lf-toc-halo: none;
 }
-/* Mixed in oklab, which keeps the mark's hue: oklch takes the short way round the hue
-   circle to the paper's yellow, which turned the accent's halo green. */
 lf-toc [data-lf-toc-mark="on-me"] {
   --lf-toc-mark: var(--lf-ok);
-  --lf-toc-halo: 0 0 0 3.5px
-    color-mix(in oklab, var(--lf-toc-mark) 38%, var(--lf-ground));
 }
-/* A changed or search-matched stretch runs its round caps half its width past each end
-   of its row, so two adjacent stretches overlap there and join at full width, rather
-   than pinching where their caps meet. Comparison and page search are mutually
-   exclusive page modes (`dom/page-modes.js`), so the stretch slot is free while
-   searching; match uses warm amber (`--lf-warn`), and the section holding the active
-   match uses the user's green (`--lf-ok`), matching the page highlights (`marks.css`). */
-lf-toc :is(.lf-toc-start, li, .lf-toc-toggle)[data-lf-toc-changed]::after,
-lf-toc :is(.lf-toc-start, li, .lf-toc-toggle)[data-lf-toc-match]::after {
+/* oklab keeps the hue, where oklch turns the halo green on warm paper. */
+lf-toc [data-lf-toc-mark="on-me"] > .lf-toc-marker {
+  box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-ground));
+}
+/* A changed or matching section's stretch, run half its width past each end
+   so neighbours join. */
+lf-toc li:is([data-lf-toc-changed], [data-lf-toc-match])::after {
   content: "";
   position: absolute;
-  top: -1.5px;
-  bottom: -1.5px;
-  inset-inline-start: calc(-2px - var(--lf-sp-3) - var(--lf-toc-indent));
+  inset-block: -1.5px;
+  inset-inline-start: -1px;
   width: 3px;
   border-radius: 999px;
   background: var(--lf-muted);
 }
-lf-toc :is(.lf-toc-start, li, .lf-toc-toggle)[data-lf-toc-match="match"]::after {
+lf-toc li[data-lf-toc-match="match"]::after {
   background: var(--lf-warn);
 }
-lf-toc :is(.lf-toc-start, li, .lf-toc-toggle)[data-lf-toc-match="active"]::after {
+lf-toc li[data-lf-toc-match="active"]::after {
   background: var(--lf-ok);
 }
 body:has(> .lf-chrome[data-lf-annotations-hidden])
   lf-toc
-  :is(.lf-toc-start, li, .lf-toc-toggle, .lf-toc-marker)[data-lf-toc-changed]::after {
+  li[data-lf-toc-changed]::after {
   background: transparent;
 }
-/* The disclosure's toggle stands where the start row it leaves out would, so it carries
- * the marks of what stands before the first section, while the outline is open. */
-lf-toc .lf-toc-toggle {
-  --lf-toc-indent: 0px;
-  position: relative;
-}
-lf-toc .lf-toc-toggle > .lf-toc-mark {
-  top: calc(max(7px, (var(--lf-aim-floor) - 1lh) / 2) + 0.5lh);
-}
-lf-toc
-  .lf-toc-disclosure:not([open])
-  > .lf-toc-toggle
-  > :is(.lf-toc-mark, .lf-toc-start-says),
-lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
-  display: none;
-}
-lf-toc .lf-toc-start-says {
-  color: var(--lf-muted);
-}
 @media print {
-  lf-toc .lf-toc-mark,
-  lf-toc :is(.lf-toc-start, li, .lf-toc-toggle)[data-lf-toc-changed]::after,
-  lf-toc :is(.lf-toc-start, li, .lf-toc-toggle)[data-lf-toc-match]::after {
+  lf-toc li::after {
     display: none;
   }
 }
-
-/* In a reading column (`--lf-allocates-space: 1`) with room in its start gutter
- * (`width >= 55rem`, giving at least 80px beside the 720px column: 56px start margin
- * plus 24px column padding) on a screen at least 30rem tall under a mouse, the map
- * fixes itself `--lf-sp-4 + --lf-focus-region-room` (32px) from the viewport's start
- * edge. Inside any view holder except a `flow="page"` one, whose panel starts at the prose,
- * `anchor(--lf-tab-panel self-start, 0px)` measures the same 32px inset from the open
- * panel's start edge (`tabs.css`), so placement never depends on how the column
- * positions itself. Being fixed, it holds still through scroll and rubber-band
- * overscroll and adds no flow height to short or single-heading sections.
- * Hovering, focusing or arming Go-to lifts the spine from `z-index: 0` to `z-index: 5`
- * (within `css-page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
- * `--lf-z-page-paint`), holding that level with `step-end` while the labels fade out so
- * they never clip behind a breakout mid-fade. */
+/* In the text only a row with something to tell has a marker, and the page's title, which
+   the reader has just passed, a row. */
+@media screen {
+  lf-toc [data-lf-toc-mark] > .lf-toc-marker {
+    display: block;
+  }
+  lf-toc
+    .lf-toc-start:not([data-lf-toc-mark], [data-lf-toc-changed], [data-lf-toc-match]) {
+    display: none;
+  }
+}
+/* An exported file shows every view at once, so a list in one stands in it, where maps
+   fixed to the window would draw over each other. */
+html:not([data-lf-interactive]) [data-lf-view] {
+  --lf-toc-in-view: 1;
+}
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
-  @container style(--lf-allocates-space: 1) {
-    @container (width >= 55rem) {
+  /* The width query stands outside the style query (browser-support.md, "A width query
+     inside a style query"). */
+  @container (width >= 55rem) {
+    @container style(--lf-allocates-space: 1) and (not style(--lf-toc-in-view: 1)) {
       lf-toc {
         --lf-toc-height: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
         position: fixed;
@@ -274,18 +183,8 @@ lf-toc .lf-toc-start-says {
       lf-tabs:not([flow="page"]) lf-toc {
         inset-inline-start: anchor(--lf-tab-panel self-start, 0px);
       }
-      lf-toc:is(:hover, :focus-within) {
-        z-index: 5;
-        transition: none;
-      }
-      /* The nav is the track, as wide as the map's own box, and the first and last labels
-     * extend past their markers into its padding. It takes no pointer, so the pointer
-     * finds the map's own box in the track, under its spine and markers, and the page's
-     * words past it. Only the labels' layer (below) reaches over the page, so at rest
-     * nothing over the page's words is a box Axe reads as covering them. */
       lf-toc .lf-toc-nav {
         height: 100%;
-        border: 0;
         box-sizing: border-box;
         padding: var(--lf-sp-4) 0;
         pointer-events: none;
@@ -299,304 +198,150 @@ lf-toc .lf-toc-start-says {
       lf-toc .lf-toc-disclosure:not([open])::details-content {
         content-visibility: visible;
       }
-      /* The track the spine runs down, and its own stacking context, so the markers stand
-       over the lens, and a changed stretch and the labels' paper under it, among
-       themselves alone. */
       lf-toc .lf-toc-rows {
-        position: relative;
-        isolation: isolate;
         /* A details element with display: contents gives percentages no height. */
         height: calc(var(--lf-toc-height) - 2 * var(--lf-sp-4));
-        --lf-toc-spine-width: 1px;
-        /* Room from the spine to where a label's box, and so its focus ring, starts:
-         half the widest marker with its halo, so the spine, the lens and the markers,
-         which paint over the labels, leave the ring whole. */
-        --lf-toc-ring-room: 8px;
       }
       lf-toc .lf-toc-rows::before {
         content: "";
         position: absolute;
-        z-index: 0;
-        top: 0;
-        bottom: 0;
+        inset-block: 0;
         inset-inline-start: 0;
-        width: var(--lf-toc-spine-width);
+        width: 1px;
         background: var(--lf-border);
       }
-      /* One pixel tall, scaled to the lens's length by the widget's scroll-driven
-       * animation, which the compositor runs. */
+      /* One pixel tall, which its animation scales to the part in view. */
       lf-toc .lf-toc-window {
         display: block;
         position: absolute;
         z-index: 1;
         top: 0;
         inset-inline-start: 0;
-        width: var(--lf-toc-spine-width);
+        width: 1px;
         height: 1px;
+        transform: var(--lf-toc-lens, scaleY(0));
         transform-origin: top;
         background: var(--lf-ok);
       }
-      /* Each marker is a point at its section's place on the map (`--lf-toc-at`,
-       lf-toc.js), which draws its ring and, for a changed section, its stretch of the
-       spine. */
-      lf-toc .lf-toc-markers {
-        display: block;
-      }
-      lf-toc .lf-toc-marker {
-        position: absolute;
-        top: var(--lf-toc-at);
-        inset-inline-start: 0;
-      }
-      /* A section off the map, its heading hidden or no room left for it (lf-toc.js),
-       keeps its label's measure, so the next fit reads it without first showing it. */
-      lf-toc :is(.lf-toc-marker, .lf-toc-labels a)[data-lf-toc-off] {
-        visibility: hidden;
-      }
-      lf-toc .lf-toc-marker::before {
+      /* The paper behind the words. */
+      lf-toc .lf-toc-rows::after {
         content: "";
-        position: absolute;
-        z-index: 2;
-        transform: translateY(-50%);
-        inset-inline-start: calc((var(--lf-toc-spine-width) - var(--lf-toc-dot)) / 2);
-        box-sizing: border-box;
-        --lf-toc-dot: 3px;
-        width: var(--lf-toc-dot);
-        height: var(--lf-toc-dot);
-        border-radius: 50%;
-        background-color: var(--lf-muted);
-        /* A ring's fill stops inside its stroke, so where a changed stretch runs under the
-         marker its edge meets the ring's colour, not a fringe of paper. */
-        background-clip: padding-box;
-      }
-      /* Every marker is an odd number of pixels across, so it centres on the one-pixel
-       spine: an even one stands half a pixel off it, which engines round to a whole
-       pixel to one side. The first marker is the start row's. */
-      lf-toc .lf-toc-marker[data-lf-depth="0"]::before {
-        --lf-toc-dot: 7px;
-        border: 1px solid var(--lf-muted);
-        background-color: var(--lf-ground);
-      }
-      lf-toc .lf-toc-marker:first-child::before {
-        --lf-toc-dot: 9px;
-      }
-      /* A filled marker is one disc, so its fill runs under its stroke, which would
-       otherwise leave a seam between them. */
-      lf-toc .lf-toc-marker[data-lf-current]::before {
-        background-color: var(--lf-ok);
-        background-clip: border-box;
-        border-color: var(--lf-ok);
-      }
-      /* The labels stand in one layer over the spine, apart from the markers, so the map
-     * reveals them, with the paper behind them, as one fade of one box. The layer covers
-     * the nav's height, padding included, and the labels' measure past the track, and
-     * stands under the spine and its markers, which the paper would otherwise hide. At
-     * rest nothing in it takes the pointer, and the moment the map hides, the words past
-     * the track are the page's again while the labels still fade out. Revealed, the
-     * paper's box (`::before`) and the labels on the map take the pointer. The layer's
-     * own setting stays the same, since every label inherits it: switching it would
-     * restyle each label, those off the map too, and the reveal would cost more on a
-     * route of five hundred sections than of ten. The rule names the labels on the map
-     * by the mark they wear (`data-lf-toc-on`, lf-toc.js) rather than as links not off
-     * it, since the browser restyles every element a revealing rule names by its class
-     * or tag, whatever else the rule asks, and the map holds only the labels the track
-     * has room for. Each label stands at its marker's place, hanging half a line above
-     * it. Go-to shows the labels at once rather than fading them in: it reads which
-     * controls show once the frame arming paints is drawn, and a fade begun that frame
-     * still stands at opacity 0, so the labels would get no hint. They still fade out as
-     * Go-to ends. Rejected: a clip path holding the resting map to its track. Returning
-     * at once, it cut every label at the track while the part inside faded; held until
-     * the fade ended, it kept the page's words from the pointer through the fade. */
-      lf-toc .lf-toc-labels {
         position: absolute;
         z-index: -1;
         inset-block: calc(-1 * var(--lf-sp-4));
         inset-inline-start: 0;
-        /* The labels' measure, a short label to a line and a long one in two. */
         inline-size: 320px;
         background: var(--lf-ground);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity var(--lf-motion-fold) ease-out;
       }
-      lf-toc .lf-toc-labels::before {
+      lf-toc li {
+        --lf-toc-indent: calc(14px + 10px * var(--lf-toc-depth));
+        position: absolute;
+        top: var(--lf-toc-at);
+        inset-inline: 0;
+        height: var(--lf-toc-reach);
+        padding: 0;
+      }
+      /* Pale enough for the lens to show over a match. */
+      lf-toc li[data-lf-toc-match="match"]::after {
+        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-ground));
+      }
+      lf-toc li[data-lf-toc-match="active"]::after {
+        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
+      }
+      lf-toc li[data-lf-toc-off] {
+        visibility: hidden;
+      }
+      lf-toc
+        .lf-toc-start:not(
+          [data-lf-toc-mark],
+          [data-lf-toc-changed],
+          [data-lf-toc-match]
+        ) {
+        display: block;
+      }
+      lf-toc .lf-toc-marker {
+        display: block;
+        top: 0;
+      }
+      lf-toc a[aria-current="location"] ~ .lf-toc-marker {
+        border-color: var(--lf-ok);
+        background: var(--lf-ok);
+      }
+      lf-toc li a {
+        position: absolute;
+        display: -webkit-box;
+        inset-inline-start: 8px;
+        inline-size: 312px;
+        box-sizing: border-box;
+        overflow: visible clip;
+        max-height: 2lh;
+        padding-block: 0 2px;
+        padding-inline: calc(var(--lf-toc-indent) - 8px) 2px;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        top: -0.5lh;
+        --lf-ring-at: var(--lf-focus-ring-inset);
+      }
+      lf-toc .lf-toc-rows[data-lf-compact] a {
+        max-height: 1lh;
+        font: var(--lf-font-small);
+        -webkit-line-clamp: 1;
+      }
+      lf-toc .lf-toc-rows[data-lf-compact] .lf-toc-start a {
+        font: var(--lf-font-heading);
+      }
+      /* The track's part of each row, so a pointer resting on the rule is on its link. */
+      lf-toc .lf-toc-link::before {
         content: "";
         position: absolute;
-        inset: 0;
-      }
-      lf-toc:is(:hover, :focus-within) .lf-toc-labels {
-        opacity: 1;
-      }
-      lf-toc:is(:hover, :focus-within) .lf-toc-labels::before,
-      lf-toc:is(:hover, :focus-within) .lf-toc-labels [data-lf-toc-on] {
+        inset-block: 0;
+        inset-inline-start: -8px;
+        inline-size: 40px;
         pointer-events: auto;
       }
+      /* The revealing rules name the words by `data-lf-toc-on`, which only the labels on
+         the map wear, since a rule that names a class restyles every element with it. */
+      lf-toc [data-lf-toc-on],
+      lf-toc .lf-toc-rows::after {
+        opacity: 0;
+        transition: opacity var(--lf-motion-fold) ease-out;
+      }
+      lf-toc:is(:hover, :focus-within) {
+        z-index: 5;
+        transition: none;
+      }
+      lf-toc:is(:hover, :focus-within) [data-lf-toc-on],
+      lf-toc:is(:hover, :focus-within) .lf-toc-rows::after {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      /* Go-to reads what shows as it arms, so nothing fades in for it. */
       @scope (body[data-lf-go-to-active] lf-toc) {
         :scope:is(lf-toc) {
           z-index: 5;
           transition: none;
         }
-        :scope:is(lf-toc) .lf-toc-labels {
+        :scope:is(lf-toc) [data-lf-toc-on],
+        :scope:is(lf-toc) .lf-toc-rows::after {
           opacity: 1;
+          pointer-events: auto;
           transition: none;
         }
-        :scope:is(lf-toc) .lf-toc-labels::before,
-        :scope:is(lf-toc) .lf-toc-labels [data-lf-toc-on] {
-          pointer-events: auto;
-        }
-      }
-      lf-toc .lf-toc-labels :is(.lf-toc-start, ol, li) {
-        display: contents;
-      }
-      /* A label clips only its block axis, for its two-line clamp, so its pointer strip
-       (below) can reach back over the spine. So a word wider than the label, such as a
-       long identifier, breaks wherever it must, whatever wrapping the page sets, rather
-       than painting past the labels' paper over the page. */
-      lf-toc .lf-toc-labels a {
-        position: absolute;
-        display: -webkit-box;
-        top: calc(var(--lf-sp-4) + var(--lf-toc-at));
-        inset-inline: var(--lf-toc-ring-room) 0;
-        overflow: visible clip;
-        overflow-wrap: anywhere;
-        max-height: 2lh;
-        padding-block: 0 2px;
-        padding-inline: calc(14px - var(--lf-toc-ring-room) + var(--lf-toc-indent)) 2px;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        translate: 0 -0.5lh;
-      }
-      /* The resting layer takes no pointer (above), so each link takes it on a strip from
-       its start to the track's end. A pointer that comes to rest on the spine then
-       stands on that row's link, its hover and tooltip, as on the revealed map; on the
-       map's own box it would wait for a further move to reach the link once the layer
-       took the pointer. */
-      lf-toc .lf-toc-link::before {
-        content: "";
-        position: absolute;
-        inset-block: 0;
-        inset-inline-start: calc(-1 * var(--lf-toc-ring-room));
-        inline-size: 40px;
-        pointer-events: auto;
-      }
-      lf-toc .lf-toc-start a {
-        font: var(--lf-font-title);
-      }
-      /* The spine is the map's rule, and its markers stand on it, so a section's mark is
-       its marker, which shows at rest too: a ring of the mark's colour, where a
-       subsection's point grows to such a ring. Where you are keeps its fill in your ink,
-       inside the disc for an On Me item. A changed section's stretch of the spine runs
-       from its marker to the next one, under the lens, so the lens still shows the part
-       in view. Its caps run half its width past each marker, as the outline's run past
-       each row (above), so every end lies under a marker. */
-      lf-toc .lf-toc-mark,
-      lf-toc .lf-toc-labels :is(.lf-toc-start, li)::after {
-        display: none;
-      }
-      lf-toc .lf-toc-marker[data-lf-toc-mark]::before {
-        box-shadow: var(--lf-toc-halo);
-      }
-      lf-toc .lf-toc-marker[data-lf-toc-mark]:not([data-lf-current])::before {
-        border: 1px solid var(--lf-toc-mark);
-        background-color: var(--lf-ground);
-      }
-      lf-toc .lf-toc-marker:not([data-lf-depth="0"])[data-lf-toc-mark]::before {
-        --lf-toc-dot: 5px;
-      }
-      lf-toc .lf-toc-marker[data-lf-toc-changed]::after,
-      lf-toc .lf-toc-marker[data-lf-toc-match]::after {
-        content: "";
-        position: absolute;
-        top: -1.5px;
-        inset-inline-start: calc(var(--lf-toc-spine-width) / 2 - 1.5px);
-        width: 3px;
-        height: calc(var(--lf-toc-reach, 0px) + 3px);
-        border-radius: 999px;
-        background: var(--lf-muted);
-      }
-      /* On the map spine, soften the search stretches toward paper so the 1px
-       * full-strength `--lf-ok` viewport lens (`z-index: 1`) stays legible over both
-       * amber match stretches and the green active stretch. */
-      lf-toc .lf-toc-marker[data-lf-toc-match="match"]::after {
-        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-ground));
-      }
-      lf-toc .lf-toc-marker[data-lf-toc-match="active"]::after {
-        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
-      }
-      lf-toc :is(.lf-toc-start a, li a[aria-current="location"]):not(:hover, :focus) {
-        color: var(--lf-ink-2);
-      }
-      lf-toc [data-lf-toc-match="active"] > .lf-toc-link:not(:hover, :focus) {
-        color: var(--lf-ink);
-      }
-      lf-toc a {
-        --lf-ring-at: var(--lf-focus-ring-inset);
-      }
-      /* A crowded map gives each label one line in a smaller face before it leaves a
-       level of sections off the map (lf-toc.js). */
-      lf-toc .lf-toc-nav[data-lf-compact] :is(.lf-toc-start, li) a {
-        max-height: 1lh;
-        font: var(--lf-font-small);
-        -webkit-line-clamp: 1;
-      }
-      lf-toc .lf-toc-nav[data-lf-compact] .lf-toc-start a {
-        font: var(--lf-font-heading);
       }
     }
   }
 }
 @media (forced-colors: active) {
   lf-toc .lf-toc-rows::before,
-  lf-toc .lf-toc-marker::before {
-    forced-color-adjust: none;
-    background: CanvasText;
-    border-color: CanvasText;
-  }
-  /* The ring's own border rule outranks the one above. */
-  lf-toc .lf-toc-marker[data-lf-depth="0"]::before {
-    background: Canvas;
-    border-color: CanvasText;
-  }
-  lf-toc :is(.lf-toc-start, li, .lf-toc-marker)[data-lf-toc-changed]::after {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
-  lf-toc
-    :is(
-      .lf-toc-start,
-      li,
-      .lf-toc-toggle,
-      .lf-toc-marker
-    )[data-lf-toc-match="match"]::after {
-    forced-color-adjust: none;
-    background: Mark;
-  }
-  lf-toc
-    :is(
-      .lf-toc-start,
-      li,
-      .lf-toc-toggle,
-      .lf-toc-marker
-    )[data-lf-toc-match="active"]::after {
-    forced-color-adjust: none;
-    background: Highlight;
-  }
-  /* An On Me item's disc can't be a tint here, so it is a second ring the colours
-     keep. */
-  lf-toc [data-lf-toc-mark] {
-    --lf-toc-mark: CanvasText;
-  }
-  lf-toc [data-lf-toc-mark="on-me"] {
-    --lf-toc-halo: 0 0 0 1.5px Canvas, 0 0 0 3px CanvasText;
-  }
-  lf-toc .lf-toc-mark,
-  lf-toc .lf-toc-marker[data-lf-toc-mark]:not([data-lf-current])::before {
-    forced-color-adjust: none;
-    background: Canvas;
-  }
   lf-toc .lf-toc-window,
-  lf-toc .lf-toc-marker[data-lf-current]::before {
+  lf-toc .lf-toc-marker,
+  lf-toc li::after {
     forced-color-adjust: none;
-    background: Highlight;
-    border-color: Highlight;
+    --lf-border: CanvasText;
+    --lf-muted: CanvasText;
+    --lf-toc-mark: CanvasText;
+    --lf-ground: Canvas;
+    --lf-ok: Highlight;
+    --lf-warn: Mark;
   }
 }

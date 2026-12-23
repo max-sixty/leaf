@@ -2,18 +2,31 @@
 
 import gzip
 import json
+import os
+import signal
+import subprocess
+import sys
 import time
+from types import SimpleNamespace
 
+import psutil
 import pytest
 from click.testing import CliRunner
+from interact_support import record_claim, wait_for
 
+from leaf.base.machine import SETTINGS_FILE, settings_path
+from leaf.base.state import state_home
 from leaf.commands.cli import cli
+from leaf.log import observation_log
 from leaf.log.observation_log import (
+    DAY,
     OBSERVATIONS_ARCHIVE_DIR,
     OBSERVATIONS_FILE,
     admit_batch,
     append_observations,
     client_records,
+    expire_observations,
+    kept,
     observation_time,
     read_observations,
 )
@@ -232,6 +245,204 @@ def test_cli_records_the_result_a_page_command_printed(page_dir, monkeypatch):
     assert set(records[-1]["findingCodes"]) == {
         finding["code"] for finding in json.loads(check.stdout)["findings"]
     }
+
+
+def test_a_command_never_lists_the_machines_processes(page_dir, monkeypatch):
+    """Listing them slows as the machine fills, so a command that did would slow
+    every other `leaf` command with it."""
+
+    def listed(*_args, **_kwargs):
+        raise AssertionError("a command listed the machine's processes")
+
+    monkeypatch.setattr(psutil, "pids", listed)
+    monkeypatch.setattr(psutil, "process_iter", listed)
+    result = CliRunner().invoke(cli, ["page", "state", str(page_dir)])
+    assert result.exit_code == 0, result.output
+    [record] = read_observations(page_dir, types=("leaf_command",))
+    assert record["command"] == "page state"
+
+
+def test_a_record_keeps_only_what_the_batch_schema_lists():
+    """A field nobody listed stays out, at any depth, and a listed one holds only as
+    much of its value as its declared shape."""
+    entry = observation(
+        1,
+        "keydown",
+        target=['input#plan[name="secret"]', "lf-options#secret", {"tag": "div"}],
+        nodes=[3, "secret", True],
+        control="button#secret",
+        textBox="secret",
+        key="s",
+        code="KeyS",
+        modifiers=["Shift", "secret"],
+        pointer={"x": 4, "y": 2.5, "type": "secret", "secret": 1},
+        error={"message": "secret"},
+        files=[{"name": "secret.txt", "size": 9}],
+        value="secret",
+        secret=1,
+    )
+    [record] = kept([entry])
+    assert record == {
+        **observation(1, "keydown"),
+        "target": ["input", "lf-options"],
+        "nodes": [3],
+        "control": "button",
+        "modifiers": ["Shift"],
+        "pointer": {"x": 4, "y": 2.5},
+    }
+    [enter] = kept([observation(2, "keydown", key="Enter", repeat=False)])
+    assert (enter["key"], enter["repeat"]) == ("Enter", False)
+
+
+def aged(path, days):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(path.name)
+    written = time.time() - days * DAY
+    os.utime(path, (written, written))
+    return path
+
+
+@pytest.mark.parametrize(
+    "stated, account, deletes",
+    [
+        (None, None, True),
+        ("full_trace = false", 'host = "box"', True),
+        ("full_trace = true", None, False),
+        (None, "full_trace = true", False),
+        ("full_trace = false", "full_trace = true", False),
+        ("full_trace = [", None, False),
+        ('full_trace = "true"', None, False),
+        (None, "full_trace = [", False),
+    ],
+)
+def test_old_traces_go_only_where_no_settings_keep_them(
+    page_dir, tmp_path, monkeypatch, stated, account, deletes
+):
+    """The settings a process reads are its environment's, which a test or a preview
+    changes, so those in the account's own home are asked as well. The pages reached
+    are every page the state home knows, served again or not."""
+    home = tmp_path / "account"
+    monkeypatch.setattr(
+        observation_log.pwd, "getpwuid", lambda _: SimpleNamespace(pw_dir=str(home))
+    )
+    for path, text in (
+        (settings_path(), stated),
+        (home / ".config" / SETTINGS_FILE, account),
+    ):
+        if text is not None:
+            path.parent.mkdir(parents=True)
+            path.write_text(text)
+    record_claim(page_dir)
+    unserved = state_home() / "pages" / "unserved"
+    old = [
+        aged(page / name, 15)
+        for page in (page_dir, unserved)
+        for name in (
+            OBSERVATIONS_FILE,
+            f"{OBSERVATIONS_ARCHIVE_DIR}/20260101T000000Z-aaaaaaaa.jsonl.gz",
+            f"{OBSERVATIONS_ARCHIVE_DIR}/20260101T000000Z-bbbbbbbb.jsonl",
+            f"{OBSERVATIONS_ARCHIVE_DIR}/.leaf-cccccccc.tmp",
+        )
+    ]
+    # Beside a trace too young to go, files of the user's own, in a directory that
+    # became a page or whose `observations/` they keep data in.
+    archives = page_dir / OBSERVATIONS_ARCHIVE_DIR
+    others = [
+        aged(archives / "20260102T000000Z-dddddddd.jsonl.gz", 13),
+        aged(archives / "station-7.csv", 400),
+        aged(archives / "notes.jsonl", 400),
+        aged(page_dir / "notes.jsonl", 400),
+        aged(state_home() / OBSERVATIONS_FILE, 400),
+    ]
+    # A page whose `observations/` is a link to another directory.
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    others.append(aged(elsewhere / "20260101T000000Z-aaaaaaaa.jsonl", 400))
+    linked = state_home() / "pages" / "linked"
+    linked.mkdir()
+    (linked / OBSERVATIONS_ARCHIVE_DIR).symlink_to(elsewhere)
+
+    expire_observations()
+
+    assert [path for path in old if path.exists()] == ([] if deletes else old)
+    assert all(path.exists() for path in others)
+
+
+@pytest.mark.parametrize("linked", ["file", "directory"])
+def test_old_traces_stay_where_the_settings_link_leads_nowhere(
+    page_dir, tmp_path, monkeypatch, linked
+):
+    """Settings kept on a volume that isn't mounted can still ask for a full trace."""
+    monkeypatch.setattr(
+        observation_log.pwd, "getpwuid", lambda _: SimpleNamespace(pw_dir=str(tmp_path))
+    )
+    record_claim(page_dir)
+    trace = aged(page_dir / OBSERVATIONS_FILE, 15)
+    link = settings_path() if linked == "file" else settings_path().parent
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(tmp_path / "unmounted")
+
+    expire_observations()
+    assert trace.exists()
+
+    link.unlink()
+    expire_observations()
+    assert not trace.exists()
+
+
+def test_a_file_systems_clock_on_another_day_loses_no_row(tmp_path, monkeypatch):
+    tomorrow = time.time() + DAY
+    monkeypatch.setattr(observation_log, "time", SimpleNamespace(time=lambda: tomorrow))
+    for sequence in (1, 2):
+        append_observations(
+            tmp_path, client_records("tab", "/", [observation(sequence)])
+        )
+    assert [row["sequence"] for row in read_observations(tmp_path)] == [1, 2]
+
+
+def test_a_new_day_starts_a_new_trace_file(tmp_path):
+    """A page used every day keeps no file that mixes old rows with new, and an archive
+    is as old as its newest row, so an old row goes while the page is still in use."""
+    append_observations(tmp_path, client_records("tab", "/", [observation(1)]))
+    trace = tmp_path / OBSERVATIONS_FILE
+    written = time.time() - 3 * DAY
+    os.utime(trace, (written, written))
+
+    append_observations(tmp_path, client_records("tab", "/", [observation(2)]))
+
+    [archive] = (tmp_path / OBSERVATIONS_ARCHIVE_DIR).iterdir()
+    assert archive.stat().st_mtime == pytest.approx(written, abs=1)
+    assert [json.loads(line)["sequence"] for line in trace.open()] == [2]
+    assert [row["sequence"] for row in read_observations(tmp_path)] == [1, 2]
+
+
+def test_a_starting_server_deletes_old_traces(page_dir, tmp_path, spawn):
+    neighbour = aged(state_home() / "pages" / "unserved" / OBSERVATIONS_FILE, 15)
+    serve = """
+import pwd, sys
+from pathlib import Path
+from types import SimpleNamespace
+
+pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=sys.argv[2])
+from leaf.pages.hosting import cmd_serve
+
+cmd_serve(Path(sys.argv[1]), persistent=True, harness=None)
+"""
+    server = spawn(
+        [sys.executable, "-c", serve, str(page_dir), str(tmp_path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        wait_for(
+            neighbour.exists,
+            lambda standing: not standing,
+            failure="the server left its neighbour's old trace",
+        )
+    finally:
+        server.send_signal(signal.SIGINT)
+        server.communicate()
 
 
 def test_observations_rotate_to_gzip_archives_and_read_seamlessly(

@@ -6,7 +6,7 @@ import {
   HTTP_SESSION_COOKIE,
   SESSION_COOKIE,
   activeCookie,
-  activeFromCookie,
+  activeScope,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
@@ -39,7 +39,7 @@ const routes = {
 };
 const manifest = {
   release: "a".repeat(64),
-  protocol: 60,
+  scope: "60.1",
   drafts_format: "leaf-drafts/51",
   routes,
   pages,
@@ -110,51 +110,29 @@ describe("website page routing", () => {
 
   it("marks private state for only its page and record scope", () => {
     const root = "/examples/triage-board";
-    const protocol = `${manifest.protocol}.1`;
-    expect(
-      activeFromCookie(
+    const protocol = manifest.scope;
+    for (const [cookie, secure, scope] of [
+      [
         `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}`,
         true,
-        root,
         protocol,
-      ),
-    ).toBe(true);
-    expect(
-      activeFromCookie(
+      ],
+      [
         `${HTTP_ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}`,
         false,
-        root,
         protocol,
-      ),
-    ).toBe(true);
-    expect(
-      activeFromCookie(
+      ],
+      [
         `${HTTP_ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}`,
         true,
-        root,
-        protocol,
-      ),
-    ).toBe(false);
-    expect(
-      activeFromCookie(
-        `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${manifest.protocol + 1}.1`,
-        true,
-        root,
-        protocol,
-      ),
-    ).toBe(false);
-    expect(
-      activeFromCookie(
-        `${ACTIVE_COOKIE_PREFIX}-root=${protocol}`,
-        true,
-        root,
-        protocol,
-      ),
-    ).toBe(false);
-    expect(
-      activeFromCookie(`${ACTIVE_COOKIE_PREFIX}=${protocol}`, true, root, protocol),
-    ).toBe(false);
-    expect(activeFromCookie(null, true, root, protocol)).toBe(false);
+        null,
+      ],
+      [`${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=61.1`, true, "61.1"],
+      [`${ACTIVE_COOKIE_PREFIX}-root=${protocol}`, true, null],
+      [`${ACTIVE_COOKIE_PREFIX}=${protocol}`, true, null],
+      [null, true, null],
+    ] as const)
+      expect(activeScope(cookie, secure, root)).toBe(scope);
     // A page's activation must not alias another path, including the root sentinel.
     const roots = ["/", "/root", "/examples/a_b", "/examples/a/b", "/examples/a%2Fb"];
     expect(activeCookie(true, "/review(draft)", protocol)).toBe(
@@ -163,8 +141,8 @@ describe("website page routing", () => {
     for (const selected of roots) {
       const cookie = activeCookie(true, selected, protocol).split(";", 1)[0];
       for (const candidate of roots)
-        expect(activeFromCookie(cookie, true, candidate, protocol)).toBe(
-          candidate === selected,
+        expect(activeScope(cookie, true, candidate)).toBe(
+          candidate === selected ? protocol : null,
         );
     }
     expect(activeCookie(true, root, protocol)).toBe(

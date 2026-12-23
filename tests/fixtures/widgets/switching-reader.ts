@@ -1,14 +1,15 @@
 /* A page's own conversation reader (`PrimaryReader`) that draws each thread whole
  * (`kind: "thread"`) until its Split button switches it to a part for each message
  * (`kind: "message"`) and one for the reply (`kind: "reply"`), each in a place of its
- * own: `.whole-slot`, `.msg-slot` and `.reply-slot`. */
+ * own: `.whole-slot`, `.msg-slot` and `.reply-slot`; its Reply button switches it to the
+ * reply part alone. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { PrimaryReader, type PrimaryEvent, ThreadPart } from "/runtime/threads.js";
 
 type Threads = Extract<PrimaryEvent, { _tag: "Threads" }>["threads"];
 const ThreadsSchema = Schema.declare((value): value is Threads => Array.isArray(value));
-const Mode = Schema.Literals(["whole", "split"]);
+const Mode = Schema.Literals(["whole", "split", "reply"]);
 
 const Message = UiSchema.TaggedEnum({
   Open: { token: Schema.Number },
@@ -47,6 +48,11 @@ const SwitchingReader = Html.component({
               .class("switch-split")
               .on("click", Message.SetMode({ mode: "split" }))
               .children("Split"),
+            h.button
+              .key("reply")
+              .class("switch-reply")
+              .on("click", Message.SetMode({ mode: "reply" }))
+              .children("Reply"),
             model.threads.map((thread) =>
               model.mode === "whole"
                 ? ThreadPart(h, {
@@ -54,7 +60,7 @@ const SwitchingReader = Html.component({
                     props: { kind: "thread", thread: thread.key, class: "whole-slot" },
                   })
                 : h.div.key(`split-${thread.key}`).children(
-                    thread.turns.map((turn) =>
+                    (model.mode === "split" ? thread.turns : []).map((turn) =>
                       ThreadPart(h, {
                         key: `msg-${turn.key}`,
                         props: {

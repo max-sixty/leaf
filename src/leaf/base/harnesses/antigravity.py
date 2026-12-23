@@ -293,7 +293,7 @@ class AntigravityHarness(EnvironmentHarness):
         stays fixed across steps and post-close subagent waits, so page servers
         do not re-fold on every step, and advances whenever a later turn opens.
         For `idle`, return the harness update timestamp so an interrupted open
-        turn compares `since >= renewed` cleanly (`activity.claimant_turn`)."""
+        turn compares `since >= opened` cleanly (`activity.claimant_turn`)."""
         conversation = antigravity_conversation(self.session)
         if conversation:
             state = conversation.get("state") or {}

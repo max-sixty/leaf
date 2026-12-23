@@ -7,27 +7,26 @@ order against every other. What may be appended under the lease is
 `event_contracts`' to say, and how a line is written and read back is `event_log`'s.
 The acknowledgement cursor (`acknowledged`) is read from the log under it.
 
-A transaction finishes interrupted activations before admitting a reader
-(`revision_activation.finish_activations`), appending through admission under
-this same transaction.
-
 Cold harness hooks ask which pages a session holds (`held_pages`), and Codex's tool
-hook opens a transaction after every tool call, so process inspection (`harness`),
-page-event semantics (`activity`) and the finishing of an activation, which loads
-admission (`revision_activation`), are imported only in the functions that use
+hook opens a transaction after every tool call, so process inspection (`harness`)
+and page-event semantics (`activity`) are imported only in the functions that use
 them."""
 
 from __future__ import annotations
 
 import sys
+import time
+import traceback
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.claims import CLAIM, claim_path, claims_lock, remove_claim
-from leaf.base.files import unfinished_activations
+from leaf.base.event_reader import read_events
+from leaf.base.files import list_revisions
 from leaf.base.leases import serving_locked
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.service import (
     claim_is_active,
     claim_names_session,
@@ -44,10 +43,10 @@ from leaf.base.service import (
 from leaf.base.sessions import session_lock_path
 from leaf.base.state import EVENTS_FILE, flocked, replace_bytes
 from leaf.log.event_log import (
-    append_event_unlocked,
+    append_records_unlocked,
     end_last_line,
     initialized,
-    read_events,
+    only_newline_missing,
     session_context,
 )
 
@@ -69,7 +68,9 @@ class ClaimTransition(NamedTuple):
 
 class PageTransaction:
     """One page transition serialized by its append-only log. A `deadline`
-    bounds the wait for the log's lock (`flocked`)."""
+    bounds the wait for the log's lock (`flocked`), and one already past raises
+    TimeoutError even where the lock is free, since a hook that late may have its
+    output discarded, so it must confirm nothing."""
 
     def __init__(self, page_dir: Path, *, deadline: float | None = None):
         self.page_dir = page_dir.resolve()
@@ -80,14 +81,13 @@ class PageTransaction:
 
     def __enter__(self):
         self._events = None
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise TimeoutError(f"the deadline for {self.page_dir} has passed")
         self._lock = flocked(self.page_dir / EVENTS_FILE, deadline=self.deadline)
         self._log = self._lock.__enter__()
         try:
-            end_last_line(self._log)
-            if pending := unfinished_activations(self.page_dir, self.events):
-                from leaf.records.revision_activation import finish_activations
-
-                finish_activations(self, pending)
+            if only_newline_missing(self._log):
+                end_last_line(self._log)
         except BaseException:
             self._lock.__exit__(*sys.exc_info())
             raise
@@ -204,19 +204,19 @@ class PageTransaction:
             self._events = read_events(self.page_dir)
         return self._events
 
-    def _append_record(self, event: dict) -> dict:
-        """Write one admitted record under this transaction's log lease.
+    def _append_records(self, records: list[dict]) -> list[dict]:
+        """Write admitted records in one write under this transaction's log lease.
 
         The lease is this class's to hold, so the write is this class's to make;
-        what makes a record admissible is not. `event_contracts.append_admitted`
-        is the one caller — every writer reaches the log through that door, and
-        nothing else here may append."""
+        what makes a record admissible is not. Every record comes from
+        `event_contracts.admitted_events`, through `append_all_admitted` or an
+        activation (`revision_activation`), and nothing else here may append."""
         try:
-            return append_event_unlocked(
+            return append_records_unlocked(
                 self._log,
-                event,
+                records,
                 self.events,
-                context=session_context(event.get("session"), self.claim),
+                lambda record: session_context(record.get("session"), self.claim),
             )
         finally:
             self._events = None
@@ -243,13 +243,75 @@ def restore_page_claim(page_dir: Path, transition: ClaimTransition | None) -> No
 def held_pages(session_id: str | None) -> list:
     """Active pages one session holds, or every session when id is None. A
     reader that must keep running for the rest, as a hook or a watch must, reads
-    each inside `refusals.reading_page()` and skips one it can't read."""
+    each inside `reading_page` and skips one it can't read."""
     pages = {
         Path(claim["page"])
         for claim in claim_records(session_id)
         if claim_is_active(claim) and initialized(Path(claim["page"]))
     }
     return sorted(pages, key=str)
+
+
+@contextmanager
+def reading_page(page_dir: Path) -> Generator[None]:
+    """Refuse the page a reader of all the session's pages reads in this block as
+    unreadable (`refusals.PageUnreadable`) where the reading fails, whichever of its
+    readings fails. Any other refusal, or a page whose files went while it was read,
+    passes as it came.
+
+    A package broken since `page init` refuses the reading, or merges and fails
+    whatever reads the damage, since a reader takes the registry unvalidated
+    (`layer.compose_vocabulary`). So a reading that failed any other way has the
+    registries its revisions select validated, to tell a broken package from an
+    unreadable log or a fault of Leaf's. A broken sheet or module fails no reading,
+    since only composing the layer judges those."""
+    try:
+        yield
+    except (FileNotFoundError, PageUnreadable):
+        raise
+    except Exception as error:
+        from leaf.source.registry.contract import RegistryError
+        from leaf.source.registry.storage import IncompatibleLayer
+
+        if isinstance(error, RegistryError) and not isinstance(
+            error, IncompatibleLayer
+        ):
+            raise PageUnreadable(str(error), page_dir, damaged=True) from error
+        if isinstance(error, Refused):
+            raise
+        if refused := _refused_registry(page_dir):
+            raise PageUnreadable(str(refused), page_dir, damaged=True) from error
+        frames = traceback.extract_tb(error.__traceback__)
+        at = (
+            f" ({Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
+        )
+        raise PageUnreadable(
+            f"{type(error).__name__}: {error}{at}", page_dir
+        ) from error
+
+
+def _refused_registry(page_dir: Path) -> Refused | None:
+    """Why the registry one of the page's revisions selects is refused, or None where
+    none is. A validation that fails without refusing says nothing of the packages, nor
+    does a page whose log, or whose versions' files, can't be read."""
+    from leaf.source.layer import selected_registry
+    from leaf.source.registry.contract import RegistryError
+    from leaf.source.revision_artifact import read_revision
+
+    try:
+        revisions = list_revisions(page_dir)
+    except Exception:
+        return None
+    for revision in revisions:
+        try:
+            selected_registry(
+                read_revision(page_dir, revision).manifest["layer"], page_dir
+            )
+        except RegistryError as refused:
+            return refused
+        except Exception:
+            continue
+    return None
 
 
 def acknowledged(events: list) -> int:

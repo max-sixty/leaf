@@ -1,42 +1,29 @@
 # Threads
 
-Open a thread when the answer depends on the user. Add `--question` to put the message
-on their On Me list until they answer (or offer a choice widget when answers are listable,
-per "Ask for a pick"). Anchor it to a quoted passage, an element id, a visual part, or the
-page as a whole, a page comment:
+An update from the user arrives as a delivery. Its `handling` says how to answer, and
+its `answer.ref` is what `leaf thread reply` takes. Each command's `--help` gives its
+flags. This file covers the rest: opening a thread, writing a message, and what to do
+with a thread as its subject moves on.
+
+## Open a thread
+
+Open a thread to ask the user something or to tell them something about one place on the
+page. `--question` keeps it on their On Me list until they answer. Anchor it to a quoted
+passage, an element id or a visual part, or to nothing for a comment on the whole page:
 
 ```bash
 leaf thread create <page> --quote "<passage in the current page>" --title "…" --question --text "…?"
-leaf thread create <page> --element <element-id> --title "…" --text "…"
 leaf thread create <page> --element <visual-id> --part <part-id> --title "…" --text "…"
-leaf thread create <page> --title "…" --question --text "…?"
 ```
 
-A visual is a widget whose `leaf page reference <page>` entry declares `visual`. When
-that entry lists prefixes, `leaf page state <page> <visual-id>` returns drawn part ids
-and labels under `widget.parts` on demand (drawing once and caching them when no render
-pass has read the current revision and data yet), and whole-page `leaf page state <page>`
-includes cached `parts` under `elements.<id>.parts` without launching a browser. Both
-`leaf thread create --part` and `leaf thread reply --part` also draw on demand when
-needed. Parts drawn only on demand (such as a chart data point or closed view) are named
-per the widget's guidance.
+Quote exact words that occur once in the active revision. Inside a widget, they must all
+fall within one of its parts. A visual is a widget whose `leaf page reference <page>`
+entry declares `visual`, and `leaf page state <page> <visual-id>` lists its part ids
+under `widget.parts`. To name a thread in a later command, give the id of any message in
+it.
 
-`leaf thread create` anchors in the active revision as the user sees it: quote exact
-unique words within one widget part (including script- or data-drawn words inside
-`--element`). Unplaced or duplicate quotes fall back to `--element` or a page comment
-(reported in the command's note), and missing or retired `--element` ids are
-refused. The opening comment's `id` is the thread id; `leaf page state <page> <message>`,
-`reply`, `edit`, `resolve`, and `reopen` accept any message id in the thread.
-
-Link directly to a thread by adding `thread=<message-id>` to the page URL (preserving any
-existing query parameters; a reply id lands on that reply, and adding `#element-id` lands
-on the element with the thread open without scrolling away; startup input cancels
-auto-open). Copy link and the open address bar use the same `thread=` parameter. When the
-user comments on repeated text that surrounding context cannot disambiguate, the comment
-carries `anchor.detached: true` and keeps its quote in Threads.
-
-Threads lists each thread by its title, a few words naming its subject. Give one
-with `--title` when you open a thread with `leaf thread create`. When the user opens a
+Threads lists each thread by its title: the question it asks, or a few words naming its
+subject. Give one with `--title` when you open a thread with `leaf thread create`. When the user opens a
 thread, Leaf titles it automatically (falling back to the opening words or quote when
 needed).
 
@@ -44,8 +31,10 @@ needed).
 leaf thread create <page> --element <element-id> --title "Afternoon workshop" --text "…"
 ```
 
-Keep titles stable; rename only when the subject moves on via
-`leaf thread edit <page> <message> --title "<a few words>"` (adds no message).
+To link to a thread, add `thread=<message-id>` to the page's URL and keep the parameters
+it has.
+
+## Write a message
 
 A message is Markdown, and HTML in it draws where you write it, as on GitHub: a formula
 inside a sentence, a native table, a bounded log, or a choice ("Ask for a pick" below).
@@ -57,10 +46,11 @@ blank lines in a Markdown fence or a `<pre>` starting on its own line after a bl
 (surrounded by blank lines inside a widget). Inline HTML stays in its paragraph with
 Markdown active inside it; write literal `<` in backticks or as `&lt;`. Use fresh element
 ids not used in any revision or earlier message. Leaf validates message HTML (refusing
-document declarations or `<style>`/`<link rel=stylesheet>`) and draws data widgets (charts,
-diagrams) once before posting, refusing draw failures (without a browser, failures arrive
-as `error` events when opened). Use `<lf-sample>` for live practice pages
-(`live-samples.md`):
+document declarations or `<style>`/`<link rel=stylesheet>`) and draws data widgets
+(charts, diagrams) once before posting, refusing draw failures (without a browser,
+failures arrive as `error` events when opened). A message leaves out scripts, handlers
+such as `onclick`, styles (`style` and an SVG's `<style>`), frames, and an SVG's `<use>`
+and `<foreignObject>`, and says nothing of it. Use `<lf-sample>` for live practice pages and their scripts (`live-samples.md`):
 
 ```bash
 leaf thread reply <answer.ref> --done <<'EOF'
@@ -84,83 +74,9 @@ there in words rather than linking back to it; keep threads anchored where their
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
 
-Use `--text` for one-liners and `--file` or stdin heredoc for longer text. Use a `math`
-fence for display formulas and `<code class="language-math">` inline (escaping Markdown
-syntax like `\\{` and `\*`, per `page-authoring.md`, "Markup"). Attach images via
-`leaf page media <page> <file>` and a Markdown image of the printed path.
-
-`leaf thread reply` takes either a delivered `answer.ref` or `<page> <message>`:
-
-```bash
-leaf thread reply <answer.ref> --done --text "The deploy passed."
-leaf thread reply <page> <message> --text "The monitoring window has ended."
-```
-
-Use the full `answer.ref` to answer a delivered update or post progress on it (settling
-every waiting input in the thread up to that ref; Leaf refuses stale refs if the user
-replied or undid since, and delivers the change). Multiple replies at the newest ref are
-allowed (use `--task` if work remains). Posting by `<page> <message>` answers no
-update. `leaf page state` shows the current usable `ref` on each owed `answer`.
-
-Successful answers check and activate saved `index.html` (with the first reply on a
-revision reporting `page check` advice); progress and failure reports stay on the active
-revision. Rerunning an identical `ref`, text, and flags is a no-op. Forward `answer.ref`
-to a command hub worker per its coordinator instructions.
-
-## Preserve revised anchors
-
-When a revision rewrites or cuts a thread's words, move the thread onto the replacement
-(or the words carrying its point) in the reply reporting the change, using `--element`
-narrowed by `--quote` or `--part` (the thread head keeps the original quote marked as
-changed):
-
-```bash
-leaf thread reply <answer.ref> --done --element <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
-```
-
-Check every open thread a revision or an edit to a bound file affects, not only ones you
-answer this turn. `leaf page check` and your answers name the threads whose words a change
-may have dropped, with the flags that place them. Detached threads stay open in Threads
-and can later move to a real replacement (open a new thread for a different subject).
-Don't resolve a thread to clear a broken anchor: resolved threads keep their old anchor if
-reopened.
-
-Every answer declares whose turn it leaves:
-
-- `--question`: the user's (a decision, something to try/review, or an answer/permission),
-  putting the reply on On Me. Include a choice widget when answers are listable ("Ask for a
-  pick" below) so the widget owns the On Me ask; plain text puts `message:<id>` on On Me
-  until they reply, react, or resolve. Repeat `--question <id>` for each prior question
-  their reply left standing (since any reply clears On Me); ask new questions with bare
-  `--question`.
-- `--task "<what you owe>"`: yours beyond this turn, opening a task under the reply's id
-  until `leaf task status <page> <reply-id> done` ([Long-running work](conversation-loop.md#long-running-work)).
-  Starts `waiting` (with a reminder if unstarted or stalled at turn end); add `--running "<line>"` to
-  start it immediately, `--later` for deferred work, `--on-hold "<what>"` when blocked
-  externally (listed under `on_hold` on future deliveries per
-  [conversation loop](conversation-loop.md#delivered-event-batches)), or
-  `--gates widget:<id>` when a decision waits on it. Move existing tasks between states via
-  `leaf task status`.
-- `--done`: nobody's; delivers what was asked and leaves no user decision.
-- `--no-reply`: nobody's, quietly (no text, bubble, unread mark, or reopen), for pure
-  acknowledgements such as 👍 or `"thanks!"`.
-
-Add `--resolve` alongside `--done`, `--no-reply`, or `<page> <message>` to close the
-thread atomically in the same command (refused with `--question`, `--task`,
-`--ephemeral`, or an asking widget).
-
-```bash
-leaf thread reply <answer.ref> --question --text "How long must exports be kept?"
-leaf thread reply <answer.ref> --task "Rebuild the banner quieter" --running "Drafting the quieter banner layout" --text "Rebuilding it; it lands in v4."
-leaf thread reply <answer.ref> --task "Redo the card's top line" --on-hold "Whose Words" --text "Held until Whose Words lands, since the top line depends on it."
-leaf thread reply <answer.ref> --no-reply
-leaf thread reply <answer.ref> --done --resolve --text "Applied; closing this thread."
-```
-
-The reply header displays **Waiting on me**, **Still to do**, **Later**, or
-**Waiting on <what>**; `--done` reads as finished. A single-emoji reply (`--emoji 👍` with
-`--done` or `--task`) works when an emoji is the whole answer; `--question`,
-`--ephemeral`, and anchor moves require words.
+A formula goes in a `math` fence, or within a sentence in a code span between dollars, as in
+``$`x^2`$``.
+An image is a Markdown image of the path `leaf page media <page> <file>` prints.
 
 ### Ask for a pick
 
@@ -187,28 +103,26 @@ I'd keep the account store, which already expires them.
 EOF
 ```
 
-If the user replies in words instead, the delivery lists the open widget in `waiting`;
-resolve the thread once answered (`conversation-loop.md`, "The On lists"). Other asking
-widgets (such as `<lf-draft required>`) work identically. Put decisions the page records,
-or ones needing column-width evidence, on the page (`authoring-on-me.md`) and link them.
+Other asking widgets, such as `<lf-draft required>`, work the same way. Ask on the page
+instead, and link the question from the message, when the page should record the
+decision or its evidence needs the column's width (`authoring-on-me.md`).
 
-### Progress messages
+## Preserve revised anchors
 
-Use `--ephemeral` for one-line progress while work runs (starts the task it addresses,
-the update's or your own open one, updates Leaf's panel status per
-[conversation loop, "When to write"](conversation-loop.md#when-to-write), and does not
-answer the update; use `<page> <message> --ephemeral` when no reply is owed):
+When a revision rewrites or cuts words a thread quotes, move the thread in the reply
+that reports the change, onto the words that replaced them or that now carry its point.
+`leaf page check` and your answers name each thread whose words a change to the page, or
+to a file it draws, may have dropped:
 
 ```bash
-leaf thread reply <answer.ref> --ephemeral --text "Checking the keyboard route."
+leaf thread reply <answer.ref> --done --element <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
 ```
 
-Progress displays as one dim working message (not unread), replaced by your next message
-(unless the user wrote after it) and cleared once its linked start or session generation
-ends if nothing before it owes an answer. Progress carries text only — questions, tasks,
-HTML, anchor moves, and failure answers require ordinary replies. Asking widgets keep
-their thread at "Your turn" until answered; opening a thread waits on the user only with
-`--question` or an asking widget.
+Check every open thread the revision affects, and post a short reply that moves the
+thread where you weren't going to answer it this turn. Where nothing on the page carries
+its subject any more, `--detach` leaves the thread open in the panel. Resolving it to
+clear a broken anchor would hide it from the user, and it keeps the old anchor if they
+reopen it.
 
 ## Keeping a thread current
 
@@ -226,42 +140,38 @@ discussion").
 leaf thread edit <page> <message> --text "The rollout reached 11 hosts."
 ```
 
-Edits may update message HTML too (user answers stay attached to kept widget ids; later
-user replies stay as written, and edits answer none of the user's updates).
+An edit can change a message's HTML too: the user's answers stay on the widget ids it
+keeps.
 
-Ordinary replies leave threads open (or reopen agent-resolved ones) so the user can review
-and resolve them. Resolve a thread yourself only when asked, when `handling` instructs it,
-when settled elsewhere (`conversation-loop.md`, "The On lists"), or when no follow-up
-could change the outcome (finishing work alone doesn't show that; answer open user
-messages first):
+Closing a thread is the user's to do, so leave it open once you have answered. Finishing
+the work doesn't show that they have nothing to add. Once every message of theirs in a
+thread is answered, you may resolve it where they asked you to, its `handling` says to,
+it was settled elsewhere (`conversation-loop.md`, "The On lists"), or no follow-up could
+change the outcome:
 
 ```bash
 leaf thread reply <answer.ref> --done --resolve --text "Applied."
 leaf thread resolve <page> <message>
 ```
 
-A user-resolved thread is closed: resolving clears their list without withdrawing what
-they asked, so your reply goes in closed (noted by `leaf thread reply`). Call
-`leaf thread reopen <page> <message>` before or after replying when the user needs to stop
-and read the news (a blocker or a change to something they rely on); leave it closed when
-simply delivering what they asked (asking them a question reopens automatically).
-Reopening puts back on On Me the questions your own resolve ended, not those the user's
-ended; a reply that reopens a thread puts none back.
+A reply to a thread the user resolved goes in without reopening it, unless it asks them
+something. Reopen it (`leaf thread reopen <page> <message>`) for news they need to stop
+and read, such as a blocker or a change to something they rely on. Their own resolve
+ended the questions in it, so ask again any that still stands.
 
 ## What the user has read
 
-Each thread in `leaf page state` lists under `unread` agent messages the user has not read
-in their current wording. A message counts as read once displayed whole (or folded under a
-displayed summary), marked read, or followed by user activity in that thread;
-`leaf thread edit` marks it unread again. Unread status doesn't change turns (unread needs
-no nudge; read is not an answer).
+`leaf page state` lists under each thread's `unread` your messages the user hasn't read
+as they now stand. A message becomes read when the whole of it, or of its summary, has
+been on their screen, when they mark it read, or when they act later in the thread.
+Unread needs no nudge, and read is not an answer.
 
 ## Summarize a long discussion
 
-When a thread's topic moves on or settled detail buries the active exchange, summarize the
-earlier range while answering new input (don't wait to be asked). Read the originals via
-`leaf page state <page> <message>` (checking any `summary_hint`) and choose a contiguous
-range.
+When a thread's topic moves on or settled detail buries the active exchange, summarize
+the earlier messages while you answer new input, without being asked. Read them with
+`leaf page state <page> <message>`, and choose a range that runs without a gap, such as
+the one a delivery's `summary_hint` suggests.
 
 Fold what compresses most: settled detail and finished exchanges whose outcome a few
 sentences carry. Keep in full messages whose exact wording still matters to the current
@@ -277,16 +187,12 @@ where the range landed: each decision with its reason, the standing answer after
 corrections, and what remains open. Write from the originals rather than only earlier
 summaries, leaving intermediate steps and detail to the originals.
 
-Record outcomes on the page too, then run:
+Record the outcomes on the page too, then run:
 
 ```bash
 leaf thread summarize <page> --from <first-message-id> --through <last-message-id> --file summary.md
-leaf thread summarize <page> --from <first-message-id> --through <last-message-id> --text ''
 ```
 
-The second form folds without summary prose; both accept `--label <name>` (shown bold
-ahead of the summary). Summaries replace the range in the thread (originals stay
-unfoldable) and answer no update; a recap in a normal reply folds nothing. Because
-summaries stay as written when a folded message is edited or withdrawn, re-summarize the
-range whenever a change alters what the summary reports (`summaries` in deliveries and
-`thread edit` notes name covering summaries).
+A summary stays as you wrote it when a message under it is edited or withdrawn, so
+summarize the range again when that changes what it reports. A recap in an ordinary
+reply folds nothing.

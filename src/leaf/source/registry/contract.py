@@ -9,7 +9,6 @@ from functools import cache
 from pathlib import Path
 from types import MappingProxyType
 
-from leaf.base.files import read_json
 from leaf.base.findings import Finding, Rejected, admitted_parts, element_at
 from leaf.base.schema import (
     ASSETS,
@@ -19,6 +18,7 @@ from leaf.base.schema import (
     INPUT_BINDINGS,
     WIDGET_NAME,
 )
+from leaf.source.package import Package
 from leaf.source.registry.kernel import verb_writers
 
 
@@ -107,6 +107,37 @@ def is_element_name(name: str) -> bool:
 def element_declarations(registry: dict) -> dict:
     """The element declarations from one registry's authored vocabulary."""
     return {name: entry for name, entry in registry.items() if is_element_name(name)}
+
+
+# The layer-wide facts the browser reads from a page's registry (`registry.$…` in
+# `browser/runtime/`).
+BROWSER_FACTS = frozenset(
+    {"$decisions", "$languages", "$layer", "$modules", "$reactions", "$states"}
+)
+# What a declaration says to the agent writing a page.
+AGENT_WORDS = frozenset({"description", "example", "instructions"})
+
+
+def browser_registry(registry: dict) -> dict:
+    """The part of one vocabulary a page loads: `BROWSER_FACTS`, and each entry
+    without `AGENT_WORDS`."""
+
+    def without_words(value):
+        if isinstance(value, list):
+            return [without_words(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        return {
+            key: without_words(item)
+            for key, item in value.items()
+            if not (key in AGENT_WORDS and isinstance(item, str))
+        }
+
+    return {
+        name: entry if name.startswith("$") else without_words(entry)
+        for name, entry in registry.items()
+        if not name.startswith("$") or name in BROWSER_FACTS
+    }
 
 
 @cache
@@ -253,20 +284,19 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     registry's `$events`: the event kind's `handling` clauses, then the `answering`
     clauses of the answer it owes, each kept when its `when` schema matches.
 
-    `entry` is the event record, plus the `answer` a delivery captured when the
-    event owes one, addressed for the route delivering it (`workflows` and
-    `delivery` own those derivations), the `thread` digest of the thread
-    it belongs to (`thread_context` owns that one), and its batch's `on_hold` tasks
-    (`delivery.batch_data`). `delivery.DELIVERY` declares
-    the shape of each, as its batches carry them. A `when` can therefore read any
+    `entry` is the event record, plus the `answer` a delivery gives it when the
+    event owes one (`workflows` derives it), the `thread` digest of the thread
+    it belongs to (`thread_context` owns that one), its batch's `on_hold` tasks
+    (`delivery.batch_data`), and `command`, true on an action whose verb declares
+    `attention` (`delivery.handled`). A `when` can therefore read any
     of them as well as the record, so a clause states the case a delivery is in
     rather than naming a condition the delivery already settles, such as a
     thread's missing title. An event owing nothing is told nothing about
     answering: a pick before Done, or a message a newer one in its thread answers
     through. A project layer restates a kind's clauses merge-patch style, so the
-    event carries the rule of the layer the page selects. A missing or invalid
-    registry leaves the event unexplained; it never substitutes instructions from a
-    different layer. What each case of each kind receives from the shipped layer,
+    event carries the rule of the layer the page selects. A missing registry
+    leaves the event unexplained; it never substitutes instructions from a different
+    layer. What each case of each kind receives from the shipped layer,
     clause by clause, is snapshotted in
     `tests/model/interact_contract/_regtest_outputs/`, by
     `test_each_case_of_an_event_is_told_what_the_snapshot_shows`."""
@@ -374,38 +404,36 @@ def gathering():
         raise RegistryError(found)
 
 
-def read_registry_declarations(path: Path):
-    """Read the top-level declarations one registry layer contributes."""
-    registry = read_registry_object(path)
-    if registry is None:
-        return None
+def read_registry_declarations(path: Path) -> dict | None:
+    """The top-level declarations of the registry file at `path`
+    (`registry_declarations`), or None where there is no file."""
+    return registry_declarations(path.read_bytes(), path) if path.is_file() else None
+
+
+def package_declarations(package: Package) -> dict:
+    """The declarations `package` contributes, none where it holds no registry. Each
+    call parses a new copy, which composition writes into."""
+    if "registry.json" not in package.files:
+        return {}
+    return registry_declarations(
+        package.files["registry.json"], package.root / "registry.json"
+    )
+
+
+def registry_declarations(data: bytes, path) -> dict:
+    """The top-level declarations a registry file's bytes hold, before any check of
+    what an entry says. `path` names the file in a refusal."""
+    try:
+        registry = json.loads(data.decode("utf-8"))
+        if not isinstance(registry, dict):
+            raise ValueError("not an object")
+    except ValueError as error:
+        raise registry_error("registry-json", path, error=str(error)) from error
     non_objects = [
         name for name, entry in registry.items() if not isinstance(entry, dict)
     ]
     if non_objects:
         raise registry_error("declaration-not-object", path, names=non_objects)
-    return registry
-
-
-def read_registry_object(path: Path) -> dict | None:
-    """Read a registry file as the JSON object it must be, before any check of what
-    its entries hold, or None where there is no file."""
-    if (path.exists() or path.is_symlink()) and not path.is_file():
-        raise registry_error("registry-not-file", path)
-    try:
-        registry = read_json(path)
-    except json.JSONDecodeError as error:
-        raise registry_error(
-            "registry-json", path, error=error.msg, line=error.lineno
-        ) from error
-    except UnicodeDecodeError:
-        raise registry_error("registry-not-utf8", path) from None
-    if registry is None:
-        if not path.is_file():
-            return None
-        raise registry_error("registry-not-object", path)
-    if not isinstance(registry, dict):
-        raise registry_error("registry-not-object", path)
     return registry
 
 
@@ -861,7 +889,7 @@ def require_module(tag: str, entry: dict, registry: dict, path) -> None:
             "shadow",
         )
         if entry.get(key)
-    ] + (["visual"] if isinstance(entry.get("visual"), dict) else [])
+    ]
     # Seat passes an input's `property` as a prop to the widget's component.
     if any(spec.get("property") for spec in entry.get("inputs", {}).values()):
         needs_module.append("inputs")

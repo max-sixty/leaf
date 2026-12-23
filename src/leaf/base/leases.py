@@ -14,6 +14,7 @@ superseded asks the same of its own descriptor.
 import contextlib
 import fcntl
 import functools
+import json
 import os
 import signal
 import sys
@@ -24,8 +25,8 @@ from typing import BinaryIO
 from leaf.base.refusals import Refused
 from leaf.base.schema import SERVING_LOCK, WAITER_LOCK
 from leaf.base.state import (
-    flocked,
     flocked_descriptor,
+    flocked_for_start,
     kernel_protocol,
     session_file,
     still_named,
@@ -154,12 +155,16 @@ def release_lease(lease) -> None:
     lease.close()
 
 
-# The terminating signal this process received, kept for `end_if_terminated`.
+# The exit status of each stop signal this process received, for `end_if_terminated`.
 _terminated: list[int] = []
 
 
-def release_on_termination() -> None:
-    """Unwind process-owned resources when SIGTERM or SIGHUP ends a command.
+def release_on_termination(
+    stops: tuple[int, ...] = (signal.SIGTERM, signal.SIGHUP),
+    status: int | None = None,
+) -> None:
+    """Unwind process-owned resources when a signal in `stops` ends a command, which
+    exits with `status`, or with 128 plus the signal where that is None.
 
     Kernel leases release even without unwinding, but a command may also own
     pending work that its `finally` blocks must retire.
@@ -169,28 +174,28 @@ def release_on_termination() -> None:
     ends a blocked lock or condition wait; a handler that returns resumes it.
     Python discards a raise that lands in a weakref callback, `__del__` or a GC
     callback, such as a page memory's finalizer joining its watcher threads, so
-    the handler also records the signal, and each loop that blocks under it calls
-    `end_if_terminated` before it waits.
+    the handler also records the exit, and what blocks under it calls
+    `end_if_terminated` first, as `file_changes.wait` does.
 
     The raise can also land where unwinding then fails, as between
     `Condition.wait` releasing its lock and its `try` that takes it back, so
     leaving `with condition:` raises `RuntimeError` over the exit. The CLI's
     entry calls `end_if_terminated` on any exception, so a stopped command
-    always exits with 128 plus the signal."""
-    for terminating in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(terminating, _terminate)
+    always exits with this status."""
 
+    def terminate(signum: int, _frame) -> None:
+        _terminated.append(128 + signum if status is None else status)
+        sys.exit(_terminated[0])
 
-def _terminate(signum: int, _frame) -> None:
-    _terminated.append(signum)
-    sys.exit(128 + signum)
+    for terminating in stops:
+        signal.signal(terminating, terminate)
 
 
 def end_if_terminated() -> None:
     """Exit as `release_on_termination`'s handler would have, if its raise was
     lost."""
     if _terminated:
-        sys.exit(128 + _terminated[0])
+        sys.exit(_terminated[0])
 
 
 def page_locked(page_dir: Path):
@@ -206,6 +211,10 @@ def page_locked(page_dir: Path):
     held (`state.flocked_descriptor`); a page deleted for good raises
     FileNotFoundError, since the directory is opened, never created."""
     return flocked_descriptor(page_dir, os.O_RDONLY | os.O_DIRECTORY)
+
+
+class ServerChanging(Refused):
+    """A change to a page's server that a hook had no time left to make or wait for."""
 
 
 @contextlib.contextmanager
@@ -227,16 +236,23 @@ def serving_locked(page_dir: Path, *, deadline: float | None = None):
     entry point takes it. It comes before the page lock (`page_locked`), which a
     change takes and lets go of on each step.
 
+    It yields the lock's descriptor, for a process the change starts to hold as well
+    (`detached.starting_detached`): the lock is free only once that process is serving
+    or has exited, even where its starter was killed or left at a deadline. So at most
+    one start is under way for a page.
+
     A `deadline`, a `time.monotonic()` reading, bounds the wait for a hook that must
     finish by its harness's, which is refused past it."""
     with contextlib.ExitStack() as held:
         try:
-            held.enter_context(flocked(page_dir / SERVING_LOCK, deadline=deadline))
+            lock = held.enter_context(
+                flocked_for_start(page_dir / SERVING_LOCK, deadline=deadline)
+            )
         except TimeoutError:
-            raise Refused(
+            raise ServerChanging(
                 f"another change to {page_dir}'s server is still under way"
             ) from None
-        yield
+        yield lock
 
 
 def contract_writer(function):
@@ -272,6 +288,27 @@ def adapter_lease_path(session_id: str) -> Path:
     a second lease for exactly that capability.
     """
     return session_file(session_id, "adapter")
+
+
+def take_adapter_lease(session_id: str, running: dict):
+    """Take the session's adapter lease for the Leaf `running` names
+    (`layer.payload_provenance`), as `take_lease` does."""
+
+    def prepare(record: BinaryIO) -> None:
+        record.truncate(0)
+        record.write(json.dumps(running).encode())
+        record.flush()
+
+    return take_lease(adapter_lease_path(session_id), prepare=prepare)
+
+
+def adapter_leaf(session_id: str) -> dict | None:
+    """The Leaf the session's running adapter named (`take_adapter_lease`), or None
+    where none runs or one is still naming its Leaf."""
+    if not adapter_is_live(session_id):
+        return None
+    named = adapter_lease_path(session_id).read_bytes()
+    return json.loads(named) if named else None
 
 
 def adapter_is_live(session_id: str) -> bool:

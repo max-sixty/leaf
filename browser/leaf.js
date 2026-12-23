@@ -52,7 +52,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime, syncScheduler } from "./runtime/base/effect-runtime.js";
-import { takeInitialDocument } from "./runtime/features/version.js";
+import { captureInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 import {
@@ -75,6 +75,7 @@ installMoveSelection(holdSelection);
 // level (`js-top-level-await` in src/leaf/source/js_lint.py says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
+  if (document.documentElement.hasAttribute("data-lf-outdated")) return;
   initializeServedDocument();
   const entryScope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
@@ -87,7 +88,7 @@ async function boot() {
   const serverClient = Context.get(coreContext, ServerClient);
   try {
     const initialStateRead = beginRead(coreContext);
-    const initialDocument = takeInitialDocument();
+    const initialDocument = captureInitialDocument();
     // Keep `entryScope` open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `location.reload()`.
     if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
@@ -118,9 +119,9 @@ async function boot() {
       validationEntry.lfNativeLayers = nativeLayers;
     }
 
-    // Automatic recovery belongs to this arrival. A press made while its presentation
-    // waits owns the page; recovery must not capture a fresh focus intent after that wait.
-    const recoverAnchoredCommentBox = retainUserIntent({ since: 0 });
+    // A press made while the page arrives owns the page, so the arrival's release of
+    // initial focus runs under the intent held from here, not one taken after its waits.
+    const bootIntent = retainUserIntent({ since: 0 });
 
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
@@ -234,7 +235,7 @@ async function boot() {
           // A page surface asks for the page's drawing first, whatever the panel
           // shows, with the panel as the last resort where the page draws no view.
           return Boolean(
-            await app.threadDestinations.openPageThread(id, {
+            await app.openPageThread(id, {
               focus: false,
               travel: false,
               intent,
@@ -247,7 +248,7 @@ async function boot() {
 
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
-      ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
+      ...(offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
       marksSheet,
     ];
 
@@ -276,7 +277,7 @@ async function boot() {
         app,
         scripts: initialDocument.scripts,
         initialStateRead,
-        recovery: recoverAnchoredCommentBox,
+        bootIntent,
         layoutRead: annotationRenderer?.syncMarginContentLayout,
       }),
       entryScope,

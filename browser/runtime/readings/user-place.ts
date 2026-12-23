@@ -36,10 +36,9 @@
    holds the user's place around each of its own Effect UI flushes from a reading's
    adoption until the frame pass's `nextRender` callback closes the window
    (`ReadingPlace`): the flush reads the place before it writes and keeps it once it
-   has committed. A callback registered after that one in the same frame pass draws
-   outside the hold, and a renderer of its own takes the hold around its own drawing,
-   as a package's reader does around its paint of a reading from outside the tab, whose
-   parts draw in roots of their own (threads.js, `PrimaryReader`). The frame ends the reading's drawing, since everything a change causes draws before it (root
+   has committed, a package's reader's parts among what it draws (threads.js,
+   `ThreadPart`). A callback registered after that one in the same frame pass draws
+   outside the hold. The frame ends the reading's drawing, since everything a change causes draws before it (root
    AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
    arriving, takes no hold, and nor does a revision's. A scroll or focus that a
    change chooses inside the window stands, as a card landing the user on a message
@@ -105,7 +104,16 @@ import {
   scrollChoices,
 } from "../dom/scrolling.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
-import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
+import {
+  closestAcross,
+  hostIn,
+  innermostAt,
+  isHTML,
+  isText,
+  renderedParent,
+  under,
+  upFrom,
+} from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
@@ -139,7 +147,7 @@ const boxStoodAt = (node: Element) => {
 };
 
 // Focus stays current while the control, or the box it stands at, is visible.
-// A card sliding across a board may be clipped until that movement finishes.
+// A control still sliding into place may be clipped until that movement finishes.
 // A user who scrolls away from the focused control is reading
 // something else, though the control keeps focus, so a key they press there lets go of
 // it first, and scrolling back to it doesn't make it theirs again until they click or
@@ -173,17 +181,25 @@ export function focusPlace() {
     ? node
     : null;
 }
-declareFocusPlace(focusPlace);
+// Whether the user has scrolled `box` since focus last named the place. The browser's
+// scroll to a field that focus lands on off screen counts too, until they type there.
+let scrollsAtFocus = 0;
+export const scrolledSinceFocus = (box: Element) =>
+  browserScrolls(box) || chosenSince(box, scrollsAtFocus);
+declareFocusPlace(focusPlace, () => {
+  scrollsAtFocus = scrollChoices();
+});
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
 // take the control out of sight or bring it back, which changes where `c` goes and
-// whether the comment box waits beside the control (annotations/composing/surface.js,
-// `focusedPlace`, `restingTarget`), with no focus move to paint it. So the node focus
-// stands on is watched while it stands there (`whenChanges`): judged first in the frame
-// after focus reaches it, which a script's scroll bringing it into view precedes, then
-// in each frame that takes it out of sight or brings it back, while the scroll still
-// moves, as a trackpad's momentum carries the control back in, and the page painted.
-// The watch and its judgement go as focus leaves the node, a node the page removes from
-// under focus included. It stays mounted, so the watch runs while no reading follows it.
+// whether the comment box waits beside the control
+// (annotations/composing/comment-destination.js, `focusedPlace`), with no focus move to
+// paint it. So the node focus stands on is watched while it stands there
+// (`whenChanges`): judged first in the frame after focus reaches it, which a script's
+// scroll bringing it into view precedes, then in each frame that takes it out of sight
+// or brings it back, while the scroll still moves, as a trackpad's momentum carries the
+// control back in, and the page painted. The watch and its judgement go as focus leaves
+// the node, a node the page removes from under focus included. It stays mounted, so the
+// watch runs while no reading follows it.
 const outOfSight: Atom.Atom<Element | null> = Atom.make((get) => {
   const node = focused(get);
   if (node && node !== document.body)
@@ -202,9 +218,9 @@ documentRuntime.registry.mount(outOfSight);
  *  last judgement counts as in sight, as focus placed where the user is does. */
 export const focusOutOfSight = (get: AtomRead, node: Element) =>
   get(outOfSight) === node;
-// Whether a finite animation moves a box holding `node`, as the slide a moved card makes
-// from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
-// one held paused and one on a box's pseudo-element bring the user nowhere.
+// Whether a finite animation moves a box holding `node` into place. The sheen's endless
+// one, a fade, a cut, one held paused and one on a box's pseudo-element bring the user
+// nowhere.
 const slides = (node: Element) =>
   document.getAnimations().some((animation) => {
     const effect = animation.effect as KeyframeEffect | null;
@@ -252,7 +268,7 @@ export function readingAt(column: Element): Range | Element | null {
     if (!inner || inner === reading) break;
     reading = inner;
   }
-  const caret = document.caretPositionFromPoint(x, line, { shadowRoots });
+  const caret = document.caretPositionFromPoint?.(x, line, { shadowRoots });
   const text = caret?.offsetNode;
   if (caret && text instanceof Text && text.length) {
     const at = Math.min(caret.offset, text.length - 1);
@@ -355,10 +371,8 @@ export function holdPlace(
 }
 
 // The user's place across a change that arrives from outside the tab, a reading the
-// server took with the agent's news in it, taken once as that reading changes what a
-// renderer outside the document's root draws, and kept once that renderer has drawn it,
-// as a package's reader does (threads.js, `PrimaryReader`; the root itself keeps it with
-// `ReadingPlace`), or across a change a surface makes with no reading behind it,
+// server took with the agent's news in it, which the document's root keeps around its
+// flushes (`ReadingPlace`), or across a change a surface makes with no reading behind it,
 // as a thread's held news releasing (records/thread/held-news.js), or Page Map drawing an
 // entry a widget's own work added, around that draw (panel/page-map-dialog.js,
 // `HoldPlace`). The place is what the
@@ -389,8 +403,8 @@ export function holdPlace(
 // The keep yields to any scroll since the reading in a box whose scroll moves the
 // place, the page included for a place in a box Leaf anchors to its words
 // (`carriersOf`): a scroll the user or a landing chose and ended (dom/scrolling.js,
-// `chosenSince`), one the browser is still running, as a smooth scroll or a wheel's
-// glide, or has yet to start for the reader's input (dom/arrivals.js, `browserScrolls`), so
+// `chosenSince`), one still under way, as a wheel's or a walk's glide is, or one the
+// browser has yet to start for the reader's input (dom/arrivals.js, `browserScrolls`), so
 // it never overrides a scroll under way. A scroll in another box leaves the place to be
 // kept: a landing in another pane made the keep give up a focused control the change
 // then moved. It yields
@@ -404,11 +418,6 @@ export function holdPlace(
 // place can't take all of a move, as on a page shorter than its window, it moves by the
 // rest.
 //
-// A limit: a package reader's keep waits for its whole paint, the widgets of the
-// messages it drew included, so a widget whose drawing resolves frames after the
-// reading arrived lets the frames between show the move before the keep puts it back,
-// and a scroll the user's own act chooses in them, as typing keeps its caret in view,
-// ends the keep.
 // The box a named control stands for, where it names a place: shown, riding in a
 // scroller and not stuck there. Null where it names none.
 const placeOf = (node: Element | null | undefined): Element | null => {
@@ -468,6 +477,16 @@ const pointed = () => {
     hit?.closest(PRESSES) ?? (inChrome(hit) ? hit?.closest("[tabindex]") : null) ?? null
   );
 };
+/** Whether the resting pointer stands on `node`: on it, on a part of it or on its label.
+ *  Unlike `:hover`, which a phone leaves on what a finger last tapped, it ends once a
+ *  finger scrolls. */
+export const pointsAt = (node: Element) => {
+  const { x, y } = pointerAt();
+  const at = innermostAt(document.elementFromPoint(x, y), x, y);
+  if (!at) return false;
+  const label = closestAcross(at, "label");
+  return under(at, node) || (isHTML(label, "label") && label.control === node);
+};
 export function holdUserPlace() {
   const node = focused(readAtom);
   const pointer = pointed();
@@ -518,7 +537,8 @@ export function holdUserPlace() {
 
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it
- *  draws in. A revision, which changes the page's source, takes none. */
+ *  draws in. A revision's place is version continuity's to
+ *  keep (features/version-continuity.js). */
 export const ReadingPlace = flushSubscription(
   "leaf/ReadingPlace",
   (registry) => {

@@ -1,25 +1,29 @@
 <!doctype html>
 <!--
-  Each guide has one reader. Using: the person working on a page. How it works:
-  the mechanism. Extending: whoever builds pages and packages.
+  Each guide has one reader. Using: the person working on a page. How it works: someone
+  deciding whether to use Leaf. Internals: whoever wants the mechanism in full.
+  Extending: whoever builds pages and packages.
 -->
 <html lang="en">
   <head>
     <title>Extending Leaf</title>
     <meta
       name="description"
-      content="Building on Leaf: what a page can hold, its themes and layouts, then composable packages: ownership boundaries, widget data and actions, CSS contracts, and a small working package."
+      content="Writing a Leaf package: a widget that records an answer, a theme, data from outside the page, stylesheets, sharing, and every key a widget can declare."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
-      .package-next {
-        margin-top: var(--lf-sp-4);
+      .package-facts dt {
+        margin-top: var(--lf-sp-3);
       }
-      .package-next dt {
-        margin-top: var(--lf-sp-2);
+      .package-facts dd {
+        margin-inline-start: 0;
       }
-      .package-next dd {
-        color: var(--lf-ink-2);
+      #module-table td:first-child {
+        min-width: min(11rem, 30vw);
+      }
+      :is(#module-table, #records-table) code {
+        overflow-wrap: anywhere;
       }
       .package-catalog {
         display: grid;
@@ -61,7 +65,7 @@
           grid-template-columns: minmax(0, 1fr);
         }
       }
-      /* "Which rule wins": a band per rule in tier order, the card beside them. Each
+      /* "Rule precedence": a band per rule in tier order, the card beside them. Each
          switch turns on a rule in the tier it names (lf-base, lf-overrides, or the page's
          unlayered sheet), so the card shows what the real cascade picks; the
          highest rule that is on is outlined. */
@@ -340,33 +344,23 @@
       figure.fig.small svg {
         max-width: 360px;
       }
-      /* A Layout's class name reads as one word, so it holds its line. */
-      #layouts-table :is(th, td):first-child code {
-        white-space: nowrap;
+      /* A Layout's class name reads as one word, so it holds its line, except on a phone,
+         where the table would run off the window. */
+      @media (width > 40rem) {
+        #layouts-table :is(th, td):first-child code {
+          white-space: nowrap;
+        }
       }
       /* Marks particular to these drawings, on the same tokens as Leaf's
-         svg.lf-drawing idiom: the rail, a surface drawn over the page, an
-         attribute's outline, a split that lands somewhere new, and a scroll thumb. */
+         svg.lf-drawing idiom: the rail, an attribute's outline and a scroll thumb. */
       svg.lf-drawing .rail {
         fill: var(--lf-accent-tint);
-      }
-      svg.lf-drawing .over {
-        fill: var(--lf-paper);
-        fill-opacity: 0.92;
-        stroke: var(--lf-accent);
-        stroke-width: 1.5;
-        stroke-dasharray: 5 4;
       }
       svg.lf-drawing .attr {
         fill: none;
         stroke: var(--lf-ok);
         stroke-width: 1.5;
         stroke-dasharray: 2 3;
-      }
-      svg.lf-drawing .split {
-        stroke: var(--lf-danger);
-        stroke-width: 1.2;
-        stroke-dasharray: 4 3;
       }
       svg.lf-drawing .thumb {
         fill: var(--lf-muted);
@@ -394,24 +388,1192 @@
           <h1>Extending Leaf</h1>
         </hgroup>
         <p class="lf-lede" id="lede">
-          A page is ordinary HTML that Leaf's widgets, themes and layouts extend, and
-          packages add reusable widgets, themes and behavior to Leaf. Their contracts
-          let each contribution work alongside other packages and the page's own
-          content.
+          A package is a directory of plain files, with no build step, that adds
+          widgets, a theme or both to the pages an agent writes.
         </p>
         <p id="extending-scope">
-          This guide is for whoever builds on Leaf: what a page can hold, how it takes a
-          theme and how it is laid out, then who owns what, how packages share data, a
-          package tutorial, CSS contracts and the registry keys.
-          <a href="/how-it-works/">How it works</a> introduces Leaf's core concepts and
-          how they fit together, and its
-          <a href="/how-it-works/#package-interface">Package interface</a> topic
-          explains what a package leans on Leaf for and why.
-          <a href="/using/">Using</a> covers working on a page.
+          The first four tabs cover writing a package, and Packages lists the ones Leaf
+          ships. Pages and Layout cover what one page can hold without a package. The
+          page on
+          <a href="/internals/#package-interface">Leaf’s internals</a>
+          explains one whole widget line by line.
         </p>
       </header>
 
       <lf-tabs id="extensions" flow="page">
+        <lf-tab id="build-package" label="Build a package"
+          ><details class="topic-outline" id="build-outline">
+            <summary>In this topic</summary>
+            <nav aria-label="Build a package sections">
+              <ul>
+                <li><a href="#run-leaf">Running leaf</a></li>
+                <li><a href="#start">A widget</a></li>
+                <li><a href="#declaration">The declaration</a></li>
+                <li><a href="#module">The module</a></li>
+                <li><a href="#records">Actions</a></li>
+                <li><a href="#theme">A theme</a></li>
+                <li><a href="#check">The package on a page</a></li>
+                <li><a href="#share">Installing and sharing</a></li>
+              </ul>
+            </nav>
+          </details>
+          <section id="run-leaf">
+            <h2>Running <code>leaf</code></h2>
+            <p>
+              The <code>leaf</code> command comes with
+              <a href="https://github.com/max-sixty/leaf#install">Leaf’s plugin</a>, and
+              an agent with the plugin can run every command here for you. In your own
+              terminal, run <code>bin/leaf</code> from the plugin’s directory, which the
+              agent can print with <code>leaf --root</code>.
+            </p>
+          </section>
+          <section id="start">
+            <h2>A widget</h2>
+            <pre
+              id="package-init-command"
+            ><code class="language-bash">leaf package init packages/signoff --widget lf-signoff
+leaf package check packages/signoff --render</code></pre>
+            <p>
+              <code>package init</code> writes a working yes-or-no widget for you to
+              change. Every widget’s tag starts with <code>lf-</code>.
+            </p>
+            <dl class="package-facts" id="package-files">
+              <dt><code>registry.json</code></dt>
+              <dd>The declaration: what the tag takes and records.</dd>
+              <dt><code>widgets/lf-signoff.js</code></dt>
+              <dd>The module: what the widget draws, and what a press does.</dd>
+              <dt><code>defaults.css</code></dt>
+              <dd>The widget’s styles.</dd>
+            </dl>
+            <p id="package-check-render">
+              <code>--render</code> draws each widget’s <code>example</code> in Chrome,
+              presses the controls that work at the start, and prints where it saved the
+              screenshots. Without it, <code>package check</code> doesn’t run the
+              module, so a widget that throws as it loads still passes.
+            </p>
+            <p id="widget-css-only">
+              A widget that only frames what the page’s author writes, such as a
+              callout, needs no module: leave out <code>--widget</code>, declare the tag
+              with a <code>description</code> and an <code>example</code>, and style it
+              in <code>defaults.css</code>.
+            </p>
+          </section>
+          <section id="declaration">
+            <h2>The declaration</h2>
+            <p>
+              This is the whole <code>registry.json</code> of another widget,
+              <code>lf-verdict</code>, which asks whether to ship a release. The
+              <code>lf-signoff</code> that <code>package init</code> wrote has no
+              <code>visual</code> or <code>awaits</code>: it records an answer without
+              asking for one.
+            </p>
+            <pre id="verdict-registry"><code class="language-json">{
+  "lf-verdict": {
+    "description": "A ship-or-hold decision. Put it in an `lf-group` whose heading asks the question.",
+    "attributes": {
+      "properties": { "verdict": { "enum": ["ship", "hold"] } },
+      "required": ["id"]
+    },
+    "content": "empty",
+    "verbs": {
+      "decide": { "record": { "attr": "verdict" } }
+    },
+    "awaits": { "value": "decide" },
+    "visual": { "prefixes": ["choice:"] },
+    "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
+  }
+}</code></pre>
+            <dl class="package-facts" id="declaration-keys">
+              <dt><code>description</code>, <code>example</code></dt>
+              <dd>
+                What an agent reads to choose the tag and write it. The example has to
+                be markup a page could hold.
+              </dd>
+              <dt><code>attributes</code></dt>
+              <dd>
+                A JSON Schema of the attributes the tag takes. An attribute’s value is
+                text, even where it looks like a number, except that
+                <code>{"type": "boolean"}</code> means present or absent. Every tag also
+                takes HTML’s global attributes, such as <code>id</code> and
+                <code>class</code>. <code>page check</code> refuses an attribute that is
+                neither global nor in the schema.
+              </dd>
+              <dt><code>content</code></dt>
+              <dd>
+                <code>empty</code> says the author writes nothing inside the tag. Leave
+                the key out where they write ordinary markup.
+              </dd>
+              <dt><code>verbs</code></dt>
+              <dd>
+                What the user can do, each under a name you choose.
+                <code>decide</code> records its answer as the
+                <code>verdict</code> attribute, whose schema sets which answers Leaf
+                accepts.
+              </dd>
+              <dt><code>awaits</code></dt>
+              <dd>
+                Puts the question on the user’s On Me list until <code>decide</code> has
+                a value. Leave <code>awaits</code> out for a widget that records without
+                asking. The page’s author puts an <code>lf-group</code> around the
+                widget, and its heading is the question. A <code>label</code> on the
+                group gives On Me other words for it, which the page doesn’t show.
+              </dd>
+              <dt><code>visual</code></dt>
+              <dd>
+                Lets the user comment on a single button. The module marks each with a
+                <code>data-lf-part</code> that starts with <code>choice:</code>.
+              </dd>
+            </dl>
+            <p>
+              <a href="#keys">Registry keys</a> has the rest. For
+              <a href="#check">a page that selects the package</a>, this command prints
+              the fields that <code>verbs</code> and <code>awaits</code> take and the
+              attributes that every widget shares:
+            </p>
+            <pre
+              id="page-reference-command"
+            ><code class="language-bash">leaf page reference PAGE | jq '.["$verbs"], .["$awaits"], .["$attributes"]'</code></pre>
+          </section>
+          <section id="module">
+            <h2>The module</h2>
+            <p>
+              A module is an <a href="https://github.com/Effect-TS/effect">Effect</a> UI
+              component: <code>view</code> draws from the component’s props, a press
+              sends a message, and <code>update</code> answers it. Change the one
+              <code>package init</code> wrote, or start from
+              <a
+                href="https://github.com/max-sixty/leaf/blob/main/docs/verdict/widgets/lf-verdict.js"
+                ><code>lf-verdict.js</code></a
+              >.
+            </p>
+            <table id="module-table" class="site-compact">
+              <thead>
+                <tr>
+                  <th scope="col">To</th>
+                  <th scope="col">Write</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Read an attribute the author wrote, such as <code>low</code></td>
+                  <td><code>h.props.attrs?.low</code></td>
+                </tr>
+                <tr>
+                  <td>Read the answer, <code>null</code> before there is one</td>
+                  <td><code>h.props.state?.decide?.value</code></td>
+                </tr>
+                <tr>
+                  <td>Read whether the user can act now</td>
+                  <td>
+                    <code>h.props.state?.decide?.available</code>. While it is false,
+                    Leaf records nothing, so set <code>aria-disabled</code> to
+                    <code>"true"</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Record an answer, in <code>update</code></td>
+                  <td>
+                    <code
+                      >$.run(RecordAction.make({ verb: "decide", detail: { value: "ship"
+                      } }).pipe(Command.asNoop))</code
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td>Draw the widget’s own element</td>
+                  <td><code>drawRoot(h, (root) => root.children(…))</code></td>
+                </tr>
+                <tr>
+                  <td>Draw what the author wrote inside it</td>
+                  <td>
+                    <code>drawSource(h, h.props.children)</code>, or one of those
+                    children
+                  </td>
+                </tr>
+                <tr>
+                  <td>Give a button Leaf’s look</td>
+                  <td>
+                    <code>.attrs(pressAttributes("answer"))</code> for an answer,
+                    <code>"word"</code> for any other press, <code>"commit"</code> for
+                    the one that submits
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p id="module-state">
+              The Leaf names in this table come from
+              <code>/runtime/effect-widget.js</code>, and
+              <code>pressAttributes</code> from <code>/runtime/lib/controls.js</code>.
+              Build elements as <code>h.div</code> or <code>h.button</code>, with
+              <code>.attr</code>, <code>.class</code>, <code>.on</code> and
+              <code>.children</code>, which takes an array too.
+            </p>
+            <p>
+              Draw the answer from <code>state</code> rather than keeping your own copy.
+              Leaf updates <code>state</code> before the next frame after a press, and
+              again when the user undoes the press, acts in another tab, or gets a new
+              version of the page. What only this tab needs, such as an open menu, goes
+              in the component’s <code>model</code>. The
+              <a
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#widget-components-and-lifecycle"
+                >component reference</a
+              >
+              covers text fields, keyboard shortcuts and asynchronous drawing.
+            </p>
+          </section>
+          <section id="records">
+            <h2>Actions</h2>
+            <p>
+              Each action goes in the page’s
+              <a href="/internals/#event-log">event log</a> under its verb’s name, where
+              the agent reads it and Undo can take it back.
+            </p>
+            <table id="records-table" class="site-compact">
+              <thead>
+                <tr>
+                  <th scope="col">The user</th>
+                  <th scope="col">The verb declares</th>
+                  <th scope="col"><code>detail</code> holds</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>picks one value</td>
+                  <td><code>"record": {"attr": "verdict"}</code></td>
+                  <td><code>value</code>, which that attribute accepts</td>
+                </tr>
+                <tr>
+                  <td>picks any number of the elements inside</td>
+                  <td>
+                    <code>"record": {"kind": "attribute", "attr": "selected"}</code>
+                  </td>
+                  <td><code>value</code>, the list of their ids</td>
+                </tr>
+                <tr>
+                  <td>moves an element or puts elements in order</td>
+                  <td>
+                    <code>"record": {"kind": "position", "within": "lf-list"}</code>
+                  </td>
+                  <td>
+                    <code>unit</code> (the element’s id), <code>value</code> (its list’s
+                    id) and <code>rank</code> (its place there, which
+                    <code>rankAt</code> in <code>/runtime/lib/rank.js</code> works out)
+                  </td>
+                </tr>
+                <tr>
+                  <td>edits the text the element holds</td>
+                  <td>
+                    <code>"record": {"kind": "body"}</code>, with
+                    <code>"content": "data"</code> or <code>"markdown"</code>
+                  </td>
+                  <td><code>value</code>, the new text</td>
+                </tr>
+                <tr>
+                  <td>does anything else</td>
+                  <td>
+                    <code>"detail"</code>, a JSON Schema, and no <code>record</code>
+                  </td>
+                  <td>what the schema says</td>
+                </tr>
+              </tbody>
+            </table>
+            <p id="record-members">
+              In <code>state</code>, the module reads the <code>value</code> a verb
+              recorded. For a move, <code>value</code> maps each list’s id to its
+              elements’ ids in order. A verb with no <code>record</code> has a
+              <code>detail</code> instead, and its <code>action</code> is
+              <code>null</code> until the user acts.
+            </p>
+            <p id="record-elements">
+              Elements inside a widget have a tag too. Declare it with
+              <code>"owners": ["lf-list"]</code>, naming the widget’s tag, and no
+              module. The widget’s own declaration has
+              <code>"content": "members"</code>. <code>verbs</code> and
+              <code>awaits</code> stay on the widget’s tag. The widget’s module gets the
+              elements in <code>h.props.children</code>, each with its
+              <code>attrs</code>. That array also holds the author’s line breaks, as
+              strings, which your code has to skip.
+            </p>
+            <p id="record-order">
+              For a list the user puts in order, start from
+              <a
+                href="https://github.com/max-sixty/leaf/blob/main/tests/fixtures/packages/sortable/widgets/lf-test-list.js"
+                ><code>lf-test-list.js</code></a
+              >
+              and
+              <a
+                href="https://github.com/max-sixty/leaf/blob/main/tests/fixtures/packages/sortable/registry.json"
+                >its declaration</a
+              >. Its entries move by dragging and by keyboard.
+            </p>
+            <p id="record-empty">
+              The first pick or move answers the question. Where picking or moving
+              nothing is a valid answer, draw a button that records it. Leaf doesn’t
+              count an empty list as an answer unless the module does:
+            </p>
+            <pre
+              id="record-answered"
+            ><code class="language-js">export default defineWidget("lf-list", List, {
+  // "pick" is the verb. Its action is null until the user records one.
+  answered: (state) =&gt; Boolean(state.pick?.action),
+});</code></pre>
+            <p id="record-done">
+              To wait until the user presses Done, declare a second verb for that press,
+              such as <code>"done": { "detail": {} }</code>, and test it in
+              <code>answered</code> instead. <code>awaits</code> still names the verb
+              that holds the answer.
+            </p>
+            <p id="record-restated">
+              Answers carry over to later versions of the page. To ask again, the agent
+              adds the attribute <code>restated</code> to the element it changed. A
+              widget’s tag takes that attribute without declaring it. The elements
+              inside a widget, and a list the user puts in order, need it in
+              <code>attributes</code>, as <code>{"type": "boolean"}</code>.
+            </p>
+          </section>
+          <section id="theme">
+            <h2>A theme</h2>
+            <p>
+              A theme is a package whose rules are in <code>theme.css</code>. It needs
+              no other file, so make the directory yourself. The three colors below
+              recolor most of what Leaf draws, since it mixes its borders, muted text
+              and surfaces from them. They don’t change the green on the On Me list,
+              which is <code>--lf-ok</code>.
+            </p>
+            <pre id="theme-example"><code class="language-css">:root {
+  --lf-paper: light-dark(#f2f8f6, #101817);
+  --lf-ink: light-dark(#13201e, #dfe9e6);
+  --lf-accent: light-dark(#0b6b5d, #6fcbb9);
+}
+h1,
+h2,
+h3 {
+  font-family: var(--lf-sans);
+}</code></pre>
+            <p id="theme-base">
+              A page can select your theme after <code>reading</code>, Leaf’s own, and
+              then yours needs only what it changes. Selected alone, yours starts from
+              the browser’s defaults, so it also needs
+              <code>color-scheme: light dark</code> and the <code>body</code>’s
+              background, color and font. <code>theme.css</code> styles what the page’s
+              author wrote. To change how a widget looks, use
+              <code>overrides.css</code> (<a href="#styles-stylesheet-roles"
+                >Stylesheets</a
+              >).
+            </p>
+          </section>
+          <section id="check">
+            <h2>The package on a page</h2>
+            <p>
+              <code>PAGE</code> is a directory for Leaf to create. Give the package’s
+              path relative to where you run the command, or starting with
+              <code>~</code>.
+            </p>
+            <pre
+              id="page-init-command"
+            ><code class="language-bash">leaf page init --package reading --package packages/signoff PAGE</code></pre>
+            <p>Write the page as <code>PAGE/index.html</code>:</p>
+            <pre id="page-markup"><code class="language-html">&lt;!doctype html&gt;
+&lt;html lang="en"&gt;
+  &lt;head&gt;
+    &lt;title&gt;Release 4.2&lt;/title&gt;
+    &lt;meta name="description" content="Whether to ship release 4.2." /&gt;
+  &lt;/head&gt;
+  &lt;body&gt;
+    &lt;main class="layout-column"&gt;
+      &lt;h1&gt;Release 4.2&lt;/h1&gt;
+      &lt;lf-group id="release"&gt;
+        &lt;h2&gt;Ship 4.2 today?&lt;/h2&gt;
+        &lt;lf-signoff id="ship"&gt;&lt;/lf-signoff&gt;
+      &lt;/lf-group&gt;
+    &lt;/main&gt;
+  &lt;/body&gt;
+&lt;/html&gt;</code></pre>
+            <pre
+              id="page-check-command"
+            ><code class="language-bash">leaf page check PAGE --render</code></pre>
+            <p id="page-package-copy">
+              <code>--render</code> also saves screenshots of the page on a desktop, in
+              light and dark, and on a phone. To use the page, ask the agent to serve
+              it. The page keeps a copy of a package selected by path, which running the
+              same <code>page init</code> command again updates.
+            </p>
+          </section>
+          <section id="share">
+            <h2>Installing and sharing</h2>
+            <pre
+              id="package-install-command"
+            ><code class="language-bash">leaf package install packages/signoff
+leaf page init --package reading --package signoff PAGE</code></pre>
+            <p id="package-name">
+              An installed package is selected by name from any directory on this
+              machine. Its name is its directory’s name. Installing it again replaces
+              it, and each page that selects it by name shows the new one when next
+              loaded.
+            </p>
+            <h3 id="layer">Several packages on one page</h3>
+            <p>
+              List them in order, the theme first. If two packages declare the same tag,
+              the page uses the later one, so give your tags distinctive names. Where
+              their rules tie, the later package’s rule wins too. Where an installed
+              package has the same name as one that Leaf ships, Leaf uses the installed
+              one.
+            </p>
+            <h3 id="sharing">Sharing</h3>
+            <p id="package-share">
+              Share the package’s directory, for example as a Git repository. Whoever
+              gets it runs <code>leaf package install DIR</code> on their copy.
+            </p>
+            <p id="author-instructions">
+              In <code>instructions/author.md</code>, say when to use the package,
+              starting with a paragraph. An agent reads that paragraph in
+              <code>leaf package list</code> when it chooses packages for a page, and
+              the whole file once the page selects the package. Without the file, the
+              list has no description of the package.
+            </p>
+          </section></lf-tab
+        >
+        <lf-tab id="data" label="Data"
+          ><section id="data-sources">
+            <h2>Data from outside the page</h2>
+            <p id="data-sources-lede">
+              A widget can draw a value that a command publishes, such as benchmark
+              results or a build’s status. The package declares the value’s shape as a
+              <em>contract</em>, the page names a source, and
+              <code>leaf data set</code> writes the source’s latest value. Open pages
+              show the new value without a new version of the page.
+            </p>
+            <pre id="data-registry"><code class="language-json">{
+  "$data": {
+    "contracts": {
+      "build-times": {
+        "description": "How long each build took, in seconds.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bars": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "seconds": { "type": "number" }
+                },
+                "required": ["name", "seconds"]
+              }
+            }
+          },
+          "required": ["bars"]
+        },
+        "records": { "items": "bars", "key": "name" }
+      }
+    }
+  },
+  "lf-bars": {
+    "description": "Named durations drawn as bars.",
+    "attributes": { "required": ["id"] },
+    "content": "data",
+    "inputs": {
+      "times": {
+        "contract": "build-times",
+        "source": "source",
+        "property": "value"
+      }
+    },
+    "example": "&lt;lf-bars id=\"load\"&gt;&lt;pre&gt;{\"bars\": [{\"name\": \"lint\", \"seconds\": 12}]}&lt;/pre&gt;&lt;/lf-bars&gt;"
+  }
+}</code></pre>
+            <pre
+              id="data-markup"
+            ><code class="language-html">&lt;lf-bars id="load" source="build-times"&gt;&lt;/lf-bars&gt;</code></pre>
+            <pre
+              id="data-set-command"
+            ><code class="language-bash">leaf data set PAGE build-times --file times.json</code></pre>
+            <table id="contract-table" class="site-compact">
+              <thead>
+                <tr>
+                  <th scope="col">Contract field</th>
+                  <th scope="col">Holds</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>description</code></td>
+                  <td>Required. What the value means.</td>
+                </tr>
+                <tr>
+                  <td><code>schema</code></td>
+                  <td>
+                    Required. The value’s JSON Schema. <code>leaf data set</code>
+                    refuses a value that doesn’t match.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>records</code></td>
+                  <td>
+                    For data that is a list of records: <code>items</code> names the
+                    field with the list, and <code>key</code> names the field with each
+                    record’s unique id, a string.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>resources</code></td>
+                  <td>
+                    <a href="https://jmespath.org">JMESPath</a> expressions that select
+                    the image, video and audio addresses in the value.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>instructions</code></td>
+                  <td>
+                    Notes for each kind of reader, such as
+                    <code>{"producer": "…"}</code> for whoever writes the value.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p id="data-input">
+              An input ties the tag to a contract. Its <code>source</code> says which
+              attribute names the data on the page: here, the
+              <code>source="build-times"</code> above. Its <code>property</code> is the
+              prop the module reads. Add that prop to the component:
+            </p>
+            <pre
+              id="data-module"
+            ><code class="language-js">// widgetProps and InputReading are from "/runtime/effect-widget.js"
+props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
+
+// in view
+const read = h.props.value?.value; // null while there is no value
+const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
+            <p id="data-body">
+              The <code>JSON.parse</code> is for an element with no <code>source</code>,
+              whose value the author writes in a <code>&lt;pre&gt;</code>. A tag that
+              takes a <code>&lt;pre&gt;</code> declares
+              <code>"content": "data"</code> and an input whose <code>property</code> is
+              <code>value</code>, as here. The module gets the text as a string, which
+              Leaf neither parses nor checks against the contract.
+            </p>
+          </section>
+          <section id="data-between">
+            <h2>Data from another widget</h2>
+            <p id="package-shared-contract">
+              A widget publishes a value under <code>outputs</code>, and another reads
+              it through an input that names the same contract. The page connects them
+              by id. Here <code>lf-file-tree</code> reads the list of files that
+              <code>lf-diff</code> publishes, and neither package names the other:
+            </p>
+            <pre
+              id="data-between-markup"
+            ><code class="language-html">&lt;lf-diff id="release-patch" source="patch"&gt;&lt;/lf-diff&gt;
+&lt;lf-file-tree id="files" for="release-patch"&gt;&lt;/lf-file-tree&gt;</code></pre>
+            <p id="data-between-keys">
+              <a href="#inputs"><code>inputs</code></a> and
+              <a href="#outputs"><code>outputs</code></a> say how to declare each side.
+              A published output lasts only while the page is open. What the user
+              decides belongs in <a href="#records">a verb</a>.
+            </p>
+          </section></lf-tab
+        >
+        <lf-tab id="css" label="CSS"
+          ><details class="topic-outline" id="css-outline">
+            <summary>In this topic</summary>
+            <nav aria-label="CSS sections">
+              <ul>
+                <li><a href="#styles-stylesheet-roles">Stylesheets</a></li>
+                <li><a href="#styles-tokens">Tokens</a></li>
+                <li><a href="#styles-packages">Nested widgets</a></li>
+                <li><a href="#styles-try-title">Rule precedence</a></li>
+                <li><a href="#styles-tiers">The tiers</a></li>
+              </ul>
+            </nav>
+          </details>
+          <section id="styles-contract">
+            <h2 id="styles-stylesheet-roles">Stylesheets</h2>
+            <p id="styles-contract-lede">
+              A package can hold any of these files, each at its top level. A rule
+              reaches the whole page, so start its selector with the tag it styles.
+            </p>
+            <table id="styles-reach-table">
+              <thead>
+                <tr>
+                  <th scope="col">Stylesheet</th>
+                  <th scope="col">For</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>defaults.css</code></td>
+                  <td>Your widgets, as in <code>lf-signoff .note</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>theme.css</code></td>
+                  <td>
+                    A theme’s colors and fonts, and its rules for the page author’s own
+                    markup, such as headings and tables. Any widget’s
+                    <code>defaults.css</code> beats a rule here.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>overrides.css</code></td>
+                  <td>
+                    A theme’s changes to widgets and to Leaf’s Layouts, which beat every
+                    <code>defaults.css</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>widget-shadow.css</code></td>
+                  <td>
+                    A widget that draws in a shadow root (<a href="#shadow"
+                      ><code>shadow</code></a
+                    >). The sheet reaches every widget’s shadow root, so start each rule
+                    with <code>:host(lf-signoff)</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>chrome.css</code></td>
+                  <td>
+                    A theme’s changes to Leaf’s own panel, thread cards and comment box,
+                    named by part, as in
+                    <code>[part~="panel"] { --lf-accent: teal }</code>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h2 id="styles-tokens">Tokens</h2>
+            <p>
+              Write a widget in the theme’s custom properties and it follows whichever
+              theme the page selects. These cover most widgets:
+            </p>
+            <table id="styles-tokens-table">
+              <thead>
+                <tr>
+                  <th scope="col">For</th>
+                  <th scope="col">Token</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Ground, text and accent, which a theme sets</td>
+                  <td>
+                    <code>--lf-paper</code>, <code>--lf-ink</code>,
+                    <code>--lf-accent</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Muted text, thin lines, a field’s ground</td>
+                  <td>
+                    <code>--lf-muted</code>, <code>--lf-rule</code>,
+                    <code>--lf-field</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Success, warning and danger</td>
+                  <td>
+                    <code>--lf-ok</code>, <code>--lf-warn</code>,
+                    <code>--lf-danger</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Font families</td>
+                  <td>
+                    <code>--lf-serif</code>, <code>--lf-sans</code>,
+                    <code>--lf-mono</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Font sizes, largest first</td>
+                  <td><code>--lf-t-3</code> to <code>--lf-t-6</code></td>
+                </tr>
+                <tr>
+                  <td>Spacing, smallest first</td>
+                  <td><code>--lf-sp-1</code> to <code>--lf-sp-5</code></td>
+                </tr>
+                <tr>
+                  <td>Corner radius, and the height of a one-line control</td>
+                  <td><code>--lf-r</code>, <code>--lf-line</code></td>
+                </tr>
+              </tbody>
+            </table>
+            <p id="styles-tokens-all">
+              For every name, run
+              <code>leaf page reference PAGE | jq '.["$public-styling"]'</code>.
+              <code>package check</code> reports a token that nothing sets.
+            </p>
+            <p id="styles-block-frame">
+              Where your widget draws a padded box around the author’s markup, set
+              <code>--lf-block-frame: 1</code> in the same rule. The first and last
+              blocks inside then drop their outer margins, so the padding looks even.
+            </p>
+            <p id="styles-buttons">
+              A rule such as <code>lf-signoff button</code> restyles buttons drawn with
+              <code>pressAttributes("word")</code> or <code>"commit"</code>, but loses
+              to Leaf’s look for an <code>"answer"</code>. To adjust one button, give it
+              a class, <code>pressAttributes("answer", "step")</code>, and style
+              <code>lf-signoff .step</code>.
+            </p>
+            <h2 id="styles-packages">Nested widgets</h2>
+            <p id="styles-widget-package">
+              An author can put any widget inside yours. Select your widget’s direct
+              children or your own classes, as in
+              <code>lf-release-review &gt; p</code>, since a rule such as
+              <code>lf-release-review p</code> also changes the widgets inside.
+            </p>
+            <h2 id="styles-try-title">Rule precedence</h2>
+            <p id="styles-try-lede">
+              Leaf sorts stylesheets into tiers (CSS cascade layers), and a rule in a
+              higher tier wins however specific the other rule’s selector is. Each
+              switch turns on one rule for the same card.
+            </p>
+            <figure id="styles-try">
+              <div class="try">
+                <div class="try-rules" role="group" aria-labelledby="styles-try-title">
+                  <label class="page" id="try-page-rule"
+                    ><input type="checkbox" id="try-page" /><span class="try-where"
+                      >The page's <code>&lt;style&gt;</code></span
+                    >
+                    <code class="try-decl">lf-card { padding: 32px }</code></label
+                  >
+                  <label class="pkg" id="try-theme-rule"
+                    ><input type="checkbox" id="try-theme" checked /><span
+                      class="try-where"
+                      >A theme’s <code>overrides.css</code></span
+                    >
+                    <code class="try-decl">lf-card { padding: 18px }</code></label
+                  >
+                  <label class="pkg" id="try-widget-rule"
+                    ><input type="checkbox" id="try-widget" checked /><span
+                      class="try-where"
+                      >The widget’s <code>defaults.css</code>, with a more specific
+                      selector</span
+                    >
+                    <code class="try-decl"
+                      >lf-card.featured { padding: 8px }</code
+                    ></label
+                  >
+                </div>
+                <div class="try-stage">
+                  <div class="try-card card featured" id="try-card">
+                    <p class="try-says" id="try-says"></p>
+                  </div>
+                </div>
+              </div>
+              <figcaption>
+                <strong>Rules in tier order, highest first.</strong> The card takes its
+                padding from the highest rule that is on, which is outlined.
+              </figcaption>
+            </figure>
+            <p id="styles-ranking">
+              Within a tier, the more specific selector wins, then the later rule. Avoid
+              <code>!important</code>, which reverses the order of the tiers.
+            </p>
+
+            <h2 id="styles-tiers">The tiers</h2>
+            <p id="styles-tiers-lede">
+              Highest first, Leaf’s own tiers are <code>lf-state</code>,
+              <code>lf-overrides</code> (<code>overrides.css</code>),
+              <code>lf-layouts</code>, <code>lf-base</code> (<code>defaults.css</code>),
+              <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
+              A page’s own CSS beats all of them, except what it puts in a layer named
+              <code>base</code> or <code>reset</code>, and a rule on a bare control such
+              as <code>button</code>, which stops at the ones Leaf draws:
+            </p>
+            <figure id="cascade-figure" data-width="wide">
+              <div class="lf-scroll" id="cascade-scroll">
+                <svg
+                  class="lf-drawing"
+                  style="min-width: 760px"
+                  viewBox="0 0 760 310"
+                  role="img"
+                  aria-label="The page document's cascade tiers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
+                >
+                  <defs>
+                    <marker
+                      id="cascade-tip"
+                      viewBox="0 0 10 10"
+                      refX="5"
+                      refY="5"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path class="tip" d="M0 0 L10 5 L0 10 z" />
+                    </marker>
+                  </defs>
+                  <path class="arrow" d="M20 300 V44" marker-end="url(#cascade-tip)" />
+                  <text
+                    x="10"
+                    y="170"
+                    text-anchor="middle"
+                    transform="rotate(-90 10 170)"
+                  >
+                    wins
+                  </text>
+                  <text class="small strong" x="48" y="26">Tier</text>
+                  <text class="small strong" x="198" y="26">What goes there</text>
+                  <text class="small strong" x="528" y="26">Tailwind 4 puts here</text>
+                  <g id="cascade-unlayered">
+                    <rect class="box" x="36" y="40" width="464" height="32" rx="4" />
+                    <text class="mono strong" x="48" y="61">unlayered</text>
+                    <text x="198" y="61">your rules for this page</text>
+                  </g>
+                  <g id="cascade-other">
+                    <rect class="box" x="36" y="78" width="464" height="32" rx="4" />
+                    <text class="mono strong" x="48" y="99">any other @layer</text>
+                    <text x="198" y="99">restyle a widget here</text>
+                    <rect class="box" x="516" y="78" width="236" height="32" rx="4" />
+                    <text x="528" y="99">theme · components · utilities</text>
+                  </g>
+                  <g id="cascade-leaf">
+                    <rect
+                      class="box hot"
+                      x="36"
+                      y="116"
+                      width="464"
+                      height="32"
+                      rx="4"
+                    />
+                    <text class="mono strong" x="48" y="137">lf-base … lf-state</text>
+                    <text x="198" y="137">
+                      Leaf's widgets, controls, Layouts, drawn text
+                    </text>
+                  </g>
+                  <g id="cascade-base">
+                    <rect class="box" x="36" y="154" width="464" height="32" rx="4" />
+                    <text class="mono strong" x="48" y="175">@layer base</text>
+                    <text x="198" y="175">element defaults, such as an h1's size</text>
+                    <rect class="box" x="516" y="154" width="236" height="32" rx="4" />
+                    <text x="528" y="175">base: preflight + base rules</text>
+                  </g>
+                  <g id="cascade-theme">
+                    <rect
+                      class="box hot"
+                      x="36"
+                      y="192"
+                      width="464"
+                      height="32"
+                      rx="4"
+                    />
+                    <text class="mono strong" x="48" y="213">lf-theme</text>
+                    <text x="198" y="213">
+                      the theme you select, on your own markup
+                    </text>
+                  </g>
+                  <g id="cascade-lf-reset">
+                    <rect
+                      class="box hot"
+                      x="36"
+                      y="230"
+                      width="464"
+                      height="32"
+                      rx="4"
+                    />
+                    <text class="mono strong" x="48" y="251">lf-reset</text>
+                    <text x="198" y="251">Leaf clears form controls' faces</text>
+                  </g>
+                  <g id="cascade-reset">
+                    <rect class="box" x="36" y="268" width="464" height="32" rx="4" />
+                    <text class="mono strong" x="48" y="289">@layer reset</text>
+                    <text x="198" y="289">a reset that fills only the gaps</text>
+                    <rect
+                      class="ghost"
+                      x="516"
+                      y="268"
+                      width="236"
+                      height="32"
+                      rx="4"
+                    />
+                    <text x="528" y="289">preflight, if imported here</text>
+                  </g>
+                </svg>
+              </div>
+              <figcaption>
+                <strong>The page's document, highest first.</strong> Leaf's tiers are
+                tinted. Leaf's panel and thread cards are unlayered too, and come after
+                the page's rules, so they win a tie.
+              </figcaption>
+            </figure>
+            <details id="styles-tailwind">
+              <summary>
+                Using Tailwind 4 with Leaf’s theme (<code>@layer reset</code>)
+              </summary>
+              <p id="styles-base-slot">
+                Tailwind 4’s preflight goes in <code>base</code>, where it resets the
+                theme’s lists and code frames. To keep them, import it into
+                <code>reset</code> instead:
+              </p>
+              <pre
+                id="styles-tailwind-reset"
+              ><code class="language-css">@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(reset);
+@import "tailwindcss/utilities.css" layer(utilities);</code></pre>
+            </details>
+            <p id="cascade-shadow">
+              Inside a widget’s shadow root, the order is <code>lf-state</code>,
+              <code>lf-shadow</code> (<code>widget-shadow.css</code>), then
+              <code>lf-base</code>. The page’s own rules and
+              <code>overrides.css</code> stop at the shadow root. Custom properties such
+              as <code>--lf-accent</code> cross it, and a page can style what the widget
+              exposes with <code>::part</code>.
+            </p>
+          </section></lf-tab
+        >
+        <lf-tab id="registry-keys" label="Registry keys"
+          ><section id="keys">
+            <h2>Registry keys</h2>
+            <p id="keys-lede">
+              A widget’s declaration in <code>registry.json</code> can hold any of these
+              keys. Most need only a few: <a href="#attributes">attributes</a>,
+              <a href="#content">content</a>, <a href="#verbs">verbs</a>,
+              <a href="#awaits">awaits</a> and <a href="#example">example</a>.
+            </p>
+            <p id="keys-source">
+              A name that starts with <code>$</code>, such as <code>$verbs</code>, is an
+              entry that all widgets share. Print any of them, or a tag’s declaration,
+              from a page:
+              <code>leaf page reference PAGE | jq '.["$verbs"], .["lf-options"]'</code>.
+              The
+              <a
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
+                >package reference</a
+              >
+              says how the keys combine.
+            </p>
+            <nav class="reference-index" aria-label="Registry keys"></nav>
+            <div class="reference-list"></div></section
+        ></lf-tab>
+        <lf-tab id="packages" label="Packages"
+          ><section id="bundled">
+            <h2>Bundled packages</h2>
+            <p>
+              Each package that Leaf ships is selected by name, with
+              <code>--package</code>. Leaf adds its <code>default</code> package, which
+              holds the common widgets, to every page.
+            </p>
+            <div class="package-catalog">
+              <a class="package-card" data-package="ui" href="/examples/alert-review/">
+                <strong>UI</strong>
+                <span
+                  >Leaf’s product-UI theme: neutral canvas, 14 px sans, compact headings
+                  and tables, working spacing, native controls, and code
+                  highlighting.</span
+                >
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="reading"
+                href="/examples/feature-gallery/"
+              >
+                <strong>Reading</strong>
+                <span
+                  >Leaf’s theme for prose: warm paper, 17 px serif, and styled tables,
+                  figures and controls.</span
+                >
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="code-review"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/code-review/instructions/author.md"
+              >
+                <strong>Code review</strong>
+                <span>Instructions for writing code reviews.</span>
+                <em>Read instructions</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="diagram"
+                href="/examples/pr-walkthrough/"
+              >
+                <strong>Diagram</strong>
+                <span>Render Mermaid diagrams with comments anchored to nodes.</span>
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="diff"
+                href="/examples/pr-walkthrough/"
+              >
+                <strong>Diff</strong>
+                <span>Review unified diffs with file and line threads.</span>
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="playground"
+                href="/examples/notification-playground/"
+              >
+                <strong>Playground</strong>
+                <span
+                  >Tune a configuration against a live preview, then submit it
+                  once.</span
+                >
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="monitoring"
+                href="/examples/live-progress/"
+              >
+                <strong>Monitoring</strong>
+                <span
+                  >Keep a release's state, checks and run log in view, and draw a
+                  running system's live readings as figures, bars and sparklines.</span
+                >
+                <em>Open page ↗</em>
+              </a>
+              <a class="package-card" data-package="work" href="/examples/work-review/">
+                <strong>Work (experimental)</strong>
+                <span
+                  >See what needs your answer and what the agent is doing, by person or
+                  by goal.</span
+                >
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="fleet"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/fleet/instructions/author.md"
+              >
+                <strong>Fleet (experimental)</strong>
+                <span
+                  >List this machine's other served Leaf pages beside the one you
+                  select.</span
+                >
+                <em>Read instructions</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="playwright"
+                href="/examples/playwright-trace-gallery/"
+              >
+                <strong>Playwright</strong>
+                <span
+                  >Review recorded actions, images and saved elements with anchored
+                  comments.</span
+                >
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="file-editor"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/file-editor/instructions/author.md"
+              >
+                <strong>File editor</strong>
+                <span>Edit a local text file on the page, with automatic saving.</span>
+                <em>Read instructions</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="file-tree"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/file-tree/instructions/author.md"
+              >
+                <strong>File tree</strong>
+                <span
+                  >Navigate a file hierarchy from a file list or a diff's
+                  inventory.</span
+                >
+                <em>Read instructions</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="motion"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/motion/instructions/author.md"
+              >
+                <strong>Motion</strong>
+                <span
+                  >Play and scrub authored animation studies on one shared clock.</span
+                >
+                <em>Read instructions</em>
+              </a>
+              <a class="package-card" data-package="deck" href="/examples/catch-up/">
+                <strong>Deck</strong>
+                <span>Work through a pile of decisions one card at a time.</span>
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="table"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/table/instructions/author.md"
+              >
+                <strong>Table</strong>
+                <span
+                  >Answer each row of a table, starting from what the agent proposes,
+                  and send the answers together.</span
+                >
+                <em>Read instructions</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="detail"
+                href="/examples/incident-report/"
+              >
+                <strong>Detail</strong>
+                <span>Show a long page’s main points alone, or its full detail.</span>
+                <em>Open page ↗</em>
+              </a>
+              <a
+                class="package-card"
+                data-package="timeline"
+                href="/examples/lost-update/"
+              >
+                <strong>Timeline</strong>
+                <span
+                  >Step through events in lanes, such as two jobs racing on one
+                  row.</span
+                >
+                <em>Open page ↗</em>
+              </a>
+            </div>
+            <p>
+              Playground also powers the
+              <a href="/examples/code-comparison/">built-output A/B comparison</a>.
+            </p>
+          </section>
+          <section
+            class="developer-galleries"
+            id="developer-galleries"
+            aria-labelledby="developer-galleries-title"
+          >
+            <div class="developer-galleries-copy">
+              <h2 id="developer-galleries-title">Galleries</h2>
+              <p>Leaf’s own controls and default widgets, together.</p>
+              <a
+                class="developer-gallery-link"
+                id="product-gallery"
+                href="/examples/feature-gallery/"
+              >
+                <span>
+                  <strong>Core product gallery</strong>
+                  <span class="developer-gallery-description"
+                    >Leaf chrome and every default-package widget on one synthetic page,
+                    with core interactions to try live.</span
+                  >
+                </span>
+                <span class="developer-gallery-open"
+                  >Open gallery <span aria-hidden="true">↗</span></span
+                >
+              </a>
+              <a
+                class="developer-gallery-link"
+                id="thread-panel-gallery"
+                href="/examples/thread-panel-gallery/"
+              >
+                <span>
+                  <strong>Threads gallery</strong>
+                  <span class="developer-gallery-description"
+                    >Four live panel views: open threads, On Me, resolved, and a
+                    summarized discussion.</span
+                  >
+                </span>
+                <span class="developer-gallery-open"
+                  >Open gallery <span aria-hidden="true">↗</span></span
+                >
+              </a>
+            </div>
+          </section></lf-tab
+        >
         <lf-tab id="pages" label="Pages"
           ><details class="topic-outline" id="pages-outline">
             <summary>In this topic</summary>
@@ -420,83 +1582,53 @@
                 <li><a href="#pages-parts">Parts of a page</a></li>
                 <li><a href="#widgets">Widgets</a></li>
                 <li><a href="#asking">Asking the user</a></li>
-                <li><a href="#data-sources">External data</a></li>
-                <li><a href="#styles-overrides">Styles and overrides</a></li>
+                <li><a href="#styles-overrides">Choosing and adjusting a theme</a></li>
               </ul>
             </nav>
           </details>
-          <p id="pages-lede">
-            A page is an HTML document an agent writes around the work. This tab covers
-            what a page can hold and how it takes a theme, and Layout covers which
-            layout fits the work.
-          </p>
           <section id="pages-parts">
             <h2>Parts of a page</h2>
             <p id="scaffold">
-              The agent writes an HTML document containing the page's title,
-              description, content, and layout. When the server delivers it, Leaf adds
-              the page identity, visual theme, browser JavaScript, and canonical URL.
-              The browser runtime supplies the commenting and collaboration interface.
-              Authors build the content with these tools, starting with ordinary HTML:
+              A page is an HTML document, and most of its content is ordinary HTML. The
+              author, usually an agent, can add:
             </p>
-            <ol id="page-sources">
-              <li id="src-html">
-                <strong>Ordinary HTML.</strong> Leaf's reading theme, which a page takes
-                by default, styles headings, an <code>hgroup</code>'s label above its
-                heading, paragraphs, tables, code, and <code>details</code> without
-                requiring CSS classes. These elements provide most of a page's content.
-              </li>
+            <ul id="page-sources">
               <li id="src-idioms">
-                <strong>Leaf's classes.</strong> Leaf supplies classes for common
-                presentation patterns on every page, whatever its theme, including
-                <code>.lf-lede</code> and <code>.lf-callout</code>.
+                <strong>Leaf’s classes</strong> for common patterns, such as
+                <code>.lf-lede</code> and <code>.lf-callout</code>, which work with any
+                theme.
               </li>
               <li id="src-widgets">
-                <strong>Widgets.</strong> A widget is a complete page feature, authored
-                as a custom HTML element, such as <code>&lt;lf-options&gt;</code> for
-                choices and <code>&lt;lf-board&gt;</code> for cards in columns. Other
-                <code>lf-*</code> elements provide structure, such as
-                <code>&lt;lf-pane&gt;</code> for a pane. The
-                <a href="#keys">registry</a> declares each element’s attributes and
-                behavior using JSON Schema. The browser, validator, and agent
-                instructions read those same declarations.
+                <strong>Widgets</strong>, such as <code>&lt;lf-options&gt;</code> for
+                choices and <code>&lt;lf-board&gt;</code> for cards in columns.
               </li>
               <li id="src-bespoke">
-                <strong>Page-specific presentation.</strong> A local
-                <code>&lt;style&gt;</code> and inline SVG can define arrangements and
-                drawings specific to the page. They use the theme's shared color and
-                type tokens to stay consistent with the rest of Leaf. The Layout tab's
-                drawings use this approach.
+                <strong>The page’s own CSS and drawings</strong>, in a
+                <code>&lt;style&gt;</code> and inline SVG. Use the theme’s
+                <a href="#styles-tokens">tokens</a> to match the rest of the page.
               </li>
-            </ol>
-            <p id="page-boundaries">
-              Leaf elements load their JavaScript modules when the page uses them.
-              Behavior specific to one page can use inline module scripts or local
-              modules under
-              <code>page/</code>. Reusable behavior belongs in a package, a directory
-              containing element declarations and their supporting files. The
-              <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-behavior.md"
-                >page-behavior reference</a
-              >
-              defines module and dependency rules.
+              <li id="page-boundaries">
+                <strong>The page’s own scripts</strong>, inline or as modules under
+                <code>page/</code> (<a
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-behavior.md"
+                  >page-behavior reference</a
+                >).
+              </li>
+            </ul>
+            <p id="extend-package">
+              Something a second page needs belongs in a
+              <a href="#build-package">package</a>.
             </p>
           </section>
           <section id="widgets">
             <h2>Widgets</h2>
-            <p id="dogfood">
-              These examples are interactive parts of this page. Their choices, card
-              moves, and comments share its event log and Undo; as samples, they ask
-              nothing, so On Me stays empty. Each activity feed shows the same page
-              history, including actions in other examples.
-            </p>
             <figure id="options-demo" role="group" aria-labelledby="options-demo-h">
               <h3 id="options-demo-h">Example page: a release review</h3>
               <p id="options-practice">
                 Choose a rollout audience, then one follow-up job. Open
-                <strong>Show activity</strong> to inspect both selections. Choose
+                <strong>Show activity</strong> to see both. Choose
                 <strong>Undo</strong> in the Leaf menu to withdraw the job choice, then
-                press <strong>Activity changed</strong> in the feed. The rollout
+                press <strong>Refresh activity</strong> in the feed. The rollout
                 audience remains selected.
               </p>
               <lf-sample
@@ -531,205 +1663,77 @@
                 <lf-activity id="options-activity"></lf-activity>
               </lf-sample>
               <figcaption>
-                Options with a title render as separate cards; options that are only
-                labels render as rows joined into one control. Whether an option has a
-                title decides its presentation, not what it holds. A row can link to a
-                section that explains the choice. Clicking an option immediately shows
-                the selection and records it for the agent. A later revision preserves
-                that choice. The options also include an empty one for an answer the
-                author did not list.
-              </figcaption>
-            </figure>
-
-            <figure id="board-demo">
-              <p id="board-practice">
-                Move “Flaky auth test” to “This week” by dragging its grip. With a
-                keyboard, focus the grip, press Enter to grab, Right to move, and Enter
-                to drop. On a narrow touch screen, use the card’s Move to buttons. Open
-                <strong>Show activity</strong> to inspect the recorded move. Choose
-                <strong>Undo</strong> in the Leaf menu to return the card to Incoming;
-                press <strong>Activity changed</strong> in the feed to see the move
-                marked withdrawn.
-              </p>
-              <lf-sample id="spec-board-frame" label="Practice: board" interactive>
-                <lf-board id="spec-board">
-                  <lf-column id="sb-incoming" label="Incoming">
-                    <lf-card id="sc-flaky" label="Flaky auth test"
-                      ><strong>Flaky auth test</strong> Fails one run in twenty on CI
-                      only.</lf-card
-                    >
-                    <lf-card id="sc-contrast" label="Dark-mode contrast pass"
-                      ><strong>Dark-mode contrast pass</strong></lf-card
-                    >
-                  </lf-column>
-                  <lf-column id="sb-sprint" label="This week">
-                    <lf-card id="sc-ratelimit" label="Rate-limit the export"
-                      ><strong>Rate-limit the export</strong></lf-card
-                    >
-                  </lf-column>
-                  <lf-column id="sb-done" label="Done">
-                    <lf-card id="sc-tokens" label="Tokenize the palette"
-                      ><strong>Tokenize the palette</strong></lf-card
-                    >
-                  </lf-column>
-                </lf-board>
-                <h3>Recorded actions</h3>
-                <lf-activity id="board-activity"></lf-activity>
-              </lf-sample>
-              <figcaption>
-                In a live Leaf, cards drag between columns by a grip, and each drop
-                reaches the agent as a structured action.
+                Options with a title are separate cards, and options that are names
+                alone join into a list. Choosing one records it for the agent, and later
+                versions of the page keep the choice. The empty option is for an answer
+                the author did not list.
               </figcaption>
             </figure>
             <p id="catalog">
-              The widget catalog also includes diagrams, charts, diffs with collapsible
-              files, annotated code, editable drafts, playgrounds, and recorded browser
-              traces. The
-              <a href="/examples/">examples gallery</a> opens complete pages using them.
+              The <a href="/examples/">examples gallery</a> opens complete pages that
+              use more widgets, such as diagrams, charts, diffs and annotated code.
             </p>
           </section>
           <section id="asking">
             <h2>Asking the user</h2>
             <p id="progress-lists-subjects">
-              Any widget can ask, whether bundled, from a package or the page’s own, by
-              declaring <a href="#awaits"><code>awaits</code></a> in its registry entry,
-              and says on each of the user's actions whether it is answered. To ask
-              about content that asks nothing, such as a paragraph or a chart, or to
-              leave the user a step such as trying a build, the agent opens a thread on
-              that content or the page with a message sent with <code>--question</code>,
-              and the user’s reply answers it. Nothing goes On Me that neither a widget
-              nor a thread answers, so no item carries a generic Done, and Leaf adds no
-              answer to a widget beyond those the widget declares.
-            </p>
-            <p id="asking-lists">
-              Each ask joins the user's On Me list until the widget or thread that asks
-              it is answered (<a href="/how-it-works/#progress-on-lists"
-                >On Me and the agent’s list</a
-              >).
-            </p>
-          </section>
-          <section id="data-sources">
-            <h2>External data</h2>
-            <p id="data-sources-lede">
-              External values, such as benchmarks or build status, use one JSON
-              publication per named source. <code>leaf data set</code> validates the
-              value against the page’s declaration, records the contract beside the
-              value in the source file, and replaces the publication atomically. Any
-              process can call it. Leaf validates the value against the recorded
-              contract on read and displays a source error for a mismatch.
-            </p>
-            <p id="data-sources-live">
-              A source replacement updates the open page without creating a revision;
-              each publication holds its latest value. A later page revision may bind
-              the source to another contract, which its next write takes. An
-              <code>lf-num</code> instead freezes a number into authored text. It
-              retains that number when the source changes, and
-              <code>leaf page check</code> reports when its source has changed.
+              A widget asks when its declaration has
+              <a href="#awaits"><code>awaits</code></a
+              >. To ask about something that isn’t a widget, such as a paragraph or a
+              chart, the agent opens a thread on it with <code>--question</code>, and
+              the user’s reply answers it. Either way, the question stays on the user’s
+              <a href="/internals/#progress-on-lists">On Me list</a> until it is
+              answered.
             </p>
           </section>
           <section id="styles-overrides">
-            <h2>Styles and overrides</h2>
-            <p id="styles-lede">
-              The user chooses the visual direction. A theme supplies shared colors,
-              type and reusable styles; widget packages draw their own controls; the
-              author arranges the page and makes local adjustments.
+            <h2>Choosing and adjusting a theme</h2>
+            <p id="styles-theme-selection">
+              <code>leaf package list</code> shows the themes on this machine: Leaf’s
+              <code>reading</code> and <code>ui</code>, and any the user installed. A
+              page selects one with <code>--package</code>. A page with a design of its
+              own selects none and starts from the browser’s defaults.
             </p>
-            <figure id="styles-capture" class="diagram-figure">
-              <lf-diagram id="styles-theme-capture">
-                <pre>
-flowchart TD
-  accTitle: A page selects its theme as a package
-  accDescr: The author selects the Editorial theme from the packages on the user's machine, which also hold Leaf's reading theme and the user's Dense theme. The release-review page records that selection, and the export carries the same theme.
-  Themes["Themes on this machine&lt;br/&gt;Reading · Editorial · Dense"] -->|select Editorial| Page["Release review&lt;br/&gt;Selects: Editorial"]
-  Page -->|export| Export["Exported review&lt;br/&gt;Same Editorial theme"]
-</pre>
-              </lf-diagram>
-              <figcaption>
-                <strong>A page’s theme is a package it selects.</strong>
-                <code>leaf package list</code> shows Leaf’s reading theme beside the
-                user’s own. The page records its selection, and its export carries the
-                theme’s rules.
-              </figcaption>
-            </figure>
-            <details id="styles-theme-selection">
-              <summary>Choosing a theme and honoring browser preferences</summary>
-              <p id="styles-user-preference">
-                <code>leaf package list</code> shows each theme the machine can select
-                with its author instructions: Leaf's reading theme,
-                <code>reading</code>, and any the user installed. A theme is a package,
-                which <code>page init --package NAME</code> selects ahead of the page's
-                other packages. A theme builds on the reading theme where the page
-                selects <code>reading</code> before it, and replaces it where the page
-                selects the theme alone. A page with a design wholly its own selects no
-                theme and starts from the browser's defaults, while Leaf's widgets,
-                classes, threads and panel keep their faces. Re-initializing keeps the
-                page's packages unless <code>--package</code> names a new list. The
-                author follows the user's request first, then the task and the theme's
-                instructions.
-              </p>
-              <p id="styles-platform-preferences">
-                The reading theme supports light and dark schemes. Authors preserve
-                supported platform preferences when composing a page; an explicit visual
-                comparison may need a fixed appearance, declared with
-                <code>color-scheme</code>. CSS precedence determines which rule wins,
-                not who has authority over the work.
-              </p>
-            </details>
-            <details id="styles-adjustments">
-              <summary>Make a local adjustment: colors, width or controls</summary>
-              <table id="styles-recipes">
-                <thead>
-                  <tr>
-                    <th>To change</th>
-                    <th>Write</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr id="recipe-face">
-                    <td>Leaf's colors</td>
-                    <td><code>:root { --lf-accent: teal; }</code></td>
-                  </tr>
-                  <tr id="recipe-layout">
-                    <td>A Layout's width</td>
-                    <td><code>:root { --lf-col: 46rem; }</code></td>
-                  </tr>
-                  <tr id="recipe-widget">
-                    <td>A widget</td>
-                    <td><code>lf-card { padding: 8px; }</code></td>
-                  </tr>
-                  <tr id="recipe-controls">
-                    <td>Controls a widget builds</td>
-                    <td>
-                      <code>lf-card [part~="grip"] { color: teal; }</code>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              <p id="styles-controls">
-                A Layout reads tokens such as <code>--lf-col</code> and
-                <code>--lf-page-pad-start</code>, and any other rule changes it too,
-                such as <code>main { padding-top: 28px; }</code>.
-              </p>
-              <p id="styles-controls-leaf">
-                A bare <code>button</code> or <code>input</code> rule styles every one
-                in the document, the controls a widget builds there included, so name
-                the widget to aim a rule at its controls. A widget names as parts the
-                controls a page may style, as a board's card names its grip, which a
-                rule reaches as <code>[part~="grip"]</code>, or through
-                <code>::part()</code> where the widget draws in a shadow root of its
-                own. Leaf’s panel and thread cards keep their own look against a rule as
-                light as one class, and inherit theme inputs such as
-                <code>--lf-accent</code> and <code>--lf-sans</code> from
-                <code>:root</code>.
-              </p>
-            </details>
-
-            <p id="styles-contract-link">
-              For stylesheet roles, cascade precedence and nested widget boundaries, see
-              <a href="#styles-contract">the CSS tab's contract</a>.
+            <p id="styles-adjustments">To adjust the theme on one page:</p>
+            <table id="styles-recipes">
+              <thead>
+                <tr>
+                  <th>To change</th>
+                  <th>Write</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr id="recipe-face">
+                  <td>Leaf's colors</td>
+                  <td><code>:root { --lf-accent: teal; }</code></td>
+                </tr>
+                <tr id="recipe-layout">
+                  <td>A Layout's width</td>
+                  <td><code>:root { --lf-col: 46rem; }</code></td>
+                </tr>
+                <tr id="recipe-widget">
+                  <td>A widget</td>
+                  <td><code>lf-card { padding: 8px; }</code></td>
+                </tr>
+                <tr id="recipe-controls">
+                  <td>Controls a widget builds</td>
+                  <td>
+                    <code>lf-card [part~="grip"] { color: teal; }</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p id="styles-controls-leaf">
+              A rule on a bare <code>button</code> or <code>input</code> stops at the
+              ones widgets build, so name the widget to aim at its controls. Leaf’s
+              panel and thread cards take their colors and font from <code>:root</code>.
+              To change anything else about them, use a selector heavier than one class,
+              such as <code>body.dark button</code>.
+              <a href="#styles-try-title">Rule precedence</a> covers the rest.
             </p>
           </section></lf-tab
-        ><lf-tab id="layout" label="Layout"
+        >
+        <lf-tab id="layout" label="Layout"
           ><details class="topic-outline" id="layout-outline">
             <summary>In this topic</summary>
             <nav aria-label="Layout sections">
@@ -746,8 +1750,7 @@ flowchart TD
           <section id="layouts">
             <h2>Layouts</h2>
             <p id="layouts-lede">
-              Leaf supplies two page layouts, a column and a workspace, each setting the
-              page’s shape. The table and drawings below show them in the same order.
+              A Layout is a class on <code>main</code> that sets the page’s shape.
             </p>
             <table id="layouts-table" class="site-compact">
               <thead>
@@ -791,271 +1794,10 @@ flowchart TD
               </tbody>
             </table>
 
-            <div class="panels two" id="kind-figure">
-              <figure id="kind-column">
-                <svg
-                  class="lf-drawing"
-                  viewBox="0 0 240 160"
-                  role="img"
-                  aria-label="Prose in the reading column, with a wide block growing past it"
-                >
-                  <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
-                  <rect class="frame-head" x="2" y="2" width="236" height="11" rx="5" />
-                  <g id="kind-prose">
-                    <rect class="line" x="72" y="22" width="60" height="6" rx="2" />
-                    <rect
-                      class="line soft"
-                      x="72"
-                      y="34"
-                      width="96"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="72"
-                      y="42"
-                      width="90"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="72"
-                      y="50"
-                      width="96"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="72"
-                      y="110"
-                      width="96"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="72"
-                      y="118"
-                      width="88"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="72"
-                      y="126"
-                      width="96"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="72"
-                      y="134"
-                      width="60"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="72"
-                      y="142"
-                      width="92"
-                      height="4"
-                      rx="2"
-                    />
-                  </g>
-                  <g id="kind-wide-block">
-                    <rect
-                      class="box hot"
-                      x="30"
-                      y="60"
-                      width="180"
-                      height="40"
-                      rx="3"
-                    />
-                    <text x="120" y="84" text-anchor="middle">wide block</text>
-                  </g>
-                </svg>
-                <figcaption id="cap-kind-column">
-                  <strong>A column page</strong>
-                  <code>layout-column</code> on <code>main</code>. Text keeps the 720px
-                  column, and a block with a declared width, such as a diagram, extends
-                  past it.
-                </figcaption>
-              </figure>
-              <figure id="kind-workspace">
-                <svg
-                  class="lf-drawing"
-                  viewBox="0 0 240 160"
-                  role="img"
-                  aria-label="A workspace fills the window, and each pane scrolls separately"
-                >
-                  <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
-                  <rect class="frame-head" x="2" y="2" width="236" height="11" rx="5" />
-                  <rect class="line" x="12" y="20" width="70" height="7" rx="2" />
-                  <g id="kind-ws-queue">
-                    <rect
-                      class="box hot"
-                      x="12"
-                      y="34"
-                      width="72"
-                      height="118"
-                      rx="3"
-                    />
-                    <text class="small" x="18" y="46">queue</text>
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="56"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="66"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="76"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="86"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="96"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="106"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="116"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="126"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="18"
-                      y="136"
-                      width="54"
-                      height="5"
-                      rx="2"
-                    />
-                    <rect class="thumb" x="77" y="54" width="3" height="26" rx="1.5" />
-                  </g>
-                  <g id="kind-ws-detail">
-                    <rect
-                      class="box hot"
-                      x="90"
-                      y="34"
-                      width="138"
-                      height="118"
-                      rx="3"
-                    />
-                    <text class="small" x="96" y="46">detail</text>
-                    <rect
-                      class="line soft"
-                      x="96"
-                      y="56"
-                      width="110"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="96"
-                      y="64"
-                      width="100"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect class="box" x="96" y="74" width="116" height="30" rx="2" />
-                    <rect
-                      class="line soft"
-                      x="96"
-                      y="112"
-                      width="110"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="96"
-                      y="120"
-                      width="96"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="96"
-                      y="128"
-                      width="110"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect
-                      class="line soft"
-                      x="96"
-                      y="136"
-                      width="70"
-                      height="4"
-                      rx="2"
-                    />
-                    <rect class="thumb" x="221" y="70" width="3" height="34" rx="1.5" />
-                  </g>
-                </svg>
-                <figcaption id="cap-kind-workspace">
-                  <strong>A workspace</strong>
-                  <code>layout-workspace</code> keeps task regions together. In a large
-                  window it fills the height, and its panes scroll separately.
-                </figcaption>
-              </figure>
-            </div>
-
             <p id="layouts-css">
-              Leaf's Layout classes are ordinary CSS, applied beneath the page's own
-              stylesheet in the cascade, so the page's rules can adjust them, for
-              example to set the column's width (<code>--lf-col</code>). A page that no
-              Layout fits, such as one keeping a
+              The page’s own rules can adjust a Layout, for example to set the column’s
+              width (<code>--lf-col</code>). A page that no Layout fits, such as one
+              keeping a
               <a href="#region-in-view">region in view</a> beside its body, leaves
               <code>main</code> without a Layout and lays it out with its own CSS.
             </p>
@@ -1082,16 +1824,8 @@ flowchart TD
                 </tr>
                 <tr id="width-wide">
                   <th scope="row"><code>wide</code></th>
-                  <td>
-                    Up to 960px from the prose start edge
-                    <lf-gloss class="note-cue"
-                      >Why 960px<span popover
-                        >A third wider than the column, so a wide block still reads as
-                        part of it; all wide blocks share one right edge.</span
-                      ></lf-gloss
-                    >
-                  </td>
-                  <td><code>lf-diff</code>, wide diagrams</td>
+                  <td>Up to 960px from the prose start edge</td>
+                  <td><code>lf-diff</code>, <code>lf-text-document</code></td>
                 </tr>
                 <tr id="width-available">
                   <th scope="row"><code>available</code></th>
@@ -1104,7 +1838,7 @@ flowchart TD
                       ></lf-gloss
                     >
                   </td>
-                  <td><code>lf-board</code></td>
+                  <td><code>lf-board</code>, <code>lf-diagram</code></td>
                 </tr>
               </tbody>
             </table>
@@ -1148,9 +1882,9 @@ flowchart TD
               <p id="column-widths-declared">
                 Each element’s <a href="#keys">registry</a> declaration sets its default
                 width; adding <code>data-width="wide"</code> or
-                <code>data-width="available"</code> overrides it on any block (a table
-                uses its columns’ natural width up to that cap rather than stretching).
-                Workspaces ignore column limits so every block fills its pane.
+                <code>data-width="available"</code> overrides it on any block. A table
+                is as wide as its columns need, up to <code>wide</code>. In a workspace,
+                every block fills its pane.
               </p>
               <p id="column-bound">
                 <code>data-bound</code> caps a log, feed, or long listing to a scrolling
@@ -1168,24 +1902,11 @@ flowchart TD
                 pins.
               </li>
               <li id="margin-sidenotes">
-                <strong>Sidenotes</strong>: page-floated right-margin notes; add
-                <code>data-rail="none"</code> on <code>body</code> so rail markers do
-                not collide with them.
+                <strong>Sidenotes</strong>: notes that the page’s CSS floats into the
+                right margin. Add <code>data-rail="none"</code> to <code>body</code> so
+                the rail’s markers don’t collide with them.
               </li>
             </ul>
-            <details id="margins-breakpoints-details">
-              <summary>
-                Rail viewport breakpoints and <code>data-rail</code> attributes
-              </summary>
-              <p id="margins-narrow">
-                The rail appears around 920px wide on column pages (~930px on touch). A
-                page whose content reaches the window’s right edge, such as one that
-                lays out <code>main</code> with its own grid, gets a rail from 640px
-                with <code>data-rail="right"</code> on <code>body</code>, which narrows
-                the page by the rail’s width. Workspaces have no rail and always use
-                pins.
-              </p>
-            </details>
           </section>
           <section id="region-in-view">
             <h2>A region kept in view</h2>
@@ -1297,16 +2018,15 @@ flowchart TD
                 </g>
               </svg>
               <figcaption id="cap-region-in-view">
-                <strong>A sticky aside</strong> As the page scrolls, the header and body
-                move up, and the aside stops below the window’s top.
+                <strong>A sticky aside</strong> The header and body scroll away, and the
+                aside stays.
               </figcaption>
             </figure>
             <p id="region-in-view-order">
-              An aside written before the body in the HTML stands on its left, and one
-              written after it stands on its right; list the grid’s track widths in the
-              same order. In a window narrower than the sample’s 50rem, the grid keeps
-              one column: the regions stack in HTML order, and the aside scrolls with
-              the page.
+              An <code>aside</code> written before the <code>article</code> stands on
+              its left, and one written after it on its right. List the grid’s track
+              widths in the same order. In a window narrower than 50rem, this sample
+              stacks them in one column (<a href="#narrow">Narrow windows</a>).
             </p>
             <pre id="region-in-view-markup"><code>&lt;main&gt;
   &lt;header&gt;&lt;h1&gt;Release 4.2 rollout&lt;/h1&gt;&lt;/header&gt;
@@ -1325,30 +2045,26 @@ flowchart TD
   }
 &lt;/style&gt;</code></pre>
             <p id="region-in-view-geometry">
-              This is ordinary CSS. Without a Layout, Leaf sets no page geometry: the
-              body keeps the browser’s margin, and prose runs the full width of its grid
-              track unless the page sets <code>--lf-measure</code>, as the sample does.
-              An aside taller than the window scrolls inside it. A revision that adds
-              rows above the one being read leaves that row in place, unless it changes
-              a script, which reloads the page. After a press or a wheel in the aside
-              the reading keys scroll the aside. Under a page tab strip, such as this
-              page’s, <code>--lf-top</code> is the height of the headers stuck at the
-              window’s top: add it to the aside’s <code>top</code> and take it off its
-              <code>max-block-size</code>.
+              Without a Layout, the body keeps the browser’s margin, and prose runs the
+              full width of its grid track unless the page sets
+              <code>--lf-measure</code>, as the sample does. On a page with a tab strip,
+              as here, the strip would cover the top of the aside.
+              <code>--lf-top</code> is its height: add it to the aside’s
+              <code>top</code> and subtract it from the <code>max-block-size</code>.
             </p>
             <p id="region-in-view-examples">
               Examples:
               <a href="/examples/live-progress/">Live progress</a>,
-              <a href="/examples/triage-board/">Triage board</a>,
-              <a href="/examples/command-hub/">Command hub</a>.
+              <a href="/examples/triage-board/">Triage board</a>.
             </p>
           </section>
           <section id="workspace">
             <h2>Workspace</h2>
             <p id="workspace-what">
-              <code>layout-workspace</code> fits the page to the window above Leaf’s
-              panel, pairing a single-row <code>header</code> with independently
-              scrolling <code>lf-pane</code> regions whose footers stay within reach.
+              <code>layout-workspace</code> fills the part of the window above Leaf’s
+              panel. It has a one-row <code>header</code> and
+              <code>lf-pane</code> regions, which scroll independently and keep their
+              footers in view.
             </p>
 
             <div class="panels two" id="workspace-figure">
@@ -1491,7 +2207,7 @@ flowchart TD
                 </svg>
                 <figcaption id="cap-workspace-full-height">
                   <strong>A large window</strong> The workspace fills the window. Each
-                  pane scrolls under its header, and a footer's actions stay in view.
+                  pane scrolls under its header, and a footer stays in view.
                 </figcaption>
               </figure>
               <figure id="workspace-flows">
@@ -1636,16 +2352,13 @@ flowchart TD
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. Their tab strip stays at the window's top while the page
               scrolls, and one tab's content is visible at a time. All tabs share the
-              page's width, Layout, threads, and version history.
+              page's Layout, threads, and version history.
             </p>
             <p id="page-parts">
-              When different views of the work need different layouts, place
-              <code>lf-tabs</code> directly inside a Layout-less <code>main</code> (with
-              top tabs by default, or <code>list="side"</code> for a full-bleed side
-              rail) and put each view's Layout class on a child inside its
-              <code>lf-tab</code>. For example, one tab can hold an interactive
-              workspace and another a proposal read in a column. Views share the page’s
-              history, threads, and On Me list. The
+              Each tab can instead have its own Layout, such as a workspace in one and a
+              reading column in another. Leave <code>main</code> without a Layout, put
+              <code>lf-tabs</code> directly inside it, and put each tab’s Layout class
+              on a child of its <code>lf-tab</code>. The
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
                 >page-layout reference</a
@@ -1656,10 +2369,9 @@ flowchart TD
           <section id="narrow">
             <h2>Narrow windows</h2>
             <p id="narrow-what">
-              In a narrow window, page regions stack vertically in HTML order. Margin
-              notes move into the reading column, a region kept in view moves above or
-              below its body once the page’s grid drops to one column, and workspace
-              panes expand to fit their content.
+              In a narrow window, page regions stack in HTML order. Margin notes move
+              into the reading column, a region kept in view moves above or below its
+              body, and workspace panes expand to fit their content.
             </p>
 
             <figure class="fig" id="narrow-figure">
@@ -1713,1203 +2425,12 @@ flowchart TD
                 </g>
               </svg>
               <figcaption id="cap-narrow">
-                <strong>An aside on a phone</strong> The page’s grid drops to one column
-                and stacks the aside under the body, so region 3 follows region 2.
+                <strong>An aside on a phone</strong> The aside stacks under the body, so
+                region 3 follows region 2.
               </figcaption>
             </figure>
           </section></lf-tab
-        ><lf-tab id="contracts" label="Contracts"
-          ><details class="topic-outline" id="contracts-outline">
-            <summary>In this topic</summary>
-            <nav aria-label="Contracts sections">
-              <ul>
-                <li><a href="#responsibilities">Who owns what</a></li>
-                <li><a href="#boundaries">Choose the extension boundary</a></li>
-                <li><a href="#layer">Data between packages</a></li>
-              </ul>
-            </nav>
-          </details>
-          <section id="responsibilities">
-            <h2>Who is responsible for what</h2>
-            <p id="responsibilities-lede">
-              The user sets the goal and preferences. The author composes the page;
-              packages supply its visual language and widget behavior. Leaf core keeps
-              the shared record of what the user does.
-            </p>
-            <figure id="ownership-anatomy" class="diagram-figure">
-              <lf-diagram id="ownership-architecture">
-                <pre>
-flowchart TD
-  accTitle: Ownership boundaries in a Leaf page
-  accDescr: The user gives the author a goal and selects a theme. Within the authored page, the author owns content and layout, and the widget package owns controls and action meaning. Theme inputs style both. Widgets send actions to Leaf core, which owns the record, current state and Undo.
-  User([User])
-  Theme["Theme package&lt;br/&gt;Color, type and spacing"]
-  subgraph Page["Authored page"]
-    Content["Page author&lt;br/&gt;Content and layout"]
-    Widget["Widget package&lt;br/&gt;Controls&lt;br/&gt;Action meaning"]
-    Content -->|places and configures| Widget
-  end
-  Core["Leaf core&lt;br/&gt;Record, state and Undo"]
-  User -->|goal| Page
-  User -->|theme preference| Theme
-  Theme -.->|visual inputs| Page
-  Widget -->|actions| Core
-  Core -->|current state| Widget
-</pre>
-              </lf-diagram>
-              <figcaption id="responsibilities-example">
-                Ownership architecture. The author places widgets inside the page; each
-                package owns its widget’s behavior. Theme inputs style the page and its
-                controls. Leaf core owns the record behind them.
-              </figcaption>
-            </figure>
-            <p id="ownership-example-link">
-              <a href="#options-demo"
-                >Try the example in the Pages tab: a release review.</a
-              >
-              Choose an audience and undo a choice to see these responsibilities at
-              work.
-            </p>
-            <details id="responsibilities-interfaces">
-              <summary>Each owner’s authoring interface</summary>
-              <table id="responsibilities-table">
-                <thead>
-                  <tr>
-                    <th>Owner</th>
-                    <th>Responsibility</th>
-                    <th>Interface</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>User</td>
-                    <td>Goals, preferences, decisions, and edits.</td>
-                    <td>
-                      Instructions to the agent, actions on the page, and themes
-                      installed as packages. Theme colors can follow the browser's
-                      color-scheme preference.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Page author</td>
-                    <td>
-                      Content, initial values, package selection, and composition.
-                    </td>
-                    <td>
-                      Semantic HTML, declared widget attributes, data bindings, page
-                      CSS, and optional page modules.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Widget package</td>
-                    <td>
-                      Domain meaning, controls, and rendering within the allotted box.
-                    </td>
-                    <td>
-                      Registry declarations, browser modules, scoped styles, and author
-                      instructions. Each leans on Leaf through the
-                      <a href="/how-it-works/#package-interface">package interface</a>.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Theme package</td>
-                    <td>Reusable visual choices and presentation idioms.</td>
-                    <td>
-                      Theme inputs and explicit page-wide styles, independently of
-                      whether the package declares widgets.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Leaf kernel</td>
-                    <td>
-                      Shared state, event admission, Undo, and interaction services.
-                    </td>
-                    <td>
-                      The registry contract and public module APIs. Core interprets
-                      declarations; packages supply each widget's domain behavior.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </details>
-            <p id="responsibilities-limits">
-              These are contribution boundaries, not a sandbox: package and page scripts
-              run in the same document. Each package's selectors decide where its rules
-              match, and inheritance connects nested content's presentation. The
-              <a href="#styles-contract">CSS contract</a> describes selector reach and
-              cascade precedence. The <a href="#check">package checks</a> validate
-              declarations and rendered behavior.
-            </p>
-          </section>
-          <section id="boundaries">
-            <h2>Choose the extension boundary</h2>
-            <ol>
-              <li id="extend-page">
-                <strong>One page.</strong> Semantic HTML, existing Leaf elements, a
-                page-local <code>&lt;style&gt;</code>, and inline SVG shape one
-                document. Keep presentation here when no other page needs it.
-              </li>
-              <li id="extend-package">
-                <strong>A package.</strong> A reusable element, theme, browser behavior,
-                or author instructions belong in a package. A project-local package, an
-                installed package, and a package bundled with Leaf all use the same
-                composition format.
-              </li>
-              <li id="extend-kernel">
-                <strong>Leaf's kernel.</strong> Runtime, chrome, and protocol behavior
-                shared by every page belongs in Leaf itself. A package consumes those
-                capabilities; it does not add a parallel runtime path.
-              </li>
-            </ol>
-          </section>
-          <section id="layer">
-            <h2>Data between packages</h2>
-            <p id="package-interface-link">
-              A package meets Leaf through the package interface:
-              <a href="/how-it-works/#package-interface">How it works</a> draws it,
-              walks through a whole widget that records a choice, and gives the form
-              each kind of need takes with the reasons for that design.
-            </p>
-            <p id="package-data-flow">
-              Packages meet each other through declared inputs and outputs. A release
-              review can use one package to read a patch and another to navigate its
-              files, without either package knowing the other’s implementation.
-            </p>
-            <figure id="package-data-diagram" class="diagram-figure">
-              <lf-diagram id="package-data-contract">
-                <pre>
-flowchart TD
-  accTitle: A typed output connects independent widgets
-  accDescr: The author supplies a patch. The Diff widget publishes its changed files using the file-list contract. The page binds a File tree widget to that output, without either widget knowing the other's implementation.
-  Patch["Author supplies a patch"] --> Diff["Diff widget"]
-  Diff -->|files: file-list| Tree["File tree widget"]
-</pre>
-              </lf-diagram>
-              <figcaption id="package-shared-contract">
-                The page connects these widgets with
-                <code>for="release-patch"</code>. The producer and consumer agree on the
-                <code>file-list</code> value’s shape. The file tree can also read a
-                stored source with that contract. A published output is a browser-local
-                derivation, not a decision in the page’s log.
-              </figcaption>
-            </figure>
-            <details id="package-contract-details">
-              <summary>
-                Independent capabilities, validation and package selection
-              </summary>
-              <p id="what-is-customizable">
-                Leaf's core, called the kernel, supplies the browser runtime, shared
-                controls, and collaboration protocol. Packages supply reusable elements,
-                JavaScript modules, styles, and authoring instructions. The default
-                package provides common widgets and structural elements; optional
-                packages add capabilities such as diagrams and diffs. Project packages
-                use the same format and can replace or extend the page's selected layer.
-                The
-                <a href="#bundled">package catalog</a> shows the bundled packages; the
-                <a href="#start">tutorial</a> builds a small custom package.
-              </p>
-              <p id="package-contract-boundaries">
-                A package declares capabilities independently: what an action records,
-                whether it decides a proposed change, which typed data it consumes or
-                publishes, and where its styles apply. Ordinary data fields do not
-                acquire decision meaning from their names. Two occurrences of the same
-                widget can select different input contracts without replacing the
-                widget's declaration. Leaf validates lasting input where it enters the
-                event log; the render check validates the outputs a widget actually
-                publishes during the check. The
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#state-data-and-coordination"
-                  >state and data contract</a
-                >
-                defines those interfaces.
-              </p>
-              <p id="package-captured-layer">
-                <code>page init</code> records the page's package selection. The Leaf
-                serving, checking or exporting the page composes its <em>layer</em> from
-                that selection and supplies the browser runtime. Each revision captures
-                the authored content, page-owned declarations and modules, and the
-                package selection. Historical revisions run with the current Leaf's
-                runtime and composed layer while retaining their authored content and
-                recorded decisions. The
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#packages-and-declarations"
-                  >package contract</a
-                >
-                defines how packages are combined and replaced.
-              </p>
-            </details>
-          </section></lf-tab
         >
-        <lf-tab id="build-package" label="Build a package"
-          ><details class="topic-outline" id="build-outline">
-            <summary>In this topic</summary>
-            <nav aria-label="Build a package sections">
-              <ul>
-                <li><a href="#start">Create a package</a></li>
-                <li><a href="#theme">Style the element</a></li>
-                <li><a href="#widget">Declare the element</a></li>
-                <li><a href="#check">Compose and check</a></li>
-              </ul>
-            </nav>
-          </details>
-          <section id="start">
-            <h2>Build a package with two files</h2>
-            <p>Create a package in the project, then check the empty composition:</p>
-            <pre
-              id="package-init-command"
-            ><code class="language-bash">$ leaf package init packages/callout
-$ leaf package check packages/callout</code></pre>
-            <p>
-              <code>package init</code> writes the two files the widget in this tutorial
-              needs:
-            </p>
-
-            <pre id="callout-files">
-packages/callout/
-  registry.json
-  defaults.css
-</pre>
-
-            <p>
-              Every package joins a page with <code>--package</code>, the page’s theme
-              included. In the commands below, <code>PAGE</code> is the page directory
-              to create or update:
-            </p>
-            <pre
-              id="page-init-command"
-            ><code class="language-bash">$ leaf page init --package reading --package packages/callout PAGE</code></pre>
-            <p>
-              The
-              <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
-                >complete package contract</a
-              >
-              covers installed and bundled packages, contribution directories,
-              composition order, and replacement rules.
-            </p>
-            <details id="widget-starter">
-              <summary>
-                Starting with an interactive widget instead (<code>--widget</code>)
-              </summary>
-              <p>
-                To start with behavior instead of a CSS-only element, pass
-                <code>--widget</code>:
-              </p>
-              <pre
-                id="widget-init-command"
-              ><code class="language-bash">$ leaf package init packages/risk-notes --widget lf-risk-note</code></pre>
-              <p>
-                Leaf scaffolds a working yes-or-no choice (declaration, Effect UI
-                component passed to <code>defineWidget</code>, and styles) that records
-                each press with <code>RecordAction</code>.
-                <a href="/how-it-works/#example-widget">How it works</a> walks through
-                that form line by line.
-              </p>
-            </details>
-          </section>
-          <section id="theme">
-            <h2>Style the element</h2>
-            <p>
-              A package's <code>defaults.css</code> joins Leaf's existing cascade as
-              written, so its rules name the elements they style, starting with
-              <code>lf-callout</code> itself:
-            </p>
-            <pre id="callout-theme"><code class="language-css">lf-callout {
-  display: block;
-  padding: var(--lf-sp-3);
-  border: 1px solid var(--lf-rule);
-  border-radius: var(--lf-r);
-  background: var(--lf-field);
-  --lf-block-frame: 1;
-}</code></pre>
-            <p>
-              <code>--lf-block-frame: 1</code> tells the shared layout that this rule
-              draws the widget's inset. The
-              <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#themes-styling-and-leafs-chrome"
-                >style contract</a
-              >
-              distinguishes a declaration to Leaf, as this one is, from theme tokens
-              such as <code>--lf-accent</code>, facts about a box, and vendor bridges.
-              The <a href="#styles-contract">CSS contract</a> explains how widget, theme
-              and control sheets compose.
-            </p>
-          </section>
-          <section id="widget">
-            <h2>Declare the element</h2>
-            <p>The page will author the callout as ordinary readable markup:</p>
-            <pre
-              id="callout-markup"
-            ><code class="language-html">&lt;lf-callout id="migration-warning"&gt;
-  &lt;strong&gt;Migration window&lt;/strong&gt;
-  Writes pause for about two minutes.
-&lt;/lf-callout&gt;</code></pre>
-            <p>
-              Its complete <code>registry.json</code> entry validates the attributes.
-              <code>example</code> is the sample an author queries with the entry:
-            </p>
-            <pre id="callout-registry"><code class="language-json">{
-  "lf-callout": {
-    "description": "A short warning or constraint that belongs in the reading flow.",
-    "attributes": { "required": ["id"] },
-    "example": "&lt;lf-callout id=\"migration-warning\"&gt;&lt;strong&gt;Migration window&lt;/strong&gt; Writes pause for about two minutes.&lt;/lf-callout&gt;"
-  }
-}</code></pre>
-            <p>
-              <code>attributes</code> is a JSON Schema of the element's attributes, and
-              the entry needs no other Leaf declaration: the body is the author's markup
-              unless <code>content</code> says otherwise. Every element takes an
-              <code>id</code>, which Leaf adds with its grammar, so the entry says only
-              that this one requires it. Leaf also writes the schema's
-              <code>type</code> and <code>additionalProperties</code>, so
-              <code>page check</code> refuses an attribute the entry doesn't name, such
-              as a misspelt one. <code>description</code> and <code>example</code> make
-              the merged registry useful to an author.
-            </p>
-            <p>
-              The <a href="#keys">registry-key reference</a> lists every other fact a
-              declaration can state, in sections by what it is about. A CSS-only widget
-              stops here.
-            </p>
-          </section>
-          <section id="check">
-            <h2>Compose and check the page</h2>
-            <pre
-              id="package-check-command"
-            ><code class="language-bash">$ leaf package check packages/callout
-$ leaf page init --package reading --package packages/callout PAGE
-$ leaf page reference PAGE | jq '.["lf-callout"], .["$keys"]'
-$ leaf page check PAGE --render</code></pre>
-            <p>
-              A page keeps its own copy of a package it selects by path, so re-running
-              <code>page init --package</code> is the explicit update for an existing
-              page.
-            </p>
-            <p>
-              <code>leaf package install packages/callout</code> copies the checked
-              package into <code>~/.local/state/leaf/packages/</code>, after which
-              <code>--package callout</code> reaches it by name from any project on this
-              machine.
-            </p>
-            <dl class="package-next">
-              <dt><a href="#keys">Registry keys</a></dt>
-              <dd>
-                The generated reference for declarations such as
-                <code>inputs</code> and <code>verbs</code>.
-              </dd>
-              <dt><a href="/how-it-works/#event-log">Event log</a></dt>
-              <dd>
-                How a widget's <code>verbs</code> become logged events and folded state.
-              </dd>
-              <dt>
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
-                  >Package contract</a
-                >
-              </dt>
-              <dd>
-                Composition, instructions, browser modules, external data, and
-                validation.
-              </dd>
-              <dt>
-                <a href="https://github.com/max-sixty/leaf/tree/main/packages/default"
-                  >Bundled default package</a
-                >
-              </dt>
-              <dd>A complete package containing the widgets used across Leaf pages.</dd>
-            </dl>
-          </section></lf-tab
-        >
-        <lf-tab id="css" label="CSS"
-          ><details class="topic-outline" id="css-outline">
-            <summary>In this topic</summary>
-            <nav aria-label="CSS sections">
-              <ul>
-                <li><a href="#styles-try-title">Which rule wins</a></li>
-                <li><a href="#styles-tiers">Cascade layers</a></li>
-                <li><a href="#styles-packages">Nested widget boundaries</a></li>
-                <li><a href="#styles-stylesheet-roles">Stylesheet roles</a></li>
-              </ul>
-            </nav>
-          </details>
-          <lf-dial id="css-dial">
-            <section id="styles-contract">
-              <h2>CSS contracts</h2>
-              <p id="styles-contract-lede" class="gist">
-                Widget packages style their own elements; theme packages supply
-                presentation across the page. Stylesheet roles set where rules reach,
-                and the cascade sets which rule wins.
-                <a href="#styles-overrides">Styles and overrides</a>, in the Pages tab,
-                covers selecting a theme and making local page adjustments.
-              </p>
-              <h3 id="styles-try-title">Which rule wins</h3>
-              <p id="styles-try-lede">
-                Leaf sorts CSS into tiers by who wrote it. The tiers are CSS cascade
-                layers (<code>@layer</code>), and a rule in a higher tier wins. Each
-                switch below puts the rule beside it into the tier its page or package
-                writes into, for the same card, so the card shows what the browser
-                decides.
-              </p>
-              <figure id="styles-try">
-                <div class="try">
-                  <div
-                    class="try-rules"
-                    role="group"
-                    aria-labelledby="styles-try-title"
-                  >
-                    <label class="page" id="try-page-rule"
-                      ><input type="checkbox" id="try-page" /><span class="try-where"
-                        >The page's <code>&lt;style&gt;</code></span
-                      >
-                      <code class="try-decl">lf-card { padding: 32px }</code></label
-                    >
-                    <label class="pkg" id="try-theme-rule"
-                      ><input type="checkbox" id="try-theme" checked /><span
-                        class="try-where"
-                        >A theme package</span
-                      >
-                      <code class="try-decl">lf-card { padding: 18px }</code></label
-                    >
-                    <label class="pkg" id="try-widget-rule"
-                      ><input type="checkbox" id="try-widget" checked /><span
-                        class="try-where"
-                        >The widget's package, with a more specific selector</span
-                      >
-                      <code class="try-decl"
-                        >lf-card.featured { padding: 8px }</code
-                      ></label
-                    >
-                  </div>
-                  <div class="try-stage">
-                    <div class="try-card card featured" id="try-card">
-                      <p class="try-says" id="try-says"></p>
-                    </div>
-                  </div>
-                </div>
-                <figcaption>
-                  <strong>Rules in tier order, highest first.</strong> The card takes
-                  its padding from the highest rule that is on, which is outlined.
-                </figcaption>
-              </figure>
-              <p id="styles-ranking">
-                A lower tier's rule loses however specific its selector is, as the
-                widget package's <code>lf-card.featured</code> shows. Within a tier, the
-                more specific selector wins, and between equally specific selectors the
-                later rule wins. <code>!important</code> reverses the order of the
-                tiers, so a page's <code>!important</code> loses to Leaf's own; an
-                ordinary rule is all an override needs.
-              </p>
-
-              <h3 id="styles-tiers">The tiers</h3>
-              <p id="styles-tiers-lede">
-                A page's own CSS goes in one of four places, and each ranks against
-                Leaf's tiers as below. Unlayered rules, and rules in a layer of any name
-                but
-                <code>base</code> or <code>reset</code>, outrank everything Leaf draws,
-                so a page restyles a widget there.
-              </p>
-              <figure id="cascade-figure" class="gist" data-width="wide">
-                <div class="lf-scroll" id="cascade-scroll">
-                  <svg
-                    class="lf-drawing"
-                    style="min-width: 760px"
-                    viewBox="0 0 760 310"
-                    role="img"
-                    aria-label="The page document's cascade tiers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
-                  >
-                    <defs>
-                      <marker
-                        id="cascade-tip"
-                        viewBox="0 0 10 10"
-                        refX="5"
-                        refY="5"
-                        markerWidth="7"
-                        markerHeight="7"
-                        orient="auto-start-reverse"
-                      >
-                        <path class="tip" d="M0 0 L10 5 L0 10 z" />
-                      </marker>
-                    </defs>
-                    <path
-                      class="arrow"
-                      d="M20 300 V44"
-                      marker-end="url(#cascade-tip)"
-                    />
-                    <text
-                      x="10"
-                      y="170"
-                      text-anchor="middle"
-                      transform="rotate(-90 10 170)"
-                    >
-                      wins
-                    </text>
-                    <text class="small strong" x="48" y="26">Tier</text>
-                    <text class="small strong" x="198" y="26">What goes there</text>
-                    <text class="small strong" x="528" y="26">
-                      Tailwind 4 puts here
-                    </text>
-                    <g id="cascade-unlayered">
-                      <rect class="box" x="36" y="40" width="464" height="32" rx="4" />
-                      <text class="mono strong" x="48" y="61">unlayered</text>
-                      <text x="198" y="61">your rules for this page</text>
-                    </g>
-                    <g id="cascade-other">
-                      <rect class="box" x="36" y="78" width="464" height="32" rx="4" />
-                      <text class="mono strong" x="48" y="99">any other @layer</text>
-                      <text x="198" y="99">restyle a widget here</text>
-                      <rect class="box" x="516" y="78" width="236" height="32" rx="4" />
-                      <text x="528" y="99">theme · components · utilities</text>
-                    </g>
-                    <g id="cascade-leaf">
-                      <rect
-                        class="box hot"
-                        x="36"
-                        y="116"
-                        width="464"
-                        height="32"
-                        rx="4"
-                      />
-                      <text class="mono strong" x="48" y="137">lf-base … lf-state</text>
-                      <text x="198" y="137">
-                        Leaf's widgets, controls, Layouts, drawn text
-                      </text>
-                    </g>
-                    <g id="cascade-base">
-                      <rect class="box" x="36" y="154" width="464" height="32" rx="4" />
-                      <text class="mono strong" x="48" y="175">@layer base</text>
-                      <text x="198" y="175">
-                        element defaults, such as an h1's size
-                      </text>
-                      <rect
-                        class="box"
-                        x="516"
-                        y="154"
-                        width="236"
-                        height="32"
-                        rx="4"
-                      />
-                      <text x="528" y="175">base: preflight + base rules</text>
-                    </g>
-                    <g id="cascade-theme">
-                      <rect
-                        class="box hot"
-                        x="36"
-                        y="192"
-                        width="464"
-                        height="32"
-                        rx="4"
-                      />
-                      <text class="mono strong" x="48" y="213">lf-theme</text>
-                      <text x="198" y="213">
-                        the theme you select, on your own markup
-                      </text>
-                    </g>
-                    <g id="cascade-lf-reset">
-                      <rect
-                        class="box hot"
-                        x="36"
-                        y="230"
-                        width="464"
-                        height="32"
-                        rx="4"
-                      />
-                      <text class="mono strong" x="48" y="251">lf-reset</text>
-                      <text x="198" y="251">Leaf clears form controls' faces</text>
-                    </g>
-                    <g id="cascade-reset">
-                      <rect class="box" x="36" y="268" width="464" height="32" rx="4" />
-                      <text class="mono strong" x="48" y="289">@layer reset</text>
-                      <text x="198" y="289">a reset that fills only the gaps</text>
-                      <rect
-                        class="ghost"
-                        x="516"
-                        y="268"
-                        width="236"
-                        height="32"
-                        rx="4"
-                      />
-                      <text x="528" y="289">preflight, if imported here</text>
-                    </g>
-                  </svg>
-                </div>
-                <figcaption>
-                  <strong>The page's document, highest first.</strong> Leaf's tiers are
-                  tinted. Leaf's panel and thread cards are unlayered too, after the
-                  page's rules, and keep their look against a selector as light as one
-                  class. <code>!important</code> reverses the order.
-                </figcaption>
-              </figure>
-              <details id="styles-tailwind">
-                <summary>
-                  Using Tailwind 4 with Leaf’s theme (<code>@layer reset</code>)
-                </summary>
-                <p id="styles-base-slot">
-                  Leaf places <code>base</code> between its theme and its own elements
-                  so author rules beat the theme without stripping widget frames.
-                  Because Tailwind 4’s preflight sits inside <code>base</code> and
-                  resets lists and code frames, import preflight into
-                  <code>reset</code> instead to keep Leaf’s theme look:
-                </p>
-                <pre
-                  id="styles-tailwind-reset"
-                ><code class="language-css">@import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/preflight.css" layer(reset);
-@import "tailwindcss/utilities.css" layer(utilities);</code></pre>
-              </details>
-              <p id="styles-tiers-order">
-                A page selects its theme and its other packages once, with
-                <code>leaf page init --package NAME</code>, which records them in the
-                page directory. Each time Leaf serves or exports the page, it composes
-                one stylesheet from its own sheets and each selected package's, every
-                sheet in its tier, and links it at the top of the page's
-                <code>&lt;head&gt;</code>, ahead of the page's own
-                <code>&lt;style&gt;</code> and <code>&lt;link&gt;</code> elements. That
-                sheet's first rule names Leaf's tiers, <code>reset</code> and
-                <code>base</code> among them. A layer ranks where its name first
-                appears, so a framework's own statement, such as Tailwind's
-                <code>@layer theme, base, components, utilities</code>, leaves
-                <code>base</code> where Leaf put it and ranks its other layers above
-                Leaf's.
-              </p>
-              <figure id="head-figure" class="gist" data-width="wide">
-                <div class="lf-scroll" id="head-scroll">
-                  <svg
-                    class="lf-drawing"
-                    style="min-width: 760px"
-                    viewBox="0 0 760 230"
-                    role="img"
-                    aria-label="Where a page's styles come from. The agent runs leaf page init --package reading once, which records the page's packages; on every serve Leaf composes its own sheets and each package's into theme.css and links it first in the page's head, its first rule naming reset, lf-reset, lf-theme, base, lf-base, lf-layouts, lf-overrides and lf-state. The page's own head follows as written, such as a link to a Tailwind build under page/, whose statement names theme, base, components and utilities: base keeps the rank Leaf gave it, and the other three rank above Leaf."
-                  >
-                    <defs>
-                      <marker
-                        id="head-tip"
-                        viewBox="0 0 10 10"
-                        refX="5"
-                        refY="5"
-                        markerWidth="7"
-                        markerHeight="7"
-                        orient="auto-start-reverse"
-                      >
-                        <path class="tip" d="M0 0 L10 5 L0 10 z" />
-                      </marker>
-                    </defs>
-                    <text class="small strong" x="0" y="16">What the agent writes</text>
-                    <text class="small strong" x="410" y="16">
-                      What Leaf serves: the page's &lt;head&gt;, in order
-                    </text>
-                    <g id="head-init">
-                      <rect class="box" x="0" y="28" width="330" height="52" rx="4" />
-                      <text class="mono strong" x="12" y="49">
-                        leaf page init --package reading
-                      </text>
-                      <text x="12" y="68">records the page's packages, once</text>
-                    </g>
-                    <g id="head-authored">
-                      <rect class="box" x="0" y="116" width="330" height="96" rx="4" />
-                      <text class="mono strong" x="12" y="137">index.html</text>
-                      <text class="mono" x="12" y="156">
-                        &lt;link rel="stylesheet" href="page/app.css"&gt;
-                      </text>
-                      <text x="12" y="176">where Tailwind's build opens with</text>
-                      <text class="mono" x="12" y="195">
-                        @layer theme, base, components, utilities;
-                      </text>
-                    </g>
-                    <g id="head-leaf">
-                      <rect
-                        class="box hot"
-                        x="410"
-                        y="28"
-                        width="350"
-                        height="96"
-                        rx="4"
-                      />
-                      <text class="mono strong" x="422" y="49">
-                        1 &lt;link href="theme.css"&gt;
-                      </text>
-                      <text x="422" y="68">Leaf's own sheets, then each package's</text>
-                      <text class="mono small" x="422" y="88">
-                        @layer reset, lf-reset, lf-theme, base,
-                      </text>
-                      <text class="mono small" x="440" y="104">
-                        lf-base, lf-layouts, lf-overrides, lf-state;
-                      </text>
-                    </g>
-                    <g id="head-page">
-                      <rect
-                        class="box"
-                        x="410"
-                        y="136"
-                        width="350"
-                        height="76"
-                        rx="4"
-                      />
-                      <text class="mono strong" x="422" y="157">
-                        2 the page's &lt;head&gt;, as written
-                      </text>
-                      <text x="422" y="176">
-                        base keeps the rank Leaf's rule gave it;
-                      </text>
-                      <text x="422" y="195">
-                        theme, components, utilities rank above Leaf
-                      </text>
-                    </g>
-                    <text class="small" x="370" y="46" text-anchor="middle">
-                      each serve
-                    </text>
-                    <path class="arrow" d="M334 54 H402" marker-end="url(#head-tip)" />
-                    <text class="small" x="370" y="156" text-anchor="middle">
-                      copied
-                    </text>
-                    <path
-                      class="arrow"
-                      d="M334 164 C 368 164, 368 174, 402 174"
-                      marker-end="url(#head-tip)"
-                    />
-                  </svg>
-                </div>
-                <figcaption>
-                  <strong>Where a page's styles come from.</strong> Leaf's tiers are
-                  tinted. An export inlines the same sheet in a
-                  <code>&lt;style&gt;</code> in its place.
-                </figcaption>
-              </figure>
-              <figure id="cascade-shadow-figure" class="diagram-figure">
-                <h4 id="cascade-shadow">A widget’s shadow tree</h4>
-                <lf-diagram id="cascade-shadow-order">
-                  <pre>
-flowchart TD
-  accTitle: CSS precedence inside a widget's shadow tree
-  accDescr: For normal declarations, Leaf's marks have the highest precedence, then lf-state, lf-overrides, lf-shadow and lf-base. Page rules and Layouts do not enter the shadow tree.
-  Marks["Marks · Leaf"] --> State["lf-state · Leaf"]
-  State --> Theme["lf-overrides · theme packages"]
-  Theme --> Shadow["lf-shadow · Leaf and widgets"]
-  Shadow --> Base["lf-base · widget defaults"]
-</pre>
-                </lf-diagram>
-                <figcaption>
-                  <strong>Normal declarations, highest precedence first.</strong>
-                  Page rules stop at the shadow root; marks are the highlights Leaf
-                  draws.
-                </figcaption>
-              </figure>
-              <details id="cascade-sheets">
-                <summary>Which styles contribute to each tier?</summary>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Tier</th>
-                      <th>Contributions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td><code>lf-state</code></td>
-                      <td>Leaf's rules that hide what a decision removed.</td>
-                    </tr>
-                    <tr>
-                      <td><code>lf-overrides</code></td>
-                      <td>
-                        Each package's <code>overrides.css</code>, in package order.
-                      </td>
-                    </tr>
-                    <tr>
-                      <td><code>lf-layouts</code></td>
-                      <td>
-                        Leaf’s Layout classes, such as <code>layout-column</code>.
-                      </td>
-                    </tr>
-                    <tr>
-                      <td><code>lf-shadow</code></td>
-                      <td>
-                        Leaf’s shared shadow rules and each package’s
-                        <code>widget-shadow.css</code>.
-                      </td>
-                    </tr>
-                    <tr>
-                      <td><code>lf-base</code></td>
-                      <td>
-                        In the document: the reading look for text Leaf draws, such as a
-                        thread's messages, then Leaf's faces for its own elements and
-                        controls, then packages'
-                        <code>widget-shadow.css</code> and <code>defaults.css</code>. In
-                        a shadow tree: defaults the widget adopts inside
-                        <code>@layer lf-base { … }</code>.
-                      </td>
-                    </tr>
-                    <tr>
-                      <td><code>lf-theme</code></td>
-                      <td>
-                        Leaf's tokens and page shell, the reading look for the page's
-                        own markup and controls, and each package's
-                        <code>theme.css</code>.
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p>
-                  Page rules and Layouts stop at the shadow root. Inherited inputs such
-                  as
-                  <code>--lf-accent</code> cross it. A widget can also expose a part for
-                  styling with <code>::part</code>.
-                </p>
-              </details>
-
-              <h3 id="styles-packages">A nested widget owns its interior</h3>
-              <p id="styles-widget-package">
-                Put a choice inside a release review: the review package arranges the
-                choice's box, and the default package styles its Options widget inside.
-                Leaf adds no boundary between them, so the review package keeps its
-                rules off the choice's interior by naming its own structure: a child
-                combinator such as
-                <code>lf-release-review &gt; p</code>, or its own classes. Shared theme
-                inputs, such as color and type, flow through both.
-              </p>
-              <figure id="styles-scope" class="diagram-figure">
-                <lf-diagram id="styles-nested-boundary">
-                  <pre>
-flowchart TD
-  accTitle: A nested widget keeps its own styling when the outer package names its own structure
-  accDescr: Shared theme inputs inherit through the review widget and its nested Options widget. The review package styles its own heading and evidence with selectors that name them, and arranges the nested widget's host box. The default package styles the Options interior.
-  Theme["Shared theme inputs&lt;br/&gt;Color, type and spacing"]
-  subgraph Review["Review widget"]
-    Content["Review package&lt;br/&gt;Heading and evidence"]
-    subgraph Host["Nested widget host"]
-      Options["Default package&lt;br/&gt;Options interior"]
-    end
-    Content -->|arranges| Host
-  end
-  Theme -.->|inherit through both| Review
-</pre>
-                </lf-diagram>
-                <figcaption>
-                  <strong>Each package names what it styles.</strong>
-                  The review package's rules reach the nested host and stop short of its
-                  interior because they name the review's own children and classes; a
-                  bare descendant rule such as
-                  <code>lf-release-review p</code> would reach inside. The theme's
-                  colors and type reach both widgets.
-                </figcaption>
-              </figure>
-              <p id="styles-scope-limit">
-                These are styling conventions, not a security sandbox. Page and theme
-                rules deliberately have wider reach; packages run in the same document.
-                A widget's presentation depends on its allotted box and supported theme
-                inputs, so it can move between page layouts.
-              </p>
-              <details id="styles-stylesheet-roles">
-                <summary>Choose a stylesheet by where its rules should reach</summary>
-                <p id="styles-independent-contributions">
-                  A package can contribute widget, theme and control styles
-                  independently. Declaring a widget does not change the reach of its
-                  other sheets.
-                </p>
-                <table id="styles-reach-table">
-                  <thead>
-                    <tr>
-                      <th>Stylesheet</th>
-                      <th>Reaches</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td><code>defaults.css</code></td>
-                      <td>The page document, below Leaf's Layouts.</td>
-                    </tr>
-                    <tr>
-                      <td><code>widget-shadow.css</code></td>
-                      <td>
-                        The page document and every declared shadow tree;
-                        <code>:host(lf-tag)</code> keeps a rule to its widget's own
-                        tree.
-                      </td>
-                    </tr>
-                    <tr>
-                      <td><code>overrides.css</code></td>
-                      <td>The page document, above Leaf's Layouts.</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p id="styles-scope-details">
-                  Leaf adds no scope to a sheet, so each rule names the widget it
-                  styles:
-                  <code>lf-callout .title</code> in the document, and
-                  <code>:host(lf-callout) .title</code> in a widget's shadow tree.
-                  Shadow trees form a browser boundary: document selectors do not enter
-                  them, but inherited inputs and public <code>::part</code> selectors
-                  can.
-                </p>
-                <p id="styles-package-reference">
-                  The
-                  <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#themes-styling-and-leafs-chrome"
-                    >package reference</a
-                  >
-                  defines the stylesheet roles and supported inputs.
-                </p>
-              </details>
-            </section></lf-dial
-          ></lf-tab
-        >
-        <lf-tab id="packages" label="Packages"
-          ><section id="bundled">
-            <h2>Choose a bundled package</h2>
-            <p>
-              The
-              <a href="/examples/feature-gallery/">core product gallery</a>
-              shows Leaf’s default widgets and controls in the reading theme. The other
-              pages below each demonstrate an optional package; the Code review package
-              provides authoring instructions.
-            </p>
-            <div class="package-catalog">
-              <a class="package-card" data-package="ui" href="/examples/alert-review/">
-                <strong>UI</strong>
-                <span
-                  >Leaf’s product-UI theme: neutral canvas, 14 px sans, compact headings
-                  and tables, working spacing, native controls, and code
-                  highlighting.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="reading"
-                href="/examples/feature-gallery/"
-              >
-                <strong>Reading</strong>
-                <span
-                  >Leaf’s reading theme: the type, color and faces that prose, tables
-                  and controls read in.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="code-review"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/code-review/instructions/author.md"
-              >
-                <strong>Code review</strong>
-                <span>Instructions for writing code reviews.</span>
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="diagram"
-                href="/examples/security-boundary/"
-              >
-                <strong>Diagram</strong>
-                <span>Render Mermaid diagrams with comments anchored to nodes.</span>
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="diff"
-                href="/examples/pr-walkthrough/"
-              >
-                <strong>Diff</strong>
-                <span>Review unified diffs with file and line threads.</span>
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="playground"
-                href="/examples/notification-playground/"
-              >
-                <strong>Playground</strong>
-                <span
-                  >Tune a configuration against a live preview, then submit it
-                  once.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="monitoring"
-                href="/examples/live-progress/"
-              >
-                <strong>Monitoring</strong>
-                <span
-                  >Keep a release's state, checks and run log in view, and draw a
-                  running system's live readings as figures, bars and sparklines.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a class="package-card" data-package="work" href="/examples/work-review/">
-                <strong>Work (experimental)</strong>
-                <span
-                  >See what needs your answer and what the agent is doing, by person or
-                  by goal.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="fleet"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/fleet/instructions/author.md"
-              >
-                <strong>Fleet (experimental)</strong>
-                <span
-                  >Browse and switch between this machine's other served Leaf pages
-                  beside the selected page in a frame.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="playwright"
-                href="/examples/playwright-trace-gallery/"
-              >
-                <strong>Playwright</strong>
-                <span
-                  >Review recorded actions, images and saved elements with anchored
-                  comments.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="file-editor"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/file-editor/instructions/author.md"
-              >
-                <strong>File editor</strong>
-                <span
-                  >Edit an explicitly bound local text file with automatic saving.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="file-tree"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/file-tree/instructions/author.md"
-              >
-                <strong>File tree</strong>
-                <span
-                  >Navigate a file hierarchy from a file list or a diff's
-                  inventory.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="motion"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/motion/instructions/author.md"
-              >
-                <strong>Motion</strong>
-                <span
-                  >Play and scrub authored animation studies on one shared clock.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a class="package-card" data-package="deck" href="/examples/catch-up/">
-                <strong>Deck</strong>
-                <span>Work through a pile of decisions one card at a time.</span>
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="detail"
-                href="/examples/incident-report/"
-              >
-                <strong>Detail</strong>
-                <span>Turn a page from its gists to every closed detail.</span>
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="timeline"
-                href="/examples/lost-update/"
-              >
-                <strong>Timeline</strong>
-                <span
-                  >Step through events in lanes, such as two jobs racing on one
-                  row.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-            </div>
-            <p>
-              Playground also powers the
-              <a href="/examples/data-explorer/">structured data explorer</a>
-              and the
-              <a href="/examples/code-comparison/">built-output A/B comparison</a>.
-              Those pages keep their task-specific state, schema, and behavior while
-              reusing the same package mechanics.
-            </p>
-          </section>
-          <section
-            class="developer-galleries"
-            id="developer-galleries"
-            aria-labelledby="developer-galleries-title"
-          >
-            <div class="developer-galleries-copy">
-              <hgroup>
-                <p>developer tools</p>
-                <h2 id="developer-galleries-title">Inspect the product</h2>
-              </hgroup>
-              <p>
-                These developer pages are for debugging Leaf itself. The core product
-                gallery keeps Leaf’s controls and its core interactions on one page;
-                optional widgets live with their working examples under
-                <a href="#bundled">Choose a bundled package</a>.
-              </p>
-              <a
-                class="developer-gallery-link"
-                id="product-gallery"
-                href="/examples/feature-gallery/"
-              >
-                <span>
-                  <strong>Core product gallery</strong>
-                  <span class="developer-gallery-description"
-                    >Leaf chrome and every default-package widget on one synthetic page,
-                    with core interactions to try live.</span
-                  >
-                </span>
-                <span class="developer-gallery-open"
-                  >Open gallery <span aria-hidden="true">↗</span></span
-                >
-              </a>
-              <a
-                class="developer-gallery-link"
-                id="thread-panel-gallery"
-                href="/examples/thread-panel-gallery/"
-              >
-                <span>
-                  <strong>Threads gallery</strong>
-                  <span class="developer-gallery-description"
-                    >Four live panel views: open threads, On Me, resolved, and a
-                    summarized discussion.</span
-                  >
-                </span>
-                <span class="developer-gallery-open"
-                  >Open gallery <span aria-hidden="true">↗</span></span
-                >
-              </a>
-            </div>
-          </section></lf-tab
-        >
-        <lf-tab id="registry-keys" label="Registry keys"
-          ><section id="keys">
-            <h2>Registry keys</h2>
-            <p id="keys-lede">
-              An element declaration holds the JSON Schema of its attributes. Its other
-              keys tell Leaf how the element reads, renders, changes, and joins the
-              collaboration loop, for the parts of Leaf that read it without running the
-              widget's module, listed in sections by what each is about. The index jumps
-              to a key's summary, and a longer contract opens in place.
-            </p>
-            <p id="keys-source">
-              This reference is generated from the registry's
-              <code>$keys</code>, the same entry an agent can query in a page's merged
-              <code>registry.json</code>. The
-              <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
-                >complete package contract</a
-              >
-              says how the keys combine.
-            </p>
-            <nav class="reference-index" aria-label="Registry keys"></nav>
-            <div class="reference-list"></div></section
-        ></lf-tab>
       </lf-tabs>
       <footer class="site-footer" id="colophon">
         <p id="links">

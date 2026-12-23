@@ -841,7 +841,7 @@ def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
         return field(page).get_attribute("title")
 
     expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
+        "placeholder", re.compile(r"^No agent; answers saved\b")
     )
     assert titled() is None
     record_claim(serve.page_dir)
@@ -880,7 +880,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "")
-    expect(page.locator(".lf-live")).to_have_text("No saved drafts")
+    expect(page.locator(".lf-live")).to_have_text("No saved page comment")
 
     # Mod+Shift+s with text parks the draft, clears and leaves the box so "Draft kept",
     # Resume writing, and the Leaf icon's draft dot show at once.

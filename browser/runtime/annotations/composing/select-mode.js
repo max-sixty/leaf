@@ -95,7 +95,10 @@ import {
 } from "../../records/walk-position.js";
 import { enterPageMode, leavePageMode, pageModeStands } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { scrollToPassage } from "../../features/anchor-travel.js";
+import { AnchorTravel } from "../../features/anchor-travel.js";
+import { pageTargets } from "../design-mode.js";
+import { commentOnTarget } from "./box-acts.js";
+import { raiseSelection } from "./page-selection.js";
 import {
   EMPTY_PAGE_SEARCH,
   EMPTY_SEARCH_MATCHES,
@@ -153,12 +156,6 @@ const NEXT_MATCH = Object.freeze({
 
 
 
-
-
-
-
-
-
 // A letter or digit, which a word runs on through.
 const WORD = /[\p{L}\p{N}]/u;
 // Words ended as a sentence, where they don't end in a stop or an ellipsis of their own.
@@ -192,7 +189,7 @@ const pickerHints = hintState                 ({
   choose: { title: "choose target" },
 });
 /** The measuring of the picker's map's scene, which the picker's session does
- *  (`createSelectMode`) and the application provides (`pickerLayer`). */
+ *  and `pickerLayer` provides. */
 class PickerMeasure extends Context.Service                            ()(
   "leaf/PickerMeasure",
 ) {}
@@ -432,7 +429,7 @@ const backTitle = (get          ) =>
     ? get(searchReturnsToHints.atom)
       ? "back to hints"
       : "close search"
-    : "close picker";
+    : "exit Select mode";
 const runsIf = (live         ) => (live ? ("runs"         ) : ("unavailable"         ));
 const searchDoor = (get          )         => ({
   command: "page.search.open",
@@ -581,51 +578,6 @@ export class PressPicker extends Command.Service             ()("leaf/PressPicke
 export class SearchPage extends Command.Service            ()("leaf/SearchPage", {
   args: { value: Schema.String },
 }) {}
-/** Select mode and the page search, as the application makes them with the chrome's
- *  other controllers, which the Layers that reach them require. */
-export class SelectMode extends Context.Service
-
-
- ()("leaf/SelectMode") {}
-/** The picker's Command and the measuring of its map's scene, from Select mode
- *  (`SelectMode`). */
-export const pickerLayer = Layer.mergeAll(
-  Layer.effect(
-    PickerMeasure,
-    Effect.map(SelectMode, (picker) => PickerMeasure.of(picker.measureHints)),
-  ),
-  PressPicker.toLayer(
-    Effect.gen(function* () {
-      const picker = yield* SelectMode;
-      const say = yield* Notifications;
-      return ({ command, binding }) =>
-        Effect.sync(() => picker.pressRow(command, binding, say));
-    }),
-  ),
-  SearchPage.toLayer(
-    Effect.map(
-      SelectMode,
-      (picker) =>
-        ({ value }                   ) =>
-          Effect.sync(() => picker.search(value)),
-    ),
-  ),
-);
-/** The search's marks (`searchMarks`), and the open search finding its matches again as
- *  the walk hears the page's words change (readings/passages.js, `PageWalk`), which can
- *  take its matches' words away. */
-export const searchLayer = Layer.mergeAll(
-  searchMarks,
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      const picker = yield* SelectMode;
-      const walk = yield* PageWalk;
-      yield* Stream.runForEach(walk.changes, () =>
-        Effect.sync(() => picker.pageChanged()),
-      ).pipe(Effect.forkScoped({ startImmediately: true }));
-    }),
-  ),
-);
 // Whether Select mode stands, which `PickerKeys` reads to hear the mode close.
 const PickerStands = UiAtom.share(Atom.make(selectModeOpen), {
   name: "PickerStands",
@@ -674,691 +626,684 @@ export const PickerKeys = Html.component({
     ),
 });
 
-export function createSelectMode({
-  commentOnTarget,
-  updateBox,
-  readTargets,
-  armChanged,
-}                   ) {
-  // The page's reading `matches` were found in, which a change to the page's words
-  // replaces (`pageText`).
-  let matchesIn                     = null;
-  // Where the search lands once it can tell: the match the search stood on before the
-  // page changed, found again, else the match at its index; for a new query, the first
-  // match at or below the top of the window, else the first. `show` brings it into view.
-  let landing                                                             = null;
-  // How long a slice searches before the page may draw.
-  const SLICE_MS = 8;
-  let repeatedSearch                                          = null;
-  // Slices append to the same matches. A new query or reading replaces them.
-  const matchId = objectIds();
+// The page's reading `matches` were found in, which a change to the page's words
+// replaces (`pageText`).
+let matchesIn                     = null;
+// Where the search lands once it can tell: the match the search stood on before the
+// page changed, found again, else the match at its index; for a new query, the first
+// match at or below the top of the window, else the first. `show` brings it into view.
+let landing                                                             = null;
+// How long a slice searches before the page may draw.
+const SLICE_MS = 8;
+let repeatedSearch                                          = null;
+// Slices append to the same matches. A new query or reading replaces them.
+const matchId = objectIds();
 
-  // Each target's chip keeps its seat from one paint to the next by an opaque number for
-  // the target's element.
-  const hintRenderKey = objectIds();
-  let refreshScheduled = false;
+// Each target's chip keeps its seat from one paint to the next by an opaque number for
+// the target's element.
+const hintRenderKey = objectIds();
+let refreshScheduled = false;
 
-  // One reading of the room the user has, shared by every member of a pass: the clips
-  // over their common ancestors are walked once, and admission, exposure, and paint read
-  // the same boxes.
-  const room = keyBadgePlacement;
-  // Chromium retains geometry for descendants suppressed by a closed disclosure. Ask
-  // visibility before geometry so those descendants cost no box reads. A display: contents
-  // addressable has no box of its own and stays eligible through a visible child.
-  const hintElement = (target              ) => target.controlElement ?? target.element;
-  // The elements a target shows through, as a control shows through its labels too.
-  const facesOf = (target              ) =>
-    target.controlFaces ?? [hintElement(target)];
-  const targetBounds = (target              , reading                  ) =>
-    union(
-      facesOf(target)
-        .map((face) => ({ face, rect: reading.visibleBounds(face) }))
-        .flatMap(({ face, rect }) =>
-          rect && reading.exposes(face, rect) ? [rect] : [],
-        ),
-    );
-  const targetShown = (target              ) => {
-    const element = hintElement(target);
-    return visibleTargetParts(element).length > 0;
-  };
+// One reading of the room the user has, shared by every member of a pass: the clips
+// over their common ancestors are walked once, and admission, exposure, and paint read
+// the same boxes.
+const room = keyBadgePlacement;
+// Chromium retains geometry for descendants suppressed by a closed disclosure. Ask
+// visibility before geometry so those descendants cost no box reads. A display: contents
+// addressable has no box of its own and stays eligible through a visible child.
+const hintElement = (target              ) => target.controlElement ?? target.element;
+// The elements a target shows through, as a control shows through its labels too.
+const facesOf = (target              ) => target.controlFaces ?? [hintElement(target)];
+const targetBounds = (target              , reading                  ) =>
+  union(
+    facesOf(target)
+      .map((face) => ({ face, rect: reading.visibleBounds(face) }))
+      .flatMap(({ face, rect }) => (rect && reading.exposes(face, rect) ? [rect] : [])),
+  );
+const targetShown = (target              ) => {
+  const element = hintElement(target);
+  return visibleTargetParts(element).length > 0;
+};
 
-  // The first part of a match's lines the user can see, each piece clipped by what
-  // clips its own block.
-  function firstShown(segments       , reading                  ) {
-    for (const { segment, block, lines } of segmentPieces(segments)) {
-      const holder = segment.node.parentElement;
-      if (!block || (holder && skipped(holder))) continue;
-      const clip = reading.clipOver(block);
-      const part =
-        clip &&
-        lines
-          .map((box) => reading.clearPart(box, clip, block))
-          .find((shown) => reading.exposes(null, shown));
-      if (part) return part;
-    }
-    return null;
+// The first part of a match's lines the user can see, each piece clipped by what
+// clips its own block.
+function firstShown(segments       , reading                  ) {
+  for (const { segment, block, lines } of segmentPieces(segments)) {
+    const holder = segment.node.parentElement;
+    if (!block || (holder && skipped(holder))) continue;
+    const clip = reading.clipOver(block);
+    const part =
+      clip &&
+      lines
+        .map((box) => reading.clearPart(box, clip, block))
+        .find((shown) => reading.exposes(null, shown));
+    if (part) return part;
   }
+  return null;
+}
 
-  const sameVisibleBox = (a     , b     ) =>
-    Math.abs(a.left - b.left) < 0.5 &&
-    Math.abs(a.top - b.top) < 0.5 &&
-    Math.abs(a.right - b.right) < 0.5 &&
-    Math.abs(a.bottom - b.bottom) < 0.5;
+const sameVisibleBox = (a     , b     ) =>
+  Math.abs(a.left - b.left) < 0.5 &&
+  Math.abs(a.top - b.top) < 0.5 &&
+  Math.abs(a.right - b.right) < 0.5 &&
+  Math.abs(a.bottom - b.bottom) < 0.5;
 
-  function visibleTargets() {
-    const reading = room();
-    const page = readTargets().filter((target) => !inChrome(hintElement(target)));
-    // Every element the test of view reads, before it, so a target out of view is heard
-    // too, through a label scrolled apart from its control as well (dom/arrivals.js,
-    // `hearScrollsAround`).
-    for (const target of page)
-      for (const face of facesOf(target)) hearScrollsAround(face);
-    const targets = page
-      .filter(targetShown)
-      .map((target) => ({
-        ...target,
-        rect: targetBounds(target, reading),
-      }))
-      .filter(
-        (
-          target,
+/** Every target the user can see, as the mode they are in names them, with the box each
+ *  shows. */
+export function visibleTargets() {
+  const reading = room();
+  const page = pageTargets().filter((target) => !inChrome(hintElement(target)));
+  // Every element the test of view reads, before it, so a target out of view is heard
+  // too, through a label scrolled apart from its control as well (dom/arrivals.js,
+  // `hearScrollsAround`).
+  for (const target of page)
+    for (const face of facesOf(target)) hearScrollsAround(face);
+  const targets = page
+    .filter(targetShown)
+    .map((target) => ({
+      ...target,
+      rect: targetBounds(target, reading),
+    }))
+    .filter(
+      (
+        target,
 
 
-        ) => target.rect !== null,
-      )
-      .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
-    // Direct aiming chooses the innermost stable addressable under the pointer. When an
-    // ancestor and descendant paint the same visible box, naming both would offer two
-    // keys for that one choice. Keep distinct nested extents and unrelated overlaps.
-    const unique = targets.filter(
-      (outer) =>
-        !targets.some(
-          (inner) =>
-            inner !== outer &&
-            hintElement(outer) !== hintElement(inner) &&
-            hintElement(outer).contains(hintElement(inner)) &&
-            sameVisibleBox(outer.rect, inner.rect),
-        ),
-    );
-    return codedHints(unique);
-  }
-
-  // A direct slash opens the shared mode in page search, without a target map: search
-  // covers the whole document, and reading a viewport-local map it would then hide is
-  // work for nobody. It opens straight into search, so the panel is handed the one mode
-  // it shows: handed the hints and then search in one task, it would draw the press the
-  // hints' field offers and take it away again.
-  // The picker's opener is the control the user was on as it opened (dom/focus-layers.js,
-  // `openLayer`); a close that restores hands them back to it once its draw has
-  // committed (`PickerKeys`).
-  // The picker stands after the modes it replaces exit and before the page yields to it
-  // (`enterPageMode`, `stand`). A panel view the yield puts away is drawn away in a paint
-  // that already shows the picker's mode, rather than in one that draws the row
-  // without it for the picker's own paint to put back; and the picker's paint reads the
-  // aim with Draw mode already gone, rather than painting Draw mode's crosshair for its
-  // exit to take off again.
-  function setSelectMode(
-    on         ,
-    restore          = false,
-    mode                     = "hints",
-  ) {
-    if (on && !canChoose(readAtom)) return;
-    if (on) {
-      openLayer(pickerMode);
-      enterPageMode("select-mode", () => closeSelectMode(), {
-        nestIn: "design",
-        keepsView: mode === "search",
-        stand: () => paintSelectMode(on, mode),
-      });
-      return;
-    }
-    const back = restore && selectModeOpen(readAtom);
-    leavePageMode("select-mode");
-    paintSelectMode(on, mode);
-    // The way out hands the user back once its draw has committed (`PickerKeys`).
-    if (back)
-      pickerMode.set({
-        ...pickerMode.peek(),
-        leaving: {
-          places: [openerOf(pickerMode)],
-          from: null,
-          intent: retainUserIntent(),
-        },
-      });
-  }
-  function paintSelectMode(on         , mode                    ) {
-    if (on) clearMatches();
-    searchReturnsToHints.set(false);
-    if (on && mode === "search") {
-      hints.disarm();
-      setPageSearch(true);
-      return;
-    }
-    // A closed picker shows its hints when it next stands, so a search it closed on
-    // shows nothing, its marks included, until an opening asks for search again.
-    pickerMode.set(
-      on ? { shows: "hints", leaving: null } : { ...pickerMode.peek(), shows: "hints" },
-    );
-    if (on) {
-      hints.arm((found) =>
-        getService(Notifications).announce(
-          (get) =>
-            `${found.length ? `Choose a target — press an element; ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys(get)}`,
-        ),
-      );
-    } else {
-      hints.disarm();
-    }
-    armChanged();
-  }
-
-  function clearMatches() {
-    closeOpenedPopover();
-    matches.set([]);
-    matchesIn = null;
-    searchedFor.set("");
-    activeMatch.set(-1);
-    pending.set(null);
-    landing = null;
-  }
-  // Whether a step from match `at` goes back past the first while the search runs.
-  const stillFinding = (at        , direction      ) =>
-    pending.peek() !== null && direction < 0 && at === 0;
-  function setPageSearch(on         ) {
-    pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
-    if (on) {
-      PubSub.publishUnsafe(getService(PageSearchAsks), undefined);
-      getService(Notifications).announce("Search the page.");
-    } else {
-      clearMatches();
-      releaseFocus();
-      // Search may have travelled to a match, so the map the user comes back to is read
-      // again rather than being the one search covered.
-      hints.invalidate();
-      getService(Notifications).announce(
-        (get) => `Choose a target — press an element. ${choosingKeys(get)}`,
-      );
-    }
-    armChanged();
-  }
-
-  function openPageSearch() {
-    const fromHints = selectModeOpen(readAtom);
-    if (fromHints) setPageSearch(true);
-    else setSelectMode(true, false, "search");
-    searchReturnsToHints.set(fromHints);
-  }
-
-  function matchRect(segments       , reading                   = room()) {
-    return firstShown(segments, reading);
-  }
-
-  function sameMatch(left       , right       ) {
-    return (
-      left.length === right.length &&
-      left.every(
-        (segment, index) =>
-          segment.node === right[index]?.node &&
-          segment.start === right[index].start &&
-          segment.end === right[index].end,
-      )
-    );
-  }
-
-  function selectionIs(segments       ) {
-    const selection = getSelection();
-    if (
-      !selection ||
-      selection.rangeCount !== 1 ||
-      selection.isCollapsed ||
-      !matchIsRangeable(segments)
+      ) => target.rect !== null,
     )
-      return false;
-    const selected = selection.getRangeAt(0);
-    const match = rangeOf(segments);
-    return (
-      selected.startContainer === match.startContainer &&
-      selected.startOffset === match.startOffset &&
-      selected.endContainer === match.endContainer &&
-      selected.endOffset === match.endOffset
-    );
-  }
+    .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
+  // Direct aiming chooses the innermost stable addressable under the pointer. When an
+  // ancestor and descendant paint the same visible box, naming both would offer two
+  // keys for that one choice. Keep distinct nested extents and unrelated overlaps.
+  const unique = targets.filter(
+    (outer) =>
+      !targets.some(
+        (inner) =>
+          inner !== outer &&
+          hintElement(outer) !== hintElement(inner) &&
+          hintElement(outer).contains(hintElement(inner)) &&
+          sameVisibleBox(outer.rect, inner.rect),
+      ),
+  );
+  return codedHints(unique);
+}
 
-  // A match an edit took out of the page stays in the list until the search finds again,
-  // so its pip goes unlabelled rather than read in words the page no longer holds.
-  function matchMarks(found                  )                         {
-    if (found.length > CLICKABLE_PIPS_AT_MOST) return undefined;
-    return found.map((segments) => ({
-      mark: "plain",
-      unread: false,
-      working: false,
-      ...(matchIsRangeable(segments) ? { label: matchDescription(segments) } : {}),
-    }));
-  }
-
-  // Where the search's walk stands, read through `get`: it follows the list as each
-  // slice adds to it (`matchesGrew`), the match the search stands on, the search
-  // opening and closing, and the selection an accepted search owns.
-  function matchWalkPosition(get          , query        ) {
-    get(matchesGrew);
-    const found = get(matches.atom);
-    const active = get(activeMatch.atom);
-    const selected = found[active];
-    if (!query || !selected || !matchIsRangeable(selected)) return null;
-    // An open search owns its highlighted match. An accepted search owns a native
-    // selection instead; leaving that selection retires both its readout and refresh.
-    if (!pageSearchOpen(get)) {
-      get(selectionAtom);
-      if (!selectionIs(selected)) return null;
-    }
-    return {
-      target: matchId(selected),
-      destination: (i        ) => matchId(found[i] ),
-      position: active + 1,
-      total: found.length,
-      noun: "Match",
-      qualifier: "",
-      marks: matchMarks(found),
-    };
-  }
-
-  const beginMatchWalk = (query        , press                    = null) =>
-    beginWalk("page-search", (get) => matchWalkPosition(get, query), {
-      press,
-      jump: (next) => jumpToMatch(query, next),
-    }) ?? matchPlace();
-
-  function jumpToMatch(query        , index        ) {
-    if (searchedFor.peek() !== query || pageText() !== matchesIn) return;
-    const selected = matches.peek()[index];
-    if (!selected || !matchIsRangeable(selected)) return;
-    activeMatch.set(index);
-    if (repeatedSearch) repeatedSearch.index = index;
-    showMatch();
-    const said = landOnMatch(selected, query);
-    getService(Notifications).announce(
-      `${said}: ${sentence(matchDescription(selected))}`,
-    );
-  }
-
-  // Starts a search for `query`, landing as `to` says, or nowhere without it, and takes
-  // its first slice. Its readers, the marks among them, hear the search as that slice
-  // leaves it, so a mark standing on words the new search finds again stays.
-  function find(
-    query        ,
-    to                                                            ,
-  )       {
-    Atom.batch(() => {
-      matchesIn = pageText();
-      searchedFor.set(query);
-      pending.set(query ? pageMatches(query) : null);
-      landing = query ? to : null;
-      matches.set([]);
-      activeMatch.set(-1);
-      findMore();
-    });
-  }
-
-  // The search again, standing where it stood, after the page changed under it.
-  function restart() {
-    find(
-      searchedFor.peek(),
-      landing ?? {
-        was: matches.peek()[activeMatch.peek()] ?? null,
-        index: Math.max(activeMatch.peek(), 0),
-        show: false,
-      },
-    );
-  }
-
-  // One slice of the standing search, and the next asked for while it stands. Each slice
-  // publishes the count, and the marks and the walk follow the matches it adds.
-  function findMore()       {
-    const search = pending.peek();
-    if (search && pageText() !== matchesIn) {
-      // A search the field no longer shows, as after Enter, stops where the page
-      // changed; `n` searches again (`repeatSearch`).
-      if (!pageSearchOpen(readAtom)) {
-        pending.set(null);
-        return;
-      }
-      return restart();
-    }
-    if (search) take(() => false, performance.now() + SLICE_MS);
-    if (pending.peek()) setTimeout(() => pending.peek() === search && findMore());
-  }
-
-  // Takes the standing search's matches until `enough` holds of them or the clock passes
-  // `until`, landing it as soon as a match tells where.
-  function take(enough                             , until        )       {
-    const search = pending.peek()                          ;
-    const found = matches.peek();
-    const from = found.length;
-    for (let next = search.next(); ; next = search.next()) {
-      if (next.done) {
-        pending.set(null);
-        break;
-      }
-      if (next.value) {
-        found.push(next.value);
-        if (activeMatch.peek() < 0 && landing && landsOn(next.value, landing.was))
-          activeMatch.set(found.length - 1);
-      }
-      if (enough(found) || performance.now() >= until) break;
-    }
-    if (found.length && !from) matches.set([...found]);
-    else if (found.length > from) invalidate(matchesGrew);
-    if (!landing) return;
-    if (activeMatch.peek() < 0 && !pending.peek() && found.length)
-      activeMatch.set(landing.was ? Math.min(landing.index, found.length - 1) : 0);
-    const active = activeMatch.peek();
-    if (active < 0 && pending.peek()) return;
-    const { show } = landing;
-    landing = null;
-    if (repeatedSearch && !pageSearchOpen(readAtom) && active >= 0)
-      repeatedSearch.index = active;
-    if (show) showMatch();
-  }
-  // Whether the search lands on `match`: the match it stood on, found again, or for a
-  // new query the first at or below the top of the window.
-  const landsOn = (match       , was              ) =>
-    was ? sameMatch(match, was) : segmentsBox(match).bottom > 0;
-
-  // Takes matches at once until a step or a choice can be answered as it would be with
-  // every match in: the search has landed, where it lands, and `more` holds of what has
-  // arrived, or it has ended. The page changing under the search starts it again, so a
-  // step after a match revealed a closed tab waits for the match it stood on. A step
-  // back past the first match is the one step whose match comes last, so while the
-  // search runs it stays put (`stillFinding`) rather than wait for all of it.
-  function settle(more                              = () => true) {
-    if (pending.peek() && pageText() !== matchesIn) restart();
-    else refreshMatches();
-    const enough = (found         ) =>
-      (activeMatch.peek() >= 0 || !landing) && more(found);
-    if (!pending.peek() || enough(matches.peek())) return;
-    take(enough, Infinity);
-  }
-
-  // A match is a run of one reading's segments, placed in the reading it came from. A
-  // change to the page's words, such as a revision landing while the search stands open,
-  // makes a new reading with no position for the old nodes. So each reader of the open
-  // search finds the matches again first, keeping the active one where it still stands.
-  // Once the field has closed, only `n` searches again (`repeatSearch`), so a page an
-  // agent keeps revising runs no search the user has finished with.
-  function refreshMatches() {
-    const query = searchedFor.peek();
-    if (!pageSearchOpen(readAtom) || !query || pageText() === matchesIn) return;
-    const active = activeMatch.peek();
-    const current = matches.peek()[active] ?? null;
-    find(query, { was: current, index: Math.max(active, 0), show: false });
-  }
-
-  // The page's words changed under the search, which, while it stands open, finds its
-  // matches again once the script that changed them has ended, reading the page's
-  // styles outside a draw, with the changes that script made taken as one. A search
-  // still finding its matches starts again by itself (`findMore`), and one the field no
-  // longer shows waits for `n` (`repeatSearch`).
-  function pageChanged() {
-    if (refreshScheduled || !pageSearchOpen(readAtom)) return;
-    refreshScheduled = true;
-    setTimeout(() => {
-      refreshScheduled = false;
-      if (!pending.peek()) refreshMatches();
-    });
-  }
-
-  // A widget saying what it holds moved (`LAYOUT`) finds the matches of the search the
-  // walk stands in again, where the page's words changed under it; the walk's reading
-  // follows the matches it finds.
-  function refreshMatchWalk() {
-    if (walkPosition()?.kind === "page-search") refreshMatches();
-  }
-
-  function search(value        ) {
-    find(value.trim(), { was: null, index: 0, show: true });
-  }
-
-  // A match out of sight is brought into it where its words start (features/anchor-travel.js,
-  // `scrollToPassage`), which opens the boxes closed over it. A popover a step opened,
-  // such as a side list's drawer, closes again as a later step goes elsewhere or the
-  // search ends without choosing a match: it stands over the page's words, where a
-  // disclosure left open only lengthens the page. A chosen match keeps its popover open
-  // round the selection. The maintainer may reverse this call.
-  let openedPopover                 = null;
-  // Moves with each step shown and each close, so a reveal that finishes late records
-  // its popover only while its step still stands.
-  let shownStep = 0;
-  function closeOpenedPopover(keep              = null) {
-    shownStep++;
-    const popover = openedPopover;
-    if (!popover || (keep && renderedUnder(keep, popover))) return;
-    openedPopover = null;
-    if (isNativeLayer(popover)) closeNativeLayer(popover               );
-  }
-  // The layers open over `node`, innermost first.
-  const layersOver = (node      ) => {
-    const layers            = [];
-    for (let at = renderedParent(node); at; at = renderedParent(at))
-      if (isNativeLayer(at)) layers.push(at);
-    return layers;
-  };
-  function showMatch() {
-    const segments = matches.peek()[activeMatch.peek()];
-    const start = segments?.[0]?.node ?? null;
-    closeOpenedPopover(start);
-    if (!segments || !start || matchRect(passageStart(segments))) return;
-    // Read after the step has revealed what it opens, since opening one box can make
-    // another a closed popover, as a side list's drawer becomes one once the tab holding
-    // it opens and draws.
-    const before = new Set(layersOver(start));
-    const step = shownStep;
-    // A step that opens nothing keeps the record: a landing again on a match in the
-    // popover an earlier step opened, as a search that starts again lands, still holds it.
-    const record = () => {
-      if (step !== shownStep) return;
-      const opened = layersOver(start).findLast((layer) => !before.has(layer));
-      if (opened) openedPopover = opened;
-    };
-    const exposed = scrollToPassage(segments);
-    record();
-    void exposed?.then(record, () => {});
-  }
-
-  function moveMatch(direction      ) {
-    settle((found) => direction < 0 || activeMatch.peek() + 1 < found.length);
-    const found = matches.peek();
-    if (!found.length) {
-      return;
-    }
-    const from = activeMatch.peek();
-    if (stillFinding(from, direction)) {
-      return getService(Notifications).notice("Searching");
-    }
-    const active = ListNavigation.step(from, found.length - 1, direction);
-    activeMatch.set(active);
-    const selected = found[active] ;
-    showMatch();
-    const said = beginMatchWalk(searchedFor.peek());
-    getService(Notifications).announce(
-      `${said}: ${sentence(matchDescription(selected))}`,
-    );
-  }
-
-  // The match in the words around it. A match inside a word, as "the" in "rather",
-  // joins its neighbours with no space put between, so it reads back as the word; one
-  // at a text node's edge is parted by a space, as words in separate nodes most often
-  // are.
-  function matchDescription(segments       ) {
-    const { before, after } = contextAround(
-      readingHolding(segments[0]?.node ?? document.body),
-      segments,
-    );
-    const first = segments[0];
-    const last = segments.at(-1);
-    const inWord = (a                    , b                    ) =>
-      Boolean(a && b && WORD.test(a) && WORD.test(b));
-    const joinsBefore =
-      first && inWord(first.node.data[first.start - 1], first.node.data[first.start]);
-    const joinsAfter =
-      last && inWord(last.node.data[last.end - 1], last.node.data[last.end]);
-    const phrase = quoteFrom(segments);
-    return `${before ? `…${before}${joinsBefore ? "" : " "}` : ""}${phrase}${after ? `${joinsAfter ? "" : " "}${after}…` : ""}`;
-  }
-
-  function chooseTarget(candidate              ) {
-    const target = captured(candidate);
-    closeSelectMode();
-    releaseFocus();
-    commentOnTarget(target);
-    getService(Notifications).announce(`Chosen ${target.label}.`);
-  }
-
-  function chooseMatch() {
-    // The search settles and closes as one change, so the marks never mark matches the
-    // settling finds for the closing to take away.
-    const chosen                                       = {};
-    Atom.batch(() => {
-      settle();
-      const active = activeMatch.peek();
-      const segments = matches.peek()[active];
-      if (!segments) return;
-      repeatedSearch = { query: searchedFor.peek(), index: active };
-      Object.assign(chosen, { segments, query: searchedFor.peek() });
-      // Closing the prompt transfers the match to a native selection. Its position
-      // stays live until that selection is left, just as a subsequent n/N landing does.
-      setSelectMode(false);
-    });
-    const { segments, query } = chosen;
-    if (!segments || query === undefined) return;
-    const said = landOnMatch(segments, query);
-    const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
-    getService(Notifications).announce(
-      (get) => `${match} ${sayKeys(get, SELECTED_SAID)}`,
-    );
-  }
-
-  function landOnMatch(segments       , query        ) {
-    releaseFocus();
-    const first = segments[0];
-    const last = segments.at(-1);
-    if (first && last) selectEnds([first.node, first.start], [last.node, last.end]);
-    updateBox();
-    return beginMatchWalk(query, NEXT_MATCH);
-  }
-  // The active match's place, for a listener where the walk can't place the match it
-  // landed on, as where the selection that should hold it holds other words.
-  const matchPlace = () =>
-    walkPositionLabel("Match", activeMatch.peek() + 1, matches.peek().length);
-
-  function repeatSearch(direction      ) {
-    const repetition = repeatedSearch;
-    if (!repetition) return;
-    const { index } = repetition;
-    // It steps from where it stood, so the search it starts again lands nowhere.
-    if (searchedFor.peek() !== repetition.query || pageText() !== matchesIn)
-      find(repetition.query, null);
-    settle((found) => found.length > index + (direction > 0 ? 1 : 0));
-    const found = matches.peek();
-    if (!found.length) {
-      repeatedSearch = null;
-      activeMatch.set(-1);
-      getService(Notifications).notice(`No matches left for “${repetition.query}”`);
-      return;
-    }
-    const from = Math.min(index, found.length - 1);
-    if (stillFinding(from, direction))
-      return getService(Notifications).notice("Searching");
-    const active = ListNavigation.step(from, found.length - 1, direction);
-    activeMatch.set(active);
-    const selected = found[active] ;
-    repetition.index = active;
-    showMatch();
-    const said = landOnMatch(selected, repetition.query);
-    getService(Notifications).announce(
-      `${said}: ${sentence(matchDescription(selected))}`,
-    );
-  }
-
-  function back() {
-    if (pageSearchOpen(readAtom)) {
-      if (searchReturnsToHints.peek()) return setPageSearch(false);
-      closeSelectMode(true);
-      getService(Notifications).announce("Page search closed.");
-      return;
-    }
-    closeSelectMode(true);
-    getService(Notifications).announce("Select mode closed.");
-  }
-
-  // Page search hides the picker's hints while open.
-  const hintOptions                                      = {
-    read: visibleTargets,
-    identity: hintElement,
-    layout: (candidates) =>
-      candidates.map((target) => {
-        const { rect } = target;
-        return {
-          candidate: target,
-          face: {
-            key: hintRenderKey(hintElement(target)),
-            className: "lf-select-mode-hint",
-            inside: rect.top < 0,
-          },
-          target: rect,
-          placement: target.controlElement ? "above" : "before",
-          // A control's key tries just above its upper-left corner, then before it;
-          // an owner's tries before it, then above; failing both, it stands on the
-          // corner `left` and `top` name (readings/key-badges/hints.js, `seatHints`).
-          left: rect.left,
-          top: Math.max(0, rect.top),
-        };
-      }),
-    take: chooseTarget,
-    words: {
-      describe: (target) => captured(target).label,
-      all: "All target hints.",
-    },
-  };
-  const hints = createHintSession(pickerHints, hintOptions);
-
-  // What Select mode says beside its words as it stands up: its own keys and search's,
-  // which the page still answers over the hints, read off the reading (`sayKeys`).
-  const choosingKeys = (get          ) =>
-    sayKeys(get, ({ scope }) => scope === "select-mode");
-  // What a chosen match says it can do next: search again from it, or comment on it with
-  // the page's `c`, declared where commenting is (surface.js).
-  const SELECTED_SAID = ({ scope, command }            ) =>
-    scope === "page" &&
-    ["page.search.next", "page.search.previous", "comment.create"].includes(command);
-
-  const openSelectMode = () => setSelectMode(true);
-  const closeSelectMode = (restore = false) => {
+// A direct slash opens the shared mode in page search, without a target map: search
+// covers the whole document, and reading a viewport-local map it would then hide is
+// work for nobody. It opens straight into search, so the panel is handed the one mode
+// it shows: handed the hints and then search in one task, it would draw the press the
+// hints' field offers and take it away again.
+// The picker's opener is the control the user was on as it opened (dom/focus-layers.js,
+// `openLayer`); a close that restores hands them back to it once its draw has
+// committed (`PickerKeys`).
+// The picker stands after the modes it replaces exit and before the page yields to it
+// (`enterPageMode`, `stand`). A panel view the yield puts away is drawn away in a paint
+// that already shows the picker's mode, rather than in one that draws the row
+// without it for the picker's own paint to put back; and the picker's paint reads the
+// aim with Draw mode already gone, rather than painting Draw mode's crosshair for its
+// exit to take off again.
+function setSelectMode(
+  on         ,
+  restore          = false,
+  mode                     = "hints",
+) {
+  if (on && !canChoose(readAtom)) return;
+  if (on) {
+    openLayer(pickerMode);
+    // What it shows is said before it stands, and the last search's matches go, so
+    // nothing that follows them, as the aim and the marks do, draws the hints on the way
+    // to a search or marks the matches it retires.
     clearMatches();
-    setSelectMode(false, restore);
-  };
+    pickerMode.set({ shows: mode, leaving: null });
+    enterPageMode("select-mode", () => closeSelectMode(), {
+      nestIn: "design",
+      keepsView: mode === "search",
+      stand: () => paintSelectMode(on, mode),
+    });
+    return;
+  }
+  const back = restore && selectModeOpen(readAtom);
+  leavePageMode("select-mode");
+  paintSelectMode(on, mode);
+  // The way out hands the user back once its draw has committed (`PickerKeys`).
+  if (back)
+    pickerMode.set({
+      ...pickerMode.peek(),
+      leaving: {
+        places: [openerOf(pickerMode)],
+        from: null,
+        intent: retainUserIntent(),
+      },
+    });
+}
+function paintSelectMode(on         , mode                    ) {
+  searchReturnsToHints.set(false);
+  if (on && mode === "search") {
+    hints.disarm();
+    setPageSearch(true);
+    return;
+  }
+  // A closed picker shows its hints when it next stands, so a search it closed on
+  // shows nothing, its marks included, until an opening asks for search again.
+  pickerMode.set(
+    on ? { shows: "hints", leaving: null } : { ...pickerMode.peek(), shows: "hints" },
+  );
+  if (on) {
+    hints.arm((found) =>
+      getService(Notifications).announce(
+        (get) =>
+          `${found.length ? `Choose a target — press an element; ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${choosingKeys(get)}`,
+      ),
+    );
+  } else hints.disarm();
+}
 
-  // A press on the marked match selects it, as Enter does: the match is what the user is
-  // looking at, and a phone's keyboard may offer no Enter. The press's mouse events are
-  // the match's alone, claimed at its mousedown and taken at capture to its click: the
-  // browser starts no selection from it, the page's selection gesture (surface.js) does
-  // not snap it on mouseup, and no link the words stand in is followed. Its pointer
-  // events pass, so whatever reads input still hears the press. A press lands on the
-  // match only through the block holding its words, so a control painted over them
-  // keeps its own.
-  let pressOnMatch = false;
-  function onMarkedMatch(ev            ) {
-    if (!pageSearchOpen(readAtom) || ev.button !== 0) return false;
-    refreshMatches();
-    const segments = matches.peek()[activeMatch.peek()];
-    if (!segments) return false;
-    const path = ev.composedPath();
-    const { clientX: x, clientY: y } = ev;
-    return segmentPieces(segments).some(
-      ({ block, lines }) =>
-        block && path.includes(block) && lines.some((rect) => holds(rect, x, y)),
+function clearMatches() {
+  closeOpenedPopover();
+  matches.set([]);
+  matchesIn = null;
+  searchedFor.set("");
+  activeMatch.set(-1);
+  pending.set(null);
+  landing = null;
+}
+// Whether a step from match `at` goes back past the first while the search runs.
+const stillFinding = (at        , direction      ) =>
+  pending.peek() !== null && direction < 0 && at === 0;
+function setPageSearch(on         ) {
+  pickerMode.set({ shows: on ? "search" : "hints", leaving: null });
+  if (on) {
+    PubSub.publishUnsafe(getService(PageSearchAsks), undefined);
+    getService(Notifications).announce("Search the page.");
+  } else {
+    clearMatches();
+    releaseFocus();
+    // Search may have travelled to a match, so the map the user comes back to is read
+    // again rather than being the one search covered.
+    hints.invalidate();
+    getService(Notifications).announce(
+      (get) => `Choose a target — press an element. ${choosingKeys(get)}`,
     );
   }
-  function pressMatch(ev            ) {
+}
+
+function openPageSearch() {
+  const fromHints = selectModeOpen(readAtom);
+  if (fromHints) setPageSearch(true);
+  else setSelectMode(true, false, "search");
+  searchReturnsToHints.set(fromHints);
+}
+
+function matchRect(segments       , reading                   = room()) {
+  return firstShown(segments, reading);
+}
+
+function sameMatch(left       , right       ) {
+  return (
+    left.length === right.length &&
+    left.every(
+      (segment, index) =>
+        segment.node === right[index]?.node &&
+        segment.start === right[index].start &&
+        segment.end === right[index].end,
+    )
+  );
+}
+
+function selectionIs(segments       ) {
+  const selection = getSelection();
+  if (
+    !selection ||
+    selection.rangeCount !== 1 ||
+    selection.isCollapsed ||
+    !matchIsRangeable(segments)
+  )
+    return false;
+  const selected = selection.getRangeAt(0);
+  const match = rangeOf(segments);
+  return (
+    selected.startContainer === match.startContainer &&
+    selected.startOffset === match.startOffset &&
+    selected.endContainer === match.endContainer &&
+    selected.endOffset === match.endOffset
+  );
+}
+
+// A match an edit took out of the page stays in the list until the search finds again,
+// so its pip goes unlabelled rather than read in words the page no longer holds.
+function matchMarks(found                  )                         {
+  if (found.length > CLICKABLE_PIPS_AT_MOST) return undefined;
+  return found.map((segments) => ({
+    mark: "plain",
+    unread: false,
+    working: false,
+    ...(matchIsRangeable(segments) ? { label: matchDescription(segments) } : {}),
+  }));
+}
+
+// Where the search's walk stands, read through `get`: it follows the list as each
+// slice adds to it (`matchesGrew`), the match the search stands on, the search
+// opening and closing, and the selection an accepted search owns.
+function matchWalkPosition(get          , query        ) {
+  get(matchesGrew);
+  const found = get(matches.atom);
+  const active = get(activeMatch.atom);
+  const selected = found[active];
+  if (!query || !selected || !matchIsRangeable(selected)) return null;
+  // An open search owns its highlighted match. An accepted search owns a native
+  // selection instead; leaving that selection retires both its readout and refresh.
+  if (!pageSearchOpen(get)) {
+    get(selectionAtom);
+    if (!selectionIs(selected)) return null;
+  }
+  return {
+    target: matchId(selected),
+    destination: (i        ) => matchId(found[i] ),
+    position: active + 1,
+    total: found.length,
+    noun: "Match",
+    qualifier: "",
+    marks: matchMarks(found),
+  };
+}
+
+const beginMatchWalk = (query        , press                    = null) =>
+  beginWalk("page-search", (get) => matchWalkPosition(get, query), {
+    press,
+    jump: (next) => jumpToMatch(query, next),
+  }) ?? matchPlace();
+
+function jumpToMatch(query        , index        ) {
+  if (searchedFor.peek() !== query || pageText() !== matchesIn) return;
+  const selected = matches.peek()[index];
+  if (!selected || !matchIsRangeable(selected)) return;
+  activeMatch.set(index);
+  if (repeatedSearch) repeatedSearch.index = index;
+  showMatch();
+  const said = landOnMatch(selected, query);
+  getService(Notifications).announce(
+    `${said}: ${sentence(matchDescription(selected))}`,
+  );
+}
+
+// Starts a search for `query`, landing as `to` says, or nowhere without it, and takes
+// its first slice. Its readers, the marks among them, hear the search as that slice
+// leaves it, so a mark standing on words the new search finds again stays.
+function find(
+  query        ,
+  to                                                            ,
+)       {
+  Atom.batch(() => {
+    matchesIn = pageText();
+    searchedFor.set(query);
+    pending.set(query ? pageMatches(query) : null);
+    landing = query ? to : null;
+    matches.set([]);
+    activeMatch.set(-1);
+    findMore();
+  });
+}
+
+// The search again, standing where it stood, after the page changed under it.
+function restart() {
+  find(
+    searchedFor.peek(),
+    landing ?? {
+      was: matches.peek()[activeMatch.peek()] ?? null,
+      index: Math.max(activeMatch.peek(), 0),
+      show: false,
+    },
+  );
+}
+
+// One slice of the standing search, and the next asked for while it stands. Each slice
+// adds to the matches, which the marks, the walk and the published count follow.
+function findMore()       {
+  const search = pending.peek();
+  if (search && pageText() !== matchesIn) {
+    // A search the field no longer shows, as after Enter, stops where the page
+    // changed; `n` searches again (`repeatSearch`).
+    if (!pageSearchOpen(readAtom)) {
+      pending.set(null);
+      return;
+    }
+    return restart();
+  }
+  if (search) take(() => false, performance.now() + SLICE_MS);
+  if (pending.peek()) setTimeout(() => pending.peek() === search && findMore());
+}
+
+// Takes the standing search's matches until `enough` holds of them or the clock passes
+// `until`, landing it as soon as a match tells where.
+function take(enough                             , until        )       {
+  const search = pending.peek()                          ;
+  const found = matches.peek();
+  const from = found.length;
+  for (let next = search.next(); ; next = search.next()) {
+    if (next.done) {
+      pending.set(null);
+      break;
+    }
+    if (next.value) {
+      found.push(next.value);
+      if (activeMatch.peek() < 0 && landing && landsOn(next.value, landing.was))
+        activeMatch.set(found.length - 1);
+    }
+    if (enough(found) || performance.now() >= until) break;
+  }
+  if (found.length && !from) matches.set([...found]);
+  else if (found.length > from) invalidate(matchesGrew);
+  if (!landing) return;
+  if (activeMatch.peek() < 0 && !pending.peek() && found.length)
+    activeMatch.set(landing.was ? Math.min(landing.index, found.length - 1) : 0);
+  const active = activeMatch.peek();
+  if (active < 0 && pending.peek()) return;
+  const { show } = landing;
+  landing = null;
+  if (repeatedSearch && !pageSearchOpen(readAtom) && active >= 0)
+    repeatedSearch.index = active;
+  if (show) showMatch();
+}
+// Whether the search lands on `match`: the match it stood on, found again, or for a
+// new query the first at or below the top of the window.
+const landsOn = (match       , was              ) =>
+  was ? sameMatch(match, was) : segmentsBox(match).bottom > 0;
+
+// Takes matches at once until a step or a choice can be answered as it would be with
+// every match in: the search has landed, where it lands, and `more` holds of what has
+// arrived, or it has ended. The page changing under the search starts it again, so a
+// step after a match revealed a closed tab waits for the match it stood on. A step
+// back past the first match is the one step whose match comes last, so while the
+// search runs it stays put (`stillFinding`) rather than wait for all of it.
+function settle(more                              = () => true) {
+  if (pending.peek() && pageText() !== matchesIn) restart();
+  else refreshMatches();
+  const enough = (found         ) =>
+    (activeMatch.peek() >= 0 || !landing) && more(found);
+  if (!pending.peek() || enough(matches.peek())) return;
+  take(enough, Infinity);
+}
+
+// A match is a run of one reading's segments, placed in the reading it came from. A
+// change to the page's words, such as a revision landing while the search stands open,
+// makes a new reading with no position for the old nodes. So each reader of the open
+// search finds the matches again first, keeping the active one where it still stands.
+// Once the field has closed, only `n` searches again (`repeatSearch`), so a page an
+// agent keeps revising runs no search the user has finished with.
+function refreshMatches() {
+  const query = searchedFor.peek();
+  if (!pageSearchOpen(readAtom) || !query || pageText() === matchesIn) return;
+  const active = activeMatch.peek();
+  const current = matches.peek()[active] ?? null;
+  find(query, { was: current, index: Math.max(active, 0), show: false });
+}
+
+// The page's words changed under the search, which, while it stands open, finds its
+// matches again once the script that changed them has ended, reading the page's
+// styles outside a draw, with the changes that script made taken as one. A search
+// still finding its matches starts again by itself (`findMore`), and one the field no
+// longer shows waits for `n` (`repeatSearch`).
+function pageChanged() {
+  if (refreshScheduled || !pageSearchOpen(readAtom)) return;
+  refreshScheduled = true;
+  setTimeout(() => {
+    refreshScheduled = false;
+    if (!pending.peek()) refreshMatches();
+  });
+}
+
+// A widget saying what it holds moved (`LAYOUT`) finds the matches of the search the
+// walk stands in again, where the page's words changed under it; the walk's reading
+// follows the matches it finds.
+function refreshMatchWalk() {
+  if (walkPosition()?.kind === "page-search") refreshMatches();
+}
+
+// A match out of sight is brought into it where its words start (features/anchor-travel.js,
+// `showMatch`), which opens the boxes closed over it. A popover a step opened,
+// such as a side list's drawer, closes again as a later step goes elsewhere or the
+// search ends without choosing a match: it stands over the page's words, where a
+// disclosure left open only lengthens the page. A chosen match keeps its popover open
+// round the selection. The maintainer may reverse this call.
+let openedPopover                 = null;
+// Moves with each step shown and each close, so a reveal that finishes late records
+// its popover only while its step still stands.
+let shownStep = 0;
+function closeOpenedPopover(keep              = null) {
+  shownStep++;
+  const popover = openedPopover;
+  if (!popover || (keep && renderedUnder(keep, popover))) return;
+  openedPopover = null;
+  if (isNativeLayer(popover)) closeNativeLayer(popover               );
+}
+// The layers open over `node`, innermost first.
+const layersOver = (node      ) => {
+  const layers            = [];
+  for (let at = renderedParent(node); at; at = renderedParent(at))
+    if (isNativeLayer(at)) layers.push(at);
+  return layers;
+};
+function showMatch() {
+  const segments = matches.peek()[activeMatch.peek()];
+  const start = segments?.[0]?.node ?? null;
+  closeOpenedPopover(start);
+  if (!segments || !start || matchRect(passageStart(segments))) return;
+  // Read after the step has revealed what it opens, since opening one box can make
+  // another a closed popover, as a side list's drawer becomes one once the tab holding
+  // it opens and draws.
+  const before = new Set(layersOver(start));
+  const step = shownStep;
+  // A step that opens nothing keeps the record: a landing again on a match in the
+  // popover an earlier step opened, as a search that starts again lands, still holds it.
+  const record = () => {
+    if (step !== shownStep) return;
+    const opened = layersOver(start).findLast((layer) => !before.has(layer));
+    if (opened) openedPopover = opened;
+  };
+  const exposed = getService(AnchorTravel).showMatch(segments);
+  record();
+  void exposed.then(record, () => {});
+}
+
+function moveMatch(direction      ) {
+  settle((found) => direction < 0 || activeMatch.peek() + 1 < found.length);
+  const found = matches.peek();
+  if (!found.length) {
+    return;
+  }
+  const from = activeMatch.peek();
+  if (stillFinding(from, direction)) {
+    return getService(Notifications).notice("Searching");
+  }
+  const active = ListNavigation.step(from, found.length - 1, direction);
+  activeMatch.set(active);
+  const selected = found[active] ;
+  showMatch();
+  const said = beginMatchWalk(searchedFor.peek());
+  getService(Notifications).announce(
+    `${said}: ${sentence(matchDescription(selected))}`,
+  );
+}
+
+// The match in the words around it. A match inside a word, as "the" in "rather",
+// joins its neighbours with no space put between, so it reads back as the word; one
+// at a text node's edge is parted by a space, as words in separate nodes most often
+// are.
+function matchDescription(segments       ) {
+  const { before, after } = contextAround(
+    readingHolding(segments[0]?.node ?? document.body),
+    segments,
+  );
+  const first = segments[0];
+  const last = segments.at(-1);
+  const inWord = (a                    , b                    ) =>
+    Boolean(a && b && WORD.test(a) && WORD.test(b));
+  const joinsBefore =
+    first && inWord(first.node.data[first.start - 1], first.node.data[first.start]);
+  const joinsAfter =
+    last && inWord(last.node.data[last.end - 1], last.node.data[last.end]);
+  const phrase = quoteFrom(segments);
+  return `${before ? `…${before}${joinsBefore ? "" : " "}` : ""}${phrase}${after ? `${joinsAfter ? "" : " "}${after}…` : ""}`;
+}
+
+/** A target chosen from the map or pressed under it. */
+export function chooseTarget(candidate              ) {
+  const target = captured(candidate);
+  closeSelectMode();
+  releaseFocus();
+  commentOnTarget(target);
+  getService(Notifications).announce(`Chosen ${target.label}.`);
+}
+
+function chooseMatch() {
+  // The search settles and closes as one change, so the marks never mark matches the
+  // settling finds for the closing to take away.
+  const chosen                                       = {};
+  Atom.batch(() => {
+    settle();
+    const active = activeMatch.peek();
+    const segments = matches.peek()[active];
+    if (!segments) return;
+    repeatedSearch = { query: searchedFor.peek(), index: active };
+    Object.assign(chosen, { segments, query: searchedFor.peek() });
+    // Closing the prompt transfers the match to a native selection. Its position
+    // stays live until that selection is left, just as a subsequent n/N landing does.
+    setSelectMode(false);
+  });
+  const { segments, query } = chosen;
+  if (!segments || query === undefined) return;
+  const said = landOnMatch(segments, query);
+  const match = `${said}: ${sentence(matchDescription(segments))} Selected.`;
+  getService(Notifications).announce(
+    (get) => `${match} ${sayKeys(get, SELECTED_SAID)}`,
+  );
+}
+
+function landOnMatch(segments       , query        ) {
+  releaseFocus();
+  const first = segments[0];
+  const last = segments.at(-1);
+  if (first && last) selectEnds([first.node, first.start], [last.node, last.end]);
+  raiseSelection();
+  return beginMatchWalk(query, NEXT_MATCH);
+}
+// The active match's place, for a listener where the walk can't place the match it
+// landed on, as where the selection that should hold it holds other words.
+const matchPlace = () =>
+  walkPositionLabel("Match", activeMatch.peek() + 1, matches.peek().length);
+
+function repeatSearch(direction      ) {
+  const repetition = repeatedSearch;
+  if (!repetition) return;
+  const { index } = repetition;
+  // It steps from where it stood, so the search it starts again lands nowhere.
+  if (searchedFor.peek() !== repetition.query || pageText() !== matchesIn)
+    find(repetition.query, null);
+  settle((found) => found.length > index + (direction > 0 ? 1 : 0));
+  const found = matches.peek();
+  if (!found.length) {
+    repeatedSearch = null;
+    activeMatch.set(-1);
+    getService(Notifications).notice(`No matches left for “${repetition.query}”`);
+    return;
+  }
+  const from = Math.min(index, found.length - 1);
+  if (stillFinding(from, direction))
+    return getService(Notifications).notice("Searching");
+  const active = ListNavigation.step(from, found.length - 1, direction);
+  activeMatch.set(active);
+  const selected = found[active] ;
+  repetition.index = active;
+  showMatch();
+  const said = landOnMatch(selected, repetition.query);
+  getService(Notifications).announce(
+    `${said}: ${sentence(matchDescription(selected))}`,
+  );
+}
+
+function back() {
+  if (pageSearchOpen(readAtom)) {
+    if (searchReturnsToHints.peek()) return setPageSearch(false);
+    closeSelectMode(true);
+    getService(Notifications).announce("Page search closed.");
+    return;
+  }
+  closeSelectMode(true);
+  getService(Notifications).announce("Select mode closed.");
+}
+
+// Page search hides the picker's hints while open.
+const hintOptions                                      = {
+  read: visibleTargets,
+  identity: hintElement,
+  layout: (candidates) =>
+    candidates.map((target) => {
+      const { rect } = target;
+      return {
+        candidate: target,
+        face: {
+          key: hintRenderKey(hintElement(target)),
+          className: "lf-select-mode-hint",
+          inside: rect.top < 0,
+        },
+        target: rect,
+        placement: target.controlElement ? "above" : "before",
+        // A control's key tries just above its upper-left corner, then before it;
+        // an owner's tries before it, then above; failing both, it stands on the
+        // corner `left` and `top` name (readings/key-badges/hints.js, `seatHints`).
+        left: rect.left,
+        top: Math.max(0, rect.top),
+      };
+    }),
+  take: chooseTarget,
+  words: {
+    describe: (target) => captured(target).label,
+    all: "All target hints.",
+  },
+};
+const hints = createHintSession(pickerHints, hintOptions);
+
+// What Select mode says beside its words as it stands up: its own keys and search's,
+// which the page still answers over the hints, read off the reading (`sayKeys`).
+const choosingKeys = (get          ) =>
+  sayKeys(get, ({ scope }) => scope === "select-mode");
+// What a chosen match says it can do next: search again from it, or comment on it with
+// the page's `c`, declared where commenting is (comment-destination.js).
+const SELECTED_SAID = ({ scope, command }            ) =>
+  scope === "page" &&
+  ["page.search.next", "page.search.previous", "comment.create"].includes(command);
+
+const openSelectMode = () => setSelectMode(true);
+export const closeSelectMode = (restore = false) => {
+  clearMatches();
+  setSelectMode(false, restore);
+};
+
+// A press on the marked match selects it, as Enter does: the match is what the user is
+// looking at, and a phone's keyboard may offer no Enter. The press's mouse events are
+// the match's alone, claimed at its mousedown and taken at capture to its click: the
+// browser starts no selection from it, the page's selection gesture (page-selection.js) does
+// not snap it on mouseup, and no link the words stand in is followed. Its pointer
+// events pass, so whatever reads input still hears the press. A press lands on the
+// match only through the block holding its words, so a control painted over them
+// keeps its own.
+function onMarkedMatch(ev            ) {
+  if (!pageSearchOpen(readAtom) || ev.button !== 0) return false;
+  refreshMatches();
+  const segments = matches.peek()[activeMatch.peek()];
+  if (!segments) return false;
+  const path = ev.composedPath();
+  const { clientX: x, clientY: y } = ev;
+  return segmentPieces(segments).some(
+    ({ block, lines }) =>
+      block && path.includes(block) && lines.some((rect) => holds(rect, x, y)),
+  );
+}
+// Whether the press under way is on the match lives in `matchPressLayer`, for as long as
+// it stands.
+function matchPresses() {
+  let pressOnMatch = false;
+  return (ev            ) => {
     if (ev.type === "mousedown") pressOnMatch = onMarkedMatch(ev);
     if (!pressOnMatch) return;
     if (ev.type !== "mouseup") ev.preventDefault();
@@ -1366,76 +1311,90 @@ export function createSelectMode({
     if (ev.type !== "click") return;
     pressOnMatch = false;
     chooseMatch();
-  }
-
-  // A press on a marked match chooses it, and the page saying what it holds moved finds
-  // the open search's matches again, for as long as a live page's root stands.
-  const layer = Layer.effectDiscard(
-    Effect.gen(function* () {
-      const signal = yield* Effect.abortSignal;
-      for (const type of ["mousedown", "mouseup", "click"]         )
-        document.addEventListener(type, pressMatch, { capture: true, signal });
-      document.addEventListener(LAYOUT, refreshMatchWalk, { signal });
-    }),
-  );
-  // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
-  function pressRow(
-    command        ,
-    binding               ,
-    say                      ,
-  ) {
-    const searchStep = (direction      ) => {
-      if (searchStands(readAtom)) moveMatch(direction);
-    };
-    switch (command) {
-      case "select.mode.open":
-        openSelectMode();
-        break;
-      case "page.search.open":
-        openPageSearch();
-        break;
-      case "page.search.next":
-      case "page.search.previous":
-        if (repeatedSearch) repeatSearch(command === "page.search.next" ? 1 : -1);
-        else say.notice("No search to repeat");
-        break;
-      case "select.mode.hint.type":
-        if (binding === null) return;
-        hints.type(binding, say);
-        break;
-      case "select.mode.hint.miss":
-        if (binding === null) return;
-        hints.reportMiss([...hints.prefix(), spell(binding)], say);
-        break;
-      case "targeting.letter.back":
-        hints.backOneLetter(say);
-        break;
-      case "targeting.back":
-        back();
-        break;
-      case "page.search.match.select":
-        chooseMatch();
-        break;
-      case "page.search.match.next":
-        searchStep(1);
-        break;
-      case "page.search.match.previous":
-        searchStep(-1);
-        break;
-      default:
-        hints.pressWalk(command, say);
-    }
-  }
-
-  return {
-    visibleTargets,
-    chooseTarget,
-    pageChanged,
-    measureHints: hints.measure,
-    selectModeOpen,
-    search,
-    closeSelectMode,
-    layer,
-    pressRow,
   };
 }
+
+// A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
+function pressRow(command        , binding               , say                      ) {
+  const searchStep = (direction      ) => {
+    if (searchStands(readAtom)) moveMatch(direction);
+  };
+  switch (command) {
+    case "select.mode.open":
+      openSelectMode();
+      break;
+    case "page.search.open":
+      openPageSearch();
+      break;
+    case "page.search.next":
+    case "page.search.previous":
+      if (repeatedSearch) repeatSearch(command === "page.search.next" ? 1 : -1);
+      else say.notice("No search to repeat");
+      break;
+    case "select.mode.hint.type":
+      if (binding === null) return;
+      hints.type(binding, say);
+      break;
+    case "select.mode.hint.miss":
+      if (binding === null) return;
+      hints.reportMiss([...hints.prefix(), spell(binding)], say);
+      break;
+    case "targeting.letter.back":
+      hints.backOneLetter(say);
+      break;
+    case "targeting.back":
+      back();
+      break;
+    case "page.search.match.select":
+      chooseMatch();
+      break;
+    case "page.search.match.next":
+      searchStep(1);
+      break;
+    case "page.search.match.previous":
+      searchStep(-1);
+      break;
+    default:
+      hints.pressWalk(command, say);
+  }
+}
+
+/** The picker's Commands and the measuring of its map's scene, which its session does. */
+export const pickerLayer = Layer.mergeAll(
+  Layer.succeed(PickerMeasure, hints.measure),
+  PressPicker.toLayer(
+    Effect.gen(function* () {
+      const say = yield* Notifications;
+      return ({ command, binding }) =>
+        Effect.sync(() => pressRow(command, binding, say));
+    }),
+  ),
+  SearchPage.toLayer(({ value }) =>
+    Effect.sync(() => find(value.trim(), { was: null, index: 0, show: true })),
+  ),
+);
+/** The search's marks (`searchMarks`), and the search finding its matches again as the
+ *  walk hears the page's words change (readings/passages.js, `PageWalk`), which can take
+ *  its matches' words away. */
+export const searchLayer = Layer.mergeAll(
+  searchMarks,
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const walk = yield* PageWalk;
+      yield* Stream.runForEach(walk.changes, () => Effect.sync(pageChanged)).pipe(
+        Effect.forkScoped({ startImmediately: true }),
+      );
+    }),
+  ),
+);
+/** A press on a marked match chooses it, and the page saying what it holds moved finds the
+ *  open search's matches again, for as long as a live page's root stands. */
+export const matchPressLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    const pressMatch = matchPresses();
+    for (const type of ["mousedown", "mouseup", "click"]         )
+      document.addEventListener(type, pressMatch, { capture: true, signal });
+    document.addEventListener(LAYOUT, refreshMatchWalk, { signal });
+  }),
+);

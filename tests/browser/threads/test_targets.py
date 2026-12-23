@@ -6,7 +6,7 @@ import re
 import pytest
 from click.testing import CliRunner
 from in_page import focus, threads_targets
-from interact_support import WIDGET_FIXTURES, response_reference
+from interact_support import WIDGET_FIXTURES, moved_threads, response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_navigation import mark_point
@@ -142,7 +142,7 @@ def test_an_armed_button_keeps_its_cursor_whether_or_not_a_thread_marks_it(
 def test_a_press_a_widget_takes_opens_no_thread_marked_over_it(browser, serve):
     """A press means one thing. A press on an option card's marked words picks the
     option and one on a gloss's pins its card, so neither opens the thread on those
-    words, whose reply box would take the user's focus (annotations/composing/surface.js,
+    words, whose reply box would take the user's focus (annotations/composing/box-acts.js,
     the page's click). A gloss in a label takes the press itself, as a link there would,
     and leaves the box as it was; the label's other words still tick it. A press on
     marked words outside any control still opens their thread."""
@@ -311,7 +311,7 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     press at rest leaves alone (annotations/comment-marks.js, header), the words no item
     holds, a draft's item at rest, and a mark in the chrome, which neither press takes. Where the aim's press takes an item, its hand covers any cursor the page
     gives the item. Each place's cursor is read where the pointer is, since each hand is
-    painted on the element under it (annotations/comment-marks.js, panel/page-geometry.js); a mark of the
+    painted on the element under it (annotations/comment-marks.js, annotations/page-geometry.js); a mark of the
     arm on `body` made Firefox visit every element of the page as ⌥ went down or up."""
     url = serve(
         ARMED_PAGE,
@@ -515,7 +515,7 @@ def test_a_whole_item_s_comment_stays_on_the_item_a_revision_rewords(browser, se
         "Reworded #54",
     )
     wait_for_revision(page, 2)
-    moved = next(e for e in events_model.read_events(d) if e["kind"] == "reanchor")
+    [moved] = moved_threads(events_model.read_events(d))
     assert moved["anchor"] == {"element": "item-54"}
 
 

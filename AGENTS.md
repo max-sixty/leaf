@@ -240,6 +240,9 @@ it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
 `worker/README.md` for `leaf.page`).
 
+The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
+is, something to look at, and how to install it. Leaving a fact out of them needs no
+reason, and one that some readers will look for goes in the other site pages.
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
 `notes/` holds research the work draws on and plans for designs under way. Work being
 built on a branch keeps its contract in its own code rather than in a note, and a
@@ -259,11 +262,19 @@ that file whole. A task's procedure, whose loss only slows the task, goes in
 `/developing-leaf`. An instruction that only some changes need goes where those changes
 will meet it. A trap, such as an engine behavior that makes a style rule costly, is
 explained in the comment of the check that refuses it or the header of the module that
-avoids it; the area's `AGENTS.md` names only the goal it breaks and that check. A
-module's header holds its contract and product decisions, with what the maintainer
-approved and what alternatives cost, and `src/leaf/*.md` holds the boundaries between
-modules. No other file repeats the rules of this `AGENTS.md` or sends its reader back to
-them, though one may point to a detail here.
+avoids it; the area's `AGENTS.md` names only the goal it breaks and that check. No other
+file repeats the rules of this `AGENTS.md` or sends its reader back to them, though one
+may point to a detail here.
+
+A change adds no comment, docstring or header text by default: the code, its names and
+its tests say what it does, and its commit message says why, where `git blame` leads.
+Two things earn a sentence or two beside their code: a mistake that a later agent would
+make there with no test to stop it, and a choice of the maintainer's, an accepted
+exception included, that the agent would otherwise undo. Name the choice in the code
+even where a guide or contract explains it. A module's header says what the module owns
+and what other code may rely on, and `src/leaf/*.md` holds the boundaries that modules
+share. A change that makes a passage wrong cuts it back to this rather than extending
+it.
 
 State the goal a rule serves. When nobody can name a rule's goal and `git log -S` shows
 no failure behind it, cut the rule. Text in the tree says what holds now; how it came to
@@ -402,6 +413,7 @@ adds another branch or flag, ask first whether the approach is wrong.
 - Land through a GitHub pull request, which squash-merges to `main` (use `wt merge` only
   when asked). Tend reviews it, and merges it on approval if CI has passed by then.
   Otherwise the session that opened it merges it (`gh pr merge --squash`) once Tend has
-  approved its current head and CI passes. A failure that `main` also shows doesn't
+  approved its current head and CI passes. Code written by anyone but the maintainer or
+  Tend waits for the maintainer to merge it. A failure that `main` also shows doesn't
   block the merge. A Tend review that comments instead of approving holds the merge
   until its finding is fixed or, for a change the maintainer decides, they approve.

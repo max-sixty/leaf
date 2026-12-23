@@ -15,6 +15,13 @@ presses Escape, answers its permission prompts, and sends its comments at the
 journey's user end. It reads the page's log and claim in process, and stops at the
 first check that fails.
 
+The session runs under managed settings (`MANAGED`), as one on a machine an
+organization manages does, and on a Team or Enterprise login. Claude Code then seats
+its own guard above the plugins a person installed, which skips some of a hooks module's
+events and changes nothing else Leaf uses, so what works here works for everyone, while
+a delivery that works only without the guard fails here rather than for those users
+alone.
+
 The session runs in Claude Code's default permission mode, as a user's does. Every
 tool is allowed, but Claude Code still asks before a command it reads as touching a
 sensitive file, such as one under the plugin; the journey answers Yes and records
@@ -33,8 +40,9 @@ fork is the session's call, and the journey tests what Leaf holds once the sessi
 hands one over, so both fork steps send their message while the session runs the
 user's own turn, and each asks for a fork.
 
-The steps, in order; `setup`, `release`, `answered-twice`, `mid-turn`, `escape` and
-`quit` are those more than one harness takes, as `_journey.Terminal` has them:
+The steps, in order; `setup`, `release`, `answered-twice`, `mid-turn`, `escape`,
+`edited` and `quit` are those more than one harness takes, as `_journey.Terminal` has
+them:
 
 - `setup`;
 - `release`, which asks for work, and the session answers it; the step prints what
@@ -62,7 +70,7 @@ same choice once the session has taken the words in, and the thread gets one ans
 Then the delivery steps:
 
 - `mid-turn`: a comment sent during the user's own turn's shell command gets the
-  line fork's progress message as its first reply, and the turn's PostToolBatch context
+  line fork's progress message as its first reply, and the turn's tool-call context
   carries the exact input before another model call, rather than waiting for Stop;
 - `ending`: two comments sent during a shell command, the second after the turn
   picked up the first, both enter that turn at its tool boundaries;
@@ -100,7 +108,14 @@ Then the delivery steps:
   session once the compaction ends, and a turn of its own answers it. Compaction
   runs no prompt or Stop hook, so the watch the last turn's Stop started keeps
   running through it, and Claude Code holds that watch's wake until the
-  compaction is done.
+  compaction is done;
+- `edited`: the user's own turn is handed a comment asking for a name on the page and
+  leaves it unanswered, and while that turn runs the user edits the comment to ask for
+  another name and types `/compact`, which Claude Code runs as the turn ends. The watch
+  then wakes a turn for what is owed, which puts the second name on the page and answers
+  once. No Escape ends the turn, since Claude Code tells a turn woken after one not to go
+  on with stopped work. The step prints each delivery, and each other text holding either
+  name, that the session read after compacting.
 
 Then `quit`, by `/exit`.
 
@@ -122,7 +137,6 @@ the host's Claude Code login, or on the one `CLAUDE_CODE_OAUTH_TOKEN` holds.
 
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
@@ -137,11 +151,10 @@ import click
 import psutil
 
 from leaf.agents.delivery import (
-    DELIVERY,
-    DELIVERY_ID,
-    delivery_pointer_xml,
+    INLINE_OPENING,
     inline_delivery,
 )
+from leaf.base.event_reader import read_events
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.harnesses.claude_code import (
     ClaudeCodeHarness,
@@ -152,7 +165,6 @@ from leaf.base.server import running_server
 from leaf.base.service import page_claim
 from leaf.base.sessions import turn_open
 from leaf.commands.hook_transport import ATTENTION_OPENING
-from leaf.log.event_log import read_events
 from leaf.records.reply_phases import (
     LEAF_WAKE,
     claude_code_debug_records,
@@ -202,6 +214,12 @@ DEFERRING_TURN = USER_TURN.replace(
 )
 
 
+# Managed settings that ask nothing of the session: any at all load Claude Code's guard,
+# which its debug log then says it seated.
+MANAGED = {"permissions": {"deny": ["WebSearch"]}}
+GUARD_SEATED = "cc-plugin-sec-default@builtin seated outermost"
+
+
 def claude_code_environment(place: Isolation) -> dict[str, str]:
     """The environment of an interactive Claude Code session in `place`: a home
     holding only the host's login (`sandbox.claude_home`), whose own
@@ -249,6 +267,7 @@ class ClaudeCode(Terminal):
             "claude", "--session-id", self.session, "--model", model,
             "--plugin-dir", str(place.payload),
             *(("--settings", json.dumps(settings)) if settings else ()),
+            "--managed-settings", json.dumps(MANAGED),
             "--strict-mcp-config", "--permission-mode", "default",
             "--add-dir", str(place.payload),
             "--allowedTools", "Bash Read Write Edit Glob Grep Skill",
@@ -276,6 +295,10 @@ class ClaudeCode(Terminal):
             self.until(
                 lambda: "? for shortcuts" in self.screen() or "❯" in self.screen(),
                 "Claude Code did not start",
+            )
+            require(
+                GUARD_SEATED in self.debug.read_text(),
+                "Claude Code did not seat its guard, so this is no managed session",
             )
         except BaseException:
             self.close()
@@ -353,16 +376,43 @@ class ClaudeCode(Terminal):
         self.say(turn)
         self.until(self.sleeping, "the user's turn did not start its command")
 
-    def sleeping(self) -> bool:
-        """Whether the user's turn is in its shell step: whether the pane's own
-        processes, and no other journey's, run its command."""
+    def running(self, command: str) -> bool:
+        """Whether the pane's own processes, and no other journey's, run `command`."""
         pane = self.tmux("display-message", "-p", "-t", self.pane, "#{pane_pid}")
-        return runs(int(pane), SLEEP)
+        return runs(int(pane), command)
+
+    def sleeping(self) -> bool:
+        """Whether the user's turn is in its shell step."""
+        return self.running(SLEEP)
+
+    def await_command(self, text: str, what: str) -> None:
+        self.until(lambda: self.running(text), what)
 
     def hear(self, seconds: float) -> None:
         require(not self.exited.exists(), f"Claude Code exited\n{self.screen()}")
         self.approve()
         time.sleep(seconds)
+
+    def compacting(self) -> bool:
+        return "Compacting conversation" in self.screen()
+
+    def compact(self) -> Callable[[], list[dict]]:
+        """Type `/compact`, which Claude Code queues behind a running turn
+        (`Terminal.compact`)."""
+        before = len(native_records(self.home, self.session))
+        self.say("/compact")
+
+        def since() -> list[dict]:
+            records = native_records(self.home, self.session)[before:]
+            ended = [
+                position
+                for position, record in enumerate(records)
+                if record.get("subtype") == "compact_boundary"
+            ]
+            require(ended, "the session did not compact")
+            return [context_record(record) for record in records[ended[0] :]]
+
+        return since
 
     def records(self) -> list[dict]:
         """The transcript's records, with the requests, first outputs and Leaf's
@@ -382,8 +432,8 @@ class ClaudeCode(Terminal):
     ) -> list[str]:
         """What holds between steps (`Terminal.between`), and on Claude Code besides:
         no Stop hook has continued a turn with input, which would have put the reply
-        to it in place of the turn's own answer; Claude Code printed no delivery,
-        whose envelope names its format; and Leaf put no empty wake or notice in the
+        to it in place of the turn's own answer; Claude Code printed no delivery;
+        and Leaf put no empty wake or notice in the
         conversation since the last step (`leaf_rows`), whose rows the step's line
         prints and its record keeps (`passed`). The step's screen joins the
         evidence."""
@@ -394,7 +444,7 @@ class ClaudeCode(Terminal):
             f"{name}: a Stop hook continued a turn with input",
         )
         require(
-            DELIVERY.format not in self.shown(),
+            INLINE_OPENING not in self.shown(),
             f"{name}: a delivery was printed in the terminal",
         )
         self.rows = leaf_rows(records[self.read :])
@@ -516,16 +566,16 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
         return timings["first_reply"]["elapsed_s"]
 
     def delivered() -> None:
-        """The delivery steps, from `mid-turn` to `compacting`."""
+        """The delivery steps, from `mid-turn` to `edited`."""
         started = time.monotonic()
         mid_turn = cc.mid_turn(user, page)
         records = native_records(cc.home, session)
         require(
             any(
-                records[position]["attachment"].get("hookEvent") == "PostToolBatch"
+                records[position]["attachment"].get("hookName") == "tool.call"
                 for position in deliveries(records, mid_turn)
             ),
-            "mid-turn: PostToolBatch did not hand the exact input to the model",
+            "mid-turn: no tool call handed the exact input to the model",
         )
         first = lined("mid-turn")
         step(
@@ -691,7 +741,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             f"boundary: the comment Escape kept was handed over {len(handed)} times",
         )
         require(
-            records[handed[0]]["attachment"].get("hookEvent") == "PostToolBatch",
+            records[handed[0]]["attachment"].get("hookName") == "tool.call",
             "boundary: the comment reached the turn by a prompt, not a tool boundary",
         )
         require(
@@ -732,16 +782,17 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
         )
         step("deferred", started, "deferred")
 
-        def compacting() -> bool:
-            return "Compacting conversation" in cc.screen()
-
         started = time.monotonic()
-        cc.say("/compact")
-        cc.until(compacting, "compacting: the compaction did not start", 30)
+        cc.compact()
+        cc.until(cc.compacting, "compacting: the compaction did not start", 30)
         user.comment("compacting")
-        require(compacting(), "compacting: the compaction ended before the comment")
+        require(cc.compacting(), "compacting: the compaction ended before the comment")
         cc.until(answered("compacting"), "compacting: the comment was not answered")
         step("compacting", started, "compacting")
+
+        started = time.monotonic()
+        detail = cc.edited(user, page)
+        step("edited", started, detail=detail)
 
     def tool_uses(records: list[dict], name: str) -> list[dict]:
         """The calls of tool `name` in a transcript's `records`, each with when it was
@@ -772,13 +823,20 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             for meta in (sorted(kept.glob("*.meta.json")) if kept.exists() else [])
         }
 
-    def answered_by(agent: dict, reference: str) -> bool:
-        """Whether the subagent `agent` (`subagents`) ran a `leaf thread reply` to
-        `reference`."""
+    def posted(records: list[dict], answer: str) -> bool:
+        """Whether a `leaf thread reply` in a transcript's `records` printed `answer`,
+        the id of the event it posted."""
+        calls = {
+            call["id"]
+            for call in tool_uses(records, "Bash")
+            if "thread reply" in call["input"].get("command", "")
+        }
         return any(
-            "thread reply" in command and reference in command
-            for call in tool_uses(agent["records"], "Bash")
-            if isinstance(command := call["input"].get("command"), str)
+            part.get("tool_use_id") in calls and answer in json.dumps(part["content"])
+            for record in records
+            if record.get("type") == "user"
+            for part in record["message"]["content"]
+            if isinstance(part, dict)
         )
 
     def references(update: str) -> list[str]:
@@ -821,10 +879,12 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             f"{name}: the line fork posted no progress message: {fork_summary(line_fork)}",
         )
         refs = require(references(update), f"{name}: no delivery handed it over")
+        replies = answers(page, update)
+        require(len(replies) == 1, f"{name}: the message has {len(replies)} answers")
         workers = {
             agent: kept
             for agent, kept in subagents().items()
-            if any(answered_by(kept, ref) for ref in refs)
+            if posted(kept["records"], replies[0]["id"])
         }
         [(agent, worker)] = require(
             list(workers.items()),
@@ -838,16 +898,8 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             f"{name}: a {worker['meta'].get('agentType')} subagent answered it, not a "
             "fork of the session",
         )
-        require(
-            not any(
-                "thread reply" in call["input"].get("command", "")
-                and any(ref in call["input"].get("command", "") for ref in refs)
-                for call in tool_uses(native_records(cc.home, session), "Bash")
-            ),
-            f"{name}: the session answered the message itself as well",
-        )
-        # A subagent's tool boundary carries nothing of the session's input
-        # (`hooks.worker_tool_batch`), so its transcript holds no delivery.
+        # The hooks module hands a subagent nothing of the session's input, so its
+        # transcript holds no delivery.
         require(
             not any(
                 inline_delivery(content) is not None
@@ -856,8 +908,6 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             ),
             f"{name}: a Leaf hook handed the subagent a delivery",
         )
-        replies = answers(page, update)
-        require(len(replies) == 1, f"{name}: the message has {len(replies)} answers")
         # The session started the message as it handed it on, so no turn's end left
         # it owed, and no prompt reminded the session of it (`wake.left_owed`).
         require(
@@ -1057,7 +1107,7 @@ def leaf_rows(records: list[dict]) -> dict[str, int]:
             count("hook error")
         elif (
             attachment.get("type") == "hook_additional_context"
-            and attachment.get("hookEvent") in ("UserPromptSubmit", "PostToolBatch")
+            and attachment.get("hookName") in ("prompt.submit", "tool.call")
             and any(str(part).strip() for part in attachment.get("content") or [])
         ):
             opened = False
@@ -1084,6 +1134,22 @@ def native_records(home: Path, session: str) -> list[dict]:
     return transcript_records(path)
 
 
+def context_record(record: dict) -> dict:
+    """A native `record` as `_journey.context_read` reads one: a hook's context, or
+    input that joined a running turn, taken out of the attachment holding it."""
+    attachment = record.get("attachment") or {}
+    if attachment.get("type") == "hook_additional_context":
+        return {
+            "type": "system",
+            "subtype": "hook_response",
+            "hook_event": attachment["hookEvent"],
+            "output": "\n".join(map(str, attachment["content"])),
+        }
+    if attachment.get("type") == "queued_command":
+        return {"type": "user", "message": {"content": attachment["prompt"]}}
+    return record
+
+
 def deliveries(records: list[dict], update: str) -> list[int]:
     """The positions in `records` of the inline deliveries a hook put in the
     conversation that carry `update`: a reminder naming it carries nothing."""
@@ -1105,14 +1171,8 @@ def deliveries(records: list[dict], update: str) -> list[int]:
 def hands_over(context: str) -> bool:
     """Whether a hook's `context` hands a delivery over, inline
     (`inline_delivery`) or by pointer (`pointer_context`), rather than reminding
-    the turn of input it already holds. A hand-over opens the context; a reminder
-    opens with `ATTENTION_OPENING` and may carry pointer blocks of owed
-    deliveries after it."""
-    if inline_delivery(context) is not None:
-        return True
-    opening, _, rest = context.partition("\n\n")
-    pointer = re.search(f"`leaf delivery read ({DELIVERY_ID.pattern})`", opening)
-    return pointer is not None and rest.startswith(delivery_pointer_xml(pointer[1]))
+    the turn of input it already holds."""
+    return inline_delivery(context) is not None or "<leaf-delivery " in context
 
 
 def stop_continued(records: list[dict]) -> bool:

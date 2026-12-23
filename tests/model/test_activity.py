@@ -6,6 +6,7 @@ import json
 import os
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from click.testing import CliRunner
 from interact_support import (
@@ -14,10 +15,12 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     claim_page,
+    clock_moves_on,
     consume_pending_input,
     declare_work,
     delivered,
     end_work,
+    harness_says,
     heard_next,
     inlined,
     owed,
@@ -36,6 +39,7 @@ from interact_support import declare as declare_status
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
+from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -224,6 +228,20 @@ def _overdue(activity: dict) -> int:
     )
 
 
+def test_a_registry_record_rewritten_in_place_is_read_again():
+    """Claude Code rewrites a session's status in place, and `busy` is as long as
+    `idle`, so a record is read again even where its size and modification time stay."""
+    registry = claude_code_model.claude_code_sessions()
+    registry.mkdir(parents=True, exist_ok=True)
+    record = registry / "1.json"
+    record.write_text(json.dumps({"sessionId": "s1", "status": "busy"}))
+    before = record.stat()
+    assert [r["status"] for r in claude_code_model.claude_code_registry()] == ["busy"]
+    record.write_text(json.dumps({"sessionId": "s1", "status": "idle"}))
+    os.utime(record, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert [r["status"] for r in claude_code_model.claude_code_registry()] == ["idle"]
+
+
 def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pid):
     """Claude Code publishes each session's live status in its session registry,
     dated by its last change: `idle` (or `shell`, with a background command) once no
@@ -236,22 +254,6 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     working grace, so a delivered move no Stop closed cannot read working forever."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
-    registry = claude_code_model.claude_code_sessions()
-    registry.mkdir(parents=True, exist_ok=True)
-
-    live = os.getpid()
-
-    def harness_says(status, *, pid=live, ago=0):
-        cleanup_model.write_json(
-            registry / f"{pid}.json",
-            {
-                "pid": pid,
-                "sessionId": "s1",
-                "status": status,
-                "statusUpdatedAt": int((time.time() - ago) * 1000),
-            },
-        )
-
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Tighten the lede."}
     )
@@ -282,6 +284,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         waiting["intervention"],
         waiting["observed_kind"],
     ) == ("running", None, "terminal", "terminal")
+    assert _standing(waiting["answers"][0]) == ("waiting", "terminal")
 
     # Escape: the turn ended with no Stop hook, and the move it held reads Turn
     # ended at once, whether or not a command the turn ran goes on.
@@ -346,20 +349,6 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     otherwise, and each later prompt lists the item it marked running."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
-    registry = claude_code_model.claude_code_sessions()
-    registry.mkdir(parents=True, exist_ok=True)
-
-    def harness_says(status):
-        cleanup_model.write_json(
-            registry / f"{os.getpid()}.json",
-            {
-                "pid": os.getpid(),
-                "sessionId": "s1",
-                "status": status,
-                "statusUpdatedAt": int(time.time() * 1000),
-            },
-        )
-
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Compare the layouts."}
     )
@@ -458,20 +447,6 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
     page awaits the user."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
-    registry = claude_code_model.claude_code_sessions()
-    registry.mkdir(parents=True, exist_ok=True)
-
-    def harness_says(status):
-        cleanup_model.write_json(
-            registry / f"{os.getpid()}.json",
-            {
-                "pid": os.getpid(),
-                "sessionId": "s1",
-                "status": status,
-                "statusUpdatedAt": int(time.time() * 1000),
-            },
-        )
-
     sessions_model.open_session_turn("s1")
     harness_says("busy")
     opened = CliRunner().invoke(
@@ -498,6 +473,87 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
         assert (awaiting["presence"], awaiting["state"]) == ("here", "waiting")
     finally:
         leases_model.release_lease(lease)
+
+
+def test_a_woken_session_reads_working_from_its_waking(claimed):
+    """Claude Code calls a session busy as a comment wakes it, before any hook has
+    opened the turn, so Leaf's record still says the last turn ended long ago. The page
+    dates its Working by the waking, not by that ending, and doesn't call the new turn
+    background work."""
+    serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
+    now = datetime.now().astimezone()
+    record_claim(
+        claimed,
+        turn_opened=(now - timedelta(minutes=50)).isoformat(),
+        turn_closed=(now - timedelta(minutes=46)).isoformat(),
+    )
+    harness_says("busy", ago=2)
+    woken = _activity_at(claimed)
+    assert (woken["state"], woken["observed_kind"], woken["observed"]) == (
+        "running",
+        "working",
+        "",
+    )
+    assert now - datetime.fromisoformat(woken["ts"]) < timedelta(minutes=1)
+
+
+def test_taking_the_page_ends_what_another_session_had_in_hand(claimed, monkeypatch):
+    """A session dies at work and another takes the page. The dead session's line
+    doesn't come back as what the page's agent is doing: the task it had in hand reads
+    stopped, and is the new holder's to take up. A session that writes a line while
+    another holds the page is a helper at work, which that holder publishing its claim
+    again, as a prompt after a restart does, leaves standing."""
+    serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
+    working(claimed, "Reading the parser")
+    assert _activity_at(claimed)["detail"] == "Reading the parser"
+    sessions_model.end_session("s1")
+    assert _activity_at(claimed)["presence"] == "gone"
+
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
+    claim_page(claimed)
+    taken = _activity_at(claimed)
+    assert (taken["state"], taken["detail"]) == ("waiting", "")
+    [left] = activity_model.due_own_tasks({"activity": taken})
+    assert _standing(left) == ("stalled", "stopped")
+
+    declare_work(claimed, "Checking the figures", session="s3")
+    claim_page(claimed)
+    helped = _activity_at(claimed)
+    assert (helped["state"], helped["detail"]) == ("running", "Checking the figures")
+    [unheard] = _activity_at(claimed, 16)["own_tasks"]
+    assert _standing(unheard) == ("stalled", "quiet")
+
+
+def test_a_turn_gone_silent_over_a_comment_does_not_await_the_user(page_dir):
+    """Codex took a comment into its turn and has said nothing for longer than the
+    working grace. Nothing shows the turn ended, so the page says how long it has been
+    silent rather than that the agent awaits the user, though its adapter would take
+    the next comment."""
+    serving(page_dir, 1)
+    revisioning_model.activate_source(page_dir)
+    opened = (datetime.now().astimezone() - timedelta(minutes=20)).isoformat()
+    comment = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "text": "Rework this", "ts": opened},
+    )
+    record_claim(page_dir, harness="codex", id="c1", agent="Codex", turn_opened=opened)
+    with transaction_model.PageTransaction(page_dir) as page:
+        delivery_model.record_pickup(page, [comment], session="c1", turn="turn-1")
+    path = leases_model.waiter_lease_path(page_dir, "c1")
+    assert path is not None
+    lease = leases_model.take_wait_lease(path)
+    try:
+        silent = _activity_at(page_dir)
+    finally:
+        leases_model.release_lease(lease)
+    assert (silent["presence"], silent["state"], silent["reason"]) == (
+        "here",
+        "stalled",
+        "quiet",
+    )
+    assert datetime.fromisoformat(silent["ts"]) == datetime.fromisoformat(opened)
 
 
 def test_away_asks_for_a_nudge_only_once_input_is_overdue(claimed, capsys):
@@ -544,6 +600,12 @@ def test_away_asks_for_a_nudge_only_once_input_is_overdue(claimed, capsys):
         "stalled",
         "nudge",
     )
+    # Claude Code writes no handover, so the ended turn is when it was last there.
+    closed = service_model.page_claim(claimed)
+    assert closed is not None and late["ts"] is not None
+    assert datetime.fromisoformat(late["ts"]) == datetime.fromisoformat(
+        closed["turn_closed"]
+    )
 
     # Picked up by the next turn. A long, silent step past the working grace
     # leaves nothing to say the turn ended, so it asks for no nudge; the turn
@@ -573,6 +635,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     present = {
         "handover": {"ts": old},
         "listening": True,
+        "unanswered_wake": None,
         "session_alive": True,
         "live_turn": {"state": "terminal", "since": old},
         "claim_session": "session-1",
@@ -581,6 +644,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         "turn_opened": old,
         "turn_closed": None,
         "turn_takes_input": False,
+        "input_reaches": True,
     }
     voice = {"author": "agent", "agent": "Agent", "session": "session-1"}
     events = [
@@ -604,7 +668,9 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
             **voice,
         },
     ]
-    waiting = work_state(events, None, None, present, now.isoformat()).activity
+    waiting = work_state(
+        Path("page"), events, None, None, present, now.isoformat()
+    ).activity
     assert (
         waiting["state"],
         waiting["reason"],
@@ -858,13 +924,11 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     monkeypatch.setattr(
         hosting_model,
         "start_page",
-        lambda directory, host, persistent, *, port=None, alongside=False: (
-            hosting_model.PageStart(
-                "http://127.0.0.1:1/",
-                service_model.page_claim(directory),
-                directory,
-                True,
-            )
+        lambda directory, host, persistent, **_options: hosting_model.PageStart(
+            "http://127.0.0.1:1/",
+            service_model.page_claim(directory),
+            directory,
+            True,
         ),
     )
     runner = CliRunner()
@@ -923,6 +987,57 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert "on_user" not in bare_body and "findings" not in bare_body
 
 
+def test_a_comment_a_finished_wake_did_not_bring_reads_as_unanswered(claimed):
+    """Leaf wakes Claude Code for a comment, and Claude goes idle again without the
+    comment, as while Leaf's hooks fail. The page doesn't say that Claude awaits, though
+    a watch runs, and an error the page logs afterward changes nothing. While the wake
+    is on its way, once Claude takes the comment in, and as soon as a turn of Leaf's
+    opens, it does."""
+    serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
+    claim = service_model.page_claim(claimed)
+    assert claim is not None
+    lease_path = leases_model.waiter_lease_path(claimed, claim["id"])
+    assert lease_path is not None
+    lease = leases_model.take_wait_lease(lease_path)
+    assert lease
+    try:
+        harness_says("idle")
+        comment = append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "Shorten this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        append_carried_log_record(
+            claimed, {"kind": "error", "author": "page", "text": "a widget threw"}
+        )
+        assert activity_reading(claimed)["presence"] == "away"
+        assert _activity_at(claimed, 3)["intervention"] == "nudge"
+
+        with transaction_model.PageTransaction(claimed) as page:
+            delivery_model.record_pickup(page, [comment], phase="opened")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "And this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        clock_moves_on()
+        sessions_model.prompt_turn("s1")
+        assert activity_reading(claimed)["presence"] == "here"
+    finally:
+        leases_model.release_lease(lease)
+
+
 def test_state_reports_whether_the_owning_session_still_exists(claimed, dead_pid):
     """The status's one hard fact: a claim outlives its session, the owning pid
     doesn't."""
@@ -970,7 +1085,9 @@ def test_a_process_free_publication_keeps_input_without_claimant_facts(claimed):
         leases_model.release_lease(lease)
 
 
-def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_pid):
+def test_the_activity_a_claim_its_turn_and_their_silence_come_to(
+    page_dir, dead_pid, monkeypatch
+):
     """The status may claim no more than the page directory can prove. A watch that
     has stopped must read differently from a watch with nothing to report, and a page
     nothing is behind differently from either, without reading as a fault: a
@@ -978,6 +1095,9 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
     declaration, claim and turn the status tells apart; what each reading says is
     `tests/runtime/activity-words.test.mjs`'s."""
     d = page_dir
+    # Leaf brings the session its input, though no hook has run to say so.
+    claude = "leaf.base.harnesses.claude_code.ClaudeCodeHarness"
+    monkeypatch.setattr(f"{claude}.input_reaches", lambda harness: True)
     append_carried_log_record(
         d, {"kind": "comment", "author": "user", "revision": 1, "text": "Comment 0."}
     )
@@ -1178,7 +1298,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         activity["reason"],
         activity["intervention"],
         minutes_old(activity),
-    ) == ("away", "stalled", "stopped", "nudge", 5)
+    ) == ("away", "stalled", "undelivered", "nudge", 5)
     assert _overdue(activity_reading(d)) == 1
 
     # Claude's own status gets a far longer rope: with no turn closed, the same
@@ -1368,9 +1488,9 @@ def test_deferred_own_tasks_read_idle_while_due_ones_read_waiting(claimed):
 def test_stalled_own_task_keeps_nudge_and_unheld_updates_expose_reclaim(
     claimed, dead_pid
 ):
-    """A quiet start on an own task cannot hide a separately stranded update's nudge
-    intervention behind `reason: "quiet"`, and owed updates on an unheld page expose
-    `intervention: "reclaim"` directly."""
+    """An own task another session let go quiet doesn't speak for the page: a comment
+    nobody has picked up gives the page its own reason and its nudge, and owed updates on
+    an unheld page expose `intervention: "reclaim"` directly."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
     claim = service_model.page_claim(claimed)
@@ -1415,7 +1535,7 @@ def test_stalled_own_task_keeps_nudge_and_unheld_updates_expose_reclaim(
     assert (away["presence"], away["state"], away["reason"], away["intervention"]) == (
         "away",
         "stalled",
-        "quiet",
+        "undelivered",
         "nudge",
     )
 

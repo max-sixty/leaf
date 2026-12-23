@@ -78,14 +78,14 @@ lf-worktree-diffs lf-worktree + lf-worktree {
 }
 
 .lf-worktree-disclosure[open] > .lf-worktree-summary {
-  border-block-end: 1px solid var(--lf-rule);
+  border-bottom: 1px solid var(--lf-rule);
   border-end-start-radius: 0;
   border-end-end-radius: 0;
 }
 
 .lf-worktree-summary {
   box-sizing: border-box;
-  margin-inline: calc(-1 * var(--lf-sp-4));
+  margin: 0 calc(-1 * var(--lf-sp-4));
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
@@ -95,7 +95,7 @@ lf-worktree-diffs lf-worktree + lf-worktree {
   /* The summary runs to the worktree's edges, and closed it is all the worktree
      shows, so it takes the worktree's rounding inside its hairline, and open it is
      square where the evidence follows it (above). It stands its ring, and every mark
-     on it, inside its edge (base.css, "Where it stands"), as a row padded inside a
+     on it, inside its edge (tokens.css, "Where it stands"), as a row padded inside a
      frame it fills does. */
   border-radius: var(--lf-r-in);
   font-weight: 400;
@@ -109,6 +109,37 @@ lf-worktree-diffs lf-worktree + lf-worktree {
   margin: 0;
   justify-self: center;
   color: var(--lf-muted);
+}
+
+/* While a worktree's code loads, its name stands where its summary will, and the evidence
+ * a closed one folds away stays folded. */
+lf-worktree-diffs[inert][aria-busy]::before {
+  content: "";
+  block-size: 1lh;
+  padding-block-end: var(--lf-sp-3);
+  font: var(--lf-font-title);
+}
+lf-worktree[inert][aria-busy] {
+  &::before {
+    content: attr(label);
+    display: block;
+    align-content: center;
+    min-block-size: max(4rem, var(--lf-aim-floor));
+    padding-inline-start: calc(
+      var(--lf-sp-3) + 1rem + var(--lf-worktree-gap, var(--lf-sp-3)) - var(--lf-sp-4)
+    );
+    font-weight: 600;
+  }
+  /* An open one also shows its path over the evidence, and ends a step below it. */
+  &[open] {
+    padding-block-end: var(--lf-sp-4);
+    &::before {
+      margin-block-end: calc(var(--lf-sp-3) + 1lh + var(--lf-sp-1));
+    }
+  }
+  &:not([open]) > * {
+    display: none;
+  }
 }
 
 @media (hover: hover) {
@@ -132,6 +163,14 @@ lf-worktree-diffs lf-worktree + lf-worktree {
   font: var(--lf-font-code);
   color: var(--lf-muted);
   overflow-wrap: anywhere;
+}
+
+.lf-worktree-ref,
+.lf-worktree-stats > span,
+.lf-worktree-path code {
+  direction: ltr;
+  text-align: match-parent;
+  unicode-bidi: isolate;
 }
 
 .lf-worktree-ref:empty {
@@ -191,30 +230,29 @@ lf-worktree-diffs lf-worktree + lf-worktree {
     margin-block-end: 0;
   }
 
-  :where(lf-worktree):scope > p:not([data-lf-gen]),
+  :where(lf-worktree):scope > p:where(:not([data-lf-gen])),
   :scope :where([data-lf-authored]) > p {
     margin-block: var(--lf-sp-2) var(--lf-sp-3);
   }
 
-  :where(lf-worktree):scope > aside:not([data-lf-gen]),
+  :where(lf-worktree):scope > aside:where(:not([data-lf-gen])),
   :scope :where([data-lf-authored]) > aside {
     margin-block: var(--lf-sp-3);
     padding: var(--lf-sp-2) var(--lf-sp-3);
-    border-inline-start: 1px solid var(--lf-accent);
     background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-ground));
   }
 
-  :where(lf-worktree):scope > aside:not([data-lf-gen]) > :first-child,
+  :where(lf-worktree):scope > aside:where(:not([data-lf-gen])) > :first-child,
   :scope :where([data-lf-authored]) > aside > :first-child {
     margin-block-start: 0;
   }
 
-  :where(lf-worktree):scope > aside:not([data-lf-gen]) > :last-child,
+  :where(lf-worktree):scope > aside:where(:not([data-lf-gen])) > :last-child,
   :scope :where([data-lf-authored]) > aside > :last-child {
     margin-block-end: 0;
   }
 
-  :where(lf-worktree):scope > details:not([data-lf-gen]),
+  :where(lf-worktree):scope > details:where(:not([data-lf-gen])),
   :scope :where([data-lf-authored]) > details {
     margin-block: var(--lf-sp-2) var(--lf-sp-3);
     padding: 0;
@@ -222,7 +260,7 @@ lf-worktree-diffs lf-worktree + lf-worktree {
     font: var(--lf-font-small);
   }
 
-  :where(lf-worktree):scope > details:not([data-lf-gen]) > summary,
+  :where(lf-worktree):scope > details:where(:not([data-lf-gen])) > summary,
   :scope :where([data-lf-authored]) > details > summary {
     font-size: inherit;
     font-weight: 500;
@@ -244,8 +282,7 @@ lf-worktree dd {
   .lf-worktree-summary {
     grid-template-columns: 1rem minmax(0, 1fr) auto;
     gap: var(--lf-sp-1) var(--lf-sp-2);
-    padding-inline: var(--lf-sp-3);
-    margin-inline: calc(-1 * var(--lf-sp-3));
+    margin: 0 calc(-1 * var(--lf-sp-3));
   }
 
   .lf-worktree-summary::before {

@@ -1,24 +1,38 @@
 "A tab finds its server again after the server restarts."
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import (
     append_carried_log_record,
     record_claim,
+    stamp_version,
+    wait_for,
 )
 from playwright.sync_api import expect
+from render_cases_interaction import QUESTION_PAGE, live_url
 from render_harness import (
     LONG_PAGE,
+    SETTLED_PAGE,
+    SHOW_AS,
     TOKEN,
     ChromiumSays,
+    compare_with,
     consume_browser_errors,
+    expect_panel_says,
     open_page,
     open_threads,
+    page_comment,
+    page_path,
     panel_field,
+    panel_view,
     told,
+    wait_until_ready,
+    write,
 )
 
+from leaf.log import event_log
 from leaf.pages import hosting as hosting_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -34,7 +48,7 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
     record_claim(serve.page_dir)
     page = open_page(browser, url)
     status = page.locator(".lf-fp-leaf")
-    offline = re.compile("Lost the connection")
+    offline = re.compile("Page offline")
     port = serve.httpd.server_address[1]
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
     expect(status).to_have_attribute("aria-label", offline)
@@ -56,21 +70,179 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
     consume_browser_errors(page, ChromiumSays("net::ERR"))
 
 
-def test_a_closed_page_reports_closure_calmly(browser, serve):
-    """When a tab already holds an unheld reading (`presence: "gone"`) before its server
-    stops, it keeps that reading and reports a calm non-red closed status rather than a
-    lost connection."""
-    page = open_page(browser, serve(LONG_PAGE))
-    expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
+def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, serve):
+    """A page's port passes to another page's server once its own stops, as when the
+    machine restarts, or a user who reaches one port has the next page served on it.
+    A tab still open on the first page says it has a problem, and holds what the user
+    sends until its own page is served there again. Nothing passes between the two
+    meanwhile: the other page's server refuses every request the tab makes, so it keeps
+    none of the words typed there, in its log or its trace, and a comparison shows none of
+    its own."""
+
+    def comments(page_dir):
+        return [
+            event["text"]
+            for event in event_log.read_events(page_dir)
+            if event["kind"] == "comment"
+        ]
+
+    def close():
+        next(each for each in serve.servers if each.httpd is serve.httpd).close()
+
+    def serve_at(page_dir):
+        server = hosting_model.TemporaryPageServer(
+            page_dir, token=TOKEN, port=port
+        ).start()
+        serve.servers.append(server)
+        return server
+
+    def two_versions(markup):
+        url = serve(markup)
+        source = serve.page_dir / "index.html"
+        source.write_text(source.read_text().replace("</main>", "<p>Later.</p></main>"))
+        stamp_version(serve.page_dir, "two")
+        return live_url(url)
+
+    url = two_versions(LONG_PAGE)
+    first, port = serve.page_dir, serve.httpd.server_address[1]
+    page = open_page(browser, url)
+    close()
+    two_versions(SETTLED_PAGE)
+    second = serve.page_dir
+    close()
+
+    words = "For the first page."
+    # What the other page's server answers the page's requests, less the icon a browser
+    # asks for by itself.
+    answers = []
+    page.on(
+        "response",
+        lambda answer: (
+            answers.append((urlsplit(answer.url).path, answer.status))
+            if answer.request.resource_type in ("fetch", "xhr")
+            and urlsplit(answer.url).path != "/favicon.ico"
+            else None
+        ),
     )
+
+    def answered(path, holding=""):
+        return page.expect_response(
+            lambda answer: (
+                page_path(answer.url) == path
+                and holding in (answer.request.post_data or "")
+            )
+        )
+
+    with answered("/api/state"):
+        other = serve_at(second)
+    with answered("/api/interaction", words):
+        write(page_comment(page), words)
+    with answered("/api/event", words):
+        page.keyboard.press("ControlOrMeta+Enter")
+    # Whichever of the comparison's two reads is refused first ends the other.
+    compare_with(page, 1)
+    expect_panel_says(page, "v1 not loaded")
+    assert {answer for answer in answers if answer[1] != 409} == set()
+    kept = [path for path in second.rglob("*") if path.is_file()]
+    assert [path for path in kept if words.encode() in path.read_bytes()] == []
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+        "aria-label", re.compile("Hit a problem")
+    )
+
+    other.close()
+    serve_at(first)
+    wait_for(
+        lambda: comments(first),
+        bool,
+        failure="the comment never reached its own page",
+    )
+    assert comments(first) == [words]
+    assert comments(second) == []
+    # The comment can reach its page before the browser reports the other server's last
+    # refusals.
+    told(page)
+    consume_browser_errors(
+        page,
+        ChromiumSays("Failed to load resource"),
+        "Leaf interaction log rejected",
+    )
+
+
+@pytest.mark.parametrize("watched", [True, False], ids=["watched", "hidden"])
+def test_a_page_whose_session_ended_keeps_what_the_user_did(
+    browser, serve, dead_pid, watched
+):
+    """A tab whose session ended says, once its server stops, how to get the page back,
+    whether it read that the session had ended or was hidden behind the terminal and
+    couldn't. A pick made then and a comment's receipt say that this tab keeps them, with
+    no error and no title on its way. Both reach the log once a server answers again."""
+    url = serve(QUESTION_PAGE)
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
+    port = serve.httpd.server_address[1]
+    if not watched:
+        page.evaluate(SHOW_AS, "hidden")
+    record_claim(serve.page_dir, pid=dead_pid)
+    if watched:
+        told(page)
+        expect(panel_field(page)).to_have_attribute(
+            "placeholder", re.compile(r"^No agent; answers saved\b")
+        )
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
-    expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Page closed — the agent left")
+    if not watched:
+        page.evaluate(SHOW_AS, "visible")
+    offline = re.compile("Page offline — ask Claude for it")
+    leaf = page.locator(".lf-fp-leaf")
+    expect(leaf).to_have_attribute("aria-label", offline)
+
+    page.locator("#br-steel .lf-pick").click()
+    expect_panel_says(page, "Not sent yet")
+    # Only this tab holds the pick, so leaving it asks first.
+    assert not page.evaluate(
+        "dispatchEvent(new Event('beforeunload', { cancelable: true }))"
     )
-    expect(page.locator(".lf-fp-leaf")).not_to_have_attribute(
-        "data-lf-tone", re.compile(r".+")
+
+    words = "Sent while the page was closed."
+    write(page_comment(page), words)
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
+        "Not sent yet"
     )
-    # Failed reads recur on the page's clock until it closes.
-    page.close()
+    expect(page.locator(".lf-thread-name-pending")).to_have_count(0)
+    expect(leaf).to_have_attribute("aria-label", offline)
+    expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_have_count(0)
+
+    server = hosting_model.TemporaryPageServer(
+        serve.page_dir, token=TOKEN, port=port
+    ).start()
+    serve.servers.append(server)
+    wait_for(
+        lambda: [event["kind"] for event in event_log.read_events(serve.page_dir)],
+        lambda kinds: (
+            [kind for kind in kinds if kind in ("action", "comment")]
+            == ["action", "comment"]
+        ),
+        failure="what the user did never reached the reopened page",
+    )
+    expect(leaf).not_to_have_attribute("aria-label", offline)
+    consume_browser_errors(page, ChromiumSays("net::ERR"))
+
+
+def test_the_browser_stores_no_state_answer(browser, serve):
+    """Chrome restores a tab from what it stored, server or none, so an answer stored
+    here would draw a question answered since as still open."""
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
+    with page.expect_request("**/api/state") as read:
+        page.goto(page.url)
+    wait_until_ready(page)
+    named = {
+        name: value for name, value in read.value.headers.items() if name[:5] == "leaf-"
+    }
+    stored = page.evaluate(
+        """headers => fetch("api/state", {
+          cache: "only-if-cached", mode: "same-origin", headers
+        }).then(() => true, () => false)""",
+        named,
+    )
+    assert not stored
     consume_browser_errors(page, ChromiumSays("net::ERR"))

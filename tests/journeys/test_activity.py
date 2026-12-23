@@ -61,13 +61,13 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
         == (opened + activity_model.WORKING_GRACE).isoformat()
     )
 
-    # The fresh turn is someone there under another session's start gone stale too,
-    # so that old work reads stalled rather than away, until its task ends.
+    # Another session's start from before this one took the page says nothing of it:
+    # the fresh turn is someone there, with a task to take up, until that task ends.
     old_start = declare_work(
         claimed, "an old task", ts="2020-01-01T00:00:00+00:00", session="s0"
     )
-    stalled = activity_reading(claimed)
-    assert (stalled["presence"], stalled["state"]) == ("here", "stalled")
+    due = activity_reading(claimed)
+    assert (due["presence"], due["state"]) == ("here", "waiting")
     ended = CliRunner().invoke(
         cli_model.cli, ["task", "status", str(claimed), old_start["item"], "done"]
     )

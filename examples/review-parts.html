@@ -4,7 +4,7 @@
     <title>Check a UI change screen by screen</title>
     <meta
       name="description"
-      content="Six before-and-after captures of a console change, one screen per part, each with its finding and a question to merge it or send it back."
+      content="Before-and-after pictures of six screens that a change touches. Compare each pair, then merge the screen or send it back."
     />
     <style>
       /* The capture line names how each pair was taken, under the question. */
@@ -20,7 +20,7 @@
       <header>
         <h1 id="parts-title">Do the run status badges look right?</h1>
         <p id="parts-lede">
-          Six console screens on <code>main</code> (3f9a0c1e) and the branch (b72d4e85).
+          This branch shows each run’s status as a badge. Six screens, before and after.
         </p>
         <p id="parts-progress">
           <lf-tally id="parts-left" for="parts-cases" next></lf-tally>
@@ -31,7 +31,7 @@
         <lf-tab
           id="parts-run-list"
           label="Run list"
-          summary="Status column after Run; the other columns kept their order"
+          summary="New Status column, after Run"
         >
           <div class="layout-column">
             <lf-group
@@ -43,11 +43,11 @@
                 <code>/runs</code> · 1280 × 800 at 2× · light · Chromium 158
               </p>
               <p id="parts-run-list-result">
-                A Status column after Run shows running, failed, passed and cancelled
-                badges. Trigger, Started and Duration keep their order and alignment.
+                The new Status column comes after Run. The other columns are as they
+                were.
               </p>
               <p id="parts-run-list-check">
-                Match each badge to its run. For the column order, choose
+                This is part of the screen. For all of it, choose
                 <strong>Full frame</strong> from Image options (…).
               </p>
               <lf-shot
@@ -72,7 +72,7 @@
                   label="Change the run list before merging"
                   ><small class="tag warn">blocks merge</small>
                   <strong>Change the run list before merging</strong> Say what in a
-                  comment on the capture.</lf-option
+                  comment on the picture.</lf-option
                 >
               </lf-options>
             </lf-group>
@@ -82,24 +82,20 @@
         <lf-tab
           id="parts-run-list-dark"
           label="Run list, dark"
-          summary="Badges on the dark palette's tints; each word readable"
+          summary="The same badges in dark mode"
         >
           <div class="layout-column">
             <lf-group
               id="parts-run-list-dark-ask"
-              label="Do the badges read in the dark scheme?"
+              label="Can you read the badges in dark mode?"
             >
-              <h2>Do the badges read in the dark scheme?</h2>
+              <h2>Can you read the badges in dark mode?</h2>
               <p class="capture-facts" id="parts-run-list-dark-facts">
                 <code>/runs</code> · 1280 × 800 at 2× · dark · Chromium 158
               </p>
               <p id="parts-run-list-dark-result">
-                The badges take the dark palette's tints, and each word stays readable
-                on its fill. The other columns keep their order, as in the light scheme.
-              </p>
-              <p id="parts-run-list-dark-check">
-                <strong>Check:</strong> in the dark scheme, read each badge's word
-                against its fill.
+                The badges have darker backgrounds here, and lighter words to stand out
+                on them.
               </p>
               <lf-shot
                 id="parts-run-list-dark-shot"
@@ -123,7 +119,7 @@
                   label="Change the dark badges before merging"
                   ><small class="tag warn">blocks merge</small>
                   <strong>Change the dark badges before merging</strong> Say what in a
-                  comment on the capture.</lf-option
+                  comment on the picture.</lf-option
                 >
               </lf-options>
             </lf-group>
@@ -133,25 +129,21 @@
         <lf-tab
           id="parts-run-page"
           label="Run page"
-          summary="Failed badge centred on the title since the 16:05 re-capture"
+          summary="Failed badge, now level with the title"
         >
           <div class="layout-column">
             <lf-group
               id="parts-run-page-ask"
-              label="Does the failed badge sit right beside the run's title?"
+              label="Is the failed badge in the right place?"
             >
-              <h2>Does the failed badge sit right beside the run's title?</h2>
+              <h2>Is the failed badge in the right place?</h2>
               <p class="capture-facts" id="parts-run-page-facts">
                 <code>/runs/4812</code> · 1280 × 800 at 2× · light · Chromium 158 ·
                 re-captured 16:05
               </p>
               <p id="parts-run-page-result">
-                A failed badge follows the run number, centred on the title's line since
-                the re-capture. The metadata line and the Re-run failed jobs button stay
-                where they were.
-              </p>
-              <p id="parts-run-page-check">
-                <strong>Check:</strong> compare the header of failed run #4812.
+                The badge follows the run number. You asked for it level with the title,
+                so I moved it and took this picture again at 16:05.
               </p>
               <lf-shot
                 id="parts-run-page-shot"
@@ -175,7 +167,7 @@
                   label="Change the run page header before merging"
                   ><small class="tag warn">blocks merge</small>
                   <strong>Change the run page header before merging</strong> Say what in
-                  a comment on the capture.</lf-option
+                  a comment on the picture.</lf-option
                 >
               </lf-options>
             </lf-group>
@@ -197,13 +189,10 @@
                 <code>/runs</code> · 390 × 844 at 2× · light · Chromium 158
               </p>
               <p id="parts-run-list-phone-result">
-                Duration is cut off at the right edge. The Status column keeps its 124
-                px desktop minimum, and the table clips rather than scrolls. I'd let the
-                Status column narrow to its badge on phones, which keeps all four
-                columns in view if they fit; I'll re-capture whichever you pick.
-              </p>
-              <p id="parts-run-list-phone-check">
-                <strong>Check:</strong> at 390 px, read each run's duration.
+                Duration is cut off at the right edge, because Status is never narrower
+                than 124 px. On phones I’d let Status shrink to its badge, which should
+                leave room for all four columns. I’ll take new pictures of whichever you
+                pick.
               </p>
               <lf-shot
                 id="parts-run-list-phone-shot"
@@ -226,7 +215,7 @@
                   recommended
                   ><small class="tag">4 columns</small>
                   <strong>Let Status narrow to its badge on phones</strong> Drops the
-                  124 px minimum below desktop width.</lf-option
+                  124 px minimum on phones.</lf-option
                 >
                 <lf-option
                   id="parts-run-list-phone-scroll"
@@ -243,7 +232,7 @@
         <lf-tab
           id="parts-overview"
           label="Overview"
-          summary="Recent-run rows 4 px taller through the shared table; I'd keep them"
+          summary="Rows are 4 px taller; I’d keep that"
         >
           <div class="layout-column">
             <lf-group
@@ -255,14 +244,9 @@
                 <code>/</code> · 1280 × 800 at 2× · light · Chromium 158
               </p>
               <p id="parts-overview-result">
-                Each row is 4 px taller, because the shared table now leaves room for a
-                badge in every row. The card grows 20 px and View all runs moves down
-                with it; the Schedules card doesn't move. I'd keep it: the rows match
-                the run list's.
-              </p>
-              <p id="parts-overview-check">
-                <strong>Check:</strong> compare the Recent runs card with the Schedules
-                card beside it.
+                This list shares its styles with the run list, which now leaves room for
+                a badge. So each row is 4 px taller here too, and the card is 20 px
+                taller. I’d keep it, so that the two lists match.
               </p>
               <lf-shot
                 id="parts-overview-shot"
@@ -286,8 +270,8 @@
                   id="parts-overview-restore"
                   label="Keep Overview's rows at main's height"
                   ><small class="tag warn">re-capture</small>
-                  <strong>Keep Overview's rows at main's height</strong> Badge room only
-                  in tables that show a badge.</lf-option
+                  <strong>Keep Overview's rows at main's height</strong> Leave the extra
+                  space only in tables that show a badge.</lf-option
                 >
               </lf-options>
             </lf-group>
@@ -297,25 +281,21 @@
         <lf-tab
           id="parts-notification-settings"
           label="Notification settings"
-          summary="Unchanged: the two captures are identical"
+          summary="Not changed"
         >
           <div class="layout-column">
             <lf-group
               id="parts-notification-settings-ask"
-              label="Is the notification form really unchanged?"
+              label="Did the notification form stay the same?"
             >
-              <h2>Is the notification form really unchanged?</h2>
+              <h2>Did the notification form stay the same?</h2>
               <p class="capture-facts" id="parts-notification-settings-facts">
                 <code>/settings/notifications</code> · 1280 × 800 at 2× · light ·
                 Chromium 158
               </p>
               <p id="parts-notification-settings-result">
-                The two captures are identical: the form's rows don't take the table's
-                new badge spacing.
-              </p>
-              <p id="parts-notification-settings-check">
-                <strong>Check:</strong> compare the notification form, whose rows share
-                the table's row styles.
+                It uses some of the same styles as the table, so I checked. The two
+                pictures are identical.
               </p>
               <lf-shot
                 id="parts-notification-settings-shot"
@@ -339,7 +319,7 @@
                   label="Change the form before merging"
                   ><small class="tag warn">blocks merge</small>
                   <strong>Change the form before merging</strong> Say what in a comment
-                  on the capture.</lf-option
+                  on the picture.</lf-option
                 >
               </lf-options>
             </lf-group>

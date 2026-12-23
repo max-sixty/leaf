@@ -45,9 +45,9 @@ from pathlib import Path
 import click
 
 from leaf.agents.delivery import inline_delivery
+from leaf.base.event_reader import read_stored_events
 from leaf.base.harnesses.claude_code import claude_code_config
 from leaf.base.state import now_iso
-from leaf.log.event_log import read_stored_events
 from leaf.log.events import is_answer
 from leaf.log.observation_log import observation_time, read_observations
 from leaf.log.thread_context import thread_names
@@ -73,7 +73,7 @@ DIAGNOSTICS = (
     "reply_visible",
 )
 # Events no step of a message's story turns on.
-QUIET = {"seen", "read", "reanchor", "ack"}
+QUIET = {"seen", "read", "ack"}
 # How long after a message `--message` reads where nothing answered it.
 UNANSWERED_WINDOW = timedelta(minutes=10)
 # A shell command that runs `leaf`, anywhere in it, as `hooks/claude-code.ts` finds one.
@@ -463,7 +463,7 @@ def subagent_entries(meta: Path, session: str) -> list[dict]:
         "",
     )
     # What the agent did on the page: the `leaf` commands it ran, and any input a
-    # hook handed it, which Leaf's hooks never do (`leaf.commands.hooks.worker_tool_batch`).
+    # hook handed it, which Leaf's hooks module never does.
     done = []
     for record in dated:
         if record.get("type") == "assistant":

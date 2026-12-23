@@ -29,7 +29,7 @@ from playwright.sync_api import Page
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.remote.webdriver import WebDriver
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.pages.render_check.scheme import collect_page_errors
 from leaf_dev import ios_safari
 from leaf_dev.arms import Arm, arm_source
@@ -93,13 +93,14 @@ def visits(
 
     `source` is an authored page, served from the arm (the base's own copy when
     `authored`, `arm_source`, with `log`'s events admitted), or a URL, opened as it
-    is. The tab opens in `window` and `scheme`, at `scale` device pixels to a CSS
-    pixel and with `motion`, unless `browser` is the simulator's Safari. After the
-    state's input, each of `steps` runs, then `run`, whose return is the reading's
-    `result`, and once the page has settled, `read(arm, visit)`. `record(page, arm)`
-    wraps the interaction once the page is ready when the visit runs inputs or `run`,
-    or wraps from before navigation when neither is given so startup itself is recorded;
-    `throttle` slows Chromium's CPU from before the page loads."""
+    is, whose messages the visit leaves unread, since a user may be reading there. The
+    tab opens in `window` and `scheme`, at `scale` device pixels to a CSS pixel and with
+    `motion`, unless `browser` is the simulator's Safari. After the state's input, each
+    of `steps` runs, then `run`, whose return is the reading's `result`, and once the
+    page has settled, `read(arm, visit)`. `record(page, arm)` wraps the interaction once
+    the page is ready when the visit runs inputs or `run`, or wraps from before
+    navigation when neither is given so startup itself is recorded; `throttle` slows
+    Chromium's CPU from before the page loads."""
     ios = isinstance(browser, WebDriver)
     leaf = not isinstance(source, str)
     inputs = [*([(state.name, state.drive)] if state.drive else []), *steps]
@@ -139,7 +140,7 @@ def visits(
                 read(arm, visit)
                 return visit
             visit.page = page = held.enter_context(
-                tab(browser, window, scheme, motion=motion, scale=scale)
+                tab(browser, window, scheme, motion=motion, scale=scale, person=leaf)
             )
             record_interaction = bool(record and (inputs or run))
             with (

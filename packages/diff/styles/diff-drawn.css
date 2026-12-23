@@ -42,9 +42,11 @@
   /* The file's row pins over the rows it names (below), so it is one line of a stated
      height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it add
      to `--lf-top` and to the room a landing leaves above them. A path too long for the
-     line gives way from its folders first, which end in an ellipsis, and the file's own
-     name is cut only where it alone is too long; the path's title then holds it whole
-     for a pointer, and the row itself for the keyboard (below).
+     line gives way from its folders first, cut from their start, and the file's own
+     name is cut only where it alone is too long, from its start, since names that begin
+     alike differ at their ends, or from its end in a rename whose names begin apart;
+     the path's title then holds it whole for a pointer, and the row itself for the
+     keyboard (below).
      Both rows wear Leaf's disclosure marker (controls.css), at one size though the file
      and conversation labels have different type sizes. */
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary,
@@ -60,7 +62,7 @@
     box-sizing: border-box;
     block-size: var(--lf-diff-head-h);
     white-space: nowrap;
-    overflow: hidden;
+    overflow: clip;
   }
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary::before,
   :scope
@@ -103,24 +105,31 @@
     display: none;
   }
   .lf-diff-head .lf-diff-dir {
+    color: var(--lf-code-muted);
     flex: 0 1 auto;
+    direction: rtl;
     min-width: 0;
     max-width: max-content;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .lf-diff-head .lf-diff-dir-ancestor {
-    flex: 1 1 0;
   }
   .lf-diff-head :is(.lf-diff-source-path, .lf-diff-destination-path) .lf-diff-dir {
     flex: 1 1 0;
   }
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
+    font-weight: 600;
+    direction: rtl;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .lf-diff-head .lf-diff-base[dir="ltr"] {
+    direction: ltr;
+  }
+  .lf-diff-path:has(> .lf-diff-source-path > .lf-diff-dir:last-child) .lf-diff-dir {
+    flex: 1 0 6ch;
   }
   /* One basename takes its full width before folders. A rename shares its two
      basenames instead, so neither can take the whole path allocation. */
@@ -322,8 +331,8 @@
     --lf-aim-floor: 0px;
     min-width: 0;
     min-height: 0;
-    padding-inline: var(--lf-diff-opener) 1ch;
-    padding-block: 0;
+    padding: 0 1ch;
+    padding-inline-start: var(--lf-diff-opener);
     font: inherit;
     display: grid;
     grid-auto-flow: column;
@@ -336,24 +345,19 @@
     user-select: none;
   }
   span.lf-diff-line-number {
-    padding-inline: var(--lf-diff-head-inset) 1ch;
+    padding-inline-start: var(--lf-diff-head-inset);
     background: transparent;
     color: var(--lf-code-muted);
   }
   .lf-diff-line:hover > .lf-diff-line-comment::before {
     opacity: 1;
   }
-  /* A file the filter leaves out keeps the box until-found gives it, which spends no room
-     once it shares no hairline. */
-  .lf-diff-file[hidden="until-found"] {
-    margin: 0;
-  }
   /* A line's press stands in a stack of lines, one above the next, so it reaches no
      further than its own line: a reach would lie over the press on the next. */
   .lf-diff-line-comment::after {
     content: none;
   }
-  /* For the same reason its ring stands on its edge (base.css, "Where it stands"). */
+  /* For the same reason its ring stands on its edge (tokens.css, "Where it stands"). */
   .lf-diff-comment {
     --lf-ring-at: 0px;
   }
@@ -372,6 +376,9 @@
      Outset, a landed row showed no ring at all. */
   :scope > .lf-diff-body .lf-diff-line > [data-line] {
     --lf-ring-at: var(--lf-focus-ring-inset);
+  }
+  :scope > .lf-diff-body .lf-diff-line > [data-line]:focus:not(:focus-visible) {
+    background: var(--lf-hi-tint);
   }
   /* The file header pins at the top of what scrolls it while its own rows go past: the name
      of the part you are reading has to be on screen for the whole of it, not only at its
@@ -471,19 +478,12 @@
     background: none;
   }
   @media screen {
-    :scope > .lf-diff-body code[data-code][data-lf-scroll-direction="rtl"] {
-      --lf-diff-gutter-edge: right;
-    }
     :scope
       > .lf-diff-body
       code[data-code][data-lf-more-before]
       span.lf-diff-line-number {
       background:
-        linear-gradient(
-          to var(--lf-diff-gutter-edge, left),
-          var(--lf-code-border) 1px,
-          transparent 1px
-        ),
+        linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
         var(--lf-ground);
     }
   }
@@ -505,6 +505,10 @@
      (default/styles/code.css), so they read as the same line. */
   :scope[overflow="wrap"] .lf-diff-line > [data-line] {
     text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
+  }
+  /* Wrapped rows never scroll sideways, so they keep no room for a scrollbar. */
+  :scope[overflow="wrap"] > .lf-diff-body code[data-code]::after {
+    content: none;
   }
   /* At 34rem and narrower, drop the hover-opener reserve to the head inset. With that
      reserve gone, the `+` pseudo-element has no separate room beside the line numbers,
@@ -620,6 +624,16 @@
   .lf-diff-file-thread-outlet {
     margin-top: var(--lf-diff-gap);
   }
+  @media screen {
+    :scope > .lf-diff-body[data-lf-pinned] .lf-diff-answering:focus-within {
+      position: sticky;
+      bottom: var(--lf-foot-room);
+      z-index: 2;
+      > [data-lf-thread-surface] > .lf-ui:not(:focus-within) {
+        display: none;
+      }
+    }
+  }
   /* The file's Resolved disclosure is a full-width row like the file's own, its marker
      where the file's stands inside the file's one-pixel border, and its focus ring inset
      on its edge. */
@@ -630,7 +644,9 @@
     > .lf-resolved-threads
     > .lf-resolved-summary {
     --lf-ring-at: var(--lf-focus-ring-inset);
-    padding-inline: calc(var(--lf-diff-head-inset) + 1px);
+    /* Longhands for Safari 26 (chrome-guard.css). */
+    padding-inline-start: calc(var(--lf-diff-head-inset) + 1px);
+    padding-inline-end: calc(var(--lf-diff-head-inset) + 1px);
   }
   /* Paper has no sideways scroll; wrap evidence within the printed sheet. */
   @media print {
@@ -668,7 +684,6 @@
     }
     .lf-diff-file[hidden="until-found"] {
       content-visibility: visible;
-      margin-top: -1px;
     }
     .lf-diff-line > [data-line] {
       white-space: pre-wrap;

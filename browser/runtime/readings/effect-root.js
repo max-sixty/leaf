@@ -1,10 +1,6 @@
 /* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the document's root
-   (`document-root.ts`), which draws the body and chrome, and the roots of a package
-   reader's parts, which `mountChrome` mounts into boxes the primary reader made
-   (records/thread/primary-reader.ts, `partView`). A part's view is `mountChrome`'s,
-   driven by a props atom (`Atom.Atom<Props>`): it runs `mountRoot` under a scope of its
-   own, and reports a root that fails, or an owner's handling of its events that throws.
-   The user stays on every node a draw keeps, as Effect UI keeps them.
+   (`document-root.ts`), which draws the body and chrome. The user stays on every node a
+   draw keeps, as Effect UI keeps them.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container` (an empty chrome container, or `<body>` for the
@@ -47,9 +43,7 @@
    Mount counts on another having started. A message a Mount sends as it starts can
    start another draw, which may commit before or after a microtask the first draw's
    work queued, so work that must follow the latest draw takes what it needs from the
-   args its `changes` last gave rather than from the document one microtask later. An
-   owner that updates a chrome view's props atom and then reads what the draw leaves, as
-   a measure of what it drew, waits on `committed`, the promise of its latest draw. A
+   args its `changes` last gave rather than from the document one microtask later. A
    root gives its owner no hook on
    a flush (`Renderer.Root`'s `send` and `setProps` return nothing), and a microtask
    queued after the call that queued the flush runs once that flush has committed,
@@ -60,22 +54,15 @@
    message words are written (records/thread/transcript.ts, `Words`). A Mount that
    writes a microtask later, as `Contribute` does (effect-widget.ts), may not have. */
 import {
-  Atom,
   AtomRegistry,
   BrowserHost,
-  Cause,
   Component,
   Effect,
-  Exit,
   Html,
   Layer,
   Scheduler,
-  Scope,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
-import { documentContextFor } from "../base/document-context.js";
-import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
-import { TooltipDismissal } from "../dom/tooltip-keys.js";
+import { syncScheduler } from "../base/effect-runtime.js";
 import { focusDestination } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
 import { scrollIntoView } from "./landing-scroll.js";
@@ -135,115 +122,3 @@ export const mountRoot =                               (
     container,
     { head: false, ...options },
   ).pipe(Effect.provideService(Scheduler.Scheduler, syncScheduler));
-
-/** Works around Effect: a root's owner hears no commit of its draws.
- *  Runs `then` once the draw a `setProps` or `send` just started has committed, where
- *  no view transition holds the commit back (above): Effect UI flushes a draw on a
- *  microtask, as `BrowserHost.mount` documents. Effect UI's guides do such work inside
- *  the component that draws, with an `HtmlCommand`, a Mount or `Renderer.onFlush`, so
- *  this goes once each caller's work has moved there. */
-export const afterDraw =    (then                          )             =>
-  Promise.resolve().then(then);
-
-let chromeMounts = 0;
-
-/** A view of the runtime's own chrome (`mountChrome`), given messages of `Msg`. */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/** Mounts a view into `container`, an empty node the caller owns, driven by `props`
- *  (`Atom.Atom<Props>`): it mounts synchronously from the atom's current value and
- *  exposes `send`, `committed`, the promise of its latest draw, which a draw started
- *  before the last one committed chains onto, and `close`. Its root stands outside the
- *  document's tree, so it takes the services `R` its view needs from the document's
- *  context as it stands (`documentContextFor`), which names them by a cast. This is the
- *  one place a root takes the document's context other than from its caller, and it
- *  goes once a package reader's parts draw in the document's tree. */
-export function mountChrome                                      (
-  component                                               ,
-  container         ,
-  props                  ,
-  { onFailure, onEmit }                             = {},
-)                  {
-  const scope = Scope.makeUnsafe();
-  let pending                           ;
-  const drawn = ()                => {
-    const draw                = afterDraw(() => {
-      if (pending !== draw) return pending;
-      pending = undefined;
-    });
-    pending = draw;
-    return draw;
-  };
-  const { registry } = documentRuntimeFor(container.ownerDocument);
-  const initial = registry.get(props);
-  const hosted = Component.provide(component, [...relayedKeyboard(), TooltipDismissal]);
-  const root = Effect.runSync(
-    mountRoot(hosted, Effect.succeed(initial), container, {
-      onEmit:
-        onEmit &&
-        ((event) => {
-          try {
-            onEmit(event);
-          } catch (error) {
-            reportError(error);
-          }
-        }),
-      key: `chrome-${++chromeMounts}`,
-      fallback: (failure, h) => {
-        onFailure?.();
-        queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-        return h.span;
-      },
-    }).pipe(
-      Effect.provideContext(documentContextFor   (container.ownerDocument)),
-      Scope.provide(scope),
-    ),
-  );
-  const syncProps = (next       ) => {
-    root.setProps(next);
-    void drawn();
-  };
-  const stop = registry.subscribe(props, syncProps);
-  const current = registry.get(props);
-  if (!Object.is(current, initial)) syncProps(current);
-  return {
-    send(message     )                {
-      root.send(message);
-      return drawn();
-    },
-    committed: () => afterDraw(() => pending),
-    // Closing takes the view's nodes away at once and lets each of its Mounts finish
-    // letting go after, as one holding a library's element may take a while to. A draw
-    // it overtakes never commits.
-    close: () => {
-      stop();
-      pending = undefined;
-      void Effect.runFork(Scope.close(scope, Exit.void));
-    },
-  };
-}

@@ -10,7 +10,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState } from "../served.mjs";
+import { servedMessage, servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
 
@@ -27,6 +27,8 @@ const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
+const { createCommandDispatch } = await import("/runtime/records/pending/dispatch.js");
+const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 
 applicationState.identify(1);
 applicationState.captureDocument({
@@ -49,6 +51,17 @@ const admittedEvent = (attempt) => ({
   revision: 1,
   ts: "2026-12-01T00:00:00Z",
 });
+
+// The server's answer to the gesture sent under `attempt`, which its log now holds.
+const accepts = (attempt) => {
+  const event = admittedEvent(attempt);
+  return Response.json({
+    ok: true,
+    event,
+    needs_reply: false,
+    state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [event] }),
+  });
+};
 
 function setupDelivery(t) {
   const ledger = createPendingLedger({
@@ -96,11 +109,7 @@ test("drain() starts the first POST synchronously in the calling task", async (t
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
     order.push("post-sync");
-    const accepted = admittedEvent(handle.event.attempt);
-    return Response.json({
-      ok: true,
-      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
-    });
+    return accepts(handle.event.attempt);
   });
 
   handle = ledger.enqueue({ kind: "comment", text: "immediate" });
@@ -127,11 +136,7 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
     gates.push(gate);
     await gate.promise;
     inFlight -= 1;
-    const accepted = admittedEvent(body.attempt);
-    return Response.json({
-      ok: true,
-      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
-    });
+    return accepts(body.attempt);
   });
 
   const first = ledger.enqueue({ kind: "comment", text: "one" });
@@ -160,11 +165,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
     calls += 1;
     if (calls === 1) throw new TypeError("Failed to fetch");
     if (calls === 2) return new Response("starting container", { status: 503 });
-    const accepted = admittedEvent(handle.event.attempt);
-    return Response.json({
-      ok: true,
-      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
-    });
+    return accepts(handle.event.attempt);
   });
 
   handle = ledger.enqueue({ kind: "comment", text: "hello" });
@@ -177,9 +178,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
       assert.equal(calls, 1);
       assert.ok(
         readAtom(errorsAtom).some(
-          (error) =>
-            error.message ===
-            "Lost the connection — keep this tab open so the comment saves",
+          (error) => error.message === "Comment not through yet — trying again…",
         ),
       );
 
@@ -203,18 +202,14 @@ test("transient network and 503 failures hold an error and retry on TestClock un
   assert.equal(applied.length, 1);
   assert.equal((await handle.answer)?.attempt, handle.event.attempt);
   assert.equal(
-    readAtom(errorsAtom).some(
-      (error) =>
-        error.message.includes("Lost the connection") ||
-        error.message.includes("not through yet"),
-    ),
+    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
     false,
     "held retry error must clear once delivery settles",
   );
   assert.equal((await handle.answer).attempt, handle.event.attempt);
 });
 
-test("retry errors name a reaction and lost access, and an undo says it goes through", async (t) => {
+test("retry errors name a reaction, lost access and an undo", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
   let calls = 0;
   let first;
@@ -227,18 +222,10 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
     if (calls === 1) throw new TypeError("Failed to fetch");
     if (calls === 2) return new Response("{}", { status: 401 });
     if (calls === 3) {
-      const accepted = admittedEvent(first.event.attempt);
-      return Response.json({
-        ok: true,
-        state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
-      });
+      return accepts(first.event.attempt);
     }
     if (calls === 4) throw new TypeError("Failed to fetch");
-    const accepted = admittedEvent(second.event.attempt);
-    return Response.json({
-      ok: true,
-      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
-    });
+    return accepts(second.event.attempt);
   });
 
   first = ledger.enqueue({ kind: "comment", emoji: "👍", revision: 1 });
@@ -249,7 +236,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost the connection — keep this tab open so the reaction saves",
+        "Reaction not through yet — trying again…",
       );
 
       // Lose tab access before the next retry, and queue an undo behind the reaction.
@@ -258,7 +245,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost access — reopen the link in a new tab so the reaction saves",
+        "This tab lost access — open its link in a new tab",
       );
 
       // Reaction succeeds on call 3; undo fails offline on call 4.
@@ -266,7 +253,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost the connection — keep this tab open so the undo goes through",
+        "Undo not through yet — trying again…",
       );
 
       yield* TestClock.adjust(2000);
@@ -276,6 +263,60 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
 
   assert.equal((await first.answer).attempt, first.event.attempt);
   assert.equal((await second.answer).attempt, second.event.attempt);
+});
+
+test("a send while the server can't be reached waits without an error", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "unreachable" });
+  let calls = 0;
+  let handle;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (new URL(url).pathname === "/api/interaction")
+      return new Response(null, { status: 204 });
+    calls += 1;
+    if (calls === 1) throw new TypeError("Failed to fetch");
+    return accepts(handle.event.attempt);
+  });
+  handle = ledger.enqueue({ kind: "comment", text: "while offline" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(calls, 1);
+      assert.deepEqual(readAtom(errorsAtom), []);
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  assert.equal((await handle.answer).attempt, handle.event.attempt);
+  applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` }));
+});
+
+test("a notice says what waits for the server, where no message draws its receipt", (t) => {
+  const { delivery } = setupDelivery(t);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  const held = servedState({ taken: ++seq, reading: `held-${seq}` });
+  held.browser.views[1].thread.threads = [
+    servedThread([servedMessage("asked", { kind: "comment" })]),
+  ];
+  applicationState.adopt(held);
+  applicationState.setReach({ reach: "unreachable" });
+  t.after(() =>
+    applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` })),
+  );
+  const dispatch = createCommandDispatch();
+  dispatch.mount({ afterEnqueue: delivery.drain, named() {}, withdraw: () => null });
+  const notices = (event) => {
+    const before = readAtom(noticeReadingAtom);
+    void dispatch.post({ revision: 1, attempt: `waiting-${++attempts}`, ...event });
+    return readAtom(noticeReadingAtom) !== before;
+  };
+  assert.equal(notices({ kind: "comment", text: "Anyone?" }), false);
+  assert.equal(notices({ kind: "reply", parent: "asked", text: "Yes" }), false);
+  assert.equal(notices({ kind: "reply", parent: "asked", emoji: "👍" }), true);
+  assert.equal(notices({ kind: "resolve", thread: "asked" }), true);
 });
 
 test("observing admission through a poll interrupts an active retry pause immediately", async (t) => {
@@ -299,9 +340,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 1);
       assert.ok(
-        readAtom(errorsAtom).some((error) =>
-          error.message.includes("Lost the connection"),
-        ),
+        readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
       );
 
       // Do NOT advance TestClock: resolving `read` interrupts the sleep at once.
@@ -312,7 +351,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
 
   assert.equal(calls, 1, "poll admission must not wait for or send another POST");
   assert.equal(
-    readAtom(errorsAtom).some((error) => error.message.includes("Lost the connection")),
+    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
     false,
     "held retry error must clear when poll admission wins",
   );
@@ -351,6 +390,48 @@ test("interrupting an in-flight POST on poll admission still pairs sends and ack
   assert.equal(aborted, true);
   assert.equal(traffic.acked, traffic.sends);
   assert.equal((await handle.answer).id, accepted.id);
+});
+
+test("a send abandoned with its server goes again, and the gesture behind it follows", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  const posted = [];
+  let answers = false;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    const { attempt } = JSON.parse(String(init?.body));
+    posted.push(attempt);
+    // A connection that died without a word: only the page can end the request.
+    if (!answers)
+      return new Promise((_, reject) =>
+        init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+      );
+    return accepts(attempt);
+  });
+
+  const first = ledger.enqueue({ kind: "comment", text: "one" });
+  const second = ledger.enqueue({ kind: "comment", text: "two" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.deepEqual(posted, [first.event.attempt]);
+
+      yield* getService(ServerClient).abandonRequests;
+      yield* Effect.promise(() => setImmediate());
+      assert.match(readAtom(errorsAtom)[0]?.message, /not through yet/u);
+
+      answers = true;
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+      assert.deepEqual(posted, [
+        first.event.attempt,
+        first.event.attempt,
+        second.event.attempt,
+      ]);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
 });
 
 // A reading that logs a gesture takes it off the application's ledger before its sender
@@ -426,94 +507,77 @@ test("a refusal covers the reply it takes down before the reply's sender hears",
   assert.equal(await coveredWhenAnswered, true);
 });
 
-test("an unexpected defect in delivery fails fast, clears held errors, and does not wedge the queue", async (t) => {
+test("an answer that says nothing of the gesture is no answer, so the gesture goes again", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
-  let calls = 0;
-  let second;
-  t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    assert.equal(path, "/api/event");
-    calls += 1;
-    if (calls === 1) throw new TypeError("Failed to fetch");
-    // A malformed state answer makes `completeState` throw synchronously.
-    if (calls === 2)
-      return Response.json({
-        ok: true,
-        state: {},
-      });
-    const accepted = admittedEvent(second.event.attempt);
-    return Response.json({
-      ok: true,
-      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
-    });
-  });
-
-  const first = ledger.enqueue({ kind: "comment", text: "bad-state" });
-
-  await assert.rejects(
-    Effect.runPromise(
-      Effect.gen(function* () {
-        const fiber = yield* Effect.forkChild(delivery.drainEffect);
-        yield* Effect.promise(() => setImmediate());
-        assert.ok(
-          readAtom(errorsAtom).some((error) =>
-            error.message.includes("Lost the connection"),
-          ),
-        );
-        yield* TestClock.adjust(2000);
-        yield* Fiber.join(fiber);
-      }).pipe(Effect.provide(TestClock.layer())),
-    ),
-    TypeError,
-  );
-
-  assert.equal(
-    readAtom(errorsAtom).some((error) => error.message.includes("Lost the connection")),
-    false,
-    "held retry error must clear even when delivery exits with a defect",
-  );
-
-  // Drop the wedged entry and confirm a subsequent gesture still drains.
-  ledger.refuse(first, () => {});
-  second = ledger.enqueue({ kind: "comment", text: "after-defect" });
-  delivery.drain();
-  assert.equal((await second.answer).attempt, second.event.attempt);
-});
-
-test("a comment POST returning JSON null in delivery.drain() reaches the defect reporter", async (t) => {
-  const { ledger, delivery } = setupDelivery(t);
-  const logged = [];
-  const postedErrors = [];
-  const errorPosted = Promise.withResolvers();
-  t.mock.method(console, "error", (...args) => logged.push(args.join(" ")));
+  // What something between the page and its server may say in its place.
+  const bodies = [
+    "null",
+    '"ok"',
+    "[]",
+    '{"ok":true}',
+    '{"ok":true,"event":{"id":"ev-other","attempt":"another"}}',
+    "<h1>Sign in to Wi-Fi</h1>",
+  ];
+  const posted = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.equal(path, "/api/event");
-    const payload = JSON.parse(String(init?.body ?? "{}"));
-    if (payload.kind === "error") {
-      postedErrors.push(payload.text);
-      errorPosted.resolve();
-      return Response.json({ ok: true });
-    }
-    return new Response("null", {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
+    const { attempt } = JSON.parse(String(init?.body));
+    posted.push(attempt);
+    const body = bodies[posted.length - 1];
+    return body === undefined ? accepts(attempt) : new Response(body);
   });
 
-  const first = ledger.enqueue({ kind: "comment", text: "null answer" });
-  delivery.drain();
-  await errorPosted.promise;
+  const first = ledger.enqueue({ kind: "comment", text: "one" });
+  const second = ledger.enqueue({ kind: "comment", text: "two" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      for (const body of bodies) {
+        yield* Effect.promise(() => setImmediate());
+        assert.equal(
+          readAtom(errorsAtom)[0]?.message,
+          "Comment not through yet — trying again…",
+          body,
+        );
+        yield* TestClock.adjust(2000);
+      }
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
 
-  assert.ok(
-    logged.some((line) => /event delivery/i.test(line) && /TypeError/.test(line)),
-    `expected defect console log, got: ${JSON.stringify(logged)}`,
-  );
-  assert.ok(
-    postedErrors.some((text) => /event delivery/i.test(text) && /TypeError/.test(text)),
-    `expected reported error event, got: ${JSON.stringify(postedErrors)}`,
-  );
-  ledger.refuse(first, () => {});
+  assert.equal((await first.answer).attempt, first.event.attempt);
+  assert.equal((await second.answer).attempt, second.event.attempt);
+  assert.deepEqual(posted, [
+    ...Array(bodies.length + 1).fill(first.event.attempt),
+    second.event.attempt,
+  ]);
+});
+
+test("an answer whose state this page can't read still says the log holds the gesture", async (t) => {
+  const { ledger, delivery, applied } = setupDelivery(t);
+  const reported = Promise.withResolvers();
+  t.mock.method(console, "error", () => {});
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    const event = JSON.parse(String(init?.body));
+    if (event.kind === "error") {
+      reported.resolve(event.text);
+      return Response.json({ ok: true, event });
+    }
+    return event.text === "malformed"
+      ? Response.json({ ok: true, event: admittedEvent(event.attempt), state: {} })
+      : accepts(event.attempt);
+  });
+
+  const first = ledger.enqueue({ kind: "comment", text: "malformed" });
+  const second = ledger.enqueue({ kind: "comment", text: "behind it" });
+  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+
+  assert.equal((await first.answer).attempt, first.event.attempt);
+  assert.equal((await second.answer).attempt, second.event.attempt);
+  assert.equal(applied.length, 1);
+  assert.match(await reported.promise, /state in event response/u);
 });

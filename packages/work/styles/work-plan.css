@@ -4,8 +4,9 @@ lf-work-plan {
 }
 .lf-plan-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--lf-sp-3);
+  gap: 0 var(--lf-sp-3);
   padding-block: var(--lf-sp-2);
   font-weight: 600;
 }
@@ -71,8 +72,8 @@ lf-work-plan button.lf-plan-line {
   padding-inline-start: var(--lf-sp-3);
   border-inline-start: 1px solid var(--lf-rule);
 }
-.lf-plan-steps .lf-plan-heading {
-  font: var(--lf-font-heading);
+.lf-plan-note {
+  flex-basis: 100%;
 }
 .lf-plan-mark {
   display: grid;
@@ -104,6 +105,7 @@ lf-work-plan button.lf-plan-line {
   font: var(--lf-font-small);
 }
 .lf-plan-detail {
+  display: block;
   color: var(--lf-muted);
   font: var(--lf-font-small);
 }
@@ -137,7 +139,7 @@ lf-work-plan button.lf-plan-line {
 }
 @container (width < 32rem) {
   lf-work-plan .lf-plan-line {
-    grid-template-columns: 16px auto 1fr;
+    grid-template-columns: 16px auto minmax(5.5rem, 1fr);
     row-gap: var(--lf-sp-1);
   }
   .lf-plan-body {
@@ -169,12 +171,15 @@ lf-work-plan button.lf-plan-line {
     padding-block-start: var(--lf-sp-2);
   }
   .lf-plan-section > .lf-plan-heading {
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: start;
     gap: var(--lf-sp-1);
     padding-block: var(--lf-sp-1);
   }
   .lf-plan-section > .lf-plan-heading .lf-plan-count {
     margin-inline-start: 0;
+  }
+  .lf-plan-note {
+    flex-basis: auto;
   }
 }

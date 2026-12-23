@@ -7,9 +7,7 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import threading
-import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -59,6 +57,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base.detached import StartRefused
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
+from leaf.base.refusals import Refused
 from leaf.base.state import kernel_protocol
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -94,6 +93,11 @@ def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
                 "scope": "page",
                 "unit": "x",
                 "depends": ["b", "x", "y"],
+                "state": {
+                    "origin": "lf-board",
+                    "record": {"kind": "position"},
+                    "creates": None,
+                },
             },
         },
     )
@@ -184,10 +188,10 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert acknowledged_through(page_dir) == 0
 
     reread = CliRunner().invoke(
-        cli_model.cli, ["delivery", "read", first_payload["id"]]
+        cli_model.cli, ["delivery", "read", first_payload["id"], "--no-ack"]
     )
     assert reread.exit_code == 0, reread.output
-    assert json.loads(reread.output) == first_payload
+    assert json.loads(reread.output)["batches"] == first_payload["batches"]
     invalid = CliRunner().invoke(cli_model.cli, ["delivery", "read", "../status"])
     assert invalid.exit_code != 0
     assert "invalid delivery id" in invalid.output
@@ -202,9 +206,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         "events": [{**event, "answer": {**event["answer"], "ref": retry_ref}}],
     }
     assert retry_payload["id"] != first_payload["id"]
-    stored = delivery_model.read_delivery(first_payload["id"])
-    assert "ack" not in stored
-    assert delivery_model.reader_envelope(stored) == first_payload
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert pickups == []
 
@@ -220,7 +221,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert grown_header["page"] == header["page"]
     assert grown_header["threads"][0] == header["threads"][0]
     assert [thread["id"] for thread in grown_header["threads"]] == ["c1", "c2"]
-    assert grown_header["through_seq"] == 2
     assert [event["seq"] for event in grown_events] == [1, 2]
 
     progress = CliRunner().invoke(
@@ -657,6 +657,48 @@ def test_one_wait_watches_every_page_the_session_holds(
     assert session_model.cmd_wait() == 2
 
 
+def test_a_wait_on_a_page_hands_over_its_input_before_another_pages(
+    page_dir, tmp_path, capsys, claimed
+):
+    """A wake that Leaf's hooks may not follow names `leaf wait` on the page it is for,
+    so that wait's first delivery is that page's, whatever another page holds."""
+    second = tmp_path / "second"
+    vendoring_model.cmd_init(second)
+    claim_page(second)
+    for port, page in enumerate((page_dir, second), 1):
+        serving(page, port)
+        append_carried_log_record(
+            page, {"kind": "comment", "author": "user", "text": "hi"}
+        )
+    for page in (second, page_dir):
+        assert session_model.cmd_wait(page) == 0
+        [batch] = json.loads(capsys.readouterr().out)["batches"]
+        assert batch["page"] == str(page)
+
+
+def test_a_wait_is_acknowledged_while_the_hooks_module_is_paused(
+    claimed, monkeypatch, capsys
+):
+    """After a failure Leaf's module in Claude Code pauses, so no hook records the turn
+    in which Claude runs `leaf wait`. Its acknowledgement counts all the same, or each
+    wait would return the same input. Where the hooks run, a closed turn refuses it."""
+    serving(claimed, 1)
+    sessions_model.prompt_turn("s1", "prompt")
+    sessions_model.close_session_turn("s1", "prompt")
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "hi"}
+    )
+    assert session_model.cmd_wait(claimed) == 0
+    delivery = json.loads(capsys.readouterr().out)["id"]
+    with pytest.raises(Refused, match="receiving provider turn has ended"):
+        delivery_ack_model.cmd_delivery_ack(delivery)
+
+    monkeypatch.delenv("LEAF_DELIVERS")
+    delivery_ack_model.cmd_delivery_ack(delivery)
+    with transaction_model.PageTransaction(claimed) as page:
+        assert delivery_model.deliverable(page) == []
+
+
 def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     claimed, monkeypatch, capsys, dead_pid
 ):
@@ -802,68 +844,6 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     assert hooks_model.cmd_watch("claude-code", stop) is None
 
 
-# The hook subprocess runs this tree's modules from Pi's clone. Model Pi's clean
-# at the first wait for news, after the watch has read the page it will record on.
-_PI_WATCH = """
-import sys
-from pathlib import Path
-
-from leaf.__main__ import main
-from leaf.base import state
-from leaf.commands import session
-
-state.PLUGIN_ROOT = Path(sys.argv[1])
-state.LOADED_COPY_FDS = state.copy_descriptors(state.PLUGIN_ROOT)
-session.Watch.await_news = lambda self, mark: (state.PLUGIN_ROOT / ".venv").rmdir()
-sys.argv = ["leaf", "hook", "--harness", "pi", "--watch"]
-main()
-"""
-
-
-def test_a_pi_watch_goes_on_as_the_copy_pi_puts_in_its_place(
-    page_dir, monkeypatch, sessionless, tmp_path
-):
-    """Pi updates its clone of Leaf in place and then removes the clone's
-    environment. The watch between turns that the old copy started reads no page
-    after that: it lets its lease go and, in the process Pi's extension started and
-    reads, runs the watch of the copy now at its path, with the payload it started
-    with, so the extension's handle on it holds."""
-    root = tmp_path.joinpath(".pi", "agent", "git", "github.com", "max-sixty", "leaf")
-    for directory in (".git", ".venv", "bin"):
-        (root / directory).mkdir(parents=True)
-    (root / "bin" / "leaf").write_text(
-        f"#!{sys.executable}\n"
-        "import json, sys\n"
-        "print(json.dumps({'argv': sys.argv[1:], 'payload': json.load(sys.stdin)}))\n"
-    )
-    (root / "bin" / "leaf").chmod(0o755)
-    monkeypatch.setenv("PI_SESSION_ID", "pi-s1")
-    monkeypatch.setenv("LEAF_PI_PID", str(os.getpid()))
-    monkeypatch.setenv("LEAF_PI_WATCH", "1")
-    claim_page(page_dir)
-    serving(page_dir, 1)
-    sessions_model.prompt_turn("pi-s1")
-    interrupt = {
-        "hook_event_name": "Interrupt",
-        "session_id": "pi-s1",
-        "ended_at": time.time(),
-    }
-    watch = subprocess.run(
-        [sys.executable, "-c", _PI_WATCH, str(root)],
-        input=json.dumps(interrupt),
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-        check=True,
-    )
-    assert json.loads(watch.stdout) == {
-        "argv": ["hook", "--harness", "pi", "--watch"],
-        "payload": interrupt,
-    }
-    [ended] = read_observations(page_dir, types=("watch",))
-    assert ended["ended"] == "copy-replaced"
-
-
 @pytest.mark.parametrize("ending", ["Stop", "Escape"])
 def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
     claimed, monkeypatch, ending
@@ -891,14 +871,30 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
         return live
 
     monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "live_turn", live_turn)
-    passed = threading.Event()
-    await_news = session_model.Watch.await_news
+    # However late this test starts the successor, the watch leaves it the input.
+    monkeypatch.setattr(session_model, "SUCCESSOR_S", STATED_TIMEOUT)
+    # When the session's turn had closed as each finished pass began, and whether Claude
+    # Code had been asked by its end.
+    passes = []
+    began = None
+    mark, await_news = session_model.Watch.mark, session_model.Watch.await_news
 
-    def after_a_pass(watch, mark, *args, **kwargs):
-        passed.set()
-        return await_news(watch, mark, *args, **kwargs)
+    def closed():
+        record = sessions_model.session_record("s1")
+        assert record is not None
+        return record["turn_closed"]
 
-    monkeypatch.setattr(session_model.Watch, "await_news", after_a_pass)
+    def pass_begins(watch):
+        nonlocal began
+        began = closed()
+        return mark(watch)
+
+    def pass_ends(watch, *args, **kwargs):
+        passes.append((began, asked.is_set()))
+        return await_news(watch, *args, **kwargs)
+
+    monkeypatch.setattr(session_model.Watch, "mark", pass_begins)
+    monkeypatch.setattr(session_model.Watch, "await_news", pass_ends)
     outcome = []
     watch = threading.Thread(
         target=lambda: outcome.append(
@@ -908,21 +904,24 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
         )
     )
     watch.start()
-    assert passed.wait(STATED_TIMEOUT), "the watch never made a pass"
+    wait_for(lambda: passes, bool, failure="the watch never made a pass")
     sessions_model.prompt_turn("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "during"}
     )
-    assert asked.wait(STATED_TIMEOUT), "the watch never read the comment"
-    passed.clear()
-    assert passed.wait(STATED_TIMEOUT), (
-        f"the watch never went back to waiting: {outcome}"
+    wait_for(
+        lambda: passes[-1][1],
+        bool,
+        failure=lambda: f"the watch read no comment and went on waiting: {outcome}",
     )
     assert outcome == []
     if ending == "Stop":
         sessions_model.close_session_turn("s1")
-        passed.clear()
-        assert passed.wait(STATED_TIMEOUT), "the watch never read the closed turn"
+        wait_for(
+            lambda: passes[-1][0] == closed(),
+            bool,
+            failure=lambda: f"no pass began after the turn closed: {outcome}",
+        )
         assert outcome == []
         successor = hooks_model.cmd_watch(
             "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}

@@ -71,16 +71,14 @@ const LINE_AFTER: Record<string, typeof lineBelow> = {
   "sideways-lr": lineRight,
 };
 
-// Where a passage starts: the first line the browser draws it on, which a passage is
-// travelled to and asked whether it shows by, so a passage taller than the window, or
-// one whose end alone shows, as one running into a shadow stage far below its start, is
-// brought to where it is read from, and the whole of that line, a panel covering part
-// of it included. Search, thread travel and the comment box all go there. Words the
-// page draws no box for, as hidden ones, start no line. The line runs on through the
-// segments after the first drawn one, as one set in an inline element of its own, until
-// a character stands on a line after it, found in each segment by halving it a
-// character's box at a time; it stops at a shadow root's edge, since a range is one
-// tree's.
+// Where a passage starts: the first line the browser draws it on. Search and the comment
+// box go there, and so does travel to a thread whose passage a landing can't show whole, as
+// one taller than the window or running into a shadow stage far below its start. A landing
+// there asks whether the whole of that line shows, a panel covering part of it included.
+// Words the page draws no box for, as hidden ones, start no line. The line runs on through
+// the segments after the first drawn one, as one set in an inline element of its own, until
+// a character stands on a line after it, found in each segment by halving it a character's
+// box at a time; it stops at a shadow root's edge, since a range is one tree's.
 export function passageStart(segments: readonly Segment[]): Segment[] {
   const drawn = segments.findIndex((segment) =>
     [...rangeOf([segment]).getClientRects()].some((box) => box.width || box.height),

@@ -56,7 +56,7 @@ import {
 } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
 import { MODIFIER_KEYS, TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
-import { eventSource } from "../base/pointer.js";
+import { eventSource, pointerAt } from "../base/pointer.js";
 import {
   eachRenderedElement,
   hostIn,
@@ -67,7 +67,7 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 
-import { onPress, pressing, startPressTracking } from "./press.js";
+import { onPress, pressHeld, pressing, startPressTracking } from "./press.js";
 import { userScrolls } from "../lib/scroll-range.js";
 import {
   activeIn,
@@ -191,12 +191,13 @@ export function focusDestination(
 // the focus being left shows its ring: an explicit `focusVisible: false` holds through
 // later keys in both engines, so asking for it where the platform's guess is already
 // unseen would keep a key the user presses next from ringing the node, as Chromium's
-// own rule rings it.
+// own rule rings it. A press in the document before this one (`resumePress`) is one the
+// platform's guess doesn't know.
 function placeOn(node         , showFocus = false)                 {
   const visible =
     showFocus || !pressLed() || typesText(node)
       ? true
-      : deepFocus()?.matches(":focus-visible")
+      : pressedPath?.length === 0 || deepFocus()?.matches(":focus-visible")
         ? false
         : undefined;
   const options = {
@@ -538,6 +539,8 @@ const pressedOn = (node                ) =>
 // route a press began: what the platform's `:focus-visible` guesses from, read here
 // from the inputs themselves. No input yet reads as no press.
 export const pressLed = () => pressedPath !== null;
+/** Take the user's latest input as a press in the document this one replaced. */
+export const resumePress = () => setPressedPath([]);
 // Whether that latest input was a press, as state a reading follows (`shownFocus`). A
 // reading told against the input that began it, inside `reconcile`, asks `pressLed`
 // instead; this follows the inputs alone. Its turn can change where the user's focus
@@ -593,7 +596,7 @@ const cause = (node                , left          = null)                 =>
 // focus event, focus ends the drag selection the press starts in Chromium and WebKit; a
 // task later every engine keeps it, but Chromium can deliver a quick click's release
 // before that task, and the press's other ends read DOM focus at the release, as the
-// comment box does as it stands down (annotations/composing/surface.js), so the pass runs first of
+// comment box does as it stands down (annotations/composing/box-acts.js), so the pass runs first of
 // them. Until then every reading of where the user is, holds included, reads where the
 // press will land, and no reader hears the panel. A tap focuses at its click, after its
 // release, and lands a task later, since Chromium drops the tap's caret when focus moves
@@ -607,7 +610,8 @@ const TAB_PANEL = "[role='tabpanel']";
 let takenOver = false;
 // The panel a tap focused, until it lands a task later.
 let passing                 = null;
-const PRESS_FOCUSES = `${TAB_STOP}, [tabindex], iframe`;
+/** What a press focuses, the nearest around what it lands on. */
+export const PRESS_FOCUSES = `${TAB_STOP}, [tabindex], iframe`;
 // Where a press on what `panel` holds lands: the nearest box around it that a press
 // focuses and that is no tab panel, or nowhere.
 function landing(panel         ) {
@@ -973,8 +977,9 @@ function reconcile(step                      , pressed                    ) {
 
 // Focus entering a frame reaches this document only as the window's `blur`, and Firefox
 // updates `activeElement` to the frame after `blur` dispatches, so the reading waits a
-// task. That still tells nothing of whether a press or a key acted inside the frame, so a
-// live sample's owner reports each in-frame input by its event `type` here (`pressLed`).
+// task. Focus that neither a Tab nor a placement here was moving went in by a press in the
+// frame. What the user does inside it later is told only by a live sample, whose owner
+// reports each in-frame input by its event `type` here (`pressLed`).
 export function inputInFrame(frame                   , type        ) {
   if (deepFocus() !== frame) return;
   if (type === "keydown") setPressedPath(null);
@@ -984,8 +989,12 @@ export function inputInFrame(frame                   , type        ) {
 }
 
 window.addEventListener("blur", () => {
+  const movedHere = stepping !== null || placing !== null;
   setTimeout(() => {
-    if (isHTML(deepFocus(), "iframe")) reconcile(null, null);
+    const frame = deepFocus();
+    if (!isHTML(frame, "iframe")) return;
+    if (movedHere) reconcile(null, null);
+    else inputInFrame(frame, "pointerdown");
   });
 });
 
@@ -1011,17 +1020,35 @@ let placeInput = "focus";
 let placeInputs = 0;
 const namePlace = (input                     ) => {
   placeInput = input;
+  if (input === "focus") focusNamed();
   placeInputs += 1;
 };
+// The rule for whether focus is where the user is, and what hears focus name the place.
 let focusIsPlace                = () => true;
-export const declareFocusPlace = (read                     ) => {
+let focusNamed             = () => {};
+export const declareFocusPlace = (
+  read                     ,
+  named                   ,
+) => {
   focusIsPlace = read;
+  focusNamed = named;
 };
-for (const type of ["pointermove", "pointerdown", "wheel"])
+for (const type of ["pointerdown", "wheel"])
   addEventListener(type, () => namePlace("pointer"), {
     capture: true,
     passive: true,
   });
+// WebKit also sends a move at the point where the pointer already stands when a scroll or
+// a layout passes under it, Leaf's own restore of a place included. The window hears a
+// move before the document, where `pointerAt` takes its position.
+addEventListener(
+  "pointermove",
+  ({ clientX, clientY }) => {
+    const { x, y } = pointerAt();
+    if (clientX !== x || clientY !== y) namePlace("pointer");
+  },
+  { capture: true, passive: true },
+);
 // A repeated click can choose the focused destination without moving focus.
 addEventListener(
   "click",
@@ -1123,9 +1150,12 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
     { capture: true, passive: true },
   );
 
-// Whether the user is typing: where they are takes printed keys as text
-// (dom/focus-targets.js, `typesText`), read through `get`. A forced reload, and a
-// revision that replaces the document, wait while it holds (transport/server-client.js,
-// features/version.js). An IME composition needs no reading of its own: it runs only in
-// the editor that holds focus, and Chromium and Firefox both end it as focus leaves.
-export const typing = (get          ) => typesText(focused(get));
+// Whether the user is typing, where they are taking printed keys as text
+// (dom/focus-targets.js, `typesText`), or pressing, read through `get`. A forced reload,
+// and a revision that replaces the document, wait while it holds
+// (transport/server-client.js, features/version.js). A press on a control outside the
+// field takes focus as it goes down, and clicks only at its release. An IME composition
+// needs no reading of its own: it runs only in the editor that holds focus, and
+// Chromium and Firefox both end it as focus leaves.
+export const typingOrPressing = (get          ) =>
+  typesText(focused(get)) || pressHeld(get);

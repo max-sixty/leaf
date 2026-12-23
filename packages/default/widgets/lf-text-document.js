@@ -50,17 +50,18 @@
  * presentation.
  *
  * How it is drawn. An Effect UI component (runtime/effect-widget.js) draws the frame in
- * defineWidget's box, before the `<pre>` the page wrote, which the stylesheet hides
- * once the document has drawn: the figure and its caption, the lf-tabs set and its two
- * panels, the listing's `pre`, `code` and rows, the Markdown preview's Source nodes
- * (`drawSource`), an HTML preview's frame and the text it loads, and the press under the
- * readings with its count, from the Model. The Model holds the input's reading the
- * readings last drew (`drawn`), its value and where the value came from, the listing of
- * its rows (`listing`), the Markdown preview's Source nodes (`previewNodes`), the HTML
- * frame's last loaded text (`loadedFrame`), what the reader did and what the page
- * measured of what they see: whether they asked for the whole document (`all`), whether
- * the reading shown runs past its bound (`overflows`), the height the Source tab keeps
- * (`previewBlock`), and how long a line of the listing is (`lineLength`). Leaf requires
+ * defineWidget's box, before the `<pre>` the page wrote, which the view stops
+ * drawing once the document has drawn: the figure and its caption, the lf-tabs set and
+ * its two panels, the listing's `pre`, `code` and rows, the Markdown preview's Source
+ * nodes (`drawSource`), an HTML preview's frame and the text it loads, and the press
+ * under the readings with its count, from the Model. The Model holds the input's
+ * reading the readings last drew (`drawn`), its value and where the value came from,
+ * the listing of its rows (`listing`), the Markdown preview's Source nodes
+ * (`previewNodes`), the HTML frame's last loaded text (`loadedFrame`), what the reader
+ * did and what the page measured of what they see: whether they asked for the whole
+ * document (`all`), whether the reading shown runs past its bound (`overflows`), the
+ * height the Source tab keeps (`previewBlock`), and how long a line of the listing is
+ * (`lineLength`). Leaf requires
  * the words a widget shows and the marks naming their value to change together
  * (records/projection/data.js), and a new value's rows are ready only once the readings
  * have loaded its grammar. So the caption, the count, the marks and the origin they
@@ -1381,7 +1382,7 @@ const PreviewEditMount = Mount.makeStream(
             aimedAt(event, preview) !== preview
           )
             return null;
-          const caret = document.caretPositionFromPoint(event.clientX, event.clientY);
+          const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY);
           return caret?.offsetNode instanceof Text
             ? {
                 key: value.key,

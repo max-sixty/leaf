@@ -62,6 +62,7 @@ const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { errorsAtom } = await import("/runtime/transport/errors.js");
 const {
   Drafts,
   PAGE_DRAFT,
@@ -71,6 +72,7 @@ const {
   draftsWaiting,
   holdReply,
   isSavedPageDraft,
+  keepWritingPlace,
   latestSavedPageDraft,
   loadDraft,
   anchoredCommentBoxCtx,
@@ -263,21 +265,34 @@ test("words this document is sending give way to another tab's", async () => {
   assert.equal(server.get("reply:sending")?.text, "Words another tab wrote.");
 });
 
-// Only the send's answer says whether the log took the words, so the reload mustn't
-// start from them: a store that replaced this one would take them in as unsent.
-test("a page going away leaves its tab no copy of saved words it is sending", async () => {
+/** What the browser keeps of this page's drafts, each entry's record by its draft.
+ * @returns {Map<string, any>} */
+const keptInBrowser = () =>
+  new Map(
+    Object.keys(localStorage)
+      .filter((key) => key.includes("lf-unsent:"))
+      .map((key) => JSON.parse(localStorage.getItem(key) ?? "null"))
+      .map((entry) => [entry.ctx, entry.record]),
+  );
+
+// Only the log says whether it took the words, so a page going away leaves them, and a
+// store that replaced this one takes them in as unsent where it didn't.
+test("a page going away leaves the browser the saved words it is sending", async () => {
   saveDraft("reply:leaving", "Words sent as the page went away.");
   for (let turn = 0; draftsWaiting() && turn < 100; turn += 1)
     await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftsWaiting(), 0);
+  assert.equal(keptInBrowser().has("reply:leaving"), false);
   void sendDraft(
     "reply:leaving",
     () => true,
     () => new Promise(() => {}),
   );
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
-  assert.equal(left.get("reply:leaving")?.copy, null);
+  assert.equal(
+    keptInBrowser().get("reply:leaving")?.text,
+    "Words sent as the page went away.",
+  );
 });
 
 // Words no write is carrying go with the document, so leaving asks first; words the
@@ -299,6 +314,19 @@ test("leaving asks first while words wait that no write carries", async () => {
     "Words typed while the server was away, and after.",
   );
   assert.equal(draftsWaiting(), waiting);
+  assert.equal(leave(), true);
+});
+
+// A pick or a sent comment lives in this document alone until the log answers for it.
+test("leaving asks first while a gesture has no answer", async () => {
+  await writesSettled();
+  assert.equal(leave(), true);
+  applicationState.enqueue(
+    { kind: "comment", text: "Sent as the connection died.", attempt: "unanswered" },
+    "2026-12-01T00:00:00Z",
+  );
+  assert.equal(leave(), false);
+  applicationState.refuse("unanswered");
   assert.equal(leave(), true);
 });
 
@@ -582,6 +610,13 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     await writesSettled();
     assert.equal(loadDraft("prefix:gone"), null);
 
+    // A writing place whose words are gone says so and goes, rather than promise them.
+    const said = () => readAtom(errorsAtom).map(({ message }) => message);
+    keepWritingPlace({ context: "prefix:lost", selection: null, generation: "lost" });
+    await resume.resumeDraft("prefix:lost");
+    assert.equal(said().at(-1), "No draft here");
+    assert.notEqual(currentWritingPlace()?.context, "prefix:lost");
+
     // Input events on both static and dynamic editors update writing place.
     staticField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     dynamicField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
@@ -672,8 +707,8 @@ test("typing in a draft's box records its place by the box, however many boxes t
 });
 
 test("a comment draft's words leave the drafts list as it stood, and its drawing or place moves it", () => {
-  // The page's ink follows the list (records/thread/presentation.js), so words typed
-  // here or in another tab repaint none of it.
+  // The page's ink follows the list (annotations/composing/drawing-ink.js), so words
+  // typed here or in another tab redraw none of it.
   const anchor = { element: "ink-list" };
   const ctx = anchoredCommentBoxCtx(anchor);
   /** @param {string} text @param {number[][]} strokes @param {object} [at] */
@@ -798,9 +833,8 @@ test("a drafts reading during a queued edit does not bring back a parked general
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
 
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
-  assert.equal(left.get(PAGE_DRAFT)?.copy?.record?.settled, true);
-  assert.equal(left.get(parkedCtx)?.copy?.record?.text, "Second keystroke");
+  assert.equal(keptInBrowser().get(PAGE_DRAFT)?.settled, true);
+  assert.equal(keptInBrowser().get(parkedCtx)?.text, "Second keystroke");
 
   const release = held;
   held = null;

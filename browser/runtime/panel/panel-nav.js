@@ -8,7 +8,7 @@
    lands the user in it goes to the view as a `PanelAct` (panel-events.js). The box
    moves as the state these acts leave changes (box-motion.js), so no act here moves it. */
 import { Atom } from "/vendor/effect-ui.js";
-import {                createStateAtom, readAtom } from "../base/state-atom.js";
+import {                createStateAtom, readAtom, until } from "../base/state-atom.js";
 import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -60,7 +60,7 @@ import {
   restSeated,
   viewStands,
 } from "./panel-state.js";
-import { inPanel, panelNodes, shownView, until, viewStanding } from "./panel-nodes.js";
+import { inPanel, panelNodes, shownView, viewStanding } from "./panel-nodes.js";
 
 
 
@@ -372,15 +372,16 @@ export function clearPanelQuery() {
 }
 
 // The way out between the field and the Leaf icon: a search's, or a mode's while one
-// stands, on the page and in a thread alike. An open view's Close stands on the view's
-// own line; the menu's search, which holds the field while the menu stands, has no ✕ of
-// its own. It asks the keyboard's reading whether a mode stands now (`modeSays`), so
-// the draw a search's close makes, which no longer names the search, draws no ✕ for it.
+// stands, on the page, in a thread and under the menu alike. An open view's Close stands
+// on the view's own line; the menu's search, which holds the field while the menu
+// stands, has no ✕ of its own, so a mode the menu opened over keeps its ✕ in view. It
+// asks the keyboard's reading whether a mode stands now (`modeSays`), so the draw a
+// search's close makes, which no longer names the search, draws no ✕ for it.
 export function fieldExit(get          ) {
   const search = panelSearch(get);
   if (search === "threads")
     return { label: "Close search", press: closeThreadSearch, disabled: false };
-  if (search === "menu" || (!search && modeSays(get) === null)) return null;
+  if (modeSays(get) === null) return null;
   const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
   return exit
     ? {

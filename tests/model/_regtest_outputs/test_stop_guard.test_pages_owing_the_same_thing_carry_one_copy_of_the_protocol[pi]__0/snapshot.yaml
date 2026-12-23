@@ -1,0 +1,11 @@
+# Two pages carry distinct debts and one shared answering instruction.
+
+Stop:
+  hookSpecificOutput:
+    hookEventName: Stop
+    additionalContext: |-
+      Leaf needs attention:
+      - <first-page>: 1 acknowledged user update with no answer (`leaf thread reply <first-ref>`).
+      - <second-page>: 1 acknowledged user update with no answer (`leaf thread reply <second-ref>`).
+
+      `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.

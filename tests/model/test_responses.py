@@ -12,14 +12,13 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     PAGE,
     PAGE_GROUP,
-    _codex_delivery,
-    acknowledged_through,
     append_carried_log_record,
     append_command,
     claim_page,
     command_notes,
     delivered_ref,
     delivery_through,
+    fresh_process,
     heard_next,
     last_deliverable_seq,
     leaf,
@@ -41,7 +40,6 @@ from leaf.agents.presence import read_work
 from leaf.base import files as files_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.refusals import Refused
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -330,6 +328,26 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
     )
 
 
+def test_an_answer_lists_what_the_page_has_come_to_say(page_dir):
+    stamp_version(page_dir)
+    source = page_dir / "index.html"
+    asked = append_command(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Refund once."},
+    )
+    reference = response_reference(page_dir, asked)
+
+    def lines_after(line):
+        source.write_text(
+            source.read_text().replace("</main>", f"<p>{line}</p></main>")
+        )
+        notes = command_notes("thread", "reply", reference, "--done", "--text", line)
+        return [note.values["lines"] for note in notes if note.code == "new-words"]
+
+    assert lines_after("A second refund fails.") == [["A second refund fails."]]
+    assert lines_after("It returns nothing.") == []
+
+
 @pytest.mark.parametrize("earlier", [None, "progress", "failure-markup"])
 def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, earlier):
     """A revision that answers a message gets no `page check` before its reply, so
@@ -402,7 +420,7 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
         )
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     refs = [batch["events"][0]["answer"]["ref"] for batch in payload["batches"]]
     assert refs[0] != refs[1]
     for page, reference in zip((page_dir, other), refs, strict=True):
@@ -460,6 +478,12 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_task(page_d
 
     assert reply("--done", "--text", "Rebuilt it.") == delivered
     assert events_model.read_events(page_dir) == events
+    # A `--done` posted at the task's own message, which answers no update, names the
+    # task as well, and a plain message there doesn't.
+    at_task = ("thread", "reply", page_dir, own_task["id"], "--text", "Rebuilt it.")
+    assert command_notes(*at_task) == []
+    [noted] = command_notes(*at_task, "--done")
+    assert (noted.code, noted.values["task"]) == ("open-own-task", own_task["id"])
     # With the task ended, another reply at the reference still goes in, since the
     # comment is still the thread's newest input, and names no task.
     tasks_model.cmd_status(page_dir, own_task["id"], "done", f"reply {delivered['id']}")
@@ -528,7 +552,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     )
     # A widget input is answered on the message holding it, not on its own event id.
     selected_ref = response_reference(page_dir, selected)
-    destination = delivery_model.answer_address(selected_ref)
+    destination = thread_model.answer_address(selected_ref)
     assert destination["parent"] == asked["id"]
     questioned = leaf(
         "thread",
@@ -575,15 +599,19 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
     assert events_model.read_events(page_dir) == before
     fresh = response_reference(page_dir, corrected)
     (page_dir / "events.jsonl").write_text("")
+    with fresh_process():
+        revisioning_model.activate_source(page_dir)
     append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},
     )
-    with pytest.raises(delivery_model.DeliveryRefused, match="matches its page log"):
+    with pytest.raises(
+        delivery_model.DeliveryRefused, match="unknown answer reference"
+    ):
         thread_model.post_answer(fresh, "Old log")
-    cli_refuses(fresh, "Old log", "matches its page log")
+    cli_refuses(fresh, "Old log", "unknown answer reference")
     # A new owned delivery cannot be answered by another session, even if the id fits.
-    event = events_model.read_events(page_dir)[0]
+    event = events_model.read_events(page_dir)[-1]
     reference = response_reference(page_dir, event)
     record_claim(
         page_dir, id="owner", harness="embedded", app_server=os.getpid(), agent="Owner"
@@ -779,6 +807,23 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert "responds" not in events_model.read_events(page_dir)[-1]
 
 
+@pytest.mark.parametrize("order", ["reference first", "page first"])
+def test_an_answer_reference_beside_another_address_is_named(page_dir, order):
+    stamp_version(page_dir)
+    asked = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Is this real?"}
+    )
+    reference = response_reference(page_dir, asked)
+    pair, extra = {
+        "reference first": ((reference, asked["id"]), asked["id"]),
+        "page first": ((".", reference), "."),
+    }[order]
+    refused = leaf("thread", "reply", *pair, "--done", "--text", "It is an example.")
+    assert refused.exit_code != 0
+    assert f"{reference} is the whole address of an answer" in refused.output
+    assert f"leave out {extra!r}" in refused.output
+
+
 def test_progress_draws_formatting_and_holds_no_widget(page_dir):
     """A progress message reads as any agent message does, so the HTML formatting its
     words carry draws, but the answer replaces the line, so it holds no widget."""
@@ -822,7 +867,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert files_model.latest_revision(page_dir) == active
     assert source.read_text() == "<lf-unknown>Unfinished draft</lf-unknown>"
     events = events_model.read_events(page_dir)
-    assert [event["kind"] for event in events] == ["comment", "reply"]
+    assert [event["kind"] for event in events[1:]] == ["comment", "reply"]
     assert progress is not None
     assert progress["start"]["item"] == comment["id"]
     assert task_records.item_starts(events)[comment["id"]]["id"] == progress["id"]
@@ -849,48 +894,6 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
         comment["id"]
         not in read_work(page_dir, events_model.read_events(page_dir)).answer_by_input
     )
-
-
-@pytest.mark.parametrize("obsolete", ["record", "envelope"])
-def test_codex_ignores_obsolete_addressed_envelopes_and_recaptures_input(
-    page_dir, obsolete
-):
-    prepared = _codex_delivery(page_dir)
-    identity = prepared.payload["id"]
-    path = codex_model.record_path("codex-thread", identity)
-    record = files_model.read_json(codex_model.RECORD.file(path))
-    record.update(state="queued", pending=[0])
-    if obsolete == "record":
-        # The record is one a Leaf of another shape wrote.
-        file = path.with_name(f"{path.stem}@999{path.suffix}")
-        codex_model.RECORD.remove(path)
-        record["format"] = "leaf-codex-delivery/999"
-    else:
-        # The envelope this Leaf's record addresses is one a Leaf of another shape
-        # froze.
-        envelope = delivery_model.delivery_path(identity)
-        delivery_model.DELIVERY.remove(envelope)
-        cleanup_model.write_json(
-            envelope.with_name(f"{envelope.stem}@999{envelope.suffix}"),
-            dict(prepared.payload, format="leaf-delivery/999"),
-        )
-        file = codex_model.RECORD.file(path)
-    cleanup_model.write_json(file, record)
-    held = file.read_bytes()
-    assert codex_model.read_record(path) is None
-    assert not codex_model.recover_codex_acks("codex-thread")
-    assert acknowledged_through(page_dir) == 0
-    fresh = codex_model.prepare_codex_delivery(
-        page_dir,
-        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
-    )
-    assert fresh.payload["id"] != identity
-    assert fresh.payload["format"] == delivery_model.DELIVERY.format
-    assert fresh.payload["batches"][0]["events"][0]["answer"]["ref"].startswith(
-        fresh.payload["id"]
-    )
-    # Another checkout's record is not ours to retire.
-    assert file.read_bytes() == held
 
 
 @pytest.mark.parametrize("invalid", ["source", "html", "resolve"])
@@ -1051,13 +1054,14 @@ def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     assert retry.exit_code == 0, retry.output
     assert events_model.read_events(page_dir) == after_done
 
-    # 2. `--no-reply --resolve` settles quietly and resolves the same thread.
+    # 2. `--no-reply --resolve` settles quietly and resolves the same thread, with
+    # `--done` saying again that nothing more is owed.
     second = append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks!"},
     )
     second_ref = response_reference(page_dir, second)
-    quiet = leaf("thread", "reply", second_ref, "--no-reply", "--resolve")
+    quiet = leaf("thread", "reply", second_ref, "--done", "--no-reply", "--resolve")
     assert quiet.exit_code == 0, quiet.output
     after_quiet = events_model.read_events(page_dir)
     assert [e["kind"] for e in after_quiet[-2:]] == ["reply", "resolve"]

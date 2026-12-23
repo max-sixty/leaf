@@ -6,7 +6,7 @@
  * (markup.css), below the page's `base` layer, where a page's own focus
  * treatment replaces the band as it replaces the browser's ring. A declared tree reads
  * them too, as it reads surfaces.css, since a widget's controls there take focus. */
-/* Every box's outline stands where the box says its marks stand (base.css, "Where it
+/* Every box's outline stands where the box says its marks stand (tokens.css, "Where it
    stands"), so a ring a carrier draws on its own box stands there without restating
    it. A box that says nothing keeps the property's initial 0.
    Every box also states where Leaf's marks on it (below) would stand, whether or not
@@ -453,7 +453,8 @@
    whose box wears the mark keeps a margin of its own, as a deck's card keeps its
    bar in view above it. */
 :where([data-lf-question]) {
-  scroll-margin-block: var(--lf-focus-ring-landing);
+  scroll-margin-block-start: var(--lf-focus-ring-landing);
+  scroll-margin-block-end: var(--lf-focus-ring-landing);
 }
 /* A frame's claim holds for its own children: the reset stands in the reading face's
  * layer (code-face.css, prose-face.css), the lowest of the tier, so every frame's declaration outranks

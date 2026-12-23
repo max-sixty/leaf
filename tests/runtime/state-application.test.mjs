@@ -21,21 +21,32 @@ async function frame() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-const { Context, Effect, Exit, Layer, Scope } = await import("/vendor/effect-ui.js");
+const { Context, Effect, Exit, Layer, Scope, Stream } =
+  await import("/vendor/effect-ui.js");
 const { documentContextFor } = await import("/runtime/base/document-context.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
+const { Versions } = await import("/runtime/features/version.js");
 
 const scope = Scope.makeUnsafe();
 after(() => Effect.runSync(Scope.close(scope, Exit.void)));
-/** @param {any} options */
-const makeStateApplication = (options) =>
+/** State application whose revisions `prepareActivation` admits.
+ *  @param {any} prepareActivation */
+const makeStateApplication = (prepareActivation = () => Effect.succeed(null)) =>
   Context.get(
     Effect.runSync(
-      Layer.buildWithScope(StateApplication.layer(options), scope).pipe(
-        Effect.provide(documentContextFor(document)),
-      ),
+      Layer.buildWithScope(
+        StateApplication.layer({ accountPending: () => {} }).pipe(
+          Layer.provide(
+            Layer.succeed(
+              Versions,
+              /** @type {any} */ ({ prepareActivation, rereads: Stream.empty }),
+            ),
+          ),
+        ),
+        scope,
+      ).pipe(Effect.provide(documentContextFor(document))),
     ),
     StateApplication,
   );
@@ -47,10 +58,7 @@ applicationState.captureDocument({
   authored: new Map(),
   descriptors: new Map(),
 });
-const application = makeStateApplication({
-  prepareActivation: async () => null,
-  accountPending: () => {},
-});
+const application = makeStateApplication();
 let taken = 0;
 // A reading from the layer this page was served with, which declares none here.
 const reading = () => {
@@ -151,24 +159,21 @@ test("concurrent state admissions serialize and release the permit on failure", 
   const events = [];
   const gate = Promise.withResolvers();
   let calls = 0;
-  const serialized = makeStateApplication({
-    prepareActivation: async (state) => {
-      const id = ++calls;
-      return () => ({
-        revision: state.active.revision,
-        install: async () => {
-          events.push(`start:${id}`);
-          if (id === 1) {
-            await gate.promise;
-            events.push(`fail:${id}`);
-            throw new Error("install failed");
-          }
-          events.push(`done:${id}`);
-          return null;
-        },
-      });
-    },
-    accountPending: () => {},
+  const serialized = makeStateApplication((state) => {
+    const id = ++calls;
+    return Effect.succeed(() => ({
+      revision: state.active.revision,
+      install: async () => {
+        events.push(`start:${id}`);
+        if (id === 1) {
+          await gate.promise;
+          events.push(`fail:${id}`);
+          throw new Error("install failed");
+        }
+        events.push(`done:${id}`);
+        return null;
+      },
+    }));
   });
 
   const first = serialized.receiveState(reading());

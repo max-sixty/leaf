@@ -70,7 +70,8 @@
    balancing the outer marks against the wider gap and keeping their `::after`
    reaches inside the host's edge inset. */
 .lf-mark-bar:has(> :nth-child(2 of :not([hidden]))) {
-  padding-inline: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
+  padding-inline-start: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
+  padding-inline-end: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
 }
 .lf-code-copy[data-lf-bar] {
   padding: 1px;
@@ -138,10 +139,8 @@
    (records/block-controls.js writes where the line stands in the heading's box). Where the
    gutter has no room for it, it stands right after the heading's last line of words
    instead (`.lf-heading-link-end`), leaving the top-right corner free for standing margin
-   pins, and clamps inside the heading's box when that line fills its width. Both rules
-   use the `right` inset, since Firefox 155 left a `left`-inset control where its heading
-   had stood before the window widened. It shows as Copy does, and is a symbol
-   (controls.css, `.lf-icon-action`) a line tall. */
+   pins, and clamps inside the heading's box when that line fills its width. It shows as
+   Copy does, and is a symbol (controls.css, `.lf-icon-action`) a line tall. */
 :root {
   --lf-heading-link-size: var(--lf-line);
 }

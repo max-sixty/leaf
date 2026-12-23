@@ -41,7 +41,6 @@ from leaf.records.markup_checks.instances import (
     inert_allocation_advice,
     invoker_errors,
     markup_findings,
-    message_settlement_advice,
     question_errors,
     reference_errors,
     suggestion_errors,
@@ -134,7 +133,7 @@ def text_media_errors(
     and unused definitions as text, so neither asks for a file the page will not load."""
     refs = {
         url
-        for token in markdown_dialect(True, html=html).parse(text)
+        for token in markdown_dialect(html=html).parse(text)
         for child in token.children or ()
         if child.type in {"link_open", "image"}
         if (url := child.attrGet("href" if child.type == "link_open" else "src"))
@@ -201,6 +200,23 @@ def message_script_bodies(frag: SourceDocument, registry: dict) -> list[Finding]
     return findings
 
 
+def message_static_findings(
+    frag: SourceDocument,
+    registry: dict,
+    own: Callable[[], Iterable[Finding]] = tuple,
+) -> list[Finding]:
+    """What a message's markup says on its own, which `render_check.messages.message_check`
+    asks before it draws one, with the `own` checks `message_markup_findings` adds.
+
+    Where Markdown broke up HTML the author wrote, the other checks would judge that
+    drawing, so that is reported alone, as what the parser repaired is
+    (`markup_findings`)."""
+    return [
+        *split_preformatted(frag),
+        *message_script_bodies(frag, registry),
+    ] or markup_findings(frag, registry, own)
+
+
 def message_markup_findings(
     page_dir: Path,
     frag: SourceDocument,
@@ -217,102 +233,55 @@ def message_markup_findings(
 
     The fragment's structure, vocabulary, data bindings, presentation, media, ids,
     references and live sample children have one gate regardless of whether its page
-    has been allocated yet. `thread_id` is the thread the message joins, where known,
+    has been allocated yet, and it gives everything it finds at once, as a page's check
+    does. `thread_id` is the thread the message joins, where known,
     and `replacing` the message an edit rewrites: its markup leaves the page as this
     takes its place, and an id any of its wordings held is its own to keep
-    (`events.thread_structure`). Each stage reads only a fragment the stages
-    before it accept, so the gate gives the findings of the first stage that refuses
-    the fragment, or where none does, what every stage advises.
+    (`events.thread_structure`).
     """
-    advice = []
-    for found in _message_stages(
-        page_dir,
-        frag,
-        events,
-        registry,
-        page,
-        prior_ids,
-        contracts,
-        thread_id,
-        replacing,
-    ):
-        if any(finding.refuses for finding in found):
-            return found
-        advice += found
-    return advice
 
+    def own() -> Iterator[Finding]:
+        yield from fragment_style_errors(frag)
+        yield from uncaptured_errors(frag, page_dir)
+        held = {
+            identity
+            for identity, message in thread_structure(events).holders.items()
+            if message != replacing
+        }
+        if clash := sorted(frag.ids & (prior_ids | page.ids | held)):
+            yield Finding("ids-taken", values={"ids": clash})
+        if logged := sorted(frag.ids & logged_ids(events)):
+            yield Finding("ids-taken-by-events", values={"ids": logged})
+        # A reference reads the message's own document and then the page
+        # (`runtime/readings/references.js`), so an id in another message would resolve
+        # to nothing.
+        ids = page.ids | frag.ids
+        yield from reference_errors(
+            frag.lf_elements,
+            registry,
+            ids,
+            {**page.by_id, **frag.by_id},
+            thread_ids=thread_ids(events),
+        )
+        yield from invoker_errors(frag, ids)
+        # A child selecting the thread this message joins would hold this sample again,
+        # and its child the same, without end.
+        looping = sorted(
+            sample["attrs"].get("id", "<unnamed>")
+            for sample in frag.samples
+            if thread_id in sample["attrs"].get("data-sample-threads", "").split()
+        )
+        if looping:
+            yield Finding(
+                "sample-loop", values={"samples": looping, "thread": thread_id}
+            )
+        # A live sample's child is a page of its own, built from this message once it is
+        # logged.
+        yield from sample_errors(page_dir, page, events, frag, registry, contracts)
+        yield from uncaptured_sample_errors(page_dir, frag)
+        yield from document_drops(frag)
 
-def message_static_stages(
-    frag: SourceDocument,
-    registry: dict,
-    own: Callable[[], Iterable[Finding]] = tuple,
-) -> Iterator[list[Finding]]:
-    """The lease-free static stages shared by `message_markup_findings` and
-    `render_check.messages.message_check`: Markdown-body traps first, then the shared
-    markup and vocabulary gate (`markup_findings`, which includes `repair_errors`)."""
-    yield [*split_preformatted(frag), *message_script_bodies(frag, registry)]
-    yield markup_findings(frag, registry, own)
-
-
-def _message_stages(
-    page_dir: Path,
-    frag: SourceDocument,
-    events: list,
-    registry: dict,
-    page: SourceDocument,
-    prior_ids: AbstractSet[str],
-    contracts: dict,
-    thread_id: str | None,
-    replacing: str | None,
-) -> Iterator[list[Finding]]:
-    """The findings of each stage of `message_markup_findings`, in order, each read
-    only once the gate asks for it."""
-    yield from message_static_stages(
-        frag,
-        registry,
-        lambda: [
-            *message_settlement_advice(frag, registry),
-            *fragment_style_errors(frag),
-            *uncaptured_errors(frag, page_dir),
-        ],
-    )
-    thread = thread_structure(events)
-    held = {
-        identity for identity, message in thread.holders.items() if message != replacing
-    }
-    clash = sorted(frag.ids & (prior_ids | page.ids | held))
-    yield [Finding("ids-taken", values={"ids": clash})] if clash else []
-    logged = sorted(frag.ids & logged_ids(events))
-    yield [Finding("ids-taken-by-events", values={"ids": logged})] if logged else []
-    # A reference reads the message's own document and then the page
-    # (`runtime/readings/references.js`), so an id in another message would resolve to nothing.
-    ids = page.ids | frag.ids
-    yield reference_errors(
-        frag.lf_elements,
-        registry,
-        ids,
-        {**page.by_id, **frag.by_id},
-        thread_ids=thread_ids(events),
-    ) + invoker_errors(frag, ids)
-    # A child selecting the thread this message joins would hold this sample again,
-    # and its child the same, without end.
-    looping = sorted(
-        sample["attrs"].get("id", "<unnamed>")
-        for sample in frag.samples
-        if thread_id in sample["attrs"].get("data-sample-threads", "").split()
-    )
-    yield (
-        [Finding("sample-loop", values={"samples": looping, "thread": thread_id})]
-        if looping
-        else []
-    )
-    # A live sample's child is a page of its own, built from this message once it is
-    # logged.
-    yield [
-        *sample_errors(page_dir, page, events, frag, registry, contracts),
-        *uncaptured_sample_errors(page_dir, frag),
-        *document_drops(frag),
-    ]
+    return message_static_findings(frag, registry, own)
 
 
 def sample_errors(
@@ -483,8 +452,6 @@ def initial_sample_events(
         ]:
             raise Rejected(conflicts)
         return copied, []
-    if "data-sample-threads" in attrs:
-        raise Rejected([Finding("sample-source-both")])
     scripts = [
         script
         for script in [
@@ -493,23 +460,19 @@ def initial_sample_events(
         ]
         if script["attrs"].get("id") == reference
     ]
-    if not reference or len(scripts) != 1:
-        raise _refused("sample-script", reference)
-    script = scripts[0]
-    if (
-        script["attrs"].get("type", "").strip().lower() != "application/json"
-        or "src" in script["attrs"]
-    ):
-        raise _refused("sample-script-type", reference)
     try:
-        commands = json.loads(script["body"], parse_constant=_non_json_number)
+        if len(scripts) != 1:
+            raise ValueError(f"{len(scripts)} scripts have that id")
+        commands = json.loads(
+            scripts[0].get("body", ""), parse_constant=_non_json_number
+        )
+        if not (
+            isinstance(commands, list)
+            and all(isinstance(item, dict) for item in commands)
+        ):
+            raise ValueError("not an array of objects")
     except ValueError as error:
-        reason = error.msg if isinstance(error, json.JSONDecodeError) else str(error)
-        raise _refused("sample-json", reference, error=reason) from error
-    if not isinstance(commands, list) or any(
-        not isinstance(item, dict) for item in commands
-    ):
-        raise _refused("sample-array", reference)
+        raise _refused("sample-history", reference, error=str(error)) from error
     child = template["document"]
     view = InitialPageView(child, registry, contracts)
     events, notes = [], []
@@ -542,8 +505,6 @@ def initial_sample_events(
                 raise _refused(
                     "fixture-id-repeated", reference, event=seq, id=event["id"]
                 )
-            if event["id"] in child.ids | thread_structure(events).holders.keys():
-                raise _refused("fixture-id-taken", reference, event=seq, id=event["id"])
             if event.get("anchor"):
                 event["anchor"], found = _fixture_anchor(
                     event["anchor"], AdmissionReadings(view, events, registry)
@@ -584,12 +545,6 @@ def initial_sample_events(
                         event=seq,
                         kind=kind,
                         findings=[found.json(text=False) for found in errors],
-                    )
-                if collision := fragment.ids & (
-                    {logged["id"] for logged in events} | {event["id"]}
-                ):
-                    raise _refused(
-                        "fixture-ids-taken", reference, event=seq, ids=sorted(collision)
                     )
             events.append(admitted_event(view, events, event))
         except EventRefused as error:

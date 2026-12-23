@@ -41,10 +41,18 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { onUserInput, scrollerFor } from "/runtime/widget-api.js";
+import {
+  onCurrentLocation,
+  onUserInput,
+  placeOf,
+  readAtom,
+  scrollerFor,
+} from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
+import { upFrom } from "/runtime/lib/shadow-tree.js";
 import {
+  codePieces,
   hangColumns,
   sourceCodeLanguage,
   syntax,
@@ -60,8 +68,9 @@ import {
 } from "./copy-mark.js";
 
 // An input event from the followed widget may come from script. Only the document's
-// reading of the user's own gestures counts as taking or giving up the pane. Activated
-// only while an `lf-code` on the page follows a widget (`for`).
+// reading of the user's own gestures, and of the place their focus stands for, as a
+// thread's words, counts as taking or giving up the pane. Activated only while an
+// `lf-code` on the page follows a widget (`for`).
 const hands = new WeakMap                     ();
 let gestures = 0;
 const HAND = new Set(["pointerdown", "wheel", "touchstart", "keydown"]);
@@ -69,14 +78,19 @@ const HAND = new Set(["pointerdown", "wheel", "touchstart", "keydown"]);
 const TrackPlayheadHands = Subscription.make("Code.trackPlayheadHands", [], () =>
   Stream.callback     (() =>
     Effect.acquireRelease(
-      Effect.sync(() =>
+      Effect.sync(() => [
         onUserInput((event       ) => {
           if (!HAND.has(event.type)) return;
           gestures += 1;
           for (const node of event.composedPath()) hands.set(node, gestures);
         }),
-      ),
-      (stop) => Effect.sync(stop),
+        onCurrentLocation((node) => {
+          gestures += 1;
+          let at = placeOf(readAtom, node);
+          for (; at; at = upFrom(at)) hands.set(at, gestures);
+        }),
+      ]),
+      (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
     ),
   ),
 );
@@ -355,11 +369,14 @@ function drawRow(
       .attr("style", inset)
       .children(
         quiet,
-        row.tokens.map(({ text, style }) =>
-          style
-            ? h.span.attr("data-lf-syn", "").attr("style", style).children(text)
-            : text,
-        ),
+        codePieces(row.tokens, row.hang).flatMap((piece, n) => [
+          n > 0 && h.wbr,
+          ...piece.map(({ text, style }) =>
+            style
+              ? h.span.attr("data-lf-syn", "").attr("style", style).children(text)
+              : text,
+          ),
+        ]),
         "\n",
       ),
     ...noteIndices.map((idx) => drawNote(h, idx, "note", notes[idx]?.node, inset)),
@@ -460,24 +477,13 @@ export const Code = Html.component({
   view: (h, { wrap, notesShown }) => {
     const props = h.props;
     const source = sourceOf(props.value);
-    const language = sourceCodeLanguage(props.attrs, props.children);
     const lines = props.attrs?.lines ?? null;
     const hi = props.attrs?.hi ?? null;
     const notes = notesOf(props.children);
     const playhead = props.playhead?.value ?? null;
     const colored = h.queries.colored;
     const hold = colored.waiting && Busy(h, {});
-    if (language && AsyncResult.isInitial(colored)) {
-      const pre = props.children?.find(
-        (node)                        => typeof node !== "string" && node.tag === "pre",
-      );
-      return drawRoot(h, (root) =>
-        root.children(hold, pre ? drawSource(h, pre) : h.text("")),
-      );
-    }
-
-    // A source colored before draws plain, in the same nodes, while its new
-    // coloring loads.
+    // A source draws plain, in the same nodes, while its coloring loads.
     const { rows, last, foot } = rowsOf(
       AsyncResult.isSuccess(colored) && !colored.waiting
         ? colored.value

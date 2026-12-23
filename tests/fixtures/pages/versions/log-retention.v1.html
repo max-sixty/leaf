@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Keep 45 days of raw request logs</title>
+  </head>
+  <body>
+    <main class="layout-column">
+      <hgroup>
+        <p>retention · raw request logs</p>
+        <h1 id="ret-title">Keep 45 days of raw request logs</h1>
+      </hgroup>
+      <p class="lf-lede" id="ret-lede">
+        We keep every raw request log for 400 days and rarely read one older than six
+        weeks. I propose keeping them for 45 days. That frees 18.4 TB and saves about
+        £3,100 a month. Comment on anything that looks wrong; otherwise I’ll start the
+        dry run on Monday.
+      </p>
+
+      <section id="ret-what">
+        <h2>What doesn’t change</h2>
+        <p id="ret-what-body">
+          We still keep 400 days of per-minute totals by status, latency, route and
+          region, and seven years of audit records.
+        </p>
+      </section>
+
+      <section id="ret-why">
+        <h2>How old the logs we read are</h2>
+        <p id="ret-why-body">
+          Across eighteen months of query history, 90% of reads touch logs less than a
+          week old and 95% stay within 42 days. That only counts the searches people
+          ran, so I also read two years of incident write-ups.
+        </p>
+      </section>
+
+      <section id="ret-cost">
+        <h2>What older incidents needed</h2>
+        <p id="ret-cost-body">
+          Two years of incident write-ups name a log older than six weeks exactly twice.
+          Both questions were answered from the per-minute totals, so we would have lost
+          nothing.
+        </p>
+      </section>
+
+      <section id="ret-steps">
+        <h2>Rollout</h2>
+        <ul id="ret-steps-list">
+          <li id="ret-steps-shadow">
+            Week one: do a dry run, and tell each team what would be deleted.
+          </li>
+          <li id="ret-steps-quiet">
+            Week one: find the dashboards that read raw logs.
+          </li>
+          <li id="ret-steps-cut">
+            Week two: delete the oldest logs over four days, and watch for queries that
+            fail.
+          </li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

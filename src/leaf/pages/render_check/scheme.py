@@ -103,10 +103,10 @@ def served(page, url: str, path: str, timeout_ms: int | None = None):
 def answer_presses(page) -> None:
     """From now on, answer here every event the page sends but an error report, for a
     reading that presses the page's controls (`widget_quality`). A press's event is
-    refused as final, under a 200, as the page's server refuses a bookkeeping event
-    (`http_routes.capture_gate`), so the press writes nothing, draws no refusal from the
-    read-only server, and isn't sent again; the page changes only as far as the widget
-    changes itself. An error report goes on to the server. Firefox hands the route no
+    refused as final, under a 200, so the press writes nothing, draws no refusal from
+    the read-only server, and isn't sent again; the page changes only as far as the
+    widget changes itself. An error report goes on to the server
+    (`http_routes.capture_gate`). Firefox hands the route no
     post's body over WebDriver BiDi, so there an error report is refused too.
 
     A press that would take the page elsewhere, by a form, a link, history or
@@ -183,10 +183,10 @@ def _refuse(route, event: dict | None) -> None:
 
 def rendered_revision(url: str, state: dict) -> int:
     """Resolve the immutable revision shown at ``url`` from the public state."""
-    name = Path(urlsplit(url).path).name
-    if not name:
+    path = urlsplit(url).path
+    if path.endswith("/"):
         return state["active"]["revision"]
-    version = version_num(name)
+    version = version_num(Path(path).name)
     return next(
         stamped["revision"]
         for stamped in state["versions"]
@@ -271,7 +271,7 @@ def console_finding(message, *, warnings: bool = True) -> Finding | None:
 
 def window_finding(error: dict) -> Finding:
     """An error a window raised with no exception behind it (`install_window_errors`)."""
-    code = "resize-loop" if error["resizeLoop"] else "window-error"
+    code = "resize-loop" if error["resizeLoop"] else "page-exception"
     return Finding(code, values={"text": error["text"]})
 
 

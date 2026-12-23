@@ -5,8 +5,7 @@ packages. They settle choices that `../skills/leaf/SOUL.md` leaves open in brows
 weigh a case they don't cover against `SOUL.md`. If you find a simpler way to meet a
 rule's goal, take it, and update the rule and its check in the same change.
 
-Each module's header holds its contract and the choices the maintainer made for it, so
-read the header of a module before you change it. The runtime's rules for state, owners
+Read the header of a module before you change it. The runtime's rules for state, owners
 and startup are in `runtime/AGENTS.md`, the keyboard's in
 `runtime/dom/keyboard/AGENTS.md`, and the package contract in
 `../skills/leaf/references/extending-leaf.md`. A stylesheet needs no build.
@@ -49,10 +48,13 @@ they are in and the secondary controls named below.
   goes to it, and shows a notice of fixed size that news is waiting. As a thread grows,
   secondary controls such as Resolve may move out from under a resting pointer, but the
   words being written and their Send may not (`runtime/records/thread/held-news.js`).
-- **What the reader reads stays put through re-renders and revisions.** The browser's
-  scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
-  anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
-  code scrolls to put the reader back.
+- **What the reader reads stays put through re-renders and revisions.** A field they
+  type in or a control they are on stays put instead, and the words above it move. The
+  browser's scroll anchoring keeps the place through a re-render, so a draw keeps the
+  nodes it doesn't change. Where anchoring can't, `runtime/readings/user-place.js` does
+  through a re-render and `runtime/readings/reading-place.js` through a revision or a
+  change of layout. No other code scrolls to put the reader back, except to place a fold
+  before it closes (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.
@@ -61,8 +63,7 @@ they are in and the secondary controls named below.
   stand the card clear of its target.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
-  move. In both it declares `--lf-holds-height: 1`, which tells the widget quality check
-  that the fixed height is meant.
+  move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
 
 ### Typed words survive
 
@@ -86,15 +87,23 @@ they are in and the secondary controls named below.
   two cases: for a state the user must come back to, such as a failure, and as a quiet
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
-  shown as busy, and a second press does what the control then says, such as Undo.
+  shown as busy, and a second press does what the control then says, such as Undo. A
+  Send that waits for the user's own picture to upload has sent nothing yet, so it does
+  show as busy.
 - **A refused or withdrawn gesture gives back what it took**: its words return to their
   box, a refusal says why, and undoing a gesture that moved the user takes them back to
   where they were.
 
 ### Controls are few and quiet
 
+- **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
+  second use would make unnecessary, and put no explanation ahead of what it explains,
+  even where first-time readers do better with them.
 - **A control takes only its own room.** It joins a line already there or a corner the
   surface's content leaves free, and never gets a strip, a row or padding of its own.
+  The one exception is news the user has to act on while the words they are writing cover
+  its place: with no view open it takes a line for as long as it waits, on the side that
+  moves none of them (`runtime/panel/panel-view.ts`, `readyLine`).
   What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
   in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
@@ -114,6 +123,7 @@ through the page), an arrow key or a closing dialog, since the user asked to be 
 rather than what the control does. Touch has no hover, so what a task needs is on the
 page and never in a tooltip alone.
 
+- **What does need explaining is said where the user points or presses.**
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
   drawing gets its name from `aria-label`, since the browser shows a `title` as a
   tooltip.
@@ -123,6 +133,12 @@ page and never in a tooltip alone.
 - Every border, tint, line and colour marks hierarchy or state. Leave out cards,
   gradients and shadows that mark neither, and keep a dashed line for a distinct state,
   such as a drag placeholder.
+- **No block wears a coloured rule down its left side.** The stripe reads as decoration
+  and leaves the reader to guess what it marks. A block that has to stand apart uses its
+  frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
+  alone. A line that draws structure stays, such as a quotation's rule, a tree's
+  branches, a patch's gutter, a divider between columns, the current row's mark in a menu
+  or the tick that stands a label at its time on an axis.
 - **A box inside a frame either meets its edge or stands clear of it.** One that meets
   the edge takes the frame's rounding at the corners they share and is square at the
   others. One that stands clear does so by `--lf-clear` or more.
@@ -135,10 +151,11 @@ page and never in a tooltip alone.
 
 ### Motion is brief and keeps the user oriented
 
-- **How often an act repeats decides whether it moves.** When the user steps repeatedly
-  within one view, such as through a timeline or a card's threads, each step lands at
-  once. A walk to another place on the page scrolls smoothly, so the reader sees which
-  way they went.
+- **Motion shows the reader where the page went.** A reading step (`d`, `u`, `j`, `k`) or
+  a walk to another place on the page scrolls smoothly, so the reader keeps their line
+  and sees which way they went. Where the page stays put and the user steps in runs, as
+  through a timeline, a card's threads or a diff's folds, each step shows its result at
+  once.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.
@@ -158,8 +175,8 @@ over a drawing goes on scrolling the page.
 ## Styles and layouts
 
 `wt lint` refuses raw values for colours, radii and durations, viewport width queries, a
-sheet or script that names a Layout's class outside `layouts.css`, a control built
-without its role, and selectors that make the browser restyle elements they don't match.
+sheet that names a Layout's class outside `layouts.css`, a control built without its
+role, and selectors that make the browser restyle elements they don't match.
 Each message says what to write. The rest is yours to weigh:
 
 - A rule that several packages need belongs in the kernel's sheets, never in one
@@ -276,9 +293,9 @@ effect as a value, so a Story or Scene sees it.
   writes nothing the view could draw, such as a label's "5m ago". Where only a `Mount`
   knows something, such as where a library drew a point, keep the target you are asking
   about in the Model, pass it in the `Mount`'s args, and have the `Mount` answer with a
-  message. Say in the component's header how the `Mount` handles a repeated target, and
-  a newer one that arrives before it has answered. A Command never reads the answer from
-  the `Mount` through an event, a ref or a table.
+  message. Decide how the `Mount` handles a repeated target, and a newer one that
+  arrives before it has answered. A Command never reads the answer from the `Mount`
+  through an event, a ref or a table.
 - A view's handler, or a key row the view reports (`withKeys`, `KeyScopeRows`), only
   sends a message, and `update` decides the rest.
 

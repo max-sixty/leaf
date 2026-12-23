@@ -20,7 +20,6 @@ import {
   FollowStrip,
   HideDrawer,
   OpenPanel,
-  PageStrip,
   ShowTab,
   TabSearch,
   TabViews,
@@ -146,22 +145,6 @@ test("a press on the open tab opens nothing new, and still brings its tab back",
     s.send(TabsMessage.PressedTab({ id: "two" })).resolve(OpenPanel, Component.noop);
     s.send(TabsMessage.PressedTab({ id: "two" }));
     opened(s, { open: "two", previous: "two", how: "press" });
-  }));
-
-test("a press at the strip's edge pages its names and opens nothing", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedStripEdge({ to: "end" }))
-      .expectExact(PageStrip.make({ to: "end" }))
-      .resolve(PageStrip, Component.noop);
-    assert.equal(s.model.open, "one");
-  }));
-
-test("a resized horizontal strip keeps its open tab in it", () =>
-  tell((s) => {
-    s.send(TabsMessage.PressedTab({ id: "two" })).resolve(OpenPanel, Component.noop);
-    s.send(TabsMessage.ResizedStrip())
-      .expectExact(ShowTab.make({ id: "two" }))
-      .resolve(ShowTab, Component.noop);
   }));
 
 test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
@@ -319,7 +302,7 @@ function pick({ answer, icon, description }) {
   return { answer, icon, description };
 }
 
-test("Tabs badges matching and active-match panels in a Scene, grouped side lists included", () =>
+test("Tabs marks matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({
       side: true,
@@ -334,9 +317,8 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowStrip({ watchWidth: false }));
-    // Side lists omit horizontal-only edges and idle observers.
-    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 0);
+    // A side list's column never wraps, so its rows go unwatched.
+    scene.expectMount(FollowStrip({ watchRows: false }));
     // Only an answer line truncates with an ellipsis, so only it mounts TitleWhereCut.
     scene.expectMount(Locator.className("lf-tab-answer"), TitleWhereCut({}));
     // In a side list each panel and the list itself are reading regions immediately.
@@ -376,57 +358,19 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
       "1 / 3",
     );
 
-    // Chips stay mounted with no children so updates touch only attributes (never
-    // changing the page's words via childList/characterData mutations).
-    const chips = () =>
-      scene.all(Locator.className("lf-tab-matches")).map((chip) => ({
-        hidden: chip.attrs["aria-hidden"],
-        count: chip.attrs["data-lf-tab-matches"],
-        tone: chip.attrs["data-lf-tone"],
-        match: chip.attrs["data-lf-tab-match"],
-        children: chip.children,
-      }));
+    const marks = () =>
+      scene
+        .all(Locator.attr("role", "tab"))
+        .map((tab) => tab.attrs["data-lf-tab-mark"]);
     const descriptions = () =>
       scene
         .all(Locator.attr("role", "tab"))
         .map((tab) => tab.attrs["aria-description"]);
 
-    assert.deepEqual(chips(), [
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-    ]);
+    assert.deepEqual(marks(), [undefined, undefined, undefined]);
 
     scene.props({ ...viewProps, search: { open: true, counts: [2, 0, 1], active: 2 } });
-    assert.deepEqual(chips(), [
-      { hidden: "true", count: "2", tone: "warn", match: "match", children: [] },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      { hidden: "true", count: "1", tone: "ok", match: "active", children: [] },
-    ]);
+    assert.deepEqual(marks(), ["match", undefined, "active"]);
     assert.deepEqual(descriptions(), [
       "Alpha group. 2 matches. Answered",
       "Alpha group",
@@ -434,29 +378,7 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     ]);
 
     scene.props({ ...viewProps, search: EMPTY_TAB_SEARCH });
-    assert.deepEqual(chips(), [
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-      {
-        hidden: "true",
-        count: undefined,
-        tone: undefined,
-        match: undefined,
-        children: [],
-      },
-    ]);
+    assert.deepEqual(marks(), [undefined, undefined, undefined]);
     assert.deepEqual(descriptions(), [
       "Alpha group. Answered",
       "Alpha group",
@@ -464,7 +386,7 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     ]);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("horizontal TabViews watches strip width", () =>
+test("horizontal TabViews watches its strip's rows", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({ side: false });
     const scene = yield* HtmlScene.make(TabViews, viewProps);
@@ -472,10 +394,9 @@ test("horizontal TabViews watches strip width", () =>
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.expectMount(FollowStrip({ watchWidth: true }));
+    scene.expectMount(FollowStrip({ watchRows: true }));
     for (const id of ["one", "two", "three"])
       scene.expect(Locator.attr("id", id)).toHaveAttribute("data-lf-scroll", "");
-    assert.equal(scene.all(Locator.className("lf-tabstrip-scroll")).length, 2);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {

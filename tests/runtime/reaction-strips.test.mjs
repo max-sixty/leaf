@@ -13,7 +13,7 @@ import { servedMessage as said, servedThread } from "../served.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
-const { mountChrome } = await import("/runtime/readings/effect-root.js");
+const { mountChrome } = await import("./chrome-root.mjs");
 const { ALONE, ThreadMessage } = await import("/runtime/records/thread/transcript.js");
 
 const NO_DOCUMENT = {

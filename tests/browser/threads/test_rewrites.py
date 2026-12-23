@@ -23,6 +23,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    panel_control,
     resized,
     rgb_pixel,
     round_trip,
@@ -716,7 +717,7 @@ def test_a_rewrite_keeps_the_message_as_it_stood(browser, serve, surface):
 LISTED = (
     "Ready?  Three checks before the bracket goes up:\n\n"
     "- the wall  takes a plug\n"
-    "- the level reads true\n"
+    "- the level `reads  0` true\n"
     "- both bolts are to hand\n\n"
     "Then fit   the north one first."
 )
@@ -730,8 +731,8 @@ def test_a_rewrite_keeps_its_words_where_a_scaled_screen_drew_them(
     screen of two device pixels to one, opening a rewrite moves none of its lines. It
     snaps a border to whole device pixels, so a field framed by one would move every
     line by the fraction, and a bullet that grew its item's line by a fraction would
-    move each item under it. Paragraphs keep the spaces between words, while
-    list items collapse them."""
+    move each item under it. Paragraphs and code spans keep the spaces between
+    words, while a list item's own words collapse them."""
     page, _, message = _rewrite_surface(
         scaled_firefox, serve, "panel", text=LISTED, init_script=MARGIN_EDITOR_ROOTS
     )
@@ -1973,10 +1974,6 @@ def test_saving_one_of_two_open_rewrites_leaves_no_gap(browser, serve):
 
 
 @pytest.mark.watch_shifts
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_rewrite_saved_in_a_resolved_thread_goes_with_its_thread(browser, serve):
     """Saving a rewrite reopens its thread, which would drop the user's focus on the list
     the thread was read from. The save leaves them on the open thread, as a send does,
@@ -2005,10 +2002,6 @@ def test_a_rewrite_saved_in_a_resolved_thread_goes_with_its_thread(browser, serv
 
 
 @pytest.mark.watch_shifts
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
     """A refused rewrite saved in a resolved thread puts the thread back as it was,
     resolved, with the user on it, and its words wait on the message. The refusal lands
@@ -2036,10 +2029,9 @@ def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
 def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     browser, serve
 ):
-    """A picture attached to a rewrite comes into view as it arrives, unless the user
-    has moved on since attaching it: one whose upload ends after they scrolled the
-    transcript elsewhere arrives under its message and leaves the transcript where they
-    put it, as every reveal yields to the user's own scroll."""
+    """A picture pasted into a rewrite comes into view at the paste, and once only: its
+    upload ending after the user scrolled the transcript elsewhere leaves the transcript
+    where they put it."""
     page, card, transcript = open_long_thread(browser, serve)
     held = []
     page.route("**/api/media", lambda route: held.append(route))
@@ -2058,16 +2050,16 @@ def test_a_rewrite_s_late_picture_leaves_a_transcript_the_user_scrolled_away(
     )
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
     held[0].continue_()
+    expect(editor).not_to_have_attribute("aria-busy", "true")
     expect(root.locator(".lf-msg-editor .lf-compose-media-item")).to_have_count(1)
     rendered(page)
     assert transcript.evaluate(past_end) <= 1
 
 
 def test_a_rewrite_s_picture_comes_into_view_as_it_arrives(browser, serve):
-    """A rewrite's pictures stand under its words, where the newest of those an upload
-    brings can arrive past the transcript's foot: it is the paste's result, so it comes
-    into view in the draw that holds it, though the draft holds it only once the
-    rewrite saves what landed."""
+    """A rewrite's pictures stand under its words, where the newest of those pasted can
+    stand past the transcript's foot: it is the paste's result, so it comes into view as
+    it draws."""
     page, card, transcript = open_long_thread(browser, serve, height=480)
     root = card.locator(".lf-msg").first
     root.locator(".lf-msg-edit").click()
@@ -2091,10 +2083,10 @@ def test_a_rewrite_s_picture_comes_into_view_as_it_arrives(browser, serve):
 
 
 def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, serve):
-    """Save in the message's head is the rewrite's send key pressed from its box, so it
-    holds while a picture the rewrite took is still uploading, as Enter there does, and
-    says so as the frame's own Send would: a press leaves the rewrite open and sends
-    nothing, and once the picture stands, Save sends the words with it."""
+    """Save in the message's head is the rewrite's send key pressed from its box, so a
+    press while a picture the rewrite took is still uploading waits for it, as Enter
+    there does, and says so as the frame's own Send would: it leaves the rewrite open and
+    sends nothing yet, and sends the words with the picture as it lands."""
     page, _thread, message = _rewrite_surface(browser, serve, "panel")
     message.locator(".lf-msg-text").dblclick()
     editor = message.locator(".lf-msg-editor leaf-text")
@@ -2106,20 +2098,16 @@ def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, 
     holding(page, held, 1, "the picture's upload")
     edits = len(events_model.read_events(serve.page_dir))
     save = message.locator(".lf-msg-edit-save")
-    expect(save).to_have_attribute("aria-disabled", "true")
-    # A pointer presses a control that says it is unavailable as it would any other.
-    save.click(force=True)
-    # The upload holds the page's settling, so the press's frame is what is read.
-    one_frame(page)
+    expect(save).to_have_attribute("aria-disabled", "false")
+    save.click()
+    expect(save).to_have_attribute("aria-busy", "true")
     expect(editor).to_have_count(1)
     assert len(events_model.read_events(serve.page_dir)) == edits
-    with page.expect_response(lambda response: response.url.endswith("/api/media")):
-        held.pop().continue_()
-    expect(message.locator(".lf-msg-editor .lf-compose-media-item")).to_have_count(1)
-    expect(save).to_have_attribute("aria-disabled", "false")
     with sending(page, "the rewrite saved with its picture"):
-        save.click()
+        held.pop().continue_()
     expect(editor).to_have_count(0)
+    # They go as the picture lands, long after the press that asked for it.
+    consume_browser_errors(page, {"code": "words-left-screen"})
     edit = events_model.read_events(serve.page_dir)[-1]
     assert edit["text"].startswith("Fit the south bracket instead."), edit
     assert "![" in edit["text"], edit
@@ -2190,3 +2178,26 @@ def test_mod_s_saves_a_message_edit(browser, serve):
     expect(message.locator(".lf-msg-text")).to_have_text(
         "Fit the south bracket instead."
     )
+
+
+def test_undo_on_a_phone_reopens_a_thread_resolved_after_a_discarded_rewrite(
+    webkit_browser, iphone, serve
+):
+    """WebKit keeps the removed rewrite's caret at an offset its emptied container no
+    longer has, and reading that caret as a range throws."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Is seven years right?")
+    page = open_page(webkit_browser, url, context=iphone)
+    thread = open_panel_thread(page, root, touch=True)
+    message = thread.locator(".lf-msg").first
+    message.get_by_role("button", name="Edit message").tap()
+    expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    page.keyboard.type("Or eight? ")
+    message.get_by_role("button", name="Discard").tap()
+    expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    with sending(page, "the resolution"):
+        page.get_by_role("button", name="Resolve thread").tap()
+    with sending(page, "the withdrawal"):
+        panel_control(page, "command:history.undo").tap()
+    expect(thread).to_be_visible()
+    expect(page.get_by_role("button", name="Resolve thread")).to_be_visible()

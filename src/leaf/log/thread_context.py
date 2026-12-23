@@ -1,6 +1,5 @@
 """Thread identity, the widgets thread messages send, and bounded delivery context."""
 
-from collections.abc import Callable
 from itertools import groupby
 from pathlib import Path
 
@@ -84,15 +83,28 @@ def sample_events(
     copied = {}
     for event in events:
         kind = event["kind"]
-        if kind == "version" or (kind == "action" and event["id"] not in kept):
+        if kind == "action" and event["id"] not in kept:
             continue
-        if (
+        if kind != "version" and (
             event["undoes"] in copied
             if kind == "undo"
             else selected.intersection(memberships[event["id"]])
             or (kind == "action" and event_coordinate(event) in coordinates)
         ):
             copied[event["id"]] = standing.get(event["id"], event)
+        elif selected.intersection(event.get("moved", {})):
+            # A stamp, or a reply in a thread left behind, brings only the moves.
+            copied[event["id"]] = {
+                **{key: event[key] for key in ("id", "ts", "revision")},
+                "moved": {
+                    thread: anchor
+                    for thread, anchor in event["moved"].items()
+                    if thread in selected
+                },
+                "kind": "activation",
+                "author": "page",
+                "attention": False,
+            }
     return [
         {
             **{
@@ -128,11 +140,12 @@ def id_subject(
     A thread is named by its own id, any message in it, a widget in its
     markup, or any other event whose history it is part of
     (`thread_memberships`). An event on a page widget, an action or a worker's report,
-    names that widget, and an undo names what the event it withdraws named.
-    Revisions and message markup refuse an id the log already gives an event
-    (`ids-taken-by-events`), and each other's ids, but the log mints a new event's id
-    clear only of other events' (`event_log.new_event_id`). So an id minted equal to
-    one a revision already holds names both, and a widget on the page wins here."""
+    names that widget, an undo names what the event it withdraws named, and a task
+    names what it stands on. Revisions and message markup refuse an id the log already
+    gives an event (`ids-taken-by-events`), and each other's ids, but the log mints a
+    new event's id clear only of other events' (`event_log.new_event_id`). So an id
+    minted equal to one a revision already holds names both, and a widget on the page
+    wins here."""
     if name in page_widgets:
         return {"kind": "widget", "id": name}
     names = thread_names(events)
@@ -143,10 +156,10 @@ def id_subject(
             return None
         if event.get("widget") in page_widgets:
             return {"kind": "widget", "id": event["widget"]}
-        if event["kind"] == "undo":
-            return id_subject(
-                events, page_widgets, thread_by_widget, within, event["undoes"]
-            )
+        # A task on the page as a whole names no id.
+        named = event.get("undoes") or event.get("subject", {}).get("id")
+        if named is not None:
+            return id_subject(events, page_widgets, thread_by_widget, within, named)
         memberships = thread_memberships(events, names, thread_by_widget, within)
         thread = next(iter(memberships[name]), None)
     return {"kind": "thread", "id": thread} if thread is not None else None
@@ -174,24 +187,22 @@ def thread_names(events: list) -> dict:
     return names
 
 
-def placed_thread(event: dict, names: dict) -> str | None:
-    """The thread this event places at its `anchor`, or None for one that leaves
-    every thread where it stands. `names` is `thread_names`.
+def placements(event: dict, names: dict) -> dict[str, dict | None]:
+    """Each thread this event places, and the anchor it places it at. `names` is
+    `thread_names`.
 
-    A comment opens its thread where it points, a `reanchor` moves the thread it
-    names, and an agent's reply carrying `anchor` moves its own thread. Of these,
-    only the opening comment can be taken back (`$events`): a reply's
-    `anchor` is the agent's, and a `reanchor` is bookkeeping. (`build_threads` makes
-    the same moves along with what each changes about the thread, so it keeps its
-    own walk.)"""
+    A comment opens its thread where it points, an agent's reply carrying `anchor`
+    moves its own thread, and the event that puts a revision live moves the threads
+    whose words the revision dropped (`moved`). Of these, only the opening comment can
+    be taken back (`$events`). (`build_threads` makes the same moves along with what
+    each changes about the thread, so it keeps its own walk.)"""
+    moved = event.get("moved", {})
     kind = event["kind"]
     if kind == "comment":
-        return event["id"]
-    if kind == "reanchor":
-        return event["thread"]
+        return {event["id"]: event.get("anchor")}
     if kind == "reply" and "anchor" in event:
-        return names[event["parent"]]
-    return None
+        return {**moved, names[event["parent"]]: event["anchor"]}
+    return moved
 
 
 def thread_widgets(structure: ThreadStructure, names: dict) -> dict:
@@ -213,7 +224,7 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
     """The threads one event belongs to — empty for news about the page.
 
     Every kind that belongs to a thread names it in its own way: a message through
-    the message it answers, a resolve, reopen, summary, title or reanchor outright,
+    the message it answers, a resolve, reopen, summary or title outright,
     an action two ways at once. One reading
     of that relation, so a delivery and a projection cannot put the same event
     in different threads.
@@ -234,7 +245,7 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
         named = [names.get(event["id"])]
     elif kind == "edit":
         named = [names.get(event["message"])]
-    elif kind in {"summary", "thread_title", "reanchor", "resolve", "reopen"}:
+    elif kind in {"summary", "thread_title", "resolve", "reopen"}:
         named = [event["thread"]]
     elif kind == "action":
         named = [widgets.get(event["widget"]), event["meaning"].get("answer")]
@@ -416,7 +427,7 @@ def batch_threads(
     Those ids are the session's own memory of the exchange, and a session that
     has compacted, or one picking the page up, no longer holds it — so the news
     arrives with nothing behind it and the reply goes out against half a
-    thread. The envelope carries the rest, once per thread however many of
+    thread. The digest carries the rest, once per thread however many of
     its events the batch holds, and leaves out the batch's own messages because
     they follow on the next lines.
 
@@ -468,7 +479,7 @@ def batch_threads(
     # message that sent it — page markup is a file read away, thread markup is
     # nowhere but the log. So the message declaring a widget any carried or
     # delivered action names is pinned past the bound; eliding it leaves an
-    # action naming ids nothing in the envelope spells out, which is the defect
+    # action naming ids nothing in the delivery spells out, which is the defect
     # this whole reading exists to fix, surviving in the long-thread case.
     summaries_for = active_summaries(events, threads)
     carried = []
@@ -541,88 +552,3 @@ def batch_threads(
         digest["actions"] = acted
         carried.append(digest)
     return carried
-
-
-def unsent_at_messages(
-    events: list, batch: list, within: dict, markup, unsent: Callable[[dict], bool]
-) -> dict[str, list]:
-    """Input id → the unsent work in force when the user wrote it, on each widget
-    their words were about, for the batch's messages and edits that had any.
-
-    Unsent work (`$verbs.unsent`) asks for nothing, so no batch carries it, and a
-    message about a playground's preview would reach the agent without the settings
-    the preview showed; current state may hold later ones. `unsent` says whether an
-    action's verb declares it, which takes the page's vocabulary.
-
-    A message is about the widgets enclosing its thread's anchor as it stood then,
-    in the live page's containment, and about the widgets sent in its thread. An
-    edit is the user speaking again, so it reads its message's thread at its own
-    position. Two walks read the log at each input rather than at the end. The first
-    reads where the input's thread was anchored: at the last event that placed it
-    (`placed_thread`). No undo before the input can have taken that event back: the
-    only placement an undo withdraws is a thread's opening comment, and admission
-    keeps an input's thread in force (`event_contracts._parent_error`,
-    `_edit_error`). A comment withdrawn after the input still counts, as it stood
-    then. The second walk is the one `thread_memberships` makes, so an action withdrawn
-    after an input still counts and one withdrawn before it doesn't. The walk keeps,
-    for each widget, the coordinates whose winner records unsent work, updated at
-    each step that moves a winner, so an input reads only the work it carries, in
-    the order `InForce.winners` keeps it."""
-    spoken = [
-        event
-        for event in batch
-        if event["author"] == "user"
-        and (event["kind"] in kinds_declaring("message") or event["kind"] == "edit")
-    ]
-    if not spoken:
-        return {}
-    names = markup.thread_by_name
-    sent = {}
-    for widget, holder in markup.thread_by_widget.items():
-        sent.setdefault(holder, set()).add(widget)
-    inputs = {
-        event["id"]: names.get(
-            event["message"] if event["kind"] == "edit" else event["id"]
-        )
-        for event in spoken
-    }
-    anchors = {}
-    about = {}
-    for event in events:
-        if (thread := placed_thread(event, names)) is not None:
-            anchors[thread] = event.get("anchor") or {}
-        if event["id"] in inputs:
-            thread = inputs[event["id"]]
-            element = anchors.get(thread, {}).get("element")
-            about[event["id"]] = set(within.get(element, ())) | sent.get(thread, set())
-    if not any(about.values()):
-        return {}
-    in_force = InForce(within)
-    first = {}
-    unsent_at = {}
-
-    found = {}
-    for event in events:
-        if (widgets := about.get(event["id"])) and (
-            standing := sorted(
-                (
-                    item
-                    for widget in widgets
-                    for item in unsent_at.get(widget, {}).items()
-                ),
-                key=lambda item: first[item[0]],
-            )
-        ):
-            found[event["id"]] = [
-                {key: action[key] for key in ACTION_FIELDS}
-                for _coordinate, action in standing
-            ]
-        for change in in_force.step(event):
-            coordinate = change.coordinate
-            first.setdefault(coordinate, len(first))
-            held = unsent_at.setdefault(coordinate[0], {})
-            if change.after is not None and unsent(change.after):
-                held[coordinate] = change.after
-            else:
-                held.pop(coordinate, None)
-    return found

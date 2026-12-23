@@ -166,3 +166,27 @@ export function alignInlineText(before        , after        ) {
   }
   return runs;
 }
+
+/** The one edit that turns `was` into `put`, starting at `at` in the document: the run
+ *  between their longest common prefix and the longest common suffix that doesn't overlap
+ *  it. */
+export function differing(
+  was        ,
+  put        ,
+  at         = 0,
+)                                               {
+  const most = Math.min(was.length, put.length);
+  let head = 0;
+  while (head < most && was[head] === put[head]) head++;
+  let tail = 0;
+  while (
+    tail < most - head &&
+    was[was.length - 1 - tail] === put[put.length - 1 - tail]
+  )
+    tail++;
+  return {
+    from: at + head,
+    to: at + was.length - tail,
+    insert: put.slice(head, put.length - tail),
+  };
+}

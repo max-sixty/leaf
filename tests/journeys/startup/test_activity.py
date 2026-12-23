@@ -83,14 +83,14 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     )
     page = open_page(browser, url)
     late = workflow_of(open_panel_thread(page, unpicked["id"]), unpicked["id"])
-    expect(late).to_have_text("No session holding page")
-    expect_preview_words(late, "No session holding page")
+    expect(late).to_have_text("No agent; saved")
+    expect_preview_words(late, "No agent; saved")
 
     view = open_panel_thread(page, held)
     held_workflow = workflow_of(view, held)
     expect(view.locator(".lf-msg-sending")).to_have_count(1)
     expect(held_workflow).to_be_visible()
-    expect(held_workflow).to_have_text("No session holding page")
+    expect(held_workflow).to_have_text("No agent; saved")
     beside_the_time = (
         "node => node.parentElement.matches('.lf-msg-meta') "
         "&& node.previousElementSibling.matches('time')"
@@ -351,7 +351,10 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
         declare_work(d, "rerunning the failing shard")
         told(page)
 
-    record_claim(d, id="s")
+    # Each holder took the page before any start here was written, so none of them ended
+    # as it changed hands.
+    held_since = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
+    record_claim(d, id="s", ts=held_since)
     claim(cleanup_model.now_iso())
     # A claim somebody is keeping says nothing about silence.
     expect(work_line).to_have_count(1)
@@ -399,6 +402,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     record_claim(
         d,
         id="watcher",
+        ts=held_since,
         turn_closed=(datetime.now().astimezone() - timedelta(minutes=5)).isoformat(
             timespec="seconds"
         ),
@@ -415,7 +419,7 @@ def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
 
     # And it goes when the claim is kept again, so the word tracks the claim rather
     # than latching on the first time it is late.
-    record_claim(d, id="s")
+    record_claim(d, id="s", ts=held_since)
     claim(cleanup_model.now_iso())
     expect(work_line).to_have_text("On it")
     expect(work_line).to_have_count(1)

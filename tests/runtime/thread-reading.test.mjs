@@ -15,6 +15,8 @@ const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js"
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
+const { threadRouter } = await import("./thread-router.mjs");
+const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");
@@ -418,9 +420,9 @@ test("the leading record names the outstanding question rather than the latest m
   };
   const said = (record, workflows = []) =>
     threadLeading({ ...thread, leading: record, workflows }, "Claude").word.text;
-  for (const [id, subject, word] of [
-    ["send", { kind: "thread", id: "question" }, "Send it again"],
-    ["move", { kind: "widget", id: "choice" }, "Try it again"],
+  for (const [id, subject] of [
+    ["send", { kind: "thread", id: "question" }],
+    ["move", { kind: "widget", id: "choice" }],
   ])
     assert.equal(
       said(updateTask(id, subject, handedBack), [
@@ -433,7 +435,7 @@ test("the leading record names the outstanding question rather than the latest m
           taken_in: true,
         }),
       ]),
-      word,
+      "Send it again",
     );
   // Owed by the agent with no workflow in the thread to say how it stands.
   const inThread = { kind: "thread", id: "question" };
@@ -464,7 +466,7 @@ test("superseding a blocked primary destination completes its prior navigation",
       const reached = Promise.withResolvers();
       const blocked = Promise.withResolvers();
       let calls = 0;
-      let primary = {
+      const primary = {
         owner: workspace,
         open: () =>
           ++calls === 1 ? (reached.resolve(), blocked.promise) : Promise.resolve(),
@@ -472,18 +474,14 @@ test("superseding a blocked primary destination completes its prior navigation",
           destination: () => null,
         },
       };
-      const router = createThreadDestinations({
-        placeFirst: () => {},
-        placedAt: () => null,
-        primaryPresentation: () => primary,
-      });
+      const router = threadRouter({ placedAt: () => null });
+      router.attachPrimary(primary);
       const firstNavigation = router.openPageThread(id, { focus: false });
       await reached.promise;
       await router.openPageThread(id, { focus: false });
       const result = await firstNavigation;
       blocked.resolve();
-      primary = null;
-      router.primaryChanged();
+      router.end();
       workspace.remove();
       return result === null;
     })(),
@@ -535,26 +533,22 @@ async function placingRouter({
       ownsDestination: (node) => node === view,
     },
   };
-  const router = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => ({ place: passage }),
-    primaryPresentation: () => primary,
-    preview: {
-      open: (id, { reader }) => {
-        if (!readAtom(stands.atom)) return null;
-        opened.push(reader);
-        if (reader !== undefined) router.record(id, reader);
-        cardOpen.resolve();
-        cardOpen = Promise.withResolvers();
-        return { presented: Promise.resolve(true) };
-      },
-      focusTarget: () => card,
-      accompanied: () => null,
-      standsFor: () => null,
-      control: () => null,
-      stands: (get) => get(stands.atom),
+  const router = threadRouter({ placedAt: () => ({ place: passage }) });
+  router.attachPrimary(primary);
+  router.supplyCard({
+    open: (id, { reader }) => {
+      if (!readAtom(stands.atom)) return null;
+      opened.push(reader);
+      if (reader !== undefined) router.record(id, reader);
+      cardOpen.resolve();
+      cardOpen = Promise.withResolvers();
+      return { presented: Promise.resolve(true) };
     },
+    focusTarget: () => card,
+    accompanied: () => null,
+    standsFor: () => null,
+    control: () => null,
+    stands: (get) => get(stands.atom),
   });
   const stop = provideDocumentLayer(document, router.layer);
   // The host service's stream starts in a task after the layer is provided.
@@ -564,6 +558,7 @@ async function placingRouter({
   const handedOn = () => router.handedOn(readAtom);
   const end = () => {
     stop();
+    router.end();
     workspace.remove();
     card.remove();
     passage.remove();
@@ -770,6 +765,31 @@ test("a card that can't stand its thread leaves it to the primary, owed back", a
   }
 });
 
+// The user's own navigation can hide the passage a card stands at, as one to a thread in
+// another tab does. The card keeps the thread they are leaving meanwhile, and where the
+// navigation ends with that thread still open, the primary takes it.
+test("a card keeps the thread the user is leaving until their navigation ends", async () => {
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
+  const { router, stands, drawn, end } = await placingRouter();
+  const placed = { key: thread.key, id: thread.id };
+  try {
+    stands.set(true);
+    router.record(thread.id, null);
+    router.reportTravel(retainUserIntent());
+    stands.set(false);
+    assert.deepEqual(drawn(), { ...placed, at: "card", placed: false });
+    router.reportTravel(null);
+    assert.deepEqual(drawn(), { ...placed, at: "primary", placed: true });
+    // Once the primary has it, a later navigation leaves it there.
+    router.reportTravel(retainUserIntent());
+    assert.deepEqual(drawn(), { ...placed, at: "primary", placed: true });
+  } finally {
+    router.reportTravel(null);
+    end();
+  }
+});
+
 // The primary's view of a thread a route to the page alone moves there, as Show on page
 // does, stands until the user has landed on the page's drawing of it; no route lands on
 // that view meanwhile, and the card the route opens records itself as a card asked for.
@@ -793,23 +813,19 @@ test("the primary's view of a thread moved to the page stands until the user lan
     },
   };
   const opened = [];
-  const router = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => ({ place: passage }),
-    primaryPresentation: () => primary,
-    preview: {
-      open: (id, { reader }) => {
-        opened.push(reader);
-        router.record(id, reader);
-        return { presented: presented.promise };
-      },
-      focusTarget: () => card,
-      accompanied: () => null,
-      standsFor: () => null,
-      control: () => null,
-      stands: () => true,
+  const router = threadRouter({ placedAt: () => ({ place: passage }) });
+  router.attachPrimary(primary);
+  router.supplyCard({
+    open: (id, { reader }) => {
+      opened.push(reader);
+      router.record(id, reader);
+      return { presented: presented.promise };
     },
+    focusTarget: () => card,
+    accompanied: () => null,
+    standsFor: () => null,
+    control: () => null,
+    stands: () => true,
   });
   try {
     await router.openPageThread(thread.id, { focus: false, reader: "primary" });
@@ -828,6 +844,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
     assert.equal(await moving, card);
     assert.equal(router.handedOn(readAtom), router.drawn(readAtom));
   } finally {
+    router.end();
     workspace.remove();
     card.remove();
     passage.remove();
@@ -861,12 +878,8 @@ test("a primary reader returning a thenable is drawn in before its destination i
       ownsDestination: (node) => node === view,
     },
   };
-  const router = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => null,
-    primaryPresentation: () => primary,
-  });
+  const router = threadRouter({ placedAt: () => null });
+  router.attachPrimary(primary);
 
   const opening = router.openPageThread(thread.id, { focus: false });
   await afterTask();
@@ -874,6 +887,7 @@ test("a primary reader returning a thenable is drawn in before its destination i
   layoutReady.resolve();
   assert.equal(await opening, view);
   assert.equal(events[1], "destination");
+  router.end();
   workspace.remove();
 });
 
@@ -887,7 +901,7 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
 
   const blocked = Promise.withResolvers();
   let aborted = false;
-  let primary = {
+  const primary = {
     owner: workspace,
     open: (_key, request) => {
       request.signal.addEventListener("abort", () => {
@@ -900,20 +914,16 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
       ownsDestination: (node) => node === view,
     },
   };
-  const router = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => null,
-    primaryPresentation: () => primary,
-  });
+  const router = threadRouter({ placedAt: () => null });
+  const detach = router.attachPrimary(primary);
 
   const opening = router.openPageThread(thread.id, { focus: false });
   await afterTask();
-  primary = null;
-  router.primaryChanged();
+  detach();
   assert.equal(aborted, true);
   assert.equal(await opening, null);
   blocked.resolve();
+  router.end();
   workspace.remove();
 });
 
@@ -1288,6 +1298,7 @@ const placesOf = async () => {
     moves: true,
     resolution: false,
     inside: false,
+    seen: false,
     folded: false,
     kept: [],
   };
@@ -1339,8 +1350,16 @@ test("each place drawing a thread holds news for its own reader", async () => {
   );
   assert.equal(shownIn(state, "panel")?.held, true, "the panel keeps its hold");
   // A measure decided as it was leaves the places as they were, so a reader measuring
-  // again on each pass draws nothing anew.
+  // again on each pass draws nothing anew, and one that finds only that the user now
+  // sees the seat keeps the object the seat draws.
   assert.equal(measured(state, "panel", edited), state);
+  const seen = measured(state, "outlet", edited, {
+    ...MOVES,
+    moves: false,
+    seen: true,
+  });
+  assert.equal(seen.places.outlet?.seen, true);
+  assert.equal(shownIn(seen, "outlet"), shownIn(state, "outlet"));
 });
 
 // A gesture that takes the user to the thread shows what every place holds, as the
@@ -1533,83 +1552,6 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
     drawn.turns.map(({ id }) => id),
     ["opening", "answer", "kept"],
   );
-});
-
-test("a message part draws the pass that paints, and a preparation superseded or cancelled before it paints draws nothing", async (t) => {
-  const { createPrimaryReader } =
-    await import("/runtime/records/thread/primary-reader.js");
-  const { applicationState } = await import("/runtime/state/semantic-state.js");
-  applicationState.identify(1);
-  applicationState.adopt(servedReading("suggestion closes a thread"));
-  const owner = document.createElement("section");
-  const outlet = document.createElement("div");
-  outlet.id = "commit-outlet";
-  owner.append(outlet);
-  document.body.append(owner);
-  const root = agent("commit-question", { kind: "comment", author: "user" });
-  const collection = (text) => ({
-    phase: "ready",
-    threads: readThreadRecords(
-      [servedThread([root, agent("commit-answer", { seq: 2, text })])],
-      NO_DOCUMENT,
-      new Map(),
-      [],
-      [],
-      [],
-      [],
-    ),
-  });
-  // The outlet the reader's view offers for the thread's answer
-  // (records/thread/outlets.js).
-  const parts = (reading) => [
-    {
-      outlet: outlet.id,
-      part: "message",
-      thread: reading.threads[0].key,
-      message: "commit-answer",
-    },
-  ];
-  const reader = createPrimaryReader(
-    owner,
-    {},
-    {
-      reply: {},
-      reaction: {},
-      read: {
-        observeMessage: () => () => {},
-        observeFeedback: () => () => {},
-        observeSummary: () => () => {},
-      },
-    },
-    () => Promise.resolve(),
-  );
-  t.after(() => {
-    reader.unregister();
-    owner.remove();
-  });
-  // What the reader draws by: a page that has read the log, with no gesture in flight.
-  const CONTEXT = { agent: "the agent", ready: true, gestured: [] };
-  const prepare = (reading) =>
-    reader.prepare(CONTEXT, reading, NO_DOCUMENT, parts(reading));
-  await prepare(collection("First answer")).paint();
-  await afterTask();
-  assert.match(outlet.textContent, /First answer/);
-
-  for (const abandoned of ["superseded", "cancelled"]) {
-    const pending = prepare(collection("Never drawn"));
-    let accepted;
-    if (abandoned === "superseded") accepted = prepare(collection("Drawn answer"));
-    else reader.cancel();
-    assert.equal(pending.current(), false, "a preparation abandoned paints nothing");
-    await afterTask();
-    assert.doesNotMatch(outlet.textContent, /Never drawn/);
-    accepted ??= prepare(collection("Drawn answer"));
-    await accepted.paint();
-    await afterTask();
-    assert.match(outlet.textContent, /Drawn answer/);
-    await prepare(collection("First answer")).paint();
-    await afterTask();
-  }
 });
 
 test("news answers only a user turn that still stands", async () => {

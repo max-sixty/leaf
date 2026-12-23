@@ -13,7 +13,8 @@ lf-draft {
   margin: 12px 0;
   background: var(--lf-card);
   font-size: max(var(--lf-entry-floor), 1em);
-  /* The frame wears its editor's ring, inside its edge (base.css, "Where it stands"). */
+  /* The frame wears its editor's ring inside its edge
+     (tokens.css, "Where it stands"). */
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 @media screen {
@@ -29,6 +30,11 @@ lf-draft {
 .lf-draft-body,
 lf-draft > .lf-markdown-body {
   white-space: normal;
+}
+.lf-markdown-body:empty::before {
+  content: "Empty";
+  color: var(--lf-quiet);
+  font-style: italic;
 }
 /* A draft's body stands its blocks as its field draws their lines
    (annotations/composing/text-field.js): one line of its words for each source line
@@ -53,8 +59,16 @@ lf-draft .lf-markdown-body {
      rendered.css). */
   --lf-measure: none;
   --lf-draft-line: 1lh;
+  overflow-wrap: break-word;
+  /* The spaces its lines start with show, as in its field and in a message
+     (rendered.css, `.lf-msg-text > p`). */
+  & > p {
+    white-space: pre-wrap;
+  }
   & [data-lf-gap] {
-    margin-block: calc(attr(data-lf-gap type(<integer>), 0) * var(--lf-draft-line)) 0 !important;
+    --lf-draft-gap: attr(data-lf-gap type(<integer>), 0);
+    margin-block-start: calc(var(--lf-draft-gap) * var(--lf-draft-line)) !important;
+    margin-block-end: 0 !important;
   }
   & [data-lf-gap]:not(pre) {
     padding-block: 0 !important;
@@ -68,19 +82,39 @@ lf-draft .lf-markdown-body {
   }
   & li[data-lf-gap] {
     margin-block-start: 0 !important;
-    padding-block-start: calc(
-      attr(data-lf-gap type(<integer>), 0) * var(--lf-draft-line)
-    ) !important;
+    padding-block-start: calc(var(--lf-draft-gap) * var(--lf-draft-line)) !important;
   }
   & [data-lf-trail] {
-    margin-block-end: calc(
-      attr(data-lf-trail type(<integer>), 0) * var(--lf-draft-line)
-    ) !important;
+    --lf-draft-trail: attr(data-lf-trail type(<integer>), 0);
+    margin-block-end: calc(var(--lf-draft-trail) * var(--lf-draft-line)) !important;
+  }
+  /* Safari 26 reads no typed `attr()`, so there more than two lines draw as three, and
+     any number after the last block as one. */
+  @supports not (width: attr(data-lf-gap type(<length>))) {
+    & [data-lf-gap] {
+      --lf-draft-gap: 3;
+    }
+    & [data-lf-gap="0"] {
+      --lf-draft-gap: 0;
+    }
+    & [data-lf-gap="1"] {
+      --lf-draft-gap: 1;
+    }
+    & [data-lf-gap="2"] {
+      --lf-draft-gap: 2;
+    }
+    & [data-lf-trail] {
+      --lf-draft-trail: 1;
+    }
   }
   /* An empty ATX heading (`#` or `## `) draws as one heading-height row in the
      editor; keep that height in the rendered body so opening the field moves nothing. */
   & :is(h1, h2, h3, h4, h5, h6):empty {
     min-block-size: 1lh;
+  }
+  /* A code span shows every space typed in it, as the field draws it. */
+  & code {
+    white-space: pre-wrap;
   }
 }
 /* In a draft its field can open, a list item's bullet takes no height in its line, as
@@ -101,7 +135,7 @@ lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) .lf-draft-body {
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
 lf-draft > pre {
-  white-space: pre-line;
+  white-space: pre-wrap;
   background: none;
   border: 0;
   border-radius: 0;

@@ -52,8 +52,10 @@ const SendProps = Schema.Struct({
   label: Schema.String,
   action: Schema.String,
   className: Schema.String,
-  // Whether a press would send now (`aria-disabled`), and whether Send stands.
+  // Whether a press would send (`aria-disabled`), whether one waits for a picture to
+  // land (`aria-busy`), and whether Send stands.
   disabled: Schema.Boolean,
+  sending: Schema.Boolean,
   hidden: Schema.Boolean,
   // Whether the box is empty (`data-lf-empty`), and the keys that send it: all of them
   // for `aria-keyshortcuts`, the one its tooltip shows as a chip, if any, and where
@@ -104,6 +106,7 @@ const FrameProps = Schema.Struct({
     Schema.Struct({
       word: Schema.String,
       disabled: Schema.Boolean,
+      sending: Schema.Boolean,
       composing: Schema.Boolean,
     }),
   ),
@@ -201,6 +204,7 @@ const submitAttributes = (send: SendProps) =>
   ({
     "aria-label": send.label,
     "aria-disabled": send.disabled ? "true" : "false",
+    "aria-busy": send.sending ? "true" : undefined,
     "data-lf-tone": "accent",
     "data-lf-empty": send.empty ? "" : undefined,
     hidden: send.hidden ? "" : undefined,
@@ -424,6 +428,7 @@ export const CompositionFrame = Html.component({
             (press) =>
               press
                 .attr("aria-disabled", alternate.disabled ? "true" : "false")
+                .attr("aria-busy", alternate.sending ? "true" : undefined)
                 .on("mousedown", () => undefined, alternate.composing ? {} : keepsFocus)
                 .on("click", FrameMessage.PressedAlternate())
                 .children(alternate.word),

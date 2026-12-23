@@ -1,74 +1,20 @@
 # Live samples
 
-Show working widgets inline, beside a gutter, in a live sample, such as
-`<lf-sample interactive>`. Its contents belong to the surrounding page: choices and
-edits use that page's event log and Undo, and comments reach the same agent. Its widgets demonstrate
-rather than ask, so none of them goes on On Me. Give every widget its own page-wide
-id. This mode has no inner page, panel, Reset or Full view controls:
+A sample shows working widgets, or a whole Leaf page, inside a page or a thread message.
+Choose by what the user should be able to do:
 
-```html
-<lf-sample id="delivery-sample" interactive label="Delivery choices">
-  <lf-options id="delivery-choice">
-    <lf-option id="delivery-standard">Standard delivery</lf-option>
-    <lf-option id="delivery-express">Express delivery</lf-option>
-  </lf-options>
-</lf-sample>
-```
+| The user                                                               | Write                                                       |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------- |
+| only looks at some widgets                                             | `<lf-sample>`: Leaf's widgets inside take no input          |
+| uses some widgets, which record on this page's log but aren't on On Me | `<lf-sample interactive>`                                   |
+| uses a whole Leaf page, comments included, that they can reset         | `<lf-sample>` whose only child is a `template[data-sample]` |
+| uses a page of a fixed height that scrolls inside its frame            | the same with `window`                                      |
 
-Without `interactive` or a template, the contents are quoted and take no input. A
-sample whose one direct child is a `template[data-sample]` is an isolated live page
-instead: the user operates a complete Leaf page inside the surrounding page. Give both
-the sample and the template stable ids, and put the sample page's content and styles
-directly in the template. The sample is a column page unless the template's `class`
-names another Layout, such as `class="layout-workspace"`:
-
-```html
-<lf-sample id="practice" label="practice release note">
-  <template id="practice-page" data-sample>
-    <h1>Weekend service</h1>
-    <p id="service-note">The sample shuttle runs every hour.</p>
-  </template>
-</lf-sample>
-```
-
-Put only the demonstrated page inside the template; labels, your own controls and
-instructions for using the sample go outside it.
-
-The sample uses the parent's layer and has its own event log, so its decisions and
-comments never reach the parent's log or On Me. Its page starts as the sample nears
-the window, so a page can hold many samples and load only those the user reaches; one
-in a shut tab or a closed disclosure starts as it opens. Until then its frame stands
-empty, and the browser's Find can't reach its text.
-
-By default the frame grows to fit the sample's contents. A heading above a `100vh`
-section keeps making the frame taller because the section already fills the frame
-at each new height. The boolean `window` attribute gives the sample a fixed height
-and lets its contents scroll. It also shows the whole Leaf window, including the
-panel and its views.
-
-The user can click or Tab into the sample and use it fully. Escape returns to the
-parent, and Reset starts it fresh from the template. A sample's history is
-temporary, so use an ordinary Leaf page when the history must last. A page
-with a live sample can't be exported (`serving-pages.md`, "Exported files").
-
-In both Firefox and Chromium, any click inside an isolated sample can let a script
-in it overwrite the user's clipboard, even when the click has nothing to do with
-copying. Chromium blocks the sample's Clipboard API writes, but a script can
-still copy selected text with the browser's legacy copy command.
-
-To give the sample a page-wide setting such as `data-annotations="page"`, put it on the
-template.
-
-A thread message can carry a live sample too. It uses the layer of the
-revision showing the message and can load only that revision's saved files, so keep its
-code inline in the template. Its `data-sample-threads` can't name the thread the
-message is in. Each place that shows the message (its thread card and the panel) runs its
-own temporary copy, so words typed inside the frame do not sync across copies and reset
-when the message is opened again.
-
-To start the sample with made-up conversations or decisions, write an inline JSON
-script beside the template, in the same page or message, and name its id in
-`data-sample-events`:
+What the user does in a whole-page sample never reaches this page's log or On Me, and
+is gone on Reset, reload or a restart of the page's server. It has a comment bar of its
+own at its foot, which is the simplest way to write there. This page's bar looks the
+same, so tell the user that a comment outside the sample is a real one, and that nobody
+answers inside.
 
 ```html
 <script id="service-history" type="application/json">
@@ -84,74 +30,110 @@ script beside the template, in the same page or message, and name its id in
       "kind": "reply",
       "author": "agent",
       "parent": "service-question",
+      "title": "Sunday timetable",
       "text": "Yes, both weekend days use this timetable."
     }
   ]
 </script>
-<lf-sample id="service-window" label="weekend service" window>
+<lf-sample id="service" label="weekend service">
   <template id="service-page" data-sample data-sample-events="service-history">
     <h1>Weekend service</h1>
     <p id="service-note">The shuttle runs every hour.</p>
   </template>
 </lf-sample>
+<button commandfor="service" command="--show-thread" value="service-question">
+  Show the Sunday question
+</button>
+<button commandfor="service" command="--reset">Start over</button>
 ```
 
-The array holds ordinary event commands, which `page check` checks against the sample.
-Give an event an `id` when a later event refers to it; Leaf fills in other ids and
-timestamps. Several samples can share one script, and Reset restores it. Keep the
-anchors the events name inside the template, and don't post setup events from a page
-module.
+- **The template holds the sample page's content and `<style>`, and nothing outside it
+  is drawn in the frame.** Leaf drops anything beside the template inside `<lf-sample>`,
+  without a finding, so labels, instructions and your own controls go outside the
+  sample.
+- **Page-wide settings go on the template**: `class="layout-workspace"` for a Layout
+  other than the column, or `data-annotations="page"`. On `<lf-sample>` they do nothing.
+- **Keep the sample in view with what you tell the user to do in it.** With `window`
+  it is three quarters of the window tall, up to 48rem. Put the steps beside it, and
+  make the sample sticky where they are taller than it is. Its own Reset is a small
+  icon, so give the user a button too.
+- **A sample without `window` grows to fit its contents**, so a `100vh` part inside it
+  makes the frame grow without end. Give such a page `window`.
+- **A script in the template** can't use `localStorage` or cookies, which throw there.
+  After any click in the sample it can overwrite the user's clipboard, so run no code
+  there that you wouldn't run on the page.
+- **A frame stays empty until the user nears it** or opens the tab or disclosure
+  around it, and the browser's Find can't reach its text until then.
+- **A page with a live sample can't be exported** to one file.
 
-To start the sample with threads from the parent instead, set `data-sample-threads` on
-the template to their space-separated ids. A thread the parent's log doesn't hold yet is
-skipped, and the content the threads anchor to must exist in the sample. A template uses either `data-sample-events` or `data-sample-threads`, not
-both.
+## Starting conversations and decisions
+
+`data-sample-events` names a JSON script beside the sample, as above. It holds the
+events the sample's log starts with, and Reset returns to them. Give an event an `id`
+where a later event or a button names it; Leaf fills in the rest. A thread is headed
+"Untitled" until it has a title, which an agent's reply can carry as above, or an event
+of its own gives:
+`{ "kind": "thread_title", "author": "agent", "agent": "Agent", "session": "sample", "thread": "service-question", "title": "…" }`.
+To put a comment on a few words, add them to the `anchor` as `"quote"`. Several samples
+can share a script.
+
+To start with threads from this page instead, set `data-sample-threads` on the template
+to their ids, separated by spaces. The passages they stand on must be in the template
+too. Leaf skips an id it doesn't know without a finding, so check that each thread
+shows.
 
 ## Page-script controls
 
-The sample is a sandboxed document. The sandbox keeps each page's DOM, styles,
-functions and storage private. Configure live samples through attributes and Invoker
-Commands, and listen for their lifecycle events:
+A page script can't reach into the frame. It works a sample from outside:
 
-- Listen for the bubbling `lf-sample-ready` after each successful load, including
-  Reset and reload. It carries `detail.sample`. A failed load fires the bubbling
-  `lf-sample-failed` with `detail.sample` and `detail.failure`, the message explaining
-  what failed.
-- Set the `thread-target` attribute on `<lf-sample>` to open a thread or the Threads
-  list inside the sample on load (for example `thread-target="t1"`,
-  `thread-target="panel:t1"`, or `thread-target="panel"`). A button anywhere on the page
-  can trigger `<lf-sample>` declaratively with HTML Invoker Commands
-  (`commandfor="sample-id" command="--show-thread"` with a `value` in the same form as
-  `thread-target`, such as `value="panel:t1"`, to switch or repeat a target, or
-  `command="--reset"` to start a fresh child from the template). A declared page widget can also render `<lf-sample>` with an updated
-  `thread-target` attribute or component key.
+- **`--show-thread` and `--reset`** are the commands a button sends, as above. A
+  `--show-thread` value is a thread's id, `panel:<id>` for the thread in the panel, or
+  `panel` for the list. A command misspelled after its `--`, or a `value` naming no
+  thread, does nothing and gives no finding. Once a button has shown a thread, a Reset
+  opens that thread again. To reset to a page with
+  none open, first press a hidden button that sends `--show-thread` with an empty
+  `value`, from a script.
+- **`thread-target`** on `<lf-sample>` takes the same values and opens that thread each
+  time the sample loads.
+- **`lf-sample-ready`** bubbles from the sample after each load, Reset included, and
+  **`lf-sample-failed`** where one fails. Both carry `detail.sample`, and a failure its
+  reason in `detail.failure`.
 
-These attributes, Invoker Commands and events apply to live samples with a direct template. The
-template selects isolated mode even when `interactive` is present.
+## In a thread message
 
-An ordinary served Leaf page can also appear in a plain `<iframe src="…">`, with its own
-lasting history, inside a page of the same origin or inside another Leaf page this
-machine serves. Give the frame the page's port from `leaf page list` on
-`location.hostname`, e.g. `` `${location.protocol}//${location.hostname}:${port}/` ``,
-so the child stays on the parent's cookie host when a host panel embeds the parent on
-`127.0.0.1`. A framing host can switch threads without reloading the frame by updating
-its fragment to `#thread=<id>` (omitting the one-shot `?t=` handover key after the first
-load). A parent sharing the frame's hostname or loopback can opt into Escape notifications
-by posting `{ type: "leaf-embed", kind: "hello" }` to `iframe.contentWindow` (targeting
-the child origin). Once connected, the framed page posts `{ type: "leaf-embed", kind: "return" }`
-to that parent when Escape reaches the document base. `page check --render` shows a
-stand-in in a frame of another live Leaf page, which is checked on its own.
+A message can hold a sample, with its events script beside it. The sample loads only
+files the current revision saved, so keep its code in the template. The thread card and
+the panel each run a copy of their own, and words typed in either are gone when the
+message is opened again.
+
+## A served page in a frame
+
+To show another page with its own lasting history, put it in a plain `<iframe>`. Build
+its address from the port and path in its `leaf page list` `url`, without the key
+(`?t=…`), and this page's own host name, so that the user's browser may open it:
+`` `${location.protocol}//${location.hostname}:${port}${path}` ``. Changing the address's
+fragment to `#thread=<id>` opens a thread without a reload. To hear when the user
+presses Escape to leave the frame, greet it after each of its loads, at its own origin.
+It then sends this window a `message` whose data is
+`{ type: "leaf-embed", kind: "return" }` on each such Escape:
+
+```js
+frame.addEventListener("load", () => {
+  const hello = { type: "leaf-embed", kind: "hello" };
+  frame.contentWindow.postMessage(hello, new URL(frame.src).origin);
+});
+```
 
 ## Generated samples
 
-A page module can render newly generated Leaf source without changing the surrounding
-page. Import `mountSample` from `/runtime/widget-api.js`, connect an iframe to the
-document, then pass a complete HTML document as `source` and an `AbortSignal` for the
-sample's lifetime:
+A page module can show Leaf source made while the page runs:
 
 ```js
 import { mountSample } from "/runtime/widget-api.js";
 
+const source = `<!doctype html><html lang="en">…</html>`; // the page to show
+const frame = document.createElement("iframe");
+document.querySelector("#preview").append(frame);
 const lifetime = new AbortController();
 const host = await mountSample(frame, { source, signal: lifetime.signal });
 await host.ready;
@@ -160,28 +142,16 @@ lifetime.abort();
 frame.remove();
 ```
 
-To style a preview from the embedding widget, call
-`host.setAppearance({ attributes, properties })` as soon as the host arrives, before
-awaiting `host.ready`. The two maps set attributes and CSS custom properties on the
-child document's root, including after Reset. Each call replaces the previous set.
-Pass `undefined` to clear it.
-
-The host gives the frame the sample's height, and holds a resize the user didn't ask
-for while it would move what they are reading, so set no height on the frame. The
-source uses the layer the parent's revision selects and its captured files. Leaf checks it as an ordinary
-page before serving it, and its native controls use an independent, temporary event
-log. The iframe has an opaque origin: it cannot read the surrounding page's DOM or
-credentials. Generation happens in the parent; a sample cannot issue `Generate`.
-
-`source` and `template` are alternatives: `{template: "authored-template-id"}` mounts a
-declared template through the same API (`extending-leaf.md` points to `widget-api.ts` for
-`mountSample`'s `window` option and the host it returns). A widget's Mount mounts its
-sample with `mountSampleEffect(frame, { template, window })` (or `source`) instead, as
-`lf-sample` does: it takes no signal, since the Mount's scope ends the sample, and Leaf
-announces the frame's first fit as `mountSample` does. Reset
-starts a fresh child from the same source, and aborting the signal destroys the child;
-removing the iframe alone does not, and a frame removed while it loads also keeps one of
-the page's three loading slots, so later samples on the page wait.
-
-`ready` resolves after Leaf upgrades the interface and rejects if startup fails.
-It does not establish that the generated widget meets the user's request.
+- `source` is a complete HTML document. Leaf checks it as it checks a page, and `ready`
+  rejects with what it found. `{ template: "authored-template-id" }` mounts a template
+  instead.
+- The frame must be in the document before the call, or `ready` never settles.
+- Abort the signal to end a sample. Removing the frame alone leaves the sample running,
+  and three removed while they load hold up every later sample.
+- Leaf sets the frame's height. With `window: true`, set it yourself.
+- `host.reset()` starts the sample again.
+  `host.setAppearance({ attributes, properties })` sets attributes and custom properties
+  on the sample's root, through a Reset too. Each call replaces the last. Call it before
+  awaiting `ready` so that the sample first draws with them.
+- In a widget, use `mountSampleEffect(frame, { source, window })` in a Mount. It takes
+  no signal, since the sample ends with the Mount.

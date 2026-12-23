@@ -513,18 +513,27 @@ export function watchShifts({
     if (known?.length === length) return known.rules;
     const rules = [];
     let order = 0;
-    const visit = (list, conditions) => {
+    // `within` is the selector of the style rule a nested rule stands in, which its
+    // own `&` names and its bare declarations apply to.
+    const visit = (list, conditions, within) => {
       for (const rule of list) {
-        if (rule instanceof CSSStyleRule) {
+        let selector = within;
+        if (rule instanceof CSSStyleRule)
+          selector = within
+            ? rule.selectorText.replaceAll("&", `:is(${within})`)
+            : rule.selectorText;
+        if (selector && rule.style) {
           const index = order++;
           if (rule.style.getPropertyValue(property))
-            rules.push({ rule, conditions, order: index });
-        } else if (rule.cssRules)
+            rules.push({ rule, selector, conditions, order: index });
+        }
+        if (rule.cssRules)
           visit(
             rule.cssRules,
             rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule
               ? [...conditions, rule]
               : conditions,
+            selector,
           );
       }
     };
@@ -553,13 +562,16 @@ export function watchShifts({
     ]) {
       const matched = [];
       for (const property of properties)
-        for (const { rule, conditions, order } of rulesStating(sheet, property)) {
+        for (const { rule, selector, conditions, order } of rulesStating(
+          sheet,
+          property,
+        )) {
           const value = rule.style.getPropertyValue(property);
           if (!value || (importantOnly && !priority(rule.style, property))) continue;
           if (!conditions.every(holds)) continue;
           let matches = false;
           try {
-            matches = node.matches(rule.selectorText);
+            matches = node.matches(selector);
           } catch {
             // A selector `matches` cannot take, such as a pseudo-element's.
           }
@@ -588,21 +600,24 @@ export function watchShifts({
       ...(outer.styleSheets ?? []),
       ...(outer.adoptedStyleSheets ?? []),
     ])
-      for (const { rule, conditions } of rulesStating(sheet, "anchor-name")) {
+      for (const { rule, selector: list, conditions } of rulesStating(
+        sheet,
+        "anchor-name",
+      )) {
         if (!conditions.every(holds)) continue;
         // The selector list's top-level members, split outside parentheses.
         const selectors = [];
         let depth = 0;
         let from = 0;
-        [...rule.selectorText].forEach((char, i) => {
+        [...list].forEach((char, i) => {
           if (char === "(") depth++;
           else if (char === ")") depth--;
           else if (char === "," && !depth) {
-            selectors.push(rule.selectorText.slice(from, i));
+            selectors.push(list.slice(from, i));
             from = i + 1;
           }
         });
-        selectors.push(rule.selectorText.slice(from));
+        selectors.push(list.slice(from));
         const named = selectors.some((selector) => {
           const found = /^(.*?)::part\(([^)]*)\)$/s.exec(selector.trim());
           if (!found) return false;
@@ -2438,6 +2453,7 @@ export function watchShifts({
   const presentationState = () => [
     innerWidth,
     innerHeight,
+    window.visualViewport?.height,
     ...presentationMedia.map((query) => query.matches),
   ];
   // Defer the first read until a frame or event arrives: reading `innerWidth` during
@@ -2461,6 +2477,9 @@ export function watchShifts({
     begin(nativePerformance.now());
   };
   listen(window, "resize", presentationChanged);
+  // An on-screen keyboard drawn over the page resizes this alone.
+  if (window.visualViewport)
+    listen(window.visualViewport, "resize", presentationChanged);
   for (const query of presentationMedia) listen(query, "change", presentationChanged);
   // When the page adopted each server reading.
   const readings = new MutationObserver(() => {
@@ -5141,11 +5160,16 @@ export function watchShifts({
     // Native frame starts associate painted shifts; poses are sampled later in the
     // callback's synchronous turn. Retaining that frame cannot retire an earlier
     // input pose its readers still need. All coordinate histories keep the same
-    // earliest required reading, back to the frame a run is judged from.
-    retainedFrom = Math.min(
-      needed,
-      runPrior?.at ?? run?.from.at ?? Infinity,
-      frames[0]?.at ?? -Infinity,
+    // earliest required reading, back to the frame a run is judged from. It never goes
+    // back: a frame can start before the poses of the one before it, and histories
+    // have already dropped what preceded the last floor.
+    retainedFrom = Math.max(
+      retainedFrom,
+      Math.min(
+        needed,
+        runPrior?.at ?? run?.from.at ?? Infinity,
+        frames[0]?.at ?? -Infinity,
+      ),
     );
     for (let i = renderings.length - 1; i >= 0; i--) {
       const rendering = renderings[i];

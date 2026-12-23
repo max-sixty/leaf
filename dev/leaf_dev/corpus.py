@@ -18,8 +18,8 @@ import re
 import tempfile
 from pathlib import Path
 
+from leaf.base.event_reader import read_events
 from leaf.base.state import flocked, replace_bytes
-from leaf.log.event_log import read_events
 from leaf.log.thread_context import sample_events, thread_ids
 from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.kernel import kernel_event_ownership
@@ -218,7 +218,7 @@ def build(inputs: list[Path]) -> str:
         stem = source.stem
         text = source.read_text(encoding="utf-8")
         parsed = SourceDocument(text)
-        label = html.escape(parsed.authoring.title.strip(), quote=True)
+        label = html.escape(parsed.title, quote=True)
         # Keep source order: an inline override after a linked stylesheet must
         # still win. Assets inside main already travel with the page body.
         authored_assets.extend(

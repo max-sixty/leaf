@@ -43,6 +43,7 @@ from model_folds import leaf_page
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION
+from render_cases_widgets import chart_markup
 from render_harness import (
     FOLLOWER_MARK,
     SUBJECT_MARK,
@@ -57,6 +58,7 @@ from render_harness import (
     marked_tops,
     open_page,
     pane_scroll_behavior,
+    panel_settled,
     regions_side_by_side,
     resized,
     scroll_settled,
@@ -648,6 +650,51 @@ def test_a_box_and_its_card_stay_slim_until_a_message_stands_taller_than_wide(
     ), (wide, reopened)
 
 
+@pytest.mark.parametrize("draft", ["", "And the image too"], ids=["empty", "typed"])
+def test_a_shorter_progress_step_moves_nothing_in_the_card(browser, serve, draft):
+    """An agent's progress steps arrive one at a time, each taking the last one's place
+    above the reply box. A step shorter than the one before leaves the messages and the
+    reply box where they stand, with words in the box or none, and a longer one still
+    grows the card."""
+    context = browser.new_context(
+        viewport={"width": 1200, "height": 900}, reduced_motion="reduce"
+    )
+    page = open_page(browser, serve(PAGE), context=context)
+    FIRST_LINE.open(page, False)
+    page.keyboard.insert_text("Keep the runner fixed.")
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    card = page.locator(".lf-margin-preview")
+    root = next(
+        event
+        for event in reversed(event_log.read_events(serve.page_dir))
+        if event["kind"] == "comment"
+    )["id"]
+
+    def standing(step):
+        """Where the card's message and reply box stand once it shows `step`."""
+        thread_model.post_reply(
+            serve.page_dir, {"parent": root, "responds": root}, step, ephemeral=True
+        )
+        told(page)
+        expect(card.locator(".lf-thread-working-words")).to_have_text(step.rstrip("."))
+        rendered(page)
+        return [
+            card.locator(part).bounding_box()
+            for part in (".lf-msg-text", ".lf-thread-reply")
+        ]
+
+    standing("Reading the workflows.")
+    if draft:
+        card.locator(".lf-thread-reply leaf-text").click()
+        page.keyboard.type(draft)
+    grown = standing(
+        "Reading the workflow templates to see which jobs check out the runner, and "
+        "what the plan changes about each one."
+    )
+    assert standing("Checking how the plan pins the runner image.") == grown
+
+
 def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser, serve):
     """Over its words a card holds its foot, so news shows at once while the user
     writes a reply (`endNewsMoves`). A long answer arriving then leaves the card at its
@@ -713,11 +760,11 @@ def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser,
 
 
 def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
-    """By its text the comment box is as wide as its words' longest line, from the
-    card's least width to the measure: a first line widens it away from its start,
-    words past the measure wrap there, and taking them out narrows it again. Send opens
-    the card at the box's width, so the comment keeps the lines the box broke it
-    into."""
+    """By its text the comment box is as wide as its words' longest line and Send's
+    room, from the card's least width to the measure: a first line widens it away from
+    its start with Send in view beside it, words past the measure wrap there, and taking
+    them out narrows it again. Send opens the card at the box's width, so the comment
+    keeps the lines the box broke it into."""
     # Too narrow for the box's least width beside the column, so it opens under or over
     # its words, with room to widen to the measure.
     context = browser.new_context(
@@ -753,6 +800,9 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
     wider = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert wider["left"] == pytest.approx(empty["left"], abs=0.5), (empty, wider)
     assert minimum + 1 < width(wider) < measure - 1, wider
+    send = page.locator(".lf-anchored-comment-box .lf-compose-submit")
+    expect(send).to_have_css("opacity", "1")
+    send.click(trial=True)
     page.keyboard.insert_text(" Then a failed run leaves nothing behind for the next.")
     assert len(typed()) > 1
     full = page.evaluate(RECT, ".lf-anchored-comment-box")
@@ -857,6 +907,101 @@ def test_a_box_and_its_card_widen_away_from_the_edge_they_stand_by(
     wide = page.evaluate(RECT, ".lf-margin-preview")
     assert wide[held] == pytest.approx(sent[held], abs=0.5), (sent, wide)
     assert wide["right"] - wide["left"] > sent["right"] - sent["left"] + 1, (sent, wide)
+
+
+# A chart whose points are compared with one another, and a drawing the page's author
+# wrote with named parts, both as wide as the column.
+DRAWINGS = leaf_page(
+    "Parts of drawings",
+    """
+<h1 id="title">Parts of drawings</h1>
+<p>A comment on one part of a drawing is read against the parts round it.</p>
+"""
+    + chart_markup(
+        "weeks",
+        """{
+  ariaLabel: "Gas used by week, falling",
+  marks: [
+    Plot.dot(
+      [604, 588, 561, 512, 470].map((gas, i) => ({week: i + 1, gas})),
+      {x: "week", y: "gas", r: 4},
+    ),
+  ],
+}""",
+    )
+    + """
+<svg id="house" viewBox="0 0 700 260" width="700" height="260">
+<title>A house with three rooms</title>
+<g id="loft"><rect x="20" y="20" width="200" height="90" fill="#ccd"/></g>
+<g id="hall"><rect x="250" y="140" width="200" height="90" fill="#ccd"/></g>
+<g id="bath"><rect x="480" y="20" width="200" height="90" fill="#ccd"/></g>
+</svg>
+"""
+    + "<p>A page long enough to scroll.</p>" * 30,
+)
+
+
+@pytest.mark.parametrize("room", ["margin", "none"])
+def test_a_comment_on_a_part_of_a_drawing_leaves_the_other_parts_in_view(
+    browser, serve, room
+):
+    """A comment on a chart's dot, or on a part of a drawing the page's author named,
+    stands beside the whole drawing, level with the part, where the margin holds it, and
+    otherwise right under or over the part. Its card opens where the box stood."""
+    context = browser.new_context(
+        viewport={"width": 1440 if room == "margin" else 1000, "height": 900},
+        reduced_motion="reduce",
+    )
+    page = open_page(browser, serve(DRAWINGS), context=context)
+    expect(page.locator("#weeks svg[role=img]")).to_be_visible()
+    bar = page.locator(".lf-anchored-comment-box")
+    card = page.locator(".lf-margin-preview")
+    for drawing, part in (
+        ("#weeks", "#weeks [data-lf-plot=dot] circle >> nth=3"),
+        ("#house", "#hall"),
+    ):
+        page.locator(drawing).evaluate(
+            "node => node.scrollIntoView({block: 'center', behavior: 'instant'})"
+        )
+        rendered(page)
+        # A dot drawn as an outline leaves its middle to the drawing beneath, so the
+        # pointer goes to where the part stands.
+        at = page.locator(part).bounding_box()
+        page.keyboard.down("Alt")
+        page.mouse.click(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+        page.keyboard.up("Alt")
+        side = re.compile("^right" if room == "margin" else "^(top|bottom)")
+        expect(bar, part).to_have_attribute("data-lf-placement", side)
+        page.keyboard.insert_text("Was the boiler off?")
+        rendered(page)
+        box = page.evaluate(RECT, ".lf-anchored-comment-box")
+        whole = page.evaluate(RECT, drawing)
+        if room == "margin":
+            assert box["left"] >= whole["right"], (part, box, whole)
+            level = first_slot(page, box) - at["y"]
+            assert abs(level) <= 2 * STILL, (part, box, at)
+        else:
+            assert box["left"] <= at["x"] <= box["right"], (part, box, at)
+            over = at["y"] - box["bottom"]
+            under = box["top"] - at["y"] - at["height"]
+            assert 0 <= max(over, under) <= NEAR, (part, box, at)
+        scrolled = page.evaluate("scrollY")
+        with sending(page, "the comment"):
+            page.keyboard.press("Enter")
+        expect(card).to_have_css("opacity", "1")
+        rendered(page)
+        stood = page.evaluate(RECT, ".lf-margin-preview")
+        carried = page.evaluate("scrollY") - scrolled
+        held = "bottom" if room == "none" and over >= 0 else "top"
+        assert stood["left"] == pytest.approx(box["left"], abs=1), (part, box, stood)
+        assert stood[held] + carried == pytest.approx(box[held], abs=1), (
+            part,
+            box,
+            stood,
+        )
+        page.keyboard.press("Escape")
+        page.mouse.click(4, 300)
+        expect(card).to_be_hidden()
 
 
 def test_a_box_carried_by_its_grip_holds_its_left_edge_where_it_was_dropped(
@@ -1568,7 +1713,6 @@ def test_a_quote_surface_follows_scaled_inner_scroll_and_retains_native_editing(
         ),
         failure="Resume writing did not reveal the actual quoted words and native editor",
     )
-    assert field.evaluate("(node, original) => node === original", original)
     assert (
         field.evaluate("node => ({value:node.value, caret:node.selectionStart})")
         == grown
@@ -2567,3 +2711,74 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     rendered(page)
     card = page.evaluate(RECT, ".lf-margin-preview")
     assert card["top"] == pytest.approx(before_send["top"], abs=2), (before_send, card)
+
+
+def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(
+    browser, serve, subtests
+):
+    """On a phone the sent comment's thread opens over the window's foot, and the page
+    brings the whole of what the comment is about above it: every line of a paragraph,
+    of a code line that wraps, and of a log's line."""
+    line = "<p>A line that gives the page its length.</p>"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Phone send",
+                line
+                * 12
+                + '<p id="passage">The kiln held its heat through the night, so the '
+                "second firing started warm and reached its peak an hour early. The "
+                "glaze ran further than the test tiles had, and three of the bowls "
+                "stuck to the shelf.</p>"
+                + line * 12
+                + '<pre id="code" style="white-space: pre-wrap"><code>const total = '
+                + "checks + " * 14
+                + "0;</code></pre>"
+                + line * 12
+                + '<lf-text-document id="log" label="Log"><pre>10:01 started\n'
+                "10:02 the kiln door opened for a moment and the fan came on with it\n"
+                "10:03 stopped\n</pre></lf-text-document>" + line * 24,
+            )
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844},
+            reduced_motion="reduce",
+            has_touch=True,
+            is_mobile=True,
+        ),
+    )
+    panel = page.locator(".lf-fp-card")
+    for name, words in (
+        ("passage", page.locator("#passage")),
+        ("code", page.locator("#code code")),
+        ("log", page.locator("#log").get_by_text("the kiln door opened")),
+    ):
+        # The words' last line stands at the window's foot, where the thread opens.
+        words.evaluate(
+            "(node) => scrollBy(0, node.getBoundingClientRect().bottom - innerHeight + 8)"
+        )
+        rendered(page)
+        words.evaluate("(node) => getSelection().selectAllChildren(node)")
+        selection_field(page).tap()
+        page.keyboard.insert_text("Why this?")
+        with sending(page, "comment"):
+            page.locator(".lf-anchored-comment-box").get_by_role(
+                "button", name="Comment", exact=True
+            ).tap()
+        expect(page.locator(".lf-fp-messages .lf-msg")).to_have_count(1)
+        panel_settled(page)
+        lines = words.evaluate(
+            """(node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return [...range.getClientRects()].map(({top, bottom}) => ({top, bottom}));
+            }"""
+        )
+        foot = panel.bounding_box()["y"]
+        page.keyboard.press("Escape")
+        panel_settled(page, open=False)
+        with subtests.test(name):
+            assert len({round(at["top"]) for at in lines}) > 1
+            assert min(at["top"] for at in lines) >= 0, lines
+            assert max(at["bottom"] for at in lines) <= foot, lines

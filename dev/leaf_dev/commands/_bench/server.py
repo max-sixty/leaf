@@ -11,7 +11,7 @@ lines of Python it runs (`lines_run`):
 - `append`: admitting one more event like the log's last, where it has one, in the
   transaction every writer takes (`event_contracts.append_admitted`);
 - `delivery`: what `leaf wait` hands the agent of everything no ack has passed,
-  captured, frozen and read (`delivery.batch_data`);
+  read and recorded (`delivery.batch_data`);
 - `agent`: `leaf page state` for the page;
 - `cold`: `leaf page state` for the page as a command takes it, with none of the
   page's readings kept (`page_memory`);
@@ -146,8 +146,8 @@ def write_log(page: Path, commands: list[dict]) -> None:
     first. A copy renames only the ids and words its command names, so a field
     admission derives from the document, such as the authored cards a move lies
     among, has to be the same for every command of a shape. The one exception is
-    the element a message's section names, which a copy derives again as admission
-    does (`placed_element`), since commands of one shape name different sections.
+    what the document said of the elements it names, which a copy derives again as
+    admission does (`recorded_facts`), since commands of one shape name different ones.
     The last one is checked against its copy, and a collection that breaks this
     fails here.
 
@@ -156,12 +156,14 @@ def write_log(page: Path, commands: list[dict]) -> None:
     cost the square of the log to build one. Admission derives the same fields for
     events that differ only in the ids and numbers they name, so a copy of what it
     made of the first stands for the rest."""
-    from leaf.log.event_log import jsonl_line, new_event_id, read_events
+    from leaf.base.event_reader import read_events
+    from leaf.log.event_log import jsonl_line, new_event_id
     from leaf.records.event_contracts import (
         admitting_registry,
         append_admitted,
-        placed_element,
+        recorded_facts,
     )
+    from leaf.records.event_meaning import AdmissionReadings
     from leaf.records.page_view import PageView
     from leaf.records.transaction import PageTransaction
 
@@ -191,9 +193,9 @@ def write_log(page: Path, commands: list[dict]) -> None:
         template, record = admitted[key]
         copy = renamed(record, names(template, command))
         copy.pop("seq")
-        if "element" in copy:
-            copy.pop("element")
-            copy = placed_element(view, copy, admitting_registry(view, copy))
+        if "facts" in copy:
+            readings = AdmissionReadings(view, [], admitting_registry(view, copy))
+            copy["facts"] = recorded_facts(copy, readings)
         if index == last[key]:
             made = admit(command)
             if _unstamped(made) != _unstamped(copy):
@@ -285,8 +287,7 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
     from leaf.agents.delivery import (
         batch_data,
         deliverable,
-        delivery_reading,
-        freeze_delivery,
+        record_delivery,
     )
     from leaf.base import page_memory
     from leaf.commands.agent_state import cmd_page_state
@@ -302,9 +303,7 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
     def delivery():
         with PageTransaction(page) as transaction:
             if batch := deliverable(transaction):
-                delivery_reading(
-                    freeze_delivery([batch_data(page, transaction, batch)])
-                )
+                record_delivery([batch_data(page, transaction, batch)])
 
     def cold():
         kept = page_memory._memories
@@ -384,7 +383,7 @@ def measure_server(
     appends first, as a click does before its reading, and its versions come after
     every round, since a new one leaves the appended events on an earlier
     revision."""
-    from leaf.log.event_log import read_events
+    from leaf.base.event_reader import read_events
 
     # The pages' claims, deliveries and presence stay out of the machine's own.
     state = directory / "state"

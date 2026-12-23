@@ -25,6 +25,8 @@ interrupted turn left input nothing will carry (`wake.wake_interrupted`). Each r
 also dispatches model title inference (`thread_titles.title_untitled_threads`) for open
 untitled threads once the claimant can answer, so a session's first page whose
 follower starts after `leaf server start` or `leaf page claim` still gets model titles.
+Each change also sets `moved`, which the render check of handed-over work sleeps on
+(`handover_pass.HandoverPass`).
 The lifetime supervisor runs independently: a page writer holding the transaction
 must never prevent a stop. A failure in page-listing publication is recorded in
 `observations.jsonl` (`page_listing_publication_failed`), once while its traceback
@@ -68,6 +70,7 @@ class PageListingPublisher:
         self.live_until = 0.0
         self.transition = None
         self.listing = None
+        self.moved = threading.Event()
         self._titled_for: tuple[str, str] | None = None
         self._wake = threading.Event()
         self.path = page_listing_path(page_dir)
@@ -128,12 +131,15 @@ class PageListingPublisher:
             and PAGE_LISTING.file(self.path).is_file()
         ):
             return
+        # Read before the fold, so that a deadline passing during it is due at once.
+        now = time.time()
         # Only an idle harness record with no watcher can mean an interrupted turn
         # left input nothing carries; `wake.wake_interrupted` decides from there.
         assert live is not None
         wake_interrupted(self.page_dir, live)
         listing, self.reading, self.live = self.service.page_listing()
-        now = time.time()
+        # Once the fold has taken a change in, no later look finds it moved.
+        self.moved.set()
         deadline = listing["activity"]["next_transition_at"]
         activity_due = (
             datetime.fromisoformat(deadline).timestamp() if deadline else None

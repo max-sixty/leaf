@@ -10,7 +10,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { aimScroll, stepTo, readerScroll, scrollsFor } from "/runtime/dom/scrolling.js";
+import { finishGlides, glideTo } from "/runtime/dom/arrivals.js";
+import {
+  aimScroll,
+  followEnd,
+  readerScroll,
+  scrollsFor,
+  stepTo,
+} from "/runtime/dom/scrolling.js";
 
 test("the browser scrolls for a wheel, and for a scroll key a control leaves it", () => {
   const button = document.createElement("button");
@@ -173,5 +180,32 @@ test("opposite steps of a fractional page return to the top immediately", () => 
   assert.equal(box.scrollTop, 160);
   stepTo(box, box.scrollTop - page);
   assert.equal(box.scrollTop, 0, "u left the box short of its top");
+  box.remove();
+});
+
+test("an entry drawn during a glide keeps the reader at the end only where the glide goes there", () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  let top = 150;
+  let height = 300;
+  Object.defineProperties(box, {
+    scrollTop: { get: () => top },
+    scrollHeight: { get: () => height },
+    clientHeight: { get: () => 100 },
+  });
+  box.scrollTo = (/** @type {ScrollToOptions} */ { top: to = top }) => {
+    top = to;
+  };
+  const end = followEnd(box);
+  glideTo(box, 200);
+  height += 20;
+  end.check();
+  assert.equal(top, 220, "d to the end stopped at the end it was pressed at");
+  glideTo(box, 120);
+  height += 20;
+  end.check();
+  assert.equal(top, 220, "u was taken back to the end");
+  finishGlides();
+  end.stop();
   box.remove();
 });

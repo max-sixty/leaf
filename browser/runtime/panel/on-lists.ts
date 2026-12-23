@@ -16,18 +16,18 @@ import {
 } from "./panel-state.js";
 import { closePanel, openPanel } from "./panel-nav.js";
 import { growView, heldHeight } from "./box-motion.js";
-import type { PlanStep } from "./on-list-view.js";
+import type { PlanStepProps } from "./on-list-view.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { PanelAct, tellView } from "./panel-events.js";
-import type { ServedPlanStep } from "../../types/contract.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentSays, runOf, type WordPart } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
 import type { createUndo } from "../records/undo.js";
 import type { createOnListActions } from "../state/on-list-api.js";
-import { inlineText, type Inline } from "../lib/inline.js";
+import { inlineText, joinInline, type Inline } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
+import { commentOnTarget } from "../annotations/composing/box-acts.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -46,7 +46,12 @@ import { ownTaskWord, workflowStep } from "../records/thread/workflow.js";
 import { offlineInteractive, runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
-import { planAtom, onListsAtom, type OnLists } from "../state/on-list-api.js";
+import {
+  planAtom,
+  onListsAtom,
+  type OnLists,
+  type PlanStep,
+} from "../state/on-list-api.js";
 import {
   asksQuestion,
   emptyOnList,
@@ -113,73 +118,74 @@ const ageProps = (ts: string, get: AtomRead = readAtom): AgeProps => ({
   text: shortAgo(get, ts),
 });
 
-// A step's face: where it stands, and for an ended one how it ended.
-const planFace = (step: ServedPlanStep) =>
-  step.state === "ended" ? (step.outcome ?? "done") : step.state;
+// Where a step stands, and for an ended one how it ended.
+const planFace = ({ outcome, lead }: PlanStep) =>
+  outcome ?? (lead.state === "ended" ? "done" : lead.state);
 
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
-// says so in the word its item says on every other surface.
-const planWord = (step: ServedPlanStep) =>
-  step.state === "stalled" ||
-  step.state === "on_hold" ||
-  step.state === "later" ||
-  step.reason !== null
-    ? ownTaskWord(step).text
-    : PLAN_STATES[step.state === "ended" ? (step.outcome ?? "done") : step.state];
+// says so in the word its record says on every other surface, and one waiting on the
+// user says that.
+const planWord = (step: PlanStep) => {
+  const face = planFace(step);
+  if (
+    step.outcome === null &&
+    (face === "stalled" ||
+      face === "on_hold" ||
+      face === "later" ||
+      step.lead.reason !== null)
+  )
+    return ownTaskWord(step.lead).text;
+  return face === "waiting" && step.lead.next_actor === "user"
+    ? "Waiting on me"
+    : PLAN_STATES[face as keyof typeof PLAN_STATES];
+};
 
-// Each goal counts its children (plans.py). A task at the top of the plan
-// is also a step in its own right, including on a plan with no headings.
-function planProgress(goals: readonly ServedPlanStep[]) {
+// The goals with work still to do. A finished one is among what the agent has done.
+const openGoals = (get: AtomRead) => get(planAtom).filter((goal) => goal.open);
+function planProgress(goals: readonly PlanStep[]) {
   let done = 0;
   let total = 0;
   for (const goal of goals) {
     done += goal.done;
     total += goal.total;
-    if (goal.item && goal.outcome !== "dropped") {
-      total++;
-      if (goal.outcome === "done") done++;
-    }
   }
   return { done, total };
 }
 
-function planStepProps(step: ServedPlanStep, path: string, get: AtomRead): PlanStep {
+function planStepProps(step: PlanStep, get: AtomRead): PlanStepProps {
+  const { record, lead, steps } = step;
   const face = planFace(step);
+  const start = "start" in record ? record.start : null;
+  const onUser = step.outcome === null && lead.next_actor === "user";
   return {
-    key: path,
+    key: record.id,
     face,
     word: planWord(step),
     mark: PLAN_MARKS[face],
-    title: step.title ?? "",
-    onUser: step.next_actor === "user",
+    title: onListTitleWith(get, record),
+    onUser,
     runningAge:
-      step.next_actor !== "user" && step.state === "running" && step.start
-        ? ageProps(step.start.ts, get)
-        : null,
-    runningText: step.start ? step.start.text : null,
-    detail: step.start
+      !onUser && record.state === "running" && start ? ageProps(start.ts, get) : null,
+    runningText: start ? start.text : null,
+    detail: start
       ? null
-      : step.detail
-        ? [agentSays(step.detail)]
-        : step.waiting_on
-          ? runOf(ownTaskWord(step))
+      : record.end?.detail
+        ? [agentSays(record.end.detail)]
+        : record.state === "on_hold"
+          ? runOf(ownTaskWord(record))
           : null,
-    steps: step.steps.map((child, i) => planStepProps(child, `${path}.${i}`, get)),
+    steps: steps.map((child) => planStepProps(child, get)),
   };
 }
 
-// Each goal of the plan: a heading over its steps, with how many are done, or a
-// task or question at the top, drawn as a step is, its own steps under it.
-const planCards = (goals: readonly ServedPlanStep[], get: AtomRead) =>
-  goals.map((goal, i) => ({
-    key: `goal:${i}`,
-    item: Boolean(goal.item),
-    title: goal.title ?? "",
-    done: goal.done,
-    total: goal.total,
-    steps: goal.item
-      ? [planStepProps(goal, `goal:${i}`, get)]
-      : goal.steps.map((child, j) => planStepProps(child, `goal:${i}.${j}`, get)),
+// Each goal: a heading over its steps, with how many are done.
+const planCards = (goals: readonly PlanStep[], get: AtomRead) =>
+  goals.map(({ record, done, total, steps }) => ({
+    key: record.id,
+    title: onListTitleWith(get, record),
+    done,
+    total,
+    steps: steps.map((step) => planStepProps(step, get)),
   }));
 
 // What the agent's list calls an item: a task of its own, or the reply or answer it
@@ -261,13 +267,11 @@ export function createOnLists({
   onListActions,
   withdraw,
   onMe,
-  commentOnTarget,
   hasPrimaryReader,
 }: {
   onListActions: ReturnType<typeof createOnListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   onMe: ReturnType<typeof createOnListWalk>["onMe"];
-  commentOnTarget: (target: NonNullable<ReturnType<typeof aimTargetAt>>) => unknown;
   // Whether the page's threads are drawn by the panel's own reader (thread.js).
   hasPrimaryReader: () => boolean;
 }) {
@@ -608,7 +612,7 @@ export function createOnLists({
     const finished = lists.done.filter(({ id }) => !shown.has(id));
     const doneOpen = unfolded(get).has("done:user");
     const groups: Group[] = onMe
-      .groupsWith(get, items, grouping, held)
+      .groupsWith(get, items, grouping, carrying)
       .map((group) => ({
         key: group.key,
         title: group.title,
@@ -655,7 +659,7 @@ export function createOnLists({
         summary: workSummary(byState, done, get),
       };
     }
-    const goals = get(planAtom)?.steps ?? [];
+    const goals = openGoals(get);
     const doneOpen = unfolded(get).has("done:agent");
     const drawing = new Set<string>();
     const groups: Group[] = [
@@ -683,7 +687,10 @@ export function createOnLists({
       const progress = planProgress(goals);
       groups.unshift({
         key: "plan",
-        title: ["Plan", ...goals.map((goal) => goal.title)].filter(Boolean).join(" · "),
+        title: joinInline(
+          ["Plan", ...goals.map(({ record }) => onListTitleWith(get, record))],
+          " · ",
+        ),
         count: `${progress.done} of ${progress.total}`,
         folds: true,
         open,
@@ -738,7 +745,7 @@ export function createOnLists({
     const now =
       work.find((each) => each.line && each.line.text !== each.word?.text)?.line ??
       null;
-    const goals = get(planAtom)?.steps ?? [];
+    const goals = openGoals(get);
     const [last] = done;
     return {
       inHandCount: work.length,

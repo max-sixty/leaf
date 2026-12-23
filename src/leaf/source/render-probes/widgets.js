@@ -2,7 +2,6 @@ import {
   ADDRESSABLE,
   DIRECT_PRESSES,
   inChrome,
-  textNodesUnder,
   offered,
   readAtom,
   drawsAbsentParts,
@@ -176,94 +175,6 @@ export function undeclaredAttrs(declarations, globalAttributes) {
   return found;
 }
 
-// The two sides of the settlement contract, compared on the rendered page. The mark —
-// data-lf-state on a holder — is the paint of a logged decision by each widget's
-// `Seat` (host/widget-seat.js, `applyRetiredChildren`) for CSS to style; the anchor pass
-// retires slots by the application's reading of the same decision, never by the mark.
-// What can still go wrong is a family's, and both failures render perfectly: a module
-// that writes the mark where the log decided nothing styles words as settled that the
-// page still reads, and a settled slot can show its words anyway — a later layer's
-// rule outranking the default hide, a module re-showing what it folded — leaving the
-// user selecting words no comment can anchor to, with the refusal arriving later, at
-// `leaf thread create`, nowhere near the mistake. So the expected outcome comes from the
-// file's reading (`decisions`, folded over this version's log), never from the page,
-// and the page answers only for what it shows.
-//
-// The words walk is textNodesUnder's `unsilenced` reading, on purpose: the anchor
-// pass's `says` already skips a settled holder's slots, so asking it whether the
-// retired words are gone would let the decision answer for the screen. What it keeps
-// of that reading is the boundary — declared shadow roots, the same trees replay's
-// elementById marks across, which is why the holders are found through openRoots
-// too — and the chrome test: a declared label is the page's words, so a
-// settled slot still showing one is still showing words. The visibility guards are
-// `coveredWords`' (words.js), for its reasons: [hidden] holds until-found content whose
-// boxes report as last laid out, and visibility and opacity hide with layout intact.
-// One scheme, since the palettes carry no geometry between them. Replay installs a
-// fold's terminal DOM synchronously: the runtime's motion() refuses animation while it
-// is projecting state or before presentation. The gate's global `pageSettled` fact
-// separately holds independently authored motion before any reading starts. This
-// reading stays synchronous: waiting on `Animation.finished` here would give
-// page.evaluate a promise the driver cannot interrupt if the compositor stops.
-/** @param {{id: string, outcome?: string | null, slots: string[]}[]} holders */
-export function retiredSlots(holders) {
-  const all = openRoots(document);
-  const find = (/** @type {string} */ id) => {
-    for (const r of all) {
-      const el = r.getElementById(id);
-      if (el) return el;
-    }
-    return null;
-  };
-  const found = [];
-  const showing = (/** @type {Element} */ slot) => {
-    for (const seg of textNodesUnder(slot, "unsilenced")) {
-      const n = seg.node,
-        el = n.parentElement;
-      if (!n.data.trim() || !el) continue;
-      if (el.closest(".lf-chrome, .lf-quiet, [hidden]")) continue;
-      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
-        continue;
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      for (const box of range.getClientRects())
-        if (box.width > 1 && box.height > 1) return n.data.trim().slice(0, 40);
-    }
-    return null;
-  };
-  for (const h of holders) {
-    const el = find(h.id);
-    if (!el || inChrome(el) || el.matches("[data-lf-exhibit] *")) continue;
-    const mark = el.getAttribute("data-lf-state");
-    const at = locate(el);
-    if (mark !== (h.outcome ?? null)) {
-      found.push({ code: "settlement-mark", at, mark, outcome: h.outcome });
-      continue;
-    }
-    const seatedContainer = el.querySelector(
-      ":scope > [data-lf-authored], :scope > * > [data-lf-authored]",
-    );
-    const slotRoots = [
-      ...(seatedContainer ? [seatedContainer] : []),
-      el,
-      ...(el.shadowRoot ? [el.shadowRoot] : []),
-    ];
-    for (const tag of h.slots)
-      for (const root of slotRoots)
-        for (const slot of root.querySelectorAll(`:scope > ${tag}`)) {
-          const words = showing(slot);
-          if (words === null) continue;
-          found.push({
-            code: "retired-slot",
-            at,
-            outcome: h.outcome,
-            slot: tag,
-            words,
-          });
-        }
-  }
-  return found;
-}
-
 // A pixel difference smaller than this is layout rounding.
 const ROUNDING = 1;
 
@@ -312,8 +223,7 @@ const overflowsVertically = (box) => box.scrollHeight > box.clientHeight + ROUND
 // A box is its nearest Leaf widget's, across shadow roots, so a vendored component's
 // scroller answers to the widget that placed it. A field the user writes in keeps its
 // own box as they type, so form controls, text fields and editable regions are left
-// out. This writes the page, so only a page nothing reads again, such as the report's
-// page of worked examples, is read this way.
+// out. This writes the page, so only a page nothing reads again is read this way.
 /** @param {string[]} tags */
 export function heldScrollers(tags) {
   const page = pageDocument();
@@ -362,17 +272,17 @@ export function heldScrollers(tags) {
   return found;
 }
 
-// Each answer of a question one of `tags`' widgets asks whose keys answer it from
-// elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
-// no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
+// Each answer not yet given of a question one of `tags`' widgets asks whose keys answer it
+// from elsewhere (its `contextKeys`, which work wherever the user is in the question) and
+// which no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
 // which names the command it shows a key of, effect-widget.ts), or a margin entry
 // answering it (features/contribution-controls.ts, `entryFace`). A key the page never
 // shows works only for a user who already knows it (extending-leaf.md, "Commands and
-// keyboard routes"). The widget offers its question's answers whatever the user is on
-// (records/questions/offered.ts), and the question's name stands on the asking widget
-// (state/work/source.ts, `questionScope`), so the reading is the same wherever
-// the user is. A dependency's widget nested in one of `tags`' answers for its own
-// questions.
+// keyboard routes"). A given answer may show its receipt where its key stood. The widget
+// offers its question's answers whatever the user is on (records/questions/offered.ts),
+// and the question's name stands on the asking widget (state/work/source.ts,
+// `questionScope`), so the reading is the same wherever the user is. A dependency's
+// widget nested in one of `tags`' answers for its own questions.
 /** @param {string[]} tags */
 export function unshownContextKeys(tags) {
   const own = new Set(tags);
@@ -394,8 +304,8 @@ export function unshownContextKeys(tags) {
     const owner = places.find((place) => own.has(place.localName));
     if (!owner) continue;
     for (const { answers } of offered(readAtom, question))
-      for (const { command, keys } of answers) {
-        if (!keys.length) continue;
+      for (const { command, keys, chosen } of answers) {
+        if (!keys.length || chosen) continue;
         const face = `[data-lf-key-for="${CSS.escape(command)}"]`;
         if (places.some((place) => place.querySelector(face))) continue;
         const key = `${owner.localName}#${owner.id}#${command}`;

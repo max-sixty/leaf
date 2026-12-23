@@ -17,7 +17,7 @@ import {
 } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
 import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
-import { gatingTasks, outline } from "./plan.js";
+import { gatingTasks, goalNames } from "./plan.js";
 
 // What waits on the user: a question, or a task handed back to send again.
 
@@ -25,7 +25,7 @@ import { gatingTasks, outline } from "./plan.js";
 const MyWorkReading = UiAtom.share(
   Atom.make((get) => {
     const { phase, work, unanswered } = readWork(get);
-    const { goals } = get(outline);
+    const goals = get(goalNames);
     const topics = new Map(
       readThreads(get).threads.map((thread) => [thread.id, thread.title]),
     );
@@ -48,7 +48,7 @@ const MyWorkReading = UiAtom.share(
           source.kind === "message"
             ? "Reply"
             : source.kind === "update"
-              ? "Review resend"
+              ? "Send it again"
               : "Answer",
       };
     };
@@ -97,9 +97,7 @@ const MyWork = Html.component({
       const body = root.attr("role", "region").attr("aria-label", "On Me");
       if (phase !== "ready")
         return body.children(
-          empty(
-            phase === "offline" ? "On Me is unavailable offline" : "Loading On Me…",
-          ),
+          empty(phase === "offline" ? "On Me couldn't be loaded" : "Loading On Me…"),
         );
       return body.children(
         h.div

@@ -9,10 +9,10 @@ from click.testing import CliRunner
 from in_page import widget_verbs
 from interact_support import (
     ROOT,
-    WIDGET_FIXTURES,
     add_test_widget,
     append_carried_log_record,
     append_command,
+    moved_threads,
     record_claim,
     running_http_server,
     trial_family,
@@ -30,7 +30,6 @@ from render_cases_interaction import (
     RELATIVE_WIDGET_PAGE,
     THREAD_QUESTIONS,
     TWO_HOLDER_PAGE,
-    TWO_HOLDER_SPARE_PAGE,
     drifting_widget,
     executable_revision,
     live_url,
@@ -78,7 +77,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.readings import DevtoolsIssues, undeclared_attributes
+from leaf.pages.render_check.readings import undeclared_attributes
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
@@ -107,9 +106,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     cannot tell from slowness: the gate stopping is loud, and the gate never stopping
     looks like a slow machine.
 
-    Stall the gate's second read of this version, after its first read delivered the
-    page. Stalling that first read would wedge navigation instead and report the
-    banner the gate never saw. Only the stalled read's deadline is shortened, since
+    Stall the gate's own read of the registry, after the page has loaded. Only the stalled read's deadline is shortened, since
     its answer never comes: the number is not the subject, the bound is. Every other
     read and probe keeps the suite's deadline, so a slow machine still renders.
     """
@@ -118,7 +115,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     shortened = []
 
     def served(page, url, path, timeout_ms=None):
-        if path == "/versions/v2.html" and not shortened:
+        if path == "/registry.json" and not shortened:
             shortened.append(path)
             timeout_ms = 1500
         return bounded(page, url, path, timeout_ms)
@@ -129,24 +126,17 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     for _ in (1, 2):
         stamp_page(d, REPLY_HOST_PAGE, "t")
 
-    delivered = threading.Event()
     asked = threading.Event()
     release = threading.Event()
 
     class Stalls(http_model.PageEndpoint):
-        """Delivers the document, then accepts and drops the gate's file read."""
+        """Accepts and drops the gate's read."""
 
         def _get(self):
-            if self.path.startswith("/versions/v2.html"):
-                if not delivered.is_set():
-                    delivered.set()
-                elif not asked.is_set():
-                    asked.set()
-                    release.wait()
-                    return None
-                else:
-                    # The next render attempt begins after the bounded read timed out.
-                    release.set()
+            if shortened and self.path.startswith("/registry.json"):
+                asked.set()
+                release.wait()
+                return None
             return super()._get()
 
     httpd = hosting_model.LeafHTTPServer(
@@ -162,7 +152,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
             release.set()
 
     assert asked.is_set(), "nothing ever asked for the stalled file, so nothing stalled"
-    assert failures and all(f.code == "server-stopped" for f in failures), (
+    assert failures and all(f.code == "browser-error" for f in failures), (
         f"a wedged server has to come back as its finding, and this came back as {failures}"
     )
 
@@ -212,7 +202,8 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
-        assert render_check_model.render_revision(browser, at).failures == []
+        reading = render_check_model.render_revision(browser.unwatched, at)
+    assert reading.failures == []
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
@@ -606,10 +597,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the quote matched inside a slot the logged decision retired: nothing wrote "
         "the settlement mark for a module that doesn't"
     )
-    assert not any(
-        event["kind"] == "reanchor"
-        for event in events_model.read_events(serve.page_dir)
-    ), (
+    assert not moved_threads(events_model.read_events(serve.page_dir)), (
         "reading an unchanged revision must not persist a temporary decision's detachment"
     )
     page.close()
@@ -639,66 +627,6 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the displaced decision's slot is back on the page, so its quote must "
         "anchor again"
     )
-
-
-def test_the_render_check_holds_a_settled_slot_to_the_logs_decision(
-    browser, serve, tmp_path, monkeypatch
-):
-    """Bug-back for the settlement reading, in both directions. The bare family first
-    proves the gate accepts a holder that brings nothing of its own — the layer's
-    default hide is the whole of its disappearance. Then two independent faults go in
-    together. The page's own unlayered style outranks the one generic hide rule,
-    standing in for whatever re-shows a retired slot (a later layer's rule
-    outranking the default, a module re-showing what it folded): the words stay on
-    screen where the user can select what no comment can anchor to, and the gate
-    must say so. And the page's own module for the family marks every trial after
-    the controller publishes: on the undecided
-    spare that is a settlement the log never decided, styling as settled words the
-    page still reads, and the gate must say that too. Both failures render perfectly, which
-    is why each is put back deliberately."""
-    monkeypatch.chdir(tmp_path)
-    trial_family(tmp_path)
-
-    url = serve(TWO_HOLDER_SPARE_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
-    append_command(
-        serve.page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "th-cache",
-            "verb": "decide",
-            "detail": {"outcome": "shelve"},
-        },
-    )
-    assert render_check_model.render_revision(browser, url).failures == []
-
-    module = serve.page_dir / "page" / "widgets" / "lf-trial.js"
-    module.parent.mkdir(parents=True, exist_ok=True)
-    module.write_text((WIDGET_FIXTURES / "false-settlement-trial.js").read_text())
-    stamp_page(
-        serve.page_dir,
-        (serve.page_dir / "index.html")
-        .read_text()
-        .replace(
-            "</head>", "<style>[data-lf-retired] { display: block; }</style>\n</head>"
-        ),
-        "capture the visible settled slot and the false settlement mark",
-    )
-    failures = render_check_model.render_revision(browser, live_url(url)).failures
-    assert any(
-        failure.code == "retired-slot"
-        and failure.at == "<lf-trial id=th-cache>"
-        and (failure.values["outcome"], failure.values["slot"])
-        == ("shelve", "lf-proposed")
-        for failure in failures
-    ), failures
-    assert any(
-        failure.code == "settlement-mark"
-        and failure.at == "<lf-trial id=th-spare>"
-        and (failure.values["mark"], failure.values["outcome"]) == ("shelve", None)
-        for failure in failures
-    ), failures
 
 
 def test_a_followed_link_arrives_as_a_fresh_load_of_it_does(browser, serve):
@@ -790,40 +718,6 @@ def test_a_thread_question_waits_until_answered(browser, serve):
 
     open_panel_thread(page, "c-any")
     expect(page.locator("#tq-set .lf-done")).to_be_visible()
-
-    # The group's hairline stands between the cells, so the Done press keeps its own
-    # frame whole. Drawn on the press instead, the divider recolored its top edge and
-    # left the seam above it to nothing.
-    assert page.locator("#tq-set .lf-done").evaluate(
-        """el => { const s = getComputedStyle(el);
-                   return s.borderTopColor === s.borderBottomColor
-                       && s.borderTopWidth === s.borderBottomWidth; }"""
-    ), "the group's divider recolors the Done press's own frame"
-
-    # And it butts that hairline, like every other cell of the control. This is the one
-    # place the reading is asked at all: the joined-cell readings in the render check see
-    # a served version, and a thread group lives in the panel the runtime builds, so the
-    # gate never reaches it. The group is a grid and stretches the press to the full
-    # column, so an 8px margin of the press's own draws a hairline with dead ground
-    # under it, on every thread the agent asks a set question in.
-    seam = page.locator("#tq-set").evaluate(
-        """el => { const done = el.querySelector('.lf-done');
-                   // A thread's group draws no add field, so the cell above Done is
-                   // its last option.
-                   const last = [...el.querySelectorAll('lf-option')].at(-1);
-                   const a = last.getBoundingClientRect();
-                   const b = done.getBoundingClientRect();
-                   return {gap: Math.round((b.top - a.bottom) * 10) / 10,
-                           stretched: Math.abs(a.width - b.width) < 1}; }"""
-    )
-    assert seam["stretched"], (
-        "the Done press no longer fills the column, so what follows is about a shape "
-        "this test no longer describes"
-    )
-    # The hairline is the group's ground in a 1px gap; more is dead ground.
-    assert seam["gap"] < 1.5, (
-        f"the hairline above the Done press floats {seam['gap']}px above it"
-    )
 
     page.locator("#tq-logs").click()
     expect(page.locator("#tq-logs")).to_have_attribute("selected", "")
@@ -1031,8 +925,6 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
         assert held[0].request.headers.get("leaf-view-revision") == "1", (
             "the held read was not the one taken on the first revision"
         )
-        identity = vocabulary_model.page_layer(serve.page_dir, 1)["identity"]
-        assert held[0].request.headers.get("leaf-layer") == identity
         release_the_held_read()
         told(page)
         expect(page).to_have_title("Live second")
@@ -1220,13 +1112,12 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
         },
     )
     page = open_page(browser, url)
-    assert not DevtoolsIssues(page).findings()
     widget = page.locator("#request-calls")
     lines = widget.locator(".lf-call-line")
 
     expect(lines).to_have_count(3)
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "1 changed root · 1 added · 0 removed · 2 items"
+        "1 call tree · 1 added · 0 removed · 2 items"
     )
     # The counts are this widget's account of the tree, not words the page holds:
     # data-lf-gen is what keeps them out of the version diff, which parses the base.

@@ -1,16 +1,15 @@
-# Plain `page check` runs a page in a browser only where `needs_browser`
-# (source/browser_judged.py) says so, and a thread message runs before it posts only
-# where it places such a widget (`render_check/messages.py`). That leaves out widgets
-# that fail on their authored values, such as a playground control whose value is off
-# its step or names no choice, in a page or a thread's markup. Each context has an
+# Plain `page check` runs every page in a browser, but opens no thread, and a thread
+# message runs before it posts only where it places a widget only a browser can judge
+# (`render_check/messages.py`). That leaves out widgets in a thread's markup that fail
+# on their authored values, such as a playground control whose value is off its step or
+# names no choice, and a page whose author never read its check. Each context has an
 # agent author a widget in a single turn, and `draw_failures.py` reads the
 # executor's final `page check --render`, which opens every thread holding markup, and
 # the author's own checks for a widget that failed to draw. #3923 (d91276596d) has the
 # runs.
 description: widgets-draw-as-written
 metadata:
-  purpose: "A widget plain page check doesn't run, in a page or a thread's markup,
-    draws as the agent wrote it."
+  purpose: "A widget in a page or a thread's markup draws as the agent wrote it."
   authoring: true
   tags:
     - checks

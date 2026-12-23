@@ -73,6 +73,7 @@ from render_harness import (
     open_page,
     open_threads,
     pane_scroll_behavior,
+    panel_field,
     panel_menu,
     panel_settled,
     panel_view,
@@ -153,7 +154,7 @@ def open_compact_comment(page, text=None):
     expect(bar).to_be_visible()
     expect(field).to_be_visible()
     expect(field).to_be_focused()
-    expect(anchored_comment_box).to_have_attribute("data-lf-open", "")
+    expect(anchored_comment_box).to_have_count(1)
     if text is None:
         return field
     else:
@@ -161,7 +162,7 @@ def open_compact_comment(page, text=None):
         expect(field).to_have_js_property("value", text)
         expect(field).to_be_focused()
         expect(bar).to_be_visible()
-        expect(anchored_comment_box).to_have_attribute("data-lf-open", "")
+        expect(anchored_comment_box).to_have_count(1)
     return field
 
 
@@ -391,7 +392,7 @@ def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser,
     paragraph it stands over leaves (comment-placement.js)."""
     passage = (
         "A passage near the end of its page has more reachable room above it. "
-        + "Its full block must keep the same room while the viewport clips it. " * 5
+        + "Its full block must keep the same room while the viewport clips it. " * 12
     )
     page = open_page(
         browser,
@@ -399,11 +400,12 @@ def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser,
             leaf_page(
                 "Comment above",
                 f'<div style="height: 100vh"></div><p id="passage">{passage}'
-                '</p><div style="height: 800px"></div>',
+                '</p><div style="height: 740px"></div>',
             )
         ),
     )
-    resized(page, 390, 900)
+    # Wide enough for cards: a narrower window stands the box by the words alone.
+    resized(page, 700, 900)
     page.evaluate(
         "() => scrollTo({top: document.getElementById('passage').offsetTop - 300})"
     )
@@ -1690,8 +1692,8 @@ def test_a_comment_rechooses_its_side_after_vertical_target_motion(browser, serv
     )
     over = bar.get_attribute("data-lf-placement") == "top-start"
 
-    # Keep the whole attachment visible. Moving it off screen changes the editor to
-    # its window posture rather than choosing another side of an invisible target.
+    # Keep the whole attachment visible, so the box chooses a side beside it rather
+    # than leaving the window with it.
     target.evaluate(
         """(node, [boundary, up]) => {
           const box = node.getBoundingClientRect();
@@ -2124,6 +2126,31 @@ def test_a_reload_under_a_held_aim_rearms_on_the_first_move(browser, serve):
     heading.hover()  # the first move under the still-held key
     expect(page.locator("[data-lf-aimed]")).to_have_id("t")
     page.keyboard.up("Alt")
+
+
+def test_a_tap_beside_a_link_in_design_mode_stays_on_the_page(iphone, serve):
+    """Safari gives a tap just beside a link the link's click, though the press itself
+    lands on the paragraph. In Design mode it opens a design comment and follows
+    nothing."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Copies",
+                '<h1>Copies</h1><p id="copies">Each page here is '
+                '<a id="own" href="#end">your own copy</a> to change.</p>'
+                '<div style="height: 1800px"></div><p id="end">The end.</p>',
+            )
+        ),
+        context=iphone,
+    )
+    page.keyboard.press("l")
+    expect_design_mode(page)
+    link = page.locator("#own").bounding_box()
+    page.touchscreen.tap(link["x"] + link["width"] / 2, link["y"] - 2)
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    assert "#end" not in page.url
+    assert page.evaluate("scrollY") < 100
 
 
 def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser, serve):
@@ -3451,6 +3478,7 @@ def test_a_picture_is_one_addressable_element_however_many_ids_its_renderer_coin
     expect(page.locator("[data-lf-aimed]")).to_have_id("flow")
     page.keyboard.up("Alt")
     page.keyboard.press("l")
+    expect(page.locator('.lf-legend-box[data-lf-for="t"]')).to_be_visible()
     assert set(
         page.eval_on_selector_all(
             ".lf-legend-box", "bs => bs.map(b => b.dataset.lfFor)"
@@ -4103,7 +4131,7 @@ def test_the_aim_stands_where_its_targets_own_marks_do(browser, serve, subtests)
         assert aim and aim["style"] == "solid" and aim["offset"] == 0, aim
         page.keyboard.up("Alt")
 
-    with subtests.test(target="joined cell"):
+    with subtests.test(target="option"):
         cell = page.locator("#ship-thursday")
         cell.hover(position={"x": 300, "y": 10})
         page.keyboard.down("Alt")
@@ -4440,9 +4468,6 @@ def _open_attachment_draft(browser, url, target):
         "data-lf-says", "notice"
     )
     destination = page.locator(target).first
-    # Tab from the page's top: a draft an earlier call left comes back focused, and
-    # Firefox's Tab past the last stop returns to it rather than to the first.
-    focus.release_focus(page)
     for _ in range(50):
         if destination.evaluate("el => el.matches(':focus-within')"):
             break
@@ -4503,7 +4528,12 @@ def test_quote_attachment_can_hide_while_its_paragraph_remains(browser, serve):
     )
 
 
-def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, serve):
+def test_a_draft_whose_subject_hides_keeps_editing_and_deliberate_dismissal(
+    browser, serve
+):
+    """A box open on a target the page stops drawing stands at the window's corner
+    with the user still writing in it, and goes back beside its target as the page
+    draws it again; Escape still puts it away with its words kept."""
     page, words = _open_attachment_draft(
         browser,
         serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE),
@@ -4513,7 +4543,11 @@ def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, ser
     assert stored_draft_text(page, context) == words
     resized(page, 480, 900)
     rendered(page)
-    expect(page.locator(".lf-response-control")).to_have_js_property("value", words)
+    expect(page.locator("#bg-contents")).not_to_be_visible()
+    assert _draft_in_view(page, words)
+    expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
+        "data-lf-plane", "window"
+    )
     assert stored_draft_text(page, context) == words
     resized(page, 1200, 900)
     rendered(page)
@@ -4537,16 +4571,19 @@ def test_a_withheld_draft_restores_editing_and_deliberate_dismissal(browser, ser
     assert stored_draft_text(page, context) == words
 
 
-@pytest.mark.parametrize("reopen", ["resume", "reload", "withheld", "comment"])
-def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
+@pytest.mark.parametrize("reopen", ["resume", "reload", "open"])
+def test_a_css_hidden_subject_s_draft_opens_at_the_window_s_corner(
     browser, serve, reopen
 ):
+    """A draft whose target the page's CSS hides opens at the window's corner with the
+    user in its field: Resume writing on it, after a reload too, and the box open as
+    the target hides."""
     page, words = _open_attachment_draft(
         browser,
         serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE),
         "#bg-contents a[href='#first']",
     )
-    if reopen not in {"withheld", "comment"}:
+    if reopen != "open":
         page.keyboard.press("Escape")
         page.mouse.click(5, 600)
     resized(page, 480, 900)
@@ -4555,11 +4592,7 @@ def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
         wait_until_ready(page)
         # The reload leaves the box the user put away shut; Resume writing opens it.
         expect(page.locator(".lf-response-control")).to_be_hidden()
-        page.keyboard.press("g")
-        page.keyboard.press("i")
-    elif reopen == "comment":
-        page.keyboard.press("c")
-    else:
+    if reopen != "open":
         page.keyboard.press("g")
         page.keyboard.press("i")
     field = page.locator(".lf-response-control")
@@ -4572,13 +4605,17 @@ def test_explicit_reopening_keeps_a_css_hidden_subject_draft_reachable(
 
 
 @pytest.mark.parametrize("reply", [False, True])
-def test_a_withheld_draft_observes_visibility_without_a_layout_change(
+def test_a_draft_observes_its_target_s_visibility_without_a_layout_change(
     browser, serve, reply
 ):
+    """A target hidden and shown again by its `visibility` alone, which moves no box,
+    still moves what stands on it: the comment box to the window's corner and back, and
+    a card's reply to the panel, where it stays with the user writing in it."""
     page, words = _open_attachment_draft(
         browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE), "#ordinary"
     )
     field = page.locator(".lf-response-control")
+    box = page.locator(".lf-anchored-comment-box")
     if reply:
         with sending(page, "the visibility target comment"):
             page.keyboard.press("ControlOrMeta+Enter")
@@ -4587,8 +4624,16 @@ def test_a_withheld_draft_observes_visibility_without_a_layout_change(
         words = "A reply with the same visibility owner."
         write(field, words)
     page.locator("#ordinary").evaluate("el => el.style.visibility='hidden'")
-    expect(field).not_to_be_visible()
+    if reply:
+        expect(field).not_to_be_visible()
+        field = panel_field(page)
+        expect(field).to_be_focused()
+    else:
+        expect(box).to_have_attribute("data-lf-plane", "window")
+        assert _draft_in_view(page, words, field)
     page.locator("#ordinary").evaluate("el => el.style.visibility='visible'")
+    if not reply:
+        expect(box).to_have_attribute("data-lf-plane", "page")
     expect(field).to_be_visible()
     expect(field).to_be_focused()
     assert _draft_in_view(page, words, field)
@@ -4617,9 +4662,12 @@ def test_a_display_contents_comment_editor_observes_visibility_without_layout(
 
     parts = page.locator("#pair > p")
     expect(parts).to_have_count(2)
+    box = page.locator(".lf-anchored-comment-box")
     parts.evaluate_all("els => els.forEach(el => el.style.visibility='hidden')")
-    expect(field).not_to_be_visible()
+    expect(box).to_have_attribute("data-lf-plane", "window")
+    expect(field).to_be_focused()
     parts.evaluate_all("els => els.forEach(el => el.style.visibility='visible')")
+    expect(box).to_have_attribute("data-lf-plane", "page")
     expect(field).to_be_visible()
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", words)

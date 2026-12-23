@@ -638,8 +638,8 @@ def test_resolve_in_a_card_moves_on_across_the_passages_of_its_target(browser, s
     """A thread on a whole paragraph and one on a phrase in it stand in two margin rows,
     but are one place to the user. Resolving the first moves the card on to the second,
     the thread a keyboard arrival at the paragraph shows, and stands the user on it, as
-    Resolve does within a row; the page doesn't move (margin-place.js,
-    `decideCardTransition`)."""
+    Resolve does within a row; the page doesn't move (records/thread/destination.js,
+    `leaveMargin`)."""
     comment = {"kind": "comment", "author": "user", "revision": 1}
     page = open_page(
         browser,
@@ -861,10 +861,6 @@ def test_a_resolved_thread_can_be_reopened(browser, serve):
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "reopen"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_reply_in_a_resolved_thread_reopens_it(browser, serve):
     """A resolved thread opened in the floating panel keeps its reply box, and the
     user's reply there reopens the thread, with no Reopen first."""

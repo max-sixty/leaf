@@ -13,6 +13,8 @@ from dataclasses import replace
 import pytest
 from interact_support import comment as open_thread
 from interact_support import (
+    declare_data_input,
+    leaf,
     owed_answers,
     revision_root,
     running_http_server,
@@ -21,14 +23,15 @@ from interact_support import (
     vendored_at_another_protocol,
 )
 
-from leaf.base.files import revision_path
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
+from leaf.base.files import revision_name
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.serving.http_assets import page_delivery
 from leaf.serving.revision_delivery import compose_document
 from leaf.serving.served_state import page as served_page
 from leaf.source.file_bindings import bind_file
-from leaf.source.revision_artifact import capture_artifact
+from leaf.source.revision_artifact import capture_artifact, revision_path
 from leaf.source.runtime_selection import executing, serving_runtime
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import load_registry, page_layer
@@ -127,8 +130,8 @@ def test_a_first_visit_reads_the_names_of_the_files_the_page_binds(page_dir):
     notes.parent.mkdir()
     notes.write_text("Notes.\n")
     bind_file(page_dir, "notes", notes)
-    assert website_server.activate_source(page_dir).error is None
-    public = website_server.initial_state(page_dir, "/example", "release")
+    assert revisioning.activate_source(page_dir).error is None
+    public = website_server.initial_state(page_dir, "release")
     live = website_server.PageStateService(page_dir).page_state()
     assert list(public["files"]) == ["notes"]
     assert public["files"] == live["files"]
@@ -144,10 +147,10 @@ def test_a_first_visit_reads_the_names_of_the_files_the_page_binds(page_dir):
             '<lf-text-document id="notes-doc" source="notes"></lf-text-document></main>',
         )
     )
-    unpublished = website_server.initial_state(page_dir, "/example", "release")
+    unpublished = website_server.initial_state(page_dir, "release")
     assert "notes" not in unpublished["data"]["sources"]
-    assert website_server.activate_source(page_dir).error is None
-    published = website_server.initial_state(page_dir, "/example", "release")
+    assert revisioning.activate_source(page_dir).error is None
+    published = website_server.initial_state(page_dir, "release")
     assert published["data"]["sources"]["notes"]["value"]["text"] == "Notes.\n"
     live = website_server.PageStateService(page_dir).page_state()
     assert published["data"]["version"] == live["data"]["version"]
@@ -294,12 +297,9 @@ def test_a_child_page_fault_is_recorded_like_the_page_it_was_opened_from(
 
     with running_http_server(httpd):
         parent = f"{origin}/examples/decision/"
-        state = json.loads(get(f"{parent}api/state")[0])
-        child, _ = post(
-            f"{parent}api/samples",
-            {"template": "practice"},
-            {"Leaf-Layer": state["layer"]["identity"]},
-        )
+        # The tab's first read activates the page's source, which the sample is cut from.
+        get(f"{parent}api/state")
+        child, _ = post(f"{parent}api/samples", {"template": "practice"})
         capsys.readouterr()
         monkeypatch.setattr(served_page, "read_served_page", faulting_state)
         with pytest.raises(urllib.error.HTTPError) as refused:
@@ -343,10 +343,11 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
     if published_revision:
-        assert website_server.activate_source(published).revision == 1
-        manifest["pages"]["/examples/decision"]["revisions"] = [
-            revision_path(published, 1).stem
-        ]
+        assert revisioning.activate_source(published).revision == 1
+        manifest["pages"]["/examples/decision"].update(
+            revisions=[revision_name(published, 1)],
+            layer=page_layer(published, 1)["identity"],
+        )
     manifest_path.write_text(json.dumps(manifest))
     httpd = LeafHTTPServer(
         ("127.0.0.1", 0), website_server.site_endpoint(site, harness)
@@ -355,17 +356,17 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
     with running_http_server(httpd):
         parent = origin + "/examples/decision/"
         state = json.loads(get(parent + "api/state")[0])
+        before = read_events(published)
         child, _ = post(
             parent + "api/samples",
             {"template": "practice"},
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         url = origin + child["url"]
         document, headers = get(url)
         assert b"A private child page." in document
         if published_revision:
             asset_root = manifest["pages"]["/examples/decision"]["assets"]
-            expected = f"{asset_root}/revisions/{revision_path(published, 1).stem}"
+            expected = f"{asset_root}/revisions/{revision_name(published, 1)}"
             assert f'data-lf-entry="{expected}/leaf.js"'.encode() in document
         else:
             match = re.search(rb'data-lf-entry="([^"]+)"', document)
@@ -376,7 +377,8 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
         assert f'data-lf-page-root="{child["url"].rstrip("/")}"'.encode() in document
         assert b"sitenote.js" not in document
         assert b"data-lf-release=" not in document
-        assert headers.get("Content-Security-Policy") is None
+        assert headers["Content-Security-Policy"].startswith("sandbox ")
+        assert "allow-same-origin" not in headers["Content-Security-Policy"]
         assert headers["Cache-Control"] == "no-cache"
         assert headers["Access-Control-Allow-Origin"] == "*"
         assert headers["Referrer-Policy"] == "no-referrer"
@@ -389,10 +391,9 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
                 "text": "Try this here",
                 "anchor": {"element": "child-text"},
             },
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert accepted["event"]["text"] == "Try this here"
-        assert read_events(published) == []
+        assert read_events(published) == before
         assert harness.attached == []
 
 
@@ -465,10 +466,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         upload = urllib.request.Request(
             f"{root}/examples/decision/api/media",
             data=(example_media() / "051bee487bfb5d13.png").read_bytes(),
-            headers={
-                "Content-Type": "image/png",
-                "Leaf-Layer": state["layer"]["identity"],
-            },
+            headers={"Content-Type": "image/png"},
         )
         with urllib.request.urlopen(upload) as stored:
             media = json.loads(stored.read())["path"]
@@ -491,7 +489,6 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         answer, _ = post(
             f"{root}/examples/decision/api/event",
             posted,
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert answer["ok"] is True
         comment = read_events(published)[-1]
@@ -524,7 +521,6 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
                     "failure": "startup_failed",
                     "attempt": "forged-harness-failure",
                 },
-                {"Leaf-Layer": state["layer"]["identity"]},
             )
         assert forged.value.code == 400
         monkeypatch.setenv("LEAF_AGENT", "Agent")
@@ -577,12 +573,13 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         assert stopped.value.code == 404
 
 
-def test_an_answer_to_a_held_reading_addresses_a_new_revision_at_the_page_root(
+def test_a_hosted_page_is_answered_with_its_data_as_its_author_wrote_it(
     page_dir, tmp_path
 ):
-    """A page served beneath a prefix addresses its revisions there, in an answer that
-    carries only what changed since the tab's reading as in a whole one, so a tab
-    that completes it loads the new revision from its page's own route."""
+    """A page served beneath a prefix gets its data as written, though a field holds
+    what reads as an address of Leaf's, in an answer that carries only what changed
+    since the tab's reading as in a whole one."""
+    declare_data_input(page_dir, "links", {"type": "array"})
     site = tmp_path / "site"
     published = site / "examples" / "decision"
     published.parent.mkdir(parents=True)
@@ -592,30 +589,31 @@ def test_an_answer_to_a_held_reading_addresses_a_new_revision_at_the_page_root(
         ("127.0.0.1", 0), website_server.site_endpoint(site, FakeCodexHarness())
     )
     state = f"http://127.0.0.1:{httpd.server_address[1]}/examples/decision/api/state"
+
+    def answer(links, **headers):
+        """The page's state once its author sets `links`, as a tab is sent it."""
+        written = leaf("data", "set", published, "links", input=json.dumps(links))
+        assert written.exit_code == 0, written.output
+        with urllib.request.urlopen(
+            urllib.request.Request(state, headers=headers)
+        ) as response:
+            return json.loads(response.read())
+
     with running_http_server(httpd):
-        held = json.loads(get(state)[0])["browser"]["basis"]["key"]
-        index = published / "index.html"
-        index.write_text(index.read_text().replace("</main>", "<p>More.</p></main>"))
-        request = urllib.request.Request(state, headers={"Leaf-Held-Basis": held})
-        with urllib.request.urlopen(request) as response:
-            tail = json.loads(response.read())
+        links = [{"url": "/versions/v1.html"}]
+        whole = answer(links)
+        assert whole["data"]["sources"]["links"]["value"] == links
+        links = [*links, {"url": "/revisions/r1"}]
+        tail = answer(links, **{"Leaf-Held-Basis": whole["browser"]["basis"]["key"]})
     assert "since" in tail
-    revisions = re.findall(
-        r'"(/[^"]*/revisions/[^"]*|/revisions/[^"]*)"', json.dumps(tail)
-    )
-    assert revisions
-    assert all(url.startswith("/examples/decision/revisions/") for url in revisions)
+    assert '"/versions/v1.html"' in json.dumps(tail)
+    assert '"/revisions/r1"' in json.dumps(tail)
 
 
-def test_a_stale_layer_is_answered_with_the_layer_the_container_holds(
-    page_dir, tmp_path
-):
-    """What a user posting under another layer than their container's gets back.
-
-    A container carries the layer of the image it runs, so it answers another
-    layer with its own rather than with state.
-    The website deploy gate reads that answer, so it has to be the shape it names.
-    """
+def test_a_comment_from_a_tab_of_an_earlier_release_lands_once(page_dir, tmp_path):
+    """A visitor's tab opened before an upload sends its comment to a container of the
+    new release. The page's log takes it, once however often the tab sends it, and the
+    answer names the container's own release and layer, which has the tab reload."""
     site = tmp_path / "site"
     published = site / "examples" / "decision"
     published.parent.mkdir(parents=True)
@@ -629,20 +627,22 @@ def test_a_stale_layer_is_answered_with_the_layer_the_container_holds(
     with running_http_server(httpd):
         state = json.loads(get(f"{root}/examples/decision/api/state")[0])
         before = read_events(published)
-        answer, headers = post(
-            f"{root}/examples/decision/api/event",
-            {
-                "kind": "comment",
-                "revision": state["active"]["revision"],
-                "text": "Posted under a layer this container does not speak.",
-                "attempt": "stale-layer-01",
-            },
-            {"Leaf-Layer": "a-layer-from-another-release"},
-        )
-        identity = state["layer"]["identity"]
-        assert answer == {"layer": identity}
-        assert headers["Leaf-Layer"] == identity
-        assert read_events(published) == before
+        comment = {
+            "kind": "comment",
+            "revision": state["active"]["revision"],
+            "text": "Posted from a tab of the release before this one.",
+            "attempt": "earlier-release-01",
+        }
+        for _ in range(2):
+            answer, headers = post(
+                f"{root}/examples/decision/api/event",
+                comment,
+                {"Leaf-Release": "f" * 64},
+            )
+            assert headers["Leaf-Layer"] == state["layer"]["identity"]
+            assert headers["Leaf-Release"] == "0" * 64
+            assert read_events(published) == [*before, answer["event"]]
+        assert answer["event"]["text"] == comment["text"]
 
 
 def test_the_adapter_serves_a_published_revision_at_its_release_address(
@@ -651,9 +651,10 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     """A published revision's document loads its layer and runtime from the release
     (`_leaf-release/<release>/<page>`), which the Worker serves from the build's
     static tree. A private revision that changes only its document reuses that
-    published revision's edge tree; one that changes its page modules loads from
-    the container. The adapter also stamps `Leaf-Body-SHA256` on live non-HEAD
-    answers so the Worker can catch relay corruption."""
+    published revision's edge tree; one that changes its page modules, or whose
+    document newly names Effect UI, loads from the container. The adapter also stamps
+    `Leaf-Body-SHA256` on live non-HEAD answers so the Worker can catch relay
+    corruption."""
     stamp_version(page_dir)
     site = tmp_path / "site"
     published = site / "examples" / "decision"
@@ -663,9 +664,10 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
     page = manifest["pages"]["/examples/decision"]
-    page["revisions"] = [revision_path(published, 1).stem]
+    page["revisions"] = [revision_name(published, 1)]
+    page["layer"] = page_layer(published, 1)["identity"]
     manifest_path.write_text(json.dumps(manifest))
-    release = f"{page['assets']}/revisions/{revision_path(published, 1).stem}"
+    release = f"{page['assets']}/revisions/{revision_name(published, 1)}"
     # Revision 2 changes only the document, so its execution matches revision 1
     # and it reuses revision 1's release asset tree at the edge.
     (published / "index.html").write_text(
@@ -673,8 +675,19 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
         .read_text()
         .replace("</main>", "<p>Private.</p></main>")
     )
-    assert website_server.activate_source(published).revision == 2
-    # Revision 3 adds an authored script, creating a new execution that the
+    assert revisioning.activate_source(published).revision == 2
+    # Revision 3 changes only the document too, and imports from Effect UI, which the
+    # release left out beside revision 1.
+    unscripted = (published / "index.html").read_text()
+    (published / "index.html").write_text(
+        unscripted.replace(
+            "</head>",
+            '<script type="module">import "/vendor/effect-ui.js";</script></head>',
+        )
+    )
+    assert revisioning.activate_source(published).revision == 3
+    (published / "index.html").write_text(unscripted)
+    # Revision 4 adds an authored script, creating a new execution that the
     # release never published and the container serves itself.
     (published / "page").mkdir(exist_ok=True)
     (published / "page" / "extra.js").write_text("export const extra = 1;\n")
@@ -686,25 +699,29 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
             '<script type="module" src="./page/extra.js"></script></head>',
         )
     )
-    assert website_server.activate_source(published).revision == 3
-    private = revision_path(published, 3)
+    assert revisioning.activate_source(published).revision == 4
+    private = revision_path(published, 4)
 
     httpd = LeafHTTPServer(
         ("127.0.0.1", 0), website_server.site_endpoint(site, FakeCodexHarness())
     )
     root = f"http://127.0.0.1:{httpd.server_address[1]}"
     with running_http_server(httpd):
-        name = revision_path(published, 1).name
+        name = revision_name(published, 1) + ".html"
         document, headers = get(f"{root}/examples/decision/revisions/{name}")
         assert f'data-lf-entry="{release}/leaf.js"'.encode() in document
         assert headers["Leaf-Body-SHA256"] == hashlib.sha256(document).hexdigest()
         rev2, _ = get(
-            f"{root}/examples/decision/revisions/{revision_path(published, 2).name}"
+            f"{root}/examples/decision/revisions/{revision_name(published, 2)}.html"
         )
         assert f'data-lf-entry="{release}/leaf.js"'.encode() in rev2
+        rev3, _ = get(
+            f"{root}/examples/decision/revisions/{revision_name(published, 3)}.html"
+        )
+        assert release.encode() not in rev3
         current, _ = get(f"{root}/examples/decision/")
         assert (
-            f'data-lf-entry="/examples/decision{revision_root(published, 3)}/'.encode()
+            f'data-lf-entry="/examples/decision{revision_root(published, 4)}/'.encode()
             in current
         )
         head_request = urllib.request.Request(
@@ -724,7 +741,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
         for missing in (
             f"{release}/api/state",
             f"{page['assets']}/revisions/r9-x/a.js",
-            f"{page['assets']}/revisions/{revision_path(published, 2).stem}/leaf.js",
+            f"{page['assets']}/revisions/{revision_name(published, 2)}/leaf.js",
             f"{page['assets']}/revisions/{private.name}",
             f"{page['assets']}/revisions/{private.stem}/leaf.js",
         ):
@@ -768,7 +785,6 @@ def test_a_product_route_uses_the_same_real_page_server(
         answer, _ = post(
             f"{root}{page_root}/api/event",
             posted,
-            {"Leaf-Layer": state["layer"]["identity"]},
         )
         comment = next(
             event

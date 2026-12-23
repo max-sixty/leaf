@@ -3,7 +3,6 @@
 import base64
 import gzip
 import json
-import re
 import urllib.error
 import urllib.request
 
@@ -28,9 +27,9 @@ from render_harness import (
 
 from leaf.base import server as server_model
 from leaf.base import state as cleanup_model
-from leaf.base.files import stamped_versions
+from leaf.base.event_reader import read_events
+from leaf.base.files import version_revisions
 from leaf.commands import cli as cli_model
-from leaf.log.event_log import read_events
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.serving import media as media_model
@@ -219,7 +218,7 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
 
 @pytest.mark.parametrize(
     "stem",
-    ["notification-playground", "data-explorer", "code-comparison"],
+    ["notification-playground", "release-query", "code-comparison"],
 )
 def test_playground_examples_keep_their_offline_interaction_mode(
     browser, serve, tmp_path, stem
@@ -232,11 +231,11 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     if stem == "notification-playground":
         playground.get_by_role("button", name="Needs attention").click()
         submit = playground.get_by_role("button", name="Create notification")
-    elif stem == "data-explorer":
+    elif stem == "release-query":
         live.locator('.query-row[data-filter-id="filter-2"] input').fill("80")
         submit = playground.get_by_role("button", name="Build query")
     else:
-        width = playground.get_by_role("slider", name="Comparison viewport")
+        width = playground.get_by_role("slider", name="Width, px")
         for _ in range(5):
             width.press("ArrowLeft")
         playground.get_by_role("radio", name="B", exact=True).click()
@@ -275,29 +274,25 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     offline.goto(document_url, wait_until="load")
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
-    expect(offline.locator(".lf-playground-submit")).to_be_disabled()
-    expect(offline.locator(".lf-playground-unavailable")).to_have_text(
-        "Submission unavailable: no agent or server is available."
+    expect(offline.locator("[data-lf-playground-submit]")).to_be_disabled()
+    expect(offline.locator("[data-lf-playground-submit]")).to_have_attribute(
+        "aria-pressed", "true"
     )
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")
         pressure.press("Home")
         pressure.press("ArrowRight")
         expect(offline.locator(".notification-demo-card-banner")).to_have_count(2)
-    elif stem == "data-explorer":
+    elif stem == "release-query":
         offline.get_by_role("button", name="Add filter").click()
         expect(offline.locator(".query-row")).to_have_count(3)
     else:
-        width = offline.get_by_role("slider", name="Comparison viewport")
+        width = offline.get_by_role("slider", name="Width, px")
         width.press("Home")
         for _ in range(7):
             width.press("ArrowRight")
-        expect(offline.locator('[data-candidate="A"]')).to_have_attribute(
-            "style", re.compile(r"width: 420px")
-        )
-        expect(offline.locator('[data-candidate="B"]')).to_have_attribute(
-            "style", re.compile(r"width: 420px")
-        )
+        field = "data-lf-playground-field-width"
+        expect(offline.locator("lf-playground")).to_have_attribute(field, "420")
     assert external == []
 
 
@@ -354,7 +349,7 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert first["version"] is None
     assert first["revision"] == 1
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
-    assert stamped_versions(page_dir, read_events(page_dir)) == []
+    assert version_revisions(read_events(page_dir)) == {}
 
     stamp_version(page_dir)
     source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
@@ -371,7 +366,7 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert draft["version"] is None
     assert draft["revision"] > first["revision"]
     assert '<h1 id="export-heading">Second</h1>' in output.read_text()
-    assert stamped_versions(page_dir, read_events(page_dir)) == [1]
+    assert version_revisions(read_events(page_dir)) == {1: 1}
 
 
 def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_path):
@@ -523,17 +518,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "text": "STATUSWORD",
         },
     )
-    append_carried_log_record(
-        claimed,
-        {
-            "kind": "plan",
-            "author": "agent",
-            "steps": [
-                {"depth": 0, "title": "PLANWORD"},
-                {"depth": 1, "item": own_task["id"]},
-            ],
-        },
-    )
     source.write_text(
         leaf_page("Decisions", f"<h1>Decisions</h1>{decisions}{page_notes}")
     )
@@ -550,7 +534,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "TITLEWORD",
         "TODOWORD",
         "STATUSWORD",
-        "PLANWORD",
         "FIRSTCHANGELOGWORD",
         "SECONDCHANGELOGWORD",
         # Where the agent's session works.

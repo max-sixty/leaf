@@ -2,8 +2,3 @@
 skill_prefix: "Use the Leaf skill ($leaf in Codex; leaf:leaf in Claude Code).\n\n"
 # The windows a run opens unless `eval run --viewport` names others (`leaf_dev.browser.WINDOWS`).
 default_viewports: [desktop]
-# The run-level window preference shared by authoring tasks and their judges.
-preference: "I use these windows:
-  {windows}. Make evidence, decisions and
-  navigation comfortable to work through at those sizes, using the available space
-  where it helps the task."

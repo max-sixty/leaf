@@ -4,11 +4,46 @@
     <title>Tune payments-api alert thresholds</title>
     <meta
       name="description"
-      content="Set each payments-api alert's threshold and route beside its 30-day replay, hold on-call to a page budget, and send the settings back to the agent."
+      content="Move each alert’s threshold and see what it would have done over the last 30 days, until on-call is down to ten pages a month."
     />
     <style>
+      #alert-playground .alert-bar button:not([type="reset"]) {
+        padding: var(--lf-sp-2) var(--lf-sp-4);
+        background: var(--lf-accent);
+        color: var(--lf-paper);
+      }
+
       /* The stage holds the totals and one pair per alert: its evidence, and beside it
          the controls that change only that alert. */
+      /* The budget and the send stay in view while the reader works down the alerts. */
+      #alert-playground details {
+        margin-block-start: var(--lf-sp-4);
+      }
+
+      .alert-bar {
+        position: sticky;
+        top: var(--lf-top);
+        z-index: 2;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: var(--lf-sp-3);
+        margin-block-end: var(--lf-sp-4);
+        padding: var(--lf-sp-3);
+        border: 1px solid var(--lf-border);
+        border-radius: var(--lf-r);
+        background: var(--lf-card);
+        font: var(--lf-font-ui);
+      }
+
+      .alert-bar input[type="range"] {
+        display: block;
+      }
+
+      .alert-bar button[type="reset"] {
+        margin-inline-start: auto;
+      }
+
       #alert-board {
         display: grid;
         gap: var(--lf-sp-4);
@@ -268,545 +303,568 @@
       <lf-group id="alert-ask" label="Which threshold and route should each alert use?">
         <h2>Which threshold and route should each alert use?</h2>
         <p id="alert-premise">
-          Each alert's threshold and route stand beside its replay; the page budget, and
-          whether finance-ops pages count against it, apply to every alert.
+          The totals follow as you change each alert. Finance-ops has its own on-call,
+          so its pages count towards the ten only if you tick the box.
         </p>
-        <lf-playground
-          id="alert-playground"
-          submit-label="Apply these settings"
-          data-width="available"
-        >
-          <aside>
-            <label id="alert-budget"
-              >On-call page budget, per 30 days
-              <input type="range" name="budget" min="0" max="30" value="10"
-            /></label>
-            <label id="finance-counts"
-              ><input type="checkbox" name="finance-counts" role="switch" /> Count
-              finance-ops pages in the budget</label
-            >
-          </aside>
-          <div id="alert-board">
-            <dl
-              class="alert-totals"
-              aria-label="Last 30 days with these settings"
-              aria-live="polite"
-            >
-              <div class="alert-total" id="alert-total-oncall" data-total="oncall">
-                <dt>Pages toward budget</dt>
-                <dd>
-                  Proposed <strong></strong> of <output for="budget">10</output><br />
-                  Existing 37
-                </dd>
+        <lf-playground id="alert-playground">
+          <form data-width="available">
+            <aside class="alert-bar">
+              <label id="alert-budget"
+                >On-call page budget, per 30 days
+                <input type="range" name="budget" min="0" max="30" value="10"
+              /></label>
+              <label id="finance-counts"
+                ><input type="checkbox" name="finance-counts" role="switch" /> Count
+                finance-ops pages in the budget</label
+              >
+              <button>Apply these settings</button>
+              <button type="reset">Reset</button>
+            </aside>
+            <div id="alert-board">
+              <dl
+                class="alert-totals"
+                aria-label="Last 30 days with these settings"
+                aria-live="polite"
+              >
+                <div class="alert-total" id="alert-total-oncall" data-total="oncall">
+                  <dt>Pages toward budget</dt>
+                  <dd>
+                    Proposed <strong></strong> of <output for="budget">10</output><br />
+                    Existing 37
+                  </dd>
+                </div>
+                <div class="alert-total" id="alert-total-false" data-total="false">
+                  <dt>False pages toward budget</dt>
+                  <dd>Proposed <strong></strong><br />Existing 31</dd>
+                </div>
+                <div class="alert-total" id="alert-total-finance" data-total="finance">
+                  <dt>Finance-ops pages</dt>
+                  <dd>Proposed <strong></strong><br />Existing 0</dd>
+                </div>
+                <div class="alert-total" id="alert-total-tickets" data-total="tickets">
+                  <dt>Tickets</dt>
+                  <dd>Proposed <strong></strong><br />Existing 4</dd>
+                </div>
+                <div class="alert-total" id="alert-total-missed" data-total="missed">
+                  <dt>Real incidents missed</dt>
+                  <dd>Proposed <strong></strong><br />Existing 2</dd>
+                </div>
+              </dl>
+              <div class="alert-pair" id="alert-rate" data-alert="rate">
+                <article class="alert-evidence" id="alert-rate-evidence">
+                  <hgroup class="alert-head">
+                    <h3><code>payments-5xx-rate</code></h3>
+                    <p class="alert-existing">Existing · over 1%, pages</p>
+                  </hgroup>
+                  <p class="alert-what">
+                    Share of requests returning a 5xx, over 5 minutes.
+                  </p>
+                  <table class="alert-replay" id="alert-rate-replay">
+                    <thead>
+                      <tr>
+                        <th scope="col">Threshold</th>
+                        <th scope="col" align="right">Fired</th>
+                        <th scope="col" align="right">Real</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr data-threshold="0.5%">
+                        <th scope="row">over 0.5%</th>
+                        <td align="right">31</td>
+                        <td align="right">3</td>
+                      </tr>
+                      <tr data-threshold="1%">
+                        <th scope="row">
+                          over 1% <span class="lf-tag">Existing</span>
+                        </th>
+                        <td align="right">12</td>
+                        <td align="right">3</td>
+                      </tr>
+                      <tr data-threshold="2%">
+                        <th scope="row">over 2%</th>
+                        <td align="right">4</td>
+                        <td align="right">3</td>
+                      </tr>
+                      <tr data-threshold="5%">
+                        <th scope="row">over 5%</th>
+                        <td align="right">1</td>
+                        <td align="right">1</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="alert-note">
+                    Over 5% would have missed the 19 September partial outage and the 26
+                    September card-network incident.
+                  </p>
+                  <p class="alert-outcome" id="alert-rate-outcome"></p>
+                </article>
+                <section
+                  class="alert-settings"
+                  id="alert-rate-settings"
+                  aria-label="payments-5xx-rate settings"
+                >
+                  <fieldset id="rate-threshold">
+                    <legend>Threshold</legend>
+                    <label id="rate-threshold-0-5"
+                      ><input type="radio" name="rate-threshold" value="0.5%" /> over
+                      0.5%</label
+                    ><label id="rate-threshold-1"
+                      ><input type="radio" name="rate-threshold" value="1%" checked />
+                      over 1%</label
+                    ><label id="rate-threshold-2"
+                      ><input type="radio" name="rate-threshold" value="2%" /> over
+                      2%</label
+                    ><label id="rate-threshold-5"
+                      ><input type="radio" name="rate-threshold" value="5%" /> over
+                      5%</label
+                    >
+                  </fieldset>
+                  <fieldset id="rate-route">
+                    <legend>Route</legend>
+                    <label id="rate-route-page"
+                      ><input type="radio" name="rate-route" value="page" checked />
+                      Page</label
+                    ><label id="rate-route-ticket"
+                      ><input type="radio" name="rate-route" value="ticket" />
+                      Ticket</label
+                    ><label id="rate-route-off"
+                      ><input type="radio" name="rate-route" value="off" /> Off</label
+                    >
+                  </fieldset>
+                </section>
               </div>
-              <div class="alert-total" id="alert-total-false" data-total="false">
-                <dt>False pages toward budget</dt>
-                <dd>Proposed <strong></strong><br />Existing 31</dd>
+              <div class="alert-pair" id="alert-latency" data-alert="latency">
+                <article class="alert-evidence" id="alert-latency-evidence">
+                  <hgroup class="alert-head">
+                    <h3><code>payments-p99-latency</code></h3>
+                    <p class="alert-existing">Existing · over 800 ms, pages</p>
+                  </hgroup>
+                  <p class="alert-what">p99 latency over 10 minutes.</p>
+                  <table class="alert-replay" id="alert-latency-replay">
+                    <thead>
+                      <tr>
+                        <th scope="col">Threshold</th>
+                        <th scope="col" align="right">Fired</th>
+                        <th scope="col" align="right">Real</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr data-threshold="600ms">
+                        <th scope="row">over 600 ms</th>
+                        <td align="right">44</td>
+                        <td align="right">2</td>
+                      </tr>
+                      <tr data-threshold="800ms">
+                        <th scope="row">
+                          over 800 ms <span class="lf-tag">Existing</span>
+                        </th>
+                        <td align="right">19</td>
+                        <td align="right">2</td>
+                      </tr>
+                      <tr data-threshold="1200ms">
+                        <th scope="row">over 1,200 ms</th>
+                        <td align="right">5</td>
+                        <td align="right">2</td>
+                      </tr>
+                      <tr data-threshold="2000ms">
+                        <th scope="row">over 2,000 ms</th>
+                        <td align="right">0</td>
+                        <td align="right">0</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="alert-outcome" id="alert-latency-outcome"></p>
+                </article>
+                <section
+                  class="alert-settings"
+                  id="alert-latency-settings"
+                  aria-label="payments-p99-latency settings"
+                >
+                  <fieldset id="latency-threshold">
+                    <legend>Threshold</legend>
+                    <label id="latency-threshold-600ms"
+                      ><input type="radio" name="latency-threshold" value="600ms" />
+                      over 600 ms</label
+                    ><label id="latency-threshold-800ms"
+                      ><input
+                        type="radio"
+                        name="latency-threshold"
+                        value="800ms"
+                        checked
+                      />
+                      over 800 ms</label
+                    ><label id="latency-threshold-1200ms"
+                      ><input type="radio" name="latency-threshold" value="1200ms" />
+                      over 1,200 ms</label
+                    ><label id="latency-threshold-2000ms"
+                      ><input type="radio" name="latency-threshold" value="2000ms" />
+                      over 2,000 ms</label
+                    >
+                  </fieldset>
+                  <fieldset id="latency-route">
+                    <legend>Route</legend>
+                    <label id="latency-route-page"
+                      ><input type="radio" name="latency-route" value="page" checked />
+                      Page</label
+                    ><label id="latency-route-ticket"
+                      ><input type="radio" name="latency-route" value="ticket" />
+                      Ticket</label
+                    ><label id="latency-route-off"
+                      ><input type="radio" name="latency-route" value="off" />
+                      Off</label
+                    >
+                  </fieldset>
+                </section>
               </div>
-              <div class="alert-total" id="alert-total-finance" data-total="finance">
-                <dt>Finance-ops pages</dt>
-                <dd>Proposed <strong></strong><br />Existing 0</dd>
+              <div class="alert-pair" id="alert-declines" data-alert="declines">
+                <article class="alert-evidence" id="alert-declines-evidence">
+                  <hgroup class="alert-head">
+                    <h3><code>card-auth-decline-spike</code></h3>
+                    <p class="alert-existing">Existing · over 2×, opens a ticket</p>
+                  </hgroup>
+                  <p class="alert-what">
+                    Card authorization declines against their 7-day baseline, for 15
+                    minutes.
+                  </p>
+                  <table class="alert-replay" id="alert-declines-replay">
+                    <thead>
+                      <tr>
+                        <th scope="col">Threshold</th>
+                        <th scope="col" align="right">Fired</th>
+                        <th scope="col" align="right">Real</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr data-threshold="1.5x">
+                        <th scope="row">over 1.5×</th>
+                        <td align="right">9</td>
+                        <td align="right">1</td>
+                      </tr>
+                      <tr data-threshold="2x">
+                        <th scope="row">
+                          over 2× <span class="lf-tag">Existing</span>
+                        </th>
+                        <td align="right">3</td>
+                        <td align="right">1</td>
+                      </tr>
+                      <tr data-threshold="3x">
+                        <th scope="row">over 3×</th>
+                        <td align="right">1</td>
+                        <td align="right">1</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="alert-outcome" id="alert-declines-outcome"></p>
+                </article>
+                <section
+                  class="alert-settings"
+                  id="alert-declines-settings"
+                  aria-label="card-auth-decline-spike settings"
+                >
+                  <fieldset id="declines-threshold">
+                    <legend>Threshold</legend>
+                    <label id="declines-threshold-1-5x"
+                      ><input type="radio" name="declines-threshold" value="1.5x" />
+                      over 1.5×</label
+                    ><label id="declines-threshold-2x"
+                      ><input
+                        type="radio"
+                        name="declines-threshold"
+                        value="2x"
+                        checked
+                      />
+                      over 2×</label
+                    ><label id="declines-threshold-3x"
+                      ><input type="radio" name="declines-threshold" value="3x" /> over
+                      3×</label
+                    >
+                  </fieldset>
+                  <fieldset id="declines-route">
+                    <legend>Route</legend>
+                    <label id="declines-route-page"
+                      ><input type="radio" name="declines-route" value="page" />
+                      Page</label
+                    ><label id="declines-route-ticket"
+                      ><input
+                        type="radio"
+                        name="declines-route"
+                        value="ticket"
+                        checked
+                      />
+                      Ticket</label
+                    ><label id="declines-route-off"
+                      ><input type="radio" name="declines-route" value="off" />
+                      Off</label
+                    >
+                  </fieldset>
+                </section>
               </div>
-              <div class="alert-total" id="alert-total-tickets" data-total="tickets">
-                <dt>Tickets</dt>
-                <dd>Proposed <strong></strong><br />Existing 4</dd>
+              <div class="alert-pair" id="alert-webhooks" data-alert="webhooks">
+                <article class="alert-evidence" id="alert-webhooks-evidence">
+                  <hgroup class="alert-head">
+                    <h3><code>webhook-backlog</code></h3>
+                    <p class="alert-existing">Existing · over 5,000, pages</p>
+                  </hgroup>
+                  <p class="alert-what">Undelivered merchant webhooks in the queue.</p>
+                  <table class="alert-replay" id="alert-webhooks-replay">
+                    <thead>
+                      <tr>
+                        <th scope="col">Threshold</th>
+                        <th scope="col" align="right">Fired</th>
+                        <th scope="col" align="right">Real</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr data-threshold="1000">
+                        <th scope="row">over 1,000</th>
+                        <td align="right">22</td>
+                        <td align="right">1</td>
+                      </tr>
+                      <tr data-threshold="5000">
+                        <th scope="row">
+                          over 5,000 <span class="lf-tag">Existing</span>
+                        </th>
+                        <td align="right">6</td>
+                        <td align="right">1</td>
+                      </tr>
+                      <tr data-threshold="20000">
+                        <th scope="row">over 20,000</th>
+                        <td align="right">1</td>
+                        <td align="right">1</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="alert-outcome" id="alert-webhooks-outcome"></p>
+                </article>
+                <section
+                  class="alert-settings"
+                  id="alert-webhooks-settings"
+                  aria-label="webhook-backlog settings"
+                >
+                  <fieldset id="webhooks-threshold">
+                    <legend>Threshold</legend>
+                    <label id="webhooks-threshold-1000"
+                      ><input type="radio" name="webhooks-threshold" value="1000" />
+                      over 1,000</label
+                    ><label id="webhooks-threshold-5000"
+                      ><input
+                        type="radio"
+                        name="webhooks-threshold"
+                        value="5000"
+                        checked
+                      />
+                      over 5,000</label
+                    ><label id="webhooks-threshold-20000"
+                      ><input type="radio" name="webhooks-threshold" value="20000" />
+                      over 20,000</label
+                    >
+                  </fieldset>
+                  <fieldset id="webhooks-route">
+                    <legend>Route</legend>
+                    <label id="webhooks-route-page"
+                      ><input type="radio" name="webhooks-route" value="page" checked />
+                      Page</label
+                    ><label id="webhooks-route-ticket"
+                      ><input type="radio" name="webhooks-route" value="ticket" />
+                      Ticket</label
+                    ><label id="webhooks-route-off"
+                      ><input type="radio" name="webhooks-route" value="off" />
+                      Off</label
+                    >
+                  </fieldset>
+                </section>
               </div>
-              <div class="alert-total" id="alert-total-missed" data-total="missed">
-                <dt>Real incidents missed</dt>
-                <dd>Proposed <strong></strong><br />Existing 2</dd>
+              <div
+                class="alert-pair"
+                id="alert-ledger"
+                data-alert="ledger"
+                data-rotation="finance-ops"
+              >
+                <article class="alert-evidence" id="alert-ledger-evidence">
+                  <hgroup class="alert-head">
+                    <h3><code>ledger-reconciliation-lag</code></h3>
+                    <p class="alert-existing">Existing · over 90 min, off</p>
+                  </hgroup>
+                  <p class="alert-what">
+                    Minutes since the last successful ledger reconciliation run.
+                  </p>
+                  <table class="alert-replay" id="alert-ledger-replay">
+                    <thead>
+                      <tr>
+                        <th scope="col">Threshold</th>
+                        <th scope="col" align="right">Fired</th>
+                        <th scope="col" align="right">Real</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr data-threshold="60min">
+                        <th scope="row">over 60 min</th>
+                        <td align="right">14</td>
+                        <td align="right">2</td>
+                      </tr>
+                      <tr data-threshold="90min">
+                        <th scope="row">
+                          over 90 min <span class="lf-tag">Existing</span>
+                        </th>
+                        <td align="right">7</td>
+                        <td align="right">2</td>
+                      </tr>
+                      <tr data-threshold="180min">
+                        <th scope="row">over 180 min</th>
+                        <td align="right">2</td>
+                        <td align="right">2</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="alert-note">
+                    Off since August, after a noisy weekend. Both real firings were
+                    reconciliation runs that silently stopped; finance found them two
+                    days later.
+                  </p>
+                  <p class="alert-outcome" id="alert-ledger-outcome"></p>
+                </article>
+                <section
+                  class="alert-settings"
+                  id="alert-ledger-settings"
+                  aria-label="ledger-reconciliation-lag settings"
+                >
+                  <fieldset id="ledger-threshold">
+                    <legend>Threshold</legend>
+                    <label id="ledger-threshold-60min"
+                      ><input type="radio" name="ledger-threshold" value="60min" /> over
+                      60 min</label
+                    ><label id="ledger-threshold-90min"
+                      ><input
+                        type="radio"
+                        name="ledger-threshold"
+                        value="90min"
+                        checked
+                      />
+                      over 90 min</label
+                    ><label id="ledger-threshold-180min"
+                      ><input type="radio" name="ledger-threshold" value="180min" />
+                      over 180 min</label
+                    >
+                  </fieldset>
+                  <fieldset id="ledger-route">
+                    <legend>Route</legend>
+                    <label id="ledger-route-page"
+                      ><input type="radio" name="ledger-route" value="page" />
+                      Page</label
+                    ><label id="ledger-route-ticket"
+                      ><input type="radio" name="ledger-route" value="ticket" />
+                      Ticket</label
+                    ><label id="ledger-route-off"
+                      ><input type="radio" name="ledger-route" value="off" checked />
+                      Off</label
+                    >
+                  </fieldset>
+                  <p class="alert-owner">
+                    Finance owns this alert: its pages go to the finance-ops rotation,
+                    not payments on-call.
+                  </p>
+                </section>
               </div>
-            </dl>
-            <div class="alert-pair" id="alert-rate" data-alert="rate">
-              <article class="alert-evidence" id="alert-rate-evidence">
-                <hgroup class="alert-head">
-                  <h3><code>payments-5xx-rate</code></h3>
-                  <p class="alert-existing">Existing · over 1%, pages</p>
-                </hgroup>
-                <p class="alert-what">
-                  Share of requests returning a 5xx, over 5 minutes.
-                </p>
-                <table class="alert-replay" id="alert-rate-replay">
-                  <thead>
-                    <tr>
-                      <th scope="col">Threshold</th>
-                      <th scope="col" align="right">Fired</th>
-                      <th scope="col" align="right">Real</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr data-threshold="0.5%">
-                      <th scope="row">over 0.5%</th>
-                      <td align="right">31</td>
-                      <td align="right">3</td>
-                    </tr>
-                    <tr data-threshold="1%">
-                      <th scope="row">over 1% <span class="lf-tag">Existing</span></th>
-                      <td align="right">12</td>
-                      <td align="right">3</td>
-                    </tr>
-                    <tr data-threshold="2%">
-                      <th scope="row">over 2%</th>
-                      <td align="right">4</td>
-                      <td align="right">3</td>
-                    </tr>
-                    <tr data-threshold="5%">
-                      <th scope="row">over 5%</th>
-                      <td align="right">1</td>
-                      <td align="right">1</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p class="alert-note">
-                  Over 5% would have missed the 19 September partial outage and the 26
-                  September card-network incident.
-                </p>
-                <p class="alert-outcome" id="alert-rate-outcome"></p>
-              </article>
-              <section
-                class="alert-settings"
-                id="alert-rate-settings"
-                aria-label="payments-5xx-rate settings"
-              >
-                <fieldset id="rate-threshold">
-                  <legend>Threshold</legend>
-                  <label id="rate-threshold-0-5"
-                    ><input type="radio" name="rate-threshold" value="0.5%" /> over
-                    0.5%</label
-                  ><label id="rate-threshold-1"
-                    ><input type="radio" name="rate-threshold" value="1%" checked />
-                    over 1%</label
-                  ><label id="rate-threshold-2"
-                    ><input type="radio" name="rate-threshold" value="2%" /> over
-                    2%</label
-                  ><label id="rate-threshold-5"
-                    ><input type="radio" name="rate-threshold" value="5%" /> over
-                    5%</label
-                  >
-                </fieldset>
-                <fieldset id="rate-route">
-                  <legend>Route</legend>
-                  <label id="rate-route-page"
-                    ><input type="radio" name="rate-route" value="page" checked />
-                    Page</label
-                  ><label id="rate-route-ticket"
-                    ><input type="radio" name="rate-route" value="ticket" />
-                    Ticket</label
-                  ><label id="rate-route-off"
-                    ><input type="radio" name="rate-route" value="off" /> Off</label
-                  >
-                </fieldset>
-              </section>
+              <div class="alert-pair" id="alert-cert" data-alert="cert">
+                <article class="alert-evidence" id="alert-cert-evidence">
+                  <hgroup class="alert-head">
+                    <h3><code>gateway-cert-expiry</code></h3>
+                    <p class="alert-existing">
+                      Existing · under 14 days, opens a ticket
+                    </p>
+                  </hgroup>
+                  <p class="alert-what">
+                    Days until the payment gateway’s TLS certificate expires.
+                  </p>
+                  <table class="alert-replay" id="alert-cert-replay">
+                    <thead>
+                      <tr>
+                        <th scope="col">Threshold</th>
+                        <th scope="col" align="right">Fired</th>
+                        <th scope="col" align="right">Real</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr data-threshold="30d">
+                        <th scope="row">under 30 days</th>
+                        <td align="right">1</td>
+                        <td align="right">1</td>
+                      </tr>
+                      <tr data-threshold="14d">
+                        <th scope="row">
+                          under 14 days <span class="lf-tag">Existing</span>
+                        </th>
+                        <td align="right">1</td>
+                        <td align="right">1</td>
+                      </tr>
+                      <tr data-threshold="7d">
+                        <th scope="row">under 7 days</th>
+                        <td align="right">1</td>
+                        <td align="right">1</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="alert-note">
+                    It fires once per renewal whatever the threshold; only the warning
+                    time changes.
+                  </p>
+                  <p class="alert-outcome" id="alert-cert-outcome"></p>
+                </article>
+                <section
+                  class="alert-settings"
+                  id="alert-cert-settings"
+                  aria-label="gateway-cert-expiry settings"
+                >
+                  <fieldset id="cert-threshold">
+                    <legend>Threshold</legend>
+                    <label id="cert-threshold-30d"
+                      ><input type="radio" name="cert-threshold" value="30d" /> under 30
+                      days</label
+                    ><label id="cert-threshold-14d"
+                      ><input type="radio" name="cert-threshold" value="14d" checked />
+                      under 14 days</label
+                    ><label id="cert-threshold-7d"
+                      ><input type="radio" name="cert-threshold" value="7d" /> under 7
+                      days</label
+                    >
+                  </fieldset>
+                  <fieldset id="cert-route">
+                    <legend>Route</legend>
+                    <label id="cert-route-page"
+                      ><input type="radio" name="cert-route" value="page" /> Page</label
+                    ><label id="cert-route-ticket"
+                      ><input type="radio" name="cert-route" value="ticket" checked />
+                      Ticket</label
+                    ><label id="cert-route-off"
+                      ><input type="radio" name="cert-route" value="off" /> Off</label
+                    >
+                  </fieldset>
+                </section>
+              </div>
             </div>
-            <div class="alert-pair" id="alert-latency" data-alert="latency">
-              <article class="alert-evidence" id="alert-latency-evidence">
-                <hgroup class="alert-head">
-                  <h3><code>payments-p99-latency</code></h3>
-                  <p class="alert-existing">Existing · over 800 ms, pages</p>
-                </hgroup>
-                <p class="alert-what">p99 latency over 10 minutes.</p>
-                <table class="alert-replay" id="alert-latency-replay">
-                  <thead>
-                    <tr>
-                      <th scope="col">Threshold</th>
-                      <th scope="col" align="right">Fired</th>
-                      <th scope="col" align="right">Real</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr data-threshold="600ms">
-                      <th scope="row">over 600 ms</th>
-                      <td align="right">44</td>
-                      <td align="right">2</td>
-                    </tr>
-                    <tr data-threshold="800ms">
-                      <th scope="row">
-                        over 800 ms <span class="lf-tag">Existing</span>
-                      </th>
-                      <td align="right">19</td>
-                      <td align="right">2</td>
-                    </tr>
-                    <tr data-threshold="1200ms">
-                      <th scope="row">over 1,200 ms</th>
-                      <td align="right">5</td>
-                      <td align="right">2</td>
-                    </tr>
-                    <tr data-threshold="2000ms">
-                      <th scope="row">over 2,000 ms</th>
-                      <td align="right">0</td>
-                      <td align="right">0</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p class="alert-outcome" id="alert-latency-outcome"></p>
-              </article>
-              <section
-                class="alert-settings"
-                id="alert-latency-settings"
-                aria-label="payments-p99-latency settings"
-              >
-                <fieldset id="latency-threshold">
-                  <legend>Threshold</legend>
-                  <label id="latency-threshold-600ms"
-                    ><input type="radio" name="latency-threshold" value="600ms" /> over
-                    600 ms</label
-                  ><label id="latency-threshold-800ms"
-                    ><input
-                      type="radio"
-                      name="latency-threshold"
-                      value="800ms"
-                      checked
-                    />
-                    over 800 ms</label
-                  ><label id="latency-threshold-1200ms"
-                    ><input type="radio" name="latency-threshold" value="1200ms" /> over
-                    1,200 ms</label
-                  ><label id="latency-threshold-2000ms"
-                    ><input type="radio" name="latency-threshold" value="2000ms" /> over
-                    2,000 ms</label
-                  >
-                </fieldset>
-                <fieldset id="latency-route">
-                  <legend>Route</legend>
-                  <label id="latency-route-page"
-                    ><input type="radio" name="latency-route" value="page" checked />
-                    Page</label
-                  ><label id="latency-route-ticket"
-                    ><input type="radio" name="latency-route" value="ticket" />
-                    Ticket</label
-                  ><label id="latency-route-off"
-                    ><input type="radio" name="latency-route" value="off" /> Off</label
-                  >
-                </fieldset>
-              </section>
-            </div>
-            <div class="alert-pair" id="alert-declines" data-alert="declines">
-              <article class="alert-evidence" id="alert-declines-evidence">
-                <hgroup class="alert-head">
-                  <h3><code>card-auth-decline-spike</code></h3>
-                  <p class="alert-existing">Existing · over 2×, opens a ticket</p>
-                </hgroup>
-                <p class="alert-what">
-                  Card authorization declines against their 7-day baseline, for 15
-                  minutes.
-                </p>
-                <table class="alert-replay" id="alert-declines-replay">
-                  <thead>
-                    <tr>
-                      <th scope="col">Threshold</th>
-                      <th scope="col" align="right">Fired</th>
-                      <th scope="col" align="right">Real</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr data-threshold="1.5x">
-                      <th scope="row">over 1.5×</th>
-                      <td align="right">9</td>
-                      <td align="right">1</td>
-                    </tr>
-                    <tr data-threshold="2x">
-                      <th scope="row">over 2× <span class="lf-tag">Existing</span></th>
-                      <td align="right">3</td>
-                      <td align="right">1</td>
-                    </tr>
-                    <tr data-threshold="3x">
-                      <th scope="row">over 3×</th>
-                      <td align="right">1</td>
-                      <td align="right">1</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p class="alert-outcome" id="alert-declines-outcome"></p>
-              </article>
-              <section
-                class="alert-settings"
-                id="alert-declines-settings"
-                aria-label="card-auth-decline-spike settings"
-              >
-                <fieldset id="declines-threshold">
-                  <legend>Threshold</legend>
-                  <label id="declines-threshold-1-5x"
-                    ><input type="radio" name="declines-threshold" value="1.5x" /> over
-                    1.5×</label
-                  ><label id="declines-threshold-2x"
-                    ><input type="radio" name="declines-threshold" value="2x" checked />
-                    over 2×</label
-                  ><label id="declines-threshold-3x"
-                    ><input type="radio" name="declines-threshold" value="3x" /> over
-                    3×</label
-                  >
-                </fieldset>
-                <fieldset id="declines-route">
-                  <legend>Route</legend>
-                  <label id="declines-route-page"
-                    ><input type="radio" name="declines-route" value="page" />
-                    Page</label
-                  ><label id="declines-route-ticket"
-                    ><input type="radio" name="declines-route" value="ticket" checked />
-                    Ticket</label
-                  ><label id="declines-route-off"
-                    ><input type="radio" name="declines-route" value="off" /> Off</label
-                  >
-                </fieldset>
-              </section>
-            </div>
-            <div class="alert-pair" id="alert-webhooks" data-alert="webhooks">
-              <article class="alert-evidence" id="alert-webhooks-evidence">
-                <hgroup class="alert-head">
-                  <h3><code>webhook-backlog</code></h3>
-                  <p class="alert-existing">Existing · over 5,000, pages</p>
-                </hgroup>
-                <p class="alert-what">Undelivered merchant webhooks in the queue.</p>
-                <table class="alert-replay" id="alert-webhooks-replay">
-                  <thead>
-                    <tr>
-                      <th scope="col">Threshold</th>
-                      <th scope="col" align="right">Fired</th>
-                      <th scope="col" align="right">Real</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr data-threshold="1000">
-                      <th scope="row">over 1,000</th>
-                      <td align="right">22</td>
-                      <td align="right">0</td>
-                    </tr>
-                    <tr data-threshold="5000">
-                      <th scope="row">
-                        over 5,000 <span class="lf-tag">Existing</span>
-                      </th>
-                      <td align="right">6</td>
-                      <td align="right">1</td>
-                    </tr>
-                    <tr data-threshold="20000">
-                      <th scope="row">over 20,000</th>
-                      <td align="right">1</td>
-                      <td align="right">1</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p class="alert-outcome" id="alert-webhooks-outcome"></p>
-              </article>
-              <section
-                class="alert-settings"
-                id="alert-webhooks-settings"
-                aria-label="webhook-backlog settings"
-              >
-                <fieldset id="webhooks-threshold">
-                  <legend>Threshold</legend>
-                  <label id="webhooks-threshold-1000"
-                    ><input type="radio" name="webhooks-threshold" value="1000" /> over
-                    1,000</label
-                  ><label id="webhooks-threshold-5000"
-                    ><input
-                      type="radio"
-                      name="webhooks-threshold"
-                      value="5000"
-                      checked
-                    />
-                    over 5,000</label
-                  ><label id="webhooks-threshold-20000"
-                    ><input type="radio" name="webhooks-threshold" value="20000" /> over
-                    20,000</label
-                  >
-                </fieldset>
-                <fieldset id="webhooks-route">
-                  <legend>Route</legend>
-                  <label id="webhooks-route-page"
-                    ><input type="radio" name="webhooks-route" value="page" checked />
-                    Page</label
-                  ><label id="webhooks-route-ticket"
-                    ><input type="radio" name="webhooks-route" value="ticket" />
-                    Ticket</label
-                  ><label id="webhooks-route-off"
-                    ><input type="radio" name="webhooks-route" value="off" /> Off</label
-                  >
-                </fieldset>
-              </section>
-            </div>
-            <div
-              class="alert-pair"
-              id="alert-ledger"
-              data-alert="ledger"
-              data-rotation="finance-ops"
-            >
-              <article class="alert-evidence" id="alert-ledger-evidence">
-                <hgroup class="alert-head">
-                  <h3><code>ledger-reconciliation-lag</code></h3>
-                  <p class="alert-existing">Existing · over 90 min, off</p>
-                </hgroup>
-                <p class="alert-what">
-                  Minutes since the last successful ledger reconciliation run.
-                </p>
-                <table class="alert-replay" id="alert-ledger-replay">
-                  <thead>
-                    <tr>
-                      <th scope="col">Threshold</th>
-                      <th scope="col" align="right">Fired</th>
-                      <th scope="col" align="right">Real</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr data-threshold="60min">
-                      <th scope="row">over 60 min</th>
-                      <td align="right">14</td>
-                      <td align="right">2</td>
-                    </tr>
-                    <tr data-threshold="90min">
-                      <th scope="row">
-                        over 90 min <span class="lf-tag">Existing</span>
-                      </th>
-                      <td align="right">7</td>
-                      <td align="right">2</td>
-                    </tr>
-                    <tr data-threshold="180min">
-                      <th scope="row">over 180 min</th>
-                      <td align="right">2</td>
-                      <td align="right">2</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p class="alert-note">
-                  Off since August, after a noisy weekend. Both real firings were
-                  reconciliation runs that silently stopped; finance found them two days
-                  later.
-                </p>
-                <p class="alert-outcome" id="alert-ledger-outcome"></p>
-              </article>
-              <section
-                class="alert-settings"
-                id="alert-ledger-settings"
-                aria-label="ledger-reconciliation-lag settings"
-              >
-                <fieldset id="ledger-threshold">
-                  <legend>Threshold</legend>
-                  <label id="ledger-threshold-60min"
-                    ><input type="radio" name="ledger-threshold" value="60min" /> over
-                    60 min</label
-                  ><label id="ledger-threshold-90min"
-                    ><input
-                      type="radio"
-                      name="ledger-threshold"
-                      value="90min"
-                      checked
-                    />
-                    over 90 min</label
-                  ><label id="ledger-threshold-180min"
-                    ><input type="radio" name="ledger-threshold" value="180min" /> over
-                    180 min</label
-                  >
-                </fieldset>
-                <fieldset id="ledger-route">
-                  <legend>Route</legend>
-                  <label id="ledger-route-page"
-                    ><input type="radio" name="ledger-route" value="page" /> Page</label
-                  ><label id="ledger-route-ticket"
-                    ><input type="radio" name="ledger-route" value="ticket" />
-                    Ticket</label
-                  ><label id="ledger-route-off"
-                    ><input type="radio" name="ledger-route" value="off" checked />
-                    Off</label
-                  >
-                </fieldset>
-                <p class="alert-owner">
-                  Finance owns this alert: its pages go to the finance-ops rotation, not
-                  payments on-call.
-                </p>
-              </section>
-            </div>
-            <div class="alert-pair" id="alert-cert" data-alert="cert">
-              <article class="alert-evidence" id="alert-cert-evidence">
-                <hgroup class="alert-head">
-                  <h3><code>gateway-cert-expiry</code></h3>
-                  <p class="alert-existing">Existing · under 14 days, opens a ticket</p>
-                </hgroup>
-                <p class="alert-what">
-                  Days until the payment gateway’s TLS certificate expires.
-                </p>
-                <table class="alert-replay" id="alert-cert-replay">
-                  <thead>
-                    <tr>
-                      <th scope="col">Threshold</th>
-                      <th scope="col" align="right">Fired</th>
-                      <th scope="col" align="right">Real</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr data-threshold="30d">
-                      <th scope="row">under 30 days</th>
-                      <td align="right">1</td>
-                      <td align="right">1</td>
-                    </tr>
-                    <tr data-threshold="14d">
-                      <th scope="row">
-                        under 14 days <span class="lf-tag">Existing</span>
-                      </th>
-                      <td align="right">1</td>
-                      <td align="right">1</td>
-                    </tr>
-                    <tr data-threshold="7d">
-                      <th scope="row">under 7 days</th>
-                      <td align="right">1</td>
-                      <td align="right">1</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p class="alert-note">
-                  It fires once per renewal whatever the threshold; only the warning
-                  time changes.
-                </p>
-                <p class="alert-outcome" id="alert-cert-outcome"></p>
-              </article>
-              <section
-                class="alert-settings"
-                id="alert-cert-settings"
-                aria-label="gateway-cert-expiry settings"
-              >
-                <fieldset id="cert-threshold">
-                  <legend>Threshold</legend>
-                  <label id="cert-threshold-30d"
-                    ><input type="radio" name="cert-threshold" value="30d" /> under 30
-                    days</label
-                  ><label id="cert-threshold-14d"
-                    ><input type="radio" name="cert-threshold" value="14d" checked />
-                    under 14 days</label
-                  ><label id="cert-threshold-7d"
-                    ><input type="radio" name="cert-threshold" value="7d" /> under 7
-                    days</label
-                  >
-                </fieldset>
-                <fieldset id="cert-route">
-                  <legend>Route</legend>
-                  <label id="cert-route-page"
-                    ><input type="radio" name="cert-route" value="page" /> Page</label
-                  ><label id="cert-route-ticket"
-                    ><input type="radio" name="cert-route" value="ticket" checked />
-                    Ticket</label
-                  ><label id="cert-route-off"
-                    ><input type="radio" name="cert-route" value="off" /> Off</label
-                  >
-                </fieldset>
-              </section>
-            </div>
-          </div>
-          <lf-playground-output id="alert-instruction">
-            Apply these settings to payments-api's alerts in the monitoring config:
-            payments-5xx-rate over <output for="rate-threshold"></output>, route
-            <output for="rate-route"></output>; payments-p99-latency over
-            <output for="latency-threshold"></output>, route
-            <output for="latency-route"></output>; card-auth-decline-spike over
-            <output for="declines-threshold"></output>, route
-            <output for="declines-route"></output>; webhook-backlog over
-            <output for="webhooks-threshold"></output>, route
-            <output for="webhooks-route"></output>; ledger-reconciliation-lag over
-            <output for="ledger-threshold"></output>, route
-            <output for="ledger-route"></output>; gateway-cert-expiry under
-            <output for="cert-threshold"></output>, route
-            <output for="cert-route"></output>. Pages go to payments on-call, except
-            those from ledger-reconciliation-lag, which go to finance-ops. Hold payments
-            on-call to <output for="budget"></output> pages per 30 days, with counting
-            finance-ops pages set to <output for="finance-counts"></output>, and show me
-            the config diff.
-          </lf-playground-output>
+          </form>
+          <details>
+            <summary>Instruction to agent</summary>
+            <lf-playground-output id="alert-instruction">
+              Apply these settings to payments-api's alerts in the monitoring config:
+              payments-5xx-rate over <output for="rate-threshold"></output>, route
+              <output for="rate-route"></output>; payments-p99-latency over
+              <output for="latency-threshold"></output>, route
+              <output for="latency-route"></output>; card-auth-decline-spike over
+              <output for="declines-threshold"></output>, route
+              <output for="declines-route"></output>; webhook-backlog over
+              <output for="webhooks-threshold"></output>, route
+              <output for="webhooks-route"></output>; ledger-reconciliation-lag over
+              <output for="ledger-threshold"></output>, route
+              <output for="ledger-route"></output>; gateway-cert-expiry under
+              <output for="cert-threshold"></output>, route
+              <output for="cert-route"></output>. Pages go to payments on-call, except
+              those from ledger-reconciliation-lag, which go to finance-ops. Hold
+              payments on-call to <output for="budget"></output> pages per 30 days, with
+              counting finance-ops pages set to <output for="finance-counts"></output>,
+              and show me the config diff.
+            </lf-playground-output>
+          </details>
         </lf-playground>
       </lf-group>
     </main>

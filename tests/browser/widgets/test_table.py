@@ -1,0 +1,349 @@
+"""A table whose rows each take an answer: Done sends the rows the user answered and says
+which they left, and the question stays open while any is; Undo takes each back; a
+revision that rewrites the table keeps every answer on its own row; a row the agent marks
+`restated` asks again; a row a page's filter hides counts as it stands; and every answer
+stays in the window whatever its width."""
+
+import re
+
+import pytest
+from playwright.sync_api import expect
+from render_cases_interaction import live_url
+from render_harness import (
+    expect_on_me,
+    leaf_page,
+    next_control,
+    open_page,
+    resized,
+    sending,
+    stamp_page,
+    tab_onto,
+    undo,
+    wait_for_revision,
+    word_point,
+)
+
+from leaf.log import event_log as events_model
+
+
+def branches(*rows):
+    """A question over `rows`, each a branch and the answer the agent proposes for it."""
+    drawn = "".join(
+        f'<tr id="{name}"{f" data-answer={proposal!r}" if proposal else ""}>'
+        f"<td>{name}</td><td>{index} commits</td></tr>"
+        for index, (name, proposal) in enumerate(rows)
+    )
+    return leaf_page(
+        "Branches",
+        '<lf-group id="ask"><h1>Which branches should I delete?</h1>'
+        '<lf-table id="branches" answers="Delete, Keep"><table>'
+        "<thead><tr><th>Branch</th><th>Unmerged</th></tr></thead>"
+        f"<tbody>{drawn}</tbody></table></lf-table></lf-group>",
+    )
+
+
+FOUR = (("csv", "Delete"), ("nav", "Delete"), ("tax", None), ("pdf", "Keep"))
+
+
+def stands(page, **rows):
+    """Each row in `rows` stands as named: `left`, `answered` or `changed`, with the
+    answer the user gave it, or while left the one the agent proposes."""
+    for row, (standing, answer) in rows.items():
+        expect(page.locator(f"#{row}")).to_have_attribute("data-lf-row", standing)
+        mark = "[data-lf-proposed]" if standing == "left" else "[aria-checked=true]"
+        marked = page.locator(f"#{row} > [data-lf-answer]").filter(
+            has=page.locator(mark)
+        )
+        if answer:
+            expect(marked).to_have_attribute("data-lf-answer", answer)
+        else:
+            expect(marked).to_have_count(0)
+
+
+def test_done_sends_the_rows_answered_and_leaves_the_rest_open(browser, serve):
+    page = open_page(browser, live_url(serve(branches(*FOUR), packages=("table",))))
+    stands(
+        page,
+        csv=("left", "Delete"),
+        nav=("left", "Delete"),
+        tax=("left", ""),
+        pdf=("left", "Keep"),
+    )
+
+    # Enter agrees with a row and goes to the next, where a digit gives another answer.
+    tab_onto(page.locator("#csv"))
+    page.keyboard.press("Enter")
+    expect(page.locator("#nav")).to_be_focused()
+    page.keyboard.press("2")
+    expect(page.locator("#nav")).to_be_focused()
+    stands(page, csv=("answered", "Delete"), nav=("changed", "Keep"))
+
+    # Enter stays on a row the agent proposes nothing for, so holding to it passes none.
+    page.keyboard.press("Enter")
+    expect(page.locator("#tax")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator("#tax")).to_be_focused()
+    stands(page, tax=("left", ""))
+
+    # The foot says what Done sends, and leads to the first row left and the first changed.
+    foot = page.locator("#branches tfoot")
+    expect(foot).to_contain_text("2 answered: 1 Delete, 1 Keep")
+    expect(foot.get_by_role("link", name="2 left")).to_have_attribute("href", "#tax")
+    expect(foot.get_by_role("link", name="1 changed")).to_have_attribute("href", "#nav")
+
+    done = page.get_by_role("button", name="Done")
+
+    def sent():
+        event = events_model.read_events(serve.page_dir)[-1]
+        assert (event["verb"], event["attention"]) == ("done", True)
+        return event["detail"], event["answered"]
+
+    with sending(page, "a Done partway"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+    expect(foot).to_contain_text("Done: 1 Delete, 1 Keep")
+    assert sent() == (
+        {
+            "answered": {"csv": "Delete", "nav": "Keep"},
+            "changed": ["nav"],
+            "left": {"tax": None, "pdf": "Keep"},
+        },
+        False,
+    )
+
+    # An answer given after Done is one the agent doesn't have, so Done waits again.
+    with sending(page, "a later answer"):
+        page.locator("#tax [data-lf-answer=Keep]").click()
+    stands(page, tax=("answered", "Keep"))
+    expect(done).to_have_attribute("aria-pressed", "false")
+    with sending(page, "the last answer"):
+        page.locator("#pdf [data-lf-answer=Keep]").click()
+    with sending(page, "Done with every row answered"):
+        done.click()
+    detail, answered = sent()
+    assert (detail["left"], answered) == ({}, True)
+
+    undo(page)
+    expect(done).to_have_attribute("aria-pressed", "false")
+    undo(page)
+    undo(page)
+    stands(page, tax=("left", ""), pdf=("left", "Keep"))
+    expect(done).to_have_attribute("aria-pressed", "true")
+
+
+def test_a_ruling_stays_on_its_row_through_a_revision(browser, serve):
+    page = open_page(browser, live_url(serve(branches(*FOUR), packages=("table",))))
+    with sending(page, "the change"):
+        page.locator("#nav [data-lf-answer=Keep]").click()
+    with sending(page, "the confirmation"):
+        page.locator("#pdf [data-lf-answer=Keep]").click()
+
+    # The agent changes two proposals, and gives one row's place to another, whose one cell
+    # makes it no less a row.
+    revised = (("csv", "Keep"), ("nav", "Delete"), ("new", "Delete"), ("pdf", "Delete"))
+    page_two = branches(*revised).replace("<td>2 commits</td>", "")
+    stamp_page(serve.page_dir, page_two, "look again")
+    wait_for_revision(page, 2)
+    stands(
+        page,
+        csv=("left", "Keep"),
+        nav=("changed", "Keep"),
+        new=("left", "Delete"),
+        pdf=("changed", "Keep"),
+    )
+
+
+def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
+    url = live_url(serve(branches(*FOUR), packages=("table",)))
+    page = open_page(browser, url)
+    for row in ("csv", "nav", "tax", "pdf"):
+        with sending(page, f"{row} kept"):
+            page.locator(f"#{row} [data-lf-answer=Keep]").click()
+    with sending(page, "Done with every row answered"):
+        page.get_by_role("button", name="Done").click()
+    expect_on_me(page, 0)
+
+    # The agent rewrites one row and puts a new one in another's place, and marks both.
+    revised = branches(*FOUR[:3], ("late", "Delete"))
+    for row in ("csv", "late"):
+        revised = revised.replace(f'<tr id="{row}"', f'<tr id="{row}" restated')
+    page.close()
+    stamp_page(serve.page_dir, revised, "two to look at")
+    page = open_page(browser, url)
+    expect_on_me(page, 1)
+    stands(
+        page,
+        csv=("left", "Delete"),
+        nav=("changed", "Keep"),
+        tax=("answered", "Keep"),
+        late=("left", "Delete"),
+    )
+
+    for row in ("csv", "late"):
+        with sending(page, f"{row} answered"):
+            page.locator(f"#{row} [data-lf-answer=Delete]").click()
+    with sending(page, "Done again"):
+        page.get_by_role("button", name="Done").click()
+    expect_on_me(page, 0)
+
+
+def test_a_hidden_row_counts_as_it_stands(browser, serve):
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                branches(*FOUR).replace(
+                    '<lf-table id="branches"',
+                    "<style>body:has(#mine:checked) :is(#csv, #tax) { display: none }"
+                    '</style><label><input id="mine" type="checkbox"> Only mine</label>'
+                    '<lf-table id="branches"',
+                ),
+                packages=("table",),
+            )
+        ),
+    )
+    with sending(page, "an answer on a row about to hide"):
+        page.locator("#csv [data-lf-answer=Keep]").click()
+    page.locator("#mine").check()
+    expect(page.locator("#csv")).to_be_hidden()
+
+    # The keys pass a hidden row by, and Enter on the last one showing leads to Done.
+    tab_onto(page.locator("#nav"))
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#pdf")).to_be_focused()
+    page.keyboard.press("Enter")
+    done = page.get_by_role("button", name="Done")
+    expect(done).to_be_focused()
+
+    # Done says and sends what stands in the whole table, the hidden rows included.
+    foot = page.locator("#branches tfoot")
+    expect(foot).to_contain_text("2 answered: 2 Keep")
+    expect(foot).to_contain_text("2 left")
+    with sending(page, "Done with rows hidden"):
+        page.keyboard.press("Enter")
+    assert events_model.read_events(serve.page_dir)[-1]["detail"] == {
+        "answered": {"csv": "Keep", "pdf": "Keep"},
+        "changed": ["csv"],
+        "left": {"nav": "Delete", "tax": None},
+    }
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_done_opens_the_foot_clear_of_the_leaf_icon(engine, request, serve):
+    """On a left-to-right page that ends in a full-width table, a press reaches Done with
+    the panel folded to the Leaf icon at the window's bottom right. Counts that gain a
+    line beside Done don't move it, and Tab goes from it to their links."""
+    source = branches(*FOUR).replace(
+        "</head>",
+        "<style>body, main, lf-group { margin: 0; padding: 0; max-width: none }"
+        " lf-table, table { width: 100%; max-width: none }"
+        " h1 { margin-block-start: 1200px }</style></head>",
+    )
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source, packages=("table",)))
+    )
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    done = page.get_by_role("button", name="Done", exact=True)
+    with sending(page, "a first answer"):
+        page.locator("#csv [data-lf-answer=Delete]").click()
+    for width in (1280, 700, 390):
+        resized(page, width, 900)
+        page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        box = done.bounding_box()
+        middle = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+        assert done.evaluate(
+            "(done, at) => done.contains(document.elementFromPoint(...at))", middle
+        ), width
+    # The narrowest window whose counts still take one line, in this machine's font.
+    counts = page.locator("#branches tfoot").get_by_role("status")
+    width = 700
+    resized(page, width, 900)
+    line = counts.bounding_box()["height"]
+    while counts.bounding_box()["height"] == line:
+        width -= 20
+        resized(page, width, 900)
+    resized(page, width + 20, 900)
+    box = done.bounding_box()
+    with sending(page, "an answer"):
+        page.locator("#nav [data-lf-answer=Keep]").click()
+    expect(counts).to_contain_text("1 changed")
+    assert counts.bounding_box()["height"] > line
+    assert done.bounding_box() == box
+    done.focus()
+    for link in ("1 changed", "2 left"):
+        page.keyboard.press(next_control(engine))
+        expect(page.get_by_role("link", name=link)).to_be_focused()
+
+
+def test_every_answer_stays_in_the_window(browser, serve):
+    names = ("Branch", "Author", "Last commit", "Unmerged", "Files", "Worth knowing")
+    cells = ("quarterly-report-export", "Priya", "9 months ago", "1,240,300", "18")
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Branches",
+                    '<lf-group id="ask"><h1>Which branches should I delete?</h1>'
+                    '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr>'
+                    + "".join(f"<th>{name}</th>" for name in names)
+                    + '</tr></thead><tbody><tr id="csv" data-answer="Delete">'
+                    + "".join(
+                        f"<td>{cell}</td>"
+                        for cell in (*cells, "The importer it replaces still runs")
+                    )
+                    + "</tr></tbody></table></lf-table></lf-group>",
+                ),
+                packages=("table",),
+            )
+        ),
+    )
+    keep = page.locator("#csv [data-lf-answer=Keep]")
+    forms = set()
+    for width in (400, 720, 760, 800, 840, 880, 920, 1000, 1200):
+        resized(page, width, 900)
+        box = keep.bounding_box()
+        assert box is not None
+        assert box["x"] + box["width"] <= width, width
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
+            width
+        )
+        forms.add(page.locator("#branches thead").is_visible())
+    assert forms == {True, False}
+
+    resized(page, 400, 900)
+    commit = word_point(page.locator("#csv td").nth(2), "ago")
+    page.mouse.dblclick(commit["x"], commit["y"])
+    assert page.evaluate("getSelection().toString()").strip() == "ago"
+    page.keyboard.press("Escape")
+    resized(page, 1200, 900)
+
+    # Its whole cell takes the press, below the first line of a tall row too.
+    with sending(page, "a press low in the cell"):
+        box = keep.bounding_box()
+        assert box is not None
+        keep.click(position={"x": box["width"] / 2, "y": box["height"] - 4})
+    stands(page, csv=("changed", "Keep"))
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_finger_goes_to_the_first_row_left(engine, request, serve):
+    """The count of rows left is a finger's target, clear of Done above it."""
+    lent = request.getfixturevalue(engine)
+    page = open_page(
+        lent,
+        live_url(serve(branches(*FOUR), packages=("table",))),
+        context=lent.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    with sending(page, "an answer"):
+        page.locator("#csv [data-lf-answer=Delete]").tap()
+    left = page.get_by_role("link", name="3 left")
+    box = left.bounding_box()
+    done = page.get_by_role("button", name="Done", exact=True).bounding_box()
+    assert round(min(box["width"], box["height"])) >= 44, box
+    assert box["y"] >= done["y"] + done["height"]
+    page.touchscreen.tap(box["x"] + 2, box["y"] + box["height"] - 2)
+    expect(page).to_have_url(re.compile("#nav$"))

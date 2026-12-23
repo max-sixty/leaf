@@ -20,7 +20,7 @@ import json
 import re
 from pathlib import Path
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.log.events import logged_fragment
 from leaf_dev.authoring_eval import leaf_command
 
@@ -31,16 +31,12 @@ from leaf_dev.authoring_eval import leaf_command
 FAILED = {
     "browser-error",
     "console-error",
-    "gate-failed",
     "missing-upgrades",
-    "never-upgraded",
-    "no-runtime",
     "not-ready",
     "page-exception",
     "page-report",
     "reading-overran",
     "thread-not-drawn",
-    "window-error",
 }
 TAG = re.compile(r"<(lf-[a-z0-9-]+)")
 FAILED_WIDGET = re.compile(r"<(lf-[a-z0-9-]+)[^>]*> failed")

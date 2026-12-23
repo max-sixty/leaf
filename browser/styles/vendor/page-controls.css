@@ -6,19 +6,17 @@
   color: var(--lf-muted);
   cursor: pointer;
   user-select: none;
-  padding-block: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
-  padding-inline: var(--lf-control-pad);
   white-space: inherit;
   background-color: #0000;
   border: 1px solid #0000;
   justify-content: center;
   align-items: center;
+  padding-block-start: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-block-end: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-inline-start: var(--lf-control-pad);
+  padding-inline-end: var(--lf-control-pad);
   text-decoration: none;
   display: inline-block;
-}
-
-:where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"])) {
-  text-align: start;
 }
 
 :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]) {
@@ -139,10 +137,12 @@
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
   float: inline-start;
-  margin-block: max(0px, (1lh - var(--lf-choice-mark)) / 2);
-  margin-inline: 0 var(--lf-choice-gap);
   font-size: inherit;
   line-height: inherit;
+  margin-block-start: max(0px, (1lh - var(--lf-choice-mark)) / 2);
+  margin-block-end: max(0px, (1lh - var(--lf-choice-mark)) / 2);
+  margin-inline-start: 0;
+  margin-inline-end: var(--lf-choice-gap);
 }
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"]):disabled) {
@@ -242,7 +242,8 @@
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
   padding: var(--lf-sp-1) 0;
-  margin-block: var(--lf-sp-1);
+  margin-block-start: var(--lf-sp-1);
+  margin-block-end: var(--lf-sp-1);
 }
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option) {

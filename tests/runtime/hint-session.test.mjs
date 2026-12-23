@@ -366,7 +366,7 @@ test("a letter typed before the scene is drawn reads the map at once, and holds 
   const armed = map.session.arm();
   map.session.type("d");
   assert.equal(map.reads(), 1);
-  assert.equal(await map.heard(), "2 targets remain.");
+  assert.equal(await map.heard(), "2 targets left.");
   await armed;
   assert.equal(map.reads(), 1);
   await map.paint();
@@ -396,7 +396,7 @@ test("a letter narrows the map, one that names nothing changes nothing, and the 
   assert.deepEqual(map.shown(), ["a", "s", "da", "ds"]);
 
   map.session.type("d");
-  assert.equal(await map.heard(), "2 targets remain.");
+  assert.equal(await map.heard(), "2 targets left.");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
 

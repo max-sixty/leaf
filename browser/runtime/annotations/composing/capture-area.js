@@ -43,17 +43,11 @@
  * where they stood as it opened, and an attachment lands them in the comment box it
  * opens. Another mode taking its place, a reading or writing surface opening, or the user
  * choosing a native editor elsewhere ends it without a landing, since the user is
- * already where they went.
- *
- * The targets a capture reads and the box its picture lands in are the application's
- * (`CapturePage`). The view's Commands that reach them take them where the document's
- * root provides those Commands (`captureAreaCommands`), so a page whose application
- * leaves them out fails to type-check. */
+ * already where they went. */
 import {
   Atom,
   Command,
   Component,
-  Context,
   Effect,
   Html,
   HtmlCommand,
@@ -83,7 +77,8 @@ import { Notifications } from "../../transport/notifications.js";
 import { PointerClaim } from "./pointer-claim.js";
 
 
-
+import { openWithMedia } from "./box-acts.js";
+import { visibleTargets } from "./select-mode.js";
 
 const MIN_SIZE = 8;
 const STEP = 10;
@@ -92,17 +87,6 @@ const firstKey = (command        ) =>
   command === "capture.area.resize" ? `Shift+${MOVES[0]}` : MOVES[0] ;
 
 
-
-/** What a capture reads of the page and where its picture lands, which the application
- *  supplies from the owners it makes: the targets on screen (composing/select-mode.js)
- *  and the anchored comment box, opened on an anchor with pictures attached. */
-export class CapturePage extends Context.Service
-
-
-
-
-
- ()("leaf/CapturePage") {}
 
 // The capture standing: its key, which a new opening's view starts afresh from, and
 // where the user stood as it opened, which Escape hands them back to.
@@ -173,7 +157,7 @@ const Window = Schema.Struct({ right: Schema.Number, bottom: Schema.Number });
 // stands at confirmation, revisions, widget updates and reflow made while the user
 // selected included.
 function anchorForBox(
-  targets                                                                   ,
+  targets                                   ,
   { x, y, width, height }        ,
 ) {
   const cx = x + width / 2;
@@ -295,47 +279,39 @@ class Raise extends Command.Service       ()("CaptureArea.raise", {
   args: { message: Schema.String },
 }) {}
 
-/** The Commands of Capture area's view that reach beyond its own nodes, which act
- *  through what the application supplies of the page (`CapturePage`) and the page's
- *  errors and notices. The document's root provides them (document-root.js,
- *  `mountDocument`). */
+/** The Commands of Capture area's view that reach beyond its own nodes. The document's
+ *  root provides them (document-root.js, `mountDocument`). */
 export const captureAreaCommands = Layer.mergeAll(
-  Capture.toLayer(
-    Effect.gen(function* () {
-      const page = yield* CapturePage;
-      return ({ box }) => {
-        const revision = runtime.currentRevision;
-        const anchor = anchorForBox(page.targets(), box);
-        const clip = { ...box, x: box.x + scrollX, y: box.y + scrollY };
-        return Effect.tryPromise({
-          try: async () => {
-            const { blob, warnings } = await pageImage(clip);
-            if (revision !== runtime.currentRevision)
-              throw new Error("The page changed. Select the area again.");
-            return AreaMessage.Captured({ blob, anchor, warnings });
-          },
-          catch: (failure) => failure,
-        }).pipe(
-          Effect.catch((failure) =>
-            Effect.succeed(
-              AreaMessage.Failed({
-                message: `Not captured — ${describeFailure(failure)}`,
-              }),
-            ),
-          ),
-        );
-      };
-    }),
-  ),
+  Capture.toLayer(({ box }) => {
+    const revision = runtime.currentRevision;
+    const anchor = anchorForBox(visibleTargets(), box);
+    const clip = { ...box, x: box.x + scrollX, y: box.y + scrollY };
+    return Effect.tryPromise({
+      try: async () => {
+        const { blob, warnings } = await pageImage(clip);
+        if (revision !== runtime.currentRevision)
+          throw new Error("The page changed. Select the area again.");
+        return AreaMessage.Captured({ blob, anchor, warnings });
+      },
+      catch: (failure) => failure,
+    }).pipe(
+      Effect.catch((failure) =>
+        Effect.succeed(
+          AreaMessage.Failed({
+            message: `Not captured — ${describeFailure(failure)}`,
+          }),
+        ),
+      ),
+    );
+  }),
   Attach.toLayer(
     Effect.gen(function* () {
-      const page = yield* CapturePage;
       const notifications = yield* Notifications;
       return ({ key, blob, anchor, warnings }) =>
         Effect.gen(function* () {
           let adding         ;
           yield* handOn(readAtom, OverlayRef, () => {
-            adding = page.attach(anchor                 , [blob]);
+            adding = openWithMedia(anchor                 , [blob]);
           });
           ended(key);
           if (warnings.length)
@@ -622,7 +598,3 @@ export const CaptureArea = Html.component({
         : Area(h, { key: String(h.reads.opening), props: { key: h.reads.opening } }),
     ]),
 });
-
-/** Whether a capture stands, from its press until it ends or another mode takes its
- *  place, read through `get` or once. */
-export const captureStands = (get = readAtom) => pageModeStands(get, "capture-area");

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { FetchFromConnection, Generate } from "/runtime/effect-widget.js";
-import { initialScan } from "../../examples/github-discoveries.page/github-feed.js";
-import profile from "../../examples/github-discoveries.page/profile.js";
-import { CollectStories } from "../../examples/github-discoveries.page/widgets/lf-repo-feed.js";
+import { initialScan } from "../fixtures/pages/github-discoveries.page/github-feed.js";
+import profile from "../fixtures/pages/github-discoveries.page/profile.js";
+import { CollectStories } from "../fixtures/pages/github-discoveries.page/widgets/lf-repo-feed.js";
 
 test("live exploration collects a release alongside a starred repo with no push date", async () => {
   const repo = (name) => ({

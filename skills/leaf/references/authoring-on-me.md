@@ -2,11 +2,14 @@
 
 On Me is the user's list of everything waiting on them. This file covers questions and
 choices you put there: a widget records a structured answer, and a thread message with
-`--question` asks for an answer in words. Recommending an answer leaves the decision to
-the user. `conversation-loop.md`, "The On lists", covers non-widget requests and the
-agent's own list.
+`--question` asks for an answer in words. A question opens with nothing picked or ticked,
+the answer you recommend included. `conversation-loop.md`, "The On lists", covers
+non-widget requests and the agent's own list.
 
 ## What a question holds
+
+Ask about outcomes the user would notice, steps that can't be undone, and what only they
+know or can permit. Settle the rest yourself, and say what you chose.
 
 Make each question self-contained, so the user can decide from it alone, without
 recalling the conversation or reading your notes. Say why the choice arises, what each
@@ -15,6 +18,11 @@ you recommend, so they could reach your recommendation or turn it down for reaso
 question gives. Find out what an option does before asking. Beside each pull request,
 issue, or commit the question mentions, describe what it does in words the user uses:
 title its thread “Merging #431, the retry for dropped uploads”, rather than “Merging #431”.
+
+Say above the options what you will do once the user answers, so they can tell before
+pressing whether a pick starts work, and how far that work goes: “Once you pick, I'll make
+the change with its tests and leave it uncommitted”, or “Your pick settles the design; the
+code stays as it is until you ask for the change”.
 
 Each option is a result the user can pick, so its title says what choosing it does to
 the subject, including keeping today's behavior: “Generate shared types” and “Keep

@@ -133,7 +133,7 @@ import {
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
-import { Reactions } from "../../annotations/reactions.js";
+import { putAwayReactions } from "../../annotations/reactions.js";
 import { GoToSequence } from "./go-to-sequence.js";
 import { returnPlace } from "../../records/history.js";
 import {
@@ -384,6 +384,10 @@ function rankCatalog(catalog: ReferenceCatalog, words: string) {
     visibleCommands: listed.filter(({ actionable }) => actionable),
   };
 }
+
+/** Whether the reference finds any of `commands` by `words`. */
+export const referenceFinds = (commands: readonly KeyCommand[], words: string) =>
+  rankCatalog(readingCatalog(commands), words).shown > 0;
 
 // What the reference shows for what the user did in it: the ranking, the command chosen
 // among those it shows, the results' one Tab stop, and the meta line, which says the
@@ -778,7 +782,7 @@ export const FocusedCommand = UiAtom.share(focusedCommandAtom, {
 const NEXT = "command.reference.command.next";
 const resultsScope = (onCommand: boolean): KeyScope => ({
   scope: "command-reference-results",
-  title: "In the command reference",
+  title: "In Keyboard shortcuts",
   stands: "around",
   rows: [
     { command: NEXT, title: "choose next", keys: ["ArrowDown"] },
@@ -803,7 +807,7 @@ const resultsScope = (onCommand: boolean): KeyScope => ({
 // there, and orders Escape's one step (dom/keyboard/key-reading.ts).
 const REFERENCE_SCOPE: KeyScope = {
   scope: "command-reference",
-  title: "In the command reference",
+  title: "In Keyboard shortcuts",
   stands: "around",
   // A modal: no key reaches the page behind it.
   claims: "all",
@@ -817,7 +821,7 @@ const REFERENCE_SCOPE: KeyScope = {
     },
     {
       command: "command.reference.close",
-      title: "close command reference",
+      title: "close Keyboard shortcuts",
       keys: ["Escape"],
       does: "runs",
       listed: "never",
@@ -1089,7 +1093,7 @@ export const CommandReference = Html.component({
         .ref(DialogRef)
         .attr("id", "lf-command-reference")
         .class("lf-ui lf-command-reference")
-        .attr("aria-label", "Command reference")
+        .attr("aria-label", "Keyboard shortcuts")
         .attr("closedby", "any")
         // Focused as it opens, so the dialog is not silent to a screen reader.
         .attr("tabindex", "-1")
@@ -1123,12 +1127,12 @@ export const CommandReference = Html.component({
               .class("lf-dialog-head lf-command-reference-head")
               .onMount(KeepPlace({ key: h.props.opening.key }))
               .children(
-                h.div.class("lf-dialog-title").children("Command reference"),
+                h.div.class("lf-dialog-title").children("Keyboard shortcuts"),
                 actionPress(
                   h,
                   "symbol",
                   "lf-command-reference-close",
-                  "Close the command reference",
+                  "Close Keyboard shortcuts",
                   { key: "close", action: "close" },
                   (press) =>
                     press
@@ -1211,7 +1215,7 @@ export const CommandReference = Html.component({
                   .attr(KEY_SCOPE, "command-reference-results")
                   .class("lf-command-reference-results lf-rows-group")
                   .attr("role", "listbox")
-                  .attr("aria-label", "Command reference")
+                  .attr("aria-label", "Keyboard shortcuts")
                   .children([
                     ...shown.rows.map((item) =>
                       item.kind === "heading"
@@ -1246,20 +1250,19 @@ export const CommandReference = Html.component({
 /** The reference's doors, for as long as a live page's root stands: `?` from wherever a
  *  key reaches, and the page's Keyboard shortcuts row. Opening first ends what a press
  *  must end before the reference opens over it, an armed Go-to sequence or react mode
- *  (`GoToSequence`, `Reactions`), so the catalog lists what works once it has. */
+ *  (`GoToSequence`, `putAwayReactions`), so the catalog lists what works once it has. */
 export const commandReferenceDoors = Layer.effectDiscard(
   Effect.gen(function* () {
     const goTo = yield* GoToSequence;
-    const reactions = yield* Reactions;
     const beforeOpening = () => {
       goTo.setGoToSequence(false);
-      reactions.setReact(false);
+      putAwayReactions(true);
     };
     // `?` answers through a modal and a scope that claims every key (`everywhere`), and
     // the reference lists it for its key alone.
     const open: KeyRow = {
       command: "command.reference.open",
-      title: "Command reference",
+      title: "Keyboard shortcuts",
       keys: ["?"],
       does: "runs",
       everywhere: true,

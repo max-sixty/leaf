@@ -10,16 +10,19 @@ opening a browser.
 import json
 import os
 import shutil
+import socket
 import sys
 from functools import partial
 from pathlib import Path
 
+import psutil
 import pytest
 from click.testing import CliRunner
 from interact_support import (
     ROOT,
     fetch,
     record_claim,
+    vendored_at_another_protocol,
     wait_for,
 )
 from model_folds import leaf_page
@@ -28,7 +31,8 @@ from leaf.base import server, service
 from leaf.commands import cli as cli_model
 from leaf.log.observation_log import read_observations
 from leaf.serving.media import media_name
-from leaf.source.layer import selected_layer, stylesheet
+from leaf.source.layer import selected_layer
+from leaf.source.package import read_package
 from leaf.source.registry.storage import layer_packages, layer_record
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import load_registry
@@ -161,7 +165,7 @@ def test_product_previews_prepare_the_authored_layer_and_media(
     layer_2 = layer_record(page)
     assert layer_2 is not None
     assert (
-        stylesheet(package / "overrides.css", package).rstrip()
+        read_package(package).sheet("overrides.css").text.rstrip()
         in selected_layer(layer_2, page).files["/theme.css"].decode()
     )
     watched = preview.watch_paths(source, ROOT, [])
@@ -244,14 +248,14 @@ def test_a_preview_subscribes_to_a_root_over_every_input_it_follows():
     other half: its own writes are a user's feedback, and watching them would make
     every gesture a reload.
     """
-    from leaf.source.layer import layer_inputs
+    from leaf.source.layer import layer_roots
 
     source = named_source("heat-loss")
     packages = json.loads((ROOT / "examples" / "layer.json").read_text())
     watched = preview.watch_paths(
         source,
         ROOT,
-        layer_inputs(tuple(packages)),
+        layer_roots(tuple(packages)),
     )
 
     assert [
@@ -633,7 +637,7 @@ def test_a_page_directory_source_takes_its_layer_records_packages(tmp_path):
 @pytest.fixture(name="held_copy_source")
 def held_copy_source_fixture(tmp_path, monkeypatch):
     """The `index.html` of a page directory that selects a package by path, so its
-    layer record names the copy the page directory holds, `./packages/shortlist`."""
+    layer record names the copy the page directory holds, `./package-copies/shortlist`."""
     monkeypatch.chdir(ROOT)
     page = tmp_path / "page"
     selection = ["--package", "./tests/fixtures/packages/shortlist"]
@@ -653,7 +657,7 @@ def test_a_page_directory_source_builds_with_the_package_copy_it_holds(
     built = tmp_path / "built"
     prepare_page(built, read_fixture(source), leaf_in_process)
 
-    assert layer_packages(built) == ["./packages/shortlist"]
+    assert layer_packages(built) == ["./package-copies/shortlist"]
     assert load_registry(built)["lf-shortlist"] == load_registry(page)["lf-shortlist"]
 
 
@@ -671,7 +675,7 @@ def test_a_preview_reaches_a_held_package_copy_from_its_runtime(
     monkeypatch.setattr(preview, "TMP", tmp_path)
     source = held_copy_source
 
-    held = source.parent / "packages" / "shortlist"
+    held = source.parent / "package-copies" / "shortlist"
     assert preview.source_roots(source, runtime)[-1].resolve() == held
     preview.export_preview(runtime, ROOT / "bin/leaf", source, None)
     assert Path(capsys.readouterr().out.splitlines()[-1]).is_file()
@@ -699,7 +703,7 @@ def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted
     from leaf.base.service import page_claim
     from leaf.pages.hosting import cmd_stop
 
-    owner = preview.PreviewService(page_dir, user=True)
+    owner = preview.PreviewService(page_dir, True, ROOT / "bin/leaf", ROOT)
     sent = detached.socket.socket.sendall
 
     def accept_then_interrupt(speaker, data):
@@ -736,7 +740,7 @@ def test_a_user_preview_stop_leaves_the_server_of_a_session_that_took_the_page(
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
     from leaf.pages.hosting import claim_for_harness, cmd_stop
 
-    owner = preview.PreviewService(page_dir, user=True)
+    owner = preview.PreviewService(page_dir, True, ROOT / "bin/leaf", ROOT)
     try:
         with owner.starting():
             pass
@@ -764,7 +768,7 @@ def test_a_user_preview_claims_for_the_starting_session(page_dir, capsys):
     from leaf.base.findings import hold, release
     from leaf.pages.hosting import cmd_stop
 
-    owner = preview.PreviewService(page_dir, user=True)
+    owner = preview.PreviewService(page_dir, True, ROOT / "bin/leaf", ROOT)
     hold()
     try:
         with owner.starting() as url:
@@ -878,7 +882,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
     """
     from leaf.records.stamping import authored_digest
     from leaf.source.data import read_data
-    from leaf.source.vocabulary import load_registry
+    from leaf.source.vocabulary import read_page_registry
 
     source = tmp_path / "reading.html"
     source.write_text(
@@ -887,6 +891,27 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
         '<lf-text-document id="notes" source="notes"></lf-text-document></main></body></html>'
     )
     (tmp_path / "layer.json").write_text('["default"]')
+    declared = source.with_suffix(".page") / "registry.json"
+    declared.parent.mkdir()
+    declared.write_text(
+        json.dumps(
+            {
+                "$data": {
+                    "contracts": {
+                        "count": {
+                            "description": "A count, as a number or its text.",
+                            "schema": {"type": ["number", "string"]},
+                        }
+                    }
+                },
+                "lf-count": {
+                    "description": "A count read from page data.",
+                    "attributes": {"required": ["id", "source"]},
+                    "inputs": {"count": {"contract": "count", "source": "source"}},
+                },
+            }
+        )
+    )
     captured = tmp_path / "code.txt"
     captured.write_text("First capture")
     companion = source.with_suffix(".data.json")
@@ -897,6 +922,10 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
     )
     run_leaf = partial(preview.leaf, ROOT / "bin/leaf", ROOT)
     page = tmp_path / "page"
+
+    def sources():
+        return read_data(page, read_page_registry(page).registry)["sources"]
+
     prepare_page(page, read_fixture(source, runtime=ROOT), run_leaf)
     state = {"authored": authored_digest(preview.incoming_files(source))}
     run_leaf("data", "set", str(page), "notes", input_text=json.dumps("Page edit"))
@@ -910,12 +939,12 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
             {"$captures": {"after": {"file": "code.txt"}}, "notes": "Replacement seed"}
         )
     )
-    service = preview.PreviewService(page, False)
+    service = preview.PreviewService(page, False, ROOT / "bin/leaf", ROOT)
     try:
         assert preview.refresh_preview(
             source, page, ROOT / "bin/leaf", ROOT, state, service
         )
-        values = read_data(page, load_registry(page))["sources"]
+        values = sources()
         assert values["after"]["value"] == "First capture"
         assert values["before"]["value"] == "First capture"
         assert values["notes"]["value"] == "Page edit"
@@ -928,7 +957,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
         assert preview.refresh_preview(
             source, page, ROOT / "bin/leaf", ROOT, state, service
         )
-        values = read_data(page, load_registry(page))["sources"]
+        values = sources()
         assert values["after"]["value"] == "Edited capture"
         assert values["after"]["run"] != run
         assert values["notes"]["value"] == "Page edit"
@@ -936,7 +965,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
         assert preview.refresh_preview(
             source, page, ROOT / "bin/leaf", ROOT, state, service
         )
-        assert read_data(page, load_registry(page))["sources"]["after"]["run"] == run
+        assert sources()["after"]["run"] == run
         assert (page / "events.jsonl").read_bytes().startswith(retained_log)
         # Refused captures must not publish a source that would draw empty.
         published = (page / "index.html").read_bytes()
@@ -950,9 +979,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
                 source, page, ROOT / "bin/leaf", ROOT, state, service
             )
             assert (page / "index.html").read_bytes() == published
-            assert (
-                read_data(page, load_registry(page))["sources"]["after"]["run"] == run
-            )
+            assert sources()["after"]["run"] == run
         # A current binding supersedes the stored contract even for equal values.
         source.write_bytes(published)
         captured.write_text("1")
@@ -963,16 +990,13 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
         source.write_text(
             source.read_text().replace(
                 '<lf-text-document id="capture" source="after"></lf-text-document>',
-                '<lf-num id="capture" source="after" run="initial">1</lf-num>',
+                '<lf-count id="capture" source="after">1</lf-count>',
             )
         )
         assert preview.refresh_preview(
             source, page, ROOT / "bin/leaf", ROOT, state, service
         )
-        assert (
-            read_data(page, load_registry(page))["sources"]["after"]["contract"]
-            == "measured-scalar"
-        )
+        assert sources()["after"]["contract"] == "count"
         companion.write_text(
             json.dumps({"$captures": {"after": {"file": "code.txt", "format": "json"}}})
         )
@@ -985,10 +1009,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
         assert not preview.refresh_preview(
             source, page, ROOT / "bin/leaf", ROOT, state, service
         )
-        assert (
-            type(read_data(page, load_registry(page))["sources"]["after"]["value"])
-            is int
-        )
+        assert type(sources()["after"]["value"]) is int
     finally:
         service.stop()
 
@@ -1053,6 +1074,88 @@ def test_preview_keeps_watching_after_unreadable_inputs(tmp_path, monkeypatch, c
     )
     with pytest.raises(StopIteration):
         preview.serve_preview(source, page, ROOT / "bin/leaf", ROOT, False)
+
+
+def user_preview(tmp_path, monkeypatch, edits):
+    """Serve a small `--user` preview through the input batches `edits(page, source)`
+    yields, and stop it."""
+    source = tmp_path / "reading.html"
+    source.write_text(
+        "<!doctype html><html><head><title>Reading</title></head><body><main>"
+        "<h1>Reading</h1></main></body></html>"
+    )
+    (tmp_path / "layer.json").write_text('["default"]')
+    page = tmp_path / "page"
+    batches = edits(page, source)
+    monkeypatch.setattr(
+        preview, "watch_changes", lambda watched: _ScriptedChanges(batches, watched)
+    )
+    with pytest.raises(StopIteration):
+        preview.serve_preview(source, page, ROOT / "bin/leaf", ROOT, True)
+
+
+def kill_server(page):
+    for child in psutil.Process().children(recursive=True):
+        if "_serve" in child.cmdline() and str(page) in child.cmdline():
+            child.kill()
+            child.wait()
+    assert server.running_server(page) is None
+
+
+def test_a_user_preview_takes_a_page_left_at_an_older_protocol_to_its_own(
+    tmp_path, monkeypatch
+):
+    """An edit to the checkout can move its page protocol while a preview runs. A
+    server that then dies comes back on the page taken to that protocol, rather than
+    being refused for as long as the preview runs."""
+
+    def edits(page, _source):
+        before = server.running_server(page)
+        assert before is not None
+        vendored_at_another_protocol(page)
+        kill_server(page)
+        yield set()
+        after = server.running_server(page)
+        assert after is not None
+        assert after["port"] == before["port"]
+
+    user_preview(tmp_path, monkeypatch, edits)
+
+
+def test_a_refused_user_preview_tries_again_only_after_an_edit(
+    tmp_path, monkeypatch, capsys
+):
+    """A start that was refused is refused again while nothing it reads has changed,
+    so the preview says why once and starts nothing more until an input changes."""
+    from leaf.pages import hosting
+
+    tries = []
+    start = hosting.start_server
+
+    def counted(*args, **kwargs):
+        tries.append(args)
+        return start(*args, **kwargs)
+
+    monkeypatch.setattr(hosting, "start_server", counted)
+
+    def edits(page, source):
+        running = server.running_server(page)
+        assert running is not None
+        kill_server(page)
+        with socket.socket() as holder:
+            holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            holder.bind(("127.0.0.1", running["port"]))
+            holder.listen()
+            capsys.readouterr()
+            for _ in range(4):
+                yield set()
+            assert len(tries) == 1
+            assert capsys.readouterr().err.count("already in use") == 1
+        source.write_text(source.read_text().replace("</main>", "<p>More</p></main>"))
+        yield {str(source)}
+        assert server.running_server(page) is not None
+
+    user_preview(tmp_path, monkeypatch, edits)
 
 
 def test_per_example_layer_manifest_overrides_directory_manifest_without_hiding_media():

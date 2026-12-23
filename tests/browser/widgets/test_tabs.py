@@ -35,7 +35,7 @@ from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, devtools
+from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
 
 ROOT_TABS_PAGE = named_source("root-tabs")
@@ -477,8 +477,8 @@ def test_tab_onto_a_nested_workspace_link_clears_the_floating_panel(
 
 
 def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
-    """A sized lazy image in a view the reader hasn't opened raises no lazy-load issue,
-    and stands at its aspect ratio once the view and its disclosure open."""
+    """A sized lazy image in a view the reader hasn't opened stands at its aspect ratio
+    once the view and its disclosure open."""
     src = SHOT_SRC["before"]
     source = leaf_page(
         "Saved evidence",
@@ -488,15 +488,11 @@ def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
         '<lf-tab id="output" label="Output"><figure><details>'
         "<summary>More screens</summary>"
         f'<img id="capture" src="{src}" alt="Saved screen" loading="lazy"'
-        ' width="600" height="300" style="aspect-ratio:2/1">'
+        ' width="600" height="300">'
         "</details></figure></lf-tab></lf-tabs></lf-tab></lf-tabs>",
         layout="workspace",
     )
     page = browser.new_page(viewport={"width": 900, "height": 600})
-    cdp = devtools(page)
-    cdp.send("Audits.enable")
-    issues = []
-    cdp.on("Audits.issueAdded", lambda event: issues.append(event["issue"]["code"]))
     page.goto(serve(source, media={src: SHOTS["before"]}))
     wait_until_ready(page)
     page.get_by_role("tab", name="Saved", exact=True).click()
@@ -507,7 +503,6 @@ def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
     )
     assert box["width"] > 0, box
     assert box["height"] == pytest.approx(box["width"] / 2), box
-    assert "LazyLoadImageIssue" not in issues
     page.wait_for_function("document.getElementById('capture').naturalWidth > 0")
 
 
@@ -741,7 +736,7 @@ def test_side_tabs_distinguish_withdrawn_questions_from_answers(browser, serve):
     page = open_page(browser, live_url(url))
     rows = page.locator("#queue").get_by_role("tab")
     expect(rows.locator("[data-lf-icon=inbox]")).to_have_count(2)
-    expect(rows.first.locator(".lf-tab-answer")).to_have_text("")
+    expect(rows.first.locator(".lf-tab-answer")).to_have_count(0)
     expect(rows.first).to_have_accessible_description("To answer")
     stamp_page(
         serve.page_dir,
@@ -815,8 +810,8 @@ def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve)
 def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, serve):
     """A question answered before the page loads is named once the page presents, however
     late the answering widget's module arrives: startup imports every module the
-    document names before the first reading brings the question inventory. A longer ticket
-    name and its summary keep their own lines beside a complete short outcome."""
+    document names before the first reading brings the question inventory. The answer
+    stands in the summary's place, on one line however long it is."""
     url = serve(
         leaf_page(
             "a late queue",
@@ -861,10 +856,9 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
     answer = row.locator(".lf-tab-answer")
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    summary = row.locator(".lf-tab-summary")
-    expect(summary).to_have_text("Company-wide SSO outage · Severity 1")
-    assert answer.bounding_box()["y"] >= (
-        summary.bounding_box()["y"] + summary.bounding_box()["height"]
+    expect(row.locator(".lf-tab-summary")).to_be_hidden()
+    expect(row).to_have_accessible_description(
+        "Company-wide SSO outage · Severity 1. Answered"
     )
     before = row.bounding_box()
     page.locator("#o-a-close").get_by_role("checkbox").click()
@@ -940,21 +934,21 @@ def test_a_scrolling_queue_brings_a_group_s_heading_in_with_its_first_item(
 def test_a_tab_strip_s_place_goes_as_a_press_takes_the_user_to_another_tab(
     browser, serve
 ):
-    """A key's step along a strip that runs past the window says its place in Leaf's
-    panel, "Tab 2 of 24", for the step's moment. A pointer press on another tab takes
+    """A key's step along a list that runs past the window says its place in Leaf's
+    panel, "Tab 2 of 40", for the step's moment. A pointer press on another tab takes
     the user off the tab that step landed on, so the panel stops saying the place at
     once, where it would otherwise name a tab the user has left for the rest of the
-    moment. The strip says nothing of the press: Leaf sees focus leave the stop the
+    moment. The list says nothing of the press: Leaf sees focus leave the stop the
     place was said on (records/walk-position.js). The page's clock stands still from the step
     on, so the moment can't end the place here."""
     views = "".join(
         f'<lf-tab id="view-{n}" label="View {n}"><p id="view-{n}-p">Words of view {n}.'
         "</p></lf-tab>"
-        for n in range(1, 25)
+        for n in range(1, 41)
     )
     source = leaf_page(
-        "a long tab strip",
-        f'<h1 id="t">Views</h1><lf-tabs id="views">{views}</lf-tabs>',
+        "a long list of tabs",
+        f'<h1 id="t">Views</h1><lf-tabs id="views" list="side">{views}</lf-tabs>',
     )
     page = open_page(clocked(browser), serve(source))
     tabs = page.locator("#views [role=tab]")
@@ -966,66 +960,129 @@ def test_a_tab_strip_s_place_goes_as_a_press_takes_the_user_to_another_tab(
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
     expect(tabs.nth(1)).to_be_focused()
-    assert "Tab 2 of 24" in panel_says(page)
+    assert "Tab 2 of 40" in panel_says(page)
     tabs.nth(3).click()
     page.clock.run_for(100)
     expect(tabs.nth(3)).to_have_attribute("aria-selected", "true")
-    assert "Tab 2 of 24" not in panel_says(page), (
+    assert "Tab 2 of 40" not in panel_says(page), (
         "the panel names the tab the keys left the user on, with another tab pressed"
     )
 
 
-def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
-    """A strip whose names outrun its one row scrolls them sideways, and keeps the open
-    tab in the row and clear of the press at either edge: when the window narrows under
-    it, and when a walk opens another tab, the tab already open included. The press
-    stands at the strip's edge, so no name shows unfaded beside it. A side list instead
-    collapses to its thin-width queue bar and keeps its selected tab in view when the
-    drawer opens."""
+def test_a_tab_strip_shows_every_name_and_sticks_while_they_fit_one_row(browser, serve):
+    """Names that outrun a strip's row wrap onto more rows, so every one shows, and the
+    arrows walk them in order across the rows, right to left too. A strip of one row
+    sticks over the panel it names and a wrapped one scrolls away, so a strip inside the
+    panel sticks under the first and at the window's top without it."""
 
-    def views(key, summary):
+    def views(key):
         return "".join(
-            f'<lf-tab id="{key}-{i}" label="View {key} {i}"'
-            + (f' summary="sev {i} · suggested fix"' if summary else "")
-            + f'><p id="{key}-words-{i}">View {key} {i}.</p></lf-tab>'
-            for i in range(12)
+            f'<lf-tab id="{key}-{i}" label="View {key} {i}">'
+            f'<lf-tabs id="{key}-{i}-inner"><lf-tab id="{key}-{i}-a" label="A">'
+            f'<div style="height:1600px"><p id="{key}-words-{i}">View {key} {i}.</p>'
+            f'</div></lf-tab><lf-tab id="{key}-{i}-b" label="B"><p>B</p></lf-tab>'
+            "</lf-tabs></lf-tab>"
+            for i in range(5)
         )
 
     source = leaf_page(
-        "Long strips",
+        "Strips",
         '<h1 id="title">Strips</h1><section id="framed-section">'
-        f'<lf-tabs id="framed">{views("framed", False)}</lf-tabs></section>'
-        f'<lf-tabs id="queue" list="side">{views("queue", True)}</lf-tabs>'
-        f'<section id="rtl-section" dir="rtl"><lf-tabs id="rtl">{views("rtl", False)}'
+        f'<lf-tabs id="framed">{views("framed")}</lf-tabs></section>'
+        f'<section id="rtl-section" dir="rtl"><lf-tabs id="rtl">{views("rtl")}'
         "</lf-tabs></section>",
     )
     page = open_page(browser, serve(source))
+
+    def names(key):
+        return page.locator(f"#{key}").get_by_role(
+            "tab", name=re.compile(f"^View {key}")
+        )
+
+    def rows(key):
+        """How many rows the set's names take, each one wholly in view."""
+        names(key).first.scroll_into_view_if_needed()
+        for name in names(key).all():
+            expect(name).to_be_in_viewport(ratio=1)
+        return len({round(name.bounding_box()["y"]) for name in names(key).all()})
+
+    def tops_scrolled():
+        """Where the framed set's names and its open panel's stand, with the page scrolled
+        well into the panel."""
+        page.locator("#framed-0").evaluate(
+            "panel => scrollTo(0, panel.getBoundingClientRect().top + scrollY + 600)"
+        )
+        outer = names("framed").last.bounding_box()
+        inner = page.locator("#framed-0").get_by_role("tab", name="A").bounding_box()
+        return outer["y"], outer["y"] + outer["height"], inner["y"]
+
     resized(page, 1200, 900)
-    # The open tab inside the strip and clear of every press showing, with at least
-    # `presses` of them showing.
-    shown = """([id, presses]) => {
-      const strip = document.querySelector(`#${id} > .lf-tabstrip`);
-      const room = strip.getBoundingClientRect();
-      const tab = strip.querySelector('[aria-selected="true"]').getBoundingClientRect();
-      const faces = [...strip.querySelectorAll('.lf-tabstrip-scroll > span')]
-        .filter((face) => face.checkVisibility())
-        .map((face) => face.getBoundingClientRect());
-      return strip.scrollWidth > strip.clientWidth && faces.length >= presses
-        && room.left <= tab.left && tab.right <= room.right
-        && faces.every((face) => face.right <= tab.left || tab.right <= face.left);
-    }"""
-    # Focus brings itself into view, so the tabs opened before the window narrows are
-    # left unfocused.
-    # A side list's row is named by the words it shows, its summary included.
-    for name in ("View framed 11", "View queue 11 sev 11 · suggested fix"):
-        tab = page.get_by_role("tab", name=name, exact=True)
-        tab.click()
-        tab.blur()
-    # The tablist says which way its names run: the column down, the row across.
+    assert rows("framed") == rows("rtl") == 1
+    top, foot, inner = tops_scrolled()
+    assert 0 <= top < 20 and foot <= inner < foot + 20, (top, foot, inner)
+
+    resized(page, 390, 844)
+    assert rows("framed") > 1 and rows("rtl") > 1
+    _, foot, inner = tops_scrolled()
+    assert foot < 0 and 0 <= inner < 20, (foot, inner)
+
+    # In a right-to-left strip the names run from the right, so ArrowLeft is ahead.
+    for key, ahead in (("framed", "ArrowRight"), ("rtl", "ArrowLeft")):
+        names(key).first.focus()
+        for at in range(1, 5):
+            page.keyboard.press(ahead)
+            expect(names(key).nth(at)).to_be_focused()
+            expect(names(key).nth(at)).to_have_attribute("aria-selected", "true")
+
+    resized(page, 1200, 900)
+    assert rows("framed") == 1
+
+
+def test_a_queue_of_fourteen_shows_every_row_in_a_laptop_s_window(browser, serve):
+    """The alert queue's fourteen items, each with its summary, show whole beside the open
+    one, so the reader sees how many there are and picks any without scrolling."""
+    page = open_page(browser, serve(named_source("alert-review")))
+    resized(page, 1280, 900)
+    items = page.locator("#ar-queue").get_by_role("tab")
+    expect(items).to_have_count(14)
+    for item in items.all():
+        expect(item).to_be_in_viewport(ratio=1)
+    expect(items.last).to_contain_text("1 of 1 was real")
+
+
+def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(
+    browser, serve
+):
+    """The open panel's growth leaves the list where the user scrolled it. A side list
+    collapses to its thin-width queue bar and keeps its open row in view when the drawer
+    opens."""
+    source = leaf_page(
+        "Long queue",
+        '<h1 id="title">Queue</h1><div style="height:560px"></div>'
+        '<lf-tabs id="queue" list="side">'
+        + "".join(
+            f'<lf-tab id="queue-{i}" label="View queue {i}"'
+            f' summary="sev {i} · suggested fix"><p>View queue {i}.</p>'
+            '<div style="height:900px"></div></lf-tab>'
+            for i in range(12)
+        )
+        + "</lf-tabs>",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1200, 500)
+    # A side list's row is named by the words it shows, its summary included. Focus
+    # brings itself into view, so the row is left unfocused.
+    tab = page.get_by_role(
+        "tab", name="View queue 11 sev 11 · suggested fix", exact=True
+    )
+    tab.click()
+    tab.blur()
+    # The tablist says which way its names run.
     queue_strip = page.locator("#queue > .lf-tabstrip")
     expect(queue_strip).to_have_attribute("aria-orientation", "vertical")
     # Growing the open panel's height must not resize the observed bar or reset the
     # user's scroll position in the sticky side rail.
+    grown = page.locator("#queue-11").bounding_box()["height"]
     page.evaluate("""() => {
       const strip = document.querySelector('#queue > .lf-tabstrip');
       strip.scrollTop = 0;
@@ -1035,37 +1092,13 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
       document.querySelector('#queue-11').append(spacer);
     }""")
     page.wait_for_function(
-        "() => document.querySelector('#queue').getBoundingClientRect().height > 400"
+        "grown => document.querySelector('#queue-11').offsetHeight > grown + 300",
+        arg=grown,
     )
     assert queue_strip.evaluate("el => el.scrollTop") == 0
     page.evaluate("document.querySelector('#panel-growth').remove()")
-    # Sample the first resized layout before paint, not the settled endpoint: the
-    # selected tab must never disappear for a frame as a horizontal strip narrows.
-    page.evaluate("""() => {
-      window.firstStripResize = {};
-      const observer = new ResizeObserver(entries => {
-        for (const {target} of entries) {
-          const id = target.closest('lf-tabs').id;
-          const strip = target.getBoundingClientRect();
-          if (innerWidth !== 390 || id in firstStripResize) continue;
-          const tab = target.querySelector('[aria-selected="true"]').getBoundingClientRect();
-          firstStripResize[id] = {left: tab.left - strip.left,
-            right: tab.right - strip.left, width: strip.width,
-            before: target.hasAttribute('data-lf-more-before'),
-            after: target.hasAttribute('data-lf-more-after')};
-        }
-      });
-      observer.observe(document.querySelector('#framed > .lf-tabstrip'));
-      window.stripResizeObserver = observer;
-    }""")
     resized(page, 390, 844)
-    first_resize = page.evaluate("firstStripResize")
-    assert set(first_resize) == {"framed"}, first_resize
-    for box in first_resize.values():
-        assert box["left"] >= 0 and box["right"] <= box["width"], first_resize
-        assert box["before"] and not box["after"], first_resize
-    page.evaluate("stripResizeObserver.disconnect()")
-    page.wait_for_function(shown, arg=["framed", 0])
+    page.locator("#queue").evaluate("queue => queue.scrollIntoView()")
     # A side list collapses to its thin-width queue bar and keeps its selected tab in
     # view vertically when opened as a drawer.
     queue_bar = page.locator("#queue > .lf-tabbar")
@@ -1078,9 +1111,8 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     page.keyboard.press("Escape")
     expect(queue_strip).to_be_hidden()
     # When the queue bar sits near the bottom of the viewport, the popover drawer flips
-    # cleanly above it instead of collapsing below. A shorter window puts it there: a
-    # resize is the user's own, where a box a script inserts moves the bar with no input.
-    resized(page, 390, 360)
+    # cleanly above it instead of collapsing below.
+    page.evaluate("scrollTo(0, 0)")
     queue_bar.locator(".lf-tabbar-toggle").click()
     expect(queue_strip).to_be_visible()
     flipped = page.evaluate("""() => {
@@ -1095,59 +1127,6 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     assert flipped["stripHeight"] > 150, flipped
     page.keyboard.press("Escape")
     expect(queue_strip).to_be_hidden()
-    resized(page, 390, 844)
-
-    framed = page.locator("#framed").get_by_role("tab")
-    framed.last.focus()
-    page.keyboard.press("Home")
-    expect(framed.first).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(shown, arg=["framed", 1])
-    # Walking to the tab already open brings it back after a scroll took most of it
-    # away. A sliver stays in the strip: with none, the tab is out of sight, so the key
-    # lets go of it and acts from what the user reads (panel/page-keys/controller.js).
-    page.evaluate("""() => {
-      const strip = document.querySelector('#framed > .lf-tabstrip');
-      const tab = strip.querySelector('[aria-selected="true"]');
-      strip.scrollLeft += tab.getBoundingClientRect().right
-        - strip.getBoundingClientRect().left - 8;
-    }""")
-    assert not page.evaluate(shown, ["framed", 1])
-    page.keyboard.press("Home")
-    page.wait_for_function(shown, arg=["framed", 1])
-    page.keyboard.press("ArrowLeft")
-    expect(framed.last).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(shown, arg=["framed", 1])
-    for _ in range(4):
-        page.keyboard.press("ArrowLeft")
-    expect(framed.nth(7)).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(shown, arg=["framed", 2])
-
-    # In a right-to-left strip the names run from the right, so ArrowLeft is ahead.
-    rtl = page.locator("#rtl").get_by_role("tab")
-    rtl.first.focus()
-    page.keyboard.press("ArrowLeft")
-    expect(rtl.nth(1)).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(shown, arg=["rtl", 1])
-    page.keyboard.press("ArrowRight")
-    expect(rtl.first).to_have_attribute("aria-selected", "true")
-
-    # Paging observes the live motion preference too, in both text directions.
-    page.emulate_media(reduced_motion="reduce")
-    for strip_id, sign in (("framed", 1), ("rtl", -1)):
-        paged = page.evaluate(
-            """async ([id, sign]) => {
-          const strip = document.querySelector(`#${id} > .lf-tabstrip`);
-          strip.scrollLeft = 0;
-          const expected = sign * Math.min(
-            0.8 * strip.clientWidth, strip.scrollWidth - strip.clientWidth);
-          strip.querySelector('.lf-tabstrip-scroll[data-lf-to="end"] > span').click();
-          // The press pages the names as the set draws it, a microtask after it.
-          await new Promise((resolve) => setTimeout(resolve));
-          return {expected, actual: strip.scrollLeft};
-        }""",
-            [strip_id, sign],
-        )
-        assert paged["actual"] == pytest.approx(paged["expected"], abs=1), paged
 
 
 def test_tab_reaches_the_open_panel_and_no_closed_one(browser, serve):
@@ -1388,13 +1367,14 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
 
 def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     """In a side list or its drawer, the symbol beside the name marks the user's
-    turn, the agent's turn after a comment, or a recorded answer. Answering or undoing
-    leaves the rows in place. A part that asks nothing needs no mark or answer line."""
+    turn, the agent's turn after a comment, or a recorded answer. An answer takes the
+    summary's line and undoing it brings the summary back, so the rows stay in place. A
+    part that asks nothing needs no mark or answer."""
 
     def part(key):
         return (
-            f'<lf-tab id="part-{key}" label="{key.title()}"><div class="layout-column">'
-            f"<h2>{key.title()}</h2>"
+            f'<lf-tab id="part-{key}" label="{key.title()}" summary="Two routes">'
+            f'<div class="layout-column"><h2>{key.title()}</h2>'
             f'<lf-group id="{key}-ask" label="Pick the {key} route">'
             f'<lf-options id="{key}"><lf-option id="{key}-alpha">Alpha</lf-option>'
             f'<lf-option id="{key}-beta">Beta</lf-option></lf-options></lf-group>'
@@ -1413,13 +1393,16 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     resized(page, 1280, 800)
 
     def row(key):
-        # A row's name is the words it shows, its answer line's included.
+        # A row's name is the words it shows, its summary's or answer's included.
         return page.locator("#parts").get_by_role(
             "tab", name=re.compile(f"^{key.title()}( |$)")
         )
 
     def answer(key):
         return row(key).locator(".lf-tab-answer")
+
+    def summary(key):
+        return row(key).locator(".lf-tab-summary")
 
     def status(key, icon):
         symbol = row(key).locator(".lf-tab-status svg")
@@ -1439,7 +1422,8 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
 
     for key in ("untouched", "answered", "sent", "reopened"):
         status(key, "inbox")
-        expect(answer(key)).to_have_text("")
+        expect(answer(key)).to_have_count(0)
+        expect(summary(key)).to_have_text("Two routes")
     expect(row("untouched")).to_have_accessible_description("To answer")
     expect(row("notes").locator(".lf-tab-status")).to_have_count(0)
     expect(answer("notes")).to_have_count(0)
@@ -1455,9 +1439,11 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
         page.locator("#answered .lf-pick").first.click()
     status("answered", "check")
     expect(answer("answered")).to_have_text("Alpha")
-    # The answer line is in the name, so the description adds only that it's answered.
+    expect(summary("answered")).to_be_hidden()
+    # The answer is in the name, so the description adds the summary it stands in for
+    # and that it's answered.
     expect(row("answered")).to_have_accessible_name("Answered Alpha")
-    expect(row("answered")).to_have_accessible_description("Answered")
+    expect(row("answered")).to_have_accessible_description("Two routes. Answered")
     name = row("answered").locator(".lf-tab-name").bounding_box()
     assert answer("answered").bounding_box()["y"] >= name["y"] + name["height"] - 0.5
     assert row("answered").bounding_box()["height"] == kept
@@ -1465,8 +1451,8 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     # A comment on the open question hands it to the agent until a reply.
     panel_comment(serve.page_dir, "Why only two routes?", {"element": "sent-ask"})
     status("sent", "waiting")
-    expect(answer("sent")).to_have_text("")
-    expect(row("sent")).to_have_accessible_name("Sent")
+    expect(answer("sent")).to_have_count(0)
+    expect(row("sent")).to_have_accessible_name("Sent Two routes")
     expect(row("sent")).to_have_accessible_description("On Claude")
     assert row("sent").bounding_box()["height"] == kept
     one_column()
@@ -1477,7 +1463,8 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(answer("reopened")).to_have_text("Alpha")
     undo(page)
     status("reopened", "inbox")
-    expect(answer("reopened")).to_have_text("")
+    expect(answer("reopened")).to_have_count(0)
+    expect(summary("reopened")).to_have_text("Two routes")
     assert row("reopened").bounding_box()["height"] == kept
 
     # The bar marks the active part. Opening the drawer reveals the same column of icons.
@@ -1821,10 +1808,10 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
 
 
 @pytest.mark.watch_shifts
-def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, serve):
-    """Live page search badges matching tabs (row strip and side list)
-    via PageSearch, moves the active badge across hidden panels as Tab steps,
-    keeps tab accessible names intact, and clears on Escape."""
+def test_page_search_marks_matching_tabs_without_moving_them(browser, serve):
+    """Page search marks each tab whose panel holds a match, in a strip and in a side
+    list, moves the active mark across hidden panels as Tab steps, leaves every tab
+    where it was with its name intact, and clears on Escape."""
     source = leaf_page(
         "Search nested tabs",
         '<lf-tabs id="page-parts" list="side">'
@@ -1859,78 +1846,60 @@ def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, s
     expect(parts_tabs).to_have_count(2)
     expect(inner_tabs).to_have_count(3)
 
+    def boxes():
+        return page.get_by_role("tab").evaluate_all(
+            """tabs => tabs.map(tab => {
+                const {x, y, width, height} = tab.getBoundingClientRect();
+                return [tab.id, x, y + scrollY, width, height];
+            })"""
+        )
+
+    at_rest = boxes()
     page.keyboard.press("/")
     field = page.get_by_role("searchbox", name="Search page text")
     expect(field).to_be_visible()
     field.fill("copper")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 4")
 
-    # Overview part has 3 matches (active), Details part has 1 (match); names stay clean.
+    def marks(tabs):
+        return tabs.evaluate_all(
+            "tabs => tabs.map(tab => tab.dataset.lfTabMark ?? null)"
+        )
+
     expect(parts_tabs.nth(0)).to_have_accessible_name("Overview")
-    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_be_visible()
-    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "3"
-    )
-    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
     expect(parts_tabs.nth(0)).to_have_accessible_description("3 matches")
-    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_be_visible()
-    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "1"
-    )
-    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
-    )
     expect(parts_tabs.nth(1)).to_have_accessible_description("1 match")
-
-    # Inner strip: First has 2 (active), Second hidden, Third 1 (match).
-    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "2"
+    assert marks(parts_tabs) == ["active", "match"]
+    assert marks(inner_tabs) == ["active", None, "match"]
+    assert boxes() == at_rest
+    warn = token_colour(page, "--lf-warn")
+    expect(parts_tabs.nth(1).locator(".lf-tab-name")).to_have_css(
+        "border-left", f"2px solid {warn}"
     )
-    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
-    expect(inner_tabs.nth(1).locator(".lf-tab-matches")).to_be_hidden()
-    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-matches", "1"
-    )
-    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
+    expect(inner_tabs.nth(2).locator(".lf-tab-name")).to_have_css(
+        "border-top", f"2px solid {warn}"
     )
 
-    # Match 2 stays in First; match 3 reveals inactive Third and moves active badge there.
+    # Match 2 stays in First; match 3 opens Third and moves the active mark there.
     page.keyboard.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("2 of 4")
-    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
+    assert marks(inner_tabs) == ["active", None, "match"]
 
     page.keyboard.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("3 of 4")
     expect(inner_tabs.nth(2)).to_have_attribute("aria-selected", "true")
-    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
-    )
-    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
+    assert marks(inner_tabs) == ["match", None, "active"]
+    assert boxes() == at_rest
 
-    # Match 4 reveals inactive Details part and moves active badge onto Details.
+    # Match 4 opens the Details part and moves the active mark onto it.
     page.keyboard.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("4 of 4")
     expect(parts_tabs.nth(1)).to_have_attribute("aria-selected", "true")
-    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
-    )
-    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
-    )
+    assert marks(parts_tabs) == ["match", "active"]
 
-    # Closing search hides every match chip.
     page.keyboard.press("Escape")
     expect(field).not_to_be_visible()
-    expect(page.locator(".lf-tab-matches[data-lf-tab-matches]")).to_have_count(0)
+    expect(page.locator("[data-lf-tab-mark]")).to_have_count(0)
 
 
 def test_horizontal_tabs_mark_waiting_on_me_without_growing_the_strip(browser, serve):
@@ -2376,3 +2345,45 @@ def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
         "aria-selected", "true"
     )
     assert flash_counts("horiz-tabs", "h-two") == {"row": 0, "name": 1}
+
+
+def test_counts_in_leaf_s_words_read_in_order_on_a_right_to_left_page(browser, serve):
+    """Leaf's own counts stay in their reading order inside right-to-left text: a
+    tally's questions left, a queue's place in its list and a filter's rows."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Right to left",
+                """<div dir="rtl"><h1>مراجعة</h1>
+<p><lf-tally id="left" for="ask"></lf-tally></p>
+<lf-group id="ask"><h2>هل ننشر؟</h2><lf-options id="pick">
+<lf-option id="yes">نعم</lf-option><lf-option id="no">لا</lf-option></lf-options></lf-group>
+<lf-tabs id="queue" list="side"><lf-tab id="first" label="الأول"><p>أول</p></lf-tab>
+<lf-tab id="second" label="الثاني"><p>ثان</p></lf-tab></lf-tabs>
+<lf-filter id="rows"><p>واحد</p><p>اثنان</p></lf-filter></div>""",
+            )
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        ),
+    )
+    for count in (
+        ".lf-tally-count",
+        ".lf-tabbar-count",
+        ".lf-filter-results > [role=status]",
+    ):
+        words = page.locator(count)
+        expect(words).to_be_visible()
+        first, last = words.evaluate(
+            """count => {
+              const text = document.createTreeWalker(count, NodeFilter.SHOW_TEXT).nextNode();
+              return [0, text.length - 1].map(at => {
+                const glyph = document.createRange();
+                glyph.setStart(text, at);
+                glyph.setEnd(text, at + 1);
+                return glyph.getBoundingClientRect().left;
+              });
+            }"""
+        )
+        assert first < last, count

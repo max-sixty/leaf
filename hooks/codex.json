@@ -6,7 +6,8 @@
           {
             "type": "command",
             "command": "\"$PLUGIN_ROOT/bin/leaf\" hook --harness codex || exit 1",
-            "timeout": 20
+            "timeout": 20,
+            "statusMessage": "Leaf: getting ready for your pages"
           }
         ]
       }
@@ -17,7 +18,8 @@
           {
             "type": "command",
             "command": "\"$PLUGIN_ROOT/bin/leaf\" hook --harness codex --if-claimed || exit 1",
-            "timeout": 20
+            "timeout": 20,
+            "statusMessage": "Leaf: checking pages for your input"
           }
         ]
       }
@@ -28,7 +30,8 @@
           {
             "type": "command",
             "command": "\"$PLUGIN_ROOT/bin/leaf\" hook --harness codex || exit 1",
-            "timeout": 3
+            "timeout": 3,
+            "statusMessage": "Leaf: telling your pages work stopped"
           }
         ]
       }
@@ -39,7 +42,8 @@
           {
             "type": "command",
             "command": "\"$PLUGIN_ROOT/bin/leaf\" hook --harness codex || exit 1",
-            "timeout": 20
+            "timeout": 20,
+            "statusMessage": "Leaf: checking for unfinished work"
           }
         ]
       }
@@ -50,7 +54,8 @@
           {
             "type": "command",
             "command": "\"$PLUGIN_ROOT/bin/leaf\" hook --harness codex || exit 1",
-            "timeout": 20
+            "timeout": 20,
+            "statusMessage": "Leaf: making sure your pages are up"
           }
         ]
       }
@@ -60,8 +65,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$PLUGIN_ROOT/bin/leaf\" session-end || exit 1",
-            "timeout": 3
+            "command": "/bin/sh -c 'at=$(date +%s); input=$(cat); printf %s \"$input\" | \"$PLUGIN_ROOT/bin/leaf\" session-end --ended-at \"$at\" >/dev/null 2>&1 &'",
+            "timeout": 3,
+            "statusMessage": "Leaf: noting that this session ended"
           }
         ]
       }

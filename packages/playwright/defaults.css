@@ -1,13 +1,7 @@
-/* The page sets scope; the timeline places every mark on one time scale. One
- * flexible viewport holds empty and captured states; short stages grow in flow.
- * Parents own spacing: theme steps separate groups; smaller steps join their parts. */
+/* The page sets the recording's scope and spacing. The stage aims to fit the reading
+ * band, its image taking what the controls leave. */
 lf-trace {
   --lf-trace-control-size: 44px;
-  /* Aim for the reading band; the stage's intrinsic minimum preserves detail. */
-  --lf-trace-stage-height: max(
-    320px,
-    calc(100dvh - var(--lf-top) - 2 * var(--lf-landing-room))
-  );
   --lf-block-frame: 1;
   display: flex;
   flex-direction: column;
@@ -23,663 +17,18 @@ lf-trace {
   font: var(--lf-font-ui);
   overflow-wrap: anywhere;
 }
-
-.lf-trace-body {
-  min-inline-size: 0;
-}
-.lf-trace-stage {
-  min-inline-size: 0;
-}
-.lf-trace-stage[data-lf-ready] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(180px, 1fr) auto;
-  min-block-size: var(--lf-trace-stage-height);
-}
-.lf-trace-stage .lf-trace-images {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  min-block-size: 0;
-  contain: size;
-}
-.lf-trace-stage .lf-trace-image-viewport {
-  block-size: 100%;
-  min-block-size: 0;
-  min-inline-size: 0;
+lf-trace-bookmark {
+  display: none;
 }
 .lf-trace-waiting {
   margin: 0;
   color: var(--lf-muted);
 }
-.lf-trace-controls {
-  min-inline-size: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--lf-sp-3);
-  margin-block-end: var(--lf-sp-3);
-}
-.lf-trace-choices {
-  min-inline-size: 0;
-  flex-wrap: wrap;
+.lf-trace-stage {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--lf-sp-2);
+  flex-direction: column;
+  min-block-size: max(320px, 100dvh - var(--lf-top) - 2 * var(--lf-landing-room));
 }
-/* The scope's radio group (controls.css), at the height every view chooser takes. */
-.lf-trace-sources {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-.lf-trace-viewer {
-  white-space: nowrap;
-  min-block-size: var(--lf-trace-control-size);
-  display: inline-flex;
-  align-items: center;
-  font: var(--lf-font-small);
-}
-.lf-trace-viewer,
-.lf-trace-full-image {
-  color: var(--lf-accent);
-  text-underline-offset: var(--lf-link-underline-offset);
-  text-decoration-color: var(--lf-link-underline);
-}
-@media (hover: hover) {
-  .lf-trace-viewer:hover,
-  .lf-trace-full-image:hover {
-    text-decoration-color: currentColor;
-  }
-}
-.lf-trace-position-row {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--lf-sp-1) var(--lf-sp-2);
-  min-inline-size: 0;
-  flex: 1;
-}
-/* Digits narrower than 0 and the shorter "." and " s" keep any label within its
- * reserve, in fonts without tabular figures too. */
-.lf-trace-position {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  white-space: nowrap;
-  min-inline-size: calc(var(--lf-trace-position-chars, 0) * 1ch);
-}
-.lf-trace-selection {
-  min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--lf-muted);
-}
-
-/* The timeline: lane names, then a native horizontal scroller holding the ruler,
- * the lanes and the playhead. Every mark's left edge is its time:
- * left = edge + t × (track − 2 × edge), with t the fraction of the recording.
- * The scale runs left to right in every text direction, as a chart's time axis
- * does, so its step arrows are always ArrowLeft and ArrowRight (lf-trace.ts). */
-.lf-trace-timeline {
-  direction: ltr;
-  --lf-trace-ruler-h: 26px;
-  --lf-trace-row-h: 18px;
-  --lf-trace-input-h: 36px;
-  --lf-trace-capture-h: 14px;
-  --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-ground));
-  --lf-trace-input: var(--lf-accent);
-  /* The band around the selected mark's name, which reaches past the label holding it. */
-  --lf-trace-word-band: 2px;
-  /* The overview, beside the scroller, follows its pan. */
-  timeline-scope: --lf-trace-pan;
-  position: relative;
-  display: grid;
-  /* A fixed name column: a font arriving cannot move the time scale. */
-  grid-template-columns: 76px minmax(0, 1fr);
-  min-inline-size: 0;
-  /* Room below for its focus ring, which stands at a region's gap: the recording under
-     it would otherwise paint over the ring's foot. */
-  margin-block-end: var(--lf-focus-region-room);
-  border: 1px solid var(--lf-border);
-  border-radius: var(--lf-r);
-  /* The drawing's words stand in lanes and rows of stated heights, so their line is as
-     tall as the words, as a mark's count is. */
-  font: var(--lf-font-small);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.lf-trace-lane-names {
-  display: grid;
-  align-content: start;
-  border-inline-end: 1px solid var(--lf-border);
-  background: var(--lf-ground);
-  color: var(--lf-muted);
-}
-.lf-trace-lane-name {
-  display: flex;
-  align-items: center;
-  padding-inline: var(--lf-sp-2);
-  overflow: hidden;
-  white-space: nowrap;
-}
-.lf-trace-lane-name,
-.lf-trace-lane {
-  block-size: calc(var(--lf-trace-rows, 1) * var(--lf-trace-row-h) + 6px);
-  box-sizing: border-box;
-  border-block-start: 1px solid var(--lf-border);
-}
-.lf-trace-lane-name-ruler,
-.lf-trace-ruler {
-  block-size: var(--lf-trace-ruler-h);
-}
-.lf-trace-lane-name-ruler {
-  border-block-start: 0;
-}
-.lf-trace-lane-name-input,
-.lf-trace-lane-input {
-  block-size: var(--lf-trace-input-h);
-}
-.lf-trace-lane-name-captures,
-.lf-trace-lane-captures {
-  block-size: var(--lf-trace-capture-h);
-}
-.lf-trace-scroller {
-  --lf-drawing: 1;
-  scroll-timeline: --lf-trace-pan x;
-  overflow-x: auto;
-  overflow-y: hidden;
-  min-inline-size: 0;
-  scrollbar-width: thin;
-}
-.lf-trace-track {
-  --lf-trace-span: calc(100% - 2 * var(--lf-axis-edge));
-  position: relative;
-  inline-size: calc(var(--lf-trace-zoom, 1) * 100%);
-  min-inline-size: 100%;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: crosshair;
-  overflow: hidden;
-}
-/* The axis's ticks and gridlines (`axisMarks`, runtime/lib/time-axis.js) each stand in
-   a box as wide as the axis: the ticks in the ruler, and the gridlines in a layer
-   from the ruler's foot down every lane, as the playhead runs. */
-.lf-trace-ruler {
-  position: relative;
-}
-.lf-trace-grid {
-  position: absolute;
-  inset: var(--lf-trace-ruler-h) 0 0;
-  pointer-events: none;
-}
-.lf-trace-lane {
-  position: relative;
-}
-/* Bars span their recorded call; a 2px floor keeps an instant visible. */
-.lf-trace-bar {
-  inline-size: max(2px, calc(var(--d) * var(--lf-trace-span)));
-  box-sizing: border-box;
-  border-radius: var(--lf-r-s);
-  cursor: pointer;
-}
-.lf-trace-call-bar {
-  inset-block-start: calc(3px + var(--row, 0) * var(--lf-trace-row-h));
-  block-size: calc(var(--lf-trace-row-h) - 4px);
-  background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-ground));
-  border-inline-start: 2px solid var(--lf-trace-mark);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  color: var(--lf-ink-2, var(--lf-ink));
-}
-.lf-trace-call-name {
-  min-inline-size: 0;
-  padding-inline: 3px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
-.lf-trace-call-bar[data-lf-error] {
-  border-inline-start-color: var(--lf-danger);
-  background: var(--lf-danger-tint);
-}
-/* An input bar is its call's window, drawn open so it cannot read as a key held
- * down; the solid notch is the Action checkpoint, just before the input is sent. */
-.lf-trace-input-bar {
-  inset-block-end: 4px;
-  block-size: 8px;
-  border: 1px solid color-mix(in srgb, var(--lf-trace-input) 70%, transparent);
-  background: color-mix(in srgb, var(--lf-trace-input) 14%, transparent);
-}
-.lf-trace-input-send {
-  inset-block-end: 2px;
-  block-size: 12px;
-  inline-size: 2px;
-  translate: -1px 0;
-  z-index: 1;
-  background: var(--lf-trace-input);
-  cursor: pointer;
-}
-/* A label sits above its first call's bar, its left edge on that bar's start. Its
- * clip, which ends a long name in an ellipsis, leaves the selected name's band whole
- * (Safari can't widen a clip, so there the band stays cut at the label's edge). */
-.lf-trace-input-label {
-  inset-block-start: 3px;
-  padding: 2px 4px 2px 0;
-  background: var(--lf-ground);
-  color: var(--lf-ink);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: clip;
-  overflow-clip-margin: var(--lf-trace-word-band);
-  text-overflow: ellipsis;
-  box-sizing: border-box;
-  cursor: pointer;
-}
-/* A moment flag's staff stands on its time; its numbers read to the right. */
-.lf-trace-moment-pin {
-  inset-block-start: 3px;
-  block-size: calc(var(--lf-trace-row-h) - 2px);
-  box-sizing: border-box;
-  border-inline-start: 2px solid var(--lf-ink);
-  cursor: pointer;
-}
-.lf-trace-moment-flag {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  padding-inline: 4px;
-  padding-block: calc((var(--lf-trace-row-h) - 4px - 1lh) / 2);
-  border-radius: 0 var(--lf-r-s) var(--lf-r-s) 0;
-  background: var(--lf-ground);
-  border: 1px solid var(--lf-border);
-  border-inline-start: 0;
-  font-weight: 600;
-}
-/* Near the end of the scale a label points back from its staff. */
-:is(.lf-trace-moment-pin, .lf-trace-input-label)[data-lf-flip] {
-  translate: -100% 0;
-  border-inline-start: 0;
-  border-inline-end: 2px solid var(--lf-ink);
-}
-.lf-trace-input-label[data-lf-flip] {
-  border-inline-end: 0;
-  padding-inline: 4px 0;
-}
-.lf-trace-moment-pin[data-lf-flip] .lf-trace-moment-flag {
-  border-radius: var(--lf-r-s) 0 0 var(--lf-r-s);
-  border-inline-start: 1px solid var(--lf-border);
-  border-inline-end: 0;
-}
-/* Ticks with an image are the strong ones; a checkpoint without one is faint. */
-.lf-trace-capture {
-  inset-block: 4px;
-  inline-size: 1px;
-  background: var(--lf-border);
-}
-.lf-trace-capture[data-lf-image] {
-  inset-block: 2px;
-  background: var(--lf-trace-mark);
-}
-@media (hover: hover) {
-  .lf-trace-call-bar:hover,
-  .lf-trace-input-label:hover,
-  .lf-trace-moment-pin:hover {
-    z-index: 1;
-    filter: brightness(0.94);
-  }
-}
-.lf-trace-input-bar[data-lf-current] {
-  background: color-mix(in srgb, var(--lf-accent) 35%, transparent);
-  border-color: var(--lf-accent);
-}
-/* The selected mark's own name is highlighted, inside a shared label too. */
-:is(.lf-trace-word, .lf-trace-more)[data-lf-current] {
-  border-radius: var(--lf-r-s);
-  background: var(--lf-accent);
-  color: var(--lf-ground);
-  box-shadow: 0 0 0 var(--lf-trace-word-band) var(--lf-accent);
-}
-/* A moment flag shows its selection on its staff and pill instead. */
-.lf-trace-moment-flag .lf-trace-word[data-lf-current] {
-  background: none;
-  color: inherit;
-  box-shadow: none;
-}
-.lf-trace-more {
-  margin-inline-start: 2px;
-  padding-inline: 3px;
-  border-radius: var(--lf-r-s);
-  background: var(--lf-ground);
-  color: var(--lf-ink);
-  font-weight: 600;
-}
-.lf-trace-call-bar[data-lf-current] {
-  background: var(--lf-accent-tint);
-  border-inline-start-color: var(--lf-accent);
-  color: var(--lf-accent);
-}
-.lf-trace-bar[data-lf-active] {
-  box-shadow: inset 0 0 0 1px var(--lf-accent);
-}
-.lf-trace-moment-pin[data-lf-current] {
-  border-inline-start-color: var(--lf-accent);
-  border-inline-end-color: var(--lf-accent);
-}
-.lf-trace-moment-pin[data-lf-current] .lf-trace-moment-flag {
-  background: var(--lf-accent-tint);
-  color: var(--lf-accent);
-  border-color: var(--lf-accent);
-}
-.lf-trace-capture[data-lf-current] {
-  inline-size: 3px;
-  translate: -1px 0;
-  background: var(--lf-accent);
-}
-/* The playhead: one line across every lane on the shared time coordinate. */
-.lf-trace-playhead {
-  inset-block: 0;
-  inline-size: 2px;
-  translate: -1px 0;
-  background: var(--lf-accent);
-  pointer-events: none;
-  z-index: 2;
-}
-/* The handle's box is its hit target, the ruler's height and wider than the mark it
- * draws; the mark sits below the ruler's labels so no time label hides behind it. */
-.lf-trace-playhead-handle {
-  position: absolute;
-  inset-block-start: 0;
-  left: 50%;
-  inline-size: 28px;
-  block-size: var(--lf-trace-ruler-h);
-  translate: -50% 0;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: ew-resize;
-}
-.lf-trace-playhead-handle::after {
-  content: "";
-  position: absolute;
-  inset-block-end: 0;
-  left: 50%;
-  inline-size: 12px;
-  block-size: 10px;
-  translate: -50% 0;
-  clip-path: polygon(0 0, 100% 0, 100% 40%, 50% 100%, 0 40%);
-  background: var(--lf-accent);
-}
-.lf-trace-overview {
-  --lf-trace-overview-h: 8px;
-  grid-column: -2;
-  position: relative;
-  block-size: var(--lf-trace-overview-h);
-  border-block-start: 1px solid var(--lf-border);
-  background: var(--lf-ground);
-  touch-action: none;
-}
-/* The window is the share of the zoomed track the scroller shows, standing as far
-   along the overview as the scroller is panned. */
-.lf-trace-overview-window {
-  position: absolute;
-  inset-block: 1px;
-  left: 0;
-  inline-size: calc(100% / var(--lf-trace-zoom, 1));
-  animation: lf-trace-pan linear both;
-  animation-timeline: --lf-trace-pan;
-  border-radius: var(--lf-r-s);
-  background: color-mix(in srgb, var(--lf-accent) 22%, transparent);
-}
-@keyframes lf-trace-pan {
-  to {
-    left: calc(100% - 100% / var(--lf-trace-zoom, 1));
-  }
-}
-.lf-trace-overview[data-lf-zoomed] {
-  cursor: grab;
-}
-.lf-trace-overview-time {
-  position: absolute;
-  inset-block: 0;
-  left: calc(var(--lf-trace-time, 0) * 100%);
-  inline-size: 2px;
-  translate: -1px 0;
-  background: var(--lf-accent);
-}
-.lf-trace-options {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--lf-sp-2);
-  min-block-size: var(--lf-trace-control-size);
-}
-.lf-trace-bookmarks {
-  padding: 0;
-  border: 0;
-  background: none;
-  margin: 0;
-  min-inline-size: 0;
-}
-.lf-trace-bookmark-list {
-  max-inline-size: 44rem;
-}
-/* A saved moment is a row (controls.css, `.lf-row`), the moment shown its current
- * row, led by its number in the ring its marker wears on the track. The number stands
- * on the baseline the row's name and time share, so the ring, taller than a line,
- * holds the line on its middle. Centring each part on the ring's middle instead stood
- * the time, set smaller, half a pixel above the name. */
-.lf-trace-bookmark > .lf-row-lead {
-  align-self: baseline;
-}
-.lf-trace-clock,
-.lf-trace-readout,
-.lf-trace-caption,
-.lf-trace-tree-clock {
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-  font-variant-numeric: tabular-nums;
-}
-.lf-trace-clock {
-  margin-block: var(--lf-sp-2) 0;
-}
-/* Point metadata owns its scroll. Frame gaps and disclosure cannot shrink the
- * surrounding page or pull a control out from under a reader during playback. Its
- * ring stands one band inside its edge (below), so its rows stand a ring's room in
- * from its top and from either side, clear of the band, where the sticky "Saved
- * elements" row would otherwise paint over it. The inline room is padding on both
- * sides because a scrollbar gutter is no room at all where scrollbars overlay the
- * content, as on macOS and in headless browsers. */
-.lf-trace-metadata {
-  margin-block-start: var(--lf-sp-3);
-  block-size: 14rem;
-  overflow: auto;
-  scrollbar-gutter: stable;
-  padding-block-start: var(--lf-focus-ring-room);
-  padding-inline: var(--lf-focus-ring-room);
-  --lf-top: 0px;
-  --lf-holds-height: 1;
-}
-/* The scroller and the rows it holds stand their rings inside their edges, which the
-   scroller clips (base.css, "Where it stands"). */
-:where(.lf-trace-metadata):is(
-  .lf-trace-metadata,
-  .lf-trace-metadata > details > summary
-),
-.lf-trace-metadata > details > summary {
-  --lf-ring-at: var(--lf-focus-ring-inset);
-}
-.lf-trace-readout {
-  margin-block: var(--lf-sp-1) var(--lf-sp-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lf-trace-action {
-  margin-block: var(--lf-sp-2) 0;
-  font-weight: 600;
-}
-/* The phase, error and clock rows put their room above them, not below: the scroller
- * holds its children's margins, and the rows after the phase are often hidden, so a
- * margin under whichever row shows last would stand as room in the scroller's end. */
-.lf-trace-phase {
-  margin-block: var(--lf-sp-1) 0;
-  font: var(--lf-font-status);
-  font-variant-numeric: tabular-nums;
-}
-.lf-trace-no-action :is(.lf-trace-action, .lf-trace-phase, .lf-trace-error) {
-  visibility: hidden;
-}
-.lf-trace-error {
-  margin-block: var(--lf-sp-2) 0;
-  color: var(--lf-danger);
-}
-/* The image takes up whatever room the timeline above it leaves, so it grows by as much
- * as another scope's lanes shrink the timeline. Anchored on it, the browser would pay for
- * the shrink above by moving everything below the image, the scope chooser under the
- * user's arrow or press included; out of the running, the controls below anchor instead. */
-.lf-trace-images {
-  overflow-anchor: none;
-  min-inline-size: 0;
-  position: relative;
-}
-.lf-trace-image-pending {
-  visibility: hidden;
-}
-.lf-trace-image-viewport {
-  position: relative;
-  z-index: 0;
-  inline-size: 100%;
-  margin-inline: auto;
-  overflow: clip;
-}
-.lf-trace-image {
-  margin: 0;
-  position: absolute;
-  inset: 0;
-}
-.lf-trace-capture-footer {
-  display: flex;
-  align-items: center;
-  gap: var(--lf-sp-3);
-  margin-block-start: var(--lf-sp-1);
-  min-inline-size: 0;
-}
-.lf-trace-caption {
-  flex: 1;
-  min-inline-size: 0;
-  max-inline-size: none;
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lf-trace-full-image[inert] {
-  visibility: hidden;
-}
-.lf-trace-image-viewport[data-lf-sized] > .lf-trace-missing-image {
-  position: absolute;
-  inset: 0;
-  max-inline-size: none;
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  background: var(--lf-ground);
-}
-.lf-trace-missing-image {
-  padding: var(--lf-sp-4);
-  border: 1px dashed var(--lf-border);
-  color: var(--lf-muted);
-  margin-block: 0;
-}
-.lf-trace-tree {
-  margin: 0;
-  --lf-top: 0px;
-  --lf-trace-tree-head: var(--lf-trace-control-size);
-}
-/* An open saved tree keeps one inspection extent as checkpoints replace its
- * nodes. Its own scroll exposes long trees without carrying adjacent targets. */
-.lf-trace-tree[open] {
-  block-size: 100%;
-  box-sizing: border-box;
-  overflow: auto;
-  scrollbar-gutter: stable;
-  --lf-holds-height: 1;
-}
-.lf-trace-tree > summary {
-  block-size: var(--lf-trace-tree-head);
-  align-content: center;
-  cursor: pointer;
-  position: sticky;
-  --lf-head-inset: 0px;
-  inset-block-start: var(--lf-top);
-  background: var(--lf-ground);
-  z-index: 1;
-}
-.lf-trace-tree-clock {
-  margin-block: var(--lf-sp-2);
-  --lf-top: var(--lf-trace-tree-head);
-}
-.lf-trace-nodes {
-  margin: 0;
-  padding-inline-start: 1.4em;
-  --lf-top: var(--lf-trace-tree-head);
-}
-.lf-trace-node {
-  padding-block: var(--lf-sp-2);
-  scroll-margin-top: var(--lf-trace-tree-head);
-}
-.lf-trace-node-path {
-  display: block;
-  color: var(--lf-muted);
-  font: var(--lf-font-code);
-}
-lf-trace-bookmark {
-  display: none;
-}
-@media print {
-  .lf-trace-tree {
-    display: block;
-  }
-  .lf-trace-nodes {
-    display: block;
-  }
-}
-.lf-trace-moment-number {
-  display: grid;
-  place-items: center;
-  min-inline-size: 22px;
-  block-size: 22px;
-  padding-inline: 3px;
-  box-sizing: border-box;
-  border: 1px solid var(--lf-border);
-  border-radius: 999px;
-  background: var(--lf-ground);
-  font-weight: 600;
-}
-.lf-trace-full-image {
-  flex: 0 0 auto;
-  min-block-size: var(--lf-trace-control-size);
-  display: inline-flex;
-  align-items: center;
-  font: var(--lf-font-small);
-}
-.lf-trace-image-status {
-  display: none;
-  position: absolute;
-  inset-block-start: var(--lf-sp-2);
-  inset-inline-start: var(--lf-sp-2);
-  padding: var(--lf-sp-1) var(--lf-sp-2);
-  background: var(--lf-ground);
-  color: var(--lf-muted);
-}
-.lf-trace-image-loading .lf-trace-image-status {
-  display: block;
-}
-/* A sticky header: its controls stand its top padding below where it sticks, which
- * the layer's focus margin reads (`--lf-head-inset`, kernel shadow.css). */
 .lf-trace-heading {
   position: sticky;
   top: var(--lf-top);
@@ -698,85 +47,297 @@ lf-trace-bookmark {
 .lf-trace-transport,
 .lf-trace-zoom-controls {
   display: flex;
-  align-items: center;
   gap: var(--lf-sp-1);
 }
-.lf-trace-zoom-controls {
-  margin-inline-start: auto;
+.lf-trace-toolbar button {
+  flex: none;
+  inline-size: var(--lf-trace-control-size);
+  block-size: var(--lf-trace-control-size);
+}
+.lf-trace-position-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lf-sp-2);
+  min-inline-size: 0;
+  flex: 1;
+}
+.lf-trace-position {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.lf-trace-selection,
+.lf-trace-caption {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lf-trace-selection,
+.lf-trace-moment-time {
+  unicode-bidi: plaintext;
+}
+.lf-trace-selection,
+.lf-trace-pace,
+.lf-trace-note,
+.lf-trace-scale,
+.lf-trace-caption {
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+  font-variant-numeric: tabular-nums;
 }
 .lf-trace-pace {
   display: flex;
   align-items: center;
+  white-space: nowrap;
   gap: var(--lf-sp-1);
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
 }
 .lf-trace-pace select {
   min-block-size: var(--lf-trace-control-size);
-  max-inline-size: 100%;
   font: inherit;
 }
-.lf-trace-transport-button {
-  flex: 0 0 auto;
-  min-inline-size: var(--lf-trace-control-size);
-  block-size: var(--lf-trace-control-size);
+
+.lf-trace-timeline {
+  direction: ltr;
+  --lf-trace-ruler: 1.625rem;
+  --lf-trace-row: 1.125rem;
+  --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-ground));
+  display: grid;
+  grid-template-columns: 4.75rem minmax(0, 1fr);
+  margin-block-end: var(--lf-focus-region-room);
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-r);
+  font: var(--lf-font-small);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-.lf-trace-play {
-  inline-size: var(--lf-trace-control-size);
-  min-inline-size: var(--lf-trace-control-size);
+.lf-trace-lane-names {
+  padding-block-start: var(--lf-trace-ruler);
+  border-inline-end: 1px solid var(--lf-border);
+  color: var(--lf-muted);
 }
-.lf-trace-play > svg:nth-child(2),
-.lf-trace-play[data-lf-playing] > svg:first-child {
-  display: none;
+.lf-trace-lane-names > span {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--lf-sp-2);
+  text-transform: capitalize;
+  white-space: nowrap;
+  overflow: clip;
 }
-.lf-trace-play[data-lf-playing] > svg:nth-child(2) {
-  display: block;
-}
-@container (width <= 30rem) {
-  .lf-trace-toolbar .lf-trace-position-row {
-    flex-basis: 100%;
-    order: 1;
-  }
-  .lf-trace-selection {
-    font: var(--lf-font-small);
-  }
-  /* Lane names give way to the time scale on narrow screens. */
-  .lf-trace-timeline {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lf-trace-lane-names {
-    display: none;
-  }
-}
-.lf-trace-canvas {
-  --lf-drawing: 1;
+.lf-trace-lane,
+.lf-trace-lane-names > span {
   position: relative;
-  container-type: size;
-  inline-size: 100%;
+  box-sizing: border-box;
+  block-size: calc(var(--lf-trace-row) + 6px);
+  border-block-start: 1px solid var(--lf-border);
+}
+.lf-trace-timeline .lf-trace-lane-input {
+  block-size: 2.25rem;
+}
+.lf-trace-timeline .lf-trace-lane-calls {
+  block-size: calc(var(--lf-trace-rows) * var(--lf-trace-row) + 6px);
+}
+.lf-trace-timeline .lf-trace-lane-captures {
+  block-size: 0.875rem;
+}
+.lf-trace-scroller {
+  --lf-drawing: 1;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+}
+.lf-trace-track {
+  --lf-trace-span: calc(100% - 2 * var(--lf-axis-edge));
+  position: relative;
+  inline-size: calc(var(--lf-trace-zoom) * 100%);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+  overflow: hidden;
+}
+.lf-trace-ruler {
+  position: relative;
+  block-size: var(--lf-trace-ruler);
+}
+.lf-trace-grid {
+  position: absolute;
+  inset: var(--lf-trace-ruler) 0 0;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .lf-trace-track [data-lf-pick] {
+    cursor: pointer;
+  }
+  .lf-trace-track [data-lf-pick]:hover {
+    filter: brightness(0.94);
+  }
+}
+.lf-trace-bar {
+  inline-size: max(2px, var(--d) * var(--lf-trace-span));
+  box-sizing: border-box;
+  border: 1px solid var(--lf-trace-mark);
+  border-radius: var(--lf-r-s);
+}
+.lf-trace-call-bar {
+  inset-block-start: calc(3px + var(--row) * var(--lf-trace-row));
+  block-size: calc(var(--lf-trace-row) - 4px);
+  background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-ground));
+  overflow: hidden;
+  color: var(--lf-ink-2);
+}
+.lf-trace-call-bar > span {
+  display: block;
+  padding: 1px 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lf-trace-call-bar[data-lf-error] {
+  border-color: var(--lf-danger);
+  background: var(--lf-danger-tint);
+}
+.lf-trace-call-bar[data-lf-error] > span::before {
+  content: "✕ " / "";
+}
+.lf-trace-input-bar {
+  inset-block-end: 4px;
+  block-size: 8px;
+  border-color: color-mix(in srgb, var(--lf-accent) 70%, transparent);
+  background: color-mix(in srgb, var(--lf-accent) 14%, transparent);
+}
+.lf-trace-input-send {
+  inset-block-end: 2px;
+  block-size: 12px;
+  inline-size: 2px;
+  translate: -1px 0;
+  background: var(--lf-accent);
+}
+.lf-trace-moment-pin {
+  inset-block: 3px;
+  inline-size: 2px;
+  background: var(--lf-ink);
+}
+.lf-trace-label {
+  inset-block-start: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  inline-size: calc(var(--d) * var(--lf-trace-span));
+  block-size: calc(var(--lf-trace-row) - 2px);
+  overflow: clip;
+  pointer-events: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lf-trace-label::before {
+  content: "";
   block-size: 100%;
+  inline-size: 1px;
+}
+.lf-trace-label > span {
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: 2px 3px;
+  border-radius: 0 var(--lf-r-s) var(--lf-r-s) 0;
+  background: var(--lf-ground);
+  pointer-events: auto;
+}
+.lf-trace-label:last-child {
+  inline-size: calc(100% - var(--lf-axis-x));
+}
+.lf-trace-lane-moments .lf-trace-label > span {
+  border: 1px solid var(--lf-border);
+  padding: 1px;
+}
+.lf-trace-capture {
+  inset-block: 4px;
+  inline-size: 1px;
+  background: var(--lf-border);
+}
+.lf-trace-capture[data-lf-image] {
+  inset-block: 2px;
+  background: var(--lf-trace-mark);
+}
+.lf-trace-track [data-lf-current]:is(.lf-trace-moment-pin, .lf-trace-capture) {
+  background: var(--lf-accent);
+}
+.lf-trace-capture[data-lf-current] {
+  inline-size: 3px;
+  translate: -1px 0;
+}
+.lf-trace-bar[data-lf-current] {
+  border-color: var(--lf-accent);
+  background: var(--lf-accent-tint);
+  color: var(--lf-accent);
+}
+.lf-trace-label > span[data-lf-current] {
+  background: var(--lf-accent);
+  color: var(--lf-ground);
+}
+.lf-trace-playhead {
+  inset-block: 0;
+  inline-size: 2px;
+  translate: -1px 0;
+  background: var(--lf-accent);
+  pointer-events: none;
+  z-index: 2;
+}
+.lf-trace-playhead-handle {
+  position: absolute;
+  inset: 0 auto auto -13px;
+  inline-size: 28px;
+  block-size: var(--lf-trace-ruler);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.lf-trace-playhead-handle::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 0;
+  block-size: 10px;
+  clip-path: polygon(0 0, 100% 0, 100% 40%, 50% 100%, 0 40%);
+  background: var(--lf-accent);
+}
+
+.lf-trace-images {
+  flex: 1 0 180px;
+  contain: size;
+  overflow-anchor: none;
+}
+.lf-trace-image-viewport {
+  position: relative;
+  z-index: 0;
+  max-block-size: 100%;
+  inline-size: 100%;
   margin-inline: auto;
+  overflow: clip;
+}
+.lf-trace-image-viewport::after {
+  z-index: 3;
+}
+.lf-trace-image {
+  --lf-drawing: 1;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  container-type: size;
   overflow: hidden;
   border: 1px solid var(--lf-border);
-  box-sizing: border-box;
-  background: var(--lf-ground);
-  z-index: 0;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
-.lf-trace-canvas[data-lf-pannable] {
+.lf-trace-image[data-lf-drags="any"] {
   touch-action: none;
 }
-/* The canvas frames its capture with its own border, so the capture wears no picture
- * face of its own (prose-face.css). Fitted captures size directly from the canvas;
- * inspected captures place and scale from canvas-width fractions. */
 .lf-trace-picture {
   position: absolute;
-  anchor-name: --lf-trace-capture;
+  anchor-name: --lf-trace-picture;
   inset: 0;
   margin: auto;
-  inline-size: min(100cqw, calc(100cqh * var(--lf-trace-aspect)));
-  block-size: min(100cqh, calc(100cqw / var(--lf-trace-aspect)));
+  inline-size: min(100cqw, 100cqh * var(--lf-trace-aspect));
+  block-size: auto;
+  aspect-ratio: var(--lf-trace-aspect);
   max-inline-size: none;
   max-block-size: none;
   border: 0;
@@ -787,65 +348,25 @@ lf-trace-bookmark {
 .lf-trace-picture[data-lf-interactive] {
   cursor: grab;
 }
-.lf-trace-canvas[data-lf-dragging],
-.lf-trace-canvas[data-lf-dragging] > .lf-trace-picture {
+.lf-trace-picture[data-lf-interactive]:active {
   cursor: grabbing;
 }
 .lf-trace-picture[data-lf-inspected] {
-  inset: auto;
+  inset: calc(var(--lf-trace-y) * 100cqw) auto auto calc(var(--lf-trace-x) * 100cqw);
   margin: 0;
-  left: calc(var(--lf-trace-x) * 100cqw);
-  top: calc(var(--lf-trace-y) * 100cqw);
   inline-size: calc(var(--lf-trace-w) * 100cqw);
-  block-size: calc(var(--lf-trace-w) * 100cqw / var(--lf-trace-aspect));
 }
-/* The gap holds a focused button's ring, 2px off its face (controls.css), with a pixel to
- * spare: the button after it paints its border over any of the ring that reaches it. */
-.lf-trace-image-tools {
-  anchor-scope: --lf-trace-scale;
-  display: flex;
-  align-items: center;
-  gap: var(--lf-focus-ring-room);
-  flex-wrap: wrap;
-  margin-block: var(--lf-sp-2) 0;
-}
-.lf-trace-image-tools > button:not(.lf-trace-image-scale) {
-  inline-size: var(--lf-line);
-}
-/* Status changes share one slot; loading a frame cannot wrap the tools into a new row.
- * It keeps its line when its text clears, so a narrow layout's own row of it holds. */
-.lf-trace-tools-status {
-  min-block-size: 1lh;
-  margin-inline-start: auto;
-  inline-size: 24ch;
-  flex: 0 0 auto;
-  text-align: end;
-  white-space: nowrap;
-  font: var(--lf-font-small);
+.lf-trace-missing-image {
+  position: absolute;
+  inset: 0;
+  max-inline-size: none;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--lf-sp-4);
+  border: 1px dashed var(--lf-border);
   color: var(--lf-muted);
-  font-variant-numeric: tabular-nums;
 }
-/* The capture and the marks over it are positioned boxes on the paper,
- * which paint over an outline on the image viewport, so the viewport is an overlay focus
- * face (surfaces.css, `data-lf-focus-face="over"`), whose ring stands above the highest
- * of them, the input's badge and point; the viewport's own layer keeps them all, ring
- * included, under the sticky heading the image scrolls beneath. */
-.lf-trace-image-viewport::after {
-  z-index: 3;
-}
-
-@container (width <= 30rem) {
-  .lf-trace-tools-status {
-    margin-inline-start: 0;
-    inline-size: 100%;
-    text-align: start;
-  }
-  .lf-trace-capture-footer {
-    gap: var(--lf-sp-2);
-  }
-}
-
-/* The image names the input its capture belongs to. */
 .lf-trace-input-badge {
   position: absolute;
   z-index: 2;
@@ -863,30 +384,206 @@ lf-trace-bookmark {
   font: var(--lf-font-heading);
   pointer-events: none;
 }
-/* The input's point in the capture's viewport, as fractions of the viewport's width
-   (lf-trace.ts, the input's point): a capture scales the viewport by its width, and a
-   screencast frame may crop its foot, so the capture's height is no scale. */
 .lf-trace-input-point {
   position: absolute;
-  position-anchor: --lf-trace-capture;
-  left: calc(anchor(left) + anchor-size(width) * attr(data-lf-x type(<number>)));
-  top: calc(anchor(top) + anchor-size(width) * attr(data-lf-y type(<number>)));
+  position-anchor: --lf-trace-picture;
+  left: calc(anchor(left) + anchor-size(width) * var(--lf-trace-point-x));
+  top: calc(anchor(top) + anchor-size(width) * var(--lf-trace-point-y));
   z-index: 2;
   inline-size: 18px;
   block-size: 18px;
   border: 2px solid var(--lf-accent);
   border-radius: 50%;
   background: var(--lf-accent-tint);
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
   box-shadow: 0 0 0 2px var(--lf-ground);
   pointer-events: none;
 }
+.lf-trace-image-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--lf-focus-ring-room);
+  margin-block-start: var(--lf-sp-2);
+}
+.lf-trace-scale {
+  min-inline-size: 5ch;
+}
+.lf-trace-caption {
+  flex: 1;
+}
+.lf-trace-viewer,
+.lf-trace-full-image {
+  min-block-size: var(--lf-trace-control-size);
+  align-content: center;
+  color: var(--lf-accent);
+  font: var(--lf-font-small);
+  text-underline-offset: var(--lf-link-underline-offset);
+  text-decoration-color: var(--lf-link-underline);
+}
+.lf-trace-full-image {
+  margin-inline-start: auto;
+}
+@media (hover: hover) {
+  .lf-trace-viewer:hover,
+  .lf-trace-full-image:hover {
+    text-decoration-color: currentColor;
+  }
+}
 
-/* The workspace spaces its parts itself: a view, whether the recording or a wrapper
- * holding it, and a recording inside a wrapper take no block margin, so a hidden view
- * leaves no blank band under the shown one for the sticky chooser to hang over.
- * A recording is replaced in place, so its outgoing descendants cannot anchor
- * document scrolling. The stable surrounding page remains the reader's anchor. */
+.lf-trace-choices {
+  margin-block-start: var(--lf-sp-2);
+}
+.lf-trace-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: var(--lf-trace-control-size);
+}
+.lf-trace-bookmark-list {
+  max-inline-size: 44rem;
+}
+.lf-trace-bookmark > .lf-row-lead {
+  align-self: baseline;
+}
+.lf-trace-moment-number {
+  display: grid;
+  place-items: center;
+  min-inline-size: 22px;
+  block-size: 22px;
+  box-sizing: border-box;
+  border: 1px solid var(--lf-border);
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.lf-trace-metadata {
+  margin-block-start: var(--lf-sp-3);
+  block-size: 14rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: var(--lf-focus-ring-room) var(--lf-focus-ring-room) 0;
+  --lf-top: 0px;
+  --lf-holds-height: 1;
+}
+:where(.lf-trace-metadata):is(.lf-trace-metadata),
+.lf-trace-tree > summary {
+  --lf-ring-at: var(--lf-focus-ring-inset);
+}
+.lf-trace-tree {
+  margin: 0;
+}
+.lf-trace-tree[open] {
+  block-size: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  --lf-holds-height: 1;
+}
+.lf-trace-tree > summary {
+  block-size: var(--lf-trace-control-size);
+  align-content: center;
+  position: sticky;
+  --lf-head-inset: 0px;
+  inset-block-start: 0;
+  background: var(--lf-ground);
+  z-index: 1;
+}
+.lf-trace-tree > :not(summary) {
+  --lf-top: var(--lf-trace-control-size);
+}
+.lf-trace-nodes {
+  margin: 0;
+  padding-inline-start: 1.4em;
+}
+.lf-trace-node {
+  padding-block: var(--lf-sp-2);
+  scroll-margin-top: var(--lf-trace-control-size);
+}
+.lf-trace-node-path {
+  display: block;
+  color: var(--lf-muted);
+  font: var(--lf-font-code);
+}
+.lf-trace-metadata :is(p, h3) {
+  margin-block: var(--lf-sp-2) 0;
+}
+.lf-trace-action {
+  font-weight: 600;
+}
+.lf-trace-metadata > .lf-trace-phase {
+  margin-block-start: var(--lf-sp-1);
+  font: var(--lf-font-status);
+}
+.lf-trace-error {
+  color: var(--lf-danger);
+}
+
+@container (width <= 30rem) {
+  .lf-trace-position-row {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .lf-trace-timeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lf-trace-lane-names,
+  .lf-trace-options > .lf-rows-head {
+    display: none;
+  }
+  .lf-trace-stage,
+  .lf-trace-bookmarks {
+    display: contents;
+  }
+  .lf-trace-heading {
+    position: static;
+    z-index: auto;
+  }
+  .lf-trace-choices {
+    order: -1;
+    margin-block: 0 var(--lf-sp-2);
+  }
+  .lf-trace-images {
+    flex: none;
+    contain: none;
+  }
+  .lf-trace-image-viewport {
+    min-block-size: 180px;
+    max-block-size: 44svh;
+  }
+  .lf-trace-bookmark-list {
+    order: 1;
+    margin-block-start: var(--lf-sp-2);
+    max-block-size: 28svh;
+    border: 1px solid var(--lf-border);
+    overflow-y: auto;
+    --lf-holds-height: 1;
+  }
+  .lf-trace-image-tools {
+    order: 2;
+  }
+  .lf-trace-options {
+    order: 3;
+    justify-content: end;
+  }
+  .lf-trace-metadata {
+    order: 4;
+  }
+}
+
+@media print {
+  .lf-trace-stage {
+    min-block-size: 0;
+  }
+  .lf-trace-heading {
+    position: static;
+  }
+  .lf-trace-images {
+    flex: none;
+    contain: none;
+  }
+}
+
 lf-trace-compare {
   --lf-trace-compare-top: var(--lf-top);
   overflow-anchor: none;
@@ -894,16 +591,12 @@ lf-trace-compare {
   flex-direction: column;
   container-type: inline-size;
   min-inline-size: 0;
-  --lf-trace-chooser-padding: var(--lf-sp-2);
-  --lf-trace-compare-head-default: calc(
-    var(--lf-chooser) + 2 * var(--lf-trace-chooser-padding) + 1px
-  );
   font: var(--lf-font-ui);
 }
 lf-trace-compare > [data-lf-view] {
   --lf-top: calc(
     var(--lf-trace-compare-top) +
-      var(--lf-trace-compare-head-h, var(--lf-trace-compare-head-default))
+      var(--lf-trace-compare-head-h, var(--lf-chooser) + 2 * var(--lf-sp-1) + 1px)
   );
 }
 .lf-trace-compare-controls {
@@ -912,51 +605,31 @@ lf-trace-compare > [data-lf-view] {
   --lf-head-inset: var(--lf-sp-2);
   z-index: 4;
   background: var(--lf-ground);
-  padding-block: var(--lf-trace-chooser-padding);
+  padding-block: var(--lf-sp-1);
   border-block-end: 1px solid var(--lf-border);
+}
+lf-trace-compare lf-trace::before {
+  content: attr(source);
+  margin-block-end: var(--lf-sp-2);
+  break-after: avoid;
+  font: var(--lf-font-heading);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lf-muted);
+}
+lf-trace-compare lf-trace[label]::before {
+  content: attr(label);
+}
+@media screen {
+  html[data-lf-interactive] lf-trace-compare lf-trace::before {
+    content: none;
+  }
 }
 lf-trace-compare .lf-trace-heading {
   position: static;
   --lf-head-inset: initial;
 }
-@container (width <= 37.5rem) {
-  lf-trace-compare .lf-trace-compare-controls {
-    --lf-trace-chooser-padding: var(--lf-sp-1);
-  }
-  lf-trace-compare > [data-lf-view],
-  html[data-lf-interactive] lf-trace-compare[inert]::before {
-    --lf-trace-chooser-padding: var(--lf-sp-1);
-    --lf-trace-compare-head-default: calc(
-      var(--lf-chooser) + 2 * var(--lf-trace-chooser-padding) + 1px
-    );
-  }
-}
 lf-trace-compare > :not([data-lf-gen]),
 lf-trace-compare lf-trace {
   margin-block: 0;
-}
-/* Reserve the chooser's row while the comparison's code loads, so nothing below it
- * moves as the chooser draws. */
-html[data-lf-interactive] lf-trace-compare[inert]::before {
-  content: "";
-  display: block;
-  block-size: var(--lf-trace-compare-head-h, var(--lf-trace-compare-head-default));
-}
-
-.lf-trace-image-scale {
-  anchor-name: --lf-trace-scale;
-  inline-size: 10ch;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-/* The scale's choices hang below their trigger, or above it where the window has no
-   room below, on the popover face (controls.css, `.lf-popover`). */
-.lf-trace-scale-options {
-  position: fixed;
-  position-anchor: --lf-trace-scale;
-  position-area: bottom span-right;
-  position-try-fallbacks: flip-block;
-  inset: auto;
-  margin: var(--lf-sp-2) 0;
-  padding: var(--lf-sp-2);
 }

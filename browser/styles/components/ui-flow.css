@@ -74,7 +74,8 @@ td {
 @media screen and (width <= 40rem) {
   th,
   td {
-    padding-inline: var(--lf-sp-2);
+    padding-inline-start: var(--lf-sp-2);
+    padding-inline-end: var(--lf-sp-2);
   }
 }
 

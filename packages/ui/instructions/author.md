@@ -1,12 +1,11 @@
-Select this package for operational pages (workspaces, dashboards, queues, patch
-reviews, playgrounds, and interactive tools) and for technical reviews led by
-benchmarks, comparisons, or diagrams. It gives the page a neutral canvas,
-14 px system sans body typography, compact working spacing, compact headings
-(`h1`–`h4`), `<hgroup>` eyebrows, ruled scrolling tables (set `display: table` in page
-CSS when stretching a table to `width: 100%`), themed native controls, and styled links,
-inline code, and syntax-highlighted `<pre><code>` blocks, while keeping `<details>` free
-of vertical padding and margins and leaving plain `<pre>` and `figure > img` without
-editorial framing so disclosure trees, ASCII diagrams, and app layouts compose cleanly.
+Select this package when the user asks for Leaf's own product look. It gives the page a
+neutral canvas, 14 px system sans body typography, compact working spacing, compact
+headings (`h1`–`h4`), `<hgroup>` eyebrows, ruled scrolling tables (set `display: table`
+in page CSS when stretching a table to `width: 100%`), themed native controls, and
+styled links, inline code, and syntax-highlighted `<pre><code>` blocks, while keeping
+`<details>` free of vertical padding and margins and leaving plain `<pre>` and
+`figure > img` without editorial framing so disclosure trees, ASCII diagrams, and app
+layouts compose cleanly.
 
 Add class `reading-prose` to a narrative section or article inside a `ui` page when
 you want editorial flush table edges, framed figures, padded `<details>`, and wrapped

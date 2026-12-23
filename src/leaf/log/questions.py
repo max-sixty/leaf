@@ -76,8 +76,7 @@ from leaf.log.projection import (
 )
 from leaf.log.replaced_revisions import once_asked
 from leaf.source.passages import enclosing_of
-from leaf.source.question_sources import QuestionSources, question_sources
-from leaf.source.registry.contract import matches_when
+from leaf.source.question_sources import QuestionSources, asks, question_sources
 
 
 def question_ids(message: dict) -> list[str]:
@@ -120,7 +119,9 @@ def action_answers(
     so this reads the word and decides nothing again. A revision that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
     and so does an action made on an earlier revision that arrives after it. The user's
-    next action on the widget says otherwise.
+    next action on the widget says otherwise. An undo says so only while an action made
+    since stands: the browser works out an undo's word from the decision it brings back,
+    which may have answered the question as it stood before.
 
     This takes the log in order, through `revision` where a view of one revision reads
     it, as the fold does, so a later revision asks nothing again in a view
@@ -129,8 +130,9 @@ def action_answers(
     with no word is unanswered, whatever its markup holds."""
     widget_of: dict[str, str] = {}
     said: dict[str, bool] = {}
-    # Element → the newest revision that restated it or an element inside it.
-    floors: dict[str, int] = {}
+    # Element → the newest revision that restated it or an element inside it, and the
+    # actions on it made on that revision or later that no undo has taken back.
+    asked_again: dict[str, tuple[int, set[str]]] = {}
     for event in events:
         kind = event["kind"]
         if (kind == "action" or "restated" in event) and revision is not None:
@@ -141,18 +143,23 @@ def action_answers(
             if event["id"] not in projection.classified:
                 continue
             widget = widget_of[event["id"]] = event["widget"]
+            floor, since = asked_again.get(widget, (0, set()))
+            if current := floor <= event["revision"]:
+                since.add(event["id"])
             if "answered" in event and event["id"] in projection.in_force:
-                said[widget] = event["answered"] and (
-                    floors.get(widget, 0) <= event["revision"]
-                )
+                said[widget] = event["answered"] and current
         elif kind == "undo" and (widget := widget_of.get(event["undoes"])):
+            _, since = asked_again.get(widget, (0, set()))
+            since.discard(event["undoes"])
             if "answered" in event:
-                said[widget] = event["answered"]
+                said[widget] = event["answered"] and (
+                    widget not in asked_again or bool(since)
+                )
         elif "restated" in event:
             for identity in event["restated"]:
                 for element in within.get(identity, (identity,)):
                     said[element] = False
-                    floors[element] = max(floors.get(element, 0), event["revision"])
+                    asked_again[element] = (event["revision"], set())
     return said
 
 
@@ -186,15 +193,18 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
     """The reading of which questions among `records` a thread anchored at a given
     anchor is about, as a function of the anchor.
 
-    An element is about the innermost question whose widget encloses it, answered or not;
-    failing one, about every question whose widget it encloses; failing those, about
-    every question whose prompt target (its group, `question_sources.widget_groups`)
-    is the innermost to enclose it. So a note on one question's option, or on a part
-    of a group holding one question, leaves its sibling in the group out, while one on
-    anything else in the group, such as the heading naming it where the group holds that
-    heading, or on a section holding the group, is about them all. A note on a name that
-    stands outside its group, as a workspace header's heading can, is about none of the
-    group's questions. `within` is the document's containment (`Passages.enclosing`).
+    An anchor is about the innermost question whose widget encloses its element,
+    answered or not; failing one, where it names the whole element, about every
+    question whose widget that element encloses; failing those, about every question
+    whose prompt target (its group, `question_sources.widget_groups`) is the innermost
+    to enclose it. So a note on one question's option, or on a part of a group holding
+    one question, leaves its sibling in the group out, while one on anything else in
+    the group, such as the heading naming it where the group holds that heading, or on
+    a section holding the group, is about them all. A note on a name that stands
+    outside its group, as a workspace header's heading can, is about none of the
+    group's questions, and neither is one on a section's own words, or on a row of a
+    widget that holds the group: those point at less than the element that holds the
+    question. `within` is the document's containment (`Passages.enclosing`).
 
     The records are indexed once by source, prompt target and each id enclosing
     their source, so a caller asking for every thread on the page reads each
@@ -213,11 +223,10 @@ def discussed_by(records: list[dict], within: dict) -> Callable[[dict], list[dic
         element = anchor["element"]
         chain = within.get(element, ())
         item = next((items[i] for i in reversed(chain) if i in items), None)
+        if item is None and not anchor.keys() & {"quote", "datum", "part", "name"}:
+            item = enclosed.get(element)
         return list(
-            item
-            if item is not None
-            else enclosed.get(element)
-            or next((grouped[i] for i in reversed(chain) if i in grouped), [])
+            item or next((grouped[i] for i in reversed(chain) if i in grouped), [])
         )
 
     return about
@@ -336,11 +345,8 @@ class _QuestionReducer:
     def _entry(self, record):
         return self.registry[record["tag"]]
 
-    def _declaration(self, record):
-        return self._entry(record).get("awaits", {})
-
     def _local(self, record):
-        return matches_when(record["attrs"], self._declaration(record).get("when"))
+        return asks(record, self.registry)
 
     def _answered(self, record):
         return self.answers.get(record["attrs"].get("id"), False)
@@ -615,48 +621,3 @@ def waiting_in_thread(
         return [question for seq, question in asked.get(thread, ()) if seq < before]
 
     return waiting
-
-
-def discussed_in_thread(
-    records: list[dict], threads: dict, within: dict
-) -> Callable[[str], list[dict]]:
-    """The widget decisions a thread's unanswered turn holds off On Me, as a function
-    of the thread: the page decisions it is about (`thread_topics`,
-    `anchors_with_agent`) and those its own widgets ask
-    (`thread_question_readings`), each while it waits on the agent. The agent's
-    answer returns each to On Me unless an open task names it in `gates`
-    (`apply_task_gates`). Each is its `id` and the words that asked it."""
-    widgets = [record for record in records if record["source"]["kind"] == "widget"]
-    about = discussed_by(
-        [record for record in widgets if record["thread"] is None], within
-    )
-    asked: dict[str, list[dict]] = {}
-    for record in widgets:
-        if record["thread"] is not None:
-            asked.setdefault(record["thread"], []).append(record)
-
-    def discussed(thread: str) -> list[dict]:
-        anchor = threads[thread]["anchor"] if thread in threads else None
-        own = [
-            record
-            for record in asked.get(thread, ())
-            if record["next_actor"] == "agent"
-        ]
-        messages = {m["id"]: m for m in threads[thread]["msgs"]} if own else {}
-        return [
-            *(
-                {"id": record["id"], "text": record["prompt"]["text"]}
-                for record in (about(anchor) if anchor and "element" in anchor else ())
-                if record["next_actor"] == "agent"
-            ),
-            *(
-                {
-                    "id": record["id"],
-                    "text": record["prompt"]["text"]
-                    or messages[record["message"]]["text"],
-                }
-                for record in own
-            ),
-        ]
-
-    return discussed

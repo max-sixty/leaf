@@ -4,6 +4,7 @@ lines, landmarks, active regions, panes and bounded scrollports."""
 import hashlib
 import json
 import re
+import time
 
 import pytest
 from in_page import landing, projection_reading_position
@@ -21,6 +22,8 @@ from render_cases_interaction import (
 from render_cases_layout import solid_png
 from render_harness import (
     EXAMPLE_PACKAGES,
+    held_frames,
+    hold_routes,
     holding,
     leaf_page,
     open_page,
@@ -37,7 +40,7 @@ from render_harness import (
 )
 
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -265,6 +268,232 @@ def test_revision_after_revision_keeps_the_reader_on_the_same_line(
         rendered(page)
     after = reading.evaluate("node => node.getBoundingClientRect().top")
     assert after == pytest.approx(before, abs=1), (before, after)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize(
+    ("head", "reader"),
+    [
+        pytest.param("written-by-a-script", "reading", id="script"),
+        pytest.param("written-by-the-revision", "reading", id="revision"),
+        pytest.param("written-by-a-script", "in-a-card-in-a-pinned-panel", id="card"),
+        pytest.param("as-served", "in-a-card-in-a-pinned-panel", id="as-served"),
+    ],
+)
+def test_a_revision_keeps_the_reader_s_place_while_the_page_s_stylesheet_loads(
+    engine, request, serve, head, reader
+):
+    """A page whose head differs from the revision's keeps the reader on their line.
+
+    If the page's stylesheet loaded again, each icon it sizes would be as wide and as
+    tall as the page until it had, and the reader's line would move far off. A page
+    script that draws the tab's icon is enough to make the head differ. `script` and
+    `revision` need no pinned panel, no open card and no change to a commented sentence.
+    `card` has all three. `as-served` has them too, and its head is the one Leaf served.
+    """
+    browser = request.getfixturevalue(engine)
+    said = "Dana has not yet verified the cause."
+    carded = reader != "reading"
+    icon = (
+        '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">'
+        '<path d="M2 2h12v12H2z"/></svg>'
+    )
+    paragraphs = "".join(
+        f'<p id="line-{n}">{icon} Line {n} of the report.</p>' for n in range(45)
+    )
+    script = (
+        "<script>document.querySelector('link[rel=icon]').href = 'data:,drawn';</script>"
+        if head == "written-by-a-script"
+        else ""
+    )
+
+    def source(title, caveat, tab_icon="data:,"):
+        return leaf_page(
+            title,
+            f'<div class="layout"><div>{paragraphs}</div>'
+            f'<aside><p id="caveat">{caveat}</p></aside></div>{script}',
+        ).replace(
+            "</head>",
+            f'<link rel="icon" href="{tab_icon}">'
+            '<link rel="stylesheet" href="/page/style.css"></head>',
+        )
+
+    comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "When will Dana know?",
+        "anchor": {"element": "caveat", "quote": said},
+    }
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                source("Report", said),
+                events=[comment] if carded else [],
+                page_files={
+                    "style.css": ".layout { display: grid;"
+                    " grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }"
+                    " .icon { width: 16px; height: 16px; }"
+                    + (" aside { position: sticky; top: 20px; }" if carded else "")
+                },
+            )
+        ),
+    )
+    resized(page, 1280, 800)
+    if carded:
+        page.keyboard.press("t")
+        expect(page.locator(".lf-margin-preview")).to_be_visible()
+    page.evaluate("document.scrollingElement.scrollTo({top: 172, behavior: 'instant'})")
+    scroll_settled(page)
+    rendered(page)
+    line = page.locator("#line-12")
+    before = line.evaluate("node => node.getBoundingClientRect().top")
+    revised = source(
+        "Report, revised",
+        f"{said} A result is due at 17:30." if carded else said,
+        "data:,revised" if head == "written-by-the-revision" else "data:,",
+    )
+    with hold_routes(page, "**/page/style.css") as asked:
+        (serve.page_dir / "index.html").write_text(revised)
+        while not asked and page.title() != "Report, revised":
+            page.wait_for_timeout(20)
+        # Time for the revision to draw while a stylesheet asked for again is held.
+        page.evaluate(
+            """async () => {
+              for (let n = 0; n < 30; n++) await new Promise(requestAnimationFrame);
+            }"""
+        )
+    told(page)
+    expect(page).to_have_title("Report, revised")
+    page.wait_for_function(
+        "document.querySelector('.icon').getBoundingClientRect().width === 16"
+    )
+    rendered(page)
+    after = line.evaluate("node => node.getBoundingClientRect().top")
+    assert after == pytest.approx(before, abs=4), (before, after)
+
+
+ICON_SIZE = ".icon { width: 16px; height: 16px; }"
+
+
+def sheet_edits_page(browser, serve):
+    """A page read at its line 12, whose sheet sizes an icon in every line, so the line
+    moves far off in any frame the page stands unstyled. `window.seen` holds each
+    distinct frame since: where the line stood, its icon's width and its colour."""
+    icon = '<svg class="icon" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>'
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Report",
+                    "".join(
+                        f'<p id="line-{n}">{icon} Line {n}.</p>' for n in range(45)
+                    ),
+                    # The sheet has to go in ahead of a node the revision keeps.
+                    head='<link rel="stylesheet" href="/page/style.css">'
+                    "<style>#line-0 { margin-top: 0; }</style>",
+                ),
+                page_files={
+                    "style.css": f"{ICON_SIZE} p {{ color: rgb(1, 0, 0); }}",
+                    "notes.txt": "One",
+                },
+            )
+        ),
+    )
+    resized(page, 1280, 800)
+    page.evaluate("document.scrollingElement.scrollTo({top: 172, behavior: 'instant'})")
+    scroll_settled(page)
+    rendered(page)
+    page.evaluate(
+        """() => {
+          const line = document.getElementById('line-12');
+          window.seen = [];
+          const read = () => {
+            const frame = JSON.stringify([
+              Math.round(line.getBoundingClientRect().top),
+              line.firstElementChild.getBoundingClientRect().width,
+              getComputedStyle(line).color,
+            ]);
+            if (window.seen.at(-1) !== frame) window.seen.push(frame);
+            requestAnimationFrame(read);
+          };
+          read();
+        }"""
+    )
+    return page
+
+
+def sheet_frames(page):
+    """The place and colour of each distinct frame so far, all of them styled."""
+    rendered(page)
+    frames = [json.loads(frame) for frame in page.evaluate("window.seen")]
+    assert {width for _, width, _ in frames} == {16}, frames
+    assert len({top for top, _, _ in frames}) == 1, frames
+    return [color for _, _, color in frames]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_waits_for_its_stylesheet(engine, request, serve):
+    """The page stands as it was, styled, until a revision's changed sheet has loaded,
+    and then shows it. A newer revision takes the place of one still waiting, so
+    neither that one's sheet nor its colour is ever shown, and what it added to the
+    head leaves with it."""
+    page = sheet_edits_page(request.getfixturevalue(engine), serve)
+    style = serve.page_dir / "page" / "style.css"
+    first = style.read_text()
+    links = page.locator('link[href$="/page/style.css"]')
+    waiting = page.locator('link[media="not all"]')
+
+    def color(red):
+        # Firefox asks for a sheet that applies to nothing only once the one before it
+        # has loaded, so the link says a revision has arrived, not its request.
+        before = waiting.get_attribute("href") if waiting.count() else ""
+        style.write_text(f"{ICON_SIZE} p {{ color: rgb({red}, 0, 0); }}")
+        expect(waiting).not_to_have_attribute("href", before)
+        expect(links).to_have_count(2)
+
+    # Any file under `page/` gives the sheet a new address.
+    address = links.get_attribute("href")
+    (serve.page_dir / "page" / "notes.txt").write_text("Two")
+    told(page)
+    expect(links).not_to_have_attribute("href", address)
+    assert sheet_frames(page) == ["rgb(1, 0, 0)"]
+
+    with hold_routes(page):
+        page.route("**/page/style.css", lambda route: None)
+        color(2)
+        assert sheet_frames(page) == ["rgb(1, 0, 0)"]
+        color(3)
+        assert sheet_frames(page) == ["rgb(1, 0, 0)"]
+        # The undo brings back the sheet the page wears, so it has nothing to wait for.
+        style.write_text(first)
+        told(page)
+        expect(links).to_have_count(1)
+        assert sheet_frames(page) == ["rgb(1, 0, 0)"]
+        color(4)
+        color(5)
+        # Lets the held requests go, and gives the browser back the cache that routing
+        # turns off, which WebKit answers a link from when its `media` changes.
+        page.unroute_all()
+    told(page)
+    expect(page.locator("#line-12")).to_have_css("color", "rgb(5, 0, 0)")
+    expect(links).to_have_count(1)
+    assert links.get_attribute("media") is None
+    assert sheet_frames(page) == ["rgb(1, 0, 0)", "rgb(5, 0, 0)"]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_draws_when_its_stylesheet_fails_to_load(engine, request, serve):
+    page = sheet_edits_page(request.getfixturevalue(engine), serve)
+    with hold_routes(page):
+        page.route("**/page/style.css", lambda route: route.abort("aborted"))
+        (serve.page_dir / "page" / "style.css").write_text(ICON_SIZE)
+        source = serve.page_dir / "index.html"
+        source.write_text(source.read_text().replace("Line 12.", "Line twelve."))
+        told(page)
+        expect(page.locator("#line-12")).to_contain_text("Line twelve.")
 
 
 def test_a_revision_keeps_the_pane_read_over_a_pane_holding_offscreen_focus(
@@ -509,7 +738,8 @@ def test_revision_remembers_the_active_region_when_a_workspace_reflows(browser, 
     """One active semantic reading wins when several regions begin sharing the page.
 
     The revision puts prose before the workspace, so it stops being the page and flows,
-    and every pane's reading moves onto the one page scroll."""
+    and every pane's reading moves onto the one page scroll. The button the user pressed
+    keeps its place in the window, however its paragraph wraps at the new width."""
 
     def pane(side):
         return f"""
@@ -542,11 +772,9 @@ def test_revision_remembers_the_active_region_when_a_workspace_reflows(browser, 
     right = page.locator("#right-reading > div")
     left.evaluate("el => el.scrollTop = 180")
     right.evaluate("el => el.scrollTop = 360")
-    page.locator("#right-subject").click()
-    before = page.locator("#right-landmark").evaluate(
-        """el => el.getBoundingClientRect().top -
-          el.closest('lf-pane > div').getBoundingClientRect().top"""
-    )
+    subject = page.locator("#right-subject")
+    subject.click()
+    before = subject.bounding_box()["y"]
 
     revised = leaf_page(
         "Active region continuity",
@@ -556,12 +784,7 @@ def test_revision_remembers_the_active_region_when_a_workspace_reflows(browser, 
     stamp_page(serve.page_dir, revised, "put the workspace in the document")
     wait_for_revision(page, 2)
     pane_scroll_behavior(page, right_pane, "flow")
-    # The page's band starts where scroll-padding says; the landmark
-    # keeps its distance below the top of what the user can see.
-    after = page.locator("#right-landmark").evaluate(
-        """el => el.getBoundingClientRect().top -
-          parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"""
-    )
+    after = subject.bounding_box()["y"]
     assert abs(after - before) <= 4, (before, after)
 
 
@@ -757,18 +980,26 @@ def test_a_panes_scroll_behavior_change_keeps_the_reading_after_scrolling_past_f
           paragraph.getBoundingClientRect().top >= body.getBoundingClientRect().top).id"""
     )
     if newer_reading:
-        # Interleave at the announced handover, before its deferred restoration. The
-        # platform input supersedes that restoration just as a trackpad gesture does.
-        projection_reading_position.scroll_at_handover(page, "reading", 1900)
-
-    resized(page, 520, 900)
+        # The user wheels on as the handover is announced, while what it restores is
+        # still settling.
+        projection_reading_position.await_handover(page, "reading")
+        with held_frames(page) as step:
+            page.set_viewport_size({"width": 520, "height": 900})
+            deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
+            while not projection_reading_position.handed_over(page):
+                assert time.monotonic() < deadline, "the pane was never handed over"
+                step()
+            page.mouse.move(260, 450)
+            later = page.evaluate("scrollY") + 700
+            page.mouse.wheel(0, 700)
+            page.wait_for_function("later => scrollY === later", arg=later)
+    else:
+        resized(page, 520, 900)
     pane_scroll_behavior(page, page.locator("#reading"), "flow")
     scroll_settled(page)
 
     expect(control).to_be_focused()
     if newer_reading:
-        later = projection_reading_position.later_reading(page)
-        assert later > 1000
         assert page.evaluate("() => scrollY") == later, (
             "a queued scroll behavior restore must yield to the user's later reading"
         )

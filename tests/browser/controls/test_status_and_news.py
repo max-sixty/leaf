@@ -59,7 +59,7 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
         nudge(serve.page_dir)
         # An unreachable server turns the Leaf icon red, and the field says it as a
         # status rather than an error.
-        expect(live).to_contain_text("Lost the connection")
+        expect(live).to_contain_text("Page offline")
         expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
         expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
         # The server coming back to refuse this tab's key asks something new of the
@@ -90,7 +90,7 @@ def test_the_neighbour_reading_detects_a_whole_row_moving_on_press(browser):
     page = browser.unwatched.new_page()
     page.set_viewport_size({"width": 800, "height": 600})
     page.set_content("""
-      <div class="lf-playground-actions">
+      <div class="lf-margin-cluster">
         <button id="move" onclick="this.parentElement.style.transform =
           this.parentElement.style.transform ? 'translate(2000px, 24px)' :
             'translate(32px, 24px)'">Move row</button>
@@ -181,7 +181,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
                     "text": "A tenth.",
                 },
             ),
-            f"() => {leaf}.getAttribute('aria-label').includes('1 thread with news')",
+            f"() => {leaf}.getAttribute('aria-label').includes('1 unread thread')",
         ),
         (
             "a new version is published",

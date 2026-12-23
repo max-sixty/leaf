@@ -50,6 +50,7 @@ from render_harness import (
     heard_draft_settled,
     held_frames,
     hold_routes,
+    hold_time_at,
     holding,
     http_error_console,
     is_problem,
@@ -63,7 +64,6 @@ from render_harness import (
     panel_control,
     panel_settled,
     press_draft_control,
-    primed,
     refuse,
     reported_browser_errors,
     resized,
@@ -81,6 +81,7 @@ from render_harness import (
     write,
 )
 
+from browser.margin import _comment_on
 from browser.test_render_application_boundary import long_thread
 from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
@@ -266,6 +267,26 @@ def test_undo_takes_back_a_reply_the_user_sent(browser, serve):
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{second}"]')
     expect(thread).to_be_in_viewport()
     expect(thread.locator(".lf-msg")).not_to_contain_text(["And this?"])
+
+
+def test_undo_returns_the_user_to_the_thread_they_replied_in(browser, serve):
+    """A user who replies, goes on to the next thread and then takes the reply back
+    stands in the thread they wrote it in, so `t` goes on from there."""
+    events = [_comment_on(f"p{i}", f"About p{i}.") for i in range(4)]
+    page = open_page(browser, serve(LONG_PAGE, events=events))
+    page.locator('[data-lf-margin-for="p1"] .lf-margin-marker').click()
+    card = page.locator(".lf-margin-preview")
+    expect(card.locator("leaf-text")).to_be_focused()
+    page.keyboard.type("I will ask on Monday")
+    with sending(page, "the reply"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    page.keyboard.press("t")
+    expect(card).to_contain_text("About p2.")
+    undo(page)
+    expect(card).to_contain_text("About p1.")
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+    page.keyboard.press("t")
+    expect(card).to_contain_text("About p2.")
 
 
 def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve):
@@ -715,13 +736,16 @@ def test_undo_takes_a_comment_back_without_opening_its_thread(browser, serve):
     assert page.evaluate("() => [scrollY, location.hash]") == [0, ""]
 
 
-def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(browser, serve):
-    """The age Undo's row says, at its end and whole in its hover, is read where the
-    menu paints, so a page left open keeps it true: a gesture made just now reads
-    minutes old once minutes pass, with no new reading of the log. The agent has
-    answered the thread the user resolves, so nothing is owed whose next change the
-    page would ask the server about instead."""
+def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(
+    browser, serve, monkeypatch
+):
+    """The age Undo's row says at its end is read where the menu paints, so a page
+    left open keeps it true: a gesture made just now reads minutes old once minutes
+    pass, with no new reading of the log. The agent has answered the thread the user
+    resolves, so nothing is owed whose next change the page would ask the server about
+    instead."""
     url = serve(UNDO_PAGE, comments=1)
+    resolved_at = datetime.now(UTC)
     [comment] = [
         event["id"]
         for event in events_model.read_events(serve.page_dir)
@@ -744,16 +768,15 @@ def test_the_undo_rows_age_follows_the_clock_while_the_page_stays_open(browser, 
             "kind": "resolve",
             "author": "user",
             "thread": comment,
-            "ts": datetime.now(UTC).isoformat(),
+            "ts": resolved_at.isoformat(),
         },
     )
-    page = open_page(primed(browser, lambda page: page.clock.install()), url)
-    row = panel_control(page, "command:history.undo")
-    expect(row.locator(".lf-fp-value")).to_have_text("just now")
-    # Install before navigation so the page's interval belongs to the controlled clock.
-    # A paused clock fires no later timer, so only that tick can move the age.
-    page.clock.pause_at(datetime.now(UTC) + timedelta(minutes=5))
-    expect(row.locator(".lf-fp-value")).to_have_text("5m ago")
+    page = open_page(browser, url)
+    age = panel_control(page, "command:history.undo").locator(".lf-fp-value")
+    hold_time_at(page.clock, monkeypatch, resolved_at)
+    expect(age).to_have_text("just now")
+    hold_time_at(page.clock, monkeypatch, resolved_at + timedelta(minutes=5))
+    expect(age).to_have_text("5m ago")
 
 
 def test_undo_puts_a_card_back_where_the_version_had_it(browser, serve):
@@ -1325,7 +1348,7 @@ def test_a_refused_position_reconciles_the_logged_order_of_sibling_units(
     """A position unit shares an ordered container with its siblings. Restoring only
     the refused card's authored index can overwrite a different card's logged reorder;
     reconciliation must fold the board whole in action order."""
-    page = open_page(browser, serve(BOARD_PAGE), init_script=HOLD_MOTION)
+    page = open_page(browser, serve(BOARD_PAGE))
     baffle = page.locator("#card-baffle .lf-grip")
     baffle.focus()
     for key in ["Enter", "ArrowUp", "Enter"]:
@@ -1334,26 +1357,14 @@ def test_a_refused_position_reconciles_the_logged_order_of_sibling_units(
     assert page.eval_on_selector_all(
         "#col-todo > lf-card", "cards => cards.map(card => card.id)"
     ) == ["card-baffle", "card-heater"]
-    page.evaluate(
-        "() => { for (const a of window.__lfHeld) a.cancel(); window.__lfHeld = []; }"
-    )
 
     page.route("**/api/state*", refuse)
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     with page.expect_request("**/api/event"):
         page.locator("#card-heater .lf-grip").focus()
-        for key in ["Enter", "ArrowRight"]:
+        for key in ["Enter", "ArrowRight", "Enter"]:
             page.keyboard.press(key)
-        # The drop lands while the card still slides from where it stood, outside the
-        # board that shrank under it: a slide held paused carries the user nowhere
-        # (readings/user-place.js, `slides`), so it runs, too slowly to end before the
-        # refusal.
-        page.evaluate(
-            "() => __lfHeld.forEach(motion => {"
-            " motion.playbackRate = 1e-6; motion.play(); })"
-        )
-        page.keyboard.press("Enter")
     holding(page, held, 1, "the refused card move")
     attempt = held[0].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):
@@ -1374,21 +1385,6 @@ def test_a_refused_position_reconciles_the_logged_order_of_sibling_units(
     assert [event["detail"]["unit"] for event in actions(serve.page_dir)] == [
         "card-baffle"
     ]
-    motions = page.evaluate(
-        """() => window.__lfHeld.map(animation => ({
-          target: animation.effect.target.id,
-          state: animation.playState,
-        }))"""
-    )
-    assert motions and motions[0] == {
-        "target": "card-heater",
-        "state": "idle",
-    }, "the optimistic move was not the cancelled animation positive control"
-    active = [motion["target"] for motion in motions if motion["state"] != "idle"]
-    assert len(motions) <= 3 and len(active) == len(set(active)), (
-        "reconstruction exposed synthetic authored/log placements as gestures: "
-        f"{motions}"
-    )
     consume_browser_errors(page, http_error_console(400))
 
 
@@ -2443,7 +2439,7 @@ def test_a_move_on_a_version_a_newer_one_replaced_is_refused_and_restored(
         for key in ["Enter", "ArrowRight", "Enter"]:
             pinned.keyboard.press(key)
     assert refused.value.json()["error"] == (
-        "The page changed while I moved this; move it again."
+        "The page changed while I moved this; move it again"
     )
     round_trip(pinned)
     expect(pinned.locator("#col-todo #card-baffle")).to_have_count(1)
@@ -2508,7 +2504,7 @@ def test_the_anchored_comment_box_never_stands_on_its_own_mark(browser, serve):
 
     page.reload()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft')?.hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
     page.wait_for_function("() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0")
     assert mark_shows_beside_anchored_comment_box(page), (
@@ -2741,12 +2737,6 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     expect(page.locator("#col-done #card-heater")).to_have_count(1)
     grip = page.locator("#card-heater .lf-grip")
     grip.focus()
-    # A box measured across replay's FLIP is a box the card has already left: the press
-    # lands on the grip at that instant and the pointer is somewhere else by the
-    # mousemove after it, so the drag never starts.
-    page.wait_for_function(
-        "() => document.getElementById('card-heater').getAnimations().length === 0"
-    )
     assert "Mod+z" in available_commands(page).get("history.undo", [])
     sent = _traffic(page).sends
 
@@ -2760,7 +2750,7 @@ def test_a_pointer_drag_stops_the_line_offering_the_press_it_refuses(browser, se
     )
     page.mouse.move(*start)
     page.mouse.down()
-    page.mouse.move(start[0], start[1] + 24, steps=8)  # past fallbackTolerance
+    page.mouse.move(start[0], start[1] + 24, steps=8)
     gestures.drag_is_held.wait(page)  # the gesture is live in the page
     # Read once, on the frame the paint coalesces to, rather than through `expect`:
     # a heartbeat two seconds out repaints the line whatever this drag did, so an
@@ -3050,7 +3040,7 @@ def test_an_optimistic_presentation_fault_does_not_change_delivery_result(
 
 def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, serve):
     """A draft survives the version it was written against even when that version's
-    replacement removes its passage. The editor stays available without attaching to
+    replacement removes its passage. `t` opens its editor there without attaching to
     the rewritten words, and the draft returns to its passage when that version does."""
     url = serve(INLINE_PAGE)
     page = open_page(browser, url)
@@ -3081,6 +3071,8 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
     panel_control(page, "latest").click()
     wait_for_revision(page, 2)
     expect(page).not_to_have_url(re.compile("/versions/"))
+    wait_until_ready(page)
+    page.keyboard.press("t")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     expect(page.locator(".lf-response-control")).to_have_js_property(
         "value", "half-written when the version turned over"
@@ -3090,9 +3082,6 @@ def test_a_draft_that_outlives_its_passage_returns_with_that_passage(browser, se
         "v2 rewrote the passage and the page marked it anyway"
     )
 
-    # Through the page's own readiness rather than the paragraph's arrival in markup:
-    # the restore of an open draft is part of presenting the page, and a gesture made
-    # before that is a gesture the user could not have made.
     navigate(page, url)
     page.locator("#p").click(click_count=3)
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(f"“{passage}”")

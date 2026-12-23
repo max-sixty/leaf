@@ -36,9 +36,9 @@ file outside Leaf's action history (editor Undo is an ordinary edit that saves t
 
 ## Scope, unbinding, and export
 
-`leaf file bind` records bindings in the page directory and works only on the local Leaf
-server serving that page (files inside the page directory bind relative to it, so a copy
-edits its own copy). Withdraw access when no longer needed with
+`leaf file bind` works only on the local Leaf server serving that page. A copy of the page
+edits its own copy of a file inside the page directory, and has to be given every other
+file again with its own `leaf file bind`. Withdraw access when no longer needed with
 `leaf file unbind PAGE BINDING`: the file and saved edits stay intact, while later reads
 and saves are refused (including from open editors). An exported page shows the editor
 as unavailable, and a stamped revision is read-only; use `lf-code` when a copy must

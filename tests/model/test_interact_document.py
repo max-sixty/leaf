@@ -86,6 +86,7 @@ from leaf.records.authored_checks.source import check_source
 from leaf.records.authored_checks.source_history import predecessor_reading
 from leaf.serving import revision_delivery as revision_delivery_model
 from leaf.serving import samples as samples_model
+from leaf.serving.http_assets import resource_response
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
 from leaf.source import capture_refusals as capture_refusals_model
@@ -386,6 +387,7 @@ def test_a_revision_holds_every_page_file_with_its_served_type(page_dir):
     Hidden files, such as Finder's, stay out, so they never make a revision."""
     authored = page_dir / "page"
     files = {
+        "app.js": "application/javascript",
         "data.json": "application/json",
         "tables/rows.csv": "text/csv",
         "notes.txt": "text/plain",
@@ -412,6 +414,17 @@ def test_a_revision_holds_every_page_file_with_its_served_type(page_dir):
         if path.startswith("/page/")
     }
     assert page == {f"/page/{name}": mime for name, mime in files.items()}
+    served = {
+        name: resource_response(artifact.resources[f"/page/{name}"]).headers[
+            "Content-Type"
+        ]
+        for name in ("app.js", "engine.wasm", "tables/rows.csv")
+    }
+    assert served == {
+        "app.js": "application/javascript; charset=utf-8",
+        "engine.wasm": "application/wasm",
+        "tables/rows.csv": "text/csv; charset=utf-8",
+    }
 
     (authored / ".DS_Store").write_text("finder moved an icon")
     assert not revisioning_model.activate_source(page_dir).created

@@ -20,7 +20,7 @@ import {
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
-import { currentLocationIn, focused } from "../../dom/focus.js";
+import { currentLocationIn, focused, heldByLabel } from "../../dom/focus.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
 import {
@@ -123,7 +123,11 @@ export const barePassage = (get: AtomRead) => {
 // completes, so no box or offer stands for them meanwhile. Not under a finger, whose
 // offer follows the selection: Safari on iOS 27 holds back the release of a finger that
 // dragged a selection's handle until the next one lands.
+// A press on a label holds the user where they were until its click (dom/focus.js,
+// `heldByLabel`), so focus still there doesn't end the press's intent.
 const selecting = createStateAtom<UserIntent | null>(null);
+const selectFrom = (source: Node | null) =>
+  selecting.set(retainUserIntent({ source, fallback: heldByLabel() }));
 export const pressSelecting = (get: AtomRead) =>
   !coarsePointer.matches && Boolean(get(selecting.atom)?.());
 
@@ -173,8 +177,7 @@ export function dismissSelection() {
 // press under way queues its own step on its own release, so standing down drops no work.
 // A box that has taken the user since keeps them.
 let queued: { ticket: ReturnType<typeof nextRender>; intent: UserIntent } | null = null;
-const queue = (raise: () => unknown) => {
-  const intent = retainUserIntent();
+const queue = (raise: () => unknown, intent: UserIntent) => {
   if (queued) cancelRender(queued.ticket);
   const ticket = nextRender(() => {
     queued = null;
@@ -183,8 +186,8 @@ const queue = (raise: () => unknown) => {
   queued = { ticket, intent };
 };
 // Keep this gesture's pending snap, but replace work a newer gesture retired.
-const queueRaise = () => {
-  if (!queued?.intent()) queue(raiseSelection);
+const queueRaise = (intent: UserIntent) => {
+  if (!queued?.intent()) queue(raiseSelection, intent);
 };
 
 // What the press under way began with and has done, kept against the press
@@ -250,7 +253,8 @@ function pressed(ev: PointerEvent) {
       ),
   });
   if (presses.kept() !== press) return;
-  selecting.set(selects ? retainUserIntent({ source: target }) : null);
+  if (selects) selectFrom(target);
+  else selecting.set(null);
   if (selects && words && target && pageRange(words).intersectsNode(target))
     rememberRange(press);
 }
@@ -278,7 +282,7 @@ function released(ev: PointerEvent) {
   selecting.set(null);
   if (offered || !intent() || press.claimed) return;
   rememberPassage();
-  queueRaise();
+  queueRaise(intent);
 }
 // Where the pointer stopped is not the question; where the selection is, is. A mouseup
 // inside the runtime's layer can't re-decide the box out from under an open draft, while a
@@ -324,7 +328,7 @@ function mouseReleased(ev: MouseEvent) {
     if (ev.button === 0) snapSelection();
     if (byGesture) rememberPassage();
     raiseSelection();
-  });
+  }, intent);
 }
 // Touch handles and browser selection commands owe the page no mouseup or keyup. During a
 // drag the completed gesture snaps and places the passage, and a press on the box's
@@ -356,7 +360,7 @@ function keyReleased(ev: KeyboardEvent) {
   if (!pageWords(target) && !pageSelection()) return;
   if ((ev.shiftKey && CARET_KEYS.includes(ev.key)) || selectsAll(ev)) {
     rememberPassage();
-    queueRaise();
+    queueRaise(retainUserIntent());
   } else offerWords();
 }
 
@@ -430,8 +434,7 @@ export const selectionLayer = Layer.effectDiscard(
     document.addEventListener(
       "touchstart",
       (ev) => {
-        if (selecting.peek())
-          selecting.set(retainUserIntent({ source: eventSource(ev) }));
+        if (selecting.peek()) selectFrom(eventSource(ev));
       },
       { signal },
     );

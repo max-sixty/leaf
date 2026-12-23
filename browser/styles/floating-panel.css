@@ -1614,12 +1614,31 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    /* Words in a right-to-left language are cut at their end, as others are. */
+    unicode-bidi: plaintext;
   }
   .lf-fp-value {
     color: var(--lf-muted);
     font: var(--lf-font-small);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  /* A thread goes by its opening words, which tell it from another in about forty
+     characters and not in half as many. So its name takes that room first, and the
+     state beside it gives way. */
+  .lf-floating-panel {
+    --lf-name-room: 20em;
+  }
+  .lf-fp-list > .lf-rows {
+    grid-template-columns:
+      [lead] auto [main] minmax(min(100% - 2em, var(--lf-name-room)), 1fr)
+      [end] minmax(0, auto);
+    .lf-row-end {
+      justify-self: stretch;
+      text-align: end;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
   /* Every row keeps the same final column for its copy icon or submenu arrow,
      so its shortcut ends at the same edge even when that column is empty. The column
@@ -1795,9 +1814,8 @@
   /* Each line is a list row (`.lf-fp-item`) that shares its first column, what each
      item is, with every line, so every title starts on one edge: the line takes the
      list's columns (`subgrid`), the widest word setting the first up to a share of the
-     width. The title and the line's end share the rest, the title giving way first:
-     the end keeps its words up to its share, since a stage and its age cut short say
-     nothing. */
+     width. The line's end stands beside the title where both fit, else under it, since a
+     stage and its age cut short say nothing. */
   .lf-fp-on-list {
     grid-template-columns: [lead] fit-content(30%) [main] minmax(0, 1fr) [end] auto;
   }
@@ -1850,12 +1868,13 @@
   }
   .lf-fp-on-says {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 12px;
+    column-gap: 12px;
     min-width: 0;
   }
   .lf-fp-on-says > .lf-fp-label {
-    flex: 1 1 auto;
+    flex: 1 1 var(--lf-name-room);
   }
   /* What each item is reads down one edge as words do, cut short where its share
      ends, rather than against the title as a lead's number stands. Set a rung smaller
@@ -1873,7 +1892,7 @@
   }
   .lf-fp-on-says > .lf-fp-value {
     flex: none;
-    max-width: 45%;
+    max-width: 100%;
   }
   /* An age stands in a room of its own, so a minute ticking over moves no word. */
   .lf-fp-age {

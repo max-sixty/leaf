@@ -1126,7 +1126,7 @@ def thread() -> None:
 
     MESSAGE is the id of any message in the thread; `leaf page state` lists each thread
     by its first message's. A command prints the record it appended, as `leaf page
-    events` does; `edit` prints a list of them in `records`."""
+    events` does."""
 
 
 @thread.command(

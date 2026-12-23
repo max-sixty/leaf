@@ -30,7 +30,6 @@ answers inside.
       "kind": "reply",
       "author": "agent",
       "parent": "service-question",
-      "title": "Sunday timetable",
       "text": "Yes, both weekend days use this timetable."
     }
   ]

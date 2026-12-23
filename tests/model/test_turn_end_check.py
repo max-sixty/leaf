@@ -467,7 +467,7 @@ def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys)
     assert "On Me, what the page lists as waiting on the user:\n(none)" in prompt
     assert (
         "ask none of these again:\n- decision in the agent's message in \"LRU or "
-        'TTL": LRU or TTL: which would you like?' in prompt
+        f'TTL: which would you like? {CACHES}": LRU or TTL: which would' in prompt
     )
     answer = reply(
         page, "LRU or TTL", again=f"message:{first['id']}", choice=caches("again")

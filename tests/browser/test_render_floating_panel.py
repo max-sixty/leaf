@@ -4807,7 +4807,7 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     assert folded["x"] == pytest.approx(target["x"] + target["width"] / 2, abs=0.5)
 
     leaf.focus()
-    page.keyboard.press("Enter")
+    page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert seek(0) == pytest.approx(folded, abs=1)
     paints()
@@ -4821,7 +4821,7 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     # current mid-flight position while focus takes its new target.
     middle = seek(0.3)
     leaf.focus()
-    page.keyboard.press("Enter")
+    page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert seek(0) == pytest.approx(middle, abs=1)
     paints()
@@ -5081,8 +5081,8 @@ def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serv
     command under Enter."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     panel_menu(page)
+    page.get_by_role("combobox", name="Search menu").fill("Capture area")
     commands_ran.record(page)
-    page.keyboard.type("Capture area")
     rendered(page)
     page.keyboard.press("Enter")
     expect(page.locator("html")).to_have_attribute("data-lf-capture-area", "")
@@ -5380,8 +5380,8 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
 
 def test_versions_travel_opens_in_the_panel(browser, serve):
     """Version travel opens Versions over the Leaf menu, whatever route asks for it:
-    the menu's row, which names the key as keys, apart from its value, once focus
-    leaves the menu's search, and that key. It lists each version with its note, marks
+    the menu's row, which names the key as keys, apart from its value, while focus is
+    out of the menu's search, and that key. It lists each version with its note, marks
     the one shown, and travels to another."""
     url = serve(LONG_PAGE)
     stamp_page(
@@ -5392,7 +5392,6 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="versions"]')
     expect(row.locator(".lf-fp-value")).to_have_text(re.compile(r"^v\d+$"))
-    page.keyboard.press("Shift+Tab")
     keys = row.locator(".lf-binding-sequence")
     expect(keys.locator("kbd.lf-key-badge")).to_have_text(["g", "V"])
     expect(keys).to_have_attribute("aria-label", "g then V")
@@ -5623,12 +5622,10 @@ def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator(panel_view("threads"))).to_be_visible()
-    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    expect(exit_step).to_have_count(0)
+    expect(exit_step).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.locator(panel_view("threads"))).to_have_count(0)
     expect(field(page)).to_have_attribute("data-lf-says", "status")
-    page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     expect(close.locator("kbd")).to_have_text("esc")
     exit_step.click()
@@ -6179,6 +6176,7 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
 
     # Stepping to a non-first match and pressing Enter activates that highlighted row.
     panel_menu(page)
+    search.click()
     page.keyboard.type("undo")
     page.keyboard.press("ArrowUp")
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
@@ -6400,8 +6398,8 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
 
 def test_each_view_s_list_is_one_tab_stop_its_keys_walk(browser, serve):
     """Threads and On are walked as the Leaf menu is: one stop for Tab, which the
-    arrows, Home and End move, and from the view a pointer or Go-to opened, ↓ enters its
-    first row. Threads' rows leave out the open state every row there shares, its tab
+    arrows, Home and End move, and from the view the Leaf icon's press opened, ↓ enters its
+    first row, where Go-to lands. Threads' rows leave out the open state every row there shares, its tab
     counts the open threads, and the Leaf icon names what it opens and what it
     counts."""
     url = serve(QUESTION_PAGE)
@@ -6413,15 +6411,15 @@ def test_each_view_s_list_is_one_tab_stop_its_keys_walk(browser, serve):
         "aria-label", re.compile(r"^Threads · 2 waiting on me · ")
     )
 
-    on_me = open_on_me(page)
-    expect(on_me).to_be_focused()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+M")
+    on_me = page.locator(panel_view("on-list"))
     # Each tab is named by the words it shows: its list and its count.
     expect(page.get_by_role("button", name="On Me 2", exact=True)).to_be_visible()
     threads = page.get_by_role("button", name="Threads 2", exact=True)
     expect(threads.locator(".lf-fp-count")).to_have_text("2")
     cards = on_me.locator(".lf-fp-on-item")
     expect(cards).to_have_count(2)
-    page.keyboard.press("ArrowDown")
     expect(cards.first).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(cards.nth(1)).to_be_focused()
@@ -6429,13 +6427,13 @@ def test_each_view_s_list_is_one_tab_stop_its_keys_walk(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-view")).to_have_count(0)
 
-    page.locator("body").focus()
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
+    on_mark.click()
     view = page.locator(panel_view("threads"))
+    expect(view).to_be_focused()
     rows = view.locator(".lf-fp-thread")
     expect(rows).to_have_count(2)
     expect(view.locator(".lf-fp-value", has_text="Open")).to_have_count(0)
+    page.keyboard.press("ArrowDown")
     expect(rows.first).to_be_focused()
     page.keyboard.press("End")
     expect(rows.last).to_be_focused()

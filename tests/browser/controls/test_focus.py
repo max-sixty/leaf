@@ -419,7 +419,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     # Opened by a key, the user stands in the view, on its first row where it has one.
     page.wait_for_function(
         "view => document.querySelector(view)?.contains(document.activeElement)",
-        arg=panel_view("on-list"),
+        arg=panel_view("threads"),
     )
     page.keyboard.press("Escape")
     panel_settled(page, open=False)

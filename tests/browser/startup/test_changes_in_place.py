@@ -411,12 +411,16 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-mode")).to_have_text("")
-    # Opening a reading/writing surface (Threads) exits Changes mode cleanly.
+    # Threads opens over Changes mode, and the page's comment field exits it cleanly.
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator('.lf-fp-view[data-lf-route="threads"]')).to_be_visible()
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+C")
+    expect(panel_field(page)).to_be_focused()
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
 
 

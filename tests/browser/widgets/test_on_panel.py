@@ -82,9 +82,7 @@ def test_on_me_lists_open_and_answered_questions(browser, serve):
     resized(page, 1920, 900)
     assert page.evaluate(ON_ITEM_SAYS) == [], "a closed view holds no cards"
 
-    page.locator(".lf-fp-leaf").focus()
-    page.keyboard.press("Enter")
-    panel_settled(page, view="on-list")
+    open_on_me(page)
     show_done(page)
     cards = page.evaluate(ON_ITEM_SAYS)
     assert [(c["id"], c["list"]) for c in cards] == [

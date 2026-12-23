@@ -63,9 +63,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-b")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
-    # The undo reopens the question, since the markup's pick answers nothing, and the
-    # Leaf icon opens On Me while it waits. Answering it again leaves the Leaf icon its
-    # menu.
+    # The undo reopens the question, since the markup's pick answers nothing.
     with sending(page, "the second pick"):
         page.locator("#opt-a").tap()
 
@@ -96,9 +94,8 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     # Leaf menu opens to a tap, and the thread a design comment's send opens in the
     # panel closes to one.
     leaf = page.locator(".lf-fp-leaf")
-    leaf.tap()
     expect(
-        page.locator(panel_view("menu")).locator('[data-lf-row="command:history.undo"]')
+        panel_menu(page, touch=True).locator('[data-lf-row="command:history.undo"]')
     ).to_be_visible()
     leaf.tap()
     expect(host).not_to_have_attribute("data-lf-open", re.compile("."))

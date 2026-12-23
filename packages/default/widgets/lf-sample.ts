@@ -324,7 +324,7 @@ const LivePage = Mount.makeStream(
         // sees it, else as it comes near (`whenNear`), so the gesture that brought it near
         // owns its first fit, which `mountSampleEffect` announces in that stack.
         yield* Effect.callback<void>((resume) => {
-          if (!args.asWindow && growthIsSeen(frame)) return resume(Effect.void);
+          if (growthIsSeen(frame)) return resume(Effect.void);
           return Effect.sync(whenNear(frame, () => resume(Effect.void)));
         });
         send(Message.StartedLoad());

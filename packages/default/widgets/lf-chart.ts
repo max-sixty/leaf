@@ -227,6 +227,7 @@ const ChartSurface = Mount.makeStream(
         let at: Point | null = null;
         let place: Point | null = null;
         let away: Point | null = null;
+        let pressed = false;
         let by: By = "pointer";
         let over = false;
         let walked = false;
@@ -251,6 +252,7 @@ const ChartSurface = Mount.makeStream(
           if (nextAt !== at) clearWalk();
           at = nextAt;
           by = nextBy;
+          pressed = false;
           drawing?.present(at);
           send(Message.TipChanged({ said: saidOf(at, by) }));
         };
@@ -326,6 +328,7 @@ const ChartSurface = Mount.makeStream(
           { signal, passive: true },
         );
         node.addEventListener("pointerleave", leave, { signal });
+        node.addEventListener("pointerdown", () => void (pressed = true), { signal });
         const touched = (event: PointerEvent) => {
           if (event.pointerType !== "touch" || !drawing) return;
           const on =
@@ -392,8 +395,10 @@ const ChartSurface = Mount.makeStream(
               }
               if (by !== "pointer") return at && drawing.partAt(at);
               const under =
-                pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
-              return under ? drawing.partUnder(under, pointer, at) : null;
+                pointer &&
+                (!away || pressed) &&
+                document.elementFromPoint(pointer.x, pointer.y);
+              return under ? drawing.partUnder(under, pointer, at ?? away) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -431,8 +436,8 @@ const ChartSurface = Mount.makeStream(
           lastSeq = action.seq;
           if (action.kind === "dismiss") {
             // Escape lets go of the point the ring stands on, with its tooltip, and so
-            // does a press. The keys step on from it, and the pointer reads it again
-            // once it has been to another.
+            // does a press, though `c` still takes the point pressed. The keys step on
+            // from it, and the pointer reads it again once it has been to another.
             place = by === "pointer" ? place : at;
             away = over ? at : null;
             clearWalk();

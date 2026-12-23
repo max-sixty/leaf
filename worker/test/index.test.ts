@@ -1280,6 +1280,38 @@ describe("product-site delivery", () => {
     expect(response.headers.get("Set-Cookie")).toBeNull();
   });
 
+  it("answers a released file with the build's compressed copy where the browser reads one", async () => {
+    const held: Record<string, string> = {
+      "/_leaf/br/examples/triage-board/leaf.js": "compressed",
+      "/examples/triage-board/leaf.js": "whole",
+      "/examples/triage-board/vendor/plot.esm.js": "never compressed ahead",
+    };
+    const env = environment({
+      ASSETS: {
+        fetch: async (request: Request) => {
+          const body = held[new URL(request.url).pathname];
+          return new Response(body ?? "not found", { status: body ? 200 : 404 });
+        },
+      } as unknown as Fetcher,
+    });
+    const answer = async (file: string, clientAcceptEncoding: string) => {
+      const request = new Request(
+        `https://leaf.page/_leaf-release/${RELEASE}/examples--triage-board/${file}`,
+      );
+      Object.defineProperty(request, "cf", { value: { clientAcceptEncoding } });
+      const response = await worker.fetch(request, env, executionContext());
+      expect(response.headers.get("Leaf-Release")).toBe(RELEASE);
+      return [response.headers.get("Content-Encoding"), await response.text()];
+    };
+
+    expect(await answer("leaf.js", "gzip, br")).toEqual(["br", "compressed"]);
+    expect(await answer("leaf.js", "gzip")).toEqual([null, "whole"]);
+    expect(await answer("vendor/plot.esm.js", "gzip, br")).toEqual([
+      null,
+      "never compressed ahead",
+    ]);
+  });
+
   it("identifies a fresh historical document without allocating its session", async () => {
     const response = await worker.fetch(
       new Request("https://leaf.page/examples/triage-board/versions/v1.html"),

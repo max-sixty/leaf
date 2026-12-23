@@ -8068,12 +8068,28 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
             "widgets/lf-local.js": PAGE_WIDGET,
         },
     )
-    root = panel_comment(serve.page_dir, "Which job comes first?")
+    root = panel_comment(serve.page_dir, "Plan the jobs.")
+    # A thread holding an HTML block keeps a scrollbar's room (surfaces.css). This one
+    # holds one before the answer does, so the room stands before the answer arrives.
+    for author, text in (
+        ("agent", "<p>Three jobs are queued.</p>"),
+        ("user", "Which job comes first?"),
+    ):
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": author,
+                "revision": 1,
+                "parent": root,
+                "text": text,
+            },
+        )
     page = floating(browser, url)
     page.locator("body").focus()
     page.keyboard.press("t")
     view = page.locator(panel_view("thread"))
-    expect(view.locator(".lf-msg")).to_have_count(1)
+    expect(view.locator(".lf-msg")).to_have_count(3)
     settled(page)
     widget_preparation.prepare_on_mount(page, "thread-local", "the answer's widget")
     append_carried_log_record(

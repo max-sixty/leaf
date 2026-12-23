@@ -1070,10 +1070,10 @@ export class Versions extends Context.Service                           ()(
         // failed to load, which is reported; the commit's own render then lights the
         // chip as the way to try again. A new package selection arrives here as a
         // revision whose executable changed, since the server answers this tab in its
-        // revision's layer (http.py, `_named_layer`); only one this Leaf can no longer
-        // admit input against is refused instead, as one whose packages were installed
-        // or copied anew is, and the refusal's probe of the document source reloads it
-        // at once (transport/server-client.js, `sourceMovedOn`).
+        // revision's layer (http.py, `_named_layer`). Where a package of that layer was
+        // installed or copied anew, this page can't read the answer, and the probe of
+        // the document source has it reload (transport/server-client.js,
+        // `sourceMovedOn`).
         // Whether the move happens now is asked at the commit: an unresolved delivery
         // holds it, and so does what the user is doing (`engaged`), unless they asked
         // for the latest (`latestAsked`). The hold that keeps it out is the reading

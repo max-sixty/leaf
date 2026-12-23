@@ -295,7 +295,7 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
             artifact.page_dir,
             layer=composition.vocabulary,
         ),
-        # The identity the document speaks to its server (`layer.layer_identity`).
+        # The identity the document compares with each answer's (`layer.layer_identity`).
         "$layer": layer_metadata(record, composition.vocabulary),
     }
     layer["/registry.json"] = Resource(

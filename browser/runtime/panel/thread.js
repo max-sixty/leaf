@@ -38,7 +38,6 @@ import {
   panelSearch,
   panelThread,
   panelTop,
-  panelTrail,
   threadArrived,
 } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
@@ -70,14 +69,15 @@ import {
   drawnThreadId,
 
 } from "../records/thread/selectors.js";
-import { threadCollectionAtom, threadStateAtom } from "../records/thread/state.js";
+import { threadStateAtom } from "../records/thread/state.js";
 import {
   threadsInPanel,
   BESIDE_PASSAGES,
   wouldChoose,
 } from "../records/thread/threads-in-panel.js";
-import { lastChange, newestFirst, hasUnread } from "../state/thread/model.js";
+import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
+import { nextOpenThread } from "./navigation.js";
 import { threadByKey, threadOf } from "./panel-routes.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
@@ -188,36 +188,24 @@ export function createPanelThread({
     return outlet ? { view, outlet } : null;
   };
 
-  // Resolving a thread opened from Threads moves the user on: to the open thread after it
-  // in the list's order, or before it at the end, standing on its view so `r`, `t` and
-  // Escape go on from there; or, with none left, back to the list. A thread opened from
-  // elsewhere goes back to where it came from. Taking the resolve back, or the log
-  // refusing it, opens the thread again (folding.js, `changeResolution`).
-  const openThreads = () =>
-    newestFirst(
-      readAtom(threadCollectionAtom).threads.filter((candidate) => !candidate.resolved),
-      lastChange,
-    );
-
-  // The next thread is a fresh opening, as tall as what it holds (panel.ts's
-  // header records why its Resolve doesn't stay under the pointer). The thread resolved
-  // is found among the open ones by its key: the record the thread draws from need not
-  // be the list's.
+  // Resolving a thread moves the user on to the next open one, as `t` comes to them,
+  // standing on its view so `r`, `t` and Escape go on from there; or, with none left,
+  // back as its ‹ goes. The next thread is a fresh opening, as
+  // tall as what it holds (panel.ts's header records why its Resolve doesn't stay under
+  // the pointer). Taking the resolve back, or the log refusing it, opens the thread
+  // again (folding.js, `changeResolution`).
   function resolveLanding(key        ) {
     const route = panelTop();
-    const fromThreads = panelTrail().at(-2)?.view === "threads";
-    const at = openThreads().findIndex((candidate) => candidate.key === key);
+    const next = nextOpenThread(key);
     const mayLand = retainUserIntent();
     return () => {
       if (!mayLand() || panelTop() !== route) return false;
-      const kept = openThreads();
-      const next = fromThreads ? (kept[at] ?? kept[at - 1]) : null;
       // The next thread opens where every route to a thread opens it
       // (records/thread/destination.js): here, in place of the resolved one, or beside its
       // passage, where this view goes.
       if (next)
         return threadActions
-          .open(next.key, { part: "thread", intent: mayLand })
+          .open(next, { part: "thread", intent: mayLand })
           .then(Boolean);
       goBack();
       return true;

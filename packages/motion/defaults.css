@@ -40,7 +40,8 @@ lf-motion {
     accent-color: var(--lf-accent);
   }
   :scope [part~="clock"] {
-    inline-size: 9ch;
+    min-inline-size: 9ch;
+    white-space: nowrap;
     text-align: end;
     font-variant-numeric: tabular-nums;
     color: var(--lf-muted);

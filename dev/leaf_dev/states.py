@@ -3682,14 +3682,12 @@ def topic_contents(page: Page) -> None:
     page.evaluate("document.getElementById('bg-topic-contents').ready")
 
 
-def overflowing_tabs(page: Page) -> None:
-    """Reveal the far end of a boxed tab strip through its overflow arrow."""
+def wrapped_tabs(page: Page) -> None:
+    """A boxed tab strip whose names take more than one row."""
     page.locator("#bg-gallery-tabs").get_by_role(
         "tab", name="Page & layout", exact=True
     ).click()
-    strip = page.locator("#bg-rollout-tabs [role=tablist]").first
-    strip.scroll_into_view_if_needed()
-    strip.locator('.lf-tabstrip-scroll[data-lf-to="end"] > span').click()
+    page.locator("#bg-rollout-tabs [role=tablist]").first.scroll_into_view_if_needed()
     scroll_settled(page)
 
 
@@ -4726,9 +4724,9 @@ STATES = (
     State("release-draft-hover", "release-notes", draft_hover, region="#rn-cli"),
     State("release-draft-aim", "release-notes", draft_aim, region="#rn-cli"),
     State(
-        "gallery-tabs-overflow",
+        "gallery-tabs-wrapped",
         "feature-gallery",
-        overflowing_tabs,
+        wrapped_tabs,
         region="#bg-rollout-tabs",
     ),
     State("gallery-tab-focus", "feature-gallery", tab_by_keyboard),

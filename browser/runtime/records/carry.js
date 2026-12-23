@@ -250,9 +250,7 @@ export function focusKey(active                )                  {
   }
   if (!inPage(active)) return null;
   const key = nameIn(pageDocument(), active);
-  // So a field with no name of its own stands for its named holder, without its caret.
-  if (typesText(active) && key.id !== active.id && key.part === undefined)
-    return key.id ? key : null;
+  if (typesText(active) && key.id !== active.id && key.part === undefined) return null;
   return withCaret(key.at ? { ...key, revision: runtime.currentRevision } : key);
 }
 
@@ -260,8 +258,8 @@ export function focusKey(active                )                  {
 // thread `drawing` finds, its reply, else in the message the key names, or in the
 // drawing where the key names none, the element named there, else at its place there,
 // else the message, else the drawing; a margin control as the margin shows it; a page
-// element by its id or its owner's key, else at its place in its holder while the page
-// shows the key's revision, else that holder.
+// element by its id or its owner's key, or at its place in its holder while the page
+// shows the key's revision, and never that holder in its stead.
 /** The element `key` names, in the thread `drawing` gives for its thread, or null. */
 export function focusedBy(
   key          ,
@@ -300,9 +298,9 @@ export function focusedBy(
   const owner = key.id ? elementById(key.id, page) : page;
   if (!owner || (key.name && owner.localName !== key.name)) return null;
   if (key.part !== undefined) return keyedFocus(owner, key);
-  const placed = key.revision === runtime.currentRevision;
-  const target = (placed && key.at && placesIn(owner, key.at[0])[key.at[1]]) || owner;
-  return target === page ? null : target;
+  if (!key.at) return owner === page ? null : owner;
+  if (key.revision !== runtime.currentRevision) return null;
+  return placesIn(owner, key.at[0])[key.at[1]] ?? null;
 }
 
 // The element `key` names inside `holder` (`nameIn`), as a message or a draft's box:

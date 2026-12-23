@@ -104,8 +104,9 @@ const ONE_PRESS = [
   'label:has(> input:is([type="checkbox"], [type="radio"]))',
   'input:is([type="checkbox"], [type="radio"], [type="range"])',
 ].join(", ");
-// The time two presses may be apart and count as one double press, as systems set it.
-const DOUBLE_MS = 500;
+// The time two presses may be apart and count as one double press: a little over the half
+// second that systems allow by default.
+const DOUBLE_MS = 600;
 const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
 // Whether a field's words never leave it, by its `type` and `autocomplete`.
 const unheld = (type = "", autocomplete = "") =>
@@ -1382,7 +1383,9 @@ const hearing = (
       }
       // The second press of a double click or tap would take back what the first sent, and
       // WebKit counts the taps apart.
-      const twice = button === last.button && event.timeStamp - last.at < DOUBLE_MS;
+      const twice =
+        event.detail > 1 ||
+        (button === last.button && event.timeStamp - last.at < DOUBLE_MS);
       last = { button, at: event.timeStamp };
       const chosen = button.getAttribute(STANDING) === "chosen";
       if (twice || chosen) event.preventDefault();

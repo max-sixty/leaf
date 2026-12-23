@@ -3522,11 +3522,13 @@ def test_a_button_stays_pressed_until_something_changes(
     def reads(pressed, *verbs):
         round_trip(page)
         expect(save).to_have_attribute("aria-pressed", "true" if pressed else "false")
-        # The page's own ground would hide a pressed face, so a line rings the button.
+        # Done's pressed face stands over the page's own.
         page.mouse.move(0, 0)
-        assert (
-            save.evaluate("node => getComputedStyle(node).outlineStyle") != "none"
-        ) == (pressed or save.evaluate("node => node.matches(':focus-visible')"))
+        own = (
+            save.evaluate("node => getComputedStyle(node).color")
+            == "rgb(255, 255, 255)"
+        )
+        assert own != pressed
         assert page.evaluate(boxes) == before
         assert [
             event.get("verb", event["kind"])
@@ -3566,7 +3568,7 @@ def test_a_button_stays_pressed_until_something_changes(
 def past_a_double_press(page):
     """Until two presses are apart enough to count as two."""
     page.wait_for_function(
-        "at => performance.now() - at > 600", arg=page.evaluate("performance.now()")
+        "at => performance.now() - at > 700", arg=page.evaluate("performance.now()")
     )
 
 

@@ -99,10 +99,12 @@ lf-playground {
     font: var(--lf-font-small);
   }
 }
-/* The page may give its own button a face that hides the pressed one, so a line rings it. */
-:where([data-lf-playground-submit][aria-pressed="true"]:not(.lf-btn, :focus-visible)) {
-  outline: 2px solid var(--lf-ok);
-  outline-offset: var(--lf-focus-ring-gap);
+/* The button whose answer stands wears Done's pressed face, over the page's own, which would
+ * leave nothing to say that the form was sent. */
+[data-lf-playground-submit][aria-pressed="true"] {
+  border-color: var(--lf-ok) !important;
+  background: var(--lf-ok-wash) !important;
+  color: var(--lf-ink) !important;
 }
 
 lf-playground-preset {

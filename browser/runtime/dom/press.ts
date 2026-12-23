@@ -24,8 +24,8 @@ import { createStateAtom, type AtomRead } from "../base/state-atom.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 
 type Press = {
-  path: EventTarget[];
   start: PointerEvent;
+  path: EventTarget[];
   ends: ((event: Event, completed: boolean) => (() => void) | void | null)[];
   overs: (() => void)[];
   released: boolean;
@@ -39,7 +39,7 @@ type PressLifecycleHooks = {
   /** Runs on `pointerup` / `pointercancel` ahead of `endPress`, independent of
    * `press?.start.pointerId` and `press.released`. */
   onPointerEnd: (event: PointerEvent, type: "pointerup" | "pointercancel") => void;
-  /** Runs ahead of `endPress` on `blur`, `contextmenu` and a move with no button down. */
+  /** Runs on `blur` and `contextmenu` ahead of `endPress`. */
   onCancel: () => void;
 };
 
@@ -49,9 +49,8 @@ type PressLifecycleHooks = {
 // hears it end, as `end(event, completed)`, which may in turn return what hears it be
 // over. Only an unclaimed release completes it, or its click where Safari on iOS 27
 // holds a finger's release back until the next finger lands. A touch scroll can cancel a
-// press, and one whose release never comes, as when a native menu takes it or it is let go
-// off the window, ends as its pointer moves on with no button down, or as the next press
-// begins.
+// press, a native menu can swallow its release, and the window can lose the press
+// altogether.
 // A gesture judged where it starts and acted on where it ends reads both from one press.
 //
 // An ended press is `released` and still the one `pressing()` returns until the browser
@@ -71,8 +70,7 @@ export const pressing = () => press;
 const held = createStateAtom(false);
 /** Whether the user is pressing, a mouse release's click included, read through `get`.
  *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
- *  iPhone sends none for a tap on plain words. It pauses while the pointer is over a
- *  frame, whose document would hear the release. */
+ *  iPhone sends none for a tap on plain words. */
 export const pressHeld = (get: AtomRead) => get(held.atom);
 const pressReaders: Set<
   (
@@ -257,8 +255,8 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
       }
       const path = event.composedPath();
       const begun: Press = {
-        path,
         start: event,
+        path,
         ends: [],
         overs: [],
         released: false,
@@ -289,23 +287,6 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
       },
       { capture: true, passive: true },
     );
-  addEventListener(
-    "pointermove",
-    (event) => {
-      if (event.buttons || !pressHolds(event)) return;
-      hooks.onCancel();
-      endPress(event, false);
-    },
-    { capture: true, passive: true },
-  );
-  addEventListener(
-    "pointerover",
-    (event) => {
-      if (press && !press.released)
-        held.set(!(event.composedPath()[0] instanceof HTMLIFrameElement));
-    },
-    { capture: true, passive: true },
-  );
   addEventListener(
     "contextmenu",
     (event) => {

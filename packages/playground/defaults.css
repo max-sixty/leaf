@@ -129,40 +129,45 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
 
 /* ---------- Leaf's layout (`controls`) ----------
  *
- * The first form is a bar above the preview (`top`) or a column beside it (`rail`), which
- * stays in view as the preview scrolls. A second form, which sends nothing, is the scene
- * the preview is seen in, and stands just above it. Below 44rem, in a window 30rem high,
- * the first form stands below the preview. */
+ * The first form is a row above the preview (`top`), or a column beside it (`rail`) where
+ * the two have 44rem and above it where they don't. It stays in view as the preview scrolls
+ * with the page. A second form, which sends nothing, is the scene the preview is seen in,
+ * in a row of its own just above it. The settings stand in a box of Leaf's that scrolls, so
+ * the buttons beside it stay in reach and cover none of them. */
 /* At a tag's weight, as every widget's margins are, so a frame around it trims them. */
 :where(lf-playground[controls]) {
-  margin: var(--lf-sp-4) 0;
+  margin: 0 0 var(--lf-sp-4);
 }
 lf-playground[controls] {
   --lf-playground-top: var(--lf-top);
-  --lf-block-frame: 1;
-  --lf-ground: var(--lf-field);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--lf-sp-3);
+  grid-template: auto auto 1fr / minmax(0, 1fr);
+  /* In a workspace a lone preview shorter than the window fills it. */
+  --lf-full-height: inherit;
   box-sizing: border-box;
   inline-size: 100%;
-  padding: 0 0 var(--lf-sp-3);
-  border: 1px solid var(--lf-border);
-  border-radius: var(--lf-r);
-  background: var(--lf-ground);
   isolation: isolate;
 
   & > * {
     box-sizing: border-box;
     min-inline-size: 0;
   }
+  &
+    > :nth-child(
+      1 of :not(form, lf-playground-output, details, [data-lf-gen], [hidden])
+    ):nth-last-child(
+      1 of :not(form, lf-playground-output, details, [data-lf-gen], [hidden])
+    ) {
+    grid-row: 3;
+  }
   & > :not(form) {
-    margin: 0 var(--lf-sp-3);
     isolation: isolate;
     --lf-top: calc(
       var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
     );
+  }
+  & > :not(form, [data-lf-gen]) ~ :not(form, [data-lf-gen]) {
+    margin-block-start: var(--lf-sp-3);
   }
   & > form {
     --lf-ground: var(--lf-card);
@@ -170,129 +175,54 @@ lf-playground[controls] {
     --lf-radio-group: 1;
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--lf-sp-4) 14px;
+    align-items: center;
     margin: 0;
-    padding: var(--lf-sp-3);
     border-block-end: 1px solid var(--lf-border);
     background: var(--lf-ground);
     color: var(--lf-ink-2);
     font: var(--lf-font-ui);
     accent-color: var(--lf-accent);
   }
-  & > form:first-of-type {
-    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
-    grid-row: 1;
-    border-start-start-radius: var(--lf-r-in);
-    border-start-end-radius: var(--lf-r-in);
-  }
-  & > form ~ form {
-    margin-block-start: calc(-1 * var(--lf-sp-3));
-  }
 }
 
 /* Any width: a query matches only where a container holds the playground. Where none does,
- * no rule can tell a phone, whose settings would be cut off above the preview, so the form
- * stands whole there and scrolls with the page. */
+ * no rule can tell a phone, whose settings would wrap over the preview, so the form scrolls
+ * with the page there. */
 @media screen and (height >= 30rem) {
   @container (width > 0) {
     lf-playground[controls] > form:first-of-type {
       position: sticky;
       top: var(--lf-playground-top);
       z-index: 2;
-      max-block-size: 50dvh;
-      overflow-y: auto;
-      scroll-padding-block-end: calc(var(--lf-playground-foot-height, 0px) + 6px);
-      --lf-top: 0px;
-      --lf-holds-height: 1;
-
-      /* The buttons stand at its lower edge, which a fade would thin. */
-      &:has(> footer) {
-        --lf-more-fade: 0px;
-      }
-    }
-  }
-}
-
-@container (width >= 44rem) {
-  lf-playground[controls="rail"] {
-    grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
-    align-items: start;
-    padding: 0;
-    border: 0;
-    background: none;
-
-    & > form:first-of-type {
-      grid-area: 1 / 2 / span 100;
-      align-items: stretch;
-      flex-direction: column;
-      flex-wrap: nowrap;
-      top: calc(var(--lf-playground-top) + var(--lf-sp-4));
-      max-block-size: calc(
-        100dvh - var(--lf-playground-top) - var(--lf-sp-4) - var(--lf-foot-room)
-      );
-      border: 1px solid var(--lf-rule);
-      border-radius: var(--lf-r);
-    }
-    & > :not(form:first-of-type) {
-      grid-column: 1;
-      margin: 0;
-      --lf-top: var(--lf-playground-top);
-    }
-    & > :nth-child(n + 2 of :not(form:first-of-type, [data-lf-gen])) {
-      margin-block-start: var(--lf-sp-3);
-    }
-    row-gap: 0;
-  }
-}
-
-/* In a workspace the window holds the playground, and a lone preview scrolls under its
- * controls or beside them. */
-@media screen {
-  @container style(--lf-full-height: 1) {
-    lf-playground[controls]:has(> [data-lf-scroll="preview"]) {
-      --lf-full-height: inherit;
-      grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
-      align-content: stretch;
-      min-block-size: 0;
-      margin-block: 0;
-
-      &:has(> form ~ form) {
-        grid-template-rows: auto auto minmax(max(12rem, 50dvh), 1fr);
-      }
-      & > form:first-of-type {
-        position: static;
-      }
-      & > [data-lf-scroll="preview"] {
-        contain: size;
-        overflow: auto;
-        --lf-top: 0px;
-        --lf-holds-height: 1;
-      }
-    }
-  }
-  /* The width stands outside: Chrome 135 to 148 match no width query inside a style one. */
-  @container (width >= 44rem) {
-    @container style(--lf-full-height: 1) {
-      lf-playground[controls="rail"]:has(> [data-lf-scroll="preview"]) {
-        align-items: stretch;
-        grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
-
-        &:has(> form ~ form) {
-          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
-        }
-        & > form:first-of-type {
-          grid-row: 1 / -1;
-          max-block-size: none;
-        }
-      }
     }
   }
 }
 
 /* The fields of a form in Leaf's layout, at no specificity so a page's rule wins. */
 @scope (lf-playground[controls] > form) to (lf-playground) {
+  :where(.lf-playground-settings) {
+    flex: 1 1 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-wrap-row-gap) 22px;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-block-size: 35dvh;
+    padding: 6px var(--lf-sp-3);
+    overflow: auto;
+    --lf-top: 0px;
+    --lf-holds-height: 1;
+  }
+  :where(.lf-playground-settings > *) {
+    flex: none;
+    max-inline-size: 100%;
+  }
   :where(fieldset) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: var(--lf-wrap-row-gap);
     min-inline-size: 0;
     margin: 0;
     padding: 0;
@@ -304,14 +234,11 @@ lf-playground[controls] {
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
   ) {
-    display: inline-grid;
-    gap: 3px;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lf-sp-2);
     min-inline-size: 0;
     font: var(--lf-font-status);
-  }
-  :where(label:has(> input[type="range"])) {
-    flex: 1 1 11rem;
-    max-inline-size: 20rem;
   }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select),
@@ -323,17 +250,10 @@ lf-playground[controls] {
   }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select) {
-    inline-size: 100%;
     min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
   }
-  /* Its column may be narrower than the box asks, which then takes the column's width. */
-  :where(label:has(> textarea)) {
-    grid-template-columns: minmax(0, auto);
-  }
-  :where(fieldset:has(> lf-playground-preset)) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--lf-wrap-row-gap) var(--lf-sp-2);
+  :where(input[type="range"]) {
+    inline-size: 9rem;
   }
   /* What an option means stands under its name. */
   :where(fieldset > label:has(> input[type="radio"]):has(> small)) {
@@ -346,52 +266,46 @@ lf-playground[controls] {
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  /* Afloat, a legend is an item of its fieldset's row. */
   :where(legend) {
+    float: inline-start;
+    align-self: center;
+    margin: 0 var(--lf-sp-2) 0 0;
     padding: 0;
     color: var(--lf-ink-2);
     font: var(--lf-font-status);
   }
-  /* The finish: the words the agent gets beside the buttons, or over them where the form
-   * is too narrow for both. It stays in reach where the form scrolls. */
-  :where(footer) {
-    position: sticky;
-    inset-block-end: calc(-1 * var(--lf-sp-3));
-    z-index: 1;
-    flex: 1 1 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--lf-sp-2);
-    margin: 0 calc(-1 * var(--lf-sp-3)) calc(-1 * var(--lf-sp-3));
-    padding: var(--lf-sp-3);
-    border-block-start: 1px solid var(--lf-border);
-    background: var(--lf-ground);
+  :where(fieldset:has(> lf-playground-preset)) {
+    column-gap: var(--lf-sp-2);
   }
-  :where(lf-playground-output[data-lf-playground-says]) {
-    flex: 999 1 22rem;
+  :where(footer) {
+    display: contents;
+  }
+  /* The words the agent gets stand on a line of their own under the settings and buttons. */
+  :where(lf-playground-output) {
+    flex: 1 1 100%;
+    max-block-size: calc(4lh + 1em);
+    margin: 0 var(--lf-sp-3) 6px;
+    overflow-y: auto;
+    --lf-holds-height: 1;
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   :where(.lf-playground-sends) {
-    /* At the footer's start, so the sentence beside it grows without moving the buttons. */
-    align-self: start;
+    flex: 0 1 auto;
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
-    min-inline-size: 0;
-  }
-  :where(footer > .lf-playground-sends) {
-    flex: 1 1 auto;
+    box-sizing: border-box;
+    max-inline-size: 60%;
+    padding: 6px var(--lf-sp-3);
   }
   .lf-playground-sends > .lf-playground-note {
     order: 1;
+    flex: 1 0 100%;
     margin: 0;
   }
-  :where(.lf-playground-part) {
-    display: contents;
-  }
   /* The buttons stand side by side at the width of their words. */
-  :where(footer > button),
-  :where(.lf-playground-part > button),
   :where(.lf-playground-sends > button) {
     flex: 0 1 auto;
     min-inline-size: 0;
@@ -410,109 +324,82 @@ lf-playground[controls] {
     background-color: var(--lf-accent);
     color: var(--lf-card);
   }
-  /* A long sentence leaves the settings their room, and scrolls to the words that one
-   * just changed (`showIn`, lf-playground.ts). */
-  @media screen {
-    :where(lf-playground-output[data-lf-playground-says]) {
-      max-block-size: calc(4lh + 1em);
-      overflow-y: auto;
-      --lf-holds-height: 1;
+}
+
+/* A phone has one line for the settings, which scrolls sideways, over one for the buttons. */
+@container (width < 44rem) {
+  @scope (lf-playground[controls] > form) to (lf-playground) {
+    :where(.lf-playground-settings, .lf-playground-sends) {
+      flex: 1 0 100%;
+      max-inline-size: none;
     }
+  }
+  @scope (lf-playground[controls="top"] > form) to (lf-playground) {
+    :where(.lf-playground-settings) {
+      flex-wrap: nowrap;
+      scrollbar-width: none;
+    }
+  }
+}
+
+/* A rail's settings have a line each, with its name over it. */
+lf-playground[controls="rail"] > form:first-of-type {
+  flex-flow: column nowrap;
+  align-items: stretch;
+  align-self: start;
+}
+@scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
+  :where(.lf-playground-settings) {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: var(--lf-sp-4);
+    padding: var(--lf-sp-3);
+  }
+  :where(
+    label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
+  ) {
+    display: grid;
+    gap: 3px;
+  }
+  :where(input:not([type="checkbox"], [type="radio"])),
+  :where(select),
+  :where(textarea) {
+    inline-size: 100%;
+  }
+  :where(legend) {
+    float: none;
+    margin: 0 0 3px;
+  }
+  :where(.lf-playground-sends) {
+    flex: none;
+    justify-content: flex-start;
+    border-block-start: 1px solid var(--lf-border);
+  }
+  :where(lf-playground-output) {
+    flex: none;
   }
 }
 @container (width >= 44rem) {
-  @scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
-    :where(:scope > *) {
-      flex: none;
-      max-inline-size: none;
-    }
-    :where(textarea) {
-      inline-size: 100%;
-    }
-    @media screen {
-      :where(lf-playground-output[data-lf-playground-says]) {
-        max-block-size: clamp(4lh, 100dvh - 33rem, 14lh);
-      }
-    }
-  }
-}
+  lf-playground[controls="rail"] {
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
+    column-gap: var(--lf-sp-3);
 
-/* Too narrow for the two side by side, as on a phone, the preview stands first and the
- * settings hold the window's lower half, so a finger on one never covers what it changes.
- * The deck's lower edge is as deep as the row Leaf's panel rests in, which covers nothing. */
-@media screen and (height >= 30rem) {
-  @container (width < 44rem) {
-    lf-playground[controls] {
-      --lf-playground-deck: max(50dvh, 22rem);
-      display: flex;
-      flex-direction: column;
-      reading-flow: flex-visual;
-      /* The settings stand at the window's edge even under a short preview, so a preview
-         that grows as the user types moves none of them. */
-      min-block-size: calc(100dvh - var(--lf-playground-top));
-
-      & > form:first-of-type {
-        order: 1;
-        margin-block-start: auto;
-        inset-block: auto 0;
-        max-block-size: var(--lf-playground-deck);
-        margin-block-end: calc(-1 * var(--lf-sp-3));
-        border: 0 solid var(--lf-ground);
-        border-block-end-width: var(--lf-foot-room);
-        --lf-more-fade: 0px;
-        border-radius: var(--lf-r) var(--lf-r) 0 0;
-        box-shadow: var(--lf-raise-2);
-      }
-      & > form ~ form {
-        margin-block-start: 0;
-      }
-      & > :not(form) {
-        --lf-top: var(--lf-playground-top);
-
-        &,
-        & * {
-          scroll-margin-block-end: var(--lf-playground-deck);
-        }
-      }
+    & > form:first-of-type {
+      grid-area: 1 / 2 / span 100;
+      top: calc(var(--lf-playground-top) + var(--lf-sp-4));
+      max-block-size: calc(
+        100dvh - var(--lf-playground-top) - var(--lf-sp-4) - var(--lf-foot-room)
+      );
+      border: 1px solid var(--lf-rule);
+      border-radius: var(--lf-r);
     }
-    /* The buttons that send stay in reach on a strip of the deck. The sentence scrolls with
-     * the settings. */
-    @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
-      :where(footer) {
-        display: contents;
-      }
-      :where(.lf-playground-sends) {
-        position: sticky;
-        inset-block-end: calc(-1 * var(--lf-sp-3));
-        z-index: 2;
-        order: 1;
-        flex: 1 0 100%;
-        box-sizing: border-box;
-        margin-inline: calc(-1 * var(--lf-sp-3));
-        padding: var(--lf-sp-2) var(--lf-sp-3);
-        background: var(--lf-ground);
-        border-block-start: 1px solid var(--lf-border);
-      }
-      /* Answers of many words stand two to a line, so the strip shows them all. */
-      :where(.lf-playground-sends > [name]) {
-        max-inline-size: calc(50% - var(--lf-sp-2) / 2);
-      }
-      :where(lf-playground-output[data-lf-playground-says]) {
-        flex-basis: 100%;
-        max-block-size: none;
-      }
+    & > form > .lf-playground-settings {
+      flex: 1 1 auto;
+      max-block-size: none;
     }
-    @container style(--lf-full-height: 1) {
-      lf-playground[controls]:has(> [data-lf-scroll="preview"]) {
-        display: grid;
-        grid-template-rows: minmax(max(12rem, 50dvh), 1fr) auto;
-        reading-flow: grid-rows;
-        min-block-size: 0;
-
-        &:has(> form ~ form) {
-          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr) auto;
-        }
-      }
+    & > :not(form:first-of-type) {
+      grid-column: 1;
+      --lf-top: var(--lf-playground-top);
     }
   }
 }

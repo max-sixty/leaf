@@ -707,7 +707,9 @@ def test_a_question_filling_a_workspace_gives_its_height_to_the_children_that_fi
     page = open_page(browser, serve(between_words))
     resized(page, 1280, 720)
     expect(page.locator("#card-playground-ask")).to_have_css("display", "flex")
-    expect(page.locator("#card-playground > form")).to_have_css("overflow-y", "auto")
+    expect(page.locator("#card-playground .lf-playground-settings")).to_have_css(
+        "overflow-y", "auto"
+    )
     fills_the_window(page, page.locator("main"), True)
     ask, premise, playground, note = (
         page.locator(selector).bounding_box()

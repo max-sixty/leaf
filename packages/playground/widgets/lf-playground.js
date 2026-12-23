@@ -56,6 +56,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  asReadingRegion,
   defineWidget,
 
   drawRoot,
@@ -759,7 +760,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     shut: Schema.Array(Schema.Boolean),
     startsEmpty: Schema.Boolean,
   },
-  MeasuredControls: { height: Schema.Number, foot: Schema.Number },
+  MeasuredControls: { height: Schema.Number },
   RestoreSampleFocus: {},
 });
 const Message = PlaygroundMessage;
@@ -804,7 +805,6 @@ const Model = Schema.Struct({
   // Whether every field of the form that is sent starts empty and may stay so.
   startsEmpty: Schema.Boolean,
   controlsHeight: Schema.NullOr(Schema.Number),
-  footHeight: Schema.Number,
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
   // What the page's scripts left in fields as the page loaded, or null until they have run.
@@ -1850,20 +1850,13 @@ const measuring = (host             , changes                         ) =>
   Stream.callback     ((queue) =>
     Effect.gen(function* () {
       const controls = () => host.querySelector             (":scope > form");
-      const feet = () =>
-        host.querySelectorAll             (
-          ":scope > form:first-of-type :is(footer, .lf-playground-sends)",
-        );
       const measure = () => {
         const deck = controls();
         const height =
-          deck &&
-          getComputedStyle(deck).position === "sticky" &&
-          getComputedStyle(deck).order === "0"
+          deck && getComputedStyle(deck).position === "sticky"
             ? Math.round(deck.getBoundingClientRect().height * 64) / 64
             : 0;
-        const foot = [...feet()].find((node) => node.offsetHeight)?.offsetHeight ?? 0;
-        Queue.offerUnsafe(queue, Message.MeasuredControls({ height, foot }));
+        Queue.offerUnsafe(queue, Message.MeasuredControls({ height }));
       };
       const observer = yield* Effect.acquireRelease(
         Effect.sync(() => sizeObserver(measure)),
@@ -1875,7 +1868,7 @@ const measuring = (host             , changes                         ) =>
         if (deck === watched) return;
         observer.disconnect();
         watched = deck;
-        if (deck) for (const node of [deck, ...feet()]) observer.observe(node);
+        if (deck) observer.observe(deck);
       };
       watch();
       yield* Stream.runForEach(changes, () => Effect.sync(watch));
@@ -2033,7 +2026,6 @@ export const Playground = Html.component({
       filled: null,
       arrived: keptUnsent(props.kept),
       controlsHeight: null,
-      footHeight: 0,
       focusedSample: false,
       restoreSampleFocus: 0,
       aimed: null,
@@ -2185,10 +2177,8 @@ export const Playground = Html.component({
         ? $
         : $.evolve({ labels, shut, startsEmpty });
     },
-    MeasuredControls: ($, { height, foot }) =>
-      $.model.controlsHeight === height && $.model.footHeight === foot
-        ? $
-        : $.evolve({ controlsHeight: height, footHeight: foot }),
+    MeasuredControls: ($, { height }) =>
+      $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
   },
   subscriptions: ({ props, model }) => [
     Subscription.make(
@@ -2286,29 +2276,19 @@ export const Playground = Html.component({
       focusedSample: model.focusedSample,
       nameless: forms.nameless,
     });
-    // Leaf's own layout gives the form's buttons Leaf's faces, and scrolls the form and,
-    // where it is alone, the preview.
+    // Leaf's own layout gives the form's buttons Leaf's faces, and each form's settings a
+    // box that scrolls beside them.
     const marks = new Map                                    ();
-    const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
+    const laidOut = Object.hasOwn(props.attrs ?? {}, "controls");
     const face = (node               , role                   ) =>
       laidOut ? { class: actionClass(role, node.attrs.class) } : {};
-    if (laidOut) {
-      const blocks = children.filter(
-        (node)                        =>
-          typeof node !== "string" && !Object.hasOwn(node.attrs, "hidden"),
-      );
-      const deck = blocks.find(({ tag }) => tag === "form");
-      const [preview, ...more] = blocks.filter(
-        ({ tag }) => !["form", "lf-playground-output", "details"].includes(tag),
-      );
-      if (deck) marks.set(deck, { "data-lf-scroll": "controls" });
-      if (preview && !more.length) marks.set(preview, { "data-lf-scroll": "preview" });
-    }
+    const inLayout = children.filter(
+      (node)                        =>
+        laidOut && typeof node !== "string" && node.tag === "form",
+    );
+    for (const form of inLayout) marks.set(form, {});
     if (interactive && first && output && (chosen || !settled(props)))
       marks.set(output, { "data-lf-playground-says": "" });
-    // Every node in the footer of Leaf's layout stands in a box of Leaf's, so none has a box
-    // beside it that the page's own `:first-child` would count.
-    const boxed = laidOut && forms.finish?.tag === "footer";
     // A copy with nobody to send to says so here, where a finger reads it too.
     const why =
       interactive && refused
@@ -2317,32 +2297,41 @@ export const Playground = Html.component({
             .attr("data-lf-gen", "1")
             .children(h.span.class("lf-chrome").children(`Can’t send: ${refused}`))
         : null;
-    const box = (name        , nodes                           ) =>
-      h.div.class(name).attr("data-lf-gen", "1").children(nodes);
+    const holds = (node            )          =>
+      node === first || (typeof node !== "string" && node.children.some(holds));
+    const presses = new Set            ([...submits, ...resets.keys()]);
+    const footer = forms.finish?.tag === "footer" ? forms.finish : undefined;
     const arrange = (
       nodes                       ,
       drawn         ,
     )                   => {
-      if (!interactive || !first) return drawn;
-      if (boxed && nodes === forms.finish?.children) {
-        const inRow = (index        ) =>
-          [...submits, ...resets.keys()].some((node) => node === nodes[index]);
-        const at = nodes.findIndex((_, index) => inRow(index));
+      const only = (which                               ) =>
+        drawn.filter((_, index) => which(nodes[index] ));
+      const isPress = (node            ) => presses.has(node);
+      const form = inLayout.find((each) => each.children === nodes);
+      if (form || (laidOut && nodes === footer?.children)) {
+        const beside = (node            ) =>
+          !form || isPress(node) || node === forms.finish || node === output;
+        const pressed = only(isPress);
+        const sends =
+          pressed.length &&
+          h.div
+            .class("lf-playground-sends")
+            .attr("data-lf-gen", "1")
+            .children([...pressed, !form || holds(form) ? why : null]);
         return [
-          box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
-          box("lf-playground-sends", [
-            ...drawn.filter((_, index) => inRow(index)),
-            why,
-          ]),
-          box(
-            "lf-playground-part",
-            drawn.filter((_, index) => index > at && !inRow(index)),
-          ),
+          form
+            ? h.div
+                .class("lf-playground-settings")
+                .attr("data-lf-authored", "")
+                .pipe(asReadingRegion({ name: "controls" }))
+                .children(only((node) => !beside(node)))
+            : null,
+          sends || null,
+          ...only((node) => beside(node) && !isPress(node)),
         ];
       }
-      if (boxed || nodes !== children) return drawn;
-      const holds = (node            )          =>
-        node === first || (typeof node !== "string" && node.children.some(holds));
+      if (laidOut || !interactive || !first || nodes !== children) return drawn;
       const at = nodes.findIndex(holds) + 1;
       return [...drawn.slice(0, at), why, ...drawn.slice(at)];
     };
@@ -2360,7 +2349,6 @@ export const Playground = Html.component({
           ...properties,
           ...(model.controlsHeight !== null && {
             "--lf-playground-controls-height": `${model.controlsHeight}px`,
-            "--lf-playground-foot-height": `${model.footHeight}px`,
           }),
         })
         .onMount(show)

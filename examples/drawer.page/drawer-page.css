@@ -137,23 +137,12 @@ main > header #drawer-asked {
     transform-origin: 0 0;
   }
 }
-/* On a phone the two drawers stay at the top of the window while the sliders pass under
-   them. */
 @media (width < 44rem) {
-  main > header {
-    position: static;
-  }
   #feel > #feel-stage {
     --shrink: 0.5;
     --tall: clamp(180px, 34dvh, 360px);
-    grid-row: 1;
-    position: sticky;
-    top: 0;
-    z-index: 3;
     gap: 8px 12px;
-    margin: 0;
-    padding: 0 var(--lf-sp-3) 8px;
-    background: var(--lf-ground);
+    padding: 8px var(--lf-sp-3);
   }
   #curve {
     align-items: start;
@@ -162,14 +151,5 @@ main > header #drawer-asked {
   #curve svg {
     width: 130px;
     height: 56px;
-  }
-  #feel > form:first-of-type {
-    position: static;
-    margin-block-start: 0;
-    border-block-end-width: 0;
-    max-block-size: none;
-  }
-  #feel > form ~ form {
-    order: 2;
   }
 }

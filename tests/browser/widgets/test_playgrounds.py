@@ -3979,8 +3979,8 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
 ):
     """Beside or above a preview taller than the window, the form stays in view as the
     page scrolls. Its sentence and buttons stay in reach where its fields run past it,
-    clear of Leaf's panel. A phone stands the preview above them, with no sideways
-    scroll."""
+    clear of Leaf's panel. On a phone a row has one line for its settings, which says
+    there are more of them past its edge, and the page never scrolls sideways."""
     source = leaf_page(
         "Tall preview",
         f"""<h1>Tall preview</h1><lf-group id="tall-q" label="Which settings?">
@@ -4007,19 +4007,19 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
         scroll_settled(page)
         box = form.bounding_box()
         assert 0 <= box["y"] and box["y"] + box["height"] <= height
-        # On a phone the sentence scrolls with the settings, and the send alone stays.
-        wide = width > 390
-        for part in (send, sentence) if wide else (send,):
+        for part in (send, sentence):
             assert part.evaluate(IN_WINDOW)
             assert part.evaluate(UNCOVERED)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         # A setting the sentence holds past its fold is brought into view as it turns.
         page.get_by_label("Setting 23", exact=True).press("ArrowRight")
-        if wide:
-            assert sentence.locator("output").last.evaluate(UNCOVERED)
-    # The preview stands above the settings there, which take half the window at most.
-    preview = page.locator("#tall > div").bounding_box()
-    assert preview["y"] < box["y"] and box["height"] <= height / 2 + 1
+        assert sentence.locator("output").last.evaluate(UNCOVERED)
+    if controls == "top":
+        settings = form.locator(".lf-playground-settings")
+        assert settings.bounding_box()["height"] < 60
+        expect(settings).to_have_attribute("data-lf-more-before", "")
+        page.get_by_label("Setting 0", exact=True).press("ArrowRight")
+        expect(settings).to_have_attribute("data-lf-more-after", "")
 
 
 @pytest.mark.parametrize(

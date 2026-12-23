@@ -1246,7 +1246,7 @@ def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
     assert page.evaluate("document.documentElement.scrollWidth") == 420
     form_box = playground.locator("form").bounding_box()
     card_box = playground.locator("#playground-card").bounding_box()
-    assert card_box["y"] + card_box["height"] <= form_box["y"] + 1
+    assert form_box["y"] + form_box["height"] <= card_box["y"] + 1
 
 
 def test_notification_configuration_becomes_a_commentable_local_artifact(

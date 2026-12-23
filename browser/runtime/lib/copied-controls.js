@@ -10,8 +10,7 @@ const COPY =
 const DISMISSES = "dialog form[method=dialog i] *, dialog form [formmethod=dialog i]";
 
 // What the browser itself answers is left out.
-const IDLE =
-  `:is(button:not([role]), input, select, textarea, leaf-text, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor], ${DISMISSES})`;
+const IDLE = `:is(button:not([role]), input, select, textarea, leaf-text, [role=button], [role=checkbox], [role=radio], [role=switch], [role=slider], [role=tab]):not(a, summary, [popovertarget], [commandfor], ${DISMISSES})`;
 
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`

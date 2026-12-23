@@ -4422,8 +4422,8 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
     monkeypatch,
 ):
     """For a page a Firefox last showed, the check launches the installed Firefox through
-    Playwright's WebDriver BiDi channel, and where the host has none, the Chrome it
-    launches for every other reader."""
+    Playwright's WebDriver BiDi channel, told to leave a waiting update alone, and where
+    the host has none, the Chrome it launches for every other reader."""
     from playwright.sync_api import Error as PlaywrightError
 
     for variable in browser_model.VARIABLES:
@@ -4449,17 +4449,16 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
         "a firefox",
         "Firefox",
     )
-    assert calls == [("firefox", {"channel": "moz-firefox"})]
+    env = {**os.environ, "MOZ_DISABLE_UPDATE_PROCESSING": "1"}
+    firefox = ("firefox", {"channel": "moz-firefox", "env": env})
+    assert calls == [firefox]
     calls.clear()
     assert browser_model.launch_browser(Playwright(False), "firefox") == (
         "a chromium",
         "Chrome, since the reader's Firefox didn't launch: BrowserType.launch: no"
         " firefox",
     )
-    assert calls == [
-        ("firefox", {"channel": "moz-firefox"}),
-        ("chromium", {"channel": "chrome"}),
-    ]
+    assert calls == [firefox, ("chromium", {"channel": "chrome"})]
     calls.clear()
     assert browser_model.launch_browser(Playwright(True)) == ("a chromium", "Chrome")
     assert calls == [("chromium", {"channel": "chrome"})]

@@ -81,9 +81,9 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   package if later pages would use it.
 - **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
   arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
-  page script"). Only a widget sends you the user's answers and keeps them for the user,
-  even where they ask for a page that needs no server, so your own form or quiz goes inside
-  one, such as `lf-playground`.
+  page script"). A form or quiz of your own sends you nothing and keeps nothing for the
+  user until it stands inside a widget, such as `lf-playground`, even where they ask for a
+  page that needs no server.
 
 Choose the level for each part by what it gives the user and what it takes to build. Look
 first for a widget that does the job. Where none fits the design, your own HTML is better

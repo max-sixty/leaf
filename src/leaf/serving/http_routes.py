@@ -386,13 +386,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             state = endpoint.page_state(revision)
         except ValueError as error:
             return endpoint.json({"error": str(error)}, 400)
-        answer = endpoint.json(endpoint.sent(state))
-        # What the answer holds turns on the page, reading, data and revision the
-        # tab names (`CACHE_CONTROL`).
-        answer.headers["Vary"] = (
-            "Leaf-Page, Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
-        )
-        return answer
+        return endpoint.json(endpoint.sent(state))
     if path == "/api/view":
         try:
             revision = requested_view_revision(endpoint.query, endpoint.headers)

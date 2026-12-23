@@ -169,7 +169,7 @@ def test_a_rewritten_option_leaves_the_rest_of_a_multiple_pick_and_asks_again(
 
 
 def test_a_rewritten_part_takes_back_an_approval_of_the_whole():
-    """The user approved a plan with a press that names no part of it, so they approved
+    """The user approved a plan with a note, naming no part of it, so they approved
     every part. A version that rewrites one part takes the approval back and asks again,
     and one that rewrites nothing leaves it standing."""
     registry = deepcopy(model.model_layer())
@@ -179,7 +179,11 @@ def test_a_rewritten_part_takes_back_an_approval_of_the_whole():
         "verbs": {
             "approve": {
                 "unit": "widget",
-                "detail": {"type": "object", "additionalProperties": False},
+                "detail": {
+                    "type": "object",
+                    "properties": {"note": {"type": "string"}},
+                    "additionalProperties": False,
+                },
             }
         },
         "awaits": {"value": "approve"},
@@ -196,7 +200,7 @@ def test_a_rewritten_part_takes_back_an_approval_of_the_whole():
         "kind": "action",
         "widget": "plan",
         "verb": "approve",
-        "detail": {},
+        "detail": {"note": "Go ahead."},
         "answered": True,
     }
 
@@ -414,3 +418,27 @@ def test_a_rewritten_form_keeps_what_changed_since_it_was_sent(late):
     assert tuned(documents, [*events, sent, again]) == []
     unsent = {"kind": "undo", "undoes": f"e{len(events) + 1}", "answered": True}
     assert tuned(documents, [*events, sent, unsent, again]) == [{"tap": "copper"}]
+
+
+def test_a_rewritten_field_takes_back_a_send_and_keeps_its_values():
+    """The user set a kitchen and sent it, and a version rewrote one of its fields. The
+    form asks again with nothing sent, so one press sends it, and keeps what they set."""
+    page = lambda restated="": model.leaf_page(
+        "Kitchen",
+        f'''<lf-playground id="choice"><form><p id="tops"{restated}>
+<label>Worktop <input name="worktop" value="laminate"></label></p>
+<label>Tap <input name="tap" value="brass"></label><button>Send</button></form>
+<lf-playground-output>Build it.</lf-playground-output></lf-playground>''',
+    )
+    state = model.reading(
+        {1: page(), 2: page(" restated")},
+        [form("tune", SENT), form("choose", SENT), rewrote("tops")],
+        registry=model.model_layer("playground"),
+    )
+    projection = model.projected(state, 2)
+    assert [
+        (entry["event"]["verb"], entry["event"]["detail"]["values"])
+        for entry in projection["entries"]
+        if entry["event"]["id"] in projection["desired"]
+    ] == [("tune", SENT)]
+    assert asks(state)

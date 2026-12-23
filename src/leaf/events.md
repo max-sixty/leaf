@@ -251,8 +251,9 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   affect each other.
 - **`depends`** lists the ids the event rests on. An id counts only while the current
   document holds it inside the widget, so restating an element that has moved out of the
-  widget doesn't affect the event. An action with an empty `detail`, as Done on a
-  multiple choice is, rests on every element inside its widget.
+  widget doesn't affect the event. An action the user sent about the whole widget, as
+  Done on a multiple choice or a table is, rests on every element inside it. One that
+  sets a value a `record` names, or that is `unsent`, doesn't.
 - **`state`** is what the verb set and the values it accepted, as the event's revision
   declared them (`contract.state_definition`). When a later layer has the verb set
   something else, or no longer accepts the event's value, the event stays in the log but

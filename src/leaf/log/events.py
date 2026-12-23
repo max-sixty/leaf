@@ -930,11 +930,13 @@ def action_rests_on(event: dict, within: dict) -> list:
     The event keeps the identities the command named, not their ancestor path.
     Moving a named element out of the owner therefore changes its applicability.
     Literal detail values never acquire identity by coinciding with an HTML id.
-    An action with an empty detail, as Done on a multiple choice is, names no part of
-    its widget and rests on every element inside it.
+    An action the user sent about the whole widget, as Done on a multiple choice or a
+    table is, names no part of it and rests on every element inside it.
     """
     widget = event["widget"]
-    named = event["meaning"]["depends"] if event["detail"] else within
+    meaning = event["meaning"]
+    whole = meaning["unit"] == widget and not meaning["state"]["record"]
+    named = within if whole and not unsent(event) else meaning["depends"]
     return list(
         dict.fromkeys([widget, *(i for i in named if widget in within.get(i, ()))])
     )

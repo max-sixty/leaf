@@ -13,7 +13,6 @@ import {
   AgentName,
   PlaygroundMessage as Message,
   Playground,
-  Show,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {
@@ -452,7 +451,6 @@ test("a button keeps its words and reads pressed while its choice is in force", 
           "aria-pressed",
           "false",
         );
-      s.expect(Locator.className("lf-playground-note")).toHaveCount(0);
     }
 });
 

@@ -19,10 +19,6 @@ lf-playground {
     visibility: hidden;
   }
 }
-[data-lf-playground-submit="refused"] {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 
 :where(lf-playground[controls] lf-playground-output) {
   background-color: var(--lf-card);
@@ -73,26 +69,6 @@ lf-playground {
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
-}
-/* Why the choice can't be sent, on a line of its own after the playground's child that holds
- * the form, so it covers nothing. */
-.lf-playground-note {
-  display: block;
-  box-sizing: border-box;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  grid-column: 1 / -1;
-  margin-block-start: 6px;
-
-  & > .lf-chrome {
-    display: block;
-    padding: 1px 8px;
-    border: 1px solid var(--lf-accent);
-    border-radius: var(--lf-r);
-    background: var(--lf-card);
-    color: var(--lf-ink);
-    font: var(--lf-font-small);
-  }
 }
 /* The button whose answer stands wears Done's pressed face, over the page's own, which would
  * leave nothing to say that the form was sent. */
@@ -293,11 +269,6 @@ lf-playground[controls] {
     box-sizing: border-box;
     max-inline-size: 60%;
     padding: 6px var(--lf-sp-3);
-  }
-  .lf-playground-sends > .lf-playground-note {
-    order: 1;
-    flex: 1 0 100%;
-    margin: 0;
   }
   /* The buttons stand side by side at the width of their words. */
   :where(.lf-playground-sends > button) {

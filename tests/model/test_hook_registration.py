@@ -658,14 +658,12 @@ def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, 
         ("codex", "UserPromptSubmit"),
         ("codex", "PostToolUse"),
         ("codex", "Interrupt"),
-        ("codex", "SessionEnd"),
         ("antigravity", "PreInvocation"),
         ("antigravity", "Stop"),
     ],
 )
 def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_path):
-    """Every registered hook, SessionEnd included, needs no system Python; the shell
-    launcher owns uv.
+    """Every registered hook needs no system Python; the shell launcher owns uv.
 
     This plugin copy has no library, and system python3 refuses to run. A recording
     uv witnesses the selected project, application command and unchanged payload.
@@ -723,6 +721,40 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     ]
     assert received.read_text() == payload
     assert not python_called.exists()
+
+
+def test_a_codex_session_ends_however_slowly_leaf_starts(claimed, tmp_path, spawn):
+    """Codex stops a session's end hook after 3 seconds, and a busy machine can take
+    longer to start Leaf. So the hook hands Leaf the end and returns. Here uv holds Leaf
+    back until the hook has returned and closed its output, which Codex waits for too."""
+    returned = tmp_path / "returned"
+    uv = tmp_path / "uv"
+    uv.write_text(
+        f'#!/bin/sh\nwhile [ ! -e "{returned}" ]; do sleep 0.05; done\n'
+        f'exec "{shutil.which("uv")}" "$@"\n'
+    )
+    uv.chmod(0o755)
+    hook = spawn(
+        ["/bin/sh", "-c", _registered_hook_command("codex", "SessionEnd")],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=os.environ
+        | {
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "PLUGIN_ROOT": str(PLUGIN_ROOT),
+        },
+    )
+    payload = json.dumps({"hook_event_name": "SessionEnd", "session_id": "s1"})
+    printed = hook.communicate(payload, timeout=STATED_TIMEOUT)
+    returned.touch()
+    assert (hook.returncode, *printed) == (0, "", "")
+    wait_for(
+        lambda: service_model.claim_is_active(service_model.page_claim(claimed)),
+        lambda active: not active,
+        failure="the session never ended",
+    )
 
 
 def test_codex_tool_hook_leaves_unclaimed_sessions_untouched(page_dir):

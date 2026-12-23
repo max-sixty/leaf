@@ -917,13 +917,13 @@ export function sweepStops(
 }
 
 /** Whether the user has answered a Sweep's stop since the Sweep began: its question
- *  left the page's On Me, its terminal stopped waiting, or its page left the list. */
+ *  left the page's On Me, or its terminal stopped waiting. */
 export function sweepStopAnswered(
   stop           ,
   pages                      ,
 )          {
   const page = pages.find((entry) => entry.page_key === stop.pageKey);
-  if (!page) return true;
+  if (!page) return false;
   if (stop.item === null) return !isTerminalBlocked(page);
   return !page.on_user_items.some((item) => item.id === stop.item);
 }

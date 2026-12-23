@@ -483,10 +483,7 @@ export type DraftsService = Readonly<{
 // The store this document last heard and its version then, from a reading or from a
 // write that was the only change since one. A document served without its drafts has
 // heard none until its news first arrives.
-let heard: { store: string | null; version: number } = {
-  store: null,
-  version: 0,
-};
+let heard: { store: string | null; version: number } = { store: null, version: 0 };
 // Take a reading of the server's drafts. A draft this document heard of from the same
 // store at the reading's version or later keeps what it has, as the reading may have
 // been taken before a write this document's answer already told it of. Pending words
@@ -821,10 +818,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         for (const [ctx, copy] of draftCache) {
           const { record, pending, ours } = copy;
           if (pending) {
-            draftCache.set(ctx, {
-              ...copy,
-              ours: new Set([...ours, record.attempt]),
-            });
+            draftCache.set(ctx, { ...copy, ours: new Set([...ours, record.attempt]) });
             const expect = [pending.attempt, ...ours];
             runBeside(postDraft(ctx, expect, record, true).pipe(Effect.ignore));
           }

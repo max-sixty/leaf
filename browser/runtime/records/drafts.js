@@ -1325,9 +1325,7 @@ export function dropWritingPlace(ctx        , attempt         ) {
   const kept = places.filter((place) => !matches(place));
   if (kept.length === places.length) return;
   if (places[0] && matches(places[0])) {
-    const fallback = kept.findIndex(({ context }) =>
-      draftHoldsWork(context),
-    );
+    const fallback = kept.findIndex(({ context }) => draftHoldsWork(context));
     writingPlaces.set(fallback === -1 ? [] : kept.slice(fallback));
     return;
   }

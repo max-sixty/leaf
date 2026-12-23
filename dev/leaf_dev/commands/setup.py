@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from http.client import HTTPException
 from importlib.metadata import version
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -64,9 +65,8 @@ def install_system_packages() -> None:
 
 def fetch_image(path: str) -> bytes:
     url = f"https://mcr.microsoft.com/v2/playwright/{path}"
-    kinds = "index.v1+json", "manifest.v1+json"
-    accept = ", ".join(f"application/vnd.oci.image.{kind}" for kind in kinds)
-    with urlopen(Request(url, headers={"Accept": accept})) as answer:
+    accept = {"Accept": "application/vnd.oci.image.manifest.v1+json"}
+    with urlopen(Request(url, headers=accept)) as answer:
         return answer.read()
 
 
@@ -79,16 +79,11 @@ def install_browsers_from_image() -> None:
     )
     installed = Path(re.findall(r"Install location: +(.+)", plan)[0]).parent
     release = platform.freedesktop_os_release().get("VERSION_CODENAME")
-    tag = f"v{version('playwright')}-{release}"
-    click.echo(f"Fetching the browsers from mcr.microsoft.com/playwright:{tag}")
     machine = subprocess.check_output(("dpkg", "--print-architecture"), text=True)
-    [manifest] = (
-        image["digest"]
-        for image in json.loads(fetch_image(f"manifests/{tag}"))["manifests"]
-        if image["platform"]["architecture"] == machine.strip()
-    )
+    tag = f"v{version('playwright')}-{release}-{machine.strip()}"
+    click.echo(f"Fetching the browsers from mcr.microsoft.com/playwright:{tag}")
     # The image's last layers hold one browser each.
-    layers = json.loads(fetch_image(f"manifests/{manifest}"))["layers"]
+    layers = json.loads(fetch_image(f"manifests/{tag}"))["layers"]
     installed.mkdir(parents=True, exist_ok=True)
     for layer in layers[-len(BROWSERS) :]:
         blob = fetch_image(f"blobs/{layer['digest']}")
@@ -138,11 +133,13 @@ def setup() -> None:
             if sys.platform == "linux" and not set(BROWSERS).isdisjoint(missing):
                 try:
                     install_browsers_from_image()
-                except OSError as error:
+                    missing = [
+                        browser
+                        for browser in missing
+                        if run(*install, browser, check=False)
+                    ]
+                except (OSError, HTTPException) as error:
                     click.echo(f"Playwright's container image didn't serve: {error}")
-                missing = [
-                    browser for browser in missing if run(*install, browser, check=False)
-                ]
         if missing:
             raise click.ClickException(
                 f"Playwright could not install {', '.join(missing)}. Its output above "

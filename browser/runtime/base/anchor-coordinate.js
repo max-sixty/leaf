@@ -1,5 +1,4 @@
 /* Compiled from anchor-coordinate.ts by build/typescript.mjs; edit that file. */ /* Operations on durable anchor coordinates. */
-import { builtIn } from "../lib/shadow-tree.js";
 
 // Anchors are shallow records of primitive coordinates. When an emitter identifies a
 // subject, source_revision and datum describe the observed rendering; identity names
@@ -64,7 +63,7 @@ export function fragmentKey(fragment        )                                   
  * The URL parser encodes what a fragment can't hold; escaping `%` first keeps a key
  * that holds one, such as a diagram's `node:Line%20Item`, from decoding to another. */
 export function fragmentUrl(element         , key                = null) {
-  const id = encodeURIComponent(builtIn(element, "id"));
+  const id = encodeURIComponent(element.id);
   const part = key === null ? "" : `:${key.replaceAll("%", "%25")}`;
   return new URL(`#${id}${part}`, location.href).href;
 }

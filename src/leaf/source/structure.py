@@ -446,6 +446,8 @@ class SourceDocument:
         self.data = source.encode("utf-8")
         self.digest = f"sha256:{hashlib.sha256(self.data).hexdigest()}"
         self.all_ids = []
+        # Ids this revision marks `restated`.
+        self.restated = set()
         # {tag, line, attrs, parent, direct, children, text, body, holder}
         self.lf_elements = []
         self.samples = []
@@ -538,6 +540,8 @@ class SourceDocument:
             if identity:
                 self.all_ids.append(identity)
                 self.holders[identity] = holder
+                if "restated" in attrs:
+                    self.restated.add(identity)
             if tag.startswith("lf-"):
                 parent = element.parent
                 record = {
@@ -637,15 +641,6 @@ class SourceDocument:
     def by_id(self) -> dict:
         """id → its element record, for every id-bearing lf-* element."""
         return {r["attrs"]["id"]: r for r in self.lf_elements if r["attrs"].get("id")}
-
-    @property
-    def restated(self) -> set:
-        """Ids this revision marks `restated`."""
-        return {
-            rec["attrs"]["id"]
-            for rec in self.lf_elements
-            if rec["attrs"].get("id") and "restated" in rec["attrs"]
-        }
 
     @property
     def overruled(self) -> set:

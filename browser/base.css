@@ -299,12 +299,11 @@ body {
  * document
  * scrollport on both axes. A page wider than the window scrolls sideways to its far
  * side, as on the open web; a root that clipped sideways left that side out of reach.
- * `page check --render` tells the author what takes it out. Document layouts keep a
- * scrollbar to prevent a later height change from recentering the page; a workspace
- * scrolls its own regions and needs a root scrollbar only when it flows. A served
- * page's delivery marks it live on its root (`page_delivery` in
- * src/leaf/serving/http_assets.py); an export draws no chrome, and paper has no fixed
- * chrome. */
+ * `page check --render` tells the author what takes it out. The reading column keeps a
+ * scrollbar to prevent a later height change from recentering the page; any other page
+ * shows one only when it flows past the window. A served page's delivery marks it live on
+ * its root (`page_delivery` in src/leaf/serving/http_assets.py); an export draws no
+ * chrome, and paper has no fixed chrome. */
 @media screen {
   html[data-lf-live] {
     /* The head's room pads the root rather than `body`, so a page's `body { padding: 0 }`
@@ -316,7 +315,7 @@ body {
      * where it covers what the user reads. */
     box-sizing: border-box;
     padding-top: var(--lf-head-room);
-    overflow-y: scroll;
+    overflow-y: auto;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
      * `--lf-root-headers` (dom/root-headers.js). Stated without `!important` in
      * `lf-theme`, so a page's own `scroll-padding-top` on the root wins for the browser
@@ -346,8 +345,8 @@ body {
       scroll-padding: calc(0 * var(--lf-landing-top)) !important;
     }
   }
-  html[data-lf-live][data-lf-layout~="workspace"] {
-    overflow-y: auto;
+  html[data-lf-live][data-lf-layout="column"] {
+    overflow-y: scroll;
   }
   /* A block sample stands in its containing page, and its frame takes the body's
    * height (runtime/host/sample.js). So the body keeps to its content rather than filling the

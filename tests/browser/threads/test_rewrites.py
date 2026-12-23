@@ -2083,10 +2083,10 @@ def test_a_rewrite_s_picture_comes_into_view_as_it_arrives(browser, serve):
 
 
 def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, serve):
-    """Save in the message's head is the rewrite's send key pressed from its box, so it
-    holds while a picture the rewrite took is still uploading, as Enter there does, and
-    says so as the frame's own Send would: a press leaves the rewrite open and sends
-    nothing, and once the picture stands, Save sends the words with it."""
+    """Save in the message's head is the rewrite's send key pressed from its box, so a
+    press while a picture the rewrite took is still uploading waits for it, as Enter
+    there does, and says so as the frame's own Send would: it leaves the rewrite open and
+    sends nothing yet, and sends the words with the picture as it lands."""
     page, _thread, message = _rewrite_surface(browser, serve, "panel")
     message.locator(".lf-msg-text").dblclick()
     editor = message.locator(".lf-msg-editor leaf-text")
@@ -2098,20 +2098,16 @@ def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, 
     holding(page, held, 1, "the picture's upload")
     edits = len(events_model.read_events(serve.page_dir))
     save = message.locator(".lf-msg-edit-save")
-    expect(save).to_have_attribute("aria-disabled", "true")
-    # A pointer presses a control that says it is unavailable as it would any other.
-    save.click(force=True)
-    # The upload holds the page's settling, so the press's frame is what is read.
-    one_frame(page)
+    expect(save).to_have_attribute("aria-disabled", "false")
+    save.click()
+    expect(save).to_have_attribute("aria-busy", "true")
     expect(editor).to_have_count(1)
     assert len(events_model.read_events(serve.page_dir)) == edits
-    with page.expect_response(lambda response: response.url.endswith("/api/media")):
-        held.pop().continue_()
-    expect(message.locator(".lf-msg-editor .lf-compose-media-item")).to_have_count(1)
-    expect(save).to_have_attribute("aria-disabled", "false")
     with sending(page, "the rewrite saved with its picture"):
-        save.click()
+        held.pop().continue_()
     expect(editor).to_have_count(0)
+    # They go as the picture lands, long after the press that asked for it.
+    consume_browser_errors(page, {"code": "words-left-screen"})
     edit = events_model.read_events(serve.page_dir)[-1]
     assert edit["text"].startswith("Fit the south bracket instead."), edit
     assert "![" in edit["text"], edit

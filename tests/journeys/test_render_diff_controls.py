@@ -687,13 +687,14 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             f"@@ -1 +1 @@\n-old\n+{value}\n"
         )
 
+    # Enough files after the two the test reads that the navigator scrolls.
+    others = "".join(patch(f"vendor/{n:02}.py", "same") for n in range(20))
     url = serve(
         leaf_page(
             "Browse patch files",
             "<h1>Review the importer</h1>"
             '<lf-file-tree id="files" for="patch"></lf-file-tree>'
             f'<lf-diff id="patch" source="change" view="{view}" collapsed></lf-diff>',
-            head="<style>#files { --lf-file-tree-height: 120px; }</style>",
         )
     )
     page_data_model.cmd_data_set(
@@ -702,6 +703,7 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
         patch_manifest(
             patch("src/importer.py", "keep_names = True")
             + patch("tests/importer.py", "assert keep_names")
+            + others
         ),
     )
     page = open_page(browser, url)
@@ -750,21 +752,21 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
     page.keyboard.press("ArrowDown")
     expect(tree.get_by_role("treeitem", name="tests", exact=True)).to_be_focused()
     page.keyboard.press("ArrowDown")
-    other = tree.get_by_role("treeitem", name=re.compile(r"importer\.py")).last
+    other = tree.get_by_role("treeitem", name=re.compile(r"importer\.py")).nth(1)
     expect(other).to_be_focused()
     page.keyboard.press("Enter")
-    expect(folds.last).to_have_attribute("open", "")
-    expect(folds.last.locator("pre")).to_contain_text("assert keep_names")
+    expect(folds.nth(1)).to_have_attribute("open", "")
+    expect(folds.nth(1).locator("pre")).to_contain_text("assert keep_names")
     expect(other).to_be_focused()
     if view == "file":
         expect(folds.first).not_to_be_visible()
-        expect(folds.last).to_be_visible()
+        expect(folds.nth(1)).to_be_visible()
         expect(other).to_have_attribute("aria-selected", "true")
         # Enter in search selects the focused match and opens it while keeping
         # the field's text and focus; Escape closes search and leaves it shown.
         for path, visible in [
             ("src/importer.py", folds.first),
-            ("tests/importer.py", folds.last),
+            ("tests/importer.py", folds.nth(1)),
         ]:
             match = tree.locator(f'[data-item-path="{path}"]')
             search.fill(path)
@@ -778,9 +780,9 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             expect(visible).to_be_visible()
             search.press("Tab")
             expect(match).to_be_focused()
-        folds.last.locator("summary").press("{")
+        folds.nth(1).locator("summary").press("{")
         expect(folds.first).to_be_visible()
-        expect(folds.last).not_to_be_visible()
+        expect(folds.nth(1)).not_to_be_visible()
         expect(row).to_have_attribute("aria-selected", "true")
         expect(other).to_have_attribute("aria-selected", "false")
         # Drawing new evidence does not take ownership of a selection made while that
@@ -792,13 +794,14 @@ def test_file_tree_opens_current_diff_files_by_pointer_and_keyboard(
             patch_manifest(
                 patch("src/importer.py", "new_names = True")
                 + patch("tests/importer.py", "assert new_names")
+                + others
             ),
         )
         diff_holds.holds.wait(page, 1)
         folds.first.locator("summary").press("}")
         diff_holds.release_diffs(page)
-        expect(folds.last.locator("pre")).to_contain_text("assert new_names")
-        expect(folds.last).to_be_visible()
+        expect(folds.nth(1).locator("pre")).to_contain_text("assert new_names")
+        expect(folds.nth(1)).to_be_visible()
         expect(folds.first).not_to_be_visible()
         expect(other).to_have_attribute("aria-selected", "true")
         expect(row).to_have_attribute("aria-selected", "false")

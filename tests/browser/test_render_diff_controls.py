@@ -994,13 +994,14 @@ SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 120px; }</style>"
 def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     """The optional tree consumes a path list on its own and retains its mounted
     navigation when an unrelated data value changes."""
+    others = [{"path": f"vendor_{n:02}.py"} for n in range(20)]
     url = serve(
         leaf_page(
             "Explore project files",
             "<h1>Project files</h1>"
             '<a href="#project-files">Back to files</a>'
             '<lf-file-tree id="project-files" source="project"></lf-file-tree>',
-            head="<style>#project-files { --lf-file-tree-height:120px; }</style>",
+            head="<style>#project-files { --lf-file-tree-height:240px; }</style>",
         ),
         packages=("file-tree",),
     )
@@ -1011,7 +1012,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
             "files": [
                 {"path": "README.md"},
                 {"path": "src/main.py", "status": "added", "additions": 2},
-                {"path": "src/paths.py"},
+                *others,
             ],
         },
     )
@@ -1020,7 +1021,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     added = tree.get_by_role("treeitem", name=re.compile(r"main\.py"))
     expect(added).to_have_accessible_name("main.py, new +2")
     # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
-    assert tree.bounding_box()["height"] == pytest.approx(120, abs=0.01), (
+    assert tree.bounding_box()["height"] == pytest.approx(240, abs=0.01), (
         "flow keeps the authored height"
     )
     row = tree.get_by_role("treeitem", name=re.compile(r"README\.md"))
@@ -1034,7 +1035,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
             "files": [
                 {"path": "README.md", "status": "modified"},
                 {"path": "src/main.py", "status": "added", "additions": 5},
-                {"path": "src/paths.py"},
+                *others,
             ],
         },
     )

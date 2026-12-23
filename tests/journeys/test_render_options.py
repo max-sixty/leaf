@@ -20,6 +20,7 @@ from render_harness import (
     SAMPLE_PAGE,
     active_digit_bindings,
     available_commands,
+    expect_key_faces,
     leaf_page,
     open_page,
     open_views_holding,
@@ -58,11 +59,11 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]
     option_hints = page.locator("#storage-options lf-option .lf-key-badge")
-    expect(option_hints).to_have_text(["1", "2"])
+    expect_key_faces(option_hints, "1", "2")
     expect(option_hints.first).to_be_visible()
     write_hint = page.locator("#storage-options .lf-another > .lf-key-badge")
     box = page.locator("#storage-options .lf-another leaf-text")
-    expect(write_hint).to_have_text("3")
+    expect_key_faces(write_hint, "3")
     expect(write_hint).to_be_visible()
 
     # Enter has no invented meaning on the question or an option mark. Tab enters the real
@@ -82,9 +83,11 @@ def test_a_selected_question_keeps_one_action_context_while_tab_reaches_its_fiel
     expect(mark).to_be_focused()
     expect(mark).to_have_attribute("role", "checkbox")
     expect(mark).to_have_attribute("aria-checked", "false")
-    expect(
-        page.locator("#storage-options lf-option .lf-key-badge:not(:empty)")
-    ).to_have_text(["1", "2"])
+    expect_key_faces(
+        page.locator("#storage-options lf-option .lf-key-badge[data-lf-key-face]"),
+        "1",
+        "2",
+    )
     assert active_digit_bindings(page) == "1–3"
     assert "Escape" in available_commands(page)["navigation.release"]
     page.keyboard.press("Enter")

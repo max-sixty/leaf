@@ -543,7 +543,15 @@ export const pageState = (
   ...captureCarry(root, authored).records.flatMap(
     ({ id, name, state, changed, widget, field }) =>
       state
-        ? [{ id, name, state, changed, ...(widget && field && { widget, field }) }]
+        ? [
+            {
+              id,
+              name,
+              state,
+              ...(changed && { changed }),
+              ...(widget && field && { widget, field }),
+            },
+          ]
         : [],
   ),
   ...captureTyped().map(([, words]) => words),

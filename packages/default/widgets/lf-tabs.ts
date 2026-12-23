@@ -278,11 +278,13 @@ export const OpenPanel = Command.make(
       const switched = panel !== left;
       const bar = yield* drawn(BarRef);
       const header = bar?.checkVisibility() ? bar : strip;
+      const title = host.querySelector(":scope > header")?.getBoundingClientRect();
       const pinned =
         switched &&
         !flow &&
         (how === "press" || how === "step") &&
-        host.getBoundingClientRect().top < header.getBoundingClientRect().top - 1;
+        (title?.bottom ?? host.getBoundingClientRect().top) <
+          header.getBoundingClientRect().top - 1;
       if (switched && how !== "reveal") yield* views.show(panel, left);
       const tab = yield* drawn(TabRef.at(id));
       if (switched) flashes.get(host)?.cancel();
@@ -294,7 +296,7 @@ export const OpenPanel = Command.make(
         if (flash) flashes.set(host, flash);
       }
       if (how !== "step" && strip.matches(":popover-open")) strip.hidePopover();
-      if (pinned) scrollIntoView(host, { block: "start" });
+      if (pinned && panel) scrollIntoView(panel, { block: "start" });
       if (switched) layoutChanged(host);
       return Component.noop;
     }),

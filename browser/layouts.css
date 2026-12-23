@@ -431,6 +431,13 @@
   }
   [data-lf-layout-box].layout-workspace:has(> [data-lf-views]:only-child > header) {
     --lf-workspace-gutter: 0px;
+    > [data-lf-views] {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      --lf-ground: inherit;
+    }
   }
   @media screen {
     html[data-lf-live][data-lf-layout~="workspace"]
@@ -529,7 +536,7 @@
         box-sizing: border-box;
       }
       [data-lf-layout-shell="views"] [data-lf-layout-box].layout-workspace {
-        padding-block-end: var(--lf-sp-2);
+        padding-block-end: min(var(--lf-sp-2), var(--lf-workspace-gutter));
       }
     }
     /* When a page-views header is already pinned above a narrower flowing workspace

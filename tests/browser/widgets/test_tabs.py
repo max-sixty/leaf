@@ -1051,9 +1051,6 @@ def test_a_queue_of_fourteen_shows_every_row_in_a_laptop_s_window(browser, serve
 
 
 def test_a_header_heads_the_side_list_s_column(browser, serve):
-    """A header written first in a workspace's side list stands over the rows in a column
-    from the window's top to its foot. The rows scroll under it and the open item by
-    itself. On a phone it stands over the bar, which stays as it scrolls away."""
     source = leaf_page(
         "Queue",
         '<lf-tabs id="queue" list="side"><header id="head"><h1 id="title">Queue</h1>'
@@ -1100,6 +1097,33 @@ def test_a_header_heads_the_side_list_s_column(browser, serve):
     page.evaluate("scrollTo(0, 700)")
     expect(header).not_to_be_in_viewport()
     assert bar.bounding_box()["y"] == pytest.approx(0, abs=1)
+    bar.get_by_role("button", name="Next tab").click()
+    expect(page.locator("#item-1")).to_be_visible()
+    scroll_settled(page)
+    assert 0 <= bar.bounding_box()["y"] < 20
+
+
+def test_a_press_in_a_headed_list_that_is_not_stuck_leaves_the_page_in_place(
+    browser, serve
+):
+    source = leaf_page(
+        "Queue",
+        '<h1 id="title">Work</h1>'
+        + "<p>Before the queue.</p>" * 6
+        + '<lf-tabs id="queue" list="side"><header><h2>Queue</h2></header>'
+        + "".join(
+            f'<lf-tab id="item-{n}" label="Item {n}"><p>Item {n}.</p>'
+            '<div style="height:1600px"></div></lf-tab>'
+            for n in range(3)
+        )
+        + "</lf-tabs>",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    page.locator("#queue").get_by_role("tab").nth(1).click()
+    expect(page.locator("#item-1")).to_be_visible()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == 0
 
 
 def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(

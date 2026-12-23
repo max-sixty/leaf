@@ -323,7 +323,6 @@ def test_an_authors_external_link_takes_its_mark_from_the_theme(browser, serve):
         expect(page.locator("#held")).to_have_css("content", content, pseudo="after")
         expect(page.locator("#draft a")).to_have_css("content", '""', pseudo="after")
         expect(page.locator("#picture")).to_have_css("content", "none", pseudo="after")
-        page.close()
 
 
 @pytest.mark.parametrize("initial_motion", ["no-preference", "reduce"])

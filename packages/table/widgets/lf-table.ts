@@ -418,7 +418,7 @@ const Table = Html.component({
           h.a.attr("href", `#${rows[0].id}`).children(`${rows.length} ${says}`),
           then,
         );
-    // Done opens it, clear of Leaf's own button in the window's end corner.
+    // Done opens it, clear of Leaf's own button at the window's bottom right.
     const foot = h.tfoot
       .key("lf-table-foot")
       .class("lf-table-foot")

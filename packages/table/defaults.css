@@ -206,7 +206,7 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   padding-block: var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
-/* Beside Done, or under it on a phone, by its room and never by its words. */
+/* Beside Done, or under it in a narrow table. */
 .lf-table-sum {
   flex: 1 1 20rem;
   font-weight: 600;

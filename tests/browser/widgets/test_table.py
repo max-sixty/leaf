@@ -228,10 +228,10 @@ def test_a_hidden_row_counts_as_it_stands(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_done_opens_the_foot_clear_of_leaves_button(engine, request, serve):
-    """A page that ends in a full-width table leaves nothing to scroll under Leaf's button
-    in the window's end corner, so Done stands at the foot's start, where a press reaches
-    it. An answer's new counts don't move it, and Tab goes from it to their links."""
+def test_done_opens_the_foot_clear_of_the_leaf_icon(engine, request, serve):
+    """On a left-to-right page that ends in a full-width table, a press reaches Done with
+    the panel folded to the Leaf icon at the window's bottom right. Counts that gain a
+    line beside Done don't move it, and Tab goes from it to their links."""
     source = branches(*FOUR).replace(
         "</head>",
         "<style>body, main, lf-group { margin: 0; padding: 0; max-width: none }"
@@ -254,9 +254,13 @@ def test_done_opens_the_foot_clear_of_leaves_button(engine, request, serve):
         assert done.evaluate(
             "(done, at) => done.contains(document.elementFromPoint(...at))", middle
         ), width
+    resized(page, 600, 900)
+    counts = page.locator("#branches tfoot").get_by_role("status")
+    box, line = done.bounding_box(), counts.bounding_box()["height"]
     with sending(page, "an answer"):
         page.locator("#nav [data-lf-answer=Keep]").click()
-    expect(page.locator("#branches tfoot")).to_contain_text("1 changed")
+    expect(counts).to_contain_text("1 changed")
+    assert counts.bounding_box()["height"] > line
     assert done.bounding_box() == box
     done.focus()
     for link in ("1 changed", "2 left"):

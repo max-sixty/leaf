@@ -233,7 +233,7 @@ CONTROL_ARCHETYPES = (
     {
         # Switching views must not move the buttons under the pointer.
         "name": "shot-view",
-        "target": '#stable-shot .lf-shot-views [role="radio"]:nth-child(2)',
+        "target": '#stable-shot .lf-shot-views [role="radio"]:nth-child(1)',
     },
 )
 
@@ -284,6 +284,7 @@ RING_CASES = (
                     FLOOR_RING,
                 ),
                 (".lf-draft-edit", FACE_RING),
+                ("#bg-shot-focus .lf-shot-divider-input", FACE_RING),
             ),
             # A picture's response proxy, which a screen reader reaches from the
             # picture, rings the picture (features/details-shelf.js).
@@ -314,10 +315,6 @@ RING_CASES = (
             ),
             "release-notes": (
                 ('main p[tabindex="0"]', "[data-lf-mark]"),
-                (
-                    "lf-shot .lf-shotcomparison .lf-shot-divider-input",
-                    FACE_RING,
-                ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
             "wt-merge": (

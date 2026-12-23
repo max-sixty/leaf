@@ -1289,7 +1289,7 @@ def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
                 </p>
                 <details id="det"><summary><img id="in-summary" src="{shot}" width="60" height="30" alt="Toggle details"></summary><p>Details body</p></details>
                 <label><input id="chk" type="checkbox"><img id="in-label" src="{shot}" width="60" height="30" alt="Toggle box"></label>
-                <lf-shot id="pair" before="{shot}" after="{after}" alt="Before and after"></lf-shot>
+                <lf-shot id="pair" view="slider" before="{shot}" after="{after}" alt="Before and after"></lf-shot>
                 """,
             ),
             media={SHOT_SRC[name]: data for name, data in SHOTS.items()},

@@ -138,7 +138,7 @@ const boxStoodAt = (node: Element) => {
 };
 
 // Focus stays current while the control, or the box it stands at, is visible.
-// A card sliding across a board may be clipped until that movement finishes.
+// A control still sliding into place may be clipped until that movement finishes.
 // A user who scrolls away from the focused control is reading
 // something else, though the control keeps focus, so a key they press there lets go of
 // it first, and scrolling back to it doesn't make it theirs again until they click or
@@ -175,14 +175,15 @@ export function focusPlace() {
 declareFocusPlace(focusPlace);
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
 // take the control out of sight or bring it back, which changes where `c` goes and
-// whether the comment box waits beside the control (annotations/composing/box-acts.js,
-// `focusedPlace`, `restingTarget`), with no focus move to paint it. So the node focus
-// stands on is watched while it stands there (`whenChanges`): judged first in the frame
-// after focus reaches it, which a script's scroll bringing it into view precedes, then
-// in each frame that takes it out of sight or brings it back, while the scroll still
-// moves, as a trackpad's momentum carries the control back in, and the page painted.
-// The watch and its judgement go as focus leaves the node, a node the page removes from
-// under focus included. It stays mounted, so the watch runs while no reading follows it.
+// whether the comment box waits beside the control
+// (annotations/composing/comment-destination.js, `focusedPlace`), with no focus move to
+// paint it. So the node focus stands on is watched while it stands there
+// (`whenChanges`): judged first in the frame after focus reaches it, which a script's
+// scroll bringing it into view precedes, then in each frame that takes it out of sight
+// or brings it back, while the scroll still moves, as a trackpad's momentum carries the
+// control back in, and the page painted. The watch and its judgement go as focus leaves
+// the node, a node the page removes from under focus included. It stays mounted, so the
+// watch runs while no reading follows it.
 const outOfSight: Atom.Atom<Element | null> = Atom.make((get) => {
   const node = focused(get);
   if (node && node !== document.body)
@@ -201,9 +202,9 @@ documentRuntime.registry.mount(outOfSight);
  *  last judgement counts as in sight, as focus placed where the user is does. */
 export const focusOutOfSight = (get: AtomRead, node: Element) =>
   get(outOfSight) === node;
-// Whether a finite animation moves a box holding `node`, as the slide a moved card makes
-// from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
-// one held paused and one on a box's pseudo-element bring the user nowhere.
+// Whether a finite animation moves a box holding `node` into place. The sheen's endless
+// one, a fade, a cut, one held paused and one on a box's pseudo-element bring the user
+// nowhere.
 const slides = (node: Element) =>
   document.getAnimations().some((animation) => {
     const effect = animation.effect as KeyframeEffect | null;

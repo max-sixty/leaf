@@ -16,9 +16,10 @@ tell you exactly what the page must hold while leaving its whole design open.
 ## Show the subject
 
 Give people the thing they came to judge. Let them try a proposed interaction,
-see a change on a real example, or read the exact words in question. A drawing
-can make a relationship apparent that would take paragraphs to explain. A few
-well-chosen words can make a drawing unnecessary.
+see a change on a real example, or read the exact words in question. A draft of
+a screen that exists holds everything that screen holds, at its real size. A
+drawing can make a relationship apparent that would take paragraphs to explain. A
+few well-chosen words can make a drawing unnecessary.
 
 Arrange the page around the comparisons people make. What should they see
 together? What should hold still as they change one thing? Put what they
@@ -99,8 +100,9 @@ open pages in place without reloading. Past a short single-file draft, keep CSS 
 scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits touch
 only the changed file.
 
-A theme gives ordinary HTML a coordinated look that page styles can override. Without
-one, start from browser defaults. Leaf’s widgets, classes and panel keep their styling
+Where the page has no theme, choose the type, colours and spacing that suit this subject,
+in the page's own CSS. A theme gives ordinary HTML a look that page styles override.
+Leaf’s widgets, classes and panel keep their styling
 either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
 those Leaf draws, in a widget as in its panel and thread cards. A heavier selector
 (`button:hover`, `.card button`) or an `!important` reaches them, so give your own

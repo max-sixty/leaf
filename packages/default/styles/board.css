@@ -63,6 +63,8 @@ lf-board {
   margin: 14px 0;
   align-items: stretch;
   overflow-x: auto;
+  anchor-name: --lf-board;
+  anchor-scope: --lf-board;
   scroll-snap-type: inline proximity;
   /* Scrolling sideways, it is the scroller for anything sticking in a card. */
   --lf-top: 0px;
@@ -244,43 +246,78 @@ lf-card > details > summary {
   font: var(--lf-font-compact);
   color: var(--lf-muted);
 }
-/* A dragged card stands as the slot the drop would fill. */
-lf-card.lf-ghost {
-  opacity: 0.4;
-  border-style: dashed;
-  border-color: var(--lf-accent);
-}
 /* A held card says so with its contour. The lift's shadow alone does not show on the
    dark paper, which left a card grabbed by keyboard looking exactly like one whose grip
    is merely focused. */
 lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
-  border-color: var(--lf-accent);
+  border: 1px dashed var(--lf-accent);
 }
-/* The label under the pointer carries a compact card label without duplicating its live
- * controls, in the face of the title it repeats (`lf-card > strong`) rather than the
- * page's prose around the board. The board gives it the card's width and the title
- * takes up to two lines. */
-lf-board .lf-motion-preview {
-  position: fixed;
+lf-board:has(> * > .lf-inhand) {
+  position: relative;
   z-index: 1;
+  mask-image: none;
+}
+lf-column.lf-lands-in {
+  anchor-name: --lf-lands;
+}
+/* Fixed, since the board clips what its columns paint past its edges. */
+lf-column.lf-lands-in::before {
+  --lf-clear-of: calc(-1 * var(--lf-sp-2));
+  content: "";
+  position: fixed;
+  position-anchor: --lf-lands;
+  z-index: -1;
+  inset-block: calc(anchor(start) + var(--lf-clear-of))
+    calc(anchor(end) + var(--lf-clear-of));
+  inset-inline: calc(max(anchor(start), anchor(--lf-board start)) + var(--lf-clear-of))
+    calc(max(anchor(end), anchor(--lf-board end)) + var(--lf-clear-of));
+  padding: 0;
+  background: var(--lf-field);
+  border-radius: var(--lf-r);
+}
+lf-column.lf-lands-in:not(:has(> lf-card))::after {
   box-sizing: border-box;
-  /* Follow the grip until an edge would cut off the title. */
-  --lf-label-height: calc(2lh + 2 * var(--lf-sp-2) + 2px);
-  width: min(var(--lf-drag-width), 100%);
-  left: clamp(0px, var(--lf-drag-x), 100% - var(--lf-drag-width));
-  top: clamp(0px, var(--lf-drag-y), 100% - var(--lf-label-height));
+  border: 3px solid var(--lf-accent);
+}
+lf-card:is(.lf-lands-before, .lf-lands-after)::after {
+  content: "";
+  position: absolute;
+  inset-inline: -1px;
+  inset-block-start: calc(-1px - var(--lf-sp-2) / 2 - 1.5px);
+  block-size: 3px;
+  border-radius: var(--lf-r);
+  background: var(--lf-accent);
+}
+/* A line below the last card's edge would give the board something to scroll to. */
+lf-card.lf-lands-after::after {
+  inset-block: auto -1px;
+}
+lf-column:has(> lf-card.lf-inhand),
+lf-card.lf-inhand {
+  z-index: 1;
+}
+lf-card.lf-inhand {
+  color: var(--lf-muted);
+  cursor: grabbing;
+}
+lf-card.lf-inhand > * {
+  opacity: 0.4;
+}
+lf-card.lf-inhand::after {
+  content: attr(data-lf-hand);
+  position: fixed;
+  inset: 0 auto auto 0;
+  translate: clamp(0px, var(--lf-hand-x) - var(--lf-grip-room) - 100%, 100vw - 100%)
+    clamp(0px, var(--lf-hand-y) - 50%, 100dvh - 100%);
+  max-inline-size: 18rem;
+  box-sizing: border-box;
   padding: var(--lf-sp-2) var(--lf-card-inset);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
   font: var(--lf-font-title);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
   pointer-events: none;
   box-shadow: var(--lf-raise-2);
 }

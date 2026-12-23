@@ -258,7 +258,7 @@
    * inside it; neither is a flow. A flow shares the room of the column's flow it stands
    * in, at any depth; one in any other box has none to share. A section that draws a frame is a flow all
    * the same: its box grows round a wide block in it (the reach, below), which runs over
-   * the frame's border and padding, as the render check reports (`outside-frame`).
+   * the frame's border and padding.
    *
    * The runtime paints `data-lf-flow` on every flow: on a widget where its registry
    * entry's `flow` holds, and on a section, article, disclosure or figure that has

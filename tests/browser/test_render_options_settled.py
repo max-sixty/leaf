@@ -98,8 +98,8 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     reading rather than editing, so no version and no log has a word to say about
     it.
     """
-    # Hidden-until-found retains its own box. Custom card spacing must return on
-    # disclosure, without spending empty space while the decision is collapsed.
+    # Custom card spacing must return on disclosure, without spending empty space while
+    # the decision is collapsed.
     source = SETTLED_PAGE.replace(
         "</head>",
         "<style>#transport lf-option {padding: 11px; min-height: 80px}</style></head>",

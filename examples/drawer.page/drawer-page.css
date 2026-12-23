@@ -45,22 +45,23 @@ main > header p {
   color: var(--lf-accent);
   font-weight: 600;
 }
-#feel aside .dial {
+#feel .dial {
   display: grid;
+  inline-size: 100%;
   grid-template-columns: 1fr auto;
   gap: 2px 8px;
 }
-#feel aside .dial label {
+#feel .dial label {
   font-weight: 600;
 }
-#feel aside .dial input {
+#feel .dial input {
   grid-column: 1 / -1;
   width: 100%;
 }
-#feel aside .dial .value {
+#feel .dial .value {
   font-variant-numeric: tabular-nums;
 }
-#feel aside .dial small {
+#feel .dial small {
   grid-column: 1 / -1;
   color: var(--lf-muted);
 }
@@ -150,8 +151,9 @@ main > header #drawer-asked {
     top: 0;
     z-index: 3;
     gap: 8px 12px;
-    padding: 0 0 8px;
-    background: var(--lf-paper);
+    margin: 0;
+    padding: 0 var(--lf-sp-3) 8px;
+    background: var(--lf-ground);
   }
   #curve {
     align-items: start;
@@ -161,15 +163,13 @@ main > header #drawer-asked {
     width: 130px;
     height: 56px;
   }
-  #feel > .lf-playground-controls {
-    grid-row: 2;
+  #feel > form:first-of-type {
     position: static;
+    margin-block-start: 0;
+    border-block-end-width: 0;
     max-block-size: none;
   }
-  #feel > .lf-playground-controls > header {
-    grid-row: 3;
-  }
-  #feel > form[method="dialog"] {
-    grid-row: 3;
+  #feel > form ~ form {
+    order: 2;
   }
 }

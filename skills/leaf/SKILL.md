@@ -45,6 +45,7 @@ allowed-tools:
   - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
+  - Read(~/.local/state/leaf/screens/**)
 ---
 
 Develop the work with the user on a live web page.
@@ -79,8 +80,9 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   package if later pages would use it.
 - **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
   arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
-  page script"). Leaf records what the user enters in an ordinary field, as in a form
-  or a quiz, only inside a widget such as `lf-playground`.
+  page script"). A form or quiz of your own sends you nothing and keeps nothing for the
+  user until it stands inside a widget, such as `lf-playground`, even where they ask for a
+  page that needs no server.
 
 Choose the level for each part by what it gives the user and what it takes to build. Look
 first for a widget that does the job. Where none fits the design, your own HTML is better
@@ -109,15 +111,14 @@ Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git dele
 hidden files without a warning when it removes a worktree or runs `clean -x`, so first
 export or copy anything that must outlive the page's directory.
 
-Packages add themes and widgets. `leaf package list` prints each one this machine can
+Packages add widgets and themes. `leaf package list` prints each one this machine can
 select, bundled or installed by the user, with what it adds. Select the ones that serve
-the page, its theme first, as in
-`leaf page init --package ui --package diagram <page>`. Select `ui` for operational pages
-(dashboards, queues, tools) and technical reviews led by benchmarks, comparisons, or
-diagrams; select `reading` for prose-led narratives, essays, and editorial reports; or
-omit a theme when the page carries its own design (`references/page-authoring.md`, "Style
-the page"). Running `page init` again with `--package` replaces the page's packages, so
-name every one it keeps. When the user sets `instructions` in Leaf's config,
+the page, as in `leaf page init --package diagram <page>`. Select the `reading` theme,
+ahead of any other package, for prose-led narratives, essays, and editorial reports.
+Give any other page its own type, colours and spacing (`references/page-authoring.md`,
+"Style the page"), and select another theme only where the user installed one or asks for
+it. Running `page init` again with `--package` replaces the page's packages, so name
+every one it keeps. When the user sets `instructions` in Leaf's config,
 `leaf page init`, `leaf page claim`, and `leaf server start` return it as
 `user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
 load any skill it names before continuing (tell the user if that skill is not installed
@@ -134,8 +135,8 @@ page is for and what it has to hold, and leave its design to the author. Keep th
 page with you and integrate the returned files.
 
 Follow `references/authoring-revisions.md` when changing an existing page, then
-write `<page>/index.html`. Each valid save that changes the page becomes a live
-immutable revision. An invalid save leaves the last valid one live and reports the
+write `<page>/index.html`. Each valid save of it, or of a file under `page/`, becomes a
+live immutable revision. An invalid save leaves the last valid one live and reports the
 error in page state and the browser.
 You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
 Widget actions and resolutions can be undone; sent words stay in the log.
@@ -263,6 +264,8 @@ summary from before a compaction, doesn't carry its rules.
 - `references/authoring-evidence.md`: for work updates or reviews, before drawing
   a figure, or using measured facts, diagrams, charts, source files or text edits,
   images, recordings, or before/after captures.
+- `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
+  parts the user may want to point at.
 
 ### Serving and handoff
 

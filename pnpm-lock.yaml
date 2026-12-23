@@ -291,9 +291,6 @@ importers:
       '@types/d3':
         specifier: 7.4.3
         version: 7.4.3
-      '@types/density-clustering':
-        specifier: 1.3.3
-        version: 1.3.3
       '@types/json-schema':
         specifier: 7.0.15
         version: 7.0.15
@@ -318,9 +315,6 @@ importers:
       d3:
         specifier: 7.9.2
         version: 7.9.2
-      density-clustering:
-        specifier: 1.3.0
-        version: 1.3.0
       diff:
         specifier: 9.0.0
         version: 9.0.0
@@ -2679,9 +2673,6 @@ packages:
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
 
-  '@types/density-clustering@1.3.3':
-    resolution: {integrity: sha512-p2zEz57kHxWVg39XZ9QQVW6ity4rC3/1cCeLqm2eqqomvOrf8CFYaw7jO8gdYuchO4532ak0Z0f/vBr9irwG/w==}
-
   '@types/esrecurse@4.3.1':
     resolution: {integrity: sha512-xJBAbDifo5hpffDBuHl0Y8ywswbiAp/Wi7Y/GtAgSlZyIABppyurxVueOPE8LUQOxdlgi6Zqce7uoEpqNTeiUw==}
 
@@ -3462,9 +3453,6 @@ packages:
     resolution: {integrity: sha512-ZySD7Nf91aLB0RxL4KGrKHBXl7Eds1DAmEdcoVawXnLD7SDhpNgtuII2aAkg7a7QS41jxPSZ17p4VdGnMHk3MQ==}
     engines: {node: '>=0.4.0'}
 
-  density-clustering@1.3.0:
-    resolution: {integrity: sha512-icpmBubVTwLnsaor9qH/4tG5+7+f61VcqMN3V3pm9sxxSCt2Jcs0zWOgwZW9ARJYaKD3FumIgHiMOcIMRRAzFQ==}
-
   depd@2.0.0:
     resolution: {integrity: sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw==}
     engines: {node: '>= 0.8'}
@@ -4025,8 +4013,8 @@ packages:
   highlight.js@10.7.3:
     resolution: {integrity: sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
   hookified@1.15.1:
@@ -6991,9 +6979,9 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@hono/node-server@2.1.11(hono@4.13.23)':
+  '@hono/node-server@2.1.11(hono@4.13.27)':
     dependencies:
-      hono: 4.13.23
+      hono: 4.13.27
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -7299,14 +7287,14 @@ snapshots:
 
   '@modelcontextprotocol/node@2.1.2(@modelcontextprotocol/server@2.4.0)':
     dependencies:
-      '@hono/node-server': 2.1.11(hono@4.13.23)
+      '@hono/node-server': 2.1.11(hono@4.13.27)
       '@modelcontextprotocol/server': 2.4.0
-      hono: 4.13.23
+      hono: 4.13.27
     optional: true
 
   '@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.11(hono@4.13.23)
+      '@hono/node-server': 2.1.11(hono@4.13.27)
       ajv: 8.20.0
       ajv-formats: 3.0.1
       content-type: 1.0.5
@@ -7316,7 +7304,7 @@ snapshots:
       eventsource-parser: 3.1.1
       express: 5.3.0(supports-color@10.2.2)
       express-rate-limit: 8.7.0(express@5.3.0(supports-color@10.2.2))(supports-color@10.2.2)
-      hono: 4.13.23
+      hono: 4.13.27
       jose: 6.2.12
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -8072,8 +8060,6 @@ snapshots:
 
   '@types/deep-eql@4.0.2': {}
 
-  '@types/density-clustering@1.3.3': {}
-
   '@types/esrecurse@4.3.1': {}
 
   '@types/estree@1.0.9': {}
@@ -8783,8 +8769,6 @@ snapshots:
 
   delayed-stream@1.0.0: {}
 
-  density-clustering@1.3.0: {}
-
   depd@2.0.0: {}
 
   dequal@2.0.3: {}
@@ -9371,7 +9355,7 @@ snapshots:
 
   highlight.js@10.7.3: {}
 
-  hono@4.13.23: {}
+  hono@4.13.27: {}
 
   hookified@1.15.1: {}
 
@@ -10259,7 +10243,7 @@ snapshots:
     dependencies:
       '@anthropic-ai/sdk': 1.15.0(zod@4.6.7)
       '@apidevtools/json-schema-ref-parser': 16.1.1(@types/json-schema@7.0.15)
-      '@hono/node-server': 2.1.11(hono@4.13.23)
+      '@hono/node-server': 2.1.11(hono@4.13.27)
       '@inquirer/checkbox': 5.3.1(@types/node@26.6.12)
       '@inquirer/confirm': 6.4.1(@types/node@26.6.12)
       '@inquirer/core': 12.1.1(@types/node@26.6.12)
@@ -10348,7 +10332,7 @@ snapshots:
       '@openai/codex-sdk': 0.172.0
       '@smithy/node-http-handler': 4.12.1
       google-auth-library: 11.3.4(supports-color@10.2.2)
-      hono: 4.13.23
+      hono: 4.13.27
       natural: 8.2.6(@aws-sdk/credential-providers@3.1156.0)(@opentelemetry/api@1.10.0)(socks@2.8.10)
       node-sql-parser: 5.4.0
       pdf-parse: 2.4.5

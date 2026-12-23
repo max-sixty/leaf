@@ -519,10 +519,24 @@ def test_sample_checks_available_history_beside_forward_thread_references(
     ]
 
 
+def test_a_sheet_a_browser_drops_part_of_is_delivered_with_the_rest(page_dir):
+    """A declaration that doesn't parse is the browser's to drop: the page passes, and
+    delivery still addresses the files the rest of the sheet names."""
+    from leaf.serving.revision_delivery import DeliveryAddress, rebase_document
+
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page" / "x.svg").write_text("<svg/>")
+    source = styled(".page { broken; background: url(/page/x.svg); }")
+    (page_dir / "index.html").write_text(source)
+    assert check(page_dir).exit_code == 0
+    delivered = rebase_document(source, DeliveryAddress("/root", "/revision"))
+    assert "/revision/page/x.svg" in delivered
+
+
 def test_check_reports_css_syntax_errors_in_every_source_the_page_writes(page_dir):
-    """The page's own <style> and each inline style. Chrome drops a malformed
-    declaration without a word, so the author hears of it here or not at all.
-    An earlier style's EOF-terminated comment cannot hide a later style's errors.
+    """The page's own <style> and each inline style. Delivery can't re-address what its
+    reader can't read, so each is refused. An earlier style's EOF-terminated comment
+    cannot hide a later style's errors.
     """
     (page_dir / "index.html").write_text(
         styled(
@@ -538,22 +552,6 @@ def test_check_reports_css_syntax_errors_in_every_source_the_page_writes(page_di
         "page <style> (line 6)",
         "<p style> (line 11)",
     ]
-
-
-def test_a_url_of_two_values_is_advice_beside_the_sheets_drops(page_dir):
-    """A browser drops a declaration whose url() holds more than one value, as a URL
-    modifier or a second string, so the check says so beside the sheet, and delivery
-    carries the sheet as written."""
-    (page_dir / "index.html").write_text(
-        styled('.page { background-image: url("x.png" crossorigin(anonymous)); }')
-    )
-
-    status, findings = check_findings(page_dir)
-
-    assert status == 0, findings
-    [advice] = found(findings, "css-url")
-    assert advice.severity == "advice"
-    assert advice.values["sheet"].startswith("page <style>")
 
 
 @pytest.mark.parametrize("style", ["color: red; } }", "& { color: red; }"])
@@ -574,11 +572,7 @@ def test_what_delivery_cannot_read_is_refused_at_each_door(
     """What a sheet must not hold is what delivery's reader can't read, so each door
     asks that reader of every sheet delivery rewrites, a template's and a shadow
     root's included, and refuses with its words. A nested rule in a style attribute
-    parses as a block's contents but not as the declaration list delivery reads,
-    and unasked would pass every check only for delivery to refuse it."""
-    from leaf.serving.revision_delivery import DeliveryAddress, rebase_document
-    from leaf.source.capture_refusals import ArtifactError
-
+    parses as a block's contents but not as the declaration list delivery reads."""
     markup = holder.format(f'<p style="{style}">Shown</p>')
     source = styled("", markup)
     if door == "page":
@@ -598,11 +592,6 @@ def test_what_delivery_cannot_read_is_refused_at_each_door(
     [refused] = findings if door == "message" else found(findings, "css-syntax")
     assert refused.code == "css-syntax"
     assert refused.values["sheet"].startswith("<p style>")
-    with pytest.raises(ArtifactError) as delivered:
-        rebase_document(source, DeliveryAddress("/root", "/revision"))
-    assert [f.values["message"] for f in delivered.value.findings] == [
-        refused.values["message"]
-    ]
 
 
 @pytest.mark.parametrize("door", ["page", "page-sample", "message-sample"])
@@ -744,54 +733,16 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
 
 
 SAMPLE_FIXTURE_REFUSALS = [
-    (
-        "[]",
-        'type="application/json"',
-        'data-sample-events="missing"',
-        "sample-script",
-        {"reference": "missing"},
-    ),
-    (
-        "[]",
-        'type="text/plain"',
-        'data-sample-events="fixture"',
-        "sample-script-type",
-        {},
-    ),
-    (
-        "[]",
-        'type="application/json" src="/page/history.json"',
-        'data-sample-events="fixture"',
-        "sample-script-type",
-        {},
-    ),
-    (
-        '[{"kind":"comment","text":NaN}]',
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-json",
-        {"error": "NaN is not a JSON number"},
-    ),
-    (
-        "{",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-json",
-        {},
-    ),
-    (
-        "{}",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-array",
-        {},
-    ),
-    (
-        "[1]",
-        'type="application/json"',
-        'data-sample-events="fixture"',
-        "sample-array",
-        {},
+    *(
+        (history, attrs, f'data-sample-events="{named}"', "sample-history", {})
+        for history, attrs, named in (
+            ("[]", 'type="application/json"', "missing"),
+            ("[]", 'type="application/json" src="/page/history.json"', "fixture"),
+            ('[{"kind":"comment","text":NaN}]', 'type="application/json"', "fixture"),
+            ("{", 'type="application/json"', "fixture"),
+            ("{}", 'type="application/json"', "fixture"),
+            ("[1]", 'type="application/json"', "fixture"),
+        )
     ),
     (
         '[{"kind": []}]',
@@ -814,12 +765,20 @@ SAMPLE_FIXTURE_REFUSALS = [
         "fixture-id-repeated",
         {"event": 2, "id": "aabb0011"},
     ),
+    # A picture would be missing, and a link would replace the sample with an error.
+    (
+        '[{"kind":"comment","text":"![shot](/media/0000000000000009.png)"}]',
+        'type="application/json"',
+        'data-sample-events="fixture"',
+        "fixture-media",
+        {"event": 1},
+    ),
     (
         '[{"kind":"comment","id":"child","text":"Collision"}]',
         'type="application/json"',
         'data-sample-events="fixture"',
-        "fixture-id-taken",
-        {"event": 1, "id": "child"},
+        "ids-taken-by-events",
+        {"ids": ["child"]},
     ),
     (
         '[{"kind":"action","widget":"absent","verb":"choose","detail":{"value":[]}}]',
@@ -842,13 +801,6 @@ SAMPLE_FIXTURE_REFUSALS = [
         "fixture-ts",
         {"event": 1},
     ),
-    (
-        "[]",
-        'type="application/json"',
-        'data-sample-events="fixture" data-sample-threads="aabb0011"',
-        "sample-source-both",
-        {},
-    ),
 ]
 
 
@@ -862,7 +814,7 @@ SAMPLE_FIXTURE_REFUSALS = [
             *next(
                 case
                 for case in SAMPLE_FIXTURE_REFUSALS
-                if case[3] == "fixture-id-taken"
+                if case[3] == "ids-taken-by-events"
             ),
             "message",
         ),

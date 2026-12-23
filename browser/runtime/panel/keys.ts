@@ -288,7 +288,7 @@ export function createPanelKeys(
   // `covered`), so a place in the top layer or the panel's own is never under it; the
   // view gives way only where it is the part that does, and the row stays either way.
   // A route that opens a thread here and takes the page to its passage leaves the user
-  // in the view (records/thread/destination.js, `taken`), so travel that moves no one to the
+  // in the view (features/thread-routes.js, `taken`), so travel that moves no one to the
   // passage of the thread the view shows leaves the view standing (`ownPassage`).
   const standsOver = (where: Element | Range, landed: DOMRect | null) => {
     const holder = placeHolder(where);
@@ -328,11 +328,12 @@ export function createPanelKeys(
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: an open view closes first, and only where the row would still hide all of the
-  // place does the panel fold to the Leaf icon as `.` folds it. It stays
-  // folded until the user unfolds it or asks to write (`clearPanelRow`). "All of it" is cut
-  // by the rule every reading of what the user sees takes (dom/geometry.js, `uncovered`),
-  // which gives the row every column of a place it reaches into, so a control mostly
-  // beside the row folds it too, as the let-go would otherwise read it out of sight.
+  // place does the panel fold to the Leaf icon as `.` folds it. It stays folded until the
+  // user unfolds it, asks to write (`clearPanelRow`) or selects words with a finger. "All
+  // of it" is cut by the rule every reading of what the user sees takes (dom/geometry.js,
+  // `uncovered`), which gives the row every column of a place it reaches into, so a
+  // control mostly beside the row folds it too, as the let-go would otherwise read it out
+  // of sight.
   // On Me stays open over an item it lists, as travel leaves it, since its card rings
   // the stop the walk reached (`standsAt`), and a place the user is held at elsewhere
   // folds nothing. The readers hear only a script's last move (dom/focus.js,

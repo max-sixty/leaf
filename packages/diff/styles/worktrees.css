@@ -165,6 +165,14 @@ lf-worktree[inert][aria-busy] {
   overflow-wrap: anywhere;
 }
 
+.lf-worktree-ref,
+.lf-worktree-stats > span,
+.lf-worktree-path code {
+  direction: ltr;
+  text-align: match-parent;
+  unicode-bidi: isolate;
+}
+
 .lf-worktree-ref:empty {
   display: none;
 }

@@ -27,6 +27,7 @@ from render_harness import (
     panel_field,
     panel_view,
     told,
+    wait_until_ready,
     write,
 )
 
@@ -169,9 +170,8 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
 ):
     """A tab whose session ended says, once its server stops, how to get the page back,
     whether it read that the session had ended or was hidden behind the terminal and
-    couldn't. A pick made then says that this tab keeps it, and a comment's receipt that
-    it sends when the page is back, with no error and no title on its way. Both reach
-    the log once a server answers again."""
+    couldn't. A pick made then and a comment's receipt say that this tab keeps them, with
+    no error and no title on its way. Both reach the log once a server answers again."""
     url = serve(QUESTION_PAGE)
     record_claim(serve.page_dir)
     page = open_page(browser, url)
@@ -192,7 +192,7 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     expect(leaf).to_have_attribute("aria-label", offline)
 
     page.locator("#br-steel .lf-pick").click()
-    expect_panel_says(page, "Kept in this tab until the page is back")
+    expect_panel_says(page, "Not sent yet")
     # Only this tab holds the pick, so leaving it asks first.
     assert not page.evaluate(
         "dispatchEvent(new Event('beforeunload', { cancelable: true }))"
@@ -202,7 +202,7 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     write(page_comment(page), words)
     page.keyboard.press("ControlOrMeta+Enter")
     expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
-        "Sends when the page is back"
+        "Not sent yet"
     )
     expect(page.locator(".lf-thread-name-pending")).to_have_count(0)
     expect(leaf).to_have_attribute("aria-label", offline)
@@ -221,4 +221,24 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
         failure="what the user did never reached the reopened page",
     )
     expect(leaf).not_to_have_attribute("aria-label", offline)
+    consume_browser_errors(page, ChromiumSays("net::ERR"))
+
+
+def test_the_browser_stores_no_state_answer(browser, serve):
+    """Chrome restores a tab from what it stored, server or none, so an answer stored
+    here would draw a question answered since as still open."""
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
+    with page.expect_request("**/api/state") as read:
+        page.goto(page.url)
+    wait_until_ready(page)
+    named = {
+        name: value for name, value in read.value.headers.items() if name[:5] == "leaf-"
+    }
+    stored = page.evaluate(
+        """headers => fetch("api/state", {
+          cache: "only-if-cached", mode: "same-origin", headers
+        }).then(() => true, () => false)""",
+        named,
+    )
+    assert not stored
     consume_browser_errors(page, ChromiumSays("net::ERR"))

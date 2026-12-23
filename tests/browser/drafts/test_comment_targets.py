@@ -11,6 +11,7 @@ from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
 from render_harness import (
     LONG_PAGE,
+    WORD_AT,
     draft_control,
     expect_panel_says,
     heard_draft,
@@ -19,6 +20,7 @@ from render_harness import (
     open_page,
     open_threads,
     resized,
+    select,
     select_words,
     selection_field,
     sending,
@@ -92,6 +94,40 @@ def test_completed_page_selection_opens_its_own_comment(browser, serve):
         page.keyboard.press("Escape")
         page.locator("#earlier").click(modifiers=["Alt"])
         expect(field).to_have_js_property("value", "Words about the earlier subject")
+        page.keyboard.press("Escape")
+
+
+def test_words_selected_in_a_label_open_comment_after_another_control(browser, serve):
+    """Words selected in a label open Comment on them while another control has focus,
+    including where the label's click moves focus to the scroller around it."""
+    option = '<label><input type="radio" name="plan"> List <small id="{}">One row for every file.</small></label>'
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Words in a label",
+                '<p><button id="elsewhere" type="button">Refresh</button></p>'
+                f"<p>{option.format('plain')}</p>"
+                '<div class="lf-scroll" style="height:72px;overflow:auto">'
+                f"{option.format('boxed')}{'<br>Another line.' * 40}</div>",
+            )
+        ),
+    )
+    box = page.locator(".lf-anchored-comment-box")
+    for label, gesture, words in (
+        ("plain", "drag", "row for every"),
+        ("plain", "double-click", "row"),
+        ("boxed", "drag", "row for every"),
+    ):
+        page.locator("#elsewhere").click()
+        expect(page.locator("#elsewhere")).to_be_focused()
+        row = page.evaluate(WORD_AT, [label, "row"])
+        every = page.evaluate(WORD_AT, [label, "every"])
+        if gesture == "drag":
+            select(page, (row["x"] + 1, row["y"]), (every["right"] - 1, every["y"]))
+        else:
+            page.mouse.dblclick((row["x"] + row["right"]) / 2, row["y"])
+        expect(box).to_have_attribute("aria-label", f"Respond to “{words}”")
         page.keyboard.press("Escape")
 
 

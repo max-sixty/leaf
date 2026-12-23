@@ -30,19 +30,16 @@ const watch = (controls           )        => {
 /** Watch the controls a press on `el` is aimed *past*, of those `sel` matches: the ones
  *  sharing its row, standing on the same line, and rendered at both ends of the
  *  gesture. A target margin entry's row is its cluster; contribution and options
- *  wrappers do not split the visible row. The playground's action group can wrap in a
- *  narrow rail, but its controls still share that group. Other controls use their
- *  parent. Identity holds across the press and the measure is on the screen: moving
- *  the containing row carries every neighbour out from under the user's aim too. */
+ *  wrappers do not split the visible row. Other controls use their parent. Identity
+ *  holds across the press and the measure is on the screen: moving the containing row
+ *  carries every neighbour out from under the user's aim too. */
 export function watchNeighbours(el         , sel        )        {
   const band = el.getBoundingClientRect();
   const sameLine = (n         ) => {
     const r = n.getBoundingClientRect();
     return Math.min(r.bottom, band.bottom) - Math.max(r.top, band.top) > 1;
   };
-  const cluster = el.closest(
-    ".lf-margin-cluster, .lf-diff-file, .lf-playground-actions",
-  );
+  const cluster = el.closest(".lf-margin-cluster, .lf-diff-file");
   const candidates = cluster
     ? [...cluster.querySelectorAll(sel)]
     : [...el.parentElement .children]
@@ -51,10 +48,7 @@ export function watchNeighbours(el         , sel        )        {
   return watch(
     candidates
       .filter((n) => n !== el && !n.contains(el) && !el.contains(n))
-      .filter(
-        (n) =>
-          rendered(n) && (cluster?.matches(".lf-playground-actions") || sameLine(n)),
-      ),
+      .filter((n) => rendered(n) && sameLine(n)),
   );
 }
 

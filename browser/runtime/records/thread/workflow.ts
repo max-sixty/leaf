@@ -64,7 +64,7 @@ const REASON_WORDS: Record<NonNullable<Workflow["reason"]>, string> = Object.fre
   stopped: "Stopped",
   quiet: "Gone quiet",
   undelivered: "Still queued",
-  terminal: "Waiting in the terminal",
+  terminal: "Waiting for you in the terminal",
   handed_back: "Not answered",
 });
 
@@ -79,10 +79,10 @@ export const RESOLVED = leafSays("Resolved");
 // in the agent's own window says so, whether the agent has started it or not, one a
 // harness gave up on says it wasn't answered, and an unpicked update on an unheld local
 // page says the page has no agent, and that the update is saved once the log has it. A
-// send the server hasn't taken says when it goes while the server can't be reached.
+// send the server hasn't taken says the tab keeps it while the server can't be reached.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafSays("Sends when the page is back");
+  if (workflow.unsent) return leafSays("Not sent yet");
   const { state, reason } = workflow;
   if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
   if (state === "stalled")

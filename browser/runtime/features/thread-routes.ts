@@ -9,9 +9,10 @@
    thread there by request; else the page's drawings, the seat with its Resolved
    disclosure opening for a resolved thread, then the card; else the primary as the
    last resort. A message part lands on its message there, or on the thread where the
-   message has no row of its own (focus.js, `threadFocusDestination`). A route the
-   user's gesture starts is one navigation (anchor-travel.js, `navigations`), an Effect
-   whose waits a newer navigation interrupts, ending an open under way in the primary.
+   message has no row of its own (records/thread/focus.js, `threadFocusDestination`). A
+   route the user's gesture starts is one navigation (anchor-travel.js, `navigations`),
+   an Effect whose waits a newer navigation interrupts, ending an open under way in the
+   primary.
 
    A route to the page alone (`reader: "page"`), Show on page's, skips the primary
    first and records the page's drawing it opens as a card asked for, so a window
@@ -48,9 +49,9 @@
 
    A command retains its original intent through placement
    and returns its actual focus destination. A route that names no part lands where
-   opening a thread does (focus.js, `openingPart`), on a seat, a card or the primary
-   alike: a Page Map row and Show on page, by a press in the reply and by a key on the
-   thread.
+   opening a thread does (records/thread/focus.js, `openingPart`), on a seat, a card or
+   the primary alike: a Page Map row and Show on page, by a press in the reply and by a
+   key on the thread.
    `travel: false` keeps the page under the gesture while revealing its destination;
    `history: false` arrives at an address the browser already navigated to, revealing
    its passage without adding another return stop.
@@ -1128,10 +1129,10 @@ export function createThreadRoutes(
   // diff's file filter does, gives them up to this press rather than after the route's
   // awaits (dom/widget-elements.js, `reveal`). Each offers the other back in the
   // choice's notice, and lands the user by the route every opening takes, in the reply
-  // where they were writing it (focus.js, `openingPart`). Where the page draws no view
-  // of the thread, as a phone-width window does, Show on page lands on the thread's
-  // place (`reader: "page"`) and the thread closes, keeping its reply's words as a
-  // close does; a route that lands nowhere leaves the user where they were.
+  // where they were writing it (records/thread/focus.js, `openingPart`). Where the page
+  // draws no view of the thread, as a phone-width window does, Show on page lands on
+  // the thread's place (`reader: "page"`) and the thread closes, keeping its reply's
+  // words as a close does; a route that lands nowhere leaves the user where they were.
   function moveThread(id: string, to: "panel" | "page") {
     const thread = threadNamed(id, readAtom(threadStateAtom));
     if (!thread) return;

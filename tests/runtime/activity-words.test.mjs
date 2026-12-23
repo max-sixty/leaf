@@ -158,7 +158,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
       observed_kind: "terminal",
     }),
   );
-  assert.equal(status.explanation, "Waiting in the terminal (just now)");
+  assert.equal(status.explanation, "Waiting for you in the terminal (just now)");
   assert.equal(status.actionableWork, "terminal");
   // The wait leads the sentence it interrupts.
   assert.equal(
@@ -170,7 +170,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
         observed_kind: "terminal",
       }),
     ).summary,
-    "Waiting in the terminal — Writing the page",
+    "Waiting for you in the terminal — Writing the page",
   );
   assert.equal(
     pageStatus(readAtom, state({ ...WORKING, observed_kind: "working" }))
@@ -265,8 +265,8 @@ test("a page nobody holds says so without the agent", () => {
     [idle.summary, idle.explanation, idle.adds],
     [
       "No agent; answers saved",
-      "No agent is on this page. Answers and comments are saved. Go back to the agent's session, or start a new one, and ask it to take over this page.",
-      "Go back to the agent's session, or start a new one, and ask it to take over this page.",
+      "No agent is on this page. Answers and comments are saved. Ask any session to take over this page.",
+      "Ask any session to take over this page.",
     ],
   );
   assert.equal(idle.tone, "");
@@ -283,7 +283,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(waiting.asks, true);
   assert.equal(
     waiting.explanation,
-    "No agent is on this page. Answers and comments are saved. Go back to the agent's session, or start a new one, and ask it to take over this page.",
+    "No agent is on this page. Answers and comments are saved. Ask any session to take over this page.",
   );
   const hosted = pageStatus(readAtom, {
     ...state(RECLAIM),
@@ -345,7 +345,7 @@ test("only words the agent wrote are in its voice", () => {
   assert.deepEqual(
     waiting.summaryParts.map((part) => [part.text, part.voice, Boolean(part.source)]),
     [
-      ["Waiting in the terminal", "leaf", false],
+      ["Waiting for you in the terminal", "leaf", false],
       [" — ", "leaf", false],
       ["revising the plan", "agent", true],
     ],
@@ -357,17 +357,15 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     kind: "unreachable",
     tone: "blocked",
     summary: "Lost the connection — reconnecting",
-    explanation:
-      "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
+    explanation: "Lost the connection — reconnecting",
     adds: "",
   });
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
     tone: "blocked",
-    summary: "This tab lost access — open the link again",
-    explanation:
-      "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.",
-    adds: "Keep this tab open so changes made here go through.",
+    summary: "This tab lost access — open its link in a new tab",
+    explanation: "This tab lost access — open its link in a new tab",
+    adds: "",
     asks: true,
   });
   assert.deepEqual(
@@ -395,8 +393,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 test("an unreachable local page says how to get it back, without On lists", () => {
   const unreachable = (reading) =>
     pageStatus(readAtom, reading, { reach: "unreachable" });
-  const adds =
-    "This tab reconnects once the page is back. If Claude has quit, start it and ask for this page. Keep this tab open so changes made here go through.";
+  const adds = "If Claude has quit, start it and ask for this page.";
   const offline = {
     kind: "unreachable",
     summary: "Page offline — ask Claude for it",

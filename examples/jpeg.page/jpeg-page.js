@@ -14,6 +14,9 @@ let a,
 const say = (element, words) => {
   if (element.textContent !== words) element.textContent = words;
 };
+const set = (input, value) => {
+  if (input.value !== value) input.value = value;
+};
 const quality = () => Number($("quality").value);
 const chosen = () => $("chosen").value.split(",").map(Number);
 const partId = (r, c, q) => `block:r${r}c${c}-q${q}`;
@@ -77,7 +80,7 @@ function build() {
       reveal: (id) => {
         const p = parse(id);
         if (!p || !inside(p)) return;
-        $("quality").value = p[2];
+        set($("quality"), String(p[2]));
         choose(p[0], p[1]);
         draw();
       },
@@ -192,7 +195,7 @@ function inspect() {
   );
 }
 function choose(r, c) {
-  $("chosen").value = `${clamp(r, 1, ROWS)},${clamp(c, 1, COLS)}`;
+  set($("chosen"), `${clamp(r, 1, ROWS)},${clamp(c, 1, COLS)}`);
   inspect();
 }
 

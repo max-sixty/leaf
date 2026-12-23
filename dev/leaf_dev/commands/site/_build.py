@@ -82,6 +82,7 @@ from leaf_website.server import (
 )
 
 BUNDLE_RUNTIME = ROOT / "worker" / "bundle-runtime.mjs"
+STORE_FORMAT = ROOT / "worker" / "src" / "store-format.json"
 
 # The card a link to a product page unfurls into, shot at the 1.91:1 an unfurler draws
 # by `leaf_dev.commands.site._demo`, relative to the asset tree. An example names its own
@@ -176,7 +177,7 @@ def check_links(out: Path) -> None:
             continue  # a layer file linked into every page that selects it
         read.add((stat.st_dev, stat.st_ino))
         public_module = "/" + module.relative_to(assets).as_posix()
-        imports = javascript_imports(module.read_bytes(), public_module, [])
+        imports = javascript_imports(module.read_bytes())
         for target in dict.fromkeys(target for _start, _end, target in imports):
             if target.startswith(release) and not resolves(target):
                 dead.append(f"{public_module} → {target}")
@@ -332,9 +333,10 @@ def publish_live_shells(
     # The Worker routes a page's namespace from here rather than from copies of its own.
     manifest = {
         "release": release,
-        # The Worker keys a visitor's private record by it, so the record outlives a
-        # deploy until the protocol moves (`worker/src/index.ts`).
-        "protocol": kernel_protocol(),
+        # The Worker keys a visitor's private record by the protocol and its own store's
+        # format, so the record outlives a deploy until either moves
+        # (`worker/src/routing.ts`).
+        "scope": f"{kernel_protocol()}.{STORE_FORMAT.read_text().strip()}",
         # The Worker keys a page's drafts store by it, so a release reads and replaces
         # only the stores written at its own drafts shape (`worker/src/storage.ts`).
         "drafts_format": DRAFTS.format,

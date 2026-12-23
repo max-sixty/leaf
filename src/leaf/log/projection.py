@@ -18,7 +18,6 @@ from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     decides,
     event_spec,
-    retirement_slots,
     same_state_definition,
     same_state_operation,
     state_definition,
@@ -26,7 +25,7 @@ from leaf.source.registry.contract import (
 )
 from leaf.source.registry.kernel import verb_writers
 from leaf.source.registry.schema import schema_error
-from leaf.source.structure import SourceDocument, enclosing_widgets
+from leaf.source.structure import SourceDocument
 
 
 def _reports(projection) -> list[dict]:
@@ -74,50 +73,6 @@ def _reports(projection) -> list[dict]:
 def canonical_reports(projection) -> list[dict]:
     """Normalize projected reports into the one report feed, in log order."""
     return sorted(_reports(projection), key=lambda report: report["seq"])
-
-
-def enclosing_slot(rec: dict, registry: dict):
-    """The innermost slot an element stands in and the widget whose decision
-    retires it, or None where it stands in neither. The element itself counts:
-    a slot's own id is the slot's, not the widget's around it."""
-    for node in (rec, *enclosing_widgets(rec)):
-        entry = registry.get(node["tag"]) or {}
-        holder = node["holder"]
-        if entry.get("retired-when") and holder and holder["tag"] in entry["owners"]:
-            return node, holder
-    return None
-
-
-def retirement_holders(parser: SourceDocument, registry: dict) -> list:
-    """Every widget the page carries that a decision can settle, and what each
-    outcome would retire: {"id", "tag", "retires": {outcome → ids}}. An id
-    belongs to a slot when the slot stands anywhere around it, found by walking
-    out of the id rather than down from the widget, so a paragraph three
-    elements deep in a slot is read like the slot's own.
-
-    Every outcome the registry declares gets a set, carried in the markup or
-    not: a suggestion that only inserts still retires its wrapper when accepted,
-    and a structure built from the slots the page happens to hold would have
-    nothing to license that with."""
-    declared = retirement_slots(registry)
-    holders = {}
-    for rec in parser.lf_elements:
-        wid = rec["attrs"].get("id")
-        if wid and rec["tag"] in declared:
-            holders[wid] = {
-                "id": wid,
-                "tag": rec["tag"],
-                "retires": {outcome: set() for outcome in declared[rec["tag"]]},
-            }
-    for wid, rec in parser.holders.items():
-        pair = enclosing_slot(rec, registry) if rec else None
-        if pair is None:
-            continue
-        slot, holder = pair
-        held = holders.get(holder["attrs"].get("id"))
-        if held is not None:
-            held["retires"][registry[slot["tag"]]["retired-when"]].add(wid)
-    return list(holders.values())
 
 
 NO_RECORD = object()

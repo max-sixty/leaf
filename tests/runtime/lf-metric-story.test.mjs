@@ -144,6 +144,11 @@ test("a bar fills to its max in the reading's tone, and a sparkline draws the se
     // reading between two gaps is a dot.
     assert.deepEqual(paths(s), [[undefined, "M0,1L0,1L1,0.5M3,0L3,0M5,0.75L5,0.75"]]);
   });
+  // Without a reading in its series it says so rather than leave its place blank.
+  for (const none of [null, { value: 3 }, { value: 3, series: [null, null] }])
+    scene({ key: "pool", view: "spark", warn: "5" }, none, (s) => {
+      s.expect(Locator.className("lf-metric-value")).toHaveText("no data");
+    });
   const lag = { key: "lag", view: "spark", warn: "5", danger: "30" };
   scene(lag, { value: 1, series: [0, 1, 0, 1] }, (s) => {
     assert.deepEqual(paths(s), [[undefined, "M0,1L0,1L1,0.8L2,1L3,0.8"]]);

@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4460
-      handling_bytes: 2958
+      total_bytes: 4871
+      handling_bytes: 3369
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 5208
-      handling_bytes: 3077
+      total_bytes: 5619
+      handling_bytes: 3488
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 12583
+  delivery_clauses_distinct_total_chars: 13632
   typical_event_clause_chars:
-    comment_untitled: 2903
-    reply_titled: 3011
-    reaction_on_reply: 3614
-    action_page_question: 776
-    action_in_thread: 3062
+    comment_untitled: 3314
+    reply_titled: 3422
+    reaction_on_reply: 4025
+    action_page_question: 1334
+    action_in_thread: 3473
     resolve: 476
-    edit_rewrite: 3308
+    edit_rewrite: 3719
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -79,7 +79,7 @@ budget_summary:
     line_fork_idle: 998
     line_fork_running: 1059
     summary_fork: 2287
-    turn_end_check_static_without_page_text: 7608
+    turn_end_check_static_without_page_text: 7734
 
 delivery_clauses_index:
   c01:
@@ -154,7 +154,7 @@ delivery_clauses_index:
       - {"properties": {"text": {"minLength": 1}}}
     opening: 'The user rewrote their message `message`: `text` is the'
   c13:
-    chars: 285
+    chars: 365
     applies_to: [handling.edit]
     when:
       - {"properties": {"text": {"maxLength": 0}}}
@@ -237,7 +237,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c28:
-    chars: 2349
+    chars: 2760
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -265,7 +265,7 @@ delivery_clauses_index:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
   c33:
-    chars: 503
+    chars: 1061
     applies_to: [answering.status]
     when: [always]
     opening: It answers a page question and opens a task on you. The
@@ -543,13 +543,13 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5847
+    turn_end_check_md: 5973
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 6962
-    total_static_chars: 7608
+    writer_system: 6987
+    total_static_chars: 7734
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

@@ -677,8 +677,9 @@ def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, s
 # One line per inline shaping or external-mark mechanism: external links and bare
 # autolinks before punctuation (two external links on one paragraph also cover typing
 # inside the second without splitting its mark), kerning across hidden link/strike/escape
-# delimiters, HTML entities, media-only or empty external links, code spans holding spaces,
-# and an empty ATX heading.
+# delimiters, HTML entities, media-only or empty external links, spaces opening a link's
+# words at a row's start and after another space, code spans holding spaces, and an empty
+# ATX heading.
 GLYPH_PARITY_DRAFT = """Opening anchor line.
 
 ##
@@ -690,6 +691,8 @@ Kerning: T[o](#sec) [replay](#sec), ~~stray~~, V\\., and y\\, end.
 Entities: doesn&rsquo;t, sparkjoy&rsquo;s, T&rsquo;s, V&rsquo;s, &ldquo;A&rdquo;, end.
 
 Edge links: [![alt](/p.png)](https://example.com), tail and empty:[](https://example.com)tail.
+
+[ Spaces](#sec) that open a link, [ here](#sec) and [ ](#sec), end.
 
 Code spaces: a ` ` here, ` b` next, `c  d` then `e ` end, and `one
 two` wrapped.

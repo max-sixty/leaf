@@ -188,20 +188,20 @@ def draft_sections(n: int) -> str:
 
 def playground_sections(n: int) -> str:
     """`n` sections, each a question holding a playground: a range and a text field in
-    its aside, a preset, a preview whose card reads both, and an instruction."""
+    its form, a preset, a preview whose card reads both, and an instruction."""
     return page(
         "Playgrounds",
         "".join(
             f'<section id="s{g}"><h2>Card {g}</h2>'
             f'<lf-group id="q{g}" label="Which card {g}?">'
-            f'<lf-playground id="p{g}"><aside>'
-            f'<label id="radius-{g}">Radius <input type="range" name="radius" min="0"'
-            ' max="24" value="10" /></label>'
-            f'<label id="title-{g}">Title <input name="title" value="Field note" /></label>'
-            "</aside>"
+            f'<lf-playground id="p{g}" controls="top"><form>'
             f'<lf-playground-preset id="preset-{g}" label="Round">'
             '<lf-playground-setting for="radius" value="20"></lf-playground-setting>'
             "</lf-playground-preset>"
+            f'<label id="radius-{g}">Radius <input type="range" name="radius" min="0"'
+            ' max="24" value="10" /></label>'
+            f'<label id="title-{g}">Title <input name="title" value="Field note" /></label>'
+            "<button>Use these settings</button></form>"
             f'<article id="card-{g}"><p>A card with <output for="radius"></output>px'
             " corners.</p></article>"
             "<lf-playground-output>Build the card with"
@@ -940,7 +940,7 @@ COLLECTIONS: dict[str, Collection] = {
         lambda n: page(
             "Screenshot comparisons",
             "".join(
-                f'<lf-shot id="shot-{index}" alt="Run list before and after"'
+                f'<lf-shot id="shot-{index}" view="slider" alt="Run list before and after"'
                 ' before="/media/051bee487bfb5d13.png"'
                 ' after="/media/a99a1b63048502d0.png"></lf-shot>'
                 for index in range(n)

@@ -1695,7 +1695,7 @@ export function createMarginCard({
     prepare?: ((carry: boolean) => Element | null) | null;
     // The reader a route or the card's own opening asked for, which the card records
     // as the opening it shows; none where the opening already puts the thread in the
-    // card, as Leaf moving it back does (records/thread/destination.js, `carry`).
+    // card, as Leaf moving it back does (features/thread-routes.js, `carry`).
     reader?: ThreadReader | undefined;
   }) {
     const items = choice.items;

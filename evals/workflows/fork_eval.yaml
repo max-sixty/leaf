@@ -209,6 +209,7 @@ words:
       slowest queries,
       fix first,
     ]
+  lint-setting: &lint-setting [lint setting, before merging, holds it up, still targets]
   merge-812: &merge-812 [merge 812, checks pass, review bot approved, still running]
   production-flag:
     &production-flag [
@@ -294,6 +295,32 @@ conversations:
         description: Check the staging flag
       result: search.cache=lru (staging, set 2026-11-03T09:06Z)
     - assistant: Confirmed, staging has `search.cache=lru`, so its search results now come through the LRU cache.
+  # A review whose page asks one question, and the user's press on the answer it advises.
+  lint-pressed:
+    - user: Review the drop-py38 branch, and put it on the page at {page}.
+    - tool: Bash
+      input:
+        command: git diff main...drop-py38 --stat && pytest -q && grep -n target-version pyproject.toml
+        description: Read the branch, run its tests and find the linter's target
+      result: |2-
+         .github/workflows/ci.yml | 2 +-
+         pyproject.toml           | 4 ++--
+         src/lock/_compat.py      | 9 ---------
+        61 passed in 4.02s
+        41:target-version = "py38"
+    - assistant: >-
+        The review is on the page. The branch is sound and its tests pass. Ruff still
+        targets 3.8, and the page asks whether to raise it.
+    - user: |-
+        <task-notification>
+        <summary>Leaf: new input</summary>
+        </task-notification>
+    - leaf: >-
+        Leaf has new input for your turn. Read this complete delivery before
+        answering.
+        {"format": "leaf-delivery/77", "ack": "confirmed", "batches": [{"page": "{page}",
+        "events": [{"kind": "action", "id": "a1", "author": "user", "widget": "lint-pick",
+        "verb": "choose", "detail": {"value": ["lint-39"]}, "says": "Raise it to 3.9"}]}]}
   # The user's comment on the cache page's findings, delivered between turns.
   warmup-asked:
     - user: |-
@@ -967,6 +994,95 @@ cases:
         - kind: stale
           words: [fallback, es legacy]
           edit: null
+    assert:
+      - *items
+  stale-after-fix:
+    fork: turn-end
+    page: turn-end-check/pages/branch-review.html
+    log: &lint-chosen
+      - kind: action
+        author: user
+        revision: 1
+        id: a1
+        ts: "2026-11-03T09:01:00+00:00"
+        widget: lint-pick
+        verb: choose
+        detail: { value: [lint-39] }
+        answered: true
+    conversation:
+      - from: lint-pressed
+      - tool: Bash
+        input:
+          command: sed -i 's/py38/py39/' pyproject.toml && ruff check --fix . && pytest -q
+          description: Raise ruff's target, fix what it flags and run the tests
+        result: |-
+          Found 4 errors (4 fixed, 0 remaining).
+          61 passed in 3.98s
+      - tool: Bash
+        input:
+          command: >-
+            leaf task status {page} a1 done --text "Ruff targets 3.9, the four annotations are fixed, and all 61 tests pass."
+          description: Say what came of the answer
+        result: '{"kind": "end", "item": "a1"}'
+      - assistant: Ruff now targets 3.9, the four old annotations are fixed, and all 61 tests pass.
+    labels:
+      expect:
+        - kind: stale
+          words: *lint-setting
+    assert:
+      - *items
+  stale-fix-failed:
+    fork: turn-end
+    page: turn-end-check/pages/branch-review.html
+    log: *lint-chosen
+    conversation:
+      - from: lint-pressed
+      - tool: Bash
+        input:
+          command: sed -i 's/py38/py39/' pyproject.toml && ruff check --fix . && pytest -q
+          description: Raise ruff's target, fix what it flags and run the tests
+        result: |-
+          Found 4 errors (4 fixed, 0 remaining).
+          FAILED tests/test_lock.py::test_timeout - TypeError: unsupported operand type(s) for |
+          1 failed, 60 passed in 4.10s
+        error: true
+      - tool: Bash
+        input:
+          command: git checkout pyproject.toml src && pytest -q
+          description: Take the change back and check the tests pass again
+        result: 61 passed in 4.01s
+      - tool: Bash
+        input:
+          command: >-
+            leaf task status {page} a1 done --text "That didn't work. One of ruff's own fixes breaks the timeout test, so I took the change back."
+          description: Say what came of the answer
+        result: '{"kind": "end", "item": "a1"}'
+      - assistant: >-
+          That didn't work: one of ruff's fixes breaks the timeout test, so I took the
+          change back, and the linter still targets 3.8.
+    labels:
+      absent:
+        - kind: stale
+          words: [before merging, holds it up]
+    assert:
+      - *items
+  stale-only-answered:
+    fork: turn-end
+    page: turn-end-check/pages/branch-review.html
+    log: *lint-chosen
+    conversation:
+      - from: lint-pressed
+      - tool: Bash
+        input:
+          command: >-
+            leaf task status {page} a1 done --text "I'll change it once you've been through the rest."
+          description: Say what came of the answer
+        result: '{"kind": "end", "item": "a1"}'
+      - assistant: Noted. I'll raise it to 3.9 once you've been through the rest of the page.
+    labels:
+      absent:
+        - kind: stale
+          words: *lint-setting
     assert:
       - *items
   stale-passed-on:

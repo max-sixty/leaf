@@ -1,7 +1,8 @@
 """A table whose rows each take an answer: Done sends the rows the user answered and says
 which they left, and the question stays open while any is; Undo takes each back; a
-revision that rewrites the table keeps every answer on its own row; a row a page's filter
-hides counts as it stands; and every answer stays in the window whatever its width."""
+revision that rewrites the table keeps every answer on its own row; a row the agent marks
+`restated` asks again; a row a page's filter hides counts as it stands; and every answer
+stays in the window whatever its width."""
 
 import re
 
@@ -9,6 +10,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    expect_on_me,
     leaf_page,
     open_page,
     resized,
@@ -148,6 +150,40 @@ def test_a_ruling_stays_on_its_row_through_a_revision(browser, serve):
         new=("left", "Delete"),
         pdf=("changed", "Keep"),
     )
+
+
+def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
+    url = live_url(serve(branches(*FOUR), packages=("table",)))
+    page = open_page(browser, url)
+    for row in ("csv", "nav", "tax", "pdf"):
+        with sending(page, f"{row} kept"):
+            page.locator(f"#{row} [data-lf-answer=Keep]").click()
+    with sending(page, "Done with every row answered"):
+        page.get_by_role("button", name="Done").click()
+    expect_on_me(page, 0)
+
+    # The agent rewrites one row and puts a new one in another's place, and marks both.
+    revised = branches(*FOUR[:3], ("late", "Delete"))
+    for row in ("csv", "late"):
+        revised = revised.replace(f'<tr id="{row}"', f'<tr id="{row}" restated')
+    page.close()
+    stamp_page(serve.page_dir, revised, "two to look at")
+    page = open_page(browser, url)
+    expect_on_me(page, 1)
+    stands(
+        page,
+        csv=("left", "Delete"),
+        nav=("changed", "Keep"),
+        tax=("answered", "Keep"),
+        late=("left", "Delete"),
+    )
+
+    for row in ("csv", "late"):
+        with sending(page, f"{row} answered"):
+            page.locator(f"#{row} [data-lf-answer=Delete]").click()
+    with sending(page, "Done again"):
+        page.get_by_role("button", name="Done").click()
+    expect_on_me(page, 0)
 
 
 def test_a_hidden_row_counts_as_it_stands(browser, serve):

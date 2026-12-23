@@ -199,7 +199,7 @@ FAILURE_ANSWERS = {
         "The agent's turn ended without an answer. Send it again to retry."
     ),
 }
-CROWDED = "This demo is crowded right now, so your answer will take longer than usual."
+CROWDED = "The demo is busy, so your answer will take longer."
 # The one code the container writes from its own reading of a turn it followed. The
 # rest arrive from the Worker, whose type for the codes it sends leaves this one out
 # (`worker/src/agent.ts`), so that a failure answer claiming a turn was observed comes only
@@ -594,7 +594,7 @@ class HostedTurn:
         self.fault: dict | None = None
         self.started = time.monotonic()
         self.first_notification = False
-        self.refusals = 0
+        self.crowded = False
         self.announced = False
         self.item_started_at: dict[str, int] = {}
         # What the turn's model requests read and wrote, summed over the requests.
@@ -674,21 +674,23 @@ class HostedTurn:
         """Record what one notification said: the turn's token use, the timing of
         each item it starts and completes, and how each of the plugin's hooks ran.
 
-        The visitor reads two of them as progress messages (`say`): the second refusal
-        in a row for the model's rate limit, since no notification says how long Codex
-        will wait, and the agent's first message that Codex marks `commentary`, which
-        says what it is about to do. Any other message may be the one that closes the
-        turn, so it isn't shown."""
+        The visitor reads two of them as progress messages (`say`): a refusal for the
+        model's rate limit, unless that line is the last one said, and the agent's
+        first message that Codex marks `commentary`, which says what it is about to do.
+        Any other message may be the one that closes the turn, so it isn't shown."""
         method = message.get("method")
         params = message.get("params") or {}
         if not self.first_notification:
             self.first_notification = True
             self.record("turn_first_notification", durationMs=self.elapsed())
         if method == "error":
-            if params["willRetry"] and rate_limited(params["error"]):
-                self.refusals += 1
-                if self.refusals == 2:
-                    self.say(CROWDED)
+            if (
+                params["willRetry"]
+                and rate_limited(params["error"])
+                and not self.crowded
+            ):
+                self.crowded = True
+                self.say(CROWDED)
         elif method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
@@ -714,7 +716,6 @@ class HostedTurn:
         ):
             item = params["item"]
             if method == "item/started":
-                self.refusals = 0
                 at = params["startedAtMs"]
                 self.item_started_at[item["id"]] = at
                 self.record(
@@ -745,6 +746,7 @@ class HostedTurn:
                 and not self.announced
             ):
                 self.announced = True
+                self.crowded = False
                 self.say(collapse(item["text"]))
 
     def say(self, line: str) -> None:
@@ -1555,8 +1557,9 @@ class WebsitePageEndpoint(PageEndpoint):
     def _answer(self, route, prepare=None) -> Response:
         """Answer as any page server does, once the page store holds the page as the
         route left it (`storage.Publications`). A publication that fails fails the
-        request, as any fault does. A read changes nothing of the visitor's, so it
-        waits for no publication already under way, as of the agent's last edit."""
+        request, as any fault does. A read changes nothing of the visitor's, so it waits
+        for a publication already under way, as of the agent's last edit, only where the
+        store lacks an event of theirs (`Publications.settle`)."""
         publications = self.publications
         if publications is None:
             answer = super()._answer(route, prepare)

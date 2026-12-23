@@ -296,7 +296,7 @@ def _local_resource(value: str) -> tuple[str, str] | None:
 
     A pure reading of the value, asked of every attribute a document carries, so it
     is kept by value: a layer's examples and a page's revisions repeat the same
-    attributes, each of which costs two WHATWG parses."""
+    attributes, each of which costs a WHATWG parse."""
     try:
         return resource_reference(value, "/index.html")
     except ReferenceError:
@@ -446,6 +446,8 @@ class SourceDocument:
         self.data = source.encode("utf-8")
         self.digest = f"sha256:{hashlib.sha256(self.data).hexdigest()}"
         self.all_ids = []
+        # Ids this revision marks `restated`.
+        self.restated = set()
         # {tag, line, attrs, parent, direct, children, text, body, holder}
         self.lf_elements = []
         self.samples = []
@@ -461,6 +463,8 @@ class SourceDocument:
         # The record of each lf-* element, by where its start tag begins, for the
         # authoring walk: the parser hands out a new object per visit of an element.
         self._records = {}
+        self._controls = []
+        self._forms = {}
         tree = (
             turbohtml.parse_fragment(
                 source, context="template", scripting=True, source_locations=True
@@ -473,6 +477,9 @@ class SourceDocument:
         for child in self.tree.children:
             if isinstance(child, turbohtml.Element):
                 self._index(child, holder=None, in_svg=False)
+        if self.lf_elements:
+            for control in self._controls:
+                self._sends(control)
 
     @property
     def title(self) -> str:
@@ -538,6 +545,8 @@ class SourceDocument:
             if identity:
                 self.all_ids.append(identity)
                 self.holders[identity] = holder
+                if "restated" in attrs:
+                    self.restated.add(identity)
             if tag.startswith("lf-"):
                 parent = element.parent
                 record = {
@@ -553,11 +562,17 @@ class SourceDocument:
                     "text": False,
                     "body": "",
                     "holder": holder,
+                    "sends": [],
                 }
                 self.lf_elements.append(record)
                 self._records[_start(element)] = record
                 if identity:
                     self.holders[identity] = record
+
+        if located and tag in ("button", "input"):
+            self._controls.append(element)
+        if located and tag == "form" and (named := element.attrs.get("id")):
+            self._forms.setdefault(named, element)
 
         if in_svg or (located and tag == "svg"):
             for child in element.children:
@@ -573,6 +588,58 @@ class SourceDocument:
 
         if tag == "template" and "data-sample" in element.attrs:
             self._sample_resources(element)
+
+    def _sends(self, control) -> None:
+        """Note on each lf-* element round both a submit button and its form where the two
+        stand (`sends`, which `sends_form` reads against a vocabulary). HTML decides which
+        buttons submit, except that an image button doesn't count here, and in which form:
+        the one its `form` names, or else the one around it. `method="dialog"` closes a
+        dialog and sends nothing. `lf-playground.ts` (`sends`) reads the same fact as it
+        draws."""
+        kind = (control.attrs.get("type") or "").lower()
+        invokes = "command" in control.attrs or "commandfor" in control.attrs
+        if (
+            kind in ("button", "reset")
+            or (control.tag == "input" and kind != "submit")
+            or (kind != "submit" and invokes)
+        ):
+            return
+        around = [at for at in control.ancestors if isinstance(at, turbohtml.Element)]
+        form = (
+            self._forms.get(control.attrs["form"])
+            if "form" in control.attrs
+            else next((at for at in around if at.tag == "form"), None)
+        )
+        if form is None:
+            return
+        method = control.attrs.get("formmethod", form.attrs.get("method")) or ""
+        if method.lower() == "dialog":
+            return
+        within = [at for at in form.ancestors if isinstance(at, turbohtml.Element)]
+        holders = tuple(
+            next((rec for at in found if (rec := self._record_of(at))), None)
+            for found in (within, around)
+        )
+        if None in holders or any(
+            at.tag == "template" and self._source_element(at) for at in within + around
+        ):
+            return
+        for record in self._chain(holders[0]):
+            if any(record is other for other in self._chain(holders[1])):
+                record["sends"].append(holders)
+
+    def _record_of(self, element) -> dict | None:
+        return (
+            self._records.get(_start(element))
+            if self._source_element(element)
+            else None
+        )
+
+    @staticmethod
+    def _chain(record: dict | None):
+        while record is not None:
+            yield record
+            record = record["holder"]
 
     @staticmethod
     def _record_direct_contents(record: dict, element) -> None:
@@ -639,15 +706,6 @@ class SourceDocument:
         return {r["attrs"]["id"]: r for r in self.lf_elements if r["attrs"].get("id")}
 
     @property
-    def restated(self) -> set:
-        """Ids this revision marks `restated`."""
-        return {
-            rec["attrs"]["id"]
-            for rec in self.lf_elements
-            if rec["attrs"].get("id") and "restated" in rec["attrs"]
-        }
-
-    @property
     def overruled(self) -> set:
         """Ids this revision declares it keeps its own state on, over a worker's
         report in force — the agent writer's mirror of `restated`."""
@@ -668,11 +726,6 @@ class SourceDocument:
     def reserved_ids(self) -> list:
         """Ids that trespass on the runtime's own namespace (see id_errors)."""
         return sorted({i for i in self.all_ids if i.startswith("lf-")})
-
-    @property
-    def spaced_ids(self) -> list:
-        """Ids holding ASCII whitespace, which HTML forbids in one (see id_errors)."""
-        return sorted({i for i in self.all_ids if not ASCII_WHITESPACE.isdisjoint(i)})
 
 
 def enclosing_widgets(rec: dict):
@@ -696,12 +749,27 @@ def shown_in(rec: dict, registry: dict) -> bool:
     )
 
 
+def sends_form(rec: dict, registry: dict) -> bool:
+    """Whether the user can send a form from inside this element by its own submit button.
+    A form or button that stands in an exhibit, or in another element of the same kind,
+    is that element's."""
+
+    def owns(holder: dict) -> bool:
+        while holder is not rec:
+            entry = registry.get(holder["tag"], {})
+            if holder["tag"] == rec["tag"] or entry.get("exhibit"):
+                return False
+            holder = holder["holder"]
+        return True
+
+    return any(all(map(owns, holders)) for holders in rec["sends"])
+
+
 def quoted_in(rec: dict, registry: dict) -> bool:
     """Inside an element the registry marks `exhibit` where its condition holds, a
     widget is a mention rather than a use: it takes no input and asks nothing.
 
-    The holder chain answers it, which is the walk `projection.enclosing_slot` makes
-    and the one `quotedBy` makes over the DOM for a descriptor's own `quoted` flag.
+    The holder chain answers it, the walk `quotedBy` makes over the DOM for a descriptor's own `quoted` flag.
     Asked of `spoken` instead, containment became a question about the page's words:
     the reading that says what stands around one widget walks every character of the
     document to do it, so an action POST on a 90KB page spent forty milliseconds

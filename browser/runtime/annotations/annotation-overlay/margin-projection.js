@@ -1895,9 +1895,9 @@ export function createMarginProjection({
         const liveTarget = prevTarget?.isConnected ? prevTarget : null;
         let postBatch                      = null;
         // Commit the inventory, the opening's choice and the card's place in one batch, so
-        // `shownThreadAtom` and `MarginCard` never observe a transient `null` across row
-        // moves or Resolve, and no reading in between leaves a closing thread to the
-        // floating panel (records/thread/destination.js, `drawnAtom`).
+        // `MarginCard` never observes a transient `null` across row moves or Resolve, and
+        // no reading in between leaves a closing thread to the floating panel
+        // (records/thread/destination.js, `drawnAtom`).
         Atom.batch(() => {
           cardInventory.set(nextInventory);
           const decision = decideCardTransition({

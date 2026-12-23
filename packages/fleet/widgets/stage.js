@@ -98,7 +98,6 @@ export function makeStageMount     (callbacks
           const controller = new AbortController();
           const { signal } = controller;
           const entries = new Map                    ();
-          let activeKey                = null;
           let lastFocusSeq = initial.focusSeq;
           let useTick = 0;
 
@@ -111,14 +110,12 @@ export function makeStageMount     (callbacks
             const entry = key === null ? undefined : entries.get(key);
             const url = args.url || entry?.url;
             if (key === null || !url) {
-              activeKey = null;
               for (const entry of entries.values()) {
                 keeps(entry.iframe, "data-lf-active", null);
               }
               return;
             }
 
-            activeKey = key;
             useTick += 1;
             nameShownPage(key);
 
@@ -206,7 +203,7 @@ export function makeStageMount     (callbacks
 
             if (args.focusSeq !== lastFocusSeq) {
               lastFocusSeq = args.focusSeq;
-              const active = activeKey ? entries.get(activeKey) : undefined;
+              const active = entries.get(key);
               // Firefox ignores cross-origin `iframe.focus()` during a keydown task.
               if (active && !focusDestination(active.iframe, "move")) {
                 setTimeout(() => focusDestination(active.iframe, "move"));

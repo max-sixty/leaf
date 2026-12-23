@@ -19,6 +19,7 @@ import pytest
 from playwright.sync_api import expect
 from render_harness import sending
 
+from leaf.agents.presence import pages_reading
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import wait_until_ready
@@ -76,7 +77,7 @@ def _listing(browser, pages):
         if "pages=1" not in route.request.url:
             route.continue_()
             return
-        listing = json.dumps({"reading": "fixture", "pages": pages})
+        listing = json.dumps({"reading": pages_reading(pages), "pages": pages})
         route.fulfill(
             body=f"event: pages\ndata: {listing}\n\n", content_type="text/event-stream"
         )

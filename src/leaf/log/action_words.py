@@ -134,8 +134,11 @@ def widget_facts(
             if words := reading.spoken[i].words:
                 facts["names"][i] = fitted(words, SECTION_EXCERPT_CHARS)
         if (now := rewrite(event)) is not None:
-            stood = rewritten_bodies(projection.actions).get(widget)
-            facts["words"] = _changed(stood[1] if stood else by_id[widget]["body"], now)
+            unit = meaning["unit"]
+            _verb, stood = rewritten_bodies(projection.actions).get(
+                unit, (None, markup_value(unit, acted, by_id, {}))
+            )
+            facts["words"] = _changed(stood, now)
     if acted.get("unsent"):
         facts["sent"] = False
     return facts
@@ -178,8 +181,8 @@ def own_words(event: dict) -> list[str]:
     """What the user answered with in their own words (`$verbs.words`) in an action, or
     in the pick a Done confirms, or the paragraphs their edit changed. A verb with no
     record may name a field of its own `words`."""
-    record = (event["meaning"].get("state") or {}).get("record")
-    logged = record and record["kind"] != "body"
+    recorded = (event["meaning"].get("state") or {}).get("record")
+    logged = recorded and rewrite(event) is None
     return event["detail" if logged else "facts"].get("words", [])
 
 

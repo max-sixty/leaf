@@ -334,7 +334,7 @@ export const railStandsBeside = (target: Node) =>
   railStands(marginColumn()) && railBeside(enclosingScroller(target));
 // The column's edge the rail hangs off: the right of `main`'s prose. What stands right
 // of a box ending short of it stands over the column, not in the rail's margin.
-export const railEdge = () => proseRect(marginColumn()).right;
+const railEdge = () => proseRect(marginColumn()).right;
 // Where the margin right of `target` begins: that edge, or further out where `target`
 // stands in a block of the column wider than its prose.
 export const marginBeside = (target: Node) => {

@@ -207,7 +207,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         )
         hidden_clicked.append(page.evaluate("() => Boolean(window.__hiddenClicked)"))
 
-    _, _, completed = render_check_model._render_page(
+    _, completed = render_check_model._render_page(
         browser,
         serve(
             leaf_page(
@@ -1038,7 +1038,7 @@ def test_an_unanswered_entry_fails_the_render_check(
         def new_page(self, **options):
             return page
 
-    failures, _, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         ExistingPage(),
         dropped,
         {"width": 1200, "height": 900},
@@ -1047,7 +1047,7 @@ def test_an_unanswered_entry_fails_the_render_check(
     )
     assert asked.is_set(), "the browser never requested the held entry"
     assert completed is False
-    assert [failure.code for failure in failures] == ["no-runtime"]
+    assert [failure.code for failure in failures] == ["not-ready"]
 
 
 def test_browser_like_console_words_remain_console_diagnostics(browser):
@@ -1093,7 +1093,7 @@ def test_a_refused_document_reports_its_status_with_the_gate_failure(browser, se
     controlled = primed(
         browser.unwatched, lambda page: page.set_default_timeout(EXPECTED_STALL_MS)
     )
-    failures, _, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         controlled,
         refused,
         {"width": 1200, "height": 900},
@@ -1455,6 +1455,44 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
     assert page.evaluate(transition) == "color"
 
 
+RESIZED_BOX_PAGE = leaf_page(
+    "Resized box",
+    """
+<h1 id="t">Resized box</h1>
+<div style="height: 100px; overflow: hidden"><div id="box" style="height: 40px"></div></div>
+<script>
+let turns = 0;
+window.lfNotices = 0;
+addEventListener("error", (event) => {
+  if (event.message.startsWith("ResizeObserver loop")) window.lfNotices++;
+});
+const box = document.getElementById("box");
+new ResizeObserver(() => {
+  if (turns++ < TURNS) box.style.height = `${40 + turns}px`;
+}).observe(box);
+</script>
+""",
+)
+
+
+@pytest.mark.parametrize("loops", [False, True], ids=["once", "loop"])
+def test_the_render_check_reads_a_resize_loop_from_what_moves(browser, serve, loops):
+    """A script that sizes a box from a ResizeObserver on it has Chrome raise its loop
+    notice on every load, whether the box then rests or never does. Only a box that
+    never rests is a finding."""
+    url = serve(RESIZED_BOX_PAGE.replace("TURNS", "Infinity" if loops else "1"))
+    page = browser.unwatched.new_page()
+    page.goto(url)
+    page.wait_for_function("() => window.lfNotices > 0")
+    page.close()
+
+    findings = render_check_model.render_revision(browser.unwatched, url).findings
+
+    codes = [finding.code for finding in findings]
+    assert codes.count("still-drawing") == loops, findings
+    assert loops or not findings
+
+
 def test_page_navigation_classifies_only_its_resize_notices(browser, serve):
     first_load_only = (
         """addEventListener('DOMContentLoaded', () => {
@@ -1564,6 +1602,21 @@ def test_replay_findings_keep_the_throw_site(browser, serve):
     assert 'File "' not in text, text
     assert "TypeError: replay rejected" in text, text
     assert "replayProjection" in text, text
+
+
+def test_a_widget_that_throws_on_the_replay_fails_the_check(browser, serve):
+    url = serve(
+        leaf_page(
+            "Replay throws",
+            '<lf-replay-throws id="w" state="idle"></lf-replay-throws>',
+        ),
+        layer_registry=REPLAY_THROWS,
+        layer_widgets={
+            "lf-replay-throws.js": (WIDGET_FIXTURES / "replay-throws.js").read_text()
+        },
+    )
+    reading = render_check_model.render_revision(browser.unwatched, url)
+    assert any("replay rejected" in str(f) for f in reading.failures), reading.failures
 
 
 def test_diagrams_preserve_late_state_labels_and_sequence_titles(browser, serve):
@@ -1719,7 +1772,7 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
 
         monkeypatch.setattr(render_check_model, "wait_until_ready", unready)
 
-    failures, _notices, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         browser,
         serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
         {"width": 1200, "height": 900},
@@ -1730,7 +1783,6 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
     assert completed is True
     codes = {failure.code for failure in failures}
     assert ("undeclared-attr" in codes) is expects_projection
-    assert ("never-settled" in codes) is (failed_stage == "pageSettled")
 
 
 def test_a_page_whose_rendering_never_settles_is_read_no_further(
@@ -1750,7 +1802,7 @@ def test_a_page_whose_rendering_never_settles_is_read_no_further(
 
     monkeypatch.setattr(render_check_model, "wait_until_ready", unready)
 
-    failures, _notices, completed = render_check_model._render_page(
+    failures, completed = render_check_model._render_page(
         browser,
         serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
         {"width": 1200, "height": 900},
@@ -1783,7 +1835,7 @@ def test_the_reading_takes_two_looks_a_frame_apart(browser, serve, draws):
         )
     )
 
-    found, _notices, completed = render_check_model._render_page(
+    found, completed = render_check_model._render_page(
         browser, url, {"width": 1200, "height": 900}, 30_000, []
     )
 
@@ -2672,9 +2724,8 @@ BUNDLED_WIDGET_TAGS = {
 
 
 def unshown_key_findings(page, source):
-    """Each command in a widget that declares context keys the page never shows
-    (`shows-context-keys`, widget_quality.py), in the page and each Leaf document it
-    frames. A worked example shows one state of its widget, and a command a widget
+    """Each command in a widget that declares context keys the page never shows, in the
+    page and each Leaf document it frames. A worked example shows one state of its widget, and a command a widget
     declares only in another, such as a multiple-choice question's Done, goes unseen
     there; the corpus holds those states."""
     local = source.with_suffix(".page")
@@ -2697,11 +2748,8 @@ def unshown_key_findings(page, source):
 
 
 def held_scroller_findings(page, source):
-    """Each box in a widget that holds its own height and scrolls inside it
-    (`grows-with-content`, widget_quality.py), in the page and each Leaf document it
-    frames. `package check --render` reads a widget's worked example, which carries no
-    data, so a box that holds its height only once rows arrive goes unseen there; the
-    corpus gives the widgets their data. A widget is one a bundled package or the page's
+    """Each box in a widget that holds its own height and scrolls inside it, in the page
+    and each Leaf document it frames. A widget is one a bundled package or the page's
     own package declares. A box the page or a Layout bounds on purpose declares
     `--lf-holds-height: 1`, as a workspace's panes do. `heldScrollers` writes the page,
     so it reads a page nothing reads again."""

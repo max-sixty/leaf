@@ -1234,17 +1234,6 @@ TWO_HOLDER_PAGE = leaf_page(
 )
 
 
-# The two-holder page with a second, undecided trial beside the first: the instance a
-# module that invents settlement gets caught on, since on the decided one its mark
-# only repeats the log.
-TWO_HOLDER_SPARE_PAGE = TWO_HOLDER_PAGE.replace(
-    "</main>",
-    """<lf-trial id="th-spare">
-  <lf-current><p id="sp-now">The spare stands as it is.</p></lf-current>
-  <lf-proposed><p id="sp-next">The spare would move.</p></lf-proposed>
-</lf-trial>
-</main>""",
-)
 MARKDOWN_REPLY = """Two things, then the fix — details in https://example.com/notes.
 
 - the poll drops a response **behind** the one already rendered

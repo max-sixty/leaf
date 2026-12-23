@@ -76,7 +76,6 @@ import { visualActionAnchor } from "../visual-actions.js";
 import {
   box,
   boxDraftAtom,
-  boxHoldsWork,
   closeOptions,
   COMMENT_SESSION,
   draftNow,
@@ -512,17 +511,19 @@ export function letGoOfRest() {
  *  the sentence still exists, so it says so where it held any. */
 export function putAway(leaving: Leaving | null = null) {
   letGoOfRest();
-  const { on } = box.peek();
-  if (!on) return;
+  const draft = draftNow();
+  if (!draft) return;
+  const ctx = anchoredCommentBoxCtx(draft.anchor);
+  const unchanged = isQuoteAlone(loadDraft(ctx));
   sessions().cancelDictation(COMMENT_SESSION);
   sessions().keepSend(COMMENT_SESSION, null);
-  if (boxHoldsWork(readAtom)) noticeDraftKept();
+  if (!unchanged && (draft.text || draft.drawing)) noticeDraftKept();
   unfollow();
   endLanding();
   boxStands(false);
   shut(leaving);
   sessions().leave(COMMENT_SESSION);
-  if (isQuoteAlone(loadDraft(on.draft))) clearDraft(on.draft);
+  if (unchanged) clearDraft(ctx);
 }
 /** Escape hands a user in the box back to its subject. */
 export const putAwayBox = () =>

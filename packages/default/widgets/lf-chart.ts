@@ -390,9 +390,7 @@ const ChartSurface = Mount.makeStream(
                 const near = pointer && drawing.hit(pointer.x, pointer.y);
                 return drawing.partUnder(target, pointer, near ?? at);
               }
-              // The aim's outline stays the pointer's, which may ask for its point first.
-              if (by !== "pointer")
-                return at && drawing.part(POINT + datumOf(at), () => at);
+              if (by !== "pointer") return at && drawing.partAt(at);
               const under =
                 pointer &&
                 (!away || pressed) &&

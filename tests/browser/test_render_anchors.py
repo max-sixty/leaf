@@ -1945,7 +1945,7 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
     `language-*` class stays the color of its own ink. The quote below is written the way `leaf thread create`
     writes one — against the file — and spans a token boundary on its way back."""
     url = serve(CODE_PAGE)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     expect(page.locator("#walk-code .lf-code-line")).to_have_count(4)
 
     colors = page.evaluate(f"""() => {{

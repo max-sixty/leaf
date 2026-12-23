@@ -968,7 +968,7 @@ def test_the_field_s_digit_stands_in_the_options_column_while_it_holds_words(
     digits = page.locator(
         "#live-question :is(lf-option, .lf-options-write) > .lf-key-badge[data-lf-key-face]"
     )
-    expect(digits).to_have_text(["1", "2", "3"])
+    expect_key_faces(digits, "1", "2", "3")
     starts = "els => els.map((el) => el.getBoundingClientRect().x)"
     column, *rest = digits.evaluate_all(starts)
     assert rest == pytest.approx([column, column], abs=0.5)

@@ -473,19 +473,12 @@
     background: none;
   }
   @media screen {
-    :scope > .lf-diff-body code[data-code][data-lf-scroll-direction="rtl"] {
-      --lf-diff-gutter-edge: right;
-    }
     :scope
       > .lf-diff-body
       code[data-code][data-lf-more-before]
       span.lf-diff-line-number {
       background:
-        linear-gradient(
-          to var(--lf-diff-gutter-edge, left),
-          var(--lf-code-border) 1px,
-          transparent 1px
-        ),
+        linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
         var(--lf-ground);
     }
   }

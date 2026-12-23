@@ -9,6 +9,7 @@ from in_page import render_diff_controls, widget_preparation
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_navigation import line_key
 from render_harness import (
     consume_browser_errors,
     holding,
@@ -163,10 +164,12 @@ def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
         anchored=[("far", "Far thread.")],
     )
     page = open_page(browser, url)
-    datum = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    datum = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(datum).to_be_in_viewport()
     page.locator("h1").click()
-    render_diff_controls.go_to_datum_before_landing(page, '["app.py","new",1]')
+    render_diff_controls.go_to_datum_before_landing(
+        page, line_key("app.py", "new", "new")
+    )
     page.keyboard.press("t")
     arrival = render_diff_controls.datum_arrival.wait(page)
     assert arrival.json_value() == "arrived"
@@ -996,7 +999,12 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Tenant-scoped key computed once before the loop looks right.",
-            "anchor": {"element": "patch", "datum": '["uploader.py","new",4]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key(
+                    "uploader.py", "new", '    key = f"upload:{job.tenant_id}:{job.id}"'
+                ),
+            },
         },
     )
     reply = (

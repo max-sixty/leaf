@@ -1259,7 +1259,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     root_location.click()
     expect(group).not_to_have_attribute("open", "")
     context = page.locator(
-        'lf-diff [data-lf-datum=\'["gateway/limits.py","both",38,38]\']'
+        "lf-diff [data-lf-datum-label='gateway/limits.py · old line 38 · new line 38']"
     )
     expect(context).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
@@ -1274,7 +1274,9 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     expect(context).to_be_hidden()
     lines.nth(2).locator(".lf-call-location").click()
     expect(search).to_have_value("")
-    added = page.locator('lf-diff [data-lf-datum=\'["gateway/limits.py","new",40]\']')
+    added = page.locator(
+        "lf-diff [data-lf-datum-label='gateway/limits.py · new line 40']"
+    )
     expect(added).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
         "Opened gateway/limits.py:40 in the exact patch"
@@ -1348,7 +1350,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     )
     told(page)
     shifted = page.locator(
-        'lf-diff [data-lf-datum=\'["gateway/limits.py","both",100,102]\']'
+        "lf-diff [data-lf-datum-label='gateway/limits.py · old line 100 · new line 102']"
     )
     root_location.click()
     expect(shifted).to_be_in_viewport()

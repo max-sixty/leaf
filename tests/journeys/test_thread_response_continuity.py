@@ -4,7 +4,7 @@ import pytest
 from in_page import thread_response_continuity
 from interact_support import append_event
 from playwright.sync_api import expect
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     allow_clipboard,
     consume_browser_errors,
@@ -455,7 +455,11 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
                 + "</div></lf-pane>"
             )
         authored = leaf_page("Response continuity", contents)
-        anchor = {"element": "patch", "datum": '["app.py","new",1]', "source": "change"}
+        anchor = {
+            "element": "patch",
+            "datum": line_key("app.py", "new", 'return "new"'),
+            "source": "change",
+        }
         selector = "lf-diff .lf-page-thread"
     url = serve(authored)
     if place not in ("margin", "panel"):
@@ -464,7 +468,6 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
             "change",
             'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
         )
-        anchor["value"] = patch_value(serve.page_dir, "change")
     parent = append_event(
         serve.page_dir,
         {

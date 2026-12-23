@@ -42,7 +42,7 @@ from render_cases_layout import (
     assert_drawn_in,
     token_colour,
 )
-from render_cases_navigation import TARGETS_PAGE, patch_value
+from render_cases_navigation import TARGETS_PAGE, line_key
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
@@ -3187,11 +3187,8 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )

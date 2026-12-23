@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  builtIn,
   eachRenderedChild,
   eachRenderedElement,
   renderedParent,
@@ -182,4 +183,18 @@ test("a walk of elements steps over the text a slot is assigned", () => {
   } finally {
     host.remove();
   }
+});
+
+test("a form's fields don't stand in for its DOM properties", () => {
+  const form = document.createElement("form");
+  form.id = "ticket";
+  form.innerHTML = '<input name="id"><input name="children"><input name="parentNode">';
+  for (const name of ["id", "children", "parentNode"])
+    Object.defineProperty(form, name, { get: () => form.elements.namedItem(name) });
+  document.body.append(form);
+  assert.equal(builtIn(form, "id"), "ticket");
+  assert.equal(builtIn(form, "children").length, 3);
+  assert.equal(builtIn(form, "parentNode"), document.body);
+  assert.equal(upFrom(form), document.body);
+  form.remove();
 });

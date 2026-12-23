@@ -824,10 +824,6 @@ def lint_css(
         # the body's direct children without adding a body attribute, #6245) is
         # re-evaluated on writes below it whatever the subject (`root-has`).
         #
-        # Nor may such a `:has()` look for `*`, as `.file:has(> .bar > *) .meta` does: in
-        # Firefox each element that joins or leaves the box then walks all of it for the
-        # subject.
-        #
         # An `@scope` root is held to the same: `@scope (:has(> lf-toc))`, even under a
         # container query few pages meet, can make each style recalc in a Tab restyle the
         # whole page. A root names its element by a class, id
@@ -835,6 +831,10 @@ def lint_css(
         # element of that type, so with `@scope (div:has(> lf-toc))` adding or removing a
         # node inside any `div` can restyle the page. A root reaches only its subtree,
         # never its later siblings.
+        #
+        # A `:has()` before a rule's subject may not look for `*` either, as
+        # `.file:has(> .bar > *) .meta` does: in Firefox each element that joins or leaves
+        # the box then walks all of it for the subject.
         if want("css-has-typed-subject"):
             for sel in selectors:
                 if _has_untyped_after_has(sel):

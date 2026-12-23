@@ -5,12 +5,13 @@ A reply runs from the comment's admission to the reply's, both on the page serve
 clock. `turn_phases` splits that span into:
 
 - `busy`: where a turn was already running at the admission, the time until that turn's
-  next tool result that leaves no call out, or until the turn ends;
+  next tool result that leaves no call out, or until the turn ends. Where neither comes
+  before the pickup, there is no `busy`;
 - `delivery`: Leaf handing the comment over, until its `opened` pickup in the page's
   log. Where the agent ran tools before that pickup, as with Codex's queue, the harness
   had handed it a pointer to read. Delivery then ends at the end of `busy`, or at the
   first turn to start after the admission, and the tools are the agent's work;
-- `tool`: from a tool call until every call out has returned;
+- `tool`: from a tool call until every call out has returned or the turn ends;
 - `idle`: between turns, once `busy` or `delivery` is over;
 - `model`: the rest.
 
@@ -23,8 +24,9 @@ counts in both `leafMs` and `modelMs`, and the parts then add up to more than th
 
 All three read records in one form. `claude_code_records` and
 `claude_code_debug_records` make them from Claude Code's files, and the journey's
-modules make them from the other harnesses' streams. The records must be in order of
-`received_at`, since nothing here sorts them. Each has a `type`:
+modules make them from the other harnesses' streams. The caller passes them in order of
+`received_at`, since these three don't sort them. They read these `type`s and ignore any
+other:
 
 - `assistant` and `user`, whose content holds `tool_use` and `tool_result` parts;
 - `turn_start`, with the `origin` of the turn where the harness names one, and
@@ -215,8 +217,8 @@ def turn_phases(
 def command_spans(
     commands: list[dict], start: float, end: float
 ) -> list[tuple[float, float]]:
-    """When Leaf's `commands` records ran on a reply, from `start`, where the harness
-    took the comment, to `end`, the reply's admission."""
+    """When Leaf's `commands` records ran on a reply, from `start` to `end`, the
+    reply's admission."""
     return [
         (began, min(instant(command["ts"]), end))
         for command in commands
@@ -235,8 +237,7 @@ def covered(spans: list[tuple[float, float]]) -> float:
 
 
 def leaf_commands_ms(commands: list[dict], since: str, replied: str) -> int:
-    """The elapsed time Leaf's commands took on a reply from `since`, where the
-    harness took the comment (`command_spans`)."""
+    """The elapsed time Leaf's commands took on a reply from `since`."""
     spans = command_spans(commands, instant(since), instant(replied))
     return round(covered(spans) * 1000)
 
@@ -260,7 +261,7 @@ def reply_breakdown(
 
     A response's tool calls can run while it still streams. So consecutive model phases
     that come before the same `model_response` share one entry of `modelCalls`, and the
-    later ones are generation."""
+    later ones are generation where the first output is timed."""
     if picked_up is None:
         return None
     phases = _phases(records, admitted, picked_up, replied)
@@ -385,8 +386,8 @@ def pickup_wait(records: list[dict], admitted: str, picked_up: str) -> dict:
     in milliseconds and the `missedTurns` that ended in it without taking the comment.
     The `cause` is:
 
-    - `working`: a turn was running at the admission and took the comment at a
-      tool boundary, after the `calls` out in the wait;
+    - `working`: a turn was running at the admission and took the comment before it
+      ended, with the `calls` out in the wait;
     - `woken`: Leaf's watch woke the idle session;
     - `nudged`: Leaf's nudge started the turn;
     - `prompted`: the user's own prompt started the turn, so nothing of Leaf's

@@ -2577,6 +2577,14 @@ _TEXT = {
             else "in Threads, on no passage"
         )
     ),
+    # What `thread create --part` notes beside a thread on a part its visual didn't
+    # draw (`anchor_capture.drawn_part`): one the page shows on the whole visual, and
+    # one no drawing of the page could check.
+    "part-on-whole": lambda at, v: (
+        f"#{v['element']} drew no part {v['part']!r} {v['when']}, so the thread"
+        " stands on the whole visual until the visual draws that part; it drew"
+        f" {', '.join(v['drew'])}"
+    ),
     # What the render check says of an open thread on a part the page shows it
     # nowhere on (`anchor_capture.undrawn_threads`), as a reply's move or a revision
     # can leave one.
@@ -2595,6 +2603,10 @@ _TEXT = {
                 f" --element {v['element']}` without --part for the whole visual"
             )
         ),
+    ),
+    "unchecked-part": lambda at, v: (
+        f"Leaf couldn't read what #{v['element']} draws, so it didn't check part"
+        f" {v['part']!r}"
     ),
     "superseded-reply": _refuses(
         _SHOWN,

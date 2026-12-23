@@ -258,12 +258,13 @@ def _drawn_part(
     drawn: Drawn | None,
     *,
     checked: SourceCheck | None = None,
-) -> None:
-    """Refuse a thread on `part` in the visual `element` of `revision` that the page
-    would show nowhere (`anchor_capture.drawn_part`), as a capture refuses its target,
-    as `drawn` read the page (matching both `revision` and content `digest`), or else as
-    the page's render reading or visual cache of `revision` with the data the page holds
-    now read it. Raises `UndrawnPart` where neither read the visual."""
+) -> Finding | None:
+    """What the page drew says of a thread on `part` in the visual `element` of
+    `revision` (`anchor_capture.drawn_part`), as `drawn` read the page (matching both
+    `revision` and content `digest`), or else as the page's render reading or visual
+    cache of `revision` with the data the page holds now read it. Raises `UndrawnPart`
+    where neither read the visual, and refuses a part the page would show nowhere as a
+    capture refuses its target."""
     if checked is not None and not checked.revision.unchanged:
         assert checked.artifact is not None
         registry = checked.reading.registry
@@ -293,7 +294,7 @@ def _drawn_part(
             )
         drawing = Drawing(visuals, LAST_CHECKED)
     try:
-        drawn_part(element, part, drawing)
+        return drawn_part(element, part, drawing)
     except ValueError as err:
         raise Rejected(
             [
@@ -384,8 +385,7 @@ def open_thread(
         None if drawn is None else drawn.revision,
         transaction=page,
     )
-    if part:
-        _drawn_part(page_dir, revision, element, part, drawn)
+    placed = _drawn_part(page_dir, revision, element, part, drawn) if part else None
     asking = None
     if markup := drawn_markup(body):
         reading = message_reading(page_dir, revision)
@@ -407,7 +407,7 @@ def open_thread(
     record = append_admitted(page, event)[0]
     # The caller says them once the message stands, which a later gate could still
     # refuse.
-    return record, [quoted] if quoted else []
+    return record, [found for found in (placed, quoted) if found]
 
 
 class OwedAnswer(Exception):
@@ -1193,8 +1193,11 @@ def _compose_and_append(
         revision, anchor = None, None
     if relocating or markup:
         revision = revision or latest_revision(page_dir)
-    if part and revision is not None:
+    placed = (
         _drawn_part(page_dir, revision, element, part, drawn, checked=checked)
+        if part and revision is not None
+        else None
+    )
     if markup:
         # Every route that activates the saved source has activated or planned it by
         # now, so the markup is checked under the reading the reply is stored with.
@@ -1292,8 +1295,7 @@ def _compose_and_append(
     else:
         record, _ = append_admitted(page, event)
     # Said once the message stands, which a later gate could still refuse.
-    if quoted:
-        note(quoted)
+    note(*(found for found in (placed, quoted) if found))
     return record, activated
 
 

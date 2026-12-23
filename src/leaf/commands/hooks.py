@@ -68,12 +68,14 @@ records the ack of what its transcript shows entered the model's context
 Before it opens its turn, the prompt hook serves again each page the session still
 means to serve whose ownership or server is down, as a resumed session's are. The
 turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
-turn and claims nothing. After a compaction it tells an agent holding a page which of
-Leaf's instructions the compaction removed (`reload_skill`), and as a session is resumed
-it serves the session's pages again (`reconnect.serve_resumed`). Claude Code runs Leaf's
-start hook only for those two (`hooks/hooks.json`), and the one for a resume in the
-background (`async`), since a resumed session's first reply waits for its other start
-hooks.
+turn. After a compaction it tells an agent holding a page which of Leaf's instructions
+the compaction removed (`reload_skill`), as a session is resumed it serves the session's
+pages again (`reconnect.serve_resumed`), and as one starts on another's conversation it
+first takes the pages of a session that was moved there (`reconnect.take_moved`). Claude
+Code runs Leaf's start hook only for those three (`hooks/hooks.json`), and the one for a
+resume in the background (`async`), since a session's first reply waits for its other
+start hooks. The one for `fork` has to be waited for, since what names the earlier
+session is gone once the first turn starts (`ClaudeCodeHarness.moved_from`).
 
 Each harness's registrations name it (`--harness`) and its payload names the
 session; `harness.hook_harness` says why neither comes from the environment. Every
@@ -183,10 +185,11 @@ def cmd_hook(
             print(json.dumps(hooked.hook_context(event, context)), flush=True)
         # Codex runs its start hook only once the first input arrives, just before the
         # prompt hook, which serves the pages and starts the adapter they need.
-        elif payload.get("source") == "resume" and not hooked.adapter:
-            from leaf.commands.reconnect import serve_resumed
+        elif payload.get("source") in {"resume", "fork"} and not hooked.adapter:
+            from leaf.commands.reconnect import serve_resumed, take_moved
 
-            serve_resumed(hooked)
+            take_moved(hooked, started, payload.get("cwd"))
+            serve_resumed(hooked, started)
         return
     if turn_id and event != "UserPromptSubmit":
         # A first trusted step can identify an unknown session-scoped turn.

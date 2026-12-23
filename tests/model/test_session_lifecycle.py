@@ -348,6 +348,73 @@ def test_a_resumed_session_holds_its_page_with_no_turn(claimed, dead_pid, ending
     assert claim_file.read_bytes() == claim
 
 
+def background_job(monkeypatch, tmp_path, session: str, moved_from: str | None) -> None:
+    """Run what follows as Claude Code's background job `session`, whose record names
+    the session its conversation was moved from, or none for a copy."""
+    job = tmp_path / "job"
+    job.mkdir(exist_ok=True)
+    record = {"sessionId": session}
+    if moved_from is not None:
+        record["movedFromSessionId"] = moved_from
+    cleanup_model.write_json(job / "state.json", record)
+    monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
+
+
+@pytest.mark.parametrize("first", ["the end", "the start"])
+def test_a_conversation_moved_to_the_background_takes_its_pages_along(
+    claimed, monkeypatch, tmp_path, first
+):
+    """Exiting to the background ends the session and carries its conversation on under
+    a new id. The new session holds the page from its start, with no turn open, whether
+    the earlier one's end reaches Leaf before that start or after it."""
+    prompt(prompt_id="last")
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    # A session's start hook runs before Leaf's module says that it delivers.
+    monkeypatch.delenv("LEAF_DELIVERS")
+
+    if first == "the end":
+        sessions_model.end_harness_instance("s1")
+    start("s2", "fork")
+    if first == "the start":
+        sessions_model.end_harness_instance("s1")
+
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s2"
+    assert service_model.claim_is_active(held)
+    assert not sessions_model.turn_open(held)
+    assert activity_reading(claimed)["state"] != "running"
+    # Nor does the page say that comments aren't reaching the agent.
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
+    )
+    assert activity_reading(claimed)["intervention"] is None
+
+
+def test_a_copied_conversation_leaves_the_pages_where_they_are(
+    claimed, monkeypatch, tmp_path
+):
+    """A fork starts from the same source as a moved conversation. Its record names no
+    session it was moved from, so the session it copies goes on holding its page."""
+    background_job(monkeypatch, tmp_path, "s2", None)
+    start("s2", "fork")
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s1"
+    assert service_model.claim_is_active(held)
+
+
+def test_a_moved_conversation_takes_its_pages_once(claimed, monkeypatch, tmp_path):
+    """The user can resume the earlier session, which takes its page back. A background
+    job that starts again before its first turn, its record still naming that session,
+    leaves the page with it."""
+    background_job(monkeypatch, tmp_path, "s2", "s1")
+    start("s2", "fork")
+    record_claim(claimed)
+    start("s2")
+    held = service_model.page_claim(claimed)
+    assert held is not None and held["id"] == "s1"
+    assert service_model.claim_is_active(held)
+
+
 def test_a_resumed_sessions_input_still_reaches_it(claimed, monkeypatch):
     """The session's end drops the record that its hooks ran, and the start hook runs
     before Leaf's module says that it delivers. The page still doesn't tell the user

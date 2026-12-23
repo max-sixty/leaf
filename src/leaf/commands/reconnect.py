@@ -18,6 +18,11 @@ joins the generation the claim starts (`sessions.ensure_session`) and the input 
 on a page reaches that same turn. The agent hears only of a page whose start was
 refused, and why, and each prompt tries again while the page's service stays enabled.
 
+A session that carries on another's conversation under a new id, as one the user exits
+to the background does, takes that one's pages at its start hook (`take_moved`) and
+serves them the same way. Claude Code runs that hook before the session's first turn,
+which waits for it.
+
 A page qualifies, whatever its service's lifetime, while its last claim names this
 session under this harness, or is a claim of another shape that the session's locator
 says it holds (`claims.pages_at_another_shape`), it is initialized and carries no `preview.json`, its
@@ -25,9 +30,9 @@ service is enabled, and its ownership or its server is down. That leaves out a p
 the agent closed, stopped or released, a preview, which its own command serves, a
 page another session took, and a page never served.
 
-Only a start that resumes a session serves pages here. One after `/clear` has a new
+Only a start that resumes a session, or carries one on, serves pages here. One after `/clear` has a new
 session id, with no claims, and one after a compaction is in a session that never
-ended. The start claims nothing itself, since a claim in a session with no live
+ended. A resume's start claims nothing itself, since a claim in a session with no live
 generation opens a turn (`sessions.ensure_session`). Between turns the watch revives a
 dead server once for each page it watches (`session.Watch`), and the next prompt tries
 again where that failed.
@@ -64,6 +69,7 @@ session that claims the page.
 
 import contextlib
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from leaf.base import state
@@ -84,6 +90,8 @@ from leaf.base.service import (
     prepare_claim,
 )
 from leaf.base.sessions import (
+    carry_on_session,
+    end_session,
     record_hook_seen,
     session_live,
     session_record,
@@ -120,17 +128,7 @@ def serve_again(
     claimed = []
     for page_dir in to_serve(harness):
         try:
-            claim = prepare_claim(harness, page_dir, directory)
-            with (
-                reading_page(page_dir),
-                serving_locked(page_dir, deadline=_deadline(started)),
-                PageTransaction(page_dir) as page,
-                page.publishing_claim(claim),
-            ):
-                if not _still_held(page_dir, harness):
-                    raise Refused(
-                        "another session has taken the page, or it was released"
-                    )
+            _claim_from(harness, page_dir, harness, started, directory)
             claimed.append(page_dir)
         except ServerChanging as error:
             # The session's watch can be bringing up a page the session holds.
@@ -175,7 +173,57 @@ def serve_again(
     return found
 
 
-def serve_resumed(harness: Harness) -> None:
+def _claim_from(
+    holder: Harness,
+    page_dir: Path,
+    harness: Harness,
+    started: float,
+    directory: str | None,
+) -> None:
+    """Claim for `harness` a page whose last claim is `holder`'s, unless that changed."""
+    claim = prepare_claim(harness, page_dir, directory)
+    with (
+        reading_page(page_dir),
+        serving_locked(page_dir, deadline=_deadline(started)),
+        PageTransaction(page_dir) as page,
+        page.publishing_claim(claim),
+    ):
+        if not _still_held(page_dir, holder):
+            raise Refused("another session has taken the page, or it was released")
+
+
+def take_moved(harness: Harness, started: float, directory: str | None) -> None:
+    """As a session starts, take every page of the one whose conversation its harness
+    moved into it (`Harness.moved_from`), opening no turn. The harness's word is that
+    the earlier session has ended, so this ends it where its own end hasn't reached
+    Leaf yet, and that end then finds nothing to do. Only a session with no record
+    takes them, so none does twice, as where the user has since resumed the earlier
+    one."""
+    if (
+        session_record(harness.session) is not None
+        or (moved := harness.moved_from()) is None
+        or (over := session_record(moved)) is None
+    ):
+        return
+    holder = replace(harness, session=moved)
+    pages = [
+        Path(claim["page"])
+        for claim in claim_records(moved)
+        if claimant_matches(claim, holder)
+    ]
+    if not pages:
+        return
+    end_session(moved)
+    carry_on_session(over, harness.session, harness.owner())
+    # Hooks named the earlier session's turns, so this one's input reaches it.
+    if over["provider"]:
+        record_hook_seen(harness.session)
+    for page_dir in pages:
+        with contextlib.suppress(Refused):
+            _claim_from(holder, page_dir, harness, started, directory)
+
+
+def serve_resumed(harness: Harness, started: float) -> None:
     """As `harness`'s session is resumed, take up the generation it left, where its
     record or its owner has ended, and start each server `to_serve` names. It claims
     nothing and opens no turn. A page that doesn't start waits for the prompt, which
@@ -197,7 +245,9 @@ def serve_resumed(harness: Harness) -> None:
 
         for page_dir in pages:
             with contextlib.suppress(Refused):
-                start_server(page_dir, revive=True, harness=harness)
+                start_server(
+                    page_dir, revive=True, harness=harness, deadline=_deadline(started)
+                )
 
 
 def _still_held(page_dir: Path, harness: Harness) -> bool:

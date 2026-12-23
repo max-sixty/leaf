@@ -11,7 +11,8 @@ rely on.
 
 One lifecycle record per session (`sessions.SESSION`) holds its **owner**, its current
 **generation** and its latest **turn**. A claim names a generation. A prompt or a claim
-after the session ended starts a new one, and a resume can take up the one it left
+after the session ended starts a new one, a resume can take up the one it left, and a
+session that another's conversation is moved to starts with its pages
 ("Serving again"). The owner is what keeps the session alive: a process, or something
 that outlives one, such as a background job's record or a desktop chat
 (`harness.owner_lives`). When a harness process exits, or says it has ended a session it
@@ -217,6 +218,14 @@ claim, since the session's own claims count again, and opens no turn, so the pag
 as held by a session between turns. The page's server then wakes the session for input
 that never reached it ("Nudging a session with no watcher"). The server retires when that
 process ends.
+
+A harness can also move a conversation to a session with a new id, ending the one it was
+in, as Claude Code does when the user exits to the background. The new session's start
+hook takes every page the earlier one held (`reconnect.take_moved`), then serves them as
+a resume does. It goes by the harness's own record that the conversation was moved
+(`Harness.moved_from`), and ends the earlier session by that word where its SessionEnd
+hasn't reached Leaf yet, so the two can come in either order. A copy, such as a fork of
+a session that goes on running, has no such record and takes nothing.
 
 Before it opens the turn, the prompt hook takes back and serves each such page that
 isn't up, as where no start hook ran or a start was refused. The agent hears only of a

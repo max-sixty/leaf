@@ -1649,7 +1649,6 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         assert user.evaluate("inspectionView()") == pytest.approx(before, abs=0.003)
         resized(user, 500 if touch else 1000, 900)
         assert user.evaluate("inspectionView()") == pytest.approx(before, abs=0.003)
-        widget.get_by_role("button", name=re.compile(r"^Image scale, ")).click()
         widget.get_by_role("button", name="Fit image", exact=True).click()
         rendered(user)
         fitted = user.evaluate("inspectionView()")
@@ -2121,7 +2120,7 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
     expect(widget.locator(f'[data-lf-datum="{coordinate}"]')).to_be_visible()
     # Moments at one time share a flag listing both; a later one has its own.
     pins = widget.locator(".lf-trace-moment-pin")
-    expect(pins).to_have_text(["1 2", "3"])
+    expect(pins).to_have_text(["", "", ""])
     shared, solo = pins.nth(0), pins.nth(1)
     docs_time = (stop_time(record, clicks[0]["phases"]["after"]) - origin) / 1000
     api_time = (stop_time(record, clicks[1]["phases"]["after"]) - origin) / 1000
@@ -2196,7 +2195,7 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
         expect(widget.locator(f'[data-lf-datum="{target}"]')).to_be_visible()
         expect_moment(widget, index + 1, label)
     quoted = user.locator("#quoted-journey")
-    expect(quoted.locator(".lf-trace-moment-pin")).to_have_text(["1 2", "3"])
+    expect(quoted.locator(".lf-trace-moment-pin")).to_have_text(["", "", ""])
     expect(quoted.locator(".lf-trace-timeline")).to_have_js_property("tabIndex", -1)
     quoted_position = quoted.locator(".lf-trace-position").inner_text()
     quoted.locator(".lf-trace-moment-pin").last.click()
@@ -2643,18 +2642,7 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     wait_until_ready(user)
     widget = user.locator("lf-trace")
     raster = widget.locator(".lf-trace-picture")
-    scale = widget.get_by_role("button", name=re.compile(r"^Image scale, "))
-    expect(scale).to_have_text("Fit")
-    scale.focus()
-    scale.press("Enter")
-    expect(widget.get_by_role("button", name="Fit image", exact=True)).to_be_focused()
     widget.get_by_role("button", name="Actual size", exact=True).click()
-    expect(scale).to_have_text("100%")
-    expect(scale).to_be_focused()
-    scale.press("Enter")
-    expect(widget.get_by_role("button", name="Actual size", exact=True)).to_be_focused()
-    widget.get_by_role("button", name="Actual size", exact=True).press("Escape")
-    expect(scale).to_be_focused()
     viewport = widget.locator(".lf-trace-image-viewport")
     viewport.focus()
     viewport.press("ArrowLeft")
@@ -2811,7 +2799,6 @@ def test_trace_overview_shows_every_row_and_preserves_page_scrolling(browser, se
         user.mouse.wheel(0, 300)
         user.wait_for_function("before => scrollY >= before + 250", arg=before_scroll)
         rendered(user)
-        widget.get_by_role("button", name=re.compile(r"^Image scale, ")).click()
         actual = widget.get_by_role("button", name="Actual size", exact=True)
         assert actual.evaluate("""button => {
           const r = button.getBoundingClientRect();

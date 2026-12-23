@@ -449,7 +449,7 @@ const ShowEvidence = Command.make(
       const tree = Option.getOrNull(yield* refs.lookup(TreeRef));
       const node = row && Option.getOrNull(yield* refs.lookup(RowRef.at(row)));
       const viewport = Option.getOrNull(yield* refs.lookup(ViewportRef));
-      if (row && tree) tree.open = true;
+      if (row && tree && !tree.open) tree.open = true;
       if (travel && node) scrollIntoView(node, { block: "nearest" });
       else if (travel && viewport && !alreadyShown(viewport))
         scrollIntoView(viewport, { block: "center" });
@@ -986,6 +986,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
   ] as const;
   return [
     h.div
+      .key("images")
       .class("lf-trace-images")
       .attr("aria-busy", pending && model.width !== 0 ? "true" : undefined)
       .children(
@@ -1012,7 +1013,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
         ),
       ),
     size &&
-      h.div.class("lf-trace-image-tools").children(
+      h.div.key("tools").class("lf-trace-image-tools").children(
         press(h, "Zoom image out", "zoom-out", Message.ZoomedImage({ factor: 0.8 }), {
           ...tool,
           key: "image-zoom-out",

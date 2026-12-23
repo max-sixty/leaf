@@ -2403,6 +2403,11 @@ def test_code_reads_left_to_right_on_a_right_to_left_page(browser, serve):
         assert 0 <= indent < 80, (selector, indent)
     for selector in ("#listing lf-note", "#patch lf-diff-note"):
         expect(page.locator(selector)).to_have_css("direction", "rtl")
+    # Copy stands at the block's right, clear of the line numbers.
+    for selector in ("#listing", "#log .lf-text-document-listing"):
+        copy = page.locator(selector).get_by_role("button", name="Copy").bounding_box()
+        block = page.locator(selector).bounding_box()
+        assert copy["x"] > block["x"] + block["width"] / 2, selector
 
 
 def test_plain_text_script_bodies_render_unescaped_across_widgets(browser, serve):

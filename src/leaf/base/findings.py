@@ -1079,12 +1079,6 @@ _TEXT = {
         f"{v['sheet']} syntax error at {v['row']}:{v['column']}, a declaration or"
         f" rule a browser drops without a word: {v['message']}"
     ),
-    "unlayered-reset": lambda at, v: (
-        f"{v['sheet']} line {v['row']}: universal reset (`*`) outside `@layer reset` or"
-        " `@layer base` overrides Leaf's layered widgets and Layouts; wrap the reset in"
-        " `@layer reset { … }` (or `@layer base { … }`)"
-        ' (page-margins-and-layers.md, "Page CSS and Leaf\'s controls")'
-    ),
     "unset-property": lambda at, v: (
         f"{v['sheet']} reads {v['property']} with no fallback on line"
         f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
@@ -1252,10 +1246,6 @@ _TEXT = {
             " automatically; omit manual `{name}()` scrolling"
         ),
     }[v["kind"]].format(**v),
-    "js-history-write": lambda at, v: (
-        f"{v['file']}:{v['line']}: do not call `history.{v['name']}()`; Leaf owns"
-        " document history traversal"
-    ),
     "js-rendering-global": lambda at, v: (
         f"{v['file']}:{v['line']}: use `nextRender`, `nextFrame`, `cancelRender`, or"
         f" `sizeObserver` (`/runtime/lib/frame-pass.js`) instead of `{v['name']}` so"
@@ -1273,17 +1263,6 @@ _TEXT = {
     "js-children-spread": lambda at, v: (
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
-    ),
-    "js-layout-isolation": lambda at, v: (
-        f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
-        " theme tokens and CSS `@container` queries instead"
-    ),
-    "js-controls-by-role": lambda at, v: (
-        f"{v['file']}:{v['line']}: control-faces header must describe every role in"
-        " `ACTION_FACES` in the table's exact order"
-        if v["kind"] == "doc-order"
-        else f"{v['file']}:{v['line']}: build controls by role with `pressAttributes`,"
-        f" `offerAction`, or `actionPress` instead of spelling `{v['name']}`"
     ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
@@ -1843,20 +1822,11 @@ _TEXT = {
     # Capturing the page and the files it loads as an immutable revision: `file` is
     # the file a finding concerns, and `specifier` the reference in it.
     "dependency-url": _captured(lambda v: f"invalid dependency URL: {v['error']}"),
-    "dependency-scheme-dependent": _captured(
-        lambda v: (
-            "dependency's local or external meaning depends on the page's URL scheme;"
-            " use a relative path or a complete http(s) URL"
-        )
-    ),
     "dependency-not-local": _captured(
         lambda v: (
             "dependency must be a local URL (module URLs have no query or"
             " fragment), or an http(s) URL"
         )
-    ),
-    "dependency-encoded": _captured(
-        lambda v: "decoded dependency path contains a backslash or control character"
     ),
     "dependency-escapes": _captured(
         lambda v: "dependency escapes the page", keeps=_CONFINED
@@ -1894,15 +1864,7 @@ _TEXT = {
         lambda v: "a stylesheet dependency must have CSS MIME type"
     ),
     "css-not-utf8": _captured(lambda v: "CSS is not UTF-8"),
-    "css-url": lambda at, v: (
-        f"{v['sheet']} at {v['row']}:{v['column']}: url() holds more than one value,"
-        " so a browser drops its declaration without a word; write one quoted URL"
-    ),
-    "css-import": _captured(
-        lambda v: "CSS @import requires a stylesheet with CSS MIME type"
-    ),
     "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "digest-collision": _captured(lambda v: "immutable artifact digest collision"),
     "manifest-digest": _captured(
         lambda v: "captured manifest digest does not match revision"
     ),
@@ -1910,7 +1872,6 @@ _TEXT = {
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"
     ),
-    "layer-import-missing": _captured(lambda v: "captured layer import is missing"),
     # The package check's refusal.
     "package": _refuses(_COMPOSES, lambda at, v: v["text"]),
     # The widget quality report, for a widget's author.
@@ -1959,9 +1920,6 @@ _TEXT = {
             " the installed copy."
         ),
     ),
-    "no-registry": _refuses(
-        _ADMITS, lambda at, v: "the page has no layer.json; run `leaf page init` on it"
-    ),
     "unknown-kind": _refuses(
         _ADMITS, lambda at, v: f"kind must be one of {json_value(v['kinds'])}"
     ),
@@ -1987,13 +1945,6 @@ _TEXT = {
             if v["kind"] == "report"
             else f"unknown action widget {v['widget']!r} in revision r{v['revision']} or"
             " agent-authored thread markup"
-        ),
-    ),
-    "undeclared-tag": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"registry no longer declares <{v['tag']}> for {v['kind']} widget"
-            f" {v['widget']!r}"
         ),
     ),
     "foreign-verb": _refuses(
@@ -2047,24 +1998,11 @@ _TEXT = {
             " names an authored element"
         ),
     ),
-    "unknown-unit": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"{_invalid_record(v)}position record names unknown unit {v['unit']!r}"
-        ),
-    ),
-    "unknown-destination": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"{_invalid_record(v)}position record names unknown destination"
-            f" {v['destination']!r}"
-        ),
-    ),
     "foreign-destination": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"{_invalid_record(v)}position record destination {v['destination']!r} is"
-            f" <{v['found']}>, not <{v['within']}>"
+            f"{_invalid_record(v)}position record destination {v['destination']!r}"
+            f" names no <{v['within']}>"
         ),
     ),
     "foreign-unit": _refuses(
@@ -2092,7 +2030,7 @@ _TEXT = {
         _ADMITS,
         lambda at, v: (
             f"{_invalid_record(v)}position record cannot put <{v['unit_tag']}>"
-            f" {v['unit']!r} within <{v['found']}> {v['destination']!r}"
+            f" {v['unit']!r} within <{v['within']}> {v['destination']!r}"
         ),
     ),
     "unknown-members": _refuses(
@@ -2117,9 +2055,6 @@ _TEXT = {
         ),
     ),
     # A comment's anchor and hold.
-    "datum-unknown-element": _refuses(
-        _ADMITS, lambda at, v: f"datum anchor names unknown element {v['element']!r}"
-    ),
     "datum-unbound-source": _refuses(
         _ADMITS,
         lambda at, v: (
@@ -2205,15 +2140,6 @@ _TEXT = {
             " in thread order"
         ),
     ),
-    "reanchor-thread": _refuses(
-        _ADMITS, lambda at, v: "reanchor needs an open anchored thread"
-    ),
-    "reanchor-element": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            "reanchor must retain the thread's surviving element or detach it"
-        ),
-    ),
     "unknown-content-version": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2237,12 +2163,6 @@ _TEXT = {
         ),
     ),
     # A task, a start and an ending (`work.task_error`).
-    "not-a-widget": _refuses(
-        _NAMES, lambda at, v: f"{v['widget']!r} is not a widget on this page"
-    ),
-    "not-an-element": _refuses(
-        _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
-    ),
     "unknown-plan-item": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2282,20 +2202,6 @@ _TEXT = {
             " `leaf page state <page>` for what is owed now"
         ),
     ),
-    "question-end": _refuses(
-        _NAMES,
-        lambda at, v: (
-            f"{v['task']!r} is a question for the user to answer, not a task; "
-            + (
-                "once they answer it elsewhere or it no longer applies, resolve its thread"
-                f" with `leaf thread resolve <page> {v['message']}`, after a reply saying"
-                " how if the thread should record it"
-                if v["message"]
-                else "record their answer in the widget's state, or withdraw the widget, in"
-                " a revision"
-            )
-        ),
-    ),
     "unasked-question": _refuses(
         _ASKED_AGAIN,
         lambda at, v: (
@@ -2311,7 +2217,8 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"no task {v['task']!r} on this page; an update you have answered is settled"
-            " and needs nothing more, and `leaf page state <page>` lists the open tasks"
+            " and needs nothing more, a question ends with its thread or widget, and"
+            " `leaf page state <page>` lists the open tasks"
         ),
     ),
     "unknown-gate-target": _refuses(
@@ -2486,9 +2393,6 @@ _TEXT = {
             + f"; known: {json_value(v['known'])}"
         ),
     ),
-    "widget-not-thread": _refuses(
-        _NAMES, lambda at, v: f"{v['name']} is a widget on the page, not a thread"
-    ),
     "unknown-subject": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2629,8 +2533,7 @@ _TEXT = {
     "resolve-with-open-work": _refuses(
         _OWED,
         lambda at, v: (
-            "--resolve resolves the thread and cannot be combined with --question,"
-            " --task, --ephemeral, or a widget that asks"
+            "--resolve resolves the thread and cannot be combined with a widget that asks"
         ),
     ),
     "detail-field": _refuses(
@@ -2659,7 +2562,7 @@ _TEXT = {
     ),
     "new-words": lambda at, v: (
         "since the user wrote, the page has come to say the lines below. Where one says"
-        " what a change of yours does or will do, try a case that its words cover and"
+        " what a change of yours does, try a case that its words cover and"
         " you haven't tried. Where the case fails, or you can't try it, correct the page"
         " and your answer.\n" + "\n".join(f"- {line}" for line in v["lines"])
     ),

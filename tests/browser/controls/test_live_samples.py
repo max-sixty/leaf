@@ -95,13 +95,13 @@ def test_a_press_on_a_playground_control_takes_the_ring_off_its_sample(browser, 
 <h1>Ring playground</h1>
 <lf-group id="ring-ask" label="Which ring?">
 <h2 id="ring-ask-h">Which ring?</h2>
-<lf-playground id="ring-playground">
-  <aside>
+<lf-playground id="ring-playground" controls="top">
+  <form>
     <fieldset id="ring"><legend>Ring</legend>
       <label><input type="radio" name="ring" value="thin" checked> Thin</label>
       <label><input type="radio" name="ring" value="thick"> Thick</label>
     </fieldset>
-  </aside>
+  <button>Use these settings</button></form>
   <lf-sample id="ring-sample" label="ring sample">
     <template id="ring-page" data-sample>
       <button id="child-button" type="button">The current location</button>

@@ -1,6 +1,6 @@
 """Unit and integration tests for Leaf's canonical CSS and JS linter.
 
-Covers all 10 CSS rules, all 17 JS rules (including package widget contract checks),
+Covers the CSS rules, the JS rules (including those of a package's widgets),
 `leaf package check` end-to-end integration on starter, author, and fixture packages,
 and parity between bundled packages and external author packages.
 """
@@ -303,13 +303,7 @@ def test_js_migrated_runtime_and_package_rules():
         )
     ] == ["js-scroll-write"]
 
-    # History, rendering globals, randomUUID, top-level await, children spread
-    assert [f.code for f in _js('history.pushState({}, "", "#x");')] == [
-        "js-history-write"
-    ]
-    assert [f.code for f in _js('history["replaceState"]({}, "", "#x");')] == [
-        "js-history-write"
-    ]
+    # Rendering globals, randomUUID, top-level await, children spread
     assert [f.code for f in _js("requestAnimationFrame(fn);")] == [
         "js-rendering-global"
     ]
@@ -322,12 +316,6 @@ def test_js_migrated_runtime_and_package_rules():
     assert _js("async function go() { await fetchData(); }") == []
     assert [f.code for f in _js("h.div.children(...rows);")] == ["js-children-spread"]
     assert _js("h.div.children(rows);") == []
-
-    # Layout isolation, controls-by-role, focus listeners
-    assert [f.code for f in _js('el.closest(".layout-workspace");')] == [
-        "js-layout-isolation"
-    ]
-    assert [f.code for f in _js('btn.className = "lf-btn";')] == ["js-controls-by-role"]
 
     # A listener on the document or window that hears an element's focus reads where the
     # user is on the page; a component hears focus on its own elements, and the window's
@@ -469,6 +457,17 @@ def test_package_check_and_copy_parity(tmp_path: Path):
                 pkg.name,
                 findings,
             )
+
+
+def test_package_check_names_a_declaration_a_browser_drops(tmp_path: Path):
+    """The widget it styles can stay hidden or unreadable with nothing else saying so,
+    and the rest of the sheet still composes."""
+    package = tmp_path / "kit"
+    cmd_package_init(package, ("lf-choice",))
+    (package / "defaults.css").write_text("lf-choice { color red; margin: 0; }\n")
+    checked = cmd_package_check(package, render=False)
+    assert checked["status"] == 0
+    assert [f["code"] for f in checked["findings"]] == ["css-dropped"]
 
 
 def test_bound_end_registry_from_composition(tmp_path: Path):

@@ -23,6 +23,7 @@ import {
   PAGE_DRAFT,
   atEnd,
   currentWritingPlace,
+  draftHoldsWork,
   dropWritingPlace,
   hasWritingPlaceAtom,
   isSavedPageDraft,
@@ -153,12 +154,19 @@ export function createWritingResume({
     return hasEditorsForContext(ctx);
   };
   // What the user most needs comes first, since the panel's row cuts a long line. It names
-  // no place that holds the words, since Threads lists no draft of a widget's, and
-  // promises only unsent ones, since another tab may have sent or discarded them.
-  const refuse = () =>
-    getService(Errors).raiseError(
-      `Unsent words are kept, but can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
-    );
+  // no place that holds the words, since Threads lists no draft of a widget's. A place
+  // outlives its words where another tab sent or discarded them, or the browser quit
+  // before the server had them; it goes once a press finds none.
+  const refuse = (ctx        ) => {
+    if (draftHoldsWork(ctx)) {
+      getService(Errors).raiseError(
+        `Unsent words are kept, but can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
+      );
+      return;
+    }
+    dropWritingPlace(ctx);
+    getService(Errors).raiseError("No unsent words are kept here");
+  };
   const resume = () => {
     const place = currentWritingPlace();
     return place ? resumeDraft(place.context) : Promise.resolve();
@@ -170,7 +178,7 @@ export function createWritingResume({
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
       if (!promoteSavedPageDraft(ctx, selection)) {
-        refuse();
+        refuse(ctx);
         return;
       }
       target = PAGE_DRAFT;
@@ -224,7 +232,7 @@ export function createWritingResume({
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.
-    refuse();
+    refuse(target);
   };
   // The thread walk's way onto a draft it names by context (panel/navigation.js): the draft's
   // box opens on its own record, as Resume writing opens it, and the user stands on the

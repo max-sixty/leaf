@@ -437,23 +437,21 @@ def test_read_stands_a_closed_disclosure_where_its_words_were_read(
         ).replace("row 80\n</pre></details>", "row 80\n</pre></details></details>")
     page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1440, 900)
-    summary = page.locator("summary", has_text="Supplemental")
+    summary = 'summary:has-text("Supplemental")'
 
     depth(page, "Everything")
     read_rows_at(page, -700)
     depth(page, "Read")
     expect(page.locator("#rows")).to_be_hidden()
-    rendered(page)
-    assert 0 < summary.bounding_box()["y"] < page.viewport_size["height"] / 3
+    assert 0 < top(page, summary) < page.viewport_size["height"] / 3
 
     depth(page, "Everything")
     read_rows_at(page, 180)
-    stood = summary.bounding_box()["y"]
+    stood = top(page, summary)
     assert stood > 0
     depth(page, "Read")
     expect(page.locator("#rows")).to_be_hidden()
-    rendered(page)
-    assert summary.bounding_box()["y"] == pytest.approx(stood, abs=2)
+    assert top(page, summary) == pytest.approx(stood, abs=2)
 
 
 def centre_x(locator):

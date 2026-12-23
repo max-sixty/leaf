@@ -59,8 +59,8 @@ from render_cases_navigation import (
     _publish,
     address_code,
     anchored_comment_box_quote,
+    line_key,
     mark_point,
-    patch_value,
     pending_text,
     wait_for_pending_mark,
 )
@@ -4323,7 +4323,6 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             ]
         },
     )
-    value = patch_value(serve.page_dir, "review-patch")
     page = open_page(browser, url)
     page.wait_for_function(
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -4359,7 +4358,6 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             "element": "patch",
             "datum": '["app.py","file"]',
             "source": "review-patch",
-            "value": value,
         }
     ]
     expect(outlet.locator(".lf-page-thread")).to_contain_text(
@@ -4372,8 +4370,8 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
     expect(thread_head(page, comments[0]["id"])).to_have_text("§ app.py · file")
     expect(page.locator(PANEL_THREAD)).to_contain_text("Review this file as a whole.")
 
-    # A thread on a line of the file still unloaded is named as its drawn row would be,
-    # not by the widget holding it.
+    # A thread on a line of the file still unloaded is named by the line's words, not by
+    # the widget holding it.
     post_event(
         page,
         url.rsplit("/versions/", 1)[0] + "/api/event",
@@ -4383,9 +4381,8 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             "text": "Check the new line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", "new = True"),
                 "source": "review-patch",
-                "value": value,
             },
         },
     )
@@ -4397,7 +4394,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
     ]
     assert sorted(" ".join(quote.split()) for quote in quotes) == [
         "§ app.py · file",
-        "§ app.py · new line 1",
+        "§ app.py · “new = True”",
     ]
 
 
@@ -4470,7 +4467,9 @@ def test_a_drag_across_a_written_diff_line_is_the_passage_c_comments_on(browser,
     ]
     assert comment["anchor"]["element"] == "patch", comment
     assert comment["anchor"]["quote"] == "request.token.id", comment
-    assert comment["anchor"]["datum"] == '["app.py","new",2]', comment
+    assert comment["anchor"]["datum"] == line_key(
+        "app.py", "new", '    return f"tok:{request.token.id}"'
+    ), comment
 
 
 @pytest.mark.parametrize("arrived", ["", "#title"], ids=["plain", "fragment"])
@@ -4507,7 +4506,7 @@ def test_back_returns_from_a_thread_a_widget_surface_holds(browser, serve, arriv
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
                 "data_revision": 1,
             },
@@ -4575,7 +4574,10 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Review the new value.",
-            "anchor": {"element": "patch", "datum": '["app.py","new",1]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key("app.py", "new", 'return "new"'),
+            },
         },
     )
     page = open_page(browser, url)
@@ -4589,7 +4591,7 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
     expect(patch_tab).not_to_have_attribute("hidden", re.compile(".*"))
     added = page.locator(
         "lf-diff [data-line-type='change-addition']"
-        '[data-lf-datum=\'["app.py","new",1]\']'
+        "[data-lf-datum-label='app.py · new line 1']"
     )
     expect(added).to_be_in_viewport()
     expect(added).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
@@ -4622,13 +4624,12 @@ TWO_FILE_MANIFEST = {
 }
 
 
-def test_a_comment_on_a_line_is_earlier_data_only_once_its_own_file_changes(
-    browser, serve
-):
-    """A comment on a line of one file stays on it while other files of the patch change
-    or are added before it, and in a page opened afresh on the newer patch; once the
-    line's own file changes, even elsewhere in it, the line's number names a place in
-    another text, so the comment says it is about earlier data."""
+def test_a_comment_stays_on_its_line_while_the_diff_holds_the_line(browser, serve):
+    """The agent's fixes move the lines a reviewer commented on, and change others in the
+    file. Each comment stays under its line at the line's new number, a line that reads
+    as another does included, since the lines beside it tell the two apart. Once a fix
+    rewrites a line, its comment goes to the file's name and says the words it was on,
+    which the agent is given with the comment from the start."""
     url = live_url(
         serve(
             leaf_page(
@@ -4637,45 +4638,80 @@ def test_a_comment_on_a_line_is_earlier_data_only_once_its_own_file_changes(
             )
         )
     )
-    manifest = json.loads(json.dumps(TWO_FILE_MANIFEST))
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    lines = [
+        "def first(row):",
+        "    if not row:",
+        "        return None",
+        "    return row.id",
+        "def second(row):",
+        "    return None",
+        "def third(row):",
+        "        return None",
+        "    return row.total",
+    ]
+
+    def show(lines):
+        patch = (
+            "diff --git a/rows.py b/rows.py\nnew file mode 100644\n--- /dev/null\n"
+            f"+++ b/rows.py\n@@ -0,0 +1,{len(lines)} @@\n"
+            + "".join(f"+{line}\n" for line in lines)
+        )
+        page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+
+    show(lines)
     page = open_page(browser, url)
-    line = page.locator("""[data-lf-datum='["second.py","new",1]']""")
-    line.click(modifiers=["Alt"])
-    write(page.locator(".lf-response-control"), "Is this name right?")
-    with sending(page, "the comment on the line"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    [comment] = [
-        event["id"]
+    for number in (4, 8):
+        page.get_by_role(
+            "button", name=f"Comment on rows.py · new line {number}", exact=True
+        ).click()
+        write(page.locator(".lf-response-control"), f"About line {number}.")
+        with sending(page, "the comment on the line"):
+            page.keyboard.press("ControlOrMeta+Enter")
+    comments = [
+        event
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
-    seated = page.locator(f'#patch [data-lf-thread="{comment}"]')
-    expect(seated).to_be_visible()
+    assert [json.loads(comment["anchor"]["datum"]) for comment in comments] == [
+        ["rows.py", "new", "    return row.id"],
+        [
+            "rows.py",
+            "new",
+            "        return None",
+            "def third(row):",
+            "    return row.total",
+        ],
+    ]
+    unique, repeated = (comment["id"] for comment in comments)
 
-    [first, second] = manifest["files"]
-    first["patch"] = first["patch"].replace("new first", "newer first")
-    added = {
-        "path": "added.py",
-        "patch": first["patch"].replace("first", "added"),
-    }
-    manifest["files"] = [added, first, second]
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    def under(thread):
+        """The label of the line `thread` stands under."""
+        return page.locator(f'#patch [data-lf-thread="{thread}"]').evaluate(
+            """thread => thread.closest('.lf-diff-thread-outlet').previousElementSibling
+              .querySelector('[data-lf-datum]').dataset.lfDatumLabel"""
+        )
+
+    assert under(unique) == "rows.py · new line 4"
+    show(["import logging", "", *lines[:5], "    return row.name", *lines[6:]])
     told(page)
-    expect(page.locator("#patch")).to_contain_text("newer first")
-    expect(seated).to_be_visible()
-    page.reload()
-    wait_until_ready(page)
-    expect(page.locator("#patch")).to_contain_text("newer first")
-    expect(seated).to_be_visible()
-    status = open_panel_thread(page, comment).locator(".lf-anchor-status")
+    expect(page.locator("#patch")).to_contain_text("import logging")
+    for reload in (False, True):
+        if reload:
+            page.reload()
+            wait_until_ready(page)
+        assert [under(thread) for thread in (unique, repeated)] == [
+            "rows.py · new line 6",
+            "rows.py · new line 10",
+        ]
+    status = open_panel_thread(page, unique).locator(".lf-anchor-status")
     expect(status).to_have_count(0)
 
-    second["patch"] = second["patch"].replace("old second", "older second")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    show([*lines[:3], "    return row.key", *lines[4:]])
     told(page)
-    expect(seated).to_have_count(0)
+    expect(page.locator(f'#patch [data-lf-thread="{unique}"]')).to_have_count(0)
     expect(status).to_have_text("Earlier data")
+    expect(thread_head(page, unique)).to_contain_text("rows.py · “return row.id”")
+    assert under(repeated) == "rows.py · new line 8"
 
 
 @pytest.mark.parametrize(
@@ -4710,7 +4746,10 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
             "author": "user",
             "revision": 1,
             "text": "Review the second value.",
-            "anchor": {"element": "patch", "datum": '["second.py","new",1]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key("second.py", "new", 'return "new second"'),
+            },
         },
     )
     page = open_page(
@@ -4725,10 +4764,10 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
 
     page.locator("lf-diff summary").first.click()
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["first.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']")
     ).to_have_count(1)
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']")
     ).to_have_count(0)
 
     if activation == "keyboard":
@@ -4744,7 +4783,7 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
         search.click()
         expect(search).to_be_focused()
     diff_holds.release_diffs(page)
-    second = page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
+    second = page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']")
     expect(second).to_be_in_viewport()
     expect(page.locator("lf-diff .lf-diff-thread-outlet")).to_have_count(1)
     reply = page.locator("lf-diff .lf-diff-thread-outlet leaf-text")
@@ -4809,11 +4848,11 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
     }
     page_data_model.cmd_data_set(serve.page_dir, "earlier-patch", TWO_FILE_MANIFEST)
     page_data_model.cmd_data_set(serve.page_dir, "long-patch", long_file)
-    line = '["long.py","new",280]'
-    earlier = {"source": "earlier-patch", "value": "0" * 16}
+    line = line_key("long.py", "new", "line 280")
+    earlier = {"source": "earlier-patch"}
     for section, datum, anchor in (
         ("walked", line, {}),
-        ("earlier", '["second.py","new",1]', earlier),
+        ("earlier", line_key("second.py", "new", 'return "gone"'), earlier),
         ("pressed", line, {}),
     ):
         append_carried_log_record(
@@ -4924,7 +4963,10 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         {"element": "rail"},
         {"element": "laid-note"},
         {"element": "unchosen"},
-        {"element": "patch", "datum": '["first.py","new",1]'},
+        {
+            "element": "patch",
+            "datum": line_key("first.py", "new", 'return "new first"'),
+        },
     ):
         record = {
             "kind": "comment",
@@ -4938,7 +4980,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         append_carried_log_record(serve.page_dir, record)
     page = open_page(browser, url)
     file = page.locator("#patch .lf-diff-file > details").first
-    line = page.locator('#patch [data-lf-datum=\'["first.py","new",1]\']')
+    line = page.locator("#patch [data-lf-datum-label='first.py · new line 1']")
     file.evaluate("details => { details.open = true; }")
     expect(line).to_be_attached()
     file.evaluate("details => { details.open = false; }")
@@ -5154,7 +5196,10 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
             "author": "user",
             "revision": 1,
             "text": "About line 280.",
-            "anchor": {"element": "patch", "datum": '["second.py","new",280]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key("second.py", "new", "line 280"),
+            },
         },
     )
     page = open_page(browser, url)
@@ -5170,7 +5215,7 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     page.go_back()
     page.wait_for_function("location.hash === ''")
     diff_holds.release_diffs(page)
-    line = page.locator('lf-diff [data-lf-datum=\'["second.py","new",280]\']')
+    line = page.locator("lf-diff [data-lf-datum-label='second.py · new line 280']")
     expect(line).to_have_count(1)
     page.evaluate(
         "() => new Promise(resolve => requestAnimationFrame(() =>"
@@ -5201,7 +5246,7 @@ def test_a_hunk_step_waiting_on_a_file_leaves_a_user_who_moved_on(browser, serve
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", TWO_FILE_MANIFEST)
     page = open_page(browser, url)
     page.locator("lf-diff summary").first.click()
-    first = page.locator('lf-diff [data-lf-datum=\'["first.py","new",1]\']')
+    first = page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']")
     expect(first).to_have_count(1)
     page.locator("lf-diff").evaluate("node => { node.tabIndex = -1; node.focus(); }")
     page.keyboard.press("]")
@@ -5213,7 +5258,7 @@ def test_a_hunk_step_waiting_on_a_file_leaves_a_user_who_moved_on(browser, serve
     page.locator("#title").click()
     diff_holds.release_diffs(page)
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']")
     ).to_have_count(1)
     page.evaluate(
         "() => new Promise(resolve => requestAnimationFrame(() =>"
@@ -5267,7 +5312,7 @@ def test_a_diff_tracks_each_write_of_its_source(browser, serve):
     expect(summary).not_to_contain_text("first.py")
     summary.click()
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']")
     ).to_have_count(1)
 
 

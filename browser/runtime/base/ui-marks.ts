@@ -32,9 +32,9 @@ export const drawnFrom = (node: Node) =>
 /** Whether `element` is a widget's `<tag>`, as its views draw it (`drawRoot`). */
 export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
 
-/** What the data of the widget `element` is the `<tag>` of holds for `key`, which it
- *  hasn't drawn (state/widget-output.js, `StandIn`): the keys of the places that stand
- *  in for it, nearest first, or `"gone"`; undefined where its module says nothing. */
+/** Where the module of the widget `element` is the `<tag>` of says `key`, which it
+ *  hasn't drawn, stands (state/widget-output.js, `StandIn`); undefined where it says
+ *  nothing. */
 export const standInsFor = (element: Element, key: string) => {
   const widget = element.lfDrawn?.widget;
   return widget?.standIn?.(key, widget.data);

@@ -188,41 +188,15 @@ function currentDatums(
     : drawn.filter((datum) => datum.getAttribute("data-lf-source") === dataSource);
 }
 
-// Where the data of the widget `source` says a key it hasn't drawn stands
-// (base/ui-marks.js, `standInsFor`): the first place it names that the widget has
-// drawn, as a diff's file head for a line of a folded file; `"gone"` where the data no
-// longer holds the key; `"held"` where it holds it but no place it names is drawn; and
-// undefined where its module says nothing.
-function standingIn(
-  source: Element | null,
-  key: string,
-): Element | "gone" | "held" | undefined {
+// Where the module of the widget `source` says a key it hasn't drawn stands
+// (base/ui-marks.js, `standInsFor`): on the first place it names that the widget has
+// drawn, as a diff's file head for a line of a folded file, or on the widget, and
+// whether its data still holds the key; undefined where its module says nothing.
+function standingIn(source: Element | null, key: string) {
   const keys = source ? standInsFor(source, key) : undefined;
-  if (keys === undefined || keys === "gone") return keys;
-  for (const stand of keys) {
-    const drawn = projectedDatum(source, stand);
-    if (drawn) return drawn;
-  }
-  return "held";
-}
-
-// What stands for a datum a widget hasn't drawn as the anchor names it
-// (`resolveAnchor`), where it came from the anchor's source: the row it draws for the
-// anchor's key, where the anchor names an identity no row now bears, or else the place
-// its data says stands in for the key (`stand`, from `standingIn`), as a diff's file
-// head names the revision its folded file shows; null otherwise. Another item the
-// widget drew says nothing of the datum's own revision.
-function undrawnBasis(
-  source: Element | null,
-  anchor: Anchor,
-  stand: ReturnType<typeof standingIn>,
-) {
-  if (!anchor.datum) return null;
-  const [keyed] = anchor.identity
-    ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
-    : [];
-  const offered = keyed ?? (stand instanceof Element ? stand : null);
-  return offered?.getAttribute("data-lf-source") === anchor.source ? offered : null;
+  if (!source || !keys) return undefined;
+  const [drawn = source] = keys.flatMap((stand) => projectedDatum(source, stand) ?? []);
+  return { at: drawn, held: keys.includes(key) };
 }
 
 export const projectedDatum = (source: Element | null, key: string) => {
@@ -230,11 +204,11 @@ export const projectedDatum = (source: Element | null, key: string) => {
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
-// What an anchor's datum is called: what its widget's module calls the item its key
-// names (`datumLabel`, a `defineWidget` option), from the key and the widget's Source,
-// so a thread on a line of a closed file is named as its row would be, whether or not
-// the row is drawn; else the label its projection gave the element drawn for it, found
-// as resolution finds it, as the page stands. A passage across data is named by its
+// What an anchor's datum is called: the label its projection gave the element drawn for
+// it, found as resolution finds it, as the page stands; else, where none is drawn, as a
+// line of a closed file or one its patch no longer holds, what its widget's module calls
+// the item its key names (`datumLabel`, a `defineWidget` option), from the key and the
+// widget's Source. A passage across data is named by its
 // first datum and its last. Read through `get`, it follows the page's Source and the
 // module's options.
 export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
@@ -244,7 +218,7 @@ export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
     : undefined;
   const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   const labelOf = (key: string, identity: string | null) => {
-    const label = named?.(key) ?? drawnLabel(key, identity);
+    const label = drawnLabel(key, identity) ?? named?.(key);
     return typeof label === "string" ? label.trim() : "";
   };
   // The label the projection gave the one element drawn for the datum, which follows
@@ -1204,33 +1178,25 @@ export function resolveAnchor(
       anchor.source ?? null,
     );
     // The emitter's subject identity follows replacements. Other projected keys can
-    // name a location within one value (such as a diff line), so those are held to the
-    // value the user saw, where the anchor names it (records/projection/data.js).
+    // name a location within one value (such as a call in a tree), so those are held to
+    // the value the user saw, where the anchor names it (records/projection/data.js).
     const anchoredToData = typeof anchor.source === "string";
-    const matches = (basis: Element | null) =>
-      !anchoredToData ||
-      basis === null ||
-      (anchor.identity
-        ? datums.length > 0 &&
-          basis.getAttribute("data-lf-identity") === anchor.identity
-        : anchor.value === undefined ||
-          basis.getAttribute("data-lf-value") === anchor.value);
-    // Where the widget's data says the datum stands (`standingIn`), asked once where
-    // the datum isn't drawn or doesn't show what the anchor saw.
-    const [drawn] = datums;
-    const stand =
-      drawn && matches(drawn) ? undefined : standingIn(source, anchor.datum);
-    // A datum the widget hasn't drawn is judged by the place its data says stands in
-    // for the key (`undrawnBasis`), and by nothing where none is drawn.
-    const basis =
-      drawn ?? (anchoredToData ? undrawnBasis(source, anchor, stand) : null);
+    const [datum] = datums;
     const outdatedOn = (element: Element | null) =>
       element && {
         ...resolvedElement({ element }),
         exact: false,
         status: "outdated" as const,
       };
-    if (!matches(basis)) return outdatedOn(stand instanceof Element ? stand : source);
+    if (
+      anchoredToData &&
+      (anchor.identity
+        ? !datum && currentDatums(source, anchor.datum, null, anchor.source).length
+        : datum &&
+          anchor.value !== undefined &&
+          datum.getAttribute("data-lf-value") !== anchor.value)
+    )
+      return outdatedOn(source);
     // A projection/key pair identifies exactly one current fact. Disappearance detaches
     // and duplicates refuse to guess. Changed text falls back to the same datum element
     // where the quote was all of the datum's words, so it named the datum, as a row's
@@ -1240,22 +1206,15 @@ export function resolveAnchor(
     // words alone, the reading its context was captured from (`anchorForPassage`), so
     // finding it costs what the datum holds rather than what the page does.
     if (datums.length > 1) return null;
-    const [datum] = datums;
-    // A datum the widget hasn't drawn stands where its data says (`standingIn`): on the
-    // place drawn in its stead, on the widget where its data holds the key but shows
-    // nothing of it, and on the widget as outdated where its data no longer holds it, as
-    // a revision that removes a line leaves it. Where the module says nothing, a datum
-    // from a source stands on the widget, not on earlier data, as a closed tab's
-    // document does until it draws after presentation (lf-text-document.js,
-    // `drawLater`).
+    // A datum the widget hasn't drawn stands where its module says (`standingIn`), as
+    // outdated where its data no longer holds it, as a revision that removes a line
+    // leaves it. Where the module says nothing, a datum from a source stands on the
+    // widget, not on earlier data, as a closed tab's document does until it draws after
+    // presentation (lf-text-document.js, `drawLater`).
     if (!datum) {
-      if (stand === "gone") return outdatedOn(source);
-      const virtual =
-        stand instanceof Element
-          ? stand
-          : stand === "held" || (anchoredToData && basis === null)
-            ? source
-            : null;
+      const stand = standingIn(source, anchor.datum);
+      if (stand && !stand.held) return outdatedOn(stand.at);
+      const virtual = stand?.at ?? (anchoredToData ? source : null);
       if (!virtual) return null;
       return {
         ...resolvedElement({ element: virtual }),
@@ -1274,8 +1233,7 @@ export function resolveAnchor(
     // widget; once that datum is gone, the passage is too.
     const start = anchor.from ? runStart(source, anchor.from, datum) : datum;
     if (!start) {
-      const held = anchor.from ? standingIn(source, anchor.from) : undefined;
-      if (!(held instanceof Element || held === "held")) return null;
+      if (!anchor.from || !standingIn(source, anchor.from)?.held) return null;
       return {
         ...resolvedElement({ element: datum }),
         datumElement: null,

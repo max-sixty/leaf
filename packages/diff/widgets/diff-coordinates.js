@@ -1,12 +1,14 @@
-/* Compiled from diff-coordinates.ts by build/typescript.mjs; edit that file. */ /* Diff owns durable datum identities and transient source locations.
- * File identities are [destinationPath, "file"]; changed lines are
- * [destinationPath, "old"|"new", line]; context lines retain the exact pair
- * [destinationPath, "both", oldLine, newLine]. Paired identities require both numbers.
+/* Compiled from diff-coordinates.ts by build/typescript.mjs; edit that file. */ import { valueDigest } from "/runtime/lib/digest.js";
+
+/* Diff owns durable datum keys and transient source locations.
+ * A file's key is [destinationPath, "file"]. A line's names it by its words, so a comment
+ * stays on the line as edits above it change its number, and tells the agent which line
+ * it is about (`lineNames`). An unchanged line is named in the new text.
  * Source links use [sourcePath, "source", "old"|"new", line]. A rename or copy's old source
  * path names its preimage. A rename owns that original identity; a copy shares it,
  * so copies and an edited original leave an old-source request ambiguous.
  * Source requests never enter the projection: commenting on their destination records
- * its durable datum identity. Either address matches only its named side's number.
+ * its durable datum key. An address matches only its named side's number.
  * Ambiguous addresses detach rather than choose a file by order. Decoding validates
  * the external key once; file and line lookup consume that reading. */
 
@@ -18,14 +20,53 @@
 
 
 
-export const diffDatumKey = ({ path, file, side, oldLine, newLine }                ) =>
-  JSON.stringify(
-    file
-      ? [path, "file"]
-      : side === "both"
-        ? [path, side, oldLine, newLine]
-        : [path, side, side === "old" ? oldLine : newLine],
+
+
+export const diffFileKey = (path        ) => JSON.stringify([path, "file"]);
+
+// How much of a long line its name holds, as of a minified file's one line.
+const NAMED_LENGTH = 200;
+
+/** The key of each line of one side of a file, by its number, from the numbers and
+ *  words of the lines the patch gives of it: [path, side, words] where no other line of
+ *  that side reads the same; [path, side, words, before, after], with the lines on
+ *  either side, where those tell it apart; and else its number, with a digest of the
+ *  side's text, since a line that nothing tells apart is itself only in that text. */
+export function lineNames(
+  path        ,
+  side               ,
+  lines                                                     ,
+)                              {
+  const words = new Map(
+    lines.map(([line, text]) => [
+      line,
+      text.length > NAMED_LENGTH
+        ? `${text.slice(0, NAMED_LENGTH)}… ${valueDigest(text)}`
+        : text,
+    ]),
   );
+  const names = [...words].map(([line, own]) => {
+    const beside = [words.get(line - 1) ?? null, words.get(line + 1) ?? null];
+    return {
+      line,
+      names: [
+        [path, side, own],
+        [path, side, own, ...beside],
+      ].map((name) => JSON.stringify(name)),
+    };
+  });
+  const seen = new Map                ();
+  for (const name of names.flatMap(({ names }) => names))
+    seen.set(name, (seen.get(name) ?? 0) + 1);
+  let digest                = null;
+  return new Map(
+    names.map(({ line, names }) => [
+      line,
+      names.find((name) => seen.get(name) === 1) ??
+        JSON.stringify([path, side, line, (digest ??= valueDigest(lines))]),
+    ]),
+  );
+}
 
 export const diffLocationKey = (path        , side        , line        ) =>
   JSON.stringify([path, "source", side, line]);
@@ -55,15 +96,15 @@ export function readDiffCoordinate(key        )                        {
       ...(first === "old" ? { oldLine: second } : { newLine: second }),
     };
   }
-  if (!Number.isInteger(first) || first < 1) return null;
-  if (side === "both")
-    return parts.length === 4 && Number.isInteger(second) && second > 0
-      ? { path, side, oldLine: first, newLine: second }
-      : null;
-  if (parts.length !== 3) return null;
-  if (side === "old") return { path, side, oldLine: first };
-  if (side === "new") return { path, side, newLine: first };
-  return null;
+  return (side === "old" || side === "new") && first !== undefined
+    ? { path, side, name: key }
+    : null;
+}
+
+/** The words the key of a line names it by, or null where it holds its number. */
+export function namedWords(key        )                {
+  const [, , words] = JSON.parse(key);
+  return typeof words === "string" ? words : null;
 }
 
 export function findDiffFile
@@ -104,15 +145,9 @@ export function findDiffLine
  (lines                 , coordinate                       ) {
   if (!coordinate) return null;
   const matching = lines.filter((line) =>
-    coordinate.side === "both"
-      ? line.side === "both" &&
-        line.oldLine === coordinate.oldLine &&
-        line.newLine === coordinate.newLine
-      : coordinate.side === "old"
-        ? line.side !== "new" && line.oldLine === coordinate.oldLine
-        : coordinate.side === "new" &&
-          line.side !== "old" &&
-          line.newLine === coordinate.newLine,
+    coordinate.side === "old"
+      ? line.side !== "new" && line.oldLine === coordinate.oldLine
+      : line.side !== "old" && line.newLine === coordinate.newLine,
   );
   const [first, extra] = matching;
   return first && !extra ? first : null;

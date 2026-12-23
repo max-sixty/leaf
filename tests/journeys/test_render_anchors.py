@@ -23,7 +23,7 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import (
     _publish,
-    patch_value,
+    line_key,
 )
 from render_harness import (
     INLINE_PAGE,
@@ -596,8 +596,8 @@ diff --git a/README.md b/README.md
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
 
-    old_key = '["app.py","old",2]'
-    new_key = '["app.py","new",2]'
+    old_key = line_key("app.py", "old", '    return f"legacy:{request.token.id}"')
+    new_key = line_key("app.py", "new", '    return f"tok:{request.token.id}"')
     deleted = page.locator(
         f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_key}']"
     )
@@ -611,8 +611,6 @@ diff --git a/README.md b/README.md
     expect(added).to_have_attribute("data-lf-datum-label", "app.py · new line 2")
     expect(added).to_have_attribute("aria-description", "app.py · new line 2")
     expect(added).to_have_attribute("data-lf-source", "review-patch")
-    value = patch_value(serve.page_dir, "review-patch", new_key)
-    expect(added).to_have_attribute("data-lf-value", value)
 
     details = page.locator("lf-diff details").first
     summary = details.locator("summary")
@@ -826,13 +824,11 @@ diff --git a/README.md b/README.md
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "value": value,
         },
         {
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "value": value,
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
@@ -900,11 +896,8 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )

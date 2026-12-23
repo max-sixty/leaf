@@ -9,7 +9,7 @@ from interact_support import append_carried_log_record, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, panel_comment
 from render_cases_layout import solid_png
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     FAKE_RECOGNITION,
     LONG_PAGE,
@@ -706,11 +706,8 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
             "text": "Can this line return a different value?",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )["id"]
@@ -759,11 +756,8 @@ def test_a_reply_a_closed_disclosure_hides_dots_the_leaf_grey(browser, serve):
             "text": "Can this line return a different value?",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )["id"]
@@ -805,11 +799,8 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
             "text": "Can this line return a different value?",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )["id"]
@@ -880,11 +871,8 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
             "text": "What about this return value?",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )["id"]
@@ -948,11 +936,8 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
             "text": "Can this line return a different value?",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )["id"]

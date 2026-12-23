@@ -16,7 +16,7 @@ from render_cases_interaction import (
     QUESTION_WITH_CONTEXT_PAGE,
     serve_questions,
 )
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     PANEL,
     band_over,
@@ -1390,11 +1390,8 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
             "revision": 1,
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
             "text": "Ship on Friday?\n\n"
             '<lf-options id="ship">'

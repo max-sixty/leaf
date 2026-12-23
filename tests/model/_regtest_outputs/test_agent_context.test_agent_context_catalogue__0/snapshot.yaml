@@ -23,7 +23,7 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 34
-  delivery_clauses_distinct_total_chars: 13917
+  delivery_clauses_distinct_total_chars: 13997
   typical_event_clause_chars:
     comment_untitled: 3401
     reply_titled: 3509
@@ -79,7 +79,7 @@ budget_summary:
     line_fork_idle: 998
     line_fork_running: 1059
     summary_fork: 2287
-    turn_end_check_static_without_page_text: 7694
+    turn_end_check_static_without_page_text: 7734
 
 delivery_clauses_index:
   c01:
@@ -154,7 +154,7 @@ delivery_clauses_index:
       - {"properties": {"text": {"minLength": 1}}}
     opening: 'The user rewrote their message `message`: `text` is the'
   c13:
-    chars: 285
+    chars: 365
     applies_to: [handling.edit]
     when:
       - {"properties": {"text": {"maxLength": 0}}}
@@ -544,13 +544,13 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5933
+    turn_end_check_md: 5973
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 6962
-    total_static_chars: 7694
+    writer_system: 6987
+    total_static_chars: 7734
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

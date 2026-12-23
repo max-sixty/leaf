@@ -101,14 +101,13 @@
  * WebKit 27.2; Firefox's nsDocShell never reads the suppression the Navigation API
  * sets). That overwrote the placement: Back
  * to a since-hidden `#tabbed` left it 471px down in Firefox, where Chromium landed it
- * at 59px. So once the browser has applied the traversal (`traversalApplied`), the
- * page scrolls back by however far the first block on screen moved since the
- * placement, and focus Firefox dropped to the body as it applied the traversal goes
- * back to where the return put it (browser/browser-support.md, "Firefox drops focus as
- * it applies a same-document traversal"). Scroll anchoring holds that block still
- * through a change above it, but a change inside it in that frame moves it as the
- * browser does, and a pinned block
- * stays put while the browser scrolls. The view's reveal and travel read the page before
+ * at 59px. So once the browser has applied the traversal (`traversalApplied`), and once
+ * more a frame later, the page scrolls back by however far the first block on screen
+ * moved since the placement, and focus that Firefox dropped to the body, or WebKit gave
+ * the element the fragment names, goes back to where the return put it
+ * (browser/browser-support.md, "Scrolling, history and frames"). Scroll anchoring holds
+ * that block still through a change above it, but a change inside it in that frame moves
+ * it as the browser does, and a pinned block stays put while the browser scrolls. The view's reveal and travel read the page before
  * the browser applies the traversal, while it still hides what the user hid since.
  * Rejected: placing only after the browser applies the traversal, which let Firefox
  * and WebKit reveal a root view's target before travel read the page, and let a quick
@@ -1145,9 +1144,7 @@ export function mountHistory({
         const mark = readingBlock() ?? document.documentElement;
         const stood = mark.getBoundingClientRect().top;
         const holdPlace = () => {
-          const moved = mark.isConnected
-            ? mark.getBoundingClientRect().top - stood
-            : 0;
+          const moved = mark.isConnected ? mark.getBoundingClientRect().top - stood : 0;
           if (moved)
             mayReturn.handoff(() =>
               setScroll(pageScroller, { top: pageScroller.scrollTop + moved }),

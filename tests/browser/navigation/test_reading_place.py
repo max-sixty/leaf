@@ -637,7 +637,9 @@ def test_back_returns_past_a_place_that_takes_focus(
     scroll_settled(page)
     pressed = page.locator(f"#{link}")
     if not focused:
-        pressed.evaluate("a => a.addEventListener('mousedown', e => e.preventDefault())")
+        pressed.evaluate(
+            "a => a.addEventListener('mousedown', e => e.preventDefault())"
+        )
         page.evaluate("document.activeElement.blur()")
     box = pressed.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

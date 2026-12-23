@@ -670,6 +670,16 @@ Firefox. A `focusout` just before `popstate` with no script on its stack is this
 Playwright's Firefox 162 kept focus through Back on a plain page, so the drop may be
 gone.
 
+### WebKit focuses a traversal's fragment target, and scrolls to it twice
+
+WebKit 27.2 focuses the element the destination's fragment names as it applies an
+intercepted traversal, where that element takes focus, as a tab's panel does. It scrolls
+there before `popstate`, and again in the rendering update after the traversal finishes.
+`records/history.ts` puts focus back and holds the user's place for one more frame.
+`test_back_returns_past_a_place_that_takes_focus` covers it. Recheck: open a page at
+`#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
+scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
+
 ### `hashchange` for an intercepted step
 
 Engines leave `hashchange` out of most steps `NavigateEvent.intercept()` takes, so

@@ -41,7 +41,12 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { alreadyShown, scopedMediaUrl, scrollIntoView } from "/runtime/widget-api.js";
+import {
+  alreadyShown,
+  onUserInput,
+  scopedMediaUrl,
+  scrollIntoView,
+} from "/runtime/widget-api.js";
 import {
   actionPress,
   offerAttributes,
@@ -563,13 +568,15 @@ const ConnectTrace = Mount.makeStream(
     let args = initial;
     const connected = listenEvents<Msg>((send, signal) => {
       if (args.compare) send(Message.SyncedComparison({ shared: args.compare }));
-      const inspect = ({ type, target }: Event) => {
-        if (target instanceof Element && target.closest(".lf-trace-metadata"))
-          send(Message.Paused());
-        else if (type === "lf-inspect") send(Message.InspectedImage());
-      };
-      for (const type of ["lf-inspect", "wheel", "pointerdown", "keydown"])
-        host.addEventListener(type, inspect, { passive: true, signal });
+      host.addEventListener("lf-inspect", () => send(Message.InspectedImage()), {
+        signal,
+      });
+      const unheard = onUserInput(({ target }) => {
+        const details =
+          target instanceof Element && target.closest(".lf-trace-metadata");
+        if (details && host.contains(details)) send(Message.Paused());
+      });
+      signal.addEventListener("abort", unheard);
       return declare(host, {
         lfParts: {
           read: () =>

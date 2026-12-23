@@ -14,11 +14,11 @@ the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `
   `.config/wt.toml` gives its aliases. `gh pr` is refused, so the builder pushes a branch
   and someone opens its pull request from another machine.
 - **Approval prompts.** Claude Code asks before some calls, such as `rm` with a wildcard or
-  an edit to `.pre-commit-config.yaml`, and nobody is there to answer. The machine is
-  thrown away afterwards, so the hook in `.claude/settings.json` approves them there. It
-  leaves plans, questions and connectors' tools, such as `add_repo`, to a person, so one of
-  those still stops the builder. Only the session's run log shows that it stopped there
-  (`RemoteTrigger`, `get_run_log`).
+  `add_repo`, and nobody is there to answer. A cloud session can't be started in the mode
+  that skips those prompts, so the hook in `.claude/settings.json` approves every one of
+  them. It leaves a question or a plan to a person, since approving one would answer it
+  unread, so either still stops the builder. Only the session's run log shows that it
+  stopped there (`RemoteTrigger`, `get_run_log`).
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

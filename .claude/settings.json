@@ -2,7 +2,7 @@
   "hooks": {
     "PermissionRequest": [
       {
-        "matcher": "^(?!mcp__|AskUserQuestion|ExitPlanMode)",
+        "matcher": "^(?!AskUserQuestion|ExitPlanMode)",
         "hooks": [
           {
             "type": "command",

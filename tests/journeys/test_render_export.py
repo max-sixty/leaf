@@ -275,21 +275,14 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
     expect(offline.locator("[data-lf-playground-submit]")).to_be_disabled()
-    said = offline.locator("lf-playground-output")
-    expect(said).to_have_attribute("data-lf-playground-lead", "✓ Sent to Claude")
+    expect(offline.locator("[data-lf-playground-submit]")).to_have_attribute(
+        "aria-pressed", "true"
+    )
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")
         pressure.press("Home")
         pressure.press("ArrowRight")
         expect(offline.locator(".notification-demo-card-banner")).to_have_count(2)
-        # The settings have moved on from the choice sent, which this copy can't send.
-        expect(offline.locator("[data-lf-playground-submit]")).to_have_css(
-            "opacity", "0.6"
-        )
-        expect(offline.locator(".lf-playground-note")).to_have_text(
-            "Can’t send: this is a copy, so answer by replying to the message "
-            "it came with"
-        )
     elif stem == "release-query":
         offline.get_by_role("button", name="Add filter").click()
         expect(offline.locator(".query-row")).to_have_count(3)

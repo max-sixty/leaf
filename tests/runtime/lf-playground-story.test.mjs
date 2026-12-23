@@ -13,7 +13,6 @@ import {
   AgentName,
   PlaygroundMessage as Message,
   Playground,
-  Show,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {
@@ -418,7 +417,7 @@ test("a choice records what the form sends: its enabled fields, the button press
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a button keeps its words, an answer reads pressed, and a note says where the choice stands", () => {
+test("a button keeps its words and reads pressed while its choice is in force", () => {
   const start = (values, buttons) => {
     const s = HtmlScene.start(
       Playground,
@@ -434,38 +433,24 @@ test("a button keeps its words, an answer reads pressed, and a note says where t
   };
   const answers = `<button name="plan" value="solo">Solo</button>
     <button name="plan" value="team">Team</button>`;
-  for (const [seats, stands, undo] of [
-    ["3", "✓ Sent to Claude", "Undo"],
-    ["9", "Changed since you sent it to Claude", ""],
+  for (const [seats, standing, pressed, title] of [
+    ["3", "chosen", "true", "Sent to Claude"],
+    ["9", "edited", "false", "Changed since you sent it to Claude"],
   ])
     for (const [values, buttons, words] of [
       [{ plan: "team" }, answers, "Team"],
       [{}, "<button>Use it</button>", "Use it"],
     ]) {
       const s = start({ seats, ...values }, buttons);
-      const standing = Locator.attr(
-        "data-lf-playground-submit",
-        seats === "3" ? "chosen" : "edited",
-      );
-      s.expect(standing).toHaveText(words);
-      if (values.plan) {
-        s.expect(standing).toHaveAttribute("aria-pressed", "true");
+      const button = Locator.attr("data-lf-playground-submit", standing);
+      s.expect(button).toHaveText(words);
+      s.expect(button).toHaveAttribute("aria-pressed", pressed);
+      s.expect(button).toHaveAttribute("title", title);
+      if (values.plan)
         s.expect(Locator.attr("value", "solo")).toHaveAttribute(
           "aria-pressed",
           "false",
         );
-      }
-      s.expect(Locator.className("lf-playground-undo")).toHaveCount(undo ? 1 : 0);
-      s.mounted(
-        Show,
-        Message.ReadPage({
-          shut: [],
-          startsEmpty: true,
-          showsOutput: false,
-          labels: [],
-        }),
-      );
-      s.expect(Locator.className("lf-playground-note")).toHaveText(stands + undo);
     }
 });
 

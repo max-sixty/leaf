@@ -11,7 +11,7 @@ from in_page import copy_outcomes, draft_drawing, gestures
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
+from render_cases_navigation import DRAFT_TEXT, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
     DRAFT_BOXES,
@@ -168,7 +168,7 @@ def test_double_clicking_selects_prose_and_edit_carries_selection_in_place(
     draft_control(page, "edit", "draft-ops").click()
     expect(page.locator("#draft-ops leaf-text")).to_be_visible()
     page.emulate_media(media="print")
-    assert page.locator("#draft-ops").inner_text() == DRAFT_DRAWN, (
+    assert page.locator("#draft-ops").inner_text() == DRAFT_TEXT, (
         "the printed page lost the draft's words to a box paper hasn't got"
     )
     page.emulate_media(media="screen")
@@ -278,10 +278,7 @@ def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
     assert page.evaluate(reading) == before
     editing = long_draft.evaluate(DRAFT_AS_DRAWN, words)
     for key, at in shown.items():
-        # Plain single-newline lines join through `Spelled(" ")` widgets in file mode,
-        # which can differ horizontally by under a tenth of a pixel across many joins.
-        tol = 0.01 if formatted or key == "height" else 0.1
-        assert editing[key] == pytest.approx(at, abs=tol), (key, shown, editing)
+        assert editing[key] == pytest.approx(at, abs=0.01), (key, shown, editing)
     offset = editor.evaluate("el => el.selectionStart")
     assert text.index("Line 30:") <= offset <= text.index("Line 30:") + 8
     expect(editor).to_have_js_property("value", text)
@@ -318,21 +315,21 @@ leaf page init ./workshop
 Tables seat four."""
 
 # Lines where several of the prose's boxes start or end: a quoted picture over a quoted
-# list opening the draft, a list right after it, a quote holding indented code right
-# after that list, and a heading over indented code.
+# list opening the draft, a list right after it, a quote holding an indented line right
+# after that list, and a heading over an indented line.
 STACKED = """> ![Room layout](/media/051bee487bfb5d13.png)
 > - quoted item
 > - another item
 - outer item
 >     ledger total
 
-# Heading over code
+# Heading over ink
     indented ink
 
 Closing words."""
 
-# Blocks inside list items and quotes: a nested list, a loose list holding code, and a
-# nested quote whose paragraph runs on across two source lines.
+# Blocks inside list items and quotes: a nested list, a loose list holding a second
+# paragraph, and a nested quote of two lines.
 NESTED = """Opening words.
 
 - outer item
@@ -342,7 +339,7 @@ NESTED = """Opening words.
 
 1. Step one
 
-       indented code
+       indented words
 
 2. Finish two
 
@@ -351,17 +348,15 @@ NESTED = """Opening words.
 
 Closing words."""
 
-# Lines the prose draws nothing for, each a row in the field: a setext heading's
-# underline, a link's definition and an item's bare marker; and blocks the page's own
-# rules would space by context, a quote's second paragraph and a heading's first.
-UNDRAWN = """Setext title
-===
-Under the underline.
+# Lines the prose draws nothing for, each a row in the field: a link's definition and an
+# item's bare marker; and blocks the page's own rules would space by context, a quote's
+# second paragraph and a heading's first.
+UNDRAWN = """Over the definition.
 
 [guide]: https://example.com/guide
 After the [definition][guide].
 
--
+-\x20
   Beneath a bare marker.
 
 > One quoted paragraph.
@@ -422,20 +417,18 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     moving every word below it. It is drawn as the prose's grid, its `|`s and delimiter
     row unseen until the caret reaches it, and shown then where they stand.
 
-    A draft that drew a line break at each of its source's would show a short line after
-    each long one when wrapped for a wider editor. It reads as a Markdown file, a line
-    break inside a paragraph a space, and its editor joins those lines too, so each
-    word stays where the prose showed it. A wrapped heading the reading face balances
-    would break its lines elsewhere than the field, so the draft's prose breaks them
-    where the field does.
+    A letter's address and sign-off, typed one line to a row, are rows in the prose and
+    in the field, each with the spaces it starts with. A wrapped heading the reading
+    face balances would break its lines elsewhere than the field, so the draft's prose
+    breaks them where the field does.
 
     The field drew the prose's gaps by imitating its margins, collapsed and added,
     and missed a line where several boxes start, a list item's or a quote's inner
     blocks, and any rule of the page's own that spaced them by context. The prose now
     stands its blocks as the field draws its rows, a line apart for each source line
     it draws nothing for, against the page's own spacing rules, which this page sets.
-    A link's definition, a setext heading's underline and a bare item marker above
-    its words are rows in the field, which the prose stands as lines of space.
+    A link's definition and a bare item marker above its words are rows in the field,
+    which the prose stands as lines of space.
 
     The prose draws a run of spaces between words as one space, where the field drew
     each, moving the words after it right on opening. While the caret is away from
@@ -449,7 +442,7 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
             "Draft faces",
             f'<h1>Draft faces</h1><lf-draft id="faces"><pre>{DRAFT_BLOCKS}</pre></lf-draft>'
             f'<lf-draft id="named"><pre>{NAMED_PICTURES}</pre></lf-draft>'
-            f'<lf-draft id="wrapped"><pre>{WRAPPED}</pre></lf-draft>'
+            f'<lf-draft id="lines"><pre>{LINES}</pre></lf-draft>'
             f'<lf-draft id="stacked"><pre>{STACKED}</pre></lf-draft>'
             f'<lf-draft id="nested"><pre>{NESTED}</pre></lf-draft>'
             f'<lf-draft id="undrawn"><pre>{UNDRAWN}</pre></lf-draft>',
@@ -573,7 +566,7 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     for draft_id, words in (
         ("stacked", ["quoted", "another", "outer", "ledger", "Heading", "indented"]),
         ("nested", ["outer", "deeper", "next", "Step", "indented", "Deep", "Closing"]),
-        ("undrawn", ["title", "Under", "After", "Beneath", "One", "Another", "Close"]),
+        ("undrawn", ["Over", "After", "Beneath", "One", "Another", "Close"]),
     ):
         with subtests.test("a draft whose boxes nest", draft=draft_id):
             draft = page.locator(f"#{draft_id}")
@@ -600,23 +593,22 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
                 )
             page.keyboard.press("Escape")
 
-    with subtests.test("a draft a file wrapped"):
-        draft = page.locator("#wrapped")
-        expect(draft.locator(".lf-draft-body blockquote")).to_be_visible()
-        expect(draft.locator(".lf-draft-body br")).to_have_count(0)
-        words = ["alpha", "stands", "delta", "bravo", "marker", "charlie", "hidden"]
-        words += ["enough", "wrap", "breaks", "lines", "field", "opening"]
+    with subtests.test("a draft typed as lines"):
+        draft = page.locator("#lines")
+        # Each line of the letter stands on a row of its own.
+        words = ["Fennel", "Leeds", "Dear", "invitation", "marker", "quoted", "thanks"]
+        words += ["Haddad", "enough", "wrap", "breaks", "opening"]
         shown = draft.evaluate(DRAFT_AS_DRAWN, words)
-        draft_control(page, "edit", "wrapped").click()
+        rows = [shown[word][1] for word in ("Fennel", "Leeds", "Dear")]
+        assert rows[0] < rows[1] < rows[2], shown
+        assert shown["Haddad"][1] > shown["thanks"][1], shown
+        assert shown["Leeds"][0] > shown["Dear"][0] + 5, "an indented line stands in"
+        draft_control(page, "edit", "lines").click()
         expect(draft.locator("leaf-text")).to_be_focused()
         rendered(page)
         editing = draft.evaluate(DRAFT_AS_DRAWN, words)
-        for word in words:
-            assert editing[word] == pytest.approx(shown[word], abs=1), (
-                word,
-                shown,
-                editing,
-            )
+        for key, at in shown.items():
+            assert editing[key] == pytest.approx(at, abs=0.01), (key, shown, editing)
 
 
 def test_a_link_whose_mark_ends_past_the_line_wraps_as_the_prose_does(browser, serve):
@@ -695,7 +687,9 @@ Edge links: [![alt](/p.png)](https://example.com), tail and empty:[](https://exa
 [ Spaces](#sec) that open a link, [ here](#sec) and [ ](#sec), end.
 
 Code spaces: a ` ` here, ` b` next, `c  d` then `e ` end, and `one
-two` wrapped.
+two` over two lines, `
+three
+` over three.
 
 Trailing anchor line."""
 
@@ -807,7 +801,7 @@ def test_a_wide_draft_on_a_ui_page_edits_where_it_reads(browser, serve):
     headings in the draft keep `prose-face.css` weights and `h4` line height while
     headings outside the draft keep the compact `ui` scale."""
     source = (
-        f"{WRAPPED}\n\n## Section two\n\n### Section three\n\n"
+        f"{LINES}\n\n## Section two\n\n### Section three\n\n"
         "#### Subheading four\n\nClosing line under subheading."
     )
     url = serve(
@@ -860,20 +854,24 @@ def test_a_wide_draft_on_a_ui_page_edits_where_it_reads(browser, serve):
         assert editing[key] == pytest.approx(at, abs=tol), (key, shown, editing)
 
 
-# Wrapped for an editor wider than the draft, as a passage copied from a hard-wrapped
-# file is: a paragraph, a list item and a quote, each across two source lines. Its
-# heading wraps at the box's width, where the reading face would balance its lines.
-WRAPPED = """# A heading long enough to wrap in this box breaks its lines where the field opening over it does
+# A letter's lines, one of them indented, and lines in a list item and a quote. Its heading
+# wraps at the box's width, where the reading face would balance its lines.
+LINES = """# A heading long enough to wrap in this box breaks its lines where the field opening over it does
 
-A paragraph a file wraps for a wider editor than this box reads here as one, its line
-alpha break a space, so each word after one stands where the prose puts it, in `a code
-delta span` too.
+18 Fennel Street
+  Leeds LS2 7EW
 
-- An item wrapped the same way keeps its words in the item's column after its line
-  bravo break, and its marker where the list draws it.
+Dear Mr Dunmore,
+Here is the invitation in `inline code`.
 
-> A quoted passage wrapped across two of its source lines joins as well, the quote's
-> charlie marker hidden with the break before it."""
+- An item of two lines
+  keeps its marker
+
+> Two lines
+> quoted here
+
+Many thanks,
+K. Haddad"""
 
 
 # Drafts whose source holds lines the body draws nothing for at its edges, each with
@@ -1077,7 +1075,7 @@ def test_a_new_bullet_moves_the_rows_below_once(browser, serve):
 def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
     """Return between two paragraphs drew nothing until a word was typed, so the user
     pressed it again and wrote blank lines the prose dropped, and the draft then opened
-    with its words moved. Each Return shows a line, a word typed after one Return or two
+    with its words moved. Each Return shows a line, a word typed after two Returns or four
     stands where it will stand, and the saved draft keeps its blank lines as typed,
     its body standing a run of them as the lines the field drew, so the draft reopens
     where it read; a code block keeps its blank lines. A draft written with a run,
@@ -1098,6 +1096,7 @@ def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
     rendered(page)
     opened = draft.evaluate(DRAFT_AS_DRAWN, words)
     editor.evaluate("field => field.setSelectionRange(6, 6)")
+    editor.press("Enter")
     editor.press("Enter")
     rendered(page)
     returned = draft.evaluate(DRAFT_AS_DRAWN, words)
@@ -1304,11 +1303,8 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
     """Home on a heading went before its hidden `# `, so typed words made the heading a
     paragraph; a double press on a bold first word selected the `**` the first press
     revealed beside it; two pasted paragraphs left the quote they were pasted into;
-    and words typed in the gap between two paragraphs joined both. Each of these keys
-    and gestures acts on the blocks the draft shows instead. Home in a paragraph whose
-    source lines soft breaks join goes to the start of the row the caret stands on,
-    though that row starts on a line above, and stays there where the row starts at
-    the joined line's words."""
+    and words typed on the blank line between two paragraphs stay on it. Each of these
+    keys and gestures acts on what the draft shows instead."""
     url = serve(
         leaf_page(
             "Keys at the edge",
@@ -1316,9 +1312,7 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
             '<lf-draft id="heading"><pre># Title here\n\nBody.</pre></lf-draft>'
             '<lf-draft id="bold"><pre>Some **bold words** here.</pre></lf-draft>'
             '<lf-draft id="quote"><pre>Before.\n\n&gt; Quoted here.\n\nAfter.</pre></lf-draft>'
-            '<lf-draft id="gap"><pre>Alpha one two.\n\nBravo three four.</pre></lf-draft>'
-            '<lf-draft id="soft"><pre>A short line\nwhich the next one joins.</pre></lf-draft>'
-            f'<lf-draft id="joined"><pre>&gt; Short\n&gt; {"x" * 120}</pre></lf-draft>',
+            '<lf-draft id="gap"><pre>Alpha one two.\n\nBravo three four.</pre></lf-draft>',
         )
     )
     page = open_page(request.getfixturevalue(engine), url)
@@ -1370,31 +1364,9 @@ def test_keys_at_the_edge_of_a_draft_s_words_act_on_what_it_shows(
     page.mouse.click(above["x"] + 60, (above["y"] + above["height"] + below["y"]) / 2)
     page.keyboard.type("Zed")
     expect(editor).to_have_js_property(
-        "value", "Alpha one two.\n\nZed\n\nBravo three four."
+        "value", "Alpha one two.\nZed\nBravo three four."
     )
     page.keyboard.press("Escape")
-
-    draft_control(page, "edit", "soft").click()
-    editor = page.locator("#soft leaf-text")
-    expect(editor).to_be_focused()
-    rendered(page)
-    editor.evaluate("field => field.setSelectionRange(16, 16)")
-    page.keyboard.press("Home")
-    expect(editor).to_have_js_property("selectionStart", 0)
-    page.keyboard.press("Escape")
-
-    # A word too long for the rest of the row wraps at the soft break before it, so its
-    # row starts where its words do, past the `> ` the break hides.
-    draft_control(page, "edit", "joined").click()
-    editor = page.locator("#joined leaf-text")
-    expect(editor).to_be_focused()
-    rendered(page)
-    editor.evaluate("field => field.setSelectionRange(15, 15)")
-    landed = []
-    for _ in range(3):
-        page.keyboard.press("Home")
-        landed.append(editor.evaluate("field => field.selectionStart"))
-    assert landed == [10, 10, 10]
 
 
 # The source offsets of the code spans whose first letter opens a wrapped row, read from
@@ -1508,9 +1480,11 @@ def test_a_draft_uses_shared_editing_and_saves_exact_markdown_source(browser, se
     expect(editor).to_have_count(0)
     expect(draft.locator(".lf-draft-body strong")).to_have_text("this")
     expect(draft.locator(".lf-draft-body code")).to_have_text("that")
-    expect(draft.locator(".lf-draft-body")).to_have_text(
-        "Keep this and that exactly. A second line.", use_inner_text=True
-    )
+    # A line typed in the draft stays a line once saved.
+    assert draft.locator(".lf-draft-body").inner_text().splitlines() == [
+        "Keep this and that exactly.",
+        "A second line.",
+    ]
     edits = [
         event
         for event in events_model.read_events(serve.page_dir)
@@ -1980,8 +1954,9 @@ COPIED_DRAFT = leaf_page(
 
 @pytest.mark.parametrize("route", ["pointer", "Tab, Enter", "Tab, Space", "finger"])
 def test_a_draft_s_copy_takes_the_words_just_typed(browser, serve, route):
-    """Copy pressed at once after typing takes every word typed, by whichever route the
-    user reaches it: the pointer, Tab and then Enter or Space, or a finger."""
+    """Copy pressed at once after typing takes every word typed, each Enter a line, by
+    whichever route the user reaches it: the pointer, Tab and then Enter or Space, or a
+    finger."""
     finger = route == "finger"
     context = allow_clipboard(
         browser.new_context(
@@ -1998,10 +1973,11 @@ def test_a_draft_s_copy_takes_the_words_just_typed(browser, serve, route):
     editor = page.locator("#note leaf-text")
     expect(editor).to_be_focused()
     copy = page.locator("#note").get_by_role("button", name="Copy draft")
+    typed = "Saved words. Typed now\nThu 7: Dan\nSat 9: Tom"
 
     def type_and_copy():
-        page.keyboard.type(" Typed now")
-        expect(editor).to_have_js_property("value", "Saved words. Typed now")
+        page.keyboard.type(" Typed now\nThu 7: Dan\nSat 9: Tom")
+        expect(editor).to_have_js_property("value", typed)
         if route == "pointer":
             # Typing put the toolbar away; the pointer comes to Copy and rests there, which
             # brings it back with its presses (draft.css), and presses at once.
@@ -2018,7 +1994,7 @@ def test_a_draft_s_copy_takes_the_words_just_typed(browser, serve, route):
                 page.keyboard.press("Tab")
             page.keyboard.press("Enter" if route == "Tab, Enter" else " ")
 
-    assert copied_text(copy, type_and_copy) == "Saved words. Typed now"
+    assert copied_text(copy, type_and_copy) == typed
 
 
 def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
@@ -2151,7 +2127,7 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     page.keyboard.press("Tab")
     expect(draft_control(page, "save", "local")).to_be_focused()
     expect(draft_control(page, "save", "local")).to_be_visible()
-    expect(draft_control(page, "cancel", "local")).to_have_text("Discard")
+    expect(draft_control(page, "cancel", "local")).to_have_accessible_name("Discard")
     expect(draft.locator("[data-lf-draft-action]:visible")).to_have_count(2)
     copy = draft.get_by_role("button", name="Copy draft")
     assert copied_text(copy) == "Unsent `source`."
@@ -2390,36 +2366,104 @@ def test_saved_words_survive_a_later_revision_that_still_marks_the_draft(
     expect(shown).to_have_text("Rent stays as it is.")
 
 
+PRICE_EMAIL = """Hi all,
+
+Prices go up on 1 February.
+
+Wages are up 22%. We open late on Sundays.
+
+We have put in a training board.
+
+Jo"""
+BOARD = "We have put in a training board.\n\n"
+
+
+def email_page(words):
+    return leaf_page(
+        "Email", f'<h1>Email</h1><lf-draft id="email"><pre>{words}</pre></lf-draft>'
+    )
+
+
+def edit_email(page, before):
+    """Open the email's editor with the caret after `before`."""
+    draft_control(page, "edit", "email").click()
+    editor = page.locator("#email leaf-text")
+    expect(editor).to_be_focused()
+    at = PRICE_EMAIL.index(before) + len(before)
+    editor.evaluate("(el, at) => el.setSelectionRange(at, at)", at)
+    return editor
+
+
+def saved_edits(page_dir):
+    return [
+        event["detail"]["value"]
+        for event in events_model.read_events(page_dir)
+        if event["kind"] == "action"
+    ]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_save_holds_the_user_s_words_and_a_version_s_changes(engine, request, serve):
+    """The agent takes out one paragraph and adds another while the user types in a third.
+    The user types on in the word they were in, the page reloads, and the save holds
+    both writers' changes."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(email_page(PRICE_EMAIL)))
+    )
+    editor = edit_email(page, "We open la")
+    page.keyboard.type("XX")
+    own = PRICE_EMAIL.replace("late", "laXXte")
+    expect(editor).to_have_js_property("value", own)
+    revised = f"{PRICE_EMAIL.replace(BOARD, '')}\n\nAsk us anything."
+    stamp_page(serve.page_dir, email_page(revised), "Board out")
+    wait_for_revision(page, 2)
+    expect(editor).to_have_js_property("value", own)
+    page.keyboard.type("YY")
+    expect(editor).to_have_js_property("value", own.replace("XX", "XXYY"))
+    round_trip(page)
+    page.reload()
+    wait_until_ready(page)
+    press_draft_control(page, "save", "email")
+    round_trip(page)
+    assert saved_edits(serve.page_dir) == [revised.replace("late", "laXXYYte")]
+
+
+def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
+    """The agent takes out a paragraph the user has begun to change. They undo that and
+    save, and the paragraph stays out."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    editor = edit_email(page, "a training")
+    page.keyboard.type("x")
+    revised = PRICE_EMAIL.replace(BOARD, "")
+    stamp_page(serve.page_dir, email_page(revised), "Board out")
+    wait_for_revision(page, 2)
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_js_property("value", PRICE_EMAIL)
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+    round_trip(page)
+    expect(page.locator("#email .lf-draft-body")).not_to_contain_text("training board")
+    assert saved_edits(serve.page_dir) == []
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(
     engine, request, serve
 ):
-    def source(words):
-        return leaf_page(
-            "Email", f'<h1>Email</h1><lf-draft id="email"><pre>{words}</pre></lf-draft>'
-        )
-
-    def saves():
-        return [
-            event["detail"]["value"]
-            for event in events_model.read_events(serve.page_dir)
-            if event["kind"] == "action"
-        ]
-
     page = open_page(
-        request.getfixturevalue(engine), live_url(serve(source("Open Monday.")))
+        request.getfixturevalue(engine), live_url(serve(email_page("Open Monday.")))
     )
     editor = page.locator("#email leaf-text")
     shown = page.locator("#email .lf-draft-body")
     draft_control(page, "edit", "email").click()
     expect(editor).to_be_focused()
-    stamp_page(serve.page_dir, source("Open Tuesday."), "Tuesday")
+    stamp_page(serve.page_dir, email_page("Open Tuesday."), "Tuesday")
     wait_for_revision(page, 2)
     page.locator("h1").click()
     expect(editor).to_have_count(0)
     expect(shown).to_have_text("Open Tuesday.")
     round_trip(page)
-    assert saves() == []
+    assert saved_edits(serve.page_dir) == []
 
     draft_control(page, "edit", "email").click()
     expect(editor).to_be_focused()
@@ -2429,12 +2473,12 @@ def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(
     page.reload()
     wait_until_ready(page)
     expect(editor).to_have_js_property("value", "Open Tuesday. Bring a coat.")
-    stamp_page(serve.page_dir, source("Open Wednesday."), "Wednesday")
+    stamp_page(serve.page_dir, email_page("Open Wednesday."), "Wednesday")
     wait_for_revision(page, 3)
     page.locator("h1").click()
     expect(shown).to_have_text("Open Tuesday. Bring a coat.")
     round_trip(page)
-    assert saves() == ["Open Tuesday. Bring a coat."]
+    assert saved_edits(serve.page_dir) == ["Open Tuesday. Bring a coat."]
 
 
 def test_a_save_the_agents_rewrite_overtakes_keeps_the_users_words(browser, serve):
@@ -2608,87 +2652,62 @@ def test_document_edit_enter_adds_a_line_and_modified_enter_saves_exact_source(
     editor = draft.locator("leaf-text")
     write(editor, "First **paragraph**.")
     editor.press("End")
-    # After a paragraph's last words, Return begins a new paragraph.
-    editor.press("Enter")
-    expect(editor).to_have_js_property("value", "First **paragraph**.\n\n")
-    page.keyboard.insert_text("Second `paragraph`.")
-    # Between a paragraph's words, Return splits into two paragraphs directly; on
-    # desktop, Shift+Enter writes a hard break and Return promotes it to a paragraph break.
-    editor.evaluate("field => field.setSelectionRange(29, 29)")
-    if not android:
-        editor.press("Shift+Enter")
-        expect(editor).to_have_js_property(
-            "value", "First **paragraph**.\n\nSecond \\\n`paragraph`."
-        )
-        editor.evaluate("field => field.setSelectionRange(30, 30)")
-    editor.press("Enter")
-    exact = "First **paragraph**.\n\nSecond\n\n`paragraph`."
-    expect(editor).to_have_js_property("value", exact)
+    # Return begins a line, twice a paragraph, and in a list the next item. On Android,
+    # CodeMirror holds each Return for a frame, so every step waits for the one before.
+    exact = "First **paragraph**."
+    for typed, put in (
+        (None, "\n"),
+        ("Second line.", "Second line."),
+        (None, "\n"),
+        (None, "\n"),
+        ("- `One`", "- `One`"),
+        (None, "\n- "),
+        ("Two", "Two"),
+    ):
+        if typed is None:
+            editor.press("Enter")
+        else:
+            page.keyboard.insert_text(typed)
+        exact += put
+        expect(editor).to_have_js_property("value", exact)
+    assert exact == "First **paragraph**.\nSecond line.\n\n- `One`\n- Two"
     assert not [
         e for e in events_model.read_events(serve.page_dir) if e.get("verb") == "edit"
     ]
     with sending(page, "the exact source edit"):
         editor.press("ControlOrMeta+Enter")
     expect(editor).to_have_count(0)
-    expect(draft.locator(".lf-draft-body > p")).to_have_count(3)
-    expect(draft.locator(".lf-draft-body > p br")).to_have_count(0)
+    assert draft.locator(".lf-draft-body > p").inner_text().splitlines() == [
+        "First paragraph.",
+        "Second line.",
+    ]
     expect(draft.locator(".lf-draft-body strong")).to_have_text("paragraph")
-    expect(draft.locator(".lf-draft-body code")).to_have_text("paragraph")
+    expect(draft.locator(".lf-draft-body li")).to_have_text(["One", "Two"])
     edits = [
         e for e in events_model.read_events(serve.page_dir) if e.get("verb") == "edit"
     ]
     assert [e["detail"]["value"] for e in edits] == [exact]
 
 
-def test_return_beside_a_paragraph_keeps_the_block_gap(browser, serve):
-    """Return on a blank line keeps typed words standing apart, and Return before a
-    paragraph's first words moves it down one line, reversed by Backspace."""
+def test_words_composed_after_a_fence_go_below_it(browser, serve):
+    """Words an input method composes after a fence's closing marks start the line below
+    them, as typed words do, so the marks still close the code."""
     page = open_page(
         browser,
         serve(
             leaf_page(
-                "Return beside blocks",
-                "<h1>Return beside blocks</h1>"
+                "Composing after code",
+                "<h1>Composing after code</h1>"
                 '<lf-draft id="source"><pre>Alpha.</pre></lf-draft>',
             )
         ),
     )
     draft_control(page, "edit", "source").click()
     editor = page.locator("#source leaf-text")
-    write(editor, "Alpha.\n\nBravo.")
-    # On the one blank line between two paragraphs.
-    editor.evaluate("field => field.setSelectionRange(7, 7)")
-    editor.press("Enter")
-    page.keyboard.type("x")
-    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
-    # Before a paragraph's first words: pushes down one line, and Backspace reverses it.
-    editor.evaluate("field => field.setSelectionRange(11, 11)")
-    editor.press("Enter")
-    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\n\nBravo.")
-    editor.press("Backspace")
-    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
-
-
-def test_words_composed_on_a_blank_line_keep_the_block_gap(browser, serve):
-    """Words an input method composes on the blank line between two paragraphs stand
-    apart from the paragraph below, as typed words do."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Composing beside blocks",
-                "<h1>Composing beside blocks</h1>"
-                '<lf-draft id="source"><pre>Alpha.</pre></lf-draft>',
-            )
-        ),
-    )
-    draft_control(page, "edit", "source").click()
-    editor = page.locator("#source leaf-text")
-    write(editor, "Alpha.\n\nBravo.")
-    editor.evaluate("field => field.setSelectionRange(7, 7)")
-    editor.press("Enter")
+    write(editor, "```\ncode\n```")
+    editor.press("ControlOrMeta+End")
     compose(page, "x")
-    expect(editor).to_have_js_property("value", "Alpha.\n\nx\n\nBravo.")
+    expect(editor).to_have_js_property("value", "```\ncode\n```\nx")
 
 
 # The places where the field hides or covers a space or a line break: source with `^` at
@@ -2703,7 +2722,7 @@ HIDING_PLACES = {
     "a quote's wrapped line": ("> We moved^\n> and it helped.", " it now"),
     "a quote's start": ("> ^We moved.", "now it "),
     "a break of two spaces": ("We moved^  \nand it helped.", " it now"),
-    "a break's backslash": ("We moved^\\\nand it helped.", " it now"),
+    "a backslash ending its line": ("We moved^\\\nand it helped.", " it now"),
     "a double space": ("We^  moved.", " it now"),
     "a heading": ("# We^\n\nmoved.", " it now"),
     "an underlined heading": ("We^\nmoved\n---", " it now"),
@@ -3085,11 +3104,11 @@ def test_shift_tab_unformats_depth_one_and_stops_at_draft_margin(
     editor.evaluate("el => el.setSelectionRange(el.value.length, el.value.length)")
     page.keyboard.press("Shift+Tab")
     expect(editor).to_be_focused()
-    expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
+    expect(editor).to_have_js_property("value", "- Bring a mug\nMeet in the hall")
     page.keyboard.press("Shift+Tab")
     expect(editor).to_be_focused()
     expect(page.locator("#before-draft")).not_to_be_focused()
-    expect(editor).to_have_js_property("value", "- Bring a mug\n\nMeet in the hall")
+    expect(editor).to_have_js_property("value", "- Bring a mug\nMeet in the hall")
     page.keyboard.press("Tab")
     expect(draft_control(page, "save", "notes")).to_be_focused()
 

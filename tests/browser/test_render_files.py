@@ -1370,8 +1370,11 @@ def test_a_page_presents_without_a_file_whose_first_read_has_waited_a_second(
     expect(page.locator("body[data-lf-presented]")).to_have_count(1)
     expect(placeholder).to_have_text("Loading file…")
     expect(editor).to_have_attribute("aria-readonly", "true")
+    numbers = widget.locator(".cm-lineNumbers")
+    expect(numbers).to_have_count(0)
     held[0].continue_()
     expect(editor).to_have_text("Notes.")
+    expect(numbers).to_be_visible()
     expect(placeholder).to_have_count(0)
     wait_until_ready(page)
 
@@ -1381,8 +1384,8 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
 ):
     """In an ordinary CSS Grid or Flex container with a definite height, lf-file-tree
     and lf-file-editor grow and shrink to fill the cell and scroll internally without
-    layout-workspace, lf-pane, or --lf-full-height; in document flow each keeps its
-    bounded height."""
+    layout-workspace, lf-pane, or --lf-full-height; in document flow the tree ends at
+    its last row and the editor keeps its bounded height."""
     lines = "\n".join(f"line_{i} = {i}" for i in range(120)) + "\n"
     for name in ("alpha", "beta"):
         (tmp_path / f"{name}.toml").write_text(f"# {name}\n{lines}")
@@ -1447,6 +1450,10 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
         edShortScrolls: scrolls("ed-short"),
         treeFlex: box("tree-flex"),
         treeFlow: box("tree-flow"),
+        treeRows: [
+          ...document.querySelector("#tree-flow .lf-file-tree-rows").shadowRoot
+            .querySelectorAll('[role="treeitem"]'),
+        ].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0),
         edFlow: box("ed-flow"),
         edFlowScrolls: scrolls("ed-flow"),
       };
@@ -1459,6 +1466,6 @@ def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_wor
     assert measured["edShort"] == pytest.approx(210, abs=1), measured
     assert measured["edShortScrolls"], measured
     assert measured["treeFlex"] == pytest.approx(440, abs=1), measured
-    assert measured["treeFlow"] == pytest.approx(260, abs=1), measured
+    assert measured["treeFlow"] == pytest.approx(measured["treeRows"], abs=1), measured
     assert measured["edFlow"] == pytest.approx(300, abs=1), measured
     assert measured["edFlowScrolls"], measured

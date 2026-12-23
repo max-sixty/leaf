@@ -50,8 +50,8 @@ export const BESIDE_PASSAGES = "Threads open beside their passages";
 // press that repeats the choice in force says nothing. The notice's press is `back`,
 // the other press for the thread this one moved, which its caller captured, so it
 // moves that thread back and makes the other choice wherever the user stands when they
-// press it. The field shows the press under the shared field-end rule (`thread.move`,
-// landing.js; panel/field-readings.ts).
+// press it. The field shows the press under the shared field-end rule (`thread.move`;
+// panel/field-readings.ts).
 export function chooseThreadsInPanel(on: boolean, back: () => unknown) {
   if (!wouldChoose(on)) return;
   inPanel.set(on);

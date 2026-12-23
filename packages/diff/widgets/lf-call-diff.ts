@@ -3,7 +3,8 @@
  * that `for` names.
  *
  * Every root opens as it arrives, the maintainer's choice, so the user sees the whole
- * capture at once. Collapse all folds a long one, and the tab keeps the roots the user closed.
+ * capture at once. Collapse all folds a long one, and the tab keeps the roots the user
+ * closed.
  *
  * CallDiff's location names a line of the after tree for an added or unchanged row, and
  * of the before tree for a removed one. So a press passes the side as well as the

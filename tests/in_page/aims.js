@@ -243,11 +243,8 @@ function aim(el         , floor = Infinity)      {
       .map(([, px, py])        => [px, py]);
     const over = edges.find(([px, py]) => reachedBy(el, px, py));
     if (over) return { box, w: 0, h: 0, by: landed(...over) };
-    // A press covers the pixel after its point, and layout rounds to 1/64 px, so two
-    // reaches that meet would each take a press nearer their edge than this.
-    const inside = 1.1;
-    const [top, bottom] = [y - h / 2 + inside, y + h / 2 - inside];
-    const [left, right] = [x - w / 2 + inside, x + w / 2 - inside];
+    const [top, bottom] = [y - h / 2 + 1, y + h / 2 - 1];
+    const [left, right] = [x - w / 2 + 1, x + w / 2 - 1];
     let by                    ;
     if (h > box.height && shown(x, top) && shown(x, bottom)) {
       const end = [top, bottom].find((py) => cut(el, x, py));

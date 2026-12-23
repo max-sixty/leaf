@@ -527,7 +527,7 @@ def _size(box: dict) -> str:
     return f"{round(box['width'])}x{round(box['height'])}"
 
 
-def _declared(words, sep: str = ": ", keeps: str | None = _DECLARED):
+def _declared(words, keeps: str | None = _DECLARED):
     """A registry finding's words: the file it read (`registry`), the element
     declaration `at` names, then `words`; refusing to keep `keeps`, the family's
     guarantee unless a member names its own, or advice where it is None."""
@@ -535,7 +535,7 @@ def _declared(words, sep: str = ": ", keeps: str | None = _DECLARED):
     def said(at: str, v: dict) -> str:
         text = f"{at} {words(v)}" if at else words(v)
         if "registry" in v:
-            text = f"{v['registry']}{sep}{text}"
+            text = f"{v['registry']}: {text}"
         return text
 
     return said if keeps is None else _refuses(keeps, said)
@@ -547,19 +547,6 @@ def _json_path(path: list) -> str:
         f"[{step}]" if isinstance(step, int) else f".{step}" for step in path
     )
     return where.lstrip(".") or "registry"
-
-
-def _plain(value) -> str:
-    """A declared value as the registry's words quote it: a word bare, else JSON."""
-    return value if isinstance(value, str) else json_value(value)
-
-
-def _predicate(v: dict, says: str) -> str:
-    return f"`{v['key']}` tests `{v['attr']}` {says}"
-
-
-def _created(v: dict, says: str) -> str:
-    return f"verb `{v['verb']}` (`verbs`) creates <{v['child']}>, {says}"
 
 
 def _box(box: dict) -> str:
@@ -1487,12 +1474,7 @@ _TEXT = {
     ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:
-    "registry-not-file": _declared(lambda v: "registry.json must be a file"),
-    "registry-json": _declared(
-        lambda v: f"invalid JSON ({v['error']}, line {v['line']})"
-    ),
-    "registry-not-utf8": _declared(lambda v: "must be UTF-8", sep=" "),
-    "registry-not-object": _declared(lambda v: "registry must be a JSON object"),
+    "registry-json": _declared(lambda v: f"must be a JSON object: {v['error']}"),
     "declaration-not-object": _declared(
         lambda v: f"registry declarations must be objects: {json_value(v['names'])}"
     ),
@@ -1516,20 +1498,6 @@ _TEXT = {
     ),
     # Its shared layer facts.
     "layer-facts": _declared(lambda v: f"{_json_path(v['path'])}: {v['reason']}"),
-    "fixed-events": _declared(
-        lambda v: (
-            f"$events.{v['key']} is Leaf's fixed transport contract, so Leaf keeps"
-            " its own and ignores this layer's"
-        ),
-        keeps=None,
-    ),
-    "fixed-kernel-fact": _declared(
-        lambda v: (
-            f"{v['name']} is Leaf's own, so Leaf keeps its value and ignores"
-            " this layer's"
-        ),
-        keeps=None,
-    ),
     "undeclared-event-kind": _declared(
         lambda v: (
             f"$events.{v['key']} names {v['kind']!r}, which is none of"
@@ -1551,18 +1519,6 @@ _TEXT = {
             else f"{v['selector']!r} names no widget (`lf-` and lowercase words), and"
             " only Leaf declares a selector idiom: describe a package's own classes"
             " in its `instructions/author.md`"
-        )
-    ),
-    "undeclared-language": _declared(
-        lambda v: (
-            f"$languages.paths maps {json_value(v['extensions'])} to languages"
-            " $languages.names does not declare"
-        )
-    ),
-    "contract-resource": _declared(
-        lambda v: (
-            f"$data contract {v['contract']!r} resource expression"
-            f" {v['expression']!r} is invalid: {v['error']}"
         )
     ),
     "contract-schema": _declared(
@@ -1604,9 +1560,6 @@ _TEXT = {
             " record, whose body is its state",
         }[v["reason"]]
     ),
-    "requires": _declared(
-        lambda v: f"`{v['key']}` requires {v['needs']}: {_plain(v['value'])}"
-    ),
     "unnamed-module": _declared(
         lambda v: (
             "no declared tag has the name of "
@@ -1622,24 +1575,11 @@ _TEXT = {
             f" none at {v['module']}"
         )
     ),
-    "unknown-declarations": _declared(
-        lambda v: (
-            f"`{v['key']}` names unknown element declarations {json_value(v['names'])}"
-        )
-    ),
     "undeclared-attributes": _declared(
         lambda v: f"`{v['key']}` names undeclared attributes {json_value(v['names'])}"
     ),
     "reading-role-attr": _declared(
         lambda v: f"`reading-role` {v['role']} instances require a string {v['attr']}"
-    ),
-    "data-contract": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) names unknown contract {v['contract']!r}"
-        )
-    ),
-    "unknown-output-contract": _declared(
-        lambda v: f"`outputs` `{v['output']}` names unknown contract {v['contract']!r}"
     ),
     "data-source": _declared(
         lambda v: (
@@ -1650,14 +1590,10 @@ _TEXT = {
         keeps=None,
     ),
     # Its conditions, read against its own attributes.
-    "predicate-attribute": _declared(
-        lambda v: f"`{v['key']}` names undeclared attribute `{v['attr']}`"
-    ),
     "predicate-schema": _declared(
-        lambda v: _predicate(
-            v,
-            f"at {json_value(v['value'])}, which its own schema does not admit:"
-            f" {v['reason']}",
+        lambda v: (
+            f"`{v['key']}` tests `{v['attr']}` at {json_value(v['value'])}, which its"
+            f" own schema does not admit: {v['reason']}"
         )
     ),
     "binding-written": _declared(
@@ -1698,20 +1634,11 @@ _TEXT = {
     "creates-unknown": _declared(
         lambda v: f"verb `{v['verb']}` (`verbs`) creates unknown child <{v['child']}>"
     ),
-    "creates-owner": _declared(
-        lambda v: _created(v, "whose `owners` does not admit the sender")
-    ),
-    "creates-content": _declared(
-        lambda v: _created(v, "which must declare content markup")
-    ),
-    "creates-required": _declared(
-        lambda v: _created(v, "which must require id and no other authored attributes")
-    ),
     "creates-semantic-owner": _declared(
-        lambda v: _created(
-            v,
-            "which must be a parent-owned member without independent owner capabilities: "
-            + ", ".join(v["keys"]),
+        lambda v: (
+            f"verb `{v['verb']}` (`verbs`) creates <{v['child']}>, which must be a"
+            " parent-owned member without independent owner capabilities: "
+            + ", ".join(v["keys"])
         )
     ),
     "shared-slot": _declared(
@@ -1737,12 +1664,6 @@ _TEXT = {
         lambda v: (
             f"verb `{v['verb']}` (`verbs`) names a `unit` its `{v['kind']}` record"
             f" already decides ({v['unit']!r}); leave `unit` out"
-        )
-    ),
-    "record-within": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) records a position within"
-            f" <{v['within']}>, which no package in the layer declares"
         )
     ),
     "position-container": _declared(
@@ -1775,22 +1696,11 @@ _TEXT = {
             " data or markdown; projection states text rather than a prose subtree"
         )
     ),
-    "body-nested": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) records its body but admits nested"
-            f" widgets {json_value(v['widgets'])}; a text statement cannot reconstruct"
-            " their state"
-        )
-    ),
-    "record-undeclared": _declared(
-        lambda v: (
-            f"verb `{v['verb']}` (`verbs`) records undeclared attribute `{v['attr']}`"
-        )
-    ),
     "record-type": _declared(
         lambda v: (
             f"verb `{v['verb']}` (`verbs`) record attribute `{v['attr']}` must be"
-            " a string or string enum; HTML attributes cannot restore another JSON type"
+            " declared a string or string enum; HTML attributes cannot restore another"
+            " JSON type"
         )
     ),
     "deciding-verbs": _declared(

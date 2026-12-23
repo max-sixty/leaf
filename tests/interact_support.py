@@ -1554,10 +1554,6 @@ def _body_record_with_prose(registry):
     registry["lf-draft"]["content"] = "markup"
 
 
-def _body_record_with_nested_widget(registry):
-    registry["lf-option"]["owners"].append("lf-draft")
-
-
 # A holder/slot family core has never heard of. <lf-trial> is decided by `adopt`,
 # `shelve` or `pause`: `adopt` retires the <lf-current> it would replace, `shelve` the
 # <lf-proposed> it offers, `pause` nothing, and taking an undecided one back leaves the

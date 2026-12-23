@@ -82,6 +82,24 @@ test("an answer from a new release with a new layer reloads the page", (t) => {
   assert.equal(reload.mock.callCount(), 1);
 });
 
+// Both versions of leaf.page answer while it moves on, so the page can meet the other one
+// after each reload.
+test("a page that has just reloaded waits before it reloads for another release", async (t) => {
+  const reload = t.mock.method(location, "reload", () => {});
+  t.mock.method(performance, "getEntriesByType", () => [{ type: "reload" }]);
+  t.mock.method(performance, "now", () => 9_900);
+  const setTimeout = t.mock.method(globalThis, "setTimeout");
+  const answer = new Response("{}", {
+    headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-1" },
+  });
+  assert.equal(serverClient.admitResponse(answer), false);
+  assert.equal(reload.mock.callCount(), 0);
+  const [[act, wait]] = setTimeout.mock.calls.map((call) => call.arguments);
+  assert.equal(wait, 100);
+  act();
+  assert.equal(reload.mock.callCount(), 1);
+});
+
 test("a refusal that names another layer reloads the page and its state goes unread", async (t) => {
   const reloaded = Promise.withResolvers();
   t.mock.method(location, "reload", () => reloaded.resolve());

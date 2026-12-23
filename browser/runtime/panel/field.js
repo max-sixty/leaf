@@ -687,7 +687,7 @@ export function createField({
   // every send leaves its box for its thread (records/thread/landing.js, `landSent`). A
   // page comment has no passage, so it records the sections on screen as the user sends
   // it (readings/reading-place.js, `sectionsInView`).
-  function sendPage(raw        ) {
+  function sendPage(raw        , lands         ) {
     const viewing = sectionsInView();
     const from = panelNow().opening;
     const handle = sendMessage(
@@ -712,7 +712,7 @@ export function createField({
     );
     if (!handle) return;
     sendShows(handle.attempt, from);
-    showThread(handle.attempt);
+    showThread(handle.attempt, { focus: lands });
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.
@@ -872,9 +872,9 @@ export function createField({
     reading,
     said,
     face,
-    sendPage: (raw        ) => {
+    sendPage: (raw        , lands         ) => {
       clearFieldExpanded();
-      sendPage(raw);
+      sendPage(raw, lands);
     },
     savePage,
     pressEnd,

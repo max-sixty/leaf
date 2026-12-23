@@ -282,7 +282,7 @@ export function createField({
   // Whether Next On Me leads from where the user is (on-list-walk.js).
   onMeLeads: (get: AtomRead) => boolean;
   // The thread a page comment starts, shown in the panel (threads.js).
-  showThread: (key: string) => unknown;
+  showThread: (key: string, landing: { focus: boolean }) => unknown;
 }) {
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
@@ -687,7 +687,7 @@ export function createField({
   // every send leaves its box for its thread (records/thread/landing.js, `landSent`). A
   // page comment has no passage, so it records the sections on screen as the user sends
   // it (readings/reading-place.js, `sectionsInView`).
-  function sendPage(raw: string) {
+  function sendPage(raw: string, lands: boolean) {
     const viewing = sectionsInView();
     const from = panelNow().opening;
     const handle = sendMessage(
@@ -712,7 +712,7 @@ export function createField({
     );
     if (!handle) return;
     sendShows(handle.attempt, from);
-    showThread(handle.attempt);
+    showThread(handle.attempt, { focus: lands });
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.
@@ -872,9 +872,9 @@ export function createField({
     reading,
     said,
     face,
-    sendPage: (raw: string) => {
+    sendPage: (raw: string, lands: boolean) => {
       clearFieldExpanded();
-      sendPage(raw);
+      sendPage(raw, lands);
     },
     savePage,
     pressEnd,

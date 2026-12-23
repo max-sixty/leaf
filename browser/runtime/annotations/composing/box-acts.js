@@ -532,6 +532,7 @@ export function putAway(leaving                 = null, { quiet = false } = {}) 
   const draft = draftNow();
   if (!draft) return;
   sessions().cancelDictation(COMMENT_SESSION);
+  sessions().keepSend(COMMENT_SESSION, null);
   if (!quiet && holdsWork(draft)) noticeDraftKept();
   unfollow();
   endLanding();

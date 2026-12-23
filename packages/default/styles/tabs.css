@@ -124,7 +124,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       }
     }
     /* Only a strip of one row sticks, so a wrapped one leaves nothing to clear. */
-    .lf-tabstrip[data-lf-wrapped] ~ lf-tab {
+    lf-tabs[data-lf-views] > .lf-tabstrip[data-lf-wrapped] ~ lf-tab {
       --lf-top: var(--lf-tabs-top-outer);
     }
     .lf-tabstrip [role="tab"] {

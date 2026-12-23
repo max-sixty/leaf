@@ -88,9 +88,6 @@
       "/vendor/array-diff.esm.js": [
         "../../build/entries/array-diff/entry.mjs"
       ],
-      "/vendor/density-clustering.esm.js": [
-        "../../build/entries/density-clustering/entry.mjs"
-      ],
       "/vendor/plot.esm.js": [
         "../../build/entries/plot/entry.mjs"
       ],

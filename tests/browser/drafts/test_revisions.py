@@ -1023,3 +1023,16 @@ def test_an_unsaved_draft_edit_is_under_drafts_while_its_section_is_gone(
         expect(listed).to_have_count(0)
         close_panel_menu(page)
     expect(page.locator("#crew-note")).to_contain_text("Three on deck in winter.")
+
+    # Pressed under Drafts, the words move to the page's comment box, to read or copy.
+    page.locator("#crew-note").hover()
+    press_draft_control(page, "edit", "crew-note")
+    write(editor, "Four on deck.")
+    round_trip(page)
+    source.write_text(whole.replace(section, ""))
+    latest_press(page).click()
+    wait_for_revision(page, 6)
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "Four on deck."})
+    open_threads(page)
+    listed.click()
+    expect(panel_field(page)).to_have_js_property("value", "Four on deck.")

@@ -167,7 +167,8 @@ export function createThreads(
         // by it, apart from any thread's.
         key: `draft:${draft.context}`,
         // A reply or rewrite whose thread the log no longer holds, as an undo takes
-        // one back, says so in Leaf's voice; a press moves its words to the page.
+        // one back, or a widget's words while the page lacks it, says so in Leaf's
+        // voice; a press moves its words to the page.
         gone: draft.part === "widget" || (inThread && !thread),
         about: thread
           ? threadName(thread)

@@ -1275,7 +1275,7 @@ export type ListedDraft =
 // view reads the draft's words where it draws them (`draftAtom`).
 const listing = new Map<string, ListedDraft>();
 const listed = createStateAtom<readonly ListedDraft[]>(Object.freeze([]));
-const widgets = selectPart((root) => root.authoritative && root.effective.widgets);
+const widgets = selectPart((root) => root.authoritative && root.document.authored);
 export const draftsAtom = Atom.make((get) => {
   const drafts = get(listed.atom);
   if (!drafts.some(({ part }) => part === "widget")) return drafts;
@@ -1356,7 +1356,9 @@ export const draftSends = (draft: ListedDraft) =>
       ? "Comment"
       : draft.part === "reply"
         ? "Reply"
-        : "Edit";
+        : draft.part === "rewrite"
+          ? "Edit"
+          : "Draft";
 
 // ---------- writing place ----------
 // Resume writing is mechanical page state: only a content edit changes its destination;

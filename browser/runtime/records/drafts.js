@@ -1264,7 +1264,8 @@ export const loadDraft = (ctx        ) => activeDraftRecord(ctx);
 
 // ---------- the drafts list ----------
 // Every message draft holding words or a drawing, and the words of a widget the page
-// shown lacks, as this document shows them, in no order: a generation it is sending stands on screen as the message, not as a draft.
+// shown lacks, as this document shows them, in no order: a generation it is sending
+// stands on screen as the message, not as a draft.
 // The page's own draft isn't listed: the floating panel's field shows it and no view of
 // drafts does, so listing it would repaint every view of drafts as the field's words
 // start and end. It is the one list every view of drafts reads: Threads' Drafts band and the

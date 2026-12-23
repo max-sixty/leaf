@@ -2839,9 +2839,9 @@ flowchart TD
                   >The widget decides whether its question is answered. After each pick,
                   Done or undo, Leaf calls the module's static <code>answered</code> and
                   sends the result with the action. A single choice is answered once the
-                  user picks an option or types an answer, and a <code>multiple</code> one once the user
-                  presses Done. An option the author pre-selected answers
-                  nothing.</lf-note
+                  user picks an option or types an answer, and a
+                  <code>multiple</code> one once the user presses Done. An option the
+                  author pre-selected answers nothing.</lf-note
                 >
                 <lf-note at="9"
                   >The question's typed answer comes from the current
@@ -2917,7 +2917,9 @@ flowchart TD
                   <tr>
                     <td><kbd>⌘Z</kbd></td>
                     <td>undoes the pick of Later</td>
-                    <td>The user's words picked again, restoring the previous answer</td>
+                    <td>
+                      The user's words picked again, restoring the previous answer
+                    </td>
                   </tr>
                   <tr>
                     <td><kbd>⌘Z</kbd></td>
@@ -3008,9 +3010,10 @@ flowchart TD
                     supplies it. It keeps only what a reader without the registry could
                     not recover: whether the action was made on the page or in a thread
                     (<code>scope</code>), its fold <code>unit</code>, the element ids it
-                    <code>depends</code> on, and the operation's <code>state</code> definition. That definition
-                    records the operation and its allowed detail values so later
-                    revisions can tell whether the decision still applies.</lf-note
+                    <code>depends</code> on, and the operation's
+                    <code>state</code> definition. That definition records the operation
+                    and its allowed detail values so later revisions can tell whether
+                    the decision still applies.</lf-note
                   >
                   <lf-note at="22"
                     >Leaf also records <code>facts</code>: what the version the user
@@ -3023,9 +3026,9 @@ flowchart TD
                     the record's line in the log.</lf-note
                   >
                   <lf-note at="21"
-                    >The widget said this action answers its question, so it completes the
-                    question. <code>null</code> means it closes no thread; a widget with
-                    a <code>resolves</code> attribute would name one here.</lf-note
+                    >The widget said this action answers its question, so it completes
+                    the question. <code>null</code> means it closes no thread; a widget
+                    with a <code>resolves</code> attribute would name one here.</lf-note
                   >
                   <lf-note at="48"
                     >An undo names the event to withdraw. Leaf excludes that event when

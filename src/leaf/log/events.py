@@ -965,9 +965,9 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     option leaves the rest of the pick, an emptied set still stands (what the user
     unpicked stays unpicked), and restating the widget itself leaves the set whole.
     The reading is the action without the rewritten members in its value, dependencies
-    and `facts`, and without the answer it gave as a whole. Any other decision is of what the
-    revision rewrote, as a draft's words or a suggestion's outcome are of the draft or
-    the suggestion, so it no longer applies."""
+    and `facts`, and without the answer it gave as a whole. Any other decision is of
+    what the revision rewrote, as a draft's words or a suggestion's outcome are of the
+    draft or the suggestion, so it no longer applies."""
     meaning = action["meaning"]
     if ((meaning.get("state") or {}).get("record") or {}).get("kind") != "attribute":
         return None

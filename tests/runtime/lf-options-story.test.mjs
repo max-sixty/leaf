@@ -23,7 +23,10 @@ const optionNode = (id, label, value) => ({
 
 /** @param {string[]} picked @param {object} [more] @param {string[]} [words] */
 const reading = (picked, more = {}, words = []) => ({
-  choose: { available: true, detail: { value: picked, ...(words.length && { words }) } },
+  choose: {
+    available: true,
+    detail: { value: picked, ...(words.length && { words }) },
+  },
   answer: { available: true },
   ...more,
 });
@@ -145,19 +148,17 @@ test("words sent on a question taking several stand beside its picks and earlier
 });
 
 test("a press on the user's own words takes them back to the field", () =>
-  tell(
-    { multiple: true, state: reading(["ship"], {}, ["Ask Ana", "Ask Ben"]) },
-    (s) =>
-      s
-        .send({ _tag: "PressedOwn", index: 0 })
-        .expectExact(
-          chose(["ship"], "Took back “Ask Ana”", ["Ask Ben"]),
-          ReturnWords.make({ group: GROUP, text: "Ask Ana" }),
-          ReachField.make(),
-        )
-        .resolve(RecordAction, Component.noop)
-        .resolve(ReturnWords, Component.noop)
-        .resolve(ReachField, Component.noop),
+  tell({ multiple: true, state: reading(["ship"], {}, ["Ask Ana", "Ask Ben"]) }, (s) =>
+    s
+      .send({ _tag: "PressedOwn", index: 0 })
+      .expectExact(
+        chose(["ship"], "Took back “Ask Ana”", ["Ask Ben"]),
+        ReturnWords.make({ group: GROUP, text: "Ask Ana" }),
+        ReachField.make(),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(ReturnWords, Component.noop)
+      .resolve(ReachField, Component.noop),
   ));
 
 test("a press on the user's own words while the question is asked again answers with them", () =>

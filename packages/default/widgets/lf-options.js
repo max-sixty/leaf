@@ -249,7 +249,6 @@ const OptionsMessage = UiSchema.TaggedEnum({
   Asked: { value: Schema.String, words: Schema.String },
   ReachedField: {},
   Wrote: { text: Schema.String },
-  RequestedSend: { text: Schema.String },
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
   PressedOwn: { index: Schema.Number },
   Numbered: { ids: Schema.Array(Schema.String) },
@@ -439,21 +438,16 @@ const KeepWords = Command.make("KeepOwnWords", { args: WordsArgs }, ({ group, te
     return Component.noop;
   }),
 );
-// The words go to the log as the draft's generation, so a send tried again after a reload
-// is the same answer.
-export const SendWords = Command.make("SendOwnWords", { args: WordsArgs }, ({ group, text }) =>
-  Effect.sync(() => {
-    const attempt = draft(group, "choose").read()?.attempt;
-    return OptionsMessage.Sent({ text, ...(attempt && { attempt }) });
-  }),
-);
 // An answer the user takes back goes to the field, ahead of what they are writing there.
-export const ReturnWords = Command.make("ReturnOwnWords", { args: WordsArgs }, ({ group, text }) =>
-  Effect.sync(() => {
-    const kept = draft(group, "choose");
-    kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));
-    return Component.noop;
-  }),
+export const ReturnWords = Command.make(
+  "ReturnOwnWords",
+  { args: WordsArgs },
+  ({ group, text }) =>
+    Effect.sync(() => {
+      const kept = draft(group, "choose");
+      kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));
+      return Component.noop;
+    }),
 );
 
 // From a mark, the arrows walk the group's marks in its options' order.
@@ -610,8 +604,6 @@ export const Options = Html.component({
         : $.model,
     Wrote: ($, { text }) =>
       $.run(KeepWords.make({ group: groupConfig($.props).id, text })),
-    RequestedSend: ($, { text }) =>
-      $.run(SendWords.make({ group: groupConfig($.props).id, text })),
     Sent: ($, { text, attempt }) => {
       const { props } = $;
       const config = groupConfig(props);
@@ -834,7 +826,15 @@ export const Options = Html.component({
                         },
                         onEmit: {
                           Edited: ({ value }) => OptionsMessage.Wrote({ text: value }),
-                          RequestedSend: ({ text }) => OptionsMessage.RequestedSend({ text }),
+                          // The words go to the log as the draft's generation, so a send
+                          // tried again after a reload is the same answer.
+                          RequestedSend: ({ text }) => {
+                            const attempt = draft(groupId, "choose").read()?.attempt;
+                            return OptionsMessage.Sent({
+                              text,
+                              ...(attempt && { attempt }),
+                            });
+                          },
                         },
                       }),
                     )

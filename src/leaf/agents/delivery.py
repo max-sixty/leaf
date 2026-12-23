@@ -922,10 +922,11 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
                 else [("chose", picked), ("wrote", wrote)]
             )
         for verb, words in parts:
-            if words and (not clauses or clauses[-1][0] != verb):
+            if not words:
+                continue
+            if not clauses or clauses[-1][0] != verb:
                 clauses.append((verb, []))
-            if words:
-                clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
+            clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
     quoted = "; ".join(f"the user {verb} {_listed(said)}" for verb, said in clauses)
     return quoted[:1].upper() + quoted[1:]
 

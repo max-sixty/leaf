@@ -226,10 +226,7 @@ function settled(
 
 export const filter = EditorState.transactionFilter.of((tr) => {
   const pasted = tr.isUserEvent("input.paste");
-  if (
-    !(pasted || tr.isUserEvent("input.type")) ||
-    tr.isUserEvent("input.type.compose")
-  )
+  if (!(pasted || tr.isUserEvent("input.type")) || tr.isUserEvent("input.type.compose"))
     return tr;
   // The one change that puts text in place of the selection.
   const { startState: state } = tr;

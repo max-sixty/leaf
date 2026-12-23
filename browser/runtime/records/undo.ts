@@ -104,8 +104,10 @@
    its drawing, go back to its passage's draft or the page's, a reply's to its thread's
    reply box, a rewrite's to the message's rewrite, and a widget's action's to the
    widget's draft for its verb, wherever the verb declares the words it records (a body
-   record or `words`), so any package's widget gets them back with no code of its own. Resume writing goes to them. Words a widget set from a press, as a
-   template's, come back too: nothing the log or the drafts keep says whether an
+   record or `words`), so any package's widget gets them back with no code of its own.
+   A send leaves the user in that box, now empty, so until they type there ⌘Z in it is
+   undo's rather than the box's (`untouchedBoxes`). Resume writing goes to them. Words a
+   widget set from a press, as a template's, come back too: nothing the log or the drafts keep says whether an
    action's words were typed, and a draft the user can discard costs less than typed
    words dropped because the widget's box wasn't drawn when they pressed ⌘Z, as after
    a revision or in a message not shown. Rejected: giving words back only where a box
@@ -129,8 +131,7 @@
    between revisions, is ordered the same way, and no clock decides. Inside a freshly
    reopened, untouched editor for that same draft, ⌘Z is undo's rather than the box's
    (`untouchedBoxes`), so clicking back into a box whose words just vanished and pressing
-   ⌘Z brings them back. So it is in the box a widget's action sent its words from, which
-   the send leaves empty and the user in. Taking it back gives its words
+   ⌘Z brings them back. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
    discarded", offers ⌘Z's press by the rule above (`offerUndo`), and under a finger the

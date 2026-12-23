@@ -30,7 +30,12 @@ test("a choice names the picks its markup and its state hold, and none it can't 
   const typed = (...words) => ({ choose: { detail: { words } } });
   assert.equal(
     inlineText(
-      answerWords(["ship-friday"], group, typed("Ship Monday", "or **never**"), readAtom),
+      answerWords(
+        ["ship-friday"],
+        group,
+        typed("Ship Monday", "or **never**"),
+        readAtom,
+      ),
     ),
     "Ship Friday, Ship Monday, or never",
   );

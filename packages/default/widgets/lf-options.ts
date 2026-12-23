@@ -439,12 +439,15 @@ const KeepWords = Command.make("KeepOwnWords", { args: WordsArgs }, ({ group, te
   }),
 );
 // An answer the user takes back goes to the field, ahead of what they are writing there.
-export const ReturnWords = Command.make("ReturnOwnWords", { args: WordsArgs }, ({ group, text }) =>
-  Effect.sync(() => {
-    const kept = draft(group, "choose");
-    kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));
-    return Component.noop;
-  }),
+export const ReturnWords = Command.make(
+  "ReturnOwnWords",
+  { args: WordsArgs },
+  ({ group, text }) =>
+    Effect.sync(() => {
+      const kept = draft(group, "choose");
+      kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));
+      return Component.noop;
+    }),
 );
 
 // From a mark, the arrows walk the group's marks in its options' order.

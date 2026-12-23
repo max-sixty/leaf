@@ -450,11 +450,11 @@ def detail_schema(
 
     Recorded values use `value`; positions add `unit` and `rank`, and a verb
     declaring `text: true` adds a required non-empty `text`, and one declaring
-    `words: true` a list of the user's own `words`, which may be left out. Attribute values
-    inherit the destination's exact schema. Every identity the event depends on
-    (`event_meaning.direct_dependencies`) is a nonempty string: a custom verb's
-    fold unit, and an attribute set's or position's ids. Derived schemas are
-    readings, never inserted into the registry beside the effect that owns them.
+    `words: true` a list of the user's own `words`, which may be left out. Attribute
+    values inherit the destination's exact schema. Every identity the event depends on
+    (`event_meaning.direct_dependencies`) is a nonempty string: a custom verb's fold
+    unit, and an attribute set's or position's ids. Derived schemas are readings, never
+    inserted into the registry beside the effect that owns them.
 
     A custom verb may bind one field to a data contract named by an authored
     attribute. Without an instance this reads the package's base schema. With an
@@ -817,10 +817,10 @@ def stamp_grammars(registry: dict) -> dict:
     its `id` and that a verb's `contract` attribute is a string; an input's source
     attribute is one already, written by `complete_declarations` where the declaration
     left it out. Validation and an author reading the entry read the rest here. A
-    schema a declaration lists for `id` is replaced, not kept: Leaf names an
-    asking widget and a pane by id, and one whose `id` took no string could
-    never be named. Another such attribute's schema may be `true`, which then becomes
-    the grammar alone, or `false`, which admits no value already and is left as it is.
+    schema a declaration lists for `id` is replaced, not kept: Leaf names an asking
+    widget and a pane by id, and one whose `id` took no string could never be named.
+    Another such attribute's schema may be `true`, which then becomes the grammar alone,
+    or `false`, which admits no value already and is left as it is.
 
     Each composition stamps it (`registry.layer.stamp_composition`)."""
     for entry in element_declarations(registry).values():

@@ -1865,7 +1865,8 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
 def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     """Reset writes a number field the user cleared back to its authored value, which
     is what it sends, and a preset may write a colour in capitals, which its field holds
-    lowercase. The preset pressed again, or the reset button, puts back what the user had."""
+    lowercase. The preset pressed again, or the reset button, puts back what the user had.
+    A double click, or Enter held down, presses the preset once."""
     source = leaf_page(
         "Number and colour",
         '<lf-group id="tuned-q" label="Which number and colour?"><lf-playground id="tuned" controls="top"><form>'
@@ -1895,10 +1896,18 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     plum = playground.get_by_role("button", name="Plum", exact=True)
     accent.fill("#123456")
     for back in (plum, playground.get_by_role("button", name="Undo preset")):
-        plum.click()
+        plum.dblclick()
         expect(accent).to_have_value("#8b4a5f")
+        past_a_double_press(page)
         back.click()
         expect(accent).to_have_value("#123456")
+        past_a_double_press(page)
+    plum.focus()
+    for _ in range(4):
+        page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    expect(accent).to_have_value("#8b4a5f")
+    playground.get_by_role("button", name="Undo preset").click()
     expect(playground.get_by_role("button", name="Reset", exact=True)).to_be_visible()
 
 

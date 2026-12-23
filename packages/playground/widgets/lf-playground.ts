@@ -21,7 +21,7 @@
  *   note that says the form is sent, until something changes.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
  *   reset or Undo preset straight after either replaced what the user had set. Otherwise
- *   it resets. A preset pressed again puts back what it replaced.
+ *   it resets. A preset pressed again puts back what the user had before the presets.
  * - `<lf-playground-output>` says above its words whether the agent has them, and strikes
  *   the value sent beside each one that has changed since. Where the page shows no such
  *   words, a line after the form's buttons says it, beside Undo.
@@ -1383,8 +1383,9 @@ const hearing = (
   );
   // The second press of a double click or tap lands on what took the place of the thing
   // pressed, Undo for the button or the button for Undo, and WebKit counts the taps apart.
-  // Two presses of a key are the same, where focus follows.
-  let last = { at: -Infinity, sends: false, keyed: false };
+  // Two presses of a key are the same, where focus follows. On a preset, the second would
+  // take back what the first set.
+  let last = { at: -Infinity, pressed: false as Element | boolean, keyed: false };
   for (const type of ["mousedown", "click"])
     window.addEventListener(
       type,
@@ -1392,19 +1393,21 @@ const hearing = (
         const { target, timeStamp } = event;
         if (!(event instanceof MouseEvent) || !(target instanceof Element)) return;
         if (!ours(event)) return;
-        if (target.closest(".lf-playground-preset")) typed(null);
+        const preset = target.closest(".lf-playground-preset");
+        if (preset) typed(null);
         const soon = timeStamp - last.at < DOUBLE_MS;
         const sends = !!target.closest(`[${STANDING}]`);
-        if (!sends && !target.closest(`[${PLACED}] button`)) {
+        if (!sends && !preset && !target.closest(`[${PLACED}] button`)) {
           // Beside what took the place, it would select words and take the focus.
           if (soon && type === "mousedown" && event.detail > 1) event.preventDefault();
           return;
         }
         const keyed = !event.detail;
-        if (soon && sends !== last.sends && keyed === last.keyed) {
+        if (soon && last.pressed === (preset ?? !sends) && keyed === last.keyed) {
           event.preventDefault();
           event.stopPropagation();
-        } else if (type === "click") last = { at: timeStamp, sends, keyed };
+        } else if (type === "click")
+          last = { at: timeStamp, pressed: preset ?? sends, keyed };
       },
       { capture: true, signal },
     );
@@ -1417,7 +1420,7 @@ const hearing = (
         event.repeat &&
         (event.key === "Enter" || event.key === " ") &&
         target instanceof Element &&
-        target.closest(`[${STANDING}], [${PLACED}] button`)
+        target.closest(`[${STANDING}], [${PLACED}] button, .lf-playground-preset`)
       )
         event.preventDefault();
     },

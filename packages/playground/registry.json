@@ -82,7 +82,7 @@
       "required": ["id", "label"]
     },
     "content": "members",
-    "instructions": "A field the preset has no setting for keeps its value. Pressed again, it puts back what it replaced."
+    "instructions": "A field the preset has no setting for keeps its value. Pressed again, it puts back what you had before the presets."
   },
   "lf-playground-setting": {
     "description": "One field’s value in a preset.",

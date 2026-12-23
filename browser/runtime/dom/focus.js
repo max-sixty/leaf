@@ -607,7 +607,8 @@ const TAB_PANEL = "[role='tabpanel']";
 let takenOver = false;
 // The panel a tap focused, until it lands a task later.
 let passing                 = null;
-const PRESS_FOCUSES = `${TAB_STOP}, [tabindex], iframe`;
+/** What a press focuses, the nearest around what it lands on. */
+export const PRESS_FOCUSES = `${TAB_STOP}, [tabindex], iframe`;
 // Where a press on what `panel` holds lands: the nearest box around it that a press
 // focuses and that is no tab panel, or nowhere.
 function landing(panel         ) {

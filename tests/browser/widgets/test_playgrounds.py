@@ -1865,7 +1865,7 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
 def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     """Reset writes a number field the user cleared back to its authored value, which
     is what it sends, and a preset may write a colour in capitals, which its field holds
-    lowercase."""
+    lowercase. The preset pressed again, or the reset button, puts back what the user had."""
     source = leaf_page(
         "Number and colour",
         '<lf-group id="tuned-q" label="Which number and colour?"><lf-playground id="tuned" controls="top"><form>'
@@ -1891,6 +1891,15 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
         "count": 5,
         "accent": "#8b4a5f",
     }
+    accent = playground.get_by_label("Accent", exact=True)
+    plum = playground.get_by_role("button", name="Plum", exact=True)
+    accent.fill("#123456")
+    for back in (plum, playground.get_by_role("button", name="Undo preset")):
+        plum.click()
+        expect(accent).to_have_value("#8b4a5f")
+        back.click()
+        expect(accent).to_have_value("#123456")
+    expect(playground.get_by_role("button", name="Reset", exact=True)).to_be_visible()
 
 
 # The labels whose control is ringed as one the aimed preset would change.
@@ -2706,13 +2715,18 @@ def test_a_phone_keeps_each_button_that_sends_in_reach(
                 f"""<h1>Phone</h1><lf-playground id="phone" label="What now?" controls="rail">
 <form>{settings}<footer><lf-playground-output>Set <output for="s0"></output> and tell me which
 setting changed the look most.</lf-playground-output>{buttons}<button type="reset">Start
-again</button></footer></form><div>{"<p>The preview runs past the window.</p>" * 30}</div>
-</lf-playground>""",
+again</button></footer></form><form><label>Theme <input name="theme"></label></form>
+<div>{"<p>The preview runs past the window.</p>" * 30}</div></lf-playground>""",
             )
         ),
     )
     resized(page, width, height)
-    form = page.locator("#phone > form")
+    host, second = (
+        page.locator(at).bounding_box()["y"]
+        for at in ("#phone", "#phone > form ~ form")
+    )
+    assert host <= second
+    form = page.locator("#phone > form").first
     sends = form.locator("[data-lf-playground-submit]")
     page.locator("#phone > div").evaluate("node => node.scrollIntoView()")
 
@@ -3696,6 +3710,11 @@ def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
         box.fill("Only if Dana hasn't confirmed the fix by noon. " * 12)
         after, taller, hidden = box.evaluate(size)
         assert after == width
+        if style == "wide":
+            assert box.evaluate(
+                "box => box.offsetLeft + box.offsetWidth"
+                " <= box.form.offsetLeft + box.form.offsetWidth"
+            )
         assert (taller > height, hidden <= 1) == (fits, fits)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 

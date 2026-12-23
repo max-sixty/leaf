@@ -20,7 +20,8 @@
  *   pressed while its value is the choice in force. One without gives its place to the
  *   note that says the form is sent, until something changes.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
- *   reset straight after it cleared the form. Otherwise it resets.
+ *   reset or Undo preset straight after either replaced what the user had set. Otherwise
+ *   it resets. A preset pressed again puts back what it replaced.
  * - `<lf-playground-output>` says above its words whether the agent has them, and strikes
  *   the value sent beside each one that has changed since. Where the page shows no such
  *   words, a line after the form's buttons says it, beside Undo.
@@ -116,6 +117,7 @@ const TYPED = new Set(["text", "search", "url", "email", "tel"]);
 // What a press on a reset button does instead of the author's words for it.
 const UNDO_CHANGES = "Undo changes";
 const UNDO_RESET = "Undo reset";
+const UNDO_PRESET = "Undo preset";
 // On each button that sends the form: whether the choice it sent stands.
 const STANDING = "data-lf-playground-submit";
 // On a reset button that would undo rather than reset.
@@ -818,8 +820,10 @@ const Model = Schema.Struct({
   arrived: Configuration,
   // The preset the pointer rests on or the keyboard reached, whose picks the form marks.
   aimed: Schema.NullOr(Configuration),
-  // What the last reset cleared, until the user sets something or sends.
-  cleared: Schema.NullOr(Configuration),
+  // What the last reset or preset replaced, and what it left there.
+  replaced: Schema.NullOr(
+    Schema.Struct({ says: Schema.String, had: Configuration, left: Configuration }),
+  ),
 });
 
 
@@ -920,7 +924,6 @@ const named = ({ attrs }       ) => (attrs?.label ? `“${attrs.label}”` : "yo
  *  recorded. */
 const edited = (props       , model       , set               )        => ({
   ...model,
-  cleared: null,
   values: { ...model.values, ...set },
   retained: {
     ...model.retained,
@@ -1063,17 +1066,30 @@ function standingChoice(props       , model       ) {
   };
 }
 
+const replacing = (says        , model       , had               ) => ({
+  says,
+  had,
+  left: picked(model.values, Object.keys(had)),
+});
+
+const justReplaced = ({ replaced, values }       ) =>
+  replaced && same(picked(values, Object.keys(replaced.left)), replaced.left)
+    ? replaced
+    : null;
+
 /** What a reset button of a form holding `names` undoes instead of resetting: the reset
- *  just made, or the changes made since the choice was sent. */
+ *  or preset just pressed, or the changes made since the choice was sent. */
 function wayBack(props       , model       , names                   ) {
-  const { cleared, values, defaults } = model;
+  const { values, defaults } = model;
   const fields = fieldsOf(props, model);
+  const last = justReplaced(model);
+  const lost = Object.keys(last?.had ?? {});
   if (
-    cleared &&
-    same(Object.keys(cleared).sort(), [...new Set(names)].sort()) &&
-    same(picked(values, names), picked(defaults, names))
+    last &&
+    lost.every((name) => names.includes(name)) &&
+    !same(last.had, picked(defaults, lost))
   )
-    return { says: UNDO_RESET, to: cleared };
+    return { says: last.says, to: last.had };
   const recorded = recordedChoice(props.state);
   if (!recorded || settled(props)) return null;
   const sent = Object.fromEntries(
@@ -2045,7 +2061,7 @@ export const Playground = Html.component({
       focusedSample: false,
       restoreSampleFocus: 0,
       aimed: null,
-      cleared: null,
+      replaced: null,
     };
     return restore(initial, props).next;
   },
@@ -2116,8 +2132,16 @@ export const Playground = Html.component({
     // A preset's values are edits, recorded as the press ends (Ended) or, where the page
     // can't record yet, once it can (ReadTune).
     PressedPreset: ($, { settings }) => {
-      const next = edited($.props, $.model, settings);
-      return $.set(next).run(...keepUnsent($.props, next));
+      const { props, model } = $;
+      const last = justReplaced(model);
+      const before = last?.says === UNDO_PRESET ? last.had : {};
+      const held = picked(model.values, Object.keys(settings));
+      const again = same(held, settings);
+      const set = edited(props, model, again ? before : settings);
+      const next = again
+        ? set
+        : { ...set, replaced: replacing(UNDO_PRESET, set, { ...held, ...before }) };
+      return $.set(next).run(...keepUnsent(props, next));
     },
     AimedPreset: ($, { settings }) => $.evolve({ aimed: settings }),
     WasReset: ($, { names }) => {
@@ -2136,8 +2160,8 @@ export const Playground = Html.component({
         ),
       };
       const { retained, commands } = commit($.props, next);
-      const cleared = same(held, start) ? null : held;
-      return $.set({ ...next, retained, cleared }).run(...commands);
+      const replaced = replacing(UNDO_RESET, next, held);
+      return $.set({ ...next, retained, replaced }).run(...commands);
     },
     WentBack: ($, { names }) => {
       const back = wayBack($.props, $.model, names);
@@ -2154,7 +2178,7 @@ export const Playground = Html.component({
       if (standing?.chosen && same(answer, standing.answer)) return $;
       const values = sending(props, model);
       const { retained, commands } = commit(props, model);
-      return $.evolve({ retained, cleared: null }).run(
+      return $.evolve({ retained, replaced: null }).run(
         ...commands,
         RecordAction.make({
           verb: "choose",

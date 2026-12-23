@@ -243,6 +243,47 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
+test("a preset pressed again puts back what the presets tried since had replaced", () =>
+  story(verbs(), (s) => {
+    const values = (title, tone) => assert.deepEqual(s.model.values, { title, tone });
+    const press = (settings) => {
+      s.send(Message.PressedPreset({ settings }));
+      settleKept(s);
+    };
+    const goBack = () => {
+      s.send(Message.WentBack({ names: ["title", "tone"] }));
+      settle(s);
+    };
+    s.send(edited({ title: "My words" }));
+    settleKept(s);
+    press({ title: "Short" });
+    press({ title: "Long", tone: "bold" });
+    values("Long", "bold");
+    press({ title: "Long", tone: "bold" });
+    values("My words", "quiet");
+    press({ title: "Short" });
+    s.send(edited({ tone: "calm" }));
+    settleKept(s);
+    press({ title: "Short" });
+    values("My words", "calm");
+    press({ title: "Short" });
+    goBack();
+    values("My words", "calm");
+    press({ title: "Short" });
+    s.send(edited({ title: "Edited since" }));
+    settleKept(s);
+    press({ title: "Short" });
+    goBack();
+    values("Edited since", "calm");
+    press({ title: "Short" });
+    s.send(sent);
+    settle(s);
+    goBack();
+    values("Short", "calm");
+    press({ title: "Short" });
+    values("Short", "calm");
+  }));
+
 test("sending the choice in force again records nothing", () => {
   const values = { title: "Field note", tone: "quiet" };
   story(verbs({ choose: { values }, undoable: true }), (s) => {

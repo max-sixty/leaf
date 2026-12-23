@@ -603,6 +603,9 @@ lf-playground[controls] {
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);
       }
+      & > form ~ form {
+        margin-block-start: 0;
+      }
       & > :not(form) {
         --lf-top: var(--lf-playground-top);
 

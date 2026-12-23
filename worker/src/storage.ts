@@ -46,7 +46,7 @@
  * (`STORE_TABLES`, which a test pins to the format), the encodings stored in their
  * columns, and the session object's own keys (`index.ts`). A change to any of them moves
  * it, which, as a page protocol bump does, starts every visitor on the published page,
- * since the session's key names it (`recordScope`), rather than leaving a later
+ * since the session's key names it (`SiteManifest`), rather than leaving a later
  * release to misread an earlier one's rows. Nothing migrates a store.
  * Delivery identity is the pathname and sorted decoded query pairs, independent
  * of the HTTP serializer used by Python or the browser. A saved response keeps the
@@ -151,7 +151,7 @@ export function prepareStateDelivery(
     state.data = { version: state.data.version };
 }
 
-export const STORE_FORMAT = 2;
+export { default as STORE_FORMAT } from "./store-format.json";
 export const STORE_TABLES = `CREATE TABLE IF NOT EXISTS leaf_pages (
   root TEXT, staged INTEGER, identity TEXT, release TEXT, PRIMARY KEY(root, staged)
 ); CREATE TABLE IF NOT EXISTS leaf_files (

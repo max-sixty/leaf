@@ -64,7 +64,8 @@ are in the conversation; leave out a finding one of them already passed on. Name
   the page still presents as current, such as a title or opening telling finished
   work as news, or a section the user dropped in chat. Leave out a title, opening,
   question or advice overtaken only by an answer on the page, until the user finishes or
-  moves on: they are usually still reading and may answer again. Name only what the
+  moves on: they are usually still reading and may answer again. One that still asks
+  for work the agent has since finished, such as a fix, is stale. Name only what the
   conversation shows the page holding now, quoting its words. A page that doesn't yet
   mention something isn't stale. Where a few of the page's words say it and a few new
   words fix it, give the fix as `edit`: `words`, the page's words exactly as its text

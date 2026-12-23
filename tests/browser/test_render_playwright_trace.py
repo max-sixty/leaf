@@ -307,7 +307,8 @@ def test_trace_arrows_step_the_way_the_time_scale_runs_in_right_to_left_text(
         leaf_page(
             "Right-to-left recording",
             '<h1>Recording</h1><div dir="rtl">'
-            '<lf-trace id="journey" source="rtl-trace"></lf-trace></div>',
+            '<lf-trace id="journey" source="rtl-trace"><lf-trace-bookmark label="Reviewed" '
+            'group="review-docs"></lf-trace-bookmark></lf-trace></div>',
         ),
         packages=("playwright",),
         media=media,
@@ -338,6 +339,21 @@ def test_trace_arrows_step_the_way_the_time_scale_runs_in_right_to_left_text(
     assert playhead.bounding_box()["x"] > start
     timeline.press("ArrowLeft")
     expect(position).to_have_text(first)
+    back = widget.locator(".lf-trace-previous").bounding_box()
+    onward = widget.locator(".lf-trace-next").bounding_box()
+    assert back["x"] < onward["x"], (back, onward)
+    number, unit = widget.locator(".lf-trace-moment-time").evaluate(
+        """time => {
+          const words = document.createTreeWalker(time, NodeFilter.SHOW_TEXT).nextNode();
+          return [0, words.length - 1].map((offset) => {
+            const range = document.createRange();
+            range.setStart(words, offset);
+            range.setEnd(words, offset + 1);
+            return range.getBoundingClientRect().left;
+          });
+        }"""
+    )
+    assert number < unit
 
 
 STILL = """

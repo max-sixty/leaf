@@ -22,6 +22,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
 import { currentLocationIn, focused } from "../../dom/focus.js";
 import { takesLetters } from "../../dom/focus-targets.js";
+import { placeBox } from "../../dom/geometry.js";
 import {
   clearSelection,
   pageRange,
@@ -77,10 +78,19 @@ export const selectedWords = (get: AtomRead = readAtom) => {
   const anchor = selection ? selectionAnchor(selection) : null;
   return hasQuote(anchor) ? anchor : null;
 };
-const offered = createStateAtom<Quoted | null>(null);
+const offered = createStateAtom<Quoted | null>(null, { equals: sameAnchor });
 /** The words selected on the page that a press on the floating panel's field comments on
- *  (panel/field.js), or null. */
+ *  (panel/field.js), or null. They stay one object while the same words stay selected. */
 export const offeredWords: StateReading<Quoted | null> = offered;
+/** Whether the panel's field offers words to a finger, which has no other way to comment
+ *  on them. */
+export const offersToFinger = (get: AtomRead) =>
+  get(offeredWords.atom) !== null && coarsePointer.matches;
+/** Where the words selected on the page stand in the window, or null while none are. */
+export const selectedBox = () => {
+  const selection = pageSelection();
+  return selection && placeBox(pageRange(selection));
+};
 /** Comments on the selected words, read again where they still stand, and otherwise on
  *  the passage read when they last settled, since a field taking focus, or a tap on iOS,
  *  can drop the page's selection before the press ends. */

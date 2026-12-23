@@ -123,15 +123,27 @@ export function standThread({ host, card, head }            , read          ) {
     host.style.setProperty("--lf-thread-room", `${Math.max(room, LEAST)}px`);
   }
 
-  const endFor = (id        )      => {
+  // Where the page stands for a thread that opens: where it is, or, for a subject out of
+  // the window, where anchor travel brings it, the window's middle as far as the page
+  // goes (features/anchor-travel.ts).
+  const landing = (id        ) => {
+    const { top, bottom, height } = shown();
+    const box = subject(id);
+    if (!box || (box.top < bottom && box.bottom > top)) return page.scrollTop;
+    const [first, last] = scrollRange(page).top;
+    const middle = page.scrollTop + (box.top + box.bottom) / 2 - (top + height / 2);
+    return Math.min(Math.max(middle, first), last);
+  };
+  const endFor = (id        , from        )      => {
     const arrangement = read(arrangementAtom);
     if (arrangement === "B") return "top";
     if (arrangement === "D") return dragged;
     if (arrangement === "C") return "foot";
-    const { top, bottom, height } = shown();
+    const { top, height } = shown();
     const box = subject(id);
-    if (!box || box.top >= bottom || box.bottom <= top) return "foot";
-    return (box.top + box.bottom) / 2 > top + height / 2 ? "top" : "foot";
+    if (!box) return "foot";
+    const middle = (box.top + box.bottom) / 2 + page.scrollTop - from;
+    return middle > top + height / 2 + 1 ? "top" : "foot";
   };
 
   function leave() {
@@ -143,7 +155,8 @@ export function standThread({ host, card, head }            , read          ) {
     host.style.removeProperty("--lf-thread-room");
   }
 
-  // The keyboard coming or going, and Safari moving the window behind it.
+  // The keyboard coming or going, Safari moving the window behind it, and anchor travel
+  // ending somewhere else than `landing` foresaw.
   let frame = 0;
   const refit = () => {
     if (stands) frame ||= nextRender(() => ((frame = 0), fit()));
@@ -151,6 +164,7 @@ export function standThread({ host, card, head }            , read          ) {
   addEventListener("resize", refit, { signal });
   visualViewport.addEventListener("resize", refit, { signal });
   visualViewport.addEventListener("scroll", refit, { signal });
+  document.addEventListener("scrollend", refit, { signal });
   const scrolls = (event       ) => {
     if (stands && !event.composedPath().includes(host)) stands.scrolled = true;
   };
@@ -221,11 +235,12 @@ export function standThread({ host, card, head }            , read          ) {
         const opening = `${arrangement} ${panelNow().opening}`;
         if (stands?.opening !== opening) {
           leave();
+          const from = landing(thread.id);
           stands = {
             opening,
             id: thread.id,
-            at: endFor(thread.id),
-            from: page.scrollTop,
+            at: endFor(thread.id, from),
+            from,
             scrolled: false,
           };
           fit();

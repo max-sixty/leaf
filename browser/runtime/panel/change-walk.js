@@ -51,7 +51,6 @@ import {
 
 } from "../records/current-target.js";
 import { focusDestination } from "../dom/focus.js";
-import { openedThisInput, reveal } from "../dom/widget-elements.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
@@ -136,15 +135,10 @@ async function arriveAtChange(change        ) {
   const intent = retainUserIntent();
   await stopReadingScrolls();
   if (!intent()) return false;
-  // A gap's stand-in opens what folds its gap away and brings the gap into view as it
-  // takes focus (features/margin-bars.js).
-  if (change.blocks.length) {
-    await reveal(change.at, intent).ready;
-    if (!intent()) return false;
-  }
+  // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
   focusDestination(landing(change), "move");
   if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
-    scrollIntoView(change.at, { block: "start", walk: !openedThisInput() });
+    scrollIntoView(change.at, { block: "start", walk: true });
   return true;
 }
 

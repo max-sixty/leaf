@@ -190,6 +190,16 @@ test("A time from a start reads as the time of day, with as few parts as show it
   assert.equal(elapsed(0, null), "0 s");
 });
 
+test("The dates of a plan of months stand clear of one another", () => {
+  // Twelve weeks across 600 pixels: ten days would be 71 pixels, less than a date needs.
+  const duration = 84 * 24 * 3_600_000;
+  const { major } = drawn(0, duration, duration, 600 / duration, "2026-10-05T00:00");
+  assert.deepEqual(
+    major.map(({ label }) => label),
+    ["2026-10-14", "2026-11-03", "2026-11-23", "2026-12-13"],
+  );
+});
+
 test("Overlapping extents never share a row", () => {
   const extents = [
     { id: "a", start: 0, end: 50 },

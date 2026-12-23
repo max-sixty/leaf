@@ -768,12 +768,6 @@ export function createField({
   function bind({ host, field }: PanelNodes) {
     const off = new AbortController();
     const { signal } = off;
-    // Holding the caret, the slot runs to the panel's edges and wears the ring there
-    // (floating-panel.css), so its padding reads as the field's: a press on it keeps the
-    // focus the words hold.
-    const holdCaret = (event: MouseEvent) => {
-      if (event.target === event.currentTarget) event.preventDefault();
-    };
     const quoteWords = (event: PointerEvent) => {
       const quotes = onPageField(event) && readAtom(reading).says === "selection";
       quoted = quotes ? offeredWords.peek() : null;
@@ -802,7 +796,6 @@ export function createField({
       getService(Errors).passErrors(passing);
       passing = [];
     };
-    field.addEventListener("mousedown", holdCaret, { signal });
     field.addEventListener("pointerdown", quoteWords, { signal, capture: true });
     field.addEventListener("mousedown", holdWords, { signal, capture: true });
     field.addEventListener("click", commentOnQuoted, { signal });

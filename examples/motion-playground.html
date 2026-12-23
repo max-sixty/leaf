@@ -257,7 +257,9 @@
         if (!button) return;
         const video = button.closest(".timing-candidate")?.querySelector("video");
         try {
-          await video?.requestFullscreen();
+          // Safari on iPhone has no `requestFullscreen` and opens a video in its own player.
+          if (video?.requestFullscreen) await video.requestFullscreen();
+          else video?.webkitEnterFullscreen();
         } catch {
           window.dispatchEvent(
             new CustomEvent("lf-announce", {

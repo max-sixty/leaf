@@ -2,12 +2,14 @@
 grips, narrow and phone layouts, releasing a detached board, and cards that show a
 section's answer."""
 
+import io
 import re
 from itertools import pairwise
 
 import pytest
 from in_page import gestures
 from interact_support import append_command, stamp
+from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION, live_url
 from render_cases_navigation import actions
@@ -21,6 +23,7 @@ from render_harness import (
     open_page,
     put_preview_away,
     resized,
+    rgb_pixels,
     scroll_settled,
     sending,
     stamp_page,
@@ -1570,3 +1573,31 @@ def test_a_card_stays_in_its_own_board(browser, serve):
         page.mouse.up()
     expect(page.locator("#a-done > #card-a")).to_have_count(1)
     expect(page.locator("lf-board#b lf-card")).to_have_count(1)
+
+
+def test_a_column_s_dot_leads_its_name_on_a_right_to_left_page(browser, serve):
+    """A column's dot stands where its name starts, on the right in Arabic, rather than
+    at the name's end beside the count."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Right to left",
+                """<div dir="rtl"><h1>مراجعة</h1><lf-board id="work">
+<lf-column id="next" label="التالي" tone="ok"><lf-card id="one">واحد</lf-card></lf-column>
+</lf-board></div>""",
+            )
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    name = page.locator("#next > .lf-column-name")
+    words = name.evaluate("""name => {
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const box = name.getBoundingClientRect(), text = range.getBoundingClientRect();
+      return {left: text.left - box.left, right: box.right - text.right};
+    }""")
+    assert words["right"] >= 14
+    heading = Image.open(io.BytesIO(name.screenshot())).convert("RGB")
+    lead = heading.crop((heading.width - 12, 0, heading.width, heading.height))
+    assert any(green > red + 40 for red, green, _blue in rgb_pixels(lead))

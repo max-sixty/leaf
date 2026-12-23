@@ -55,13 +55,13 @@ the On lists. `src/leaf/records/goals.py` owns goals.
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
 | **Question** | What a widget or an agent's message asks the user, under a stable id; never a thread | `questions` | *obligation*, *item* |
-| **Widget question** | A widget's question, declared by `awaits` | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word | *widget decision* |
-| **Message question** | A question an agent's message asks in words | `question` on a `comment` or `reply`, `message:<id>`, `--question` | |
+| **Widget question** | A widget's question, declared by `awaits`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word | *widget decision* |
+| **Message question** | A question an agent's message asks in words. The user's next message or reaction in its thread ends it, or the thread's resolution | `question` on a `comment` or `reply`, `message:<id>`, `--question` | |
 | **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” | |
 | **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` | *obligation*, *to-do*, *owed update*, *item* |
-| **Update's task** | A task opened by an update the user handed over | `source.kind: "update"`, `thread reply`; “Reply” on On *agent* | *owed update* |
-| **Press on a page widget** | A user's action that answers a page widget's question | `answer.kind: "status"`, `task status`; “Answer” on On *agent* | *owed page action* |
-| **Own task** | A task the agent opened itself | `task`, `source.kind: "task"`, `task create`, `--task` | *promise*, *to-do*, *todo* |
+| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question. The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” on On *agent* | *owed update* |
+| **Press on a page widget** | An update that answers a page widget's question. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” on On *agent* | *owed page action* |
+| **Own task** | A task the agent opened itself, for work that outlasts its reply to an update. Only the agent ends it | `task`, `source.kind: "task"`, `task create`, `--task` | *promise*, *to-do*, *todo* |
 | **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` | *obligations* |
 | **On list** | On Me, what waits on the user, or On *agent*, the agent's open tasks | `on_lists`, `on_user`, `on_agent`; “On Me”, “On Claude” | *queue*, *Tasks* |
 | **Done items** | Ended questions and tasks, at the foot of the On view | `on_lists.done`; “Done” | |

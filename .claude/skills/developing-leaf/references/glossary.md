@@ -264,8 +264,8 @@ page's own boxes.
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
 | **Chrome** | What Leaf draws outside authored content | `.lf-chrome` | |
-| **Surface** | A box of Leaf's, over or inside the page, where the user reads or writes | `data-lf-runtime` | |
-| **Opening line** | The line over a page saying how to comment, until the user first does | `intro` in identifiers | *banner*, *tip* |
+| **Surface** | A box of Leaf's over or in the page where the user reads or writes | `data-lf-runtime` | |
+| **Opening line** | The line over a page saying how to comment, until the user first does | `intro` in identifiers | *intro* in prose, *banner*, *tip* |
 | **Floating panel** | Leaf's box over the page: its **row** at the window's foot holds the comment field and the Leaf icon; **folded**, as it rests, it is the icon alone, a **tab** at the right edge | `panel/panel.ts` | *Leaf panel* |
 | **Leaf icon** | The control that opens the panel's views and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers | *the leaf*, *leaf button*, *leaf logo*, *trigger* |
 | **Leaf's mark** | `browser/icon.svg`, which the Leaf icon and the **tab icon** (favicon) wear | | |
@@ -273,9 +273,9 @@ page's own boxes.
 | **Leaf menu** | The On view's first tab: status above the page's controls | “Menu” | *Page menu*, *the leaf's menu* |
 | **View** | What opens above the row: a thread, the On view (tabs Menu, On Me, On *agent* and Threads) or Versions | “Threads”, “Versions” | |
 | **Comment box** | Where the user writes a comment, reply or rewrite | | *composer*, *bar*, *fab*, *response bar* |
-| **Comment field** | Every comment box's editor, with its frame, shelf and Send | `CommentField` | |
+| **Comment field** | A comment box's editor, with its frame, shelf and Send | `CommentField` | |
 | **Panel's comment field** | The one in the panel's row, for a page comment or the open thread's reply | | |
-| **Anchored comment box** | The comment box beside selected words or the focused target; empty, it **rests** there | `showBox`, `boxAnchor` in its own modules | |
+| **Anchored comment box** | The comment box beside selected words or the focused target; empty, it **rests** there | `showBox`, `boxAnchor` in its modules | |
 | **Thread card** | A thread beside its words | “Open in panel”, “Show on page” | |
 | **Beacon** | The window-edge mark toward a comment box out of view | `writing-beacon.ts` | |
 | **Details shelf** | The box for the notes an element names in `aria-details` | | |

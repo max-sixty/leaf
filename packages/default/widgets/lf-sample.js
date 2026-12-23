@@ -2,7 +2,7 @@
  * Leaf page in a template. The registry owns quotation. The label names the sample
  * and the iframe. Any visible caption is the author's HTML.
  *
- * A visible block starts in the task that shows it. Other frames wait until near.
+ * A visible frame starts in the task that shows it. Others wait until near.
  * The host owns document lifetime, the log, and frame sizing. Reset draws a new
  * iframe. In a thread message, each place that shows the message owns a disposable
  * sandbox whose in-iframe typed words reset when the message closes and reopens and do
@@ -322,7 +322,7 @@ const LivePage = Mount.makeStream(
         ).pipe(Effect.forkScoped);
         // The sample starts in the stack that shows its frame: at once where the reader
         // sees it, else as it comes near (`whenNear`), so the gesture that brought it near
-        // owns its first fit, which `mountSampleEffect` announces in that stack.
+        // owns what the start moves, a block's first fit included.
         yield* Effect.callback      ((resume) => {
           if (growthIsSeen(frame)) return resume(Effect.void);
           return Effect.sync(whenNear(frame, () => resume(Effect.void)));

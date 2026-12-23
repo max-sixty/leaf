@@ -613,9 +613,9 @@ def test_sample_native_departure_keeps_destination_and_reset(
 
 @pytest.mark.shifts_unsurveyed
 def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
-    """The sample reapplies a requested view to the next document after a reload. The
-    test's script reloads it, so no input owns the Leaf icon's move from its tab to the
-    row as the view opens."""
+    """The sample reapplies a requested view to the next document after a reload. No
+    input owns a reload, so the shift watch would report the Leaf icon's move from its
+    tab to the row as the view opens."""
     page = open_page(
         browser,
         serve(

@@ -24,8 +24,8 @@ Imperative bridges:
   outside `Mount.make`. A registry yielded from `AtomRegistry.AtomRegistry` inside an
   `Effect` is excluded.
 - `service-lookup`: `getService(...)` (or another value reference to `getService`,
-  including import aliases) outside `browser/runtime/base/document-context.ts`, fetching
-  a service from the document's imperative context instead of yielding it in Effect.
+  including import aliases), fetching a service from the document's imperative context
+  instead of yielding it in Effect.
 - `draw-wait`: a wait or hold around a draw or presentation pass (`afterDraw`,
   `.committed()`, `when*Presented`, `holdFocus`, `keepAcross`, `holdRendering`,
   `askWidget(..., null)`).
@@ -37,9 +37,7 @@ Effect UI anti-idioms:
 - `headless-mount`: `Mount.make` or `Mount.makeStream` whose callback ignores the
   element it stands on (a lifecycle parked on an unrelated sibling node instead of a
   `Layer.effect` host service).
-- `module-state`: a top-level `let` declarator at module scope (or directly inside a
-  classic script's top-level IIFE), counting each declarator in `let a, b` separately.
-  `const` declarations and function- or block-local `let` declarations are ignored.
+- `module-state`: a top-level `let` in a module or in a classic script's IIFE.
 
 `effect_census.mjs` scans the TypeScript AST using the repository's Babel TypeScript
 parser and ESLint scope analysis. Without `--check`, the command prints the current
@@ -152,8 +150,10 @@ def effect_census(check: bool) -> None:
             "change adds:\n\n"
             + grown
             + "\nFix an unported surface in its existing owner without adding a new "
-            "bridge, or place the work in an Effect UI view or a `Layer.effect` host "
-            'service (`browser/AGENTS.md`, "Renderers").'
+            "bridge. New work goes in an Effect UI view or a `Layer.effect` host "
+            "service, keeps its state there, and yields its services and "
+            "`AtomRegistry.AtomRegistry` instead of calling `getService`, `readAtom` "
+            'or `.peek()` (`browser/AGENTS.md`, "Renderers").'
         )
     added = additions(baseline, current)
     if added:

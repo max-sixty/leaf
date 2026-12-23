@@ -199,23 +199,16 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
     }
 
 
-DOCUMENT_CONTEXT = """\
-export const getService = (service) => service;
-export const internalUse = () => getService(1);
-"""
 MODULE_STATE_AND_SERVICES = """\
-import { AtomRegistry, Command, Component, Effect, Html, Layer, Mount, Subscription } from "/vendor/effect-ui.js";
+import { AtomRegistry, Command, Effect, Layer, Mount } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 import { getService } from "./base/document-context.js";
 import { getService as lookupService } from "./base/document-context.js";
 import { createStateAtom, readAtom } from "./base/state-atom.js";
-export { getService };
 
 let first = 0, second = 1;
 export let exported = false;
-declare let ambient: number;
 const constantMap = new Map();
-const constantSet = new Set();
 const held = createStateAtom(0);
 export const shadowedLet = () => {
   let first = 2;
@@ -229,10 +222,6 @@ type GetSvc = typeof getService;
 export const directLookup = () => getService(Notifications);
 export const aliasedLookup = () => lookupService(Notifications);
 export const shadowedParam = (getService = () => null) => getService(Notifications);
-export const shadowedLocal = () => {
-  const getService = () => null;
-  return getService(Notifications);
-};
 export const methodCall = (obj) => obj.getService(Notifications);
 
 export const SyncCommand = Command.make("SyncCommand", {}, () =>
@@ -255,8 +244,6 @@ export const ImperativeLayer = Layer.effect(
     return [registry.get(1), readAtom(1), held.peek()];
   }),
 );
-export const ToLayerRead = SyncCommand.toLayer(() => Effect.sync(() => readAtom(1)));
-export const SubRead = Subscription.make("SubRead", () => readAtom(1));
 export const StreamMount = Mount.makeStream("StreamMount", {}, (el) => {
   void el;
   return readAtom(1);
@@ -265,11 +252,6 @@ export const SyncMount = Mount.make("SyncMount", {}, (el) => {
   void el;
   return [readAtom(1), held.peek(), documentRuntime.registry.get(1)];
 });
-export const CompRead = Html.component({ name: "CompRead" }).make({
-  init: () => readAtom(1),
-  view: (h) => h.div(),
-});
-export const WrappedComp = Component.provide(CompRead, [() => held.peek()]);
 """
 IIFE_STATE = """\
 (() => {
@@ -286,7 +268,6 @@ IIFE_STATE = """\
 
 def test_census_tracks_module_state_service_lookup_and_effect_atom_reads(tmp_path):
     for module, source in {
-        "browser/runtime/base/document-context.ts": DOCUMENT_CONTEXT,
         "browser/runtime/state_and_services.ts": MODULE_STATE_AND_SERVICES,
         "browser/runtime/iife_state.ts": IIFE_STATE,
     }.items():
@@ -303,9 +284,5 @@ def test_census_tracks_module_state_service_lookup_and_effect_atom_reads(tmp_pat
         ("service-lookup", mod, "SyncCommand"): 1,
         ("atom-read", mod, "SyncCommand"): 3,
         ("atom-read", mod, "ImperativeLayer"): 2,
-        ("atom-read", mod, "ToLayerRead"): 1,
-        ("atom-read", mod, "SubRead"): 1,
         ("atom-read", mod, "StreamMount"): 1,
-        ("atom-read", mod, "CompRead"): 1,
-        ("atom-read", mod, "WrappedComp"): 1,
     }

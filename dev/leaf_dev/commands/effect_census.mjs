@@ -222,12 +222,12 @@ for (const file of modules) {
           ? `${canonical(node.callee)}(${node.arguments.map(text).join(", ")})`
           : text(node);
 
-  const isEffectOwner = (node) =>
-    node.type === "CallExpression" && EFFECT_OWNERS.test(canonical(node.callee));
-  const insideEffectOwner = (above) => above.some(isEffectOwner);
-  const isMountMake = (node) =>
-    node.type === "CallExpression" && canonical(node.callee) === "Mount.make";
-  const insideMountMake = (above) => above.some(isMountMake);
+  // The maintainer exempts reads in Mount.make; those in Mount.makeStream count.
+  const MOUNT_MAKE = /^Mount\.make$/;
+  const inside = (above, pattern) =>
+    above.some(
+      (node) => node.type === "CallExpression" && pattern.test(canonical(node.callee)),
+    );
 
   const isSelection = (node) =>
     node.type === "CallExpression" && SELECTIONS.test(canonical(node.callee));
@@ -286,11 +286,7 @@ for (const file of modules) {
 
   for (const statement of topLevel(program)) {
     const declared = statement.declaration ?? statement;
-    if (
-      declared.type === "VariableDeclaration" &&
-      declared.kind === "let" &&
-      !declared.declare
-    )
+    if (declared.type === "VariableDeclaration" && declared.kind === "let")
       for (const declarator of declared.declarations) add("module-state", declarator);
   }
 
@@ -299,18 +295,14 @@ for (const file of modules) {
     if (
       reference?.isRead() &&
       reference.resolved?.scope === moduleScope &&
-      node.parent.type !== "TSTypeQuery" &&
-      node.parent.type !== "ExportSpecifier"
+      node.parent.type !== "TSTypeQuery"
     ) {
       const refName = canonical(node);
       if (refName === "readAtom" || peekNames.has(refName)) {
-        if (!insideMountMake(above)) add("atom-read", node);
+        if (!inside(above, MOUNT_MAKE)) add("atom-read", node);
         return;
       }
-      if (
-        refName === "getService" &&
-        file !== "browser/runtime/base/document-context.ts"
-      ) {
+      if (refName === "getService") {
         add("service-lookup", node);
         return;
       }
@@ -332,8 +324,10 @@ for (const file of modules) {
               ? "atom-pump"
               : null)));
     if (registryUse) {
-      const exempt =
-        registryUse === "atom-read" ? insideMountMake(above) : insideEffectOwner(above);
+      const exempt = inside(
+        above,
+        registryUse === "atom-read" ? MOUNT_MAKE : EFFECT_OWNERS,
+      );
       if (!exempt) add(registryUse, node);
       return;
     }

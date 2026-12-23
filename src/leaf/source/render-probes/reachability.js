@@ -1,6 +1,6 @@
 import { inPage, shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
-import { closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
+import { builtIn, closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
 import { at, place, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
@@ -87,8 +87,8 @@ export function clippedControls() {
             at: at(el),
             place: place(el),
             control: el.className,
-            id: el.id,
-            by: `<${a.tagName.toLowerCase()}${a.id ? " id=" + a.id : ""}>`,
+            id: builtIn(el, "id"),
+            by: `<${a.tagName.toLowerCase()}${builtIn(a, "id") ? " id=" + builtIn(a, "id") : ""}>`,
             lost,
           });
           break;

@@ -19,7 +19,7 @@
  * because the user switches states specifically to compare them. */
 import { authorWrote, inPage, pageDocument, readAtom } from "/runtime/check-api.js";
 import { carriedBy } from "/runtime/lib/rect.js";
-import { skipped } from "/runtime/lib/shadow-tree.js";
+import { builtIn, skipped } from "/runtime/lib/shadow-tree.js";
 import { says } from "/runtime/widget-api.js";
 import { at, place } from "./locate.js";
 
@@ -363,7 +363,7 @@ function collectTargets(bar, host) {
 
     /** @param {Element} parent */
     const walkStage = (parent) => {
-      for (const child of parent.children) {
+      for (const child of builtIn(parent, "children")) {
         if (child === bar || child.matches(EXCLUDED) || child.matches(STAGE_SKIP))
           continue;
         if (bar !== host && child.contains(bar)) {
@@ -406,7 +406,7 @@ function snapshot(targets) {
     if (!el.isConnected) continue;
     const box = measurableBox(el);
     if (!box) continue;
-    out.push({ el, id: el.id || null, inBar, box });
+    out.push({ el, id: builtIn(el, "id") || null, inBar, box });
   }
   return out;
 }

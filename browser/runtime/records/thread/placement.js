@@ -34,7 +34,7 @@ import { readPageSourceIndex } from "../../state/widget-output.js";
 import { sourceParentsOf,                    } from "../../state/page-source.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
+import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement,                       } from "../../dom/focus-targets.js";
 import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
 import {
@@ -250,9 +250,10 @@ export function filedForRegions   (
             seenSource.add(src);
             push(bySource, src, item);
           }
-          if (node.id && !seenId.has(node.id)) {
-            seenId.add(node.id);
-            push(byId, node.id, item);
+          const id = builtIn(node, "id");
+          if (id && !seenId.has(id)) {
+            seenId.add(id);
+            push(byId, id, item);
           }
         }
       }
@@ -293,7 +294,11 @@ export function nodeInRegion(node             , region              )          {
   if (typeof region !== "string" && !("tag" in region)) return under(node, region);
   for (let cur              = node; cur; cur = composedParentNode(cur)) {
     if (!(cur instanceof Element)) continue;
-    if (typeof region === "string" ? cur.id === region : drawnFrom(cur) === region)
+    if (
+      typeof region === "string"
+        ? builtIn(cur, "id") === region
+        : drawnFrom(cur) === region
+    )
       return true;
   }
   return false;

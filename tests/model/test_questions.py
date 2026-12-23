@@ -876,7 +876,7 @@ def test_a_page_listing_names_the_rows_on_me_holds():
 
 FRAMED = model.leaf_page(
     "Questions",
-    '<p id="intro">Context.</p><section id="case">'
+    '<p id="intro">Context.</p><section id="case"><p>Two weeks of work.</p>'
     '<lf-group id="frame" label="Two routes"><h2 id="head">Two routes</h2><div id="first">'
     + OPTIONS.format(attrs="")
     + "</div>"
@@ -894,9 +894,20 @@ FRAMED = model.leaf_page(
         ({"element": "shown-a", "quote": "A"}, ["widget:choice", "widget:y-choice"]),
         ({"element": "first"}, ["widget:choice"]),
         ({"element": "case"}, ["widget:choice", "widget:y-choice"]),
+        ({"element": "case", "quote": "Two weeks"}, []),
+        ({"element": "case", "datum": "row-1"}, []),
         ({"element": "intro", "quote": "Context"}, []),
     ],
-    ids=["option", "name", "display-only", "part", "section", "elsewhere"],
+    ids=[
+        "option",
+        "name",
+        "display-only",
+        "part",
+        "section",
+        "section-words",
+        "section-row",
+        "elsewhere",
+    ],
 )
 def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     anchor, held
@@ -907,7 +918,8 @@ def test_a_comment_on_an_question_is_the_agents_turn_until_the_agent_replies(
     that reply opens a `--task`. A comment on one question, or on the part of
     the group holding it, leaves its sibling in the group with the user; one on the
     heading naming the group, on a widget there that asks nothing or on the section
-    holding the group is about both, and one elsewhere about none."""
+    holding the group is about both, and one elsewhere, on that section's own words or on
+    a row it draws about none."""
     comment = {
         "kind": "comment",
         "id": "c1",

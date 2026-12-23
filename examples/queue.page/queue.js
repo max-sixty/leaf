@@ -26,12 +26,11 @@ let busy = [],
 
 const picked = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
 function settings() {
-  const ms = Number($("work-ms").value);
   return {
     load: Number($("load").value) / 100,
     workers: Number(picked("workers")),
     even: picked("traffic") === "even",
-    ms: ms >= 1 && ms <= 10000 ? ms : 50,
+    ms: Math.max(Number($("work-ms").value), 0),
   };
 }
 function time(ms) {

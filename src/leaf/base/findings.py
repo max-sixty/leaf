@@ -1436,6 +1436,18 @@ _TEXT = {
         f" rewrote or cut those words, place the thread with a reply in it:"
         f" {_PLACEMENTS}"
     ),
+    "covered-rewrite": lambda at, v: (
+        f"the page doesn't show your new words in #{v['element']}, because the user's own"
+        " edit of it stands; if they asked for these words, write them into the user's"
+        " text and "
+        + (
+            "mark it `restated` afresh: it still carries the mark of an earlier"
+            f" revision, so take that off, run `leaf page state {v['page']}`, then add"
+            " it back"
+            if v["marked"]
+            else "mark it `restated`"
+        )
+    ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:
     "registry-json": _declared(lambda v: f"must be a JSON object: {v['error']}"),

@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 from leaf.base.findings import Finding
 from leaf.base.page_memory import Slot, memo
+from leaf.log.projection import page_reading
 from leaf.log.thread_context import (
     active_threads,
     placements,
@@ -39,6 +40,7 @@ from leaf.source.revision_artifact import (
     capture_artifact,
     document_drops,
     page_files,
+    read_revision,
     resource_type,
 )
 from leaf.source.structure import SourceDocument
@@ -190,6 +192,46 @@ def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[F
                 values={"thread": thread, "element": element, "quote": quote},
             )
         )
+    return found
+
+
+def covered_rewrites(
+    page_dir: Path, events: list, after: int, checked: SourceCheck
+) -> list[Finding]:
+    """The elements whose text the agent has changed since revision `after` under an
+    edit of the user's that still stands, so the page shows none of the change. `events`
+    hold the one that activates `checked`, whose `restated` may take the edit back.
+
+    The page shows the user's text from the first of their edits that stand to the last,
+    so a change since that first one is a change they haven't seen, even where they have
+    edited again. Text the agent took from their last edit is the text shown."""
+    page = page_reading(checked.reading, events, checked.revision.candidate)
+    edits = {}
+    for action in page.projection.in_force.values():
+        record = (action["meaning"].get("state") or {}).get("record") or {}
+        if record.get("kind") == "body":
+            edits.setdefault(action["meaning"]["unit"], []).append(action)
+
+    def body(document: SourceDocument, element: str) -> str:
+        return document.by_id.get(element, {}).get("body", "").strip()
+
+    found = []
+    for element, (first, *_) in edits.items():
+        since = read_revision(page_dir, max(after, first["revision"])).document
+        if body(checked.document, element) not in (
+            body(since, element),
+            edits[element][-1]["detail"]["value"].strip(),
+        ):
+            found.append(
+                Finding(
+                    "covered-rewrite",
+                    values={
+                        "element": element,
+                        "marked": element in checked.document.restated,
+                        "page": str(page_dir),
+                    },
+                )
+            )
     return found
 
 

@@ -187,7 +187,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //
 // Holding while a pointer is down anywhere would need no declaration, and is done only
-// for a reload, which would lose the press (dom/focus.js, `typingOrPressing`). A grab
+// for a reload, which would lose the press (dom/focus.js, `midUse`). A grab
 // by keyboard has no pointer; a press whose release the window never hears stays down
 // until the next press (dom/press.js, `pressing`), which would hold every revision on a
 // page the user is only reading; and Undo's availability follows these hands as a

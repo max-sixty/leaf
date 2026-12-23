@@ -84,6 +84,9 @@ lf-playground {
     min-block-size: calc((attr(rows type(<number>), 2) + 1) * 1lh);
   }
 }
+:where(lf-playground textarea) {
+  max-inline-size: 100%;
+}
 /* A field the user has changed since they sent the choice. */
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
   outline: 2px dotted var(--lf-accent);
@@ -279,6 +282,7 @@ lf-playground[controls] {
       z-index: 2;
       max-block-size: 50dvh;
       overflow-y: auto;
+      scroll-padding-block-end: calc(var(--lf-playground-foot-height, 0px) + 6px);
       --lf-top: 0px;
       --lf-holds-height: 1;
 
@@ -402,8 +406,9 @@ lf-playground[controls] {
     inline-size: 100%;
     min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
   }
-  :where(textarea) {
-    max-inline-size: 100%;
+  /* Its column may be narrower than the box asks, which then takes the column's width. */
+  :where(label:has(> textarea)) {
+    grid-template-columns: minmax(0, auto);
   }
   :where(fieldset:has(> lf-playground-preset)) {
     display: flex;
@@ -451,7 +456,7 @@ lf-playground[controls] {
     align-self: start;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--lf-sp-2);
+    gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
     min-inline-size: 0;
     --lf-playground-note-width: 0px;
   }
@@ -558,7 +563,7 @@ lf-playground[controls] {
 }
 @container (width >= 44rem) {
   @scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
-    :where(:scope > label:has(> input[type="range"])) {
+    :where(:scope > *) {
       flex: none;
       max-inline-size: none;
     }
@@ -598,6 +603,9 @@ lf-playground[controls] {
         --lf-more-fade: 0px;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);
+      }
+      & > form ~ form {
+        margin-block-start: 0;
       }
       & > :not(form) {
         --lf-top: var(--lf-playground-top);

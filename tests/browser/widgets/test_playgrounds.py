@@ -126,6 +126,15 @@ IN_WINDOW = """node => {
   return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight
     && box.right <= innerWidth;
 }"""
+# Whether a button shows all its words and stands clear of Leaf's panel.
+CLEAR_OF_LEAF = """node => {
+  const [box, panel] = [node, document.querySelector('.lf-floating-panel')]
+    .map((each) => each.getBoundingClientRect());
+  const apart = box.right <= panel.left || box.left >= panel.right
+    || box.bottom <= panel.top || box.top >= panel.bottom;
+  return apart && node.scrollWidth <= node.clientWidth
+    && node.scrollHeight <= node.clientHeight;
+}"""
 # Whether nothing stands over the middle of a node.
 UNCOVERED = """node => {
   const box = node.getBoundingClientRect();
@@ -1019,6 +1028,119 @@ def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve
     consume_browser_errors(page, {"code": "words-left-screen"})
 
 
+def test_a_number_beside_a_slider_follows_it_after_a_save_changes_it(browser, serve):
+    """A save that changes the number written in an `<output>` leaves it following its
+    slider, in the page and in the words sent. A script's own words stay its own, though
+    the page's markup holds the same ones."""
+
+    def source(rows):
+        return leaf_page(
+            "Rows",
+            f"""<h1>Rows</h1><lf-playground id="rows" label="How many rows?"><form>
+<label>Rows <input type="range" name="row" min="1" max="9" value="{rows}"></label>
+<output for="row" id="number">{rows}</output> <output for="row" id="words">{rows} rows tall</output>
+<button>Use it</button></form><lf-playground-output>Draw <output for="row">{rows}</output>
+rows.</lf-playground-output></lf-playground>""",
+        ).replace(
+            "</body>",
+            """<script>
+  const draw = () => {
+    const { value } = document.querySelector("[name=row]");
+    document.getElementById("words").textContent = `${value} rows tall`;
+  };
+  document.addEventListener("input", draw);
+  draw();
+</script></body>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(3))))
+    slider = page.get_by_role("slider", name="Rows")
+
+    def says(rows):
+        expect(slider).to_have_value(str(rows))
+        expect(page.locator("#number")).to_have_text(str(rows))
+        expect(page.locator("#rows lf-playground-output")).to_have_text(
+            f"Draw {rows} rows."
+        )
+
+    says(3)
+    words = page.locator("#words")
+    expect(words).to_have_text("3 rows tall")
+    stamp_page(
+        serve.page_dir, source(3).replace("<h1>Rows", "<h1>Rows again"), "a title"
+    )
+    wait_for_revision(page, 2)
+    says(3)
+    expect(words).to_have_text("3 rows tall")
+    stamp_page(serve.page_dir, source(5), "five rows")
+    wait_for_revision(page, 3)
+    says(5)
+    expect(words).to_have_text("5 rows tall")
+    slider.press("ArrowRight")
+    says(6)
+    expect(words).to_have_text("6 rows tall")
+    stamp_page(serve.page_dir, source(2), "two rows")
+    wait_for_revision(page, 4)
+    says(6)
+    slider.press("ArrowRight")
+    says(7)
+    expect(words).to_have_text("7 rows tall")
+
+
+@pytest.mark.parametrize("own", ["", " or so"])
+@pytest.mark.parametrize("saved", [False, True])
+def test_words_a_page_script_writes_in_a_playground_stay_its_own(
+    browser, serve, saved, own
+):
+    """What a page script writes in the playground's own elements, an `<output>` among
+    them, is what the page shows and the agent gets, on arrival and after a save that
+    changes the same words, whether the markup holds the script's words or others."""
+
+    def source(shelves):
+        words = f"{shelves} shelves for £{shelves}0"
+        return leaf_page(
+            "Shelves",
+            f"""<h1>Shelves</h1><lf-playground id="shelves" label="How many shelves?"><form>
+<label><span class="said">{words}</span> <input type="range" name="count" min="1" max="9"
+value="{shelves}"></label><label for="wood" class="said">{words}</label>
+<select name="wood" id="wood"><option value="pine" class="said">{words}</option></select>
+<p class="said">{words}</p><button class="said">{words}</button></form>
+<lf-playground-output>Put up <b class="said">{words}</b>:
+<output for="count" class="said">{words}</output>.</lf-playground-output></lf-playground>""",
+        ).replace(
+            "</body>",
+            f"""<script>
+  const price = () => {{
+    const {{ value }} = document.querySelector("[name=count]");
+    const words = `${{value}} shelves for £${{value}}0{own}`;
+    for (const node of document.querySelectorAll("#shelves .said"))
+      if (node.textContent !== words) node.textContent = words;
+  }};
+  document.addEventListener("input", price);
+  price();
+</script></body>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(3))))
+
+    def says(shelves):
+        words = f"{shelves} shelves for £{shelves}0{own}"
+        expect(page.locator("#shelves .said")).to_have_text([words] * 7)
+        return f"Put up {words}: {words}."
+
+    said = says(3)
+    if saved:
+        stamp_page(serve.page_dir, source(5), "five shelves")
+        wait_for_revision(page, 2)
+        said = says(5)
+    round_trip(page)
+    with sending(page, "the shelves"):
+        page.locator("#shelves button").click()
+    assert actions(serve.page_dir)[-1]["detail"]["instruction"] == said
+    page.locator("[name=count]").press("ArrowRight")
+    says(6 if saved else 4)
+
+
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(
     browser, serve
 ):
@@ -1255,7 +1377,7 @@ def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
     assert values == {**theirs, "note": "Side door"}
     if not sends:
         with sending(page, "the reset"):
-            page.get_by_role("button", name="Reset").click()
+            page.get_by_role("button", name="Reset", exact=True).click()
         shows(*filled)
         assert actions(serve.page_dir)[-1]["detail"]["values"] == {}
 
@@ -1396,7 +1518,7 @@ def test_words_typed_while_a_page_script_loads_are_the_users(browser, serve):
         page.get_by_label("Tail lift").check()
     assert _last_values(serve.page_dir) == [{"note": "Back gate", "lift": True}]
     with sending(page, "the reset"):
-        page.get_by_role("button", name="Reset").click()
+        page.get_by_role("button", name="Reset", exact=True).click()
     expect(packers).to_have_value("5")
     expect(note).to_have_value("None")
     assert _last_values(serve.page_dir) == [{}]
@@ -1437,8 +1559,9 @@ def test_a_page_script_that_fails_leaves_the_form_working(browser, serve, fails)
         )
         sent = {"packers": 5, "note": "Side door", "lift": True}
         assert _last_values(serve.page_dir) == [sent]
+        # Firefox reports a script that never came, once the test has ended.
         for route in unanswered:
-            route.abort()
+            route.fulfill(content_type="text/javascript", body="")
     take_browser_errors(page)
 
 
@@ -1867,7 +1990,8 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
 def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     """Reset writes a number field the user cleared back to its authored value, which
     is what it sends, and a preset may write a colour in capitals, which its field holds
-    lowercase."""
+    lowercase. The preset pressed again, or the reset button, puts back what the user had.
+    A double click, or Enter held down, presses the preset once."""
     source = leaf_page(
         "Number and colour",
         '<lf-group id="tuned-q" label="Which number and colour?"><lf-playground id="tuned" controls="top"><form>'
@@ -1893,6 +2017,21 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
         "count": 5,
         "accent": "#8b4a5f",
     }
+    accent = playground.get_by_label("Accent", exact=True)
+    plum = playground.get_by_role("button", name="Plum", exact=True)
+    accent.fill("#123456")
+    for back in (plum, playground.get_by_role("button", name="Undo preset")):
+        plum.dblclick()
+        expect(accent).to_have_value("#8b4a5f")
+        back.click()
+        expect(accent).to_have_value("#123456")
+    plum.focus()
+    for _ in range(4):
+        page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    expect(accent).to_have_value("#8b4a5f")
+    playground.get_by_role("button", name="Undo preset").click()
+    expect(playground.get_by_role("button", name="Reset", exact=True)).to_be_visible()
 
 
 # The labels whose control is ringed as one the aimed preset would change.
@@ -2039,10 +2178,10 @@ def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
         for name in ("Soft", "Deep", "Flat")
     )
     layers = playground.locator("#layer-count")
-    instruction = page.locator("#shadow-instruction")
+    scale = page.locator("[name=scale]")
     expect(soft).to_have_attribute("aria-pressed", "true")
     expect(layers).to_have_text("3 of 4")
-    soft_instruction = instruction.text_content()
+    soft_scale = scale.input_value()
 
     def tunes():
         return [
@@ -2055,8 +2194,6 @@ def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
     expect(deep).to_have_attribute("aria-pressed", "true")
     expect(soft).to_have_attribute("aria-pressed", "false")
     expect(layers).to_have_text("2 of 4")
-    deep_instruction = instruction.text_content()
-    assert deep_instruction != soft_instruction
     wait_for(tunes, lambda found: len(found) == 1, failure="Deep never recorded")
     deep_scale = tunes()[0]
     assert len(deep_scale["overlay"]) == 4
@@ -2069,11 +2206,11 @@ def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
 
     undo(page)
     expect(deep).to_have_attribute("aria-pressed", "true")
-    expect(instruction).to_have_text(deep_instruction)
+    assert json.loads(scale.input_value()) == deep_scale
     undo(page)
     expect(soft).to_have_attribute("aria-pressed", "true")
     expect(layers).to_have_text("3 of 4")
-    expect(instruction).to_have_text(soft_instruction)
+    expect(scale).to_have_value(soft_scale)
 
     # The key press that adds the last layer the scale allows leaves focus on Add
     # layer, which now says it has nothing to do, rather than dropping it to the body.
@@ -2387,10 +2524,9 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(form.locator("output")).to_have_text("4 seats")
     assert not [e for e in actions(serve.page_dir) if e["verb"] == "choose"]
 
-    # Enter in a field sends nothing.
-    email.press("Enter")
+    # Enter in a field presses the first submit button.
     with sending(page, "the plan"):
-        team.click()
+        email.press("Enter")
     choice = actions(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {
@@ -2410,7 +2546,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     assert (after["height"], after["width"]) == pytest.approx(
         (size["height"], size["width"]), abs=1
     )
-    # Nor does it take back the answer that stands.
+    # A second Enter in the field is not a press on the answer that stands.
     email.press("Enter")
     expect(team).to_have_attribute("aria-pressed", "true")
 
@@ -2598,7 +2734,7 @@ def test_a_number_box_records_what_it_shows(browser, serve):
     expect(beds).to_have_value("")
 
 
-@pytest.mark.parametrize("route", ["mouse", "On Me"])
+@pytest.mark.parametrize("route", ["mouse", "Enter", "On Me"])
 def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route):
     """However the user sends the form, the browser stops a number outside its range at
     its box, whose own message says why, and nothing is sent."""
@@ -2615,6 +2751,8 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
     def send():
         if route == "mouse":
             button.click()
+        elif route == "Enter":
+            pounds.press("Enter")
         else:
             open_on_me(page).get_by_role("button", name="Send it").focus()
             page.keyboard.press("1")
@@ -2680,13 +2818,14 @@ def test_what_is_sent_covers_no_words_between_forms_in_a_row(
     assert page.evaluate(UNDER_NOTES) == []
 
 
-@pytest.mark.parametrize(("width", "height"), [(390, 844), (320, 568)])
+@pytest.mark.parametrize(("width", "height"), [(390, 844), (390, 660), (320, 568)])
 @pytest.mark.parametrize("answers", [1, 4])
 def test_a_phone_keeps_each_button_that_sends_in_reach(
     browser, serve, width, height, answers
 ):
     """However many there are and however far the settings are scrolled, each stands whole
-    and uncovered. A press moves none of them, so a double click sends, and says so there."""
+    and uncovered, as Reset does, with all its words and clear of Leaf's panel. A press
+    moves none of them, so a double click sends, and says so there."""
     words = (
         "Approve it with the changes I described",
         "Hold it until the spring term starts",
@@ -2706,13 +2845,18 @@ def test_a_phone_keeps_each_button_that_sends_in_reach(
                 f"""<h1>Phone</h1><lf-playground id="phone" label="What now?" controls="rail">
 <form>{settings}<footer><lf-playground-output>Set <output for="s0"></output> and tell me which
 setting changed the look most.</lf-playground-output>{buttons}<button type="reset">Start
-again</button></footer></form><div>{"<p>The preview runs past the window.</p>" * 30}</div>
-</lf-playground>""",
+again</button></footer></form><form><label>Theme <input name="theme"></label></form>
+<div>{"<p>The preview runs past the window.</p>" * 30}</div></lf-playground>""",
             )
         ),
     )
     resized(page, width, height)
-    form = page.locator("#phone > form")
+    host, second = (
+        page.locator(at).bounding_box()["y"]
+        for at in ("#phone", "#phone > form ~ form")
+    )
+    assert host <= second
+    form = page.locator("#phone > form").first
     sends = form.locator("[data-lf-playground-submit]")
     page.locator("#phone > div").evaluate("node => node.scrollIntoView()")
 
@@ -2721,9 +2865,10 @@ again</button></footer></form><div>{"<p>The preview runs past the window.</p>" *
         for at in (0, 0.5, 1):
             form.evaluate("(form, at) => form.scrollTo(0, at * form.scrollHeight)", at)
             scroll_settled(page)
-            for button in sends.all():
+            for button in (*sends.all(), form.locator("[type=reset]")):
                 assert button.evaluate(IN_WINDOW)
                 assert button.evaluate(UNCOVERED)
+                assert button.evaluate(CLEAR_OF_LEAF)
                 boxes.append(button.bounding_box())
         return boxes
 
@@ -2813,7 +2958,9 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
         submits.first.click()
     expect(back).to_have_count(1)
     assert boxes() == before
-    page.get_by_label("Setting 0").press("ArrowRight")
+    page.get_by_label("Setting 0").focus()
+    scroll_settled(page)
+    page.keyboard.press("ArrowRight")
     expect(back).to_have_count(0)
     assert boxes() == before
 
@@ -3526,9 +3673,8 @@ def past_a_double_press(page):
 
 
 def test_a_send_in_a_workspace_hands_its_focus_to_undos_place(browser, serve):
-    """The words stand over the sentence there, so the focus stands on what took the
-    button's place, on screen, where a key that does nothing keeps it and Tab goes on to
-    Undo."""
+    """The focus stands on what took the button's place, on screen, where a key that does
+    nothing keeps it and Tab goes on to Undo."""
     page = open_page(browser, serve(named_source("shadow-scale")))
     resized(page, 1280, 720)
     page.get_by_role("button", name="Deep").click()
@@ -3649,6 +3795,8 @@ def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
         ("", "", True),
         ('controls="top"', "", True),
         ('controls="rail"', "", True),
+        ('controls="top"', "wide", True),
+        ("", "wide", True),
         ("", "box-sizing: border-box; padding: 8px", True),
         ("", "height: 60px", False),
         ("", "width: 100%", True),
@@ -3656,14 +3804,16 @@ def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
 )
 def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
     """It starts with room for its `rows`, whatever its sizing, in Leaf's layout too and on
-    a phone, where the box beside it stays put as it fills. A height the page sets stays."""
+    a phone, which one of 60 `cols` fits. The box beside it stays put as it fills. A height
+    the page sets stays."""
+    asks = 'cols="60"' if style == "wide" else f'style="{style}"'
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Roll back",
                 f"""<h1>Roll back</h1><lf-playground id="roll" label="Roll back?" {controls} data-width="available"><form>
-<label>Condition <textarea name="condition" rows="3" style="{style}"></textarea></label>
+<label>Condition <textarea name="condition" rows="3" {asks}></textarea></label>
 <label>By <input name="by"></label>
 <button>Roll back to 4.11</button></form></lf-playground>""",
             )
@@ -3691,6 +3841,11 @@ def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
         box.fill("Only if Dana hasn't confirmed the fix by noon. " * 12)
         after, taller, hidden = box.evaluate(size)
         assert after == width
+        if controls:
+            assert box.evaluate(
+                "box => box.getBoundingClientRect().right"
+                " <= box.form.getBoundingClientRect().right + 1"
+            )
         assert (taller > height, hidden <= 1) == (fits, fits)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
@@ -3783,8 +3938,10 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert not actions(serve.page_dir)
 
 
-def test_a_reworded_sentence_leaves_the_answer_that_stands(browser, serve):
-    """An answer the agent has stays sent as it rewords the sentence around it."""
+def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, serve):
+    """Enter in a field sends the answer the user gave, with the newer note, rather than
+    the form's first button's. An answer the agent has stays sent as it rewords the
+    sentence around it."""
     source = TICKET_PAGE.replace("textarea", "input").replace(
         "<button>Send it</button>",
         '<button name="act" value="approve">Approve</button>'
@@ -3796,7 +3953,7 @@ def test_a_reworded_sentence_leaves_the_answer_that_stands(browser, serve):
         page.get_by_role("button", name="Hold").click()
     note.fill("Ask first")
     with sending(page, "the newer note"):
-        page.get_by_role("button", name="Hold").click()
+        note.press("Enter")
     values = actions(serve.page_dir)[-1]["detail"]["values"]
     assert (values["act"], values["note"]) == ("hold", "Ask first")
 
@@ -4059,6 +4216,37 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     # The preview stands above the settings there, which take half the window at most.
     preview = page.locator("#tall > div").bounding_box()
     assert preview["y"] < box["y"] and box["height"] <= height / 2 + 1
+
+
+@pytest.mark.parametrize(
+    ("controls", "width", "height"), [("rail", 1280, 800), ("top", 390, 844)]
+)
+def test_tab_brings_each_setting_out_from_under_the_buttons(
+    browser, serve, controls, width, height
+):
+    fields = "".join(
+        f'<label>Setting {n} <input name="s{n}" value="{n}"></label>' for n in range(12)
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Column",
+                f"""<h1>Column</h1><lf-playground id="column" label="Which?" controls="{controls}"
+data-width="available"><form>{fields}<footer><lf-playground-output>Set
+<output for="s0"></output> first.</lf-playground-output><button>Use these</button>
+<button type="reset">Reset</button></footer></form><p>Preview</p></lf-playground>""",
+            )
+        ),
+    )
+    resized(page, width, height)
+    page.get_by_label("Setting 0", exact=True).focus()
+    for n in range(12):
+        expect(page.get_by_label(f"Setting {n}", exact=True)).to_be_focused()
+        assert page.locator(":focus").evaluate(UNCOVERED), n
+        page.keyboard.press("Tab")
+        scroll_settled(page)
+    expect(page.get_by_role("button", name="Use these")).to_be_focused()
 
 
 @pytest.mark.parametrize(

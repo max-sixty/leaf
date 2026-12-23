@@ -15,7 +15,8 @@ change reloads it, which clears script variables but keeps reading position, dra
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
 `id` in your markup, or, inside a widget that records its form, its `name`. That state is
 back before your script runs, so keep what the reader sets in those elements and draw from
-them.
+them. Fill a form's fields as the script starts, not on `lf-page-interface`, which would write
+over the user's settings at each revision.
 
 - **Custom elements.** `customElements.define` with a hyphenated tag that doesn't start with
   `lf-` keeps a part's code together, and Leaf leaves what is inside it alone. When it draws

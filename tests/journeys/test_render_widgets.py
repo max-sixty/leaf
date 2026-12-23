@@ -1,5 +1,6 @@
 """Board, suggestion, question, and widget composition tests."""
 
+import json
 import re
 from itertools import combinations, pairwise
 
@@ -977,7 +978,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
 
-    playground.get_by_role("button", name="Reset").click()
+    playground.get_by_role("button", name="Reset", exact=True).click()
     assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
     # The viewport is a scene, which Reset and the choice leave alone.
     expect(candidate_a).to_have_css("width", "320px")
@@ -1236,7 +1237,9 @@ def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
         "and the title Field note."
     )
 
-    playground.get_by_role("button", name="Reset").click()
+    playground.get_by_role("button", name="Undo preset", exact=True).click()
+    assert _field_values(playground)["radius"] == 5
+    playground.get_by_role("button", name="Reset", exact=True).click()
     assert _field_values(playground)["radius"] == 12
     expect(instruction).to_contain_text("12px radius")
     resized(page, 420, 760)
@@ -1296,10 +1299,8 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         "tone": "urgent",
     }
     assert action["detail"]["instruction"] == (
-        "Build the status strip deployment notification as deployment-notification.html. "
-        "Use urgent styling, 10px corners, #b6533c accents, compact spacing set to on, "
-        "owner visibility set to on, and title it Checkout needs attention. Test it in "
-        "a browser with 4 releases at once, then show me the source here."
+        "Build it as deployment-notification.html, test it in a browser with 4 releases "
+        "at once, then show me the source here."
     )
 
     logged_action = next(
@@ -1772,7 +1773,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         "filter-1",
     ]
     expect(instruction).to_contain_text("risk above 80 and region is europe")
-    playground.get_by_role("button", name="Reset").click()
+    playground.get_by_role("button", name="Reset", exact=True).click()
     assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
         "filter-1",
         "filter-2",
@@ -1787,7 +1788,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(page.locator(".query-result-count")).to_have_text("6 releases shown")
     playground.get_by_role("button", name="Up to 4 results").click()
     expect(page.locator(".query-result-count")).to_have_text("4 releases shown")
-    playground.get_by_role("button", name="Reset").click()
+    playground.get_by_role("button", name="Reset", exact=True).click()
     rows.first.get_by_label("Value").fill("asia")
     expect(instruction).to_contain_text("region is asia and risk above 40")
 
@@ -1818,7 +1819,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(instruction).to_contain_text("region is asia and risk above 40")
     undo(page)
     expect(rows.first.get_by_label("Value")).to_have_value("asia")
-    playground.get_by_role("button", name="Reset").click()
+    playground.get_by_role("button", name="Reset", exact=True).click()
     expect(rows.first.get_by_label("Value")).to_have_value("europe")
     expect(instruction).to_contain_text("region is europe and risk above 40")
     resized(page, 480, 760)

@@ -20,7 +20,8 @@
  *   pressed while its value is the choice in force. One without gives its place to the
  *   note that says the form is sent, until something changes.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
- *   reset straight after it cleared the form. Otherwise it resets.
+ *   reset or Undo preset straight after either replaced what the user had set. Otherwise
+ *   it resets. A preset pressed again puts back what the user had before the presets.
  * - `<lf-playground-output>` says above its words whether the agent has them, and strikes
  *   the value sent beside each one that has changed since. Where the page shows no such
  *   words, a line after the form's buttons says it, beside Undo.
@@ -116,6 +117,7 @@ const TYPED = new Set(["text", "search", "url", "email", "tel"]);
 // What a press on a reset button does instead of the author's words for it.
 const UNDO_CHANGES = "Undo changes";
 const UNDO_RESET = "Undo reset";
+const UNDO_PRESET = "Undo preset";
 // On each button that sends the form: whether the choice it sent stands.
 const STANDING = "data-lf-playground-submit";
 // On a reset button that would undo rather than reset.
@@ -763,7 +765,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     shut: Schema.Array(Schema.Boolean),
     startsEmpty: Schema.Boolean,
   },
-  MeasuredControls: { height: Schema.Number },
+  MeasuredControls: { height: Schema.Number, foot: Schema.Number },
   RestoreSampleFocus: {},
 });
 const Message = PlaygroundMessage;
@@ -810,6 +812,7 @@ const Model = Schema.Struct({
   // Whether every field of the form that is sent starts empty and may stay so.
   startsEmpty: Schema.Boolean,
   controlsHeight: Schema.NullOr(Schema.Number),
+  footHeight: Schema.Number,
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
   // What the page's scripts left in fields as the page loaded, or null until they have run.
@@ -818,8 +821,10 @@ const Model = Schema.Struct({
   arrived: Configuration,
   // The preset the pointer rests on or the keyboard reached, whose picks the form marks.
   aimed: Schema.NullOr(Configuration),
-  // What the last reset cleared, until the user sets something or sends.
-  cleared: Schema.NullOr(Configuration),
+  // What the last reset or preset replaced, and what it left there.
+  replaced: Schema.NullOr(
+    Schema.Struct({ says: Schema.String, had: Configuration, left: Configuration }),
+  ),
 });
 type Model = typeof Model.Type;
 
@@ -920,7 +925,6 @@ const named = ({ attrs }: Props) => (attrs?.label ? `“${attrs.label}”` : "yo
  *  recorded. */
 const edited = (props: Props, model: Model, set: Configuration): Model => ({
   ...model,
-  cleared: null,
   values: { ...model.values, ...set },
   retained: {
     ...model.retained,
@@ -1063,17 +1067,30 @@ function standingChoice(props: Props, model: Model) {
   };
 }
 
+const replacing = (says: string, model: Model, had: Configuration) => ({
+  says,
+  had,
+  left: picked(model.values, Object.keys(had)),
+});
+
+const justReplaced = ({ replaced, values }: Model) =>
+  replaced && same(picked(values, Object.keys(replaced.left)), replaced.left)
+    ? replaced
+    : null;
+
 /** What a reset button of a form holding `names` undoes instead of resetting: the reset
- *  just made, or the changes made since the choice was sent. */
+ *  or preset just pressed, or the changes made since the choice was sent. */
 function wayBack(props: Props, model: Model, names: readonly string[]) {
-  const { cleared, values, defaults } = model;
+  const { values, defaults } = model;
   const fields = fieldsOf(props, model);
+  const last = justReplaced(model);
+  const lost = Object.keys(last?.had ?? {});
   if (
-    cleared &&
-    same(Object.keys(cleared).sort(), [...new Set(names)].sort()) &&
-    same(picked(values, names), picked(defaults, names))
+    last &&
+    lost.every((name) => names.includes(name)) &&
+    !same(last.had, picked(defaults, lost))
   )
-    return { says: UNDO_RESET, to: cleared };
+    return { says: last.says, to: last.had };
   const recorded = recordedChoice(props.state);
   if (!recorded || settled(props)) return null;
   const sent = Object.fromEntries(
@@ -1146,7 +1163,7 @@ const namesIn = (host: HTMLElement, form: HTMLFormElement | null) =>
     control?.form === form ? [name] : [],
   );
 
-/** The first button that sends. */
+/** The button Enter presses. */
 const submitOf = (host: HTMLElement) => submitsOf(host)[0];
 
 // A field its author wrote for a secret stays one whatever a script makes of it.
@@ -1212,6 +1229,14 @@ const slotsOf = (host: HTMLElement) =>
       const target = host.querySelector(`#${CSS.escape(named)}`);
       return { node, name: target?.getAttribute("name") ?? named };
     });
+
+/** The author's own words in each `<output>` whose `for` is `named`. */
+const authoredIn = (nodes: readonly SourceNode[], named: string | null): string[] =>
+  nodes.flatMap((node) => {
+    if (typeof node === "string") return [];
+    if (node.tag === "output" && node.attrs.for === named) return [sourceText(node)];
+    return authoredIn(node.children, named);
+  });
 
 const outputElementOf = (host: HTMLElement): HTMLElement | null =>
   [...host.querySelectorAll<HTMLElement>("lf-playground-output")].find((el) =>
@@ -1334,8 +1359,8 @@ const hearing = (
     },
     { capture: true, signal },
   );
-  // Enter in a field sends nothing. The browser presses the first submit button for
-  // it, with no click count and focus still in the field.
+  // The browser presses the first submit button for Enter in a field, with no
+  // click count and focus still in the field. An answer that stands is sent instead.
   host.addEventListener(
     "click",
     (event) => {
@@ -1348,7 +1373,9 @@ const hearing = (
         return;
       }
       const at = document.activeElement;
+      const standing = submitsOf(host).find((each) => each.getAttribute(STANDING));
       if (
+        !standing ||
         target !== submitOf(host) ||
         !event.isTrusted ||
         event.detail !== 0 ||
@@ -1358,6 +1385,7 @@ const hearing = (
       )
         return;
       event.preventDefault();
+      if (standing.form) formMembers.requestSubmit.call(standing.form, standing);
     },
     { signal },
   );
@@ -1372,7 +1400,12 @@ const hearing = (
         const { target, timeStamp } = event;
         if (!(event instanceof MouseEvent) || !(target instanceof Element)) return;
         if (!ours(event)) return;
-        if (target.closest(".lf-playground-preset")) typed(null);
+        if (target.closest(".lf-playground-preset")) {
+          // The second click of a double click would take back what the first set.
+          if (event.detail > 1) event.stopPropagation();
+          else typed(null);
+          return;
+        }
         const soon = timeStamp - last.at < DOUBLE_MS;
         const sends = !!target.closest(`[${STANDING}]`);
         if (!sends && !target.closest(`[${PLACED}] button`)) {
@@ -1397,7 +1430,7 @@ const hearing = (
         event.repeat &&
         (event.key === "Enter" || event.key === " ") &&
         target instanceof Element &&
-        target.closest(`[${STANDING}], [${PLACED}] button`)
+        target.closest(`[${STANDING}], [${PLACED}] button, .lf-playground-preset`)
       )
         event.preventDefault();
     },
@@ -1545,6 +1578,16 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         keeps(slot, "data-lf-gen", theirs ? null : "1");
         slot.toggleAttribute("data-lf-said", !theirs);
         if (!theirs) keepsText(slot, text);
+      };
+      // Words a new version writes in an output are the author's rather than a script's, so
+      // Leaf says its own there again. A script may write the words Source already had.
+      const forgetSaved = (next: readonly SourceNode[]) => {
+        for (const { node } of slotsOf(host)) {
+          const said = (under: readonly SourceNode[]) =>
+            authoredIn(under, node.getAttribute("for")).includes(node.textContent);
+          if (saidIn.get(node) !== null && said(next) && !said(latest.children))
+            saidIn.delete(node);
+        }
       };
       const say = (values: Configuration) => {
         for (const { node: slot, name } of slotsOf(host)) {
@@ -1840,6 +1883,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         Effect.sync(() => {
           if (next.children !== latest.children || next.loaded !== latest.loaded)
             reported = next.fields;
+          if (next.children !== latest.children) forgetSaved(next.children);
           // The page's scripts listen by now, so they hear all that the user has set.
           if (next.loaded !== latest.loaded) told.clear();
           latest = next;
@@ -1859,6 +1903,10 @@ const measuring = (host: HTMLElement, changes: Stream.Stream<ShowArgs>) =>
   Stream.callback<Msg>((queue) =>
     Effect.gen(function* () {
       const controls = () => host.querySelector<HTMLElement>(":scope > form");
+      const feet = () =>
+        host.querySelectorAll<HTMLElement>(
+          ":scope > form:first-of-type :is(footer, .lf-playground-sends)",
+        );
       const measure = () => {
         const deck = controls();
         const height =
@@ -1867,7 +1915,8 @@ const measuring = (host: HTMLElement, changes: Stream.Stream<ShowArgs>) =>
           getComputedStyle(deck).order === "0"
             ? Math.round(deck.getBoundingClientRect().height * 64) / 64
             : 0;
-        Queue.offerUnsafe(queue, Message.MeasuredControls({ height }));
+        const foot = [...feet()].find((node) => node.offsetHeight)?.offsetHeight ?? 0;
+        Queue.offerUnsafe(queue, Message.MeasuredControls({ height, foot }));
       };
       const observer = yield* Effect.acquireRelease(
         Effect.sync(() => sizeObserver(measure)),
@@ -1879,7 +1928,7 @@ const measuring = (host: HTMLElement, changes: Stream.Stream<ShowArgs>) =>
         if (deck === watched) return;
         observer.disconnect();
         watched = deck;
-        if (deck) observer.observe(deck);
+        if (deck) for (const node of [deck, ...feet()]) observer.observe(node);
       };
       watch();
       yield* Stream.runForEach(changes, () => Effect.sync(watch));
@@ -2039,10 +2088,11 @@ export const Playground = Html.component({
       filled: null,
       arrived: keptUnsent(props.kept),
       controlsHeight: null,
+      footHeight: 0,
       focusedSample: false,
       restoreSampleFocus: 0,
       aimed: null,
-      cleared: null,
+      replaced: null,
     };
     return restore(initial, props).next;
   },
@@ -2113,8 +2163,16 @@ export const Playground = Html.component({
     // A preset's values are edits, recorded as the press ends (Ended) or, where the page
     // can't record yet, once it can (ReadTune).
     PressedPreset: ($, { settings }) => {
-      const next = edited($.props, $.model, settings);
-      return $.set(next).run(...keepUnsent($.props, next));
+      const { props, model } = $;
+      const last = justReplaced(model);
+      const before = last?.says === UNDO_PRESET ? last.had : {};
+      const held = picked(model.values, Object.keys(settings));
+      const again = same(held, settings);
+      const set = edited(props, model, again ? before : settings);
+      const next = again
+        ? set
+        : { ...set, replaced: replacing(UNDO_PRESET, set, { ...held, ...before }) };
+      return $.set(next).run(...keepUnsent(props, next));
     },
     AimedPreset: ($, { settings }) => $.evolve({ aimed: settings }),
     WasReset: ($, { names }) => {
@@ -2133,8 +2191,8 @@ export const Playground = Html.component({
         ),
       };
       const { retained, commands } = commit($.props, next);
-      const cleared = same(held, start) ? null : held;
-      return $.set({ ...next, retained, cleared }).run(...commands);
+      const replaced = replacing(UNDO_RESET, next, held);
+      return $.set({ ...next, retained, replaced }).run(...commands);
     },
     WentBack: ($, { names }) => {
       const back = wayBack($.props, $.model, names);
@@ -2151,7 +2209,7 @@ export const Playground = Html.component({
       if (standing?.chosen && same(answer, standing.answer)) return $;
       const values = sending(props, model);
       const { retained, commands } = commit(props, model);
-      return $.evolve({ retained, cleared: null }).run(
+      return $.evolve({ retained, replaced: null }).run(
         ...commands,
         RecordAction.make({
           verb: "choose",
@@ -2181,8 +2239,10 @@ export const Playground = Html.component({
         ? $
         : $.evolve({ showsOutput, noteWidth, labels, shut, startsEmpty });
     },
-    MeasuredControls: ($, { height }) =>
-      $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
+    MeasuredControls: ($, { height, foot }) =>
+      $.model.controlsHeight === height && $.model.footHeight === foot
+        ? $
+        : $.evolve({ controlsHeight: height, footHeight: foot }),
   },
   subscriptions: ({ props, model }) => [
     Subscription.make(
@@ -2412,6 +2472,7 @@ export const Playground = Html.component({
           ...properties,
           ...(model.controlsHeight !== null && {
             "--lf-playground-controls-height": `${model.controlsHeight}px`,
+            "--lf-playground-foot-height": `${model.footHeight}px`,
           }),
           ...(standing && {
             "--lf-playground-note-width": `${model.noteWidth}px`,

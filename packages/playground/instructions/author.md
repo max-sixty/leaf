@@ -59,3 +59,6 @@ preview.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and
 dispatch a bubbling `input` event from that field on each change.
+
+When a button reveals a text field, focus the field. Letters typed with focus still on
+the button are Leaf's shortcuts.

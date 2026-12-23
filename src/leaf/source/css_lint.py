@@ -75,7 +75,7 @@ def layout_classes() -> frozenset[str]:
 
 @cache
 def layout_class_re() -> re.Pattern[str]:
-    """Matches any of `layout_classes` as a whole word, in CSS or JavaScript."""
+    """Matches any of `layout_classes` as a whole word."""
     names = "|".join(re.escape(name) for name in sorted(layout_classes()))
     return re.compile(rf"\b({names})\b")
 

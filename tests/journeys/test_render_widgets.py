@@ -1,5 +1,6 @@
 """Board, suggestion, question, and widget composition tests."""
 
+import json
 import re
 from itertools import combinations, pairwise
 

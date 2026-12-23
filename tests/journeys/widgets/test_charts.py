@@ -130,7 +130,7 @@ def test_a_chart_picks_the_point_plot_s_own_pointer_picks(browser, serve):
             """async ([name, marks, scales, width, height]) => {
               const {Plot} = await import('/vendor/plot.esm.js');
               const options = new Function('Plot', `return {${scales}marks: [${marks}]};`)(Plot);
-              const figure = Plot.plot({...options, width, height});
+              const figure = Plot.plot({marginTop: 26, ...options, width, height});
               figure.id = `${name}-alone`;
               const chart = document.getElementById(name);
               chart.after(figure);

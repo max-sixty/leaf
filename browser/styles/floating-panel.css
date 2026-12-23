@@ -1101,10 +1101,22 @@
   }
 
   /* ---------- folded to the Leaf icon ---------- */
-  /* A tab on the window's edge, no wider than the margin a phone's page keeps beside its
-     words. The edge is the right one whichever way the page reads. */
+  /* A tab on the window's right edge, whichever way the page reads. Its marks stand midway
+     between the outline drawn down its left side and the window's edge, and take what the
+     room on either side leaves of its width, so a tab of another width keeps them whole
+     and in the middle. On a phone it is no wider than the margin the page keeps beside
+     its words. */
   .lf-floating-panel[data-lf-rest="mark"] {
-    --lf-fp-width: 16px;
+    --lf-fp-width: 22px;
+    --lf-fp-tab-line: 1px;
+    --lf-fp-tab-room: 3px;
+    --lf-fp-tab-mark: calc(
+      var(--lf-fp-width) - var(--lf-fp-tab-line) - 2 * var(--lf-fp-tab-room)
+    );
+    @media screen and (width <= 30rem) {
+      --lf-fp-width: 16px;
+      --lf-fp-tab-room: 1.5px;
+    }
     --lf-fp-left: calc(100% - var(--lf-fp-width) - var(--lf-safe-right));
     .lf-fp-field,
     .lf-fp-expand,
@@ -1127,11 +1139,12 @@
     }
     /* The marks stand in the tab rather than out over the page, the count and news over
        the leaf and an error under it, each in a row of its own, so one that comes moves
-       no other. */
+       no other. Where the page can't reach its server, that row says so in the error's
+       place, with the mark a stalled update wears. */
     .lf-fp-leaf > .lf-badges {
       --lf-badge-reach: 0px;
-      --lf-badge-count: 15px;
-      inset: 4px 0;
+      --lf-badge-count: var(--lf-fp-tab-mark);
+      inset: 4px var(--lf-fp-tab-line) 4px 0;
       display: grid;
       grid-template: var(--lf-badge-count) var(--lf-badge-dot) 1fr / 100%;
       row-gap: 2px;
@@ -1142,6 +1155,7 @@
       > .lf-fp-badge {
         grid-row: 1;
         padding: 0;
+        font-size: calc(var(--lf-fp-tab-mark) * 2 / 3);
       }
       > .lf-fp-news-dot {
         grid-row: 2;
@@ -1149,6 +1163,18 @@
       > .lf-fp-error-dot {
         grid-row: 3;
         align-self: end;
+      }
+      > .lf-fp-stuck[data-lf-shown] {
+        grid-row: 3;
+        align-self: end;
+        display: block;
+        inline-size: var(--lf-fp-tab-mark);
+        block-size: var(--lf-fp-tab-mark);
+        box-shadow: none;
+        color: var(--lf-danger-ink);
+        + .lf-fp-error-dot {
+          display: none;
+        }
       }
     }
     /* When folded, the card itself is the Leaf icon's tile, so the brief cleared confirmation
@@ -1161,11 +1187,11 @@
       padding: 0;
     }
     .lf-fp-leaf {
-      width: 16px;
+      width: var(--lf-fp-width);
       min-width: 0;
       height: 72px;
       margin: 0;
-      padding: 0;
+      padding: 0 var(--lf-fp-tab-line) 0 0;
       --lf-ring-at: var(--lf-focus-ring-inset);
     }
     /* A finger's press reaches across the margin a phone's page keeps, and no further. */
@@ -1176,8 +1202,8 @@
       }
     }
     .lf-fp-leaf > svg[data-lf-icon="leaf"] {
-      inline-size: 15px;
-      block-size: 15px;
+      inline-size: var(--lf-fp-tab-mark);
+      block-size: var(--lf-fp-tab-mark);
     }
   }
   /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
@@ -1224,7 +1250,8 @@
     }
   }
   .lf-fp-leaf > .lf-badges > .lf-fp-badge,
-  .lf-fp-leaf > .lf-badges > .lf-fp-news-dot {
+  .lf-fp-leaf > .lf-badges > .lf-fp-news-dot,
+  .lf-fp-leaf > .lf-badges > .lf-fp-stuck {
     display: none;
   }
   /* Its count is of what is On me, so it wears the user's green (tokens.css, "Leaf's

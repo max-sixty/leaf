@@ -1684,6 +1684,10 @@ export function panelLeafView     (
                   .class("lf-badges")
                   .attr("aria-hidden", "true")
                   .children(
+                    iconSvg(h, "waiting", "lf-fp-stuck").attr(
+                      "data-lf-shown",
+                      leaf.tone === "blocked" ? "" : undefined,
+                    ),
                     h.span
                       .class("lf-fp-error-dot")
                       .attr("data-lf-shown", badges.unseen ? "" : undefined),

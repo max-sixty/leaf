@@ -290,7 +290,7 @@ def _requested(page_dir, verb):
 def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser, serve):
     fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
-    baffles, poles, survey = "b" * 32, "p" * 32, "s" * 32
+    baffles, poles, survey = "b" * 32, "d" * 32, "c" * 32
     prose = {"session": "prose", "name": "Campaign: prose"}
     page = _listing(
         browser,
@@ -376,8 +376,8 @@ def test_a_row_keeps_its_menu_as_its_session_gains_and_loses_a_page(browser, ser
     prose = {"session": "prose", "name": "Campaign: prose"}
     arriving = _listed(origin, "b" * 32, "Fit the baffles", **prose)
     pages = [
-        _listed(origin, "p" * 32, "Mount the poles", questions=("q1",), **prose),
-        _listed(origin, "s" * 32, "Survey notes", state="running"),
+        _listed(origin, "d" * 32, "Mount the poles", questions=("q1",), **prose),
+        _listed(origin, "c" * 32, "Survey notes", state="running"),
     ]
     page = _listing(browser, pages)
     page.goto(fleet_url)

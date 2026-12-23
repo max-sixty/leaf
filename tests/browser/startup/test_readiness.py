@@ -2755,7 +2755,9 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
     page.route("**/api/draft", refuse)
     with page.expect_event("requestfailed"):
         write(field, "Hello world!")
-    page.evaluate("() => new Promise(done => setTimeout(() => setTimeout(done)))")
+    page.wait_for_function(
+        "() => !dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+    )
     with page.expect_event("dialog"):
         page.evaluate("() => location.reload()")
     assert prompts == ["beforeunload", "beforeunload"]

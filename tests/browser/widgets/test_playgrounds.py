@@ -3983,10 +3983,14 @@ def test_undo_takes_a_slider_moved_again_and_again_as_one_change(browser, serve)
         replica.check()
     start = points.input_value()
     points.focus()
+    # The moves stand as one however slowly the machine makes them.
+    page.clock.install()
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     for _ in range(30):
         page.keyboard.press("ArrowLeft")
     assert points.input_value() != start
     undo(page)
+    page.clock.resume()
     expect(points).to_have_value(start)
     expect(replica).to_be_checked()
     page.keyboard.press("ArrowLeft")

@@ -243,8 +243,7 @@ def action(event: dict) -> dict:
             "form": "answer",
             "chosen": [*chosen(event["facts"]["picked"]), *own_words(event)],
         }
-    # A verb of a widget's own can be no word for a user, and work they haven't sent, such
-    # as a setting, is a change to the widget.
+    # The user never sees a verb's name, so work they haven't sent reads as an edit.
     if event["facts"].get("sent") is False:
         return {"form": "edit"}
     return {"form": "verb", "verb": event["verb"]}

@@ -8,8 +8,8 @@
  * - A form with no submit button, or with `method="dialog"`, sends and asks nothing. Its
  *   values still reach the preview, so an explorer is a playground whose forms all lack
  *   one.
- * - What the user sets in either is recorded (`tune`), which wakes nobody. A slider or
- *   number moved again and again is one step for ⌘Z, until they pause or turn elsewhere.
+ * - What the user sets in either is recorded (`tune`), which wakes nobody. A slider
+ *   moved again and again is one step for ⌘Z, until they pause or turn elsewhere.
  * - The browser decides when a form submits (Enter, constraint validation,
  *   `formnovalidate`, `form=`), which button did it, what a disabled field leaves out
  *   and what `type="reset"` restores. This module hears the `submit` and `reset` events.
@@ -670,8 +670,8 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
       tagged("lf-playground-preset").map((node) => [node, parsePreset(node, fields)]),
     ),
     output,
-    nameless: owned.flatMap(({ node, form }) =>
-      form === sent && holdsValue(node) && !node.attrs.name
+    nameless: owned.flatMap(({ node }) =>
+      holdsValue(node) && !node.attrs.name
         ? [
             `<${node.tag}${["id", "type"]
               .filter((name) => node.attrs[name])
@@ -1311,7 +1311,7 @@ const hearing = (
         belongsTo(host, target.form))
     );
   };
-  // The slider or number the user is moving, whose changes wait to be recorded as one.
+  // The slider the user is moving, whose changes wait to be recorded as one.
   let moving: Element | null = null;
   // Heard on the window, after the page's own handlers, which may set other fields and
   // send no event for them.
@@ -1326,7 +1326,7 @@ const hearing = (
         // A press on a field sends its `input` once the browser has kept the change.
         if (type !== "click" || !isControl(target)) look(set ? target.name : undefined);
         if (type === "input" || target === host) return;
-        moving = target.matches("[type=range], [type=number]") ? target : null;
+        moving = target.matches("[type=range]") ? target : null;
         if (!moving) send(Message.Ended());
       },
       { signal },
@@ -1888,7 +1888,7 @@ export const Show = Mount.makeStream(
     // The author reads a console warning as advice (`leaf page check`).
     if (args.nameless.length)
       console.warn(
-        `<lf-playground${host.id ? ` id="${host.id}"` : ""}> doesn't send ${args.nameless.join(", ")}, which has no name. Give a field a name to send it, or form="" to leave it out of the form.`,
+        `<lf-playground${host.id ? ` id="${host.id}"` : ""}> doesn't record ${args.nameless.join(", ")}, which has no name. Give a field a name to record it, or form="" to leave it out of the form.`,
       );
     return host.hasAttribute("controls")
       ? Stream.merge(shown, measuring(host, changes))

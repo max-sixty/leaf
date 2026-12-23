@@ -1004,6 +1004,11 @@ export default {
     }
     let manifest = answeringRelease(request, env, releases);
     let route = pageRoute(pathname, manifest);
+    // A page that this upload adds is its own release's from the start.
+    if (route === null) {
+      manifest = own;
+      route = pageRoute(pathname, manifest);
+    }
     const marked = route && activeScope(cookie, secure, route.root);
     // An upload that moves the record scope leaves a visitor's own page behind, so their
     // tab reloads onto the published one rather than reading a published state as its own.

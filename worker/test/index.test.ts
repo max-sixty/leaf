@@ -3774,6 +3774,22 @@ describe("a deploy's first two minutes", () => {
     }
   });
 
+  it("opens a page the replaced release lacks, and its live sample, from the start", async () => {
+    const { "/examples/triage-board": _, ...pages } = MANIFEST.pages;
+    const env = uploadEnvironment({ pages });
+    env.PAGES = {
+      ...env.PAGES,
+      idFromString: () => ({}),
+      get: () => ({ fetch: async () => new Response("the sample") }),
+    } as never;
+    afterUpload(0);
+    const page = await ask(env, "/");
+    expect(await page.text()).toBe(`${RELEASE[0]} /examples/triage-board/`);
+    expect(page.headers.get("Leaf-Release")).toBe(RELEASE);
+    const sample = await ask(env, `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`);
+    expect(await sample.text()).toBe("the sample");
+  });
+
   it("opens a live sample in a reader's page without moving the tab on", async () => {
     const sample = `/examples/triage-board/api/samples/${"04".repeat(16)}`;
     const fetch = vi.fn(async (_request: Request) =>

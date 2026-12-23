@@ -1228,15 +1228,6 @@ _TEXT = {
             " filtered ancestor key; name the siblings' parent"
         ),
     }[v["kind"]].format(**v),
-    "css-widget-shadow-scoped": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: rule `{v['selector']}` in `widget-shadow.css` must"
-        " name an `lf-` element/class or `:host`"
-    ),
-    "css-no-defined-pseudo": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: avoid `:defined` in `{v['selector']}` — Leaf"
-        " widgets render through `Seat` rather than custom-element upgrades; match"
-        " `[data-lf-rendered]` instead"
-    ),
     "js-placement": lambda at, v: {
         "scroll-into-view": (
             "{file}:{line}: reveal with `scrollIntoView(node, options)` from"
@@ -1272,10 +1263,6 @@ _TEXT = {
             " automatically; omit manual `{name}()` scrolling"
         ),
     }[v["kind"]].format(**v),
-    "js-history-write": lambda at, v: (
-        f"{v['file']}:{v['line']}: do not call `history.{v['name']}()`; Leaf owns"
-        " document history traversal"
-    ),
     "js-rendering-global": lambda at, v: (
         f"{v['file']}:{v['line']}: use `nextRender`, `nextFrame`, `cancelRender`, or"
         f" `sizeObserver` (`/runtime/lib/frame-pass.js`) instead of `{v['name']}` so"
@@ -1294,42 +1281,16 @@ _TEXT = {
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
     ),
-    "js-layout-isolation": lambda at, v: (
-        f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
-        " theme tokens and CSS `@container` queries instead"
-    ),
-    "js-controls-by-role": lambda at, v: (
-        f"{v['file']}:{v['line']}: control-faces header must describe every role in"
-        " `ACTION_FACES` in the table's exact order"
-        if v["kind"] == "doc-order"
-        else f"{v['file']}:{v['line']}: build controls by role with `pressAttributes`,"
-        f" `offerAction`, or `actionPress` instead of spelling `{v['name']}`"
-    ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
         " misses moves inside shadow trees; read where the user is from"
         " `onCurrentLocation` (`/runtime/widget-api.js`), or hear focus on your own"
         f' elements with the view\'s `.on("{v["event"]}", …)`'
     ),
-    "js-widget-component": lambda at, v: {
-        "lit-class": (
-            "{file}:{line}: write drawing widgets with `defineWidget` rather than"
-            " `{name}`"
-        ),
-        "attach-shadow": (
-            "{file}:{line}: widgets draw in light DOM via `defineWidget`; use"
-            " `shadowStage` when wrapping a library that requires a shadow root"
-        ),
-    }[v["kind"]].format(**v),
     "js-widget-state": lambda at, v: (
         f"{v['file']}:{v['line']}: keep persistent user state in Leaf (`verbs` +"
         " `RecordAction`) and tab view state in `kept` members rather than"
         f" `{v['name']}`"
-    ),
-    "js-widget-keyboard": lambda at, v: (
-        f"{v['file']}:{v['line']}: declare widget shortcuts with `withKeys`"
-        f" instead of global `{v['event']}` listeners so Leaf's keyboard and its"
-        " command reference stay unified"
     ),
     "unserved-media": _refuses(
         _SHOWS,

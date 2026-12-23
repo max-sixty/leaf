@@ -47,14 +47,6 @@ _ALLOW_SCROLL_ASSIGN = frozenset(
         "browser/runtime/records/carry.js",
     }
 )
-_ALLOW_HISTORY = frozenset(
-    {
-        # Owns adding and renaming document history entries (`pushEntry`/`replaceEntry`).
-        "browser/runtime/records/history.js",
-        # Strips the one-time server auth token from the URL on initial boot.
-        "browser/runtime/bootstrap.js",
-    }
-)
 _ALLOW_RENDERING_GLOBALS = frozenset(
     {
         # Owns the frame-pass scheduler and size observer wrappers.
@@ -63,12 +55,6 @@ _ALLOW_RENDERING_GLOBALS = frozenset(
         "browser/runtime/base/rendering.js",
         # Prepaint runs before the module graph, so it cannot call the scheduler.
         "browser/runtime/prepaint.js",
-    }
-)
-_ALLOW_LAYOUT_CLASSES = frozenset(
-    {
-        # Measures the column geometry for the annotation margin overlay.
-        "browser/runtime/annotations/annotation-overlay/margin-layout.js",
     }
 )
 _BROWSER_PAGE_SIDE_ENTRIES = (
@@ -200,9 +186,7 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                         path.read_text(encoding="utf-8", errors="replace"),
                         rel,
                         CssLintOptions(
-                            only_rules=frozenset(
-                                {"css-responsive-query", "css-no-defined-pseudo"}
-                            ),
+                            only_rules=frozenset({"css-responsive-query"}),
                         ),
                     )
                 )
@@ -214,11 +198,7 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                 block_findings = lint_css(
                     match.group(1),
                     rel,
-                    CssLintOptions(
-                        only_rules=frozenset(
-                            {"css-responsive-query", "css-no-defined-pseudo"}
-                        )
-                    ),
+                    CssLintOptions(only_rules=frozenset({"css-responsive-query"})),
                 )
                 for f in block_findings:
                     findings.append(
@@ -238,11 +218,7 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                             is_package=False,
                             allow_focus=rel in _ALLOW_FOCUS,
                             allow_scroll_assign=rel in _ALLOW_SCROLL_ASSIGN,
-                            allow_history=rel in _ALLOW_HISTORY,
                             allow_rendering_globals=rel in _ALLOW_RENDERING_GLOBALS,
-                            allow_layout_classes=rel in _ALLOW_LAYOUT_CLASSES,
-                            is_control_faces=rel
-                            == "browser/runtime/lib/control-faces.js",
                         ),
                     )
                 )

@@ -1,6 +1,6 @@
 """Unit and integration tests for Leaf's canonical CSS and JS linter.
 
-Covers all 10 CSS rules, all 17 JS rules (including package widget contract checks),
+Covers the CSS rules, the JS rules (including those of a package's widgets),
 `leaf package check` end-to-end integration on starter, author, and fixture packages,
 and parity between bundled packages and external author packages.
 """
@@ -182,29 +182,6 @@ def test_css_has_and_selector_cost_rules():
         == []
     )
 
-    assert (
-        _css("button { color: inherit; }", check_widget_shadow_scoped=True)[0].code
-        == "css-widget-shadow-scoped"
-    )
-    assert (
-        _css(
-            ":host(lf-demo) button { color: inherit; }", check_widget_shadow_scoped=True
-        )
-        == []
-    )
-
-    assert [f.code for f in _css("lf-demo:not(:defined)::before { content: ''; }")] == [
-        "css-no-defined-pseudo"
-    ]
-    assert [f.code for f in _css("lf-demo:defined { display: block; }")] == [
-        "css-no-defined-pseudo"
-    ]
-    assert [
-        f.code
-        for f in _css("@scope (lf-demo:not(:defined)) { .a { color: inherit; } }")
-    ] == ["css-no-defined-pseudo"]
-    assert _css("lf-demo:not([data-lf-rendered]) { display: block; }") == []
-
     # 1. `:has()` on `:root`, `html`, `body`, or `.lf-chrome`
     # Direct-child `body:has(> .keyed)` is allowed (#6245: avoids a body attribute
     # that forces Firefox to walk the whole document); descendant/wide forms fail.
@@ -303,13 +280,7 @@ def test_js_migrated_runtime_and_package_rules():
         )
     ] == ["js-scroll-write"]
 
-    # History, rendering globals, randomUUID, top-level await, children spread
-    assert [f.code for f in _js('history.pushState({}, "", "#x");')] == [
-        "js-history-write"
-    ]
-    assert [f.code for f in _js('history["replaceState"]({}, "", "#x");')] == [
-        "js-history-write"
-    ]
+    # Rendering globals, randomUUID, top-level await, children spread
     assert [f.code for f in _js("requestAnimationFrame(fn);")] == [
         "js-rendering-global"
     ]
@@ -322,12 +293,6 @@ def test_js_migrated_runtime_and_package_rules():
     assert _js("async function go() { await fetchData(); }") == []
     assert [f.code for f in _js("h.div.children(...rows);")] == ["js-children-spread"]
     assert _js("h.div.children(rows);") == []
-
-    # Layout isolation, controls-by-role, focus listeners
-    assert [f.code for f in _js('el.closest(".layout-workspace");')] == [
-        "js-layout-isolation"
-    ]
-    assert [f.code for f in _js('btn.className = "lf-btn";')] == ["js-controls-by-role"]
 
     # A listener on the document or window that hears an element's focus reads where the
     # user is on the page; a component hears focus on its own elements, and the window's
@@ -372,21 +337,6 @@ def test_js_bindings_across_a_deep_expression():
 
 
 def test_js_high_precision_package_widget_rules():
-    # Component: LeafElement / attachShadow flagged; plain custom elements allowed
-    assert [f.code for f in _js("class X extends LeafElement {}", is_package=True)] == [
-        "js-widget-component"
-    ]
-    assert [
-        f.code for f in _js('this.attachShadow({ mode: "open" });', is_package=True)
-    ] == ["js-widget-component"]
-    assert (
-        _js(
-            'customElements.define("lf-plain", class extends HTMLElement { connectedCallback() {} });',
-            is_package=True,
-        )
-        == []
-    )
-
     # State: browser storage flagged; plain fetch/timers allowed
     assert [
         f.code for f in _js('localStorage.setItem("k", "v");', is_package=True)
@@ -398,15 +348,6 @@ def test_js_high_precision_package_widget_rules():
         "js-widget-state"
     ]
     assert _js('fetch("/api"); setInterval(tick, 1000);', is_package=True) == []
-
-    # Keyboard: global window/document key listeners flagged; element-local combobox allowed
-    assert [
-        f.code for f in _js('window.addEventListener("keydown", fn);', is_package=True)
-    ] == ["js-widget-keyboard"]
-    assert [
-        f.code for f in _js('document.addEventListener("keyup", fn);', is_package=True)
-    ] == ["js-widget-keyboard"]
-    assert _js('input.addEventListener("keydown", fn);', is_package=True) == []
 
 
 def test_package_check_and_copy_parity(tmp_path: Path):
@@ -430,9 +371,7 @@ def test_package_check_and_copy_parity(tmp_path: Path):
         "@media (max-width: 600px) { lf-choice { z-index: 99; } }\n"
     )
     (starter / "widgets" / "lf-choice.js").write_text(
-        "class Choice extends LeafElement {}\n"
         'localStorage.setItem("x", "1");\n'
-        'window.addEventListener("keydown", () => {});\n'
     )
     dirty = cmd_package_check(starter, render=False)
     assert dirty["status"] == 0
@@ -440,9 +379,7 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     assert {
         "css-responsive-query",
         "css-page-layer-z-index",
-        "js-widget-component",
         "js-widget-state",
-        "js-widget-keyboard",
     } <= codes
     for finding in dirty["findings"]:
         assert "message" not in finding["values"], finding
@@ -453,22 +390,12 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     shutil.copytree(BUNDLED_PACKAGES / "default", copied_default)
     assert lint_package(read_package(copied_default)) == []
 
-    # 5. Author-style test fixtures pass without false positives on plain custom elements
-    #    or combobox key handlers.
+    # 5. Author-style test fixtures pass without false positives.
     fixtures = PLUGIN_ROOT / "tests/fixtures/packages"
     for pkg in sorted(p for p in fixtures.iterdir() if p.is_dir()):
         findings = lint_package(read_package(pkg))
-        false_positives = [
-            f for f in findings if f.code in {"js-widget-keyboard", "js-widget-state"}
-        ]
+        false_positives = [f for f in findings if f.code == "js-widget-state"]
         assert false_positives == [], (pkg.name, false_positives)
-        # Note: `controls/widgets/lf-select.js` intentionally simulates a third-party
-        # shadow-DOM component with `attachShadow`, so only `controls` triggers that one.
-        if pkg.name != "controls":
-            assert [f for f in findings if f.code == "js-widget-component"] == [], (
-                pkg.name,
-                findings,
-            )
 
 
 def test_bound_end_registry_from_composition(tmp_path: Path):
@@ -543,12 +470,12 @@ def test_page_check_lints_local_packages_and_page_widgets(tmp_path: Path, monkey
         )
     )
     (page / "page" / "widgets" / "lf-local.js").write_text(
-        'window.addEventListener("keydown", () => {});\n'
+        'await customElements.whenDefined("lf-chip");\n'
     )
     (page / "page" / "helper.js").write_text(
         "export const saved = localStorage.getItem('demo');\n"
     )
 
     codes = {f["code"] for f in cmd_check(page, render=False)["findings"]}
-    assert {"css-responsive-query", "js-children-spread", "js-widget-keyboard"} <= codes
+    assert {"css-responsive-query", "js-children-spread", "js-top-level-await"} <= codes
     assert "js-widget-state" not in codes

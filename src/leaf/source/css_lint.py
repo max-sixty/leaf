@@ -50,7 +50,6 @@ _ATTRIBUTE_OR_STRING_RE = re.compile(r"\[[^\]]*\]|\"[^\"]*\"|'[^']*'")
 _FROM_END_PSEUDO_RE = re.compile(
     r":(?:nth-last-child|nth-last-of-type)\(|:last-of-type\b"
 )
-_NAMED_WIDGET_RE = re.compile(r"(?<![\w-])lf-|:host\b")
 _SCOPE_RE = re.compile(r":scope\b")
 _JOIN_RE = re.compile(r"\s*([>+~])\s*|\s+")
 
@@ -63,7 +62,6 @@ _SIZE_FEATURE_RE = re.compile(
 _INLINE_WIDTH_FEATURE_RE = re.compile(r"^(?:(?:min|max)-)?(?:width|inline-size)$")
 _ALLOWED_BREAKPOINT_UNITS = frozenset({"rem", "em"})
 _HOST_CONTEXT_RE = re.compile(r":host-context\s*\(")
-_DEFINED_PSEUDO_RE = re.compile(r"(?<!:):defined\b", re.IGNORECASE)
 
 
 @cache
@@ -75,7 +73,7 @@ def layout_classes() -> frozenset[str]:
 
 @cache
 def layout_class_re() -> re.Pattern[str]:
-    """Matches any of `layout_classes` as a whole word, in CSS or JavaScript."""
+    """Matches any of `layout_classes` as a whole word."""
     names = "|".join(re.escape(name) for name in sorted(layout_classes()))
     return re.compile(rf"\b({names})\b")
 
@@ -743,7 +741,6 @@ class CssLintOptions:
     is_package: bool = False
     is_layouts_css: bool = False
     check_selector_subject_key: bool = False
-    check_widget_shadow_scoped: bool = False
     only_rules: frozenset[str] | None = None
     motion_vars: frozenset[str] | None = None
 
@@ -779,7 +776,6 @@ def lint_css(
         line: int,
         *,
         in_scope: bool,
-        scopes: tuple[str, ...],
     ) -> None:
         if want("css-layout-isolation"):
             for sel in selectors:
@@ -1024,24 +1020,6 @@ def lint_css(
                         selector=sel,
                     )
 
-        # --- css-no-defined-pseudo ---
-        # Single-tree Effect UI renders widgets through `Seat` rather than registering
-        # custom elements on Leaf pages, so `:defined` never matches a Leaf widget and
-        # `:not(:defined)` would stay matched forever. Use `[data-lf-rendered]` instead.
-        if want("css-no-defined-pseudo"):
-            for sel in selectors:
-                if _DEFINED_PSEUDO_RE.search(sel):
-                    add("css-no-defined-pseudo", line, selector=sel)
-
-        # --- css-widget-shadow-scoped ---
-        # `widget-shadow.css` is also loaded into the document layer, so every rule (or
-        # an enclosing `@scope`) must name an `lf-` element/class or `:host`.
-        if opts.check_widget_shadow_scoped and want("css-widget-shadow-scoped"):
-            if not any(_NAMED_WIDGET_RE.search(s) for s in scopes):
-                for sel in selectors:
-                    if not _NAMED_WIDGET_RE.search(sel):
-                        add("css-widget-shadow-scoped", line, selector=sel)
-
     def check_declarations(
         decls: list,
         selectors: list[str],
@@ -1130,7 +1108,6 @@ def lint_css(
         *,
         selectors: list[str],
         media: tuple[str, ...],
-        scopes: tuple[str, ...],
         in_scope: bool,
     ) -> None:
         decls = []
@@ -1151,14 +1128,12 @@ def lint_css(
                     expanded,
                     node.source_line,
                     in_scope=in_scope,
-                    scopes=scopes,
                 )
                 if node.content is not None:
                     walk(
                         css_block(node.content),
                         selectors=expanded,
                         media=media,
-                        scopes=scopes,
                         in_scope=in_scope,
                     )
             elif node.type == "at-rule":
@@ -1166,7 +1141,6 @@ def lint_css(
                 if kw == "keyframes" or kw.endswith("-keyframes"):
                     continue
                 next_media = media
-                next_scopes = scopes
                 next_in_scope = in_scope
                 if kw == "media":
                     if want("css-responsive-query"):
@@ -1198,7 +1172,6 @@ def lint_css(
                         )
                 elif kw == "scope":
                     prelude = _serialize(node.prelude)
-                    next_scopes = (*scopes, prelude)
                     next_in_scope = True
                     if want("css-layout-isolation") and not opts.is_layouts_css:
                         if layout_re.search(prelude):
@@ -1249,21 +1222,13 @@ def lint_css(
                                     node.source_line,
                                     selector=sel,
                                 )
-                    if want("css-no-defined-pseudo"):
-                        if _DEFINED_PSEUDO_RE.search(prelude):
-                            add(
-                                "css-no-defined-pseudo",
-                                node.source_line,
-                                selector=prelude,
-                            )
                 if node.content is not None:
                     walk(
                         css_block(node.content),
                         selectors=selectors,
                         media=next_media,
-                        scopes=next_scopes,
                         in_scope=next_in_scope,
                     )
 
-    walk(css_stylesheet(css), selectors=[], media=(), scopes=(), in_scope=False)
+    walk(css_stylesheet(css), selectors=[], media=(), in_scope=False)
     return findings

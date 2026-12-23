@@ -105,9 +105,11 @@ def test_a_session_s_pages_are_one_row_to_rank(order):
     }
     listing = order.order_request(sessions, None, datetime.datetime.now(datetime.UTC))
     assert "There are 2 sessions; return all 2." in listing
-    # A session its harness names nothing goes by where it works, as the sidebar says.
+    # The agent reads a session its harness names nothing by its working directory.
     unnamed = [fleet_row(ORIGIN, key, key, "Codex", 0, 0, session="q") for key in "cd"]
-    assert [s["title"] for s in order.sessions_of(unnamed)] == ["aviary · q"]
+    assert [s["title"] for s in order.sessions_of(unnamed)] == [
+        "/Users/max/workspace/aviary.q"
+    ]
     assert (
         '[1] Prose\n    Claude · /Users/max/workspace/aviary.p\n    page "Launch'
         in (listing)

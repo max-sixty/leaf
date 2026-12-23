@@ -84,32 +84,13 @@ def held(row: dict) -> bool:
     return row["activity"]["presence"] != "gone" and bool(row["claim_session"])
 
 
-def repo_location(cwd: str | None) -> str | None:
-    """Where a session works, as Fleet's sidebar says it: its repository and worktree
-    (`parseRepoWorktree` and `repoLocation` in `widgets/model.ts`)."""
-    if not cwd:
-        return None
-    parts = [part for part in cwd.split("/") if part]
-    if "worktrees" in parts and parts.index("worktrees") + 1 < len(parts):
-        at = parts.index("worktrees")
-        if at > 0 and parts[at - 1] == ".codex" and len(parts) > at + 2:
-            repo, worktree = parts[at + 2], parts[at + 1]
-        else:
-            repo = parts[at + 1]
-            worktree = parts[at + 2] if len(parts) > at + 2 else ""
-    elif len(parts) > 1 and parts[-2] == "workspace" and "." in parts[-1]:
-        repo, _, worktree = parts[-1].partition(".")
-    else:
-        repo, worktree = parts[-1], ""
-    return f"{repo} · {worktree}" if worktree else repo
-
-
 def sessions_of(rows: list[dict]) -> list[dict]:
     """The sessions holding `rows`' pages, in the order their first pages come, each
-    `{"session", "title", "pages"}`: its id in its harness, its title, and its pages,
-    titled as Fleet's sidebar titles them (`railEntries` in `widgets/model.ts`): a
-    one-page session by its page's title, and another by what its harness calls it, or
-    else where it works. A page no session holds has no session."""
+    `{"session", "title", "pages"}`: its id in its harness, its title, and its pages.
+    A one-page session takes its page's title, and another what its harness calls it,
+    or else its working directory. Only the ordering agent reads the title, in the
+    listing and the order's `title`, which the sidebar doesn't draw. A page no session
+    holds has no session."""
     sessions: dict[str, dict] = {}
     for row in rows:
         if held(row):
@@ -122,9 +103,7 @@ def sessions_of(rows: list[dict]) -> list[dict]:
         session["title"] = (
             first["title"]
             if len(pages) == 1
-            else first["session_name"]
-            or repo_location(first["session_cwd"])
-            or "Untitled session"
+            else first["session_name"] or first["session_cwd"] or "Untitled session"
         )
     return list(sessions.values())
 

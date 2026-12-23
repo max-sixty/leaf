@@ -526,7 +526,7 @@ const holder = (page           ) =>
  *  in `pages`, with those pages, and each page no session holds alone. `pages` comes
  *  in Fleet's order of urgency (`normalizePages`), which each entry keeps. A session of
  *  several pages goes by what its harness calls it (`session_name`), or else where it
- *  works (`repoLocation`, as `scripts/order.py` names it too). */
+ *  works (`repoLocation`). */
 export function railEntries(pages                      )                       {
   const groups                                = [];
   const bySession = new Map                                     ();

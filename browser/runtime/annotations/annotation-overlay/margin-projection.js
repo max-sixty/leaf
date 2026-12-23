@@ -47,8 +47,9 @@
    full-width from the window's foot, its passage quoted at its head and Show on page
    taking the user to the passage itself. A card open as a narrowing window crosses that
    floor goes there too, and a widening one gives the thread back to a card under the
-   cards choice: the margin reports where a card can stand (`standsCard`), and the
-   reading of where the open thread is drawn moves it (destination.js, `drawnAtom`).
+   cards choice, unless the user is in the panel: the margin reports where a card can stand
+   (`standsCard`), and the reading of where the open thread is drawn moves it
+   (destination.js, `drawnAtom`).
    The user chose keeping
    cards down to 40rem (so desktop sidecars and split windows keep submitted comments
    beside their targets without jumping into the bottom panel) over requiring room for the

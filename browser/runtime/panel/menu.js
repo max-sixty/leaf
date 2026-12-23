@@ -137,8 +137,7 @@ export function createMenu() {
 
   // What the menu's search finds while the field holds words: rows of the menu and its
   // groups, threads and versions by the words they are named by, and the press that
-  // hands the words to the command reference, or, where they name no command either, to
-  // the page's comment box.
+  // hands the words to the command reference or, where nothing holds them, the page's box.
   function found(words        , get          ) {
     const holds = (text        ) =>
       text.toLocaleLowerCase().includes(words.toLocaleLowerCase());
@@ -148,7 +147,9 @@ export function createMenu() {
         (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
         (entry.group === "page" || GROUPS.some(({ name }) => name === entry.group)),
     );
-    const commands = keyReading(get)?.input.scopes.flatMap((scope) => scope.rows);
+    const commands = keyReading(get)?.input.scopes.flatMap(({ rows }) =>
+      rows.flatMap((row) => [row.title, row.description ?? "", ...row.keys]),
+    );
     const rows             = [
       ...[
         ...errorRows(get),
@@ -177,10 +178,7 @@ export function createMenu() {
       rows: [
         ...rows,
         { key: "rule" },
-        rows.length ||
-        commands?.some(({ title, description = "", keys }) =>
-          [title, description, ...keys].some(holds),
-        )
+        rows.length || commands?.some(holds)
           ? {
               key: "find-commands",
               label: `Search commands for “${words}”`,

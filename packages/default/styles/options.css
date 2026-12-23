@@ -219,15 +219,14 @@ lf-option > dl.lf-facts {
 
 /* The mark: the keyboard's way to the option, and its state. A circle picks one and a
  * rounded square any, as a platform's radio and checkbox do. It floats in the lead, since
- * Chromium's hit test visits every positioned box on every call. Its word ("choose one",
- * "selected") is its accessible name and is not drawn. */
+ * Chromium's hit test visits every positioned box on every call. Its accessible
+ * name says it ("choose one", "selected"). */
 lf-option > [part~="mark"] {
   float: inline-start;
   margin-block-start: calc((var(--lf-option-line) - var(--lf-option-mark)) / 2);
   margin-inline-start: calc(-1 * var(--lf-option-lead));
   margin-inline-end: calc(var(--lf-option-lead) - var(--lf-option-mark));
   border-radius: 50%;
-  font-size: 0;
 }
 lf-options[multiple] > lf-option > [part~="mark"] {
   border-radius: var(--lf-r-s);
@@ -256,8 +255,8 @@ lf-options > [part~="done"] [part~="key"] {
     var(--lf-option-pad-inline) + (var(--lf-option-mark) - var(--lf-key-badge-size)) / 2
   );
 }
-lf-option > [part~="key"]:not(:empty) + [part~="mark"],
-lf-options > [part~="another"]:has(> [part~="key"]:not(:empty))::before {
+lf-option > [part~="key"][data-lf-key-face] + [part~="mark"],
+lf-options > [part~="another"]:has(> [part~="key"][data-lf-key-face])::before {
   opacity: 0;
 }
 lf-options > [part~="another"] > [part~="key"],

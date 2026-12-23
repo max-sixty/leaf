@@ -11,6 +11,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
 from render_harness import (
     LONG_PAGE,
+    expect_key_faces,
     expect_preview_words,
     hold_routes,
     holding,
@@ -712,7 +713,7 @@ def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
     # it, in the option's own face. Carry the card by its top rim until its top stands
     # just above that digit; a press on the grip takes no focus, so the thread keeps it.
     digit = page.locator("#immersion .lf-key-badge")
-    expect(digit).to_have_text("1")
+    expect_key_faces(digit, "1")
     face = digit.bounding_box()
     grip = page.locator(".lf-margin-preview .lf-surface-grip").bounding_box()
     x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
@@ -725,7 +726,7 @@ def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
     )
     page.mouse.up()
     expect(card).to_be_focused()
-    expect(digit).to_have_text("1")
+    expect_key_faces(digit, "1")
     rendered(page)
     paint = digit.evaluate(
         """digit => {

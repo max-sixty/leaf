@@ -35,11 +35,10 @@ export const KeyBadge = <Msg>(h: Html.H<Msg>) =>
   h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's words, and its § reference. */
+ *  pick, or nothing, with the mark's name, and its § reference. */
 export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
-  word: Schema.String,
   name: Schema.String,
   available: Schema.Boolean,
   ref: Schema.NullOr(Schema.Struct({ target: Schema.String, text: InlineSchema })),
@@ -162,7 +161,8 @@ const PopMark = Mount.make(
     }),
 );
 
-/** Pressable checkbox mark for one option, owning its keyboard walk and thread reply. */
+/** Pressable checkbox mark for one option, which holds no text, so an option's text is its
+ *  author's words. It owns its keyboard walk and thread reply. */
 const OptionMark = Html.component({
   name: "OptionMark",
   props: Schema.Struct({
@@ -213,8 +213,7 @@ const OptionMark = Html.component({
         .attr("aria-label", face.name)
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
-        .attr("tabindex", face.available ? "0" : "-1")
-        .children(face.word);
+        .attr("tabindex", face.available ? "0" : "-1");
     });
   },
 });
@@ -226,8 +225,7 @@ const StaticMark = <Msg>(h: Html.H<Msg>, face: Face) =>
     .attr("part", "mark")
     .attr("data-lf-gen", "1")
     .attr("role", "img")
-    .attr("aria-label", face.name)
-    .children(face.word);
+    .attr("aria-label", face.name);
 
 // The block this option is about. A pointer, not a voice: it names the block by the name
 // the chrome gives it (`nameOf`), else by its word, and by the id only where no block in

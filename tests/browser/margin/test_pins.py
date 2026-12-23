@@ -363,7 +363,7 @@ def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
         expect(row).to_have_attribute("data-lf-place", "pin")
     before = [pin_reading(page, target)["entries"] for target in targets]
     page.locator("#c-1 .lf-pick").focus()
-    keys = page.locator("#c .lf-key-badge:not(:empty)")
+    keys = page.locator("#c .lf-key-badge[data-lf-key-face]")
     expect(keys.first).to_be_visible()
     margins_laid_out(page)
     after = [pin_reading(page, target)["entries"] for target in targets]

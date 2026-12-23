@@ -185,8 +185,8 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    yourself, and leave the other words and the layout as they are. Then run `leaf server start
    <page>` and give the user the `url` it prints, before you do anything else to the page.
    Where Claude Desktop offers `preview_start` or `browser_repl`, open it beside the chat too.
-   Then try its controls on a copy made with `leaf page init` and served with `--lifetime
-   persistent`, since Leaf records a press on the user's page as theirs.
+   Try its script after that in the file opened from disk, where a press only reloads it, since
+   Leaf records a press on the served page as the user's.
 
 4. **End your turn** with the page's address and anything you need from the user. Their input
    wakes you, as does an error when Leaf loads the page at other widths. First review and

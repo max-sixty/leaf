@@ -28,7 +28,9 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   it never stops at a wide table or diagram that scrolls: click it, then use the arrow
   keys. Find in page opens a fold that holds a match but may not scroll to it. Option
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
-  slides differ as they do in Firefox.
+  slides differ as they do in Firefox. When something above what you're reading is hidden
+  or shown, the page can jump by its height; before Safari 27, so can anything above that
+  grows or shrinks.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. Before iOS 27.3 the page can jump as the on-screen keyboard opens.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
@@ -541,7 +543,7 @@ takes them as plain arguments and throws at the options. Chrome has no such call
 the edge of the tree the selection began in, though Chrome paints both sides. Delete
 each form once Leaf gives up the browsers that need it.
 
-### What Safari lacks before 18, 18.6, 26, 26.2 and 27.3
+### What Safari lacks before 18, 18.6, 26, 26.2, 27 and 27.3
 
 - **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
   browser away.
@@ -556,6 +558,9 @@ each form once Leaf gives up the browsers that need it.
   no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
   page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
   on words names their element.
+- **Before 27**, [scroll anchoring](https://webkit.org/blog/17967/), so whatever changes
+  height above the window moves what the user reads. A new version still returns them to
+  their place (`features/version-continuity.ts`, `restoreView`).
 
 `test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
 18.6 last did the whole job on December 22, 2026, on an iPhone simulator.
@@ -692,6 +697,21 @@ walks the scrollers itself (`browser/runtime/readings/landing-scroll.ts`,
 `scrollIntoView` with `within`). Recheck before replacing the walk: put a horizontal
 strip in a box that slightly clips the strip's edge, scroll to an item in the strip, and
 read whether the box moved.
+
+### An anchored box ends scroll anchoring in WebKit
+
+While a page shows a box placed by `anchor()`, `anchor-size()` or `position-area`, WebKit
+lets a change of height above the window move what the user reads. It skips noting where
+they are for a layout it runs inside a style update
+([`LocalFrameView::willDoLayout`](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp)),
+which such a box needs. The floating panel is one, on every page. Leaf leaves this as it
+is. On a Leaf page only setting or clearing `hidden` moved the reader: growing, adding,
+removing or rewording a box, or hiding it by a class, did not, and nor did anything on a
+page with no Layout. A `:has()` that names `[hidden]`, as 21 of Leaf's rules do, is what
+brings `hidden` to it.
+`test_hiding_a_box_above_the_reader_leaves_what_they_read_in_place` is marked to fail
+there. Recheck on a plain page: scroll past a tall box, hide it, and read whether the
+text moved, with and without `<div style="position: fixed; left: anchor(--none, 50%)">`.
 
 ### Percentage scroll margins in Chromium
 

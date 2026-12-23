@@ -173,3 +173,43 @@ test("distinct drawings of a message producer own independent outputs without cl
   first.release();
   assert.equal(readWidgetOutput(readAtom, firstScope, "shared-producer"), null);
 });
+
+test("a message draws its HTML, a drawing's SVG and the registry's widgets, and the words of the rest", () => {
+  adoptRegistry({
+    $layer: { identity: "drawn-message" },
+    "lf-options": {
+      attributes: {
+        properties: { multiple: { type: "boolean" }, for: { type: "string" } },
+      },
+    },
+  });
+  const drawn = (text) =>
+    prepareAuthoredMessage({ id: `drawn:${text}`, text }, "drawn-thread").sourceBox
+      .innerHTML;
+  for (const [text, shown] of [
+    // An id may be any word, though `document` and a form have a `title` of their own.
+    [
+      '<lf-options id="title" for="plan" multiple across onclick="go()">One</lf-options>',
+      '<lf-options id="title" for="plan" multiple="">One</lf-options>',
+    ],
+    ['<h3 id="title">Plan</h3>', '<h3 id="title">Plan</h3>'],
+    ['<input id="method">', '<input id="method">'],
+    ['<lf-unknown at="1">there</lf-unknown>', "there"],
+    [
+      '<svg role="img"><title>Load</title><path d="M0 0h9"></path></svg>',
+      '<svg role="img"><title>Load</title><path d="M0 0h9"></path></svg>',
+    ],
+    // A style reaches the page around the message.
+    [
+      '<svg><path d="M0 0h9" style="fill: red"></path><style>p { color: red }</style></svg>',
+      '<svg><path d="M0 0h9"></path></svg>',
+    ],
+    ['<button onclick="go()">Go</button>', "<button>Go</button>"],
+    ['<a href="javascript:go()">Go</a>', "<a>Go</a>"],
+    ["<script>go()</script>Said", "Said"],
+    // A form's fields are its properties, which Leaf's walk of the message reads.
+    ['<form><input name="parentNode"></form>', "<form><input></form>"],
+    ['<form><input id="parentNode"></form>', "<form><input></form>"],
+  ])
+    assert.equal(drawn(`<div>${text}</div>`), `<div>${shown}</div>`);
+});

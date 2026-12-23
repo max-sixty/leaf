@@ -12,7 +12,6 @@ from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
     consume_browser_errors,
     expect_questions_answered,
-    hold_routes,
     leaf_page,
     open_latest_by_keys,
     open_page,
@@ -25,7 +24,6 @@ from render_harness import (
     stamp_page,
     told,
     wait_for_revision,
-    wait_until_ready,
     write,
 )
 
@@ -674,50 +672,44 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     assert page.evaluate("() => history.length") == before
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_preview_starts_over_only_for_a_file_it_uses(engine, request, serve):
-    """A color tweak to the page around a preview leaves what the user typed in the
-    preview, and a save of any file the preview draws with shows in it. The page is
-    visited twice, since an engine names fewer of a frame's files once its cache holds
-    them."""
+def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
+    """A color tweak to the page around a preview, or to a design beside it, leaves what
+    the user typed in the preview, and a save of any file the preview draws with, by
+    whatever route, shows in it."""
     dot = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'
-    form = (
-        '<!doctype html><link rel="stylesheet" href="form.css">'
-        '<p class="dot">Form</p><img alt="" src="shown (1)@2x.svg"><input>'
-        "<script>fetch('rows.json').catch(() => {})</script>"
-    )
-    crowd = [f"many-{n}.svg" for n in range(260)]
     files = {
         "styles.css": "h1 { color: rgb(1, 1, 1); }",
-        "form.html": form,
-        "many.html": form + "".join(f'<img alt="" src="{name}">' for name in crowd),
-        "form.css": '@import "base.css"; .dot { background: url(dot.svg); }',
+        "a/form.html": '<!doctype html><link rel=stylesheet href=form.css><p class="dot">'
+        'Form</p><img alt="" src="shown%20(1)@2x.svg"><input>'
+        "<script>fetch('rows.json').catch(() => {})</script>",
+        "a/form.css": '@import "../base.css"; .dot { background: url(dot.svg); }',
         "base.css": "p { color: rgb(1, 1, 1); }",
-        "rows.json": "[1]",
-        "pair.html": '<!doctype html><input><iframe src="form.html"></iframe>',
-        **dict.fromkeys(["dot.svg", "shown (1)@2x.svg", *crowd], dot),
+        "a/rows.json": "[1]",
+        "a/dot.svg": dot,
+        "a/shown (1)@2x.svg": dot,
+        "pair.html": '<!doctype html><input><iframe src="a/form.html"></iframe>',
+        "b/form.html": '<!doctype html><link rel="stylesheet" href="form.css"><input>',
+        "b/form.css": "input { margin: 0; }",
     }
-    frames = "".join(
-        f'<iframe id="{name}" src="/page/{name}.html"></iframe>'
-        for name in ("form", "many", "pair")
-    )
+    shown = ("a/form", "pair", "b/form")
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         live_url(
             serve(
                 leaf_page(
                     "Preview",
-                    f"<h1>Preview</h1>{frames}",
+                    "<h1>Preview</h1>"
+                    + "".join(
+                        f'<iframe id="{name[0]}" src="/page/{name}.html"></iframe>'
+                        for name in shown
+                    ),
                     head='<link rel="stylesheet" href="/page/styles.css">',
                 ),
                 page_files=files,
             )
         ),
     )
-    page.wait_for_load_state()
-    page.reload(wait_until="load")
-    wait_until_ready(page)
-    previews = [page.frame_locator(f"#{name}") for name in ("form", "many", "pair")]
+    previews = [page.frame_locator(f"#{name[0]}") for name in shown]
 
     def save(name, words):
         """Which previews keep their document as the agent saves the file."""
@@ -737,60 +729,16 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(engine, request, serve):
     expect(page.locator("h1")).to_have_css("color", "rgb(2, 2, 2)")
     for preview in previews:
         expect(preview.locator("input")).to_have_value("typed")
-
-    assert save("base.css", "p { color: rgb(2, 2, 2); }") == [False, False, False]
-    for preview in previews[:2]:
-        expect(preview.locator("p")).to_have_css("color", "rgb(2, 2, 2)")
-    assert save("form.css", files["form.css"] + " p { margin: 0; }") == [
-        False,
-        False,
-        False,
-    ]
-    assert save("dot.svg", dot.replace("9", "8")) == [False, False, False]
-    assert save("shown (1)@2x.svg", dot.replace("9", "8")) == [False, False, False]
-    assert not save("rows.json", "[2]")[0]
-
-
-def test_a_preview_still_loading_takes_a_file_saved_since_it_asked(browser, serve):
-    """The agent saves two of a preview's files in a row, and the second arrives while
-    the preview waits for the first copy of it. What the user has typed there by then
-    outlasts a save of a file the preview doesn't use."""
-    late = "p {{ color: rgb({0}, {0}, {0}); }}"
-    page = open_page(
-        browser,
-        live_url(
-            serve(
-                leaf_page(
-                    "Preview", '<iframe id="form" src="/page/form.html"></iframe>'
-                ),
-                page_files={
-                    "form.html": "<!doctype html><p>Before</p>",
-                    "late.css": late.format(1),
-                    "other.css": "",
-                },
-            )
-        ),
-    )
-    preview = page.frame_locator("#form")
-
-    def save(name, words):
-        (serve.page_dir / "page" / name).write_text(words)
-        told(page)
-
-    with hold_routes(page, "**/late.css") as held:
-        save(
-            "form.html",
-            "<!doctype html><p>After</p><input>"
-            "<script>document.head.insertAdjacentHTML('beforeend',"
-            " '<link rel=stylesheet href=late.css>');</script>",
-        )
-        expect(preview.locator("p")).to_have_text("After")
-        preview.locator("input").fill("typed")
-        assert held
-        save("other.css", "p { margin: 0; }")
-        expect(preview.locator("input")).to_have_value("typed")
-        save("late.css", late.format(2))
-    expect(preview.locator("p")).to_have_css("color", "rgb(2, 2, 2)")
+    assert save("b/form.css", "input { margin: 9px; }") == [True, True, False]
+    for name, words in {
+        "base.css": "p { color: rgb(2, 2, 2); }",
+        "a/form.css": files["a/form.css"] + " p { margin: 0; }",
+        "a/dot.svg": dot.replace("9", "8"),
+        "a/shown (1)@2x.svg": dot.replace("9", "8"),
+        "a/rows.json": "[2]",
+    }.items():
+        assert save(name, words) == [False, False, True], name
+    expect(previews[0].locator("p")).to_have_css("color", "rgb(2, 2, 2)")
 
 
 def test_a_changed_picture_shows_wherever_the_markup_names_it(browser, serve):

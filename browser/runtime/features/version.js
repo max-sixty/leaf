@@ -345,66 +345,21 @@ function activateHead(
   return new Set(next);
 }
 
-/** The addresses of `doc` and the files it draws with. An engine's list leaves out what
- *  loads after the first 250, and some files its cache holds: Firefox pictures and
- *  `@import`s, WebKit those, stylesheets and scripts. So this adds each `<img>`, and each
- *  stylesheet with the pictures it names. */
-function filesUsed(doc          )           {
-  const inSheet = (sheet               )           => {
-    const base = sheet.href ?? doc.baseURI;
-    try {
-      return [...sheet.cssRules]
-        .flatMap((rule) =>
-          rule instanceof doc.defaultView .CSSImportRule && rule.styleSheet
-            ? inSheet(rule.styleSheet)
-            : Array.from(
-                rule.cssText.matchAll(/url\("([^"]+)"\)/g),
-                ([, url]) => URL.parse(url , base)?.href ?? "",
-              ),
-        )
-        .concat(base);
-    } catch {
-      return []; // Another site's sheet, whose rules can't be read.
-    }
-  };
-  return [
-    doc.URL,
-    ...doc
-      .defaultView .performance.getEntriesByType("resource")
-      .map(({ name }) => name),
-    ...Array.from(doc.images, (image) => image.currentSrc),
-    ...Array.from(doc.styleSheets).flatMap(inSheet),
-    ...Array.from(doc.querySelectorAll("iframe")).flatMap((frame) =>
-      frame.contentDocument ? filesUsed(frame.contentDocument) : [],
-    ),
-  ];
-}
-
-/** The page files the server says changed in the revision arriving (`changed_files`). */
+/** The page files that the server says draw differently in the revision arriving
+ *  (`changed_files`), each preview whose own files changed among them. */
 const changedFiles = (doc          )                    =>
   doc.documentElement.dataset.lfChanged?.match(/\S+/g) ?? [];
 
-/** Load each frame again that draws with a page file the revision arriving changed. */
+/** Load each frame again whose page draws differently in the revision arriving. */
 function reloadFrames(doc          ) {
   const changed = changedFiles(doc).map(decoded);
   if (!changed.length) return;
-  const isChanged = (address        ) => {
-    const name = decoded(address);
-    return changed.some((path) => name.includes(path));
-  };
-  const reload = (frame                   ) => {
+  document.querySelectorAll("iframe").forEach((frame) => {
     // What a script or a link has put here since, unless the frame is sandboxed or lazy.
-    const inside = frame.contentDocument;
-    const shown = inside?.URL.includes("/page/") ? inside : null;
-    const address = shown?.URL ?? frame.src;
-    // A sandboxed frame can't be asked what it uses, so it keeps its words, and may keep
-    // an old stylesheet or picture.
-    if (!(shown ? filesUsed(shown) : [address]).some(isChanged)) {
-      // One still loading is asked again once it has loaded.
-      if (inside && address.includes("/page/") && shown?.readyState !== "complete")
-        frame.addEventListener("load", () => reload(frame), { once: true });
-      return;
-    }
+    const inside = frame.contentDocument?.URL;
+    const address = inside?.includes("/page/") ? inside : frame.src;
+    const file = decoded(address);
+    if (!changed.some((path) => file.includes(path))) return;
     const focused = deepFocus() === frame;
     // Firefox reports focus lost as the frame goes, and a listener that reads the layout
     // then finds the page a frame shorter and scrolled up to match.
@@ -414,8 +369,7 @@ function reloadFrames(doc          ) {
     // A frame sent to the new file where it stands would leave the old one to Back.
     frame.replaceWith(frame);
     if (focused) focusDestination(frame, "return");
-  };
-  document.querySelectorAll("iframe").forEach(reload);
+  });
 }
 
 // The version the user last saw, or the draft they left where no version is that old, as

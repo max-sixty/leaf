@@ -1,7 +1,7 @@
 /* lf-toc: a list of the page's sections beside a rule, and what waits in each marked
  * on the rule. In flow it is a native disclosure. In a reading column with room in
- * its start gutter, under a mouse, it is a fixed map: each row stands at `--lf-toc-
- * at` (lf-toc.ts), the lens on the rule shows the part in view, and the words show
+ * its start gutter, under a mouse, it is a fixed map: each row stands at
+ * `--lf-toc-at` (lf-toc.ts), the lens on the rule shows the part in view, and the words show
  * over the page once the map is pointed at, focused or addressed by Go-to.
  *
  * The maintainer chose these: at rest the map stands under a later breakout that

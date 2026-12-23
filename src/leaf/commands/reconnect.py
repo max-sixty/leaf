@@ -8,7 +8,8 @@ that has ended, and the servers of those pages retired with it; a server can als
 under a session that lives on. Either way the user's tab has no server.
 
 So the start hook of a resumed session (`serve_resumed`) takes up the generation the
-session left and starts each page's server (`session-lifetime.md`, "Serving again").
+session left, starts each page's server and wakes the session for what they still wait on
+(`session-lifetime.md`, "Serving again").
 
 The prompt hook does the whole of it where no start hook did, as on Codex, where a
 start could not serve the page, or where the server died since. It takes back and
@@ -147,8 +148,11 @@ def serve_again(
 def serve_resumed(harness: Harness) -> None:
     """As `harness`'s session is resumed, take up the generation it left, where its
     record or its owner has ended, and start each server `to_serve` names. It claims
-    nothing and opens no turn. A page that doesn't start waits for the prompt, which
-    tries again and tells the agent why."""
+    nothing. A page that doesn't start waits for the prompt, which tries again and tells
+    the agent why.
+
+    Then wake the session for what its pages still wait on, since its watch starts only
+    as a turn ends. A prompt that came first has opened the turn that takes it."""
     record = session_record(harness.session)
     # A prompt that came first may have begun a generation nothing owns yet.
     if (
@@ -167,6 +171,10 @@ def serve_resumed(harness: Harness) -> None:
         for page_dir in pages:
             with contextlib.suppress(Refused):
                 start_server(page_dir, revive=True, harness=harness)
+
+    from leaf.agents.wake import wake_session
+
+    wake_session(harness.session)
 
 
 def _still_held(page_dir: Path, harness: Harness) -> bool:

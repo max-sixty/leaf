@@ -31,6 +31,7 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
@@ -345,6 +346,36 @@ def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):
     assert held is not None and service_model.claim_is_active(held)
     idle = {"state": "idle", "since": cleanup_model.now_iso()}
     assert sessions_model.unanswered_wake(held, idle) is None
+
+
+@pytest.mark.parametrize("waiting", [True, False])
+@pytest.mark.parametrize("first", ["start", "prompt"])
+def test_a_resume_wakes_the_session_for_an_unanswered_comment(
+    claimed, monkeypatch, waiting, first
+):
+    """A resumed session has had no turn end to start its watch, so its start wakes it
+    for a comment that nothing answered, once. It wakes it for nothing where nothing
+    waits, or where the user's own prompt came first, whose turn takes the comment."""
+    nudges: list[str] = []
+
+    def nudge(self, line, *, title, on_failure=None):
+        nudges.append(line())
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    if waiting:
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "Which port?"}
+        )
+    sessions_model.end_harness_instance("s1")
+    if first == "prompt":
+        prompt(prompt_id="first")
+
+    start()
+    start()
+
+    assert len(nudges) == (waiting and first == "start")
+    assert all("Which port?" in line for line in nudges)
 
 
 @pytest.mark.parametrize("live", ["its own prompt", "another process"])

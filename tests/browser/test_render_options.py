@@ -3541,8 +3541,8 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
         "Double presses",
         "".join(
             f'<lf-group id="{group}-q"><h2 id="{group}-h">Shall we go?</h2>'
-            f'<lf-options id="{group}" {several}><lf-option id="{group}-a">Yes</lf-option>'
-            f'<lf-option id="{group}-b">No</lf-option></lf-options></lf-group>'
+            f'<lf-options id="{group}" {several}><lf-option id="{group}-a"><p>Yes</p></lf-option>'
+            f'<lf-option id="{group}-b"><p>No</p></lf-option></lf-options></lf-group>'
             for group, several in (("one", ""), ("some", "multiple"))
         ),
     )
@@ -3565,7 +3565,7 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
                 page.keyboard.press("Space")
                 assert picked_options(page, group) == ""
         with subtests.test(f"{group}, dragged"):
-            words = option.get_by_text("Yes", exact=True).bounding_box()
+            words = option.locator("p").bounding_box()
             box = option.bounding_box()
             y = words["y"] + words["height"] / 2
             page.mouse.move(words["x"] + 4, y)

@@ -69,6 +69,8 @@ import {
 import type { Caret } from "../base/held-place.js";
 import { onPress, pressHeld, pressing, startPressTracking } from "./press.js";
 import { userScrolls } from "../lib/scroll-range.js";
+import { browserScrolls } from "./arrivals.js";
+import { chosenSince, scrollChoices } from "./scrolling.js";
 import {
   activeIn,
   blurFocused,
@@ -1018,18 +1020,15 @@ let placeInput = "focus";
 // How many inputs have named a place, so an arrival names the place only where no
 // input followed it.
 let placeInputs = 0;
-// Whether the user has scrolled, with a wheel or a finger, since focus last named the
-// place. A finger's scroll cancels its pointer.
-let scrolledSince = false;
-export const scrolledSinceFocus = () => scrolledSince;
-for (const type of ["wheel", "pointercancel"])
-  addEventListener(type, () => (scrolledSince = true), {
-    capture: true,
-    passive: true,
-  });
+// How many scrolls the user had chosen when focus last named the place, so whether they
+// have scrolled `box` since. The browser's scroll to a field that focus lands on off
+// screen counts too, until the user types there.
+let scrollsAtFocus = 0;
+export const scrolledSinceFocus = (box: Element) =>
+  browserScrolls(box) || chosenSince(box, scrollsAtFocus);
 const namePlace = (input: "focus" | "pointer") => {
   placeInput = input;
-  if (input === "focus") scrolledSince = false;
+  if (input === "focus") scrollsAtFocus = scrollChoices();
   placeInputs += 1;
 };
 let focusIsPlace: () => unknown = () => true;

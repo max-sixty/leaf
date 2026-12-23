@@ -701,12 +701,11 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
     expect(send).to_have_attribute("title", "Changed since you sent it to Claude")
-    expect(playground).to_have_attribute("data-lf-playground-edited", "")
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     title.fill("Ridge note; alert")
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
     )
-    expect(playground).not_to_have_attribute("data-lf-playground-edited")
     page.route(
         "**/api/event",
         lambda route: route.fulfill(
@@ -968,6 +967,7 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
         wait_until_ready(page)
         assert shown() == typed
         expect(box).to_have_js_property("value", "")
+    past_a_double_press(page)
     with sending(page, "the withdrawal"):
         page.locator("#withdrawn-ask [data-lf-playground-submit]").click()
     if arrives == "while away":
@@ -2392,6 +2392,15 @@ def test_a_nested_playground_keeps_its_controls_to_itself(browser, serve):
     expect(compact).to_be_focused()
 
 
+def test_a_segment_changed_since_the_send_is_marked(browser, serve):
+    page = open_page(browser, serve(named_source("notification-playground")))
+    with sending(page, "the choice"):
+        page.get_by_role("button", name="Create notification").click()
+    page.locator("#tone-urgent").click()
+    expect(page.locator("#tone-urgent")).to_have_css("outline-style", "dotted")
+    expect(page.locator("#tone-calm")).not_to_have_css("outline-style", "dotted")
+
+
 def test_fieldset_lf_radio_group_draws_capsules_outside_control_bars(browser, serve):
     """Kernel `fieldset.lf-radio-group` draws native radio capsules with zero shift and
     delegated keyboard focus on `<label>` anywhere on a page (including inside a
@@ -2553,10 +2562,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(team).to_have_attribute("aria-pressed", "false")
     expect(team).to_have_attribute("title", "Changed since you sent it to Claude")
     assert solo.bounding_box() == where
-    expect(playground).to_have_attribute(
-        "data-lf-playground-chosen", re.compile("ada@example.com")
-    )
-    expect(playground).to_have_attribute("data-lf-playground-edited", "")
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     with sending(page, "the newer words"):
         team.click()
     expect(team).to_have_attribute("title", "Sent to Claude")
@@ -2952,7 +2958,7 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
     added = page.get_by_role("checkbox", name="reminders")
     expect(added).to_be_checked()
     expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
-    expect(playground).to_have_attribute("data-lf-playground-edited", "")
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     assert not on_lists.on_lists(page)["onUser"]
     with sending(page, "all three"):
         save.click()
@@ -3283,7 +3289,6 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
         page.keyboard.press("Escape")
         expect(book).to_have_attribute("aria-pressed", "true")
         assert json.loads(playground.get_attribute("data-lf-playground-chosen")) == sent
-        expect(playground).not_to_have_attribute("data-lf-playground-edited", "")
         for name in ("backup", "row", "sign", "total"):
             expect(playground).to_have_attribute(
                 f"data-lf-playground-field-{name}", sent[name]
@@ -3296,9 +3301,7 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
             past_a_double_press(page)
             with sending(page, "the undo"):
                 book.click()
-            expect(playground).not_to_have_attribute(
-                "data-lf-playground-chosen", re.compile("")
-            )
+            expect(playground).not_to_have_attribute("data-lf-playground-chosen")
             past_a_double_press(page)
 
     # The script draws its fields again after a reload, and Leaf fills them in with the rest.
@@ -3786,7 +3789,6 @@ def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, ser
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", re.compile("hold")
     )
-    expect(playground).not_to_have_attribute("data-lf-playground-edited")
 
 
 def _ring_explorers(script, key, points):

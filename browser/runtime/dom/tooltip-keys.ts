@@ -2,12 +2,14 @@
    `StandingTooltips`, which each root that draws tooltips provides, the document's
    (document-root.js) and each thread card's (records/thread/card.js).
 
-   Every tooltip under a root says whether it stands, and the root tells the page whether
-   one does. While one stands anywhere, the document's root draws `HintKeys`, which offers
+   Every tooltip under a root reports its turn while it stands, and the root tells the
+   page whether one does. The root shares the turn below which its tooltips are put away.
+   When a second one stands, the root moves that turn up to the newer one's, so the older
+   closes. While one stands anywhere, the document's root draws `HintKeys`, which offers
    putting them away at the keyboard's `hint` place, ahead of every other step, and Escape
    does nothing else (browser/AGENTS.md, "Pointing reads; pressing acts"); while none
-   does, nothing of theirs reports to the keyboard. A press of it counts one more putting
-   away at each root where a tooltip stands, and every tooltip standing there then
+   does, nothing of theirs reports to the keyboard. A press of it moves the turn past
+   every tooltip's at each root where one stands, and every tooltip standing there then
    closes, so the kit's own Escape never meets one: the keyboard takes the key first. So
    does a pointer's press anywhere but on a tooltip, one Leaf takes for its own included,
    as Alt and a click that comments, which no tooltip's own trigger hears. */
@@ -27,7 +29,7 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { contents } from "../lib/effect-helpers.js";
-import { StandingTooltips } from "../lib/tooltip.js";
+import { nextTurn, StandingTooltips } from "../lib/tooltip.js";
 import { KEY_SCOPE } from "./keyboard/key-location.js";
 import { KeyScope } from "./keyboard/key-reading.js";
 import { KeyScopeRows } from "./keyboard/key-scopes.js";
@@ -47,7 +49,7 @@ const HINT: KeyScope = {
   ],
 };
 
-// The roots under which a tooltip stands, and how many times each root's have been put
+// The roots under which a tooltip stands, and the turn below which each root's are put
 // away, which the root shares with its tooltips.
 const standing = createStateAtom<ReadonlySet<number>>(new Set());
 const stand = (root: number, stands: boolean) => {
@@ -58,28 +60,31 @@ const stand = (root: number, stands: boolean) => {
   else next.delete(root);
   standing.set(next);
 };
-// A root's count stands while its provider reads it, and goes with the root.
-const putAwayCounts = Atom.family((_root: number) => Atom.make(0));
-const PutAwayCounts = UiAtom.family(putAwayCounts, { name: "TooltipsPutAway" });
+// A root's turn stands while its provider reads it, and goes with the root.
+const putAwayBelow = Atom.family((_root: number) => Atom.make(0));
+const PutAwayBelow = UiAtom.family(putAwayBelow, { name: "TooltipsPutAway" });
 const Standing = UiAtom.share(
   Atom.make((get) => get(standing.atom).size > 0),
   { name: "TooltipsStanding" },
 );
 
+// Whether a tooltip stands under `root`, and, where two do, puts away all but the newest.
 const Stand = Command.make(
   "Tooltips.stand",
-  { args: { root: Schema.Number, stands: Schema.Boolean } },
-  ({ root, stands }) =>
+  { args: { root: Schema.Number, turns: Schema.Array(Schema.Number) } },
+  ({ root, turns }) =>
     Effect.sync(() => {
-      stand(root, stands);
+      const shown = turns.filter((turn) => turn > 0);
+      stand(root, shown.length > 0);
+      if (shown.length > 1)
+        documentRuntime.registry.set(putAwayBelow(root), Math.max(...shown));
       return Component.noop;
     }),
 );
 const PutAway = Command.make("Tooltips.putAway", {}, () =>
   Effect.sync(() => {
-    const { registry } = documentRuntime;
     for (const root of standing.peek())
-      registry.set(putAwayCounts(root), registry.get(putAwayCounts(root)) + 1);
+      documentRuntime.registry.set(putAwayBelow(root), nextTurn());
     return Component.noop;
   }),
 );
@@ -87,25 +92,24 @@ const PutAway = Command.make("Tooltips.putAway", {}, () =>
 const RootMessage = UiSchema.TaggedEnum({ Reported: {} });
 
 let roots = 0;
-/** The tooltips standing under a root, and how many times they have been put away. Its
+/** The tooltips standing under a root, and the turn below which they are put away. Its
  *  Model is the root's number. */
 export const TooltipDismissal = Component.define({
   name: "StandingTooltips",
   model: Schema.Number,
   message: RootMessage,
-  reads: { putAway: { provider: PutAwayCounts, select: (root) => root } },
+  reads: { putAway: { provider: PutAwayBelow, select: (root) => root } },
   shares: {
     key: StandingTooltips,
     schema: Schema.Number,
     value: ({ reads }) => reads.putAway,
-    collects: { schema: Schema.Boolean, onChange: () => RootMessage.Reported() },
+    collects: { schema: Schema.Number, onChange: () => RootMessage.Reported() },
   },
   restore: false,
 }).make({
   init: () => (roots += 1),
   update: {
-    Reported: ($) =>
-      $.run(Stand.make({ root: $.model, stands: $.collected.some(Boolean) })),
+    Reported: ($) => $.run(Stand.make({ root: $.model, turns: $.collected })),
   },
   // A root that closes takes its tooltips with it.
   subscriptions: ({ model }) => [

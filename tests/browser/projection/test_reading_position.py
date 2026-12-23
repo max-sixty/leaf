@@ -738,7 +738,8 @@ def test_revision_remembers_the_active_region_when_a_workspace_reflows(browser, 
     """One active semantic reading wins when several regions begin sharing the page.
 
     The revision puts prose before the workspace, so it stops being the page and flows,
-    and every pane's reading moves onto the one page scroll."""
+    and every pane's reading moves onto the one page scroll. The words being read keep
+    their place in the window."""
 
     def pane(side):
         return f"""
@@ -772,10 +773,8 @@ def test_revision_remembers_the_active_region_when_a_workspace_reflows(browser, 
     left.evaluate("el => el.scrollTop = 180")
     right.evaluate("el => el.scrollTop = 360")
     page.locator("#right-subject").click()
-    before = page.locator("#right-subject").evaluate(
-        """el => el.getBoundingClientRect().top -
-          el.closest('lf-pane > div').getBoundingClientRect().top"""
-    )
+    landmark = page.locator("#right-landmark")
+    before = landmark.bounding_box()["y"]
 
     revised = leaf_page(
         "Active region continuity",
@@ -785,12 +784,7 @@ def test_revision_remembers_the_active_region_when_a_workspace_reflows(browser, 
     stamp_page(serve.page_dir, revised, "put the workspace in the document")
     wait_for_revision(page, 2)
     pane_scroll_behavior(page, right_pane, "flow")
-    # The page's band starts where scroll-padding says; the control pressed
-    # keeps its distance below the top of what the user can see.
-    after = page.locator("#right-subject").evaluate(
-        """el => el.getBoundingClientRect().top -
-          parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"""
-    )
+    after = landmark.bounding_box()["y"]
     assert abs(after - before) <= 4, (before, after)
 
 

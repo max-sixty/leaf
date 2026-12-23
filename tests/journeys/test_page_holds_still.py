@@ -2440,29 +2440,58 @@ def test_a_field_a_reload_returned_the_user_to_stands_still_as_the_window_narrow
     assert reason.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
 
 
+def drag_page_scrollbar(page, by):
+    """Scroll the page by about `by` pixels, dragging its scrollbar's thumb."""
+    x, y, travel = page.evaluate(
+        """by => {
+          const page = document.scrollingElement;
+          const scale = page.clientHeight / page.scrollHeight;
+          const middle = (page.scrollTop + page.clientHeight / 2) * scale;
+          return [(page.clientWidth + innerWidth) / 2, middle, by * scale];
+        }""",
+        by,
+    )
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + travel, steps=5)
+    page.mouse.up()
+
+
 @pytest.mark.parametrize(
-    "engine, finger",
-    [*((engine, False) for engine in ENGINES), ("browser", True)],
+    "engine, scrolls_with",
+    [
+        *((engine, "wheel") for engine in ENGINES),
+        ("browser", "finger"),
+        ("scrollbar_browser", "scrollbar"),
+    ],
 )
 def test_a_field_the_user_scrolls_away_from_gives_the_place_to_the_words(
-    request, serve, engine, finger
+    request, serve, engine, scrolls_with
 ):
-    """The user types in a field and scrolls up with the wheel or a finger to reread, the
-    field still in sight below. A version that adds words between the two leaves what they
-    read where it stands."""
+    """The user types in a field and scrolls up with the wheel, a finger or the page's
+    scrollbar to reread, the field still in sight below. A version that adds words
+    between the two leaves what they read where it stands."""
     built = pick_page(serve)
     browser = request.getfixturevalue(engine)
-    context = browser.new_context(has_touch=finger)
+    context = browser.new_context(has_touch=scrolls_with == "finger")
+    if scrolls_with == "scrollbar":
+        context.add_init_script(
+            """const bar = new CSSStyleSheet();
+            bar.replaceSync('::-webkit-scrollbar { width: 15px; }');
+            document.adoptedStyleSheets.push(bar);"""
+        )
     page = open_page(browser, built.url, context=context)
     resized(page, 1440, 900)
     put_field(page, built)
-    if finger:
+    if scrolls_with == "finger":
         swipe(page, (720, 300), (720, 450))
+    elif scrolls_with == "scrollbar":
+        drag_page_scrollbar(page, -150)
     else:
         page.mouse.wheel(0, -150)
     scroll_settled(page)
     expect(page.locator("#reason")).to_be_in_viewport()
-    if not finger:
+    if scrolls_with != "finger":
         page.mouse.move(ASIDE[0], ASIDE[1] + 5)
     read = page.locator("#p-37")
     stood = read.bounding_box()["y"]

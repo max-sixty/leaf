@@ -2,9 +2,11 @@
  *
  * A place names what stands at the scroller's landing edge. Where the edge cuts a
  * drawing (a replaced element such as an image or an svg, or a widget's custom
- * element) or a box that scrolls its words on its own without being a reading region,
- * the place is that box and how far through its height the edge cuts it, so the reader
- * keeps seeing the same part of it as it scales or as content arrives around it. It is
+ * element), the place is that box and how far through its height the edge cuts it, so
+ * the reader keeps seeing the same part of it as it scales or as content arrives around
+ * it. Where a box that scrolls its words on its own stands at the edge, or between the
+ * edge and the first line below it, the place is that box's top, so the box keeps its
+ * place as it grows to show every line it holds. It is
  * a live node, held weakly, so a revision that replaces it loses it, and the line below
  * it stands for it. Otherwise the place is a line near the edge, quoted from its first
  * character with the context a comment's capture gives a quote (anchor-resolution.js,
@@ -134,6 +136,7 @@ import {
   containingReadingRegionFor,
   effectiveScroller,
   readingRegionFor,
+  scrollerFor,
   readingRegionOfBody,
   shownRegionBounds,
   pageReadingRegion,
@@ -179,13 +182,16 @@ export type ReadingPlace = Partial<Anchor> & {
     intent: UserIntent;
     top: number;
   };
-  [DRAWN_PLACE]?: { node: WeakRef<Element>; through: number };
+  [DRAWN_PLACE]?: { node: WeakRef<Element> } & Cut;
+  [REGION_BAND]?: number;
 } & ({ quote: string; quoteTop: number } | { quote?: never; quoteTop?: never }) &
   (
     | { element: string; elementTop: number | null }
     | { element?: null; elementTop?: null }
   );
 type DrawnRun = { segments: Segment[]; boxes: DOMRect[] };
+// Where the landing edge stands in a box: `through` its height, and `below` its top.
+type Cut = { through: number; below: number };
 
 // A live focused place belongs to this DOM, not a serialized history record. Its
 // symbol keeps that node out of JSON; the passage stands alone when a replacement or a
@@ -209,20 +215,24 @@ const focusedPlace = (reading: ReadingPlace | null | undefined) => {
 // The box that read a raw offset, as local to this DOM as a focused place: a reading
 // that crosses a reload arrives without it (`rawOffsetFits`).
 const READ_BOX = Symbol("box that read the offset");
-// A box the edge cuts that draws what the reader sees without words of the page, and
-// how far through its height the edge cuts it: live like a focused place, and as local
+// A box that draws what the reader sees at the edge without words of the page, and where
+// the edge stands in it: live like a focused place, and as local
 // to this DOM. A revision that keeps the node keeps the place; one that replaces it
 // leaves its section to stand for it.
 const DRAWN_PLACE = Symbol("live drawn place");
+// Where a region's landing band stood in the window, so the words or the control that the
+// box around the region takes over from it keep their place there.
+const REGION_BAND = Symbol("band of the region in the window");
 const drawnPlace = (reading: ReadingPlace | null | undefined) => {
   const place = reading?.[DRAWN_PLACE];
   const node = place?.node.deref();
   if (!place || !node?.isConnected || !drawsText(node)) return null;
   const top = () => {
     const rect = shownBox(node);
-    return rect.top + place.through * rect.height;
+    return rect.top + place.through * rect.height + place.below;
   };
-  return { node, top };
+  // What carries the box, rather than the box, which may scroll its own words.
+  return { node: upFrom(node) ?? node, top };
 };
 const LANDMARK_CAP = 160;
 // Navigation as HTML and ARIA declare it, whose words name no reading place
@@ -1092,9 +1102,9 @@ function scrollsAlone(node: Node, box: Element) {
     if (at !== document.body && userScrollsDown(at)) alone = at;
   return alone;
 }
-// What the landing edge cuts at `x` when no words stand there, and how far through its
-// height the edge cuts it: a drawing, or a box scrolling on its own, whose words say
-// nothing about the page's place. Null where the edge stands in words, between blocks,
+// What the landing edge cuts at `x` when no words stand there, and where the edge
+// stands in it: how far through a drawing's height, or how far below the top of a box
+// scrolling on its own, whose words say nothing about the page's place. Null where the edge stands in words, between blocks,
 // in a box that draws nothing, or in another scroller's region. The browser's hit test
 // names it: the page's topmost element under that point, past anything Leaf draws over
 // the page. A drawing is widened to the largest box around it that holds no text
@@ -1108,11 +1118,11 @@ function drawnAt(body: Element, box: Element, x: number, edge: number) {
     if (inChrome(hit) || inUi(hit)) continue;
     if (hit === body || !under(hit, body) || effectiveScroller(hit) !== box)
       return null;
-    let found = scrollsAlone(hit, box);
-    if (!found) {
+    const alone = scrollsAlone(hit, box);
+    let found = alone ?? hit;
+    if (!alone) {
       if (passageBlock(hit, blocks) || holdsText(hit)) return null;
       let drawing = draws(hit);
-      found = hit;
       for (
         let up = upFrom(found);
         up && up !== body && !holdsText(up);
@@ -1125,9 +1135,28 @@ function drawnAt(body: Element, box: Element, x: number, edge: number) {
     }
     const rect = shownBox(found);
     if (!(rect.height && rect.top <= edge + 1 && rect.bottom > edge)) return null;
-    return { box: found, through: Math.max(0, (edge - rect.top) / rect.height) };
+    const cut = Math.max(0, edge - rect.top);
+    return alone
+      ? { box: found, through: 0, below: cut }
+      : { box: found, through: cut / rect.height, below: 0 };
   }
   return null;
+}
+// The first pane `box` carries across `x` that ends between `edge` and `foot`, where the
+// first line below the edge starts.
+function paneAbove(box: Element, x: number, edge: number, foot: number) {
+  let first: ({ box: Element } & Cut) | null = null;
+  for (const { body } of unconcealedReadingRegions()) {
+    if (body === box) continue;
+    const rect = shownBox(body);
+    if (rect.bottom <= edge || rect.bottom > foot || rect.left > x || rect.right < x)
+      continue;
+    if (first && first.below >= edge - rect.top) continue;
+    if (effectiveScroller(body) !== body || scrollerFor(upFrom(body)) !== box) continue;
+    if (stuckBox(body, box)) continue;
+    first = { box: body, through: 0, below: edge - rect.top };
+  }
+  return first;
 }
 export function capturePlace(region: ReadingRegion | null = null): ReadingPlace | null {
   const box = region ? effectiveScroller(region) : pageScroller;
@@ -1148,6 +1177,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     revision: runtime.currentRevision,
     [READ_BOX]: new WeakRef(box),
   };
+  if (region) view[REGION_BAND] = band.top;
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
   const at = focusPlace();
@@ -1157,7 +1187,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   const focusedRecord =
     currentLocation &&
     (recentPlaceInput() === "focus" ||
-      (typesText(currentLocation) && !scrolledSinceFocus()) ||
+      (typesText(currentLocation) && !scrolledSinceFocus(box)) ||
       pointsAt(currentLocation)) &&
     [...scrollersOf(currentLocation)].includes(box) &&
     under(currentLocation, body) &&
@@ -1290,14 +1320,19 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     const across = shownBox(body);
     const left = Math.max(across.left, bounds.left);
     const right = Math.min(across.right, bounds.right);
-    const x =
-      column !== null && column >= left && column <= right
-        ? column
-        : (left + right) / 2;
-    const drawn = drawnAt(body, box, x, boxTop);
+    const reader = column !== null && column >= left && column <= right ? column : null;
+    const drawnAcross = (x: number) =>
+      drawnAt(body, box, x, boxTop) ??
+      paneAbove(box, x, boxTop, line ? line.rect.top : Infinity);
+    const drawn =
+      (reader !== null ? drawnAcross(reader) : null) ??
+      (reader !== null && line && spans(line.block, line.rect, reader)
+        ? null
+        : drawnAcross((left + right) / 2));
     if (drawn) {
       named = drawn.box;
-      view[DRAWN_PLACE] = { node: new WeakRef(drawn.box), through: drawn.through };
+      const { box: node, ...cut } = drawn;
+      view[DRAWN_PLACE] = { node: new WeakRef(node), ...cut };
     }
   }
   // Focus on a box holding the passage marks no place of its own.
@@ -1384,6 +1419,10 @@ export function restorePlace(
   const live = focusedPlace(view);
   const control = live && under(live.node, body) ? live : null;
   const band = landingBand(box);
+  const stood = ({ top, bottom }: { top: number; bottom: number }, kept: number) => {
+    const from = sameScroller(view, box) ? top : (view[REGION_BAND] ?? top);
+    return (from + kept < bottom ? from : top) + kept;
+  };
   const reveal = () => {
     if (control && focusPlace() !== control.node)
       scrollIntoView(control.node, { block: "nearest", kept: true });
@@ -1394,7 +1433,7 @@ export function restorePlace(
     // and bringing it back moves it, so that comes before its place in `box`. Then a
     // window or pane shorter than the one the place was read in may not reach that place.
     reveal();
-    moveScrollerBy(box, control.top() - band.top - control.kept);
+    moveScrollerBy(box, control.top() - stood(band, control.kept));
     reveal();
   } else if (view.end) {
     scrollToEnd(box);
@@ -1411,7 +1450,7 @@ export function restorePlace(
     if (drawn && under(drawn.node, body)) {
       moveScrollerBy(box, drawn.top() - boxTop);
     } else if (segments.length && view.quote) {
-      moveScrollerBy(box, segmentsBox(segments).top - boxTop - view.quoteTop);
+      moveScrollerBy(box, segmentsBox(segments).top - stood(band, view.quoteTop));
     } else {
       const found = view.element
         ? targetElement(resolveAnchor({ element: view.element }))

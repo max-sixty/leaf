@@ -104,6 +104,7 @@ lf-work-plan button.lf-plan-line {
   font: var(--lf-font-small);
 }
 .lf-plan-detail {
+  display: block;
   color: var(--lf-muted);
   font: var(--lf-font-small);
 }
@@ -137,7 +138,7 @@ lf-work-plan button.lf-plan-line {
 }
 @container (width < 32rem) {
   lf-work-plan .lf-plan-line {
-    grid-template-columns: 16px auto 1fr;
+    grid-template-columns: 16px auto minmax(5.5rem, 1fr);
     row-gap: var(--lf-sp-1);
   }
   .lf-plan-body {

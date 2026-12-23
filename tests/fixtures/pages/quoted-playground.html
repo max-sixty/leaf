@@ -63,13 +63,14 @@
         instruction it sent; the settings it quotes are no longer live.
       </p>
       <lf-sample id="quoted-alerts-sample" label="alert settings playground">
-        <lf-playground id="quoted-alerts" submit-label="Apply these settings">
-          <aside>
+        <lf-playground id="quoted-alerts" controls="top">
+          <form id="quoted-alerts-settings">
             <label id="budget"
               >On-call page budget, per 30 days
               <input type="range" name="budget" min="0" max="30" value="10"
             /></label>
-          </aside>
+            <button>Apply these settings</button>
+          </form>
           <div class="quoted-alert" id="quoted-rate">
             <article class="quoted-alert-evidence" id="quoted-rate-evidence">
               <h3><code>payments-5xx-rate</code></h3>
@@ -87,11 +88,22 @@
               <fieldset id="quoted-rate-threshold">
                 <legend>Threshold</legend>
                 <label id="quoted-rate-threshold-1"
-                  ><input type="radio" name="rate-threshold" value="1%" checked /> over
-                  1%</label
+                  ><input
+                    form="quoted-alerts-settings"
+                    type="radio"
+                    name="rate-threshold"
+                    value="1%"
+                    checked
+                  />
+                  over 1%</label
                 ><label id="quoted-rate-threshold-2"
-                  ><input type="radio" name="rate-threshold" value="2%" /> over
-                  2%</label
+                  ><input
+                    form="quoted-alerts-settings"
+                    type="radio"
+                    name="rate-threshold"
+                    value="2%"
+                  />
+                  over 2%</label
                 >
               </fieldset>
             </section>
@@ -114,6 +126,7 @@
                   <legend>Threshold</legend>
                   <label id="quoted-latency-threshold-800ms"
                     ><input
+                      form="quoted-alerts-settings"
                       type="radio"
                       name="latency-threshold"
                       value="800ms"
@@ -121,8 +134,13 @@
                     />
                     over 800 ms</label
                   ><label id="quoted-latency-threshold-1200ms"
-                    ><input type="radio" name="latency-threshold" value="1200ms" /> over
-                    1,200 ms</label
+                    ><input
+                      form="quoted-alerts-settings"
+                      type="radio"
+                      name="latency-threshold"
+                      value="1200ms"
+                    />
+                    over 1,200 ms</label
                   >
                 </fieldset>
               </div>
@@ -130,10 +148,21 @@
                 <fieldset id="quoted-latency-route">
                   <legend>Route</legend>
                   <label id="quoted-latency-route-page"
-                    ><input type="radio" name="latency-route" value="page" checked />
+                    ><input
+                      form="quoted-alerts-settings"
+                      type="radio"
+                      name="latency-route"
+                      value="page"
+                      checked
+                    />
                     Page</label
                   ><label id="quoted-latency-route-ticket"
-                    ><input type="radio" name="latency-route" value="ticket" />
+                    ><input
+                      form="quoted-alerts-settings"
+                      type="radio"
+                      name="latency-route"
+                      value="ticket"
+                    />
                     Ticket</label
                   >
                 </fieldset>

@@ -7,6 +7,7 @@
    the field draws in Effect UI's flush. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { byUser } from "./user-event.mjs";
 
 // The page's server, which takes each draft the boxes' owners keep (records/drafts.js).
 const canonical = document.createElement("link");
@@ -23,9 +24,12 @@ const { coveredBox, holdsDraft, publishInputHint, writesIn } =
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { writeAttachedMedia } = await import("/runtime/records/media.js");
 const { Errors } = await import("/runtime/transport/errors.js");
+const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
-const { getService } = await import("/runtime/base/document-context.js");
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
 const { focusDestination } = await import("/runtime/dom/focus.js");
+const { userInputsLayer } = await import("/runtime/dom/user-inputs.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
@@ -532,6 +536,7 @@ test("a send seated outside its box is the box's send press: over an error it on
         text: "Seated words",
         raw: "Seated words",
         alternate: false,
+        lands: true,
       },
     ],
   );
@@ -674,4 +679,137 @@ test("external field-end presses draw as their owner offers them and hide key ca
   window.dispatchEvent(new window.Event("blur"));
   await drawn();
   assert.equal(press(), null);
+});
+
+test("a press of Send made while a picture uploads sends the draft once, the picture with it, as the picture lands, unless the draft changes, the box is put away or the upload fails", async (t) => {
+  const answer = globalThis.fetch;
+  t.after(() => (globalThis.fetch = answer));
+  getService(ServerClient).revealLayer();
+  const words = "See the gap";
+  const picture = writeAttachedMedia(words, ["/media/gap.png"]);
+  const pressed = async (t, name, props = {}) => {
+    const draft = `field-upload-${name}`;
+    const field = box(t, draft, words, { alternate: "Hold", ...props });
+    await drawn();
+    focusDestination(field.editor(), "move");
+    const media = Promise.withResolvers();
+    globalThis.fetch = async (url, options) =>
+      String(url).endsWith("api/media") ? media.promise : answer(url, options);
+    const landed = getService(EditorSessions).upload(draft, [
+      new window.Blob(["gap"], { type: "image/png" }),
+    ]);
+    await drawn();
+    assert.equal(field.send().getAttribute("aria-disabled"), "false");
+    const press = async (control) => {
+      control.click();
+      await drawn();
+      assert.equal(control.getAttribute("aria-busy"), "true");
+    };
+    const land = async (
+      response = Response.json({ ok: true, path: "/media/gap.png" }),
+    ) => {
+      media.resolve(response);
+      await landed;
+      await drawn();
+      assert.equal(field.box.querySelector('[aria-busy="true"]'), null);
+    };
+    const sends = () => field.heard.filter(({ _tag }) => _tag === "RequestedSend");
+    return { draft, field, press, land, sends };
+  };
+  const sent = (alternate, lands = true) => [
+    {
+      _tag: "RequestedSend",
+      text: picture,
+      raw: picture,
+      alternate,
+      lands,
+    },
+  ];
+
+  for (const [name, props] of [
+    ["framed", {}],
+    ["seated", { seated: true }],
+  ])
+    await t.test(`${name} Send, pressed twice`, async (t) => {
+      const { field, press, land, sends } = await pressed(t, name, props);
+      await press(field.send());
+      await press(field.send());
+      assert.deepEqual(sends(), []);
+      await land();
+      assert.deepEqual(sends(), sent(false));
+    });
+  await t.test("the second send", async (t) => {
+    const { field, press, land, sends } = await pressed(t, "alternate");
+    await press(field.box.querySelector(".lf-compose-alt"));
+    await land();
+    assert.deepEqual(sends(), sent(true));
+  });
+  await t.test("the draft changed since", async (t) => {
+    const { draft, field, press, land, sends } = await pressed(t, "changed");
+    await press(field.send());
+    saveDraft(draft, "Other words");
+    await drawn();
+    assert.equal(field.send().getAttribute("aria-busy"), null);
+    await land();
+    assert.deepEqual(sends(), []);
+  });
+  await t.test(
+    "the draft changed since, in a box drawn after its upload began",
+    async (t) => {
+      const draft = "field-upload-first";
+      const media = Promise.withResolvers();
+      globalThis.fetch = async (url, options) =>
+        String(url).endsWith("api/media") ? media.promise : answer(url, options);
+      const landed = getService(EditorSessions).upload(draft, [
+        new window.Blob(["gap"]),
+      ]);
+      const field = box(t, draft, words);
+      await drawn();
+      focusDestination(field.editor(), "move");
+      field.send().click();
+      await drawn();
+      assert.equal(field.send().getAttribute("aria-busy"), "true");
+      saveDraft(draft, "Other words");
+      await drawn();
+      assert.equal(field.send().getAttribute("aria-busy"), null);
+      media.resolve(new Response("", { status: 500 }));
+      await landed;
+    },
+  );
+  await t.test("the user left the box, which stands", async (t) => {
+    t.after(provideDocumentLayer(document, userInputsLayer));
+    const { field, press, land, sends } = await pressed(t, "left");
+    await press(field.send());
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    t.after(() => elsewhere.remove());
+    elsewhere.dispatchEvent(byUser(new Event("pointerdown", { bubbles: true })));
+    focusDestination(elsewhere, "move");
+    await drawn();
+    await land();
+    assert.deepEqual(sends(), sent(false, false));
+    assert.equal(document.activeElement, elsewhere);
+  });
+  await t.test("the box was put away since", async (t) => {
+    const { draft, field, press, land, sends } = await pressed(t, "gone");
+    await press(field.send());
+    field.remove();
+    const next = box(t, draft);
+    await drawn();
+    assert.equal(next.send().getAttribute("aria-busy"), null);
+    await land();
+    assert.deepEqual(sends(), []);
+    assert.deepEqual(
+      next.heard.map(({ _tag, value }) => [_tag, value]),
+      [["Edited", picture]],
+    );
+  });
+  await t.test("the upload failed", async (t) => {
+    const { field, press, land, sends } = await pressed(t, "failed");
+    await press(field.send());
+    await land(new Response("", { status: 500 }));
+    assert.deepEqual(sends(), []);
+    assert.equal(field.editor().value, words);
+    assert.equal(field.box.querySelector(".lf-compose-error").hidden, false);
+  });
 });

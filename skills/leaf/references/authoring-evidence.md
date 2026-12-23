@@ -18,8 +18,8 @@ carries meaning, `svg.lf-drawing` follows the page’s theme. Size the `viewBox`
 near the display width so labels stay legible.
 
 To make parts of an inline `<svg>` commentable, give each shape+label `<g>` a meaningful
-`id`. For moving parts whose marks must follow motion, use a widget declaring `visual`
-parts (`extending-leaf.md`, "Threads, visual parts, and margin contributions").
+`id`. For parts whose marks must follow motion, and for a canvas or a photo, see
+`picture-parts.md`.
 
 ## Source files and media
 

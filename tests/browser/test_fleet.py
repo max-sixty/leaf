@@ -330,6 +330,47 @@ def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser,
     )
 
 
+# A session gaining or losing a page moves its rows, as a new row places at once, which
+# the shift watch can't tell from a stray move; the test holds what that move must keep.
+@pytest.mark.shifts_unsurveyed
+def test_a_row_keeps_its_menu_as_its_session_gains_and_loses_a_page(browser, serve):
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    prose = {"session": "prose", "name": "Campaign: prose"}
+    arriving = _listed(origin, "b" * 32, "Fit the baffles", **prose)
+    pages = [
+        _listed(origin, "p" * 32, "Mount the poles", questions=("q1",), **prose),
+        _listed(origin, "s" * 32, "Survey notes", state="running"),
+    ]
+    page = _listing(browser, pages)
+    page.goto(fleet_url)
+    wait_until_ready(page)
+
+    row = page.locator(".lf-fleet-row-shell", has_text="Mount the poles")
+    row.hover()
+    row.get_by_role("button", name="Details and actions for Mount the poles").click()
+    actions = page.get_by_role("dialog", name="Details and actions for Mount the poles")
+    head = page.locator('lf-fleet [data-lf-row="session"]')
+
+    # A second page puts the session's own row over the page's, and the page's row keeps
+    # its menu open, now with what a page beneath its session offers.
+    pages.append(arriving)
+    expect(head).to_contain_text("Campaign: prose")
+    expect(actions.get_by_role("button", name="Close page")).to_be_visible()
+    # As the page leaves, the row stands for its session again, its menu still open.
+    pages.remove(arriving)
+    expect(head).to_have_count(0)
+    expect(actions.get_by_role("button", name="End session")).to_be_visible()
+
+    # Fleet's keys answer once the menu closes.
+    page.keyboard.press("Escape")
+    expect(actions).to_be_hidden()
+    page.keyboard.press("j")
+    expect(page.locator('lf-fleet .lf-fleet-row[aria-current="page"]')).to_have_text(
+        re.compile(r"^Survey notes")
+    )
+
+
 def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
     fleet_url = serve(
         FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"'),

@@ -27,6 +27,7 @@ from render_harness import (
     panel_field,
     panel_view,
     told,
+    wait_until_ready,
     write,
 )
 
@@ -220,4 +221,24 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
         failure="what the user did never reached the reopened page",
     )
     expect(leaf).not_to_have_attribute("aria-label", offline)
+    consume_browser_errors(page, ChromiumSays("net::ERR"))
+
+
+def test_the_browser_stores_no_state_answer(browser, serve):
+    """Chrome restores a tab from what it stored, server or none, so an answer stored
+    here would draw a question answered since as still open."""
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
+    with page.expect_request("**/api/state") as read:
+        page.goto(page.url)
+    wait_until_ready(page)
+    named = {
+        name: value for name, value in read.value.headers.items() if name[:5] == "leaf-"
+    }
+    stored = page.evaluate(
+        """headers => fetch("api/state", {
+          cache: "only-if-cached", mode: "same-origin", headers
+        }).then(() => true, () => false)""",
+        named,
+    )
+    assert not stored
     consume_browser_errors(page, ChromiumSays("net::ERR"))

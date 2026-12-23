@@ -960,13 +960,9 @@ async function staticState(
   if (!response.ok) return new Response("state unavailable", { status: 503 });
   const state = (await response.json()) as ServedState;
   prepareStateDelivery(state, request);
-  // Stored and asked for again before each reuse, as every Leaf server's state answer
-  // is (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`), so it names the request headers its body
-  // turns on.
   const answer = Response.json(state, {
     headers: {
       "Cache-Control": "no-cache",
-      Vary: "Leaf-Data-Version, Leaf-Release, Leaf-View-Revision",
       "Leaf-Session": "passive",
     },
   });

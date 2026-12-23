@@ -33,22 +33,21 @@ NOT_JSON = "request body must be sent as application/json"
 # Every answer a Leaf server gives, on this machine or on leaf.page, may be stored but
 # is asked for again before each reuse, unless its address names its bytes
 # (`http_assets.IMMUTABLE_CACHE_CONTROL`). Document and state answers carry no
-# validator, so a load asks again and shows the page as it is now. A document Chrome
-# loads from its history, as on Back without the back/forward cache or on restoring
-# tabs, reuses stored answers without asking, so a state answer names by `Vary` the
-# request headers its body turns on: else that document, which holds no reading, would
-# be handed a tail of a reading an earlier document held. Storing is what lets the
-# browser keep the whole page in its back/forward cache, so Back restores it at once,
-# focus, selection and open disclosures included, and the runtime catches up from
-# there. Firefox keeps no page whose document said `no-store`, and Chrome drops one
-# once a fetch also says so or an HttpOnly cookie changes, as acting on a leaf.page
-# page does.
+# validator, so a load asks again and shows the page as it is now. While Chrome loads a
+# document from its history, as on restoring tabs or on Back without the back/forward
+# cache, it reuses stored answers without asking, so the page asks for its state
+# `no-store` (`browser/runtime/host/state-feed.ts`): else it would show answers as they
+# stood at an earlier read. A document that may be stored lets Chrome and WebKit keep
+# the whole page in their back/forward cache, so Back restores it at once, focus,
+# selection and open disclosures included, and the runtime catches up from there.
+# Chrome drops a page whose document says `no-store` once an answer to a fetch also says
+# so or an HttpOnly cookie changes, as acting on a leaf.page page does.
 #
 # The stored copy outlives the visit in the browser's disk cache. Locally it holds what
 # the page directory already holds in plain files, for the same user. On leaf.page it
-# holds a visitor's comments, replies and images, and Back shows them to whoever next
-# uses that browser profile. Answering `no-store` on leaf.page would keep them out;
-# the maintainer chose an instant Back over that.
+# holds a visitor's images, drafts and compared versions, and Back shows the page to
+# whoever next uses that browser profile. Answering `no-store` on leaf.page would keep
+# them out; the maintainer chose an instant Back over that.
 CACHE_CONTROL = "no-cache"
 
 

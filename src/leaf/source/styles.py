@@ -210,7 +210,8 @@ def _css_references(tokens):
             yield token
         elif token.type == "function" and token.lower_name == "url":
             values = _css_meaningful(token.arguments)
-            if len(values) == 1 and values[0].type == "string":
+            # A modifier may follow it, as in `url("a.png" cross-origin(anonymous))`.
+            if values and values[0].type == "string":
                 yield values[0]
         elif token.type == "function" and token.lower_name in {
             "image-set",

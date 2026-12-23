@@ -81,6 +81,7 @@ from render_harness import (
     write,
 )
 
+from browser.margin import _comment_on
 from browser.test_render_application_boundary import long_thread
 from browser.threads import open_panel_thread
 from leaf.base import schema as schema_model
@@ -266,6 +267,26 @@ def test_undo_takes_back_a_reply_the_user_sent(browser, serve):
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{second}"]')
     expect(thread).to_be_in_viewport()
     expect(thread.locator(".lf-msg")).not_to_contain_text(["And this?"])
+
+
+def test_undo_returns_the_user_to_the_thread_they_replied_in(browser, serve):
+    """A user who replies, goes on to the next thread and then takes the reply back
+    stands in the thread they wrote it in, so `t` goes on from there."""
+    events = [_comment_on(f"p{i}", f"About p{i}.") for i in range(4)]
+    page = open_page(browser, serve(LONG_PAGE, events=events))
+    page.locator('[data-lf-margin-for="p1"] .lf-margin-marker').click()
+    card = page.locator(".lf-margin-preview")
+    expect(card.locator("leaf-text")).to_be_focused()
+    page.keyboard.type("I will ask on Monday")
+    with sending(page, "the reply"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    page.keyboard.press("t")
+    expect(card).to_contain_text("About p2.")
+    undo(page)
+    expect(card).to_contain_text("About p1.")
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+    page.keyboard.press("t")
+    expect(card).to_contain_text("About p2.")
 
 
 def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve):

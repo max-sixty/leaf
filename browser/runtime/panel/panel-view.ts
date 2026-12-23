@@ -124,6 +124,7 @@ import { StandPageBox } from "./field.js";
 import { PANEL_EVENTS, PanelAct, PanelActs, TabId } from "./panel-events.js";
 import {
   Arrange,
+  AskAgent,
   ClosePanel,
   CommentOnItem,
   CompareVersion,
@@ -2044,6 +2045,7 @@ export const FloatingPanelView = (
       Copied: ($) => $.run(CopyDone.make()),
       CopyRefused: ($) => $.run(RefuseCopy.make()),
       PressedFindCommands: ($, { query }) => $.run(FindCommands.make({ query })),
+      PressedAskAgent: ($, { words }) => $.run(AskAgent.make({ words })),
       PressedThread: ($, { key }) => $.run(OpenThreadRow.make({ key })),
       PressedDraft: ($, { context }) => $.run(ResumeDraft.make({ context })),
       ToggledGroup: ($, { key }) => $.run(ToggleGroup.make({ key })),

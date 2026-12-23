@@ -10,7 +10,7 @@
 import { leavePageModes } from "../dom/page-modes.js";
 import { fieldEditor, inPanel, panelNodes, type PanelNodes } from "./panel-nodes.js";
 import { currentLocationIn } from "../dom/focus.js";
-import { clearPanelRow } from "./panel-nav.js";
+import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
@@ -57,11 +57,13 @@ import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint, HintView } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
 import {
+  atEnd,
   latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
   PAGE_DRAFT,
   replyContext,
+  saveDraft,
 } from "../records/drafts.js";
 import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
@@ -853,6 +855,15 @@ export function createField({
     focusPageField();
   }
 
+  const askAgent = (words: string) =>
+    putAwayThen(() => {
+      if (loadDraft(PAGE_DRAFT)?.text !== words) {
+        if (parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) noticeDraftKept();
+        saveDraft(PAGE_DRAFT, words);
+      }
+      void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
+    });
+
   // The press at the field's end, as the field reads it now.
   function pressEnd() {
     const { end } = readAtom(reading);
@@ -870,6 +881,7 @@ export function createField({
     savePage,
     pressEnd,
     writeOnPage,
+    askAgent,
     bind,
     leavesReply,
   };

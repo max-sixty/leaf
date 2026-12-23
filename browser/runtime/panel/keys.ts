@@ -327,12 +327,13 @@ export function createPanelKeys(
   // action at the foot of a workspace that fills the window, an arrow onto a tab low in
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
-  // there: the view closes where it stands over the place (above), and where the row
-  // would still hide all of it, the panel folds to the Leaf icon as `.` folds it. It stays
-  // folded until the user unfolds it or asks to write (`clearPanelRow`). "All of it" is cut
-  // by the rule every reading of what the user sees takes (dom/geometry.js, `uncovered`),
-  // which gives the row every column of a place it reaches into, so a control mostly
-  // beside the row folds it too, as the let-go would otherwise read it out of sight.
+  // there: an open view closes first, and only where the row would still hide all of the
+  // place does the panel fold to the Leaf icon as `.` folds it. It stays folded until the
+  // user unfolds it, asks to write (`clearPanelRow`) or selects words with a finger. "All
+  // of it" is cut by the rule every reading of what the user sees takes (dom/geometry.js,
+  // `uncovered`), which gives the row every column of a place it reaches into, so a
+  // control mostly beside the row folds it too, as the let-go would otherwise read it out
+  // of sight.
   // On Me stays open over an item it lists, as travel leaves it, since its card rings
   // the stop the walk reached (`standsAt`), and a place the user is held at elsewhere
   // folds nothing. The readers hear only a script's last move (dom/focus.js,
@@ -341,8 +342,9 @@ export function createPanelKeys(
   // place, which would need a second way of resting beside the one `.` keeps, and would
   // carry the row back over the page between two Tabs.
   function giveWay(node: Element) {
-    if (panelRow().folded) return;
     if (onMeHolds(node) || focusPlace()) return;
+    if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
+    if (panelRow().folded) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setPanelRest("mark");
     announce(FOLDED);

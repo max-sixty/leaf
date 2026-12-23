@@ -302,6 +302,7 @@ const TimelineModel = Schema.Struct({
 
 const NO_CHILDREN                        = [];
 const StepRow = Html.ref("Timeline.step", "span");
+const StepReach = Html.ref("Timeline.step-reach", "span");
 
 // Previous, Next, Home and End are the presses whose step is said aloud; a row or a
 // mark is pressed where the reader already sees the step, and Leaf following a
@@ -499,6 +500,9 @@ function selectStep($                , target        , announce         ) {
     ? announced
         .run(HtmlCommand.focus(StepRow.at(target), noop))
         .run(HtmlCommand.scrollIntoView(StepRow.at(target), noop, { block: "nearest" }))
+        .run(
+          HtmlCommand.scrollIntoView(StepReach.at(target), noop, { block: "nearest" }),
+        )
     : announced;
 }
 
@@ -718,8 +722,19 @@ export const Timeline = Html.component({
             h.ol
               .class("lf-timeline-steps", "lf-rows")
               .attr("data-lf-gen", "1")
+              .attr("data-lf-scroll", "")
               .attr("data-lf-said", "")
-              .style({ "--lf-timeline-columns": String(columns.length) })
+              .style({
+                "--lf-timeline-columns": String(columns.length),
+                "--lf-timeline-time-chars": String(
+                  Math.max(
+                    0,
+                    ...reading.steps.map(
+                      ({ time }) => elapsed(time, reading.start).length,
+                    ),
+                  ),
+                ),
+              })
               .children(
                 reading.runs.length
                   ? h.li
@@ -768,6 +783,11 @@ export const Timeline = Html.component({
                                     h,
                                     run === null ? null : reading.runs[run]?.label,
                                   ),
+                                  events[0] === reading.events[step.events[0] ]
+                                    ? h.span
+                                        .ref(StepReach.at(index))
+                                        .class("lf-timeline-step-reach")
+                                    : null,
                                   events.map((event) =>
                                     h.span
                                       .class("lf-timeline-step-event")

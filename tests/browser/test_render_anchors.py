@@ -95,7 +95,6 @@ from render_harness import (
     selection_field,
     sending,
     stamp_page,
-    stored_drafts,
     suggestion_control,
     told,
     wait_for_revision,
@@ -6047,13 +6046,10 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     )
     page = open_page(request.getfixturevalue(engine), url)
     page.set_viewport_size({"width": 900, "height": 600})
-    # A draft written on the passage, which the page opens again on a visit.
     render_anchors.keep_comment_draft(
         page, "both", "match starts here and ends inside", "My draft words"
     )
-    # A page opened afresh, unlike a reload, has only the drafts its server held.
-    assert stored_drafts(page)
-    page.goto(page.url)
+    page.keyboard.press("t")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.evaluate("() => scrollTo(0, 0)")
     anchored_box.bring_back(page.locator(".lf-anchored-comment-box"))

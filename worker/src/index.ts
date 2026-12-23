@@ -135,9 +135,7 @@ const CONTAINER_ENV = {
 // A page's first write waits while its container boots and composes the page's layer,
 // CPU-bound work that takes about 8.7 s on `basic`'s 1/4 vCPU and 1.9 s on one vCPU.
 // Cloudflare bills CPU only as it is used, so the smallest custom instance, one vCPU
-// with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB. The
-// account's limit of 1,500 concurrent vCPU bounds how many run at once, the dev site's
-// included.
+// with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB.
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // How long a container keeps running after its visitor last did something, or their agent
 // last asked the model something (`LeafSession.alarm`). It is also the inactivity timeout,
@@ -884,14 +882,30 @@ async function staticState(
   return answer;
 }
 
+const NO_SERVICE_WORKER = `self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) =>
+  event.waitUntil(self.registration.unregister()),
+);
+`;
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestStarted = Date.now();
     const url = new URL(request.url);
     const pathname = url.pathname;
-    // Leaf registers no service worker, and one would outlast the page that did.
-    if (isPrivatePageRequest(pathname) || request.headers.has("Service-Worker")) {
+    if (isPrivatePageRequest(pathname)) {
       return new Response("not found", { status: 404 });
+    }
+    // Leaf registers no service worker, and a browser asks for the script of one it has
+    // on each visit, so the answer is a worker that removes itself.
+    if (request.headers.has("Service-Worker")) {
+      return new Response(NO_SERVICE_WORKER, {
+        headers: {
+          "Cache-Control": "no-store",
+          "Content-Type": "text/javascript",
+          "Service-Worker-Allowed": "/",
+        },
+      });
     }
     const manifest = await siteManifest(request, env);
     const releasedAsset = releaseAssetRoute(pathname, manifest);
@@ -976,6 +990,14 @@ export default {
         );
       return response;
     }
+
+    // Leaf's pages post only from the site itself, and a live sample's posts are answered
+    // above.
+    if (
+      request.method === "POST" &&
+      request.headers.get("Sec-Fetch-Site") === "cross-site"
+    )
+      return new Response("leaf.page takes no posts from other sites", { status: 403 });
 
     const secure = url.protocol === "https:";
     const cookie = request.headers.get("Cookie");

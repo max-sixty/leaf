@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Before you merge drop-py38</title>
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1 id="review-title">Decide on the lint setting before merging</h1>
+      <p class="lf-lede" id="review-lede">
+        The branch drops Python 3.8 cleanly and its tests pass. One thing holds it up:
+        ruff still targets 3.8, so it won't flag syntax you can now modernise.
+      </p>
+      <lf-group id="lint-ask">
+        <h2>What should ruff target?</h2>
+        <p id="lint-why"><code>target-version</code> is <code>py38</code>.</p>
+        <lf-options id="lint-pick" closed>
+          <lf-option id="lint-39" label="Raise it to 3.9" recommended>
+            <strong>Raise it to 3.9</strong>
+            <p>Ruff then flags four old annotations, which I'd fix too.</p>
+          </lf-option>
+          <lf-option id="lint-keep" label="Leave it at 3.8">
+            <strong>Leave it at 3.8</strong>
+            <p>Nothing changes, and new code can still use the old forms.</p>
+          </lf-option>
+        </lf-options>
+      </lf-group>
+      <section id="review-rest">
+        <h2>Nothing else to fix</h2>
+        <p id="review-rest-body">The version check and both CI files agree on 3.9.</p>
+      </section>
+    </main>
+  </body>
+</html>

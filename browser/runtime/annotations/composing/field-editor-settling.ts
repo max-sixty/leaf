@@ -14,12 +14,7 @@ import {
   isolateHistory,
   Transaction,
 } from "/vendor/codemirror.esm.js";
-import {
-  carriedLine,
-  codeAt,
-  item,
-  lineParts,
-} from "./field-editor-reading.js";
+import { carriedLine, codeAt, item, lineParts } from "./field-editor-reading.js";
 import type { ChangeSpec, Text } from "@codemirror/state";
 
 // Where a line break goes so that text put at the caret leaves a fence's marks as

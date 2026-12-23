@@ -35,9 +35,8 @@ stays as it is:
 What leaf.page keeps, for a reply or a rewording they ask for, with nothing added: their
 copy, comments included, and a record of what they do here, for up to three months. They
 usually lose the copy when they quit the browser, or sooner if Leaf is updated.
-leaf.page still stores it, with no end date, only because nothing deletes copies yet, and
-they can't delete it themselves. No other visitor can open it, but whoever runs leaf.page
-can read all of this.
+leaf.page deletes it seven days after their last visit, and they can't delete it sooner
+themselves. No other visitor can open it, but whoever runs leaf.page can read all of this.
 
 For any other comment, a question too, do the three steps below in order. With your first
 command, write an ordinary message of one short line that says what you will change. The

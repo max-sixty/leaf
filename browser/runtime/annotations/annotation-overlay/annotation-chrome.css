@@ -162,7 +162,10 @@
   }
   /* The box the user writes in stands over the floating panel, so its row covers no words
      and the page needn't move to clear them. */
-  :is(.lf-anchored-comment-box:not([data-lf-paint-plane="chrome"]), .lf-margin-preview):focus-within {
+  :is(
+    .lf-anchored-comment-box:not([data-lf-paint-plane="chrome"]),
+    .lf-margin-preview
+  ):focus-within {
     z-index: calc(var(--lf-z-panel) + 1);
   }
   /* A floating surface anchored in the page's plane (floating.js) shows wherever its

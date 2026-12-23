@@ -1084,7 +1084,7 @@ def test_show_each_run_lists_only_the_runs_of_its_statement(browser, serve):
     log.get_by_role("button", name="Show each run").click()
     names = log.locator(".lrow.q .qname")
     expect(names).to_have_text(["set order status"] * 15)
-    log.get_by_role("button", name="All queries").click()
+    log.get_by_role("combobox", name="Query").select_option("All queries")
     expect(names).to_have_count(100)
 
 

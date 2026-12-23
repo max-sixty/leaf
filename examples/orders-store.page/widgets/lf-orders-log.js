@@ -157,6 +157,9 @@ const Log = Html.component({
     const clients = [...counts.keys()].sort(
       (a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b),
     );
+    const kinds = [
+      ...new Set([...(model.query ? [model.query] : []), ...queries.map(kind)]),
+    ].sort((a, b) => named(a).localeCompare(named(b)));
     const match = (r) =>
       (!model.client || r.client === model.client) &&
       (!model.shard || r.shard === model.shard) &&
@@ -246,35 +249,21 @@ const Log = Html.component({
               ],
               model.client,
             ),
-            model.query &&
-              seg(
-                h,
-                "query",
-                "Query",
-                [
-                  ["", "All queries", null],
-                  [model.query, named(model.query), null],
-                ],
-                model.query,
-              ),
-            h.label.class("sel").children(
-              h.span.class("vh").children("Shard"),
-              h.select
-                .attr("name", "shard")
-                .on("change", ({ value }) => Msg.Chose({ field: "shard", value }))
-                .children(
-                  h.option
-                    .attr("value", "")
-                    .prop("selected", model.shard === "")
-                    .children("All shards"),
-                  SHARDS.map((s) =>
-                    h.option
-                      .key(s)
-                      .attr("value", s)
-                      .prop("selected", model.shard === s)
-                      .children(s),
-                  ),
-                ),
+            pick(
+              h,
+              "query",
+              "Query",
+              "All queries",
+              kinds.map((k) => [k, named(k)]),
+              model.query,
+            ),
+            pick(
+              h,
+              "shard",
+              "Shard",
+              "All shards",
+              SHARDS.map((s) => [s, s]),
+              model.shard,
             ),
             h.p.class("count").children(count),
           ),
@@ -312,6 +301,24 @@ const Log = Html.component({
     );
   },
 });
+
+function pick(h, field, label, all, options, current) {
+  return h.label.class("sel").children(
+    h.span.class("vh").children(label),
+    h.select
+      .attr("name", field)
+      .on("change", ({ value }) => Msg.Chose({ field, value }))
+      .children(
+        [["", all], ...options].map(([value, text]) =>
+          h.option
+            .key(value)
+            .attr("value", value)
+            .prop("selected", current === value)
+            .children(text),
+        ),
+      ),
+  );
+}
 
 function seg(h, field, label, options, current) {
   return h.div

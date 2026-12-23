@@ -1462,11 +1462,7 @@ def test_a_question_and_its_thread_are_one_current_target(browser, serve):
     about_question = answered_comment(
         d, "The disk cache costs more.", {"element": "cache-ask"}
     )
-    about_task = panel_comment(
-        d,
-        "Doubling is a lot.",
-        {"element": "retry", "quote": "The retry budget doubles under load."},
-    )
+    about_task = panel_comment(d, "Doubling is a lot.", {"element": "retry"})
     page = open_page(browser, url)
     card = page.locator(".lf-margin-preview")
     item = page.locator("#cache-ask")

@@ -115,7 +115,7 @@ const after = (head        , words        , step = false) =>
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
-const KEY_REFUSED_LINE = "This tab lost access — open the link again";
+const KEY_REFUSED_LINE = "This tab lost access — open its link in a new tab";
 const BROKEN_LINE = "Latest changes not shown — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
@@ -179,7 +179,7 @@ function statusWords({
 
  )                                  {
   if (presence === "gone") {
-    const advice = "Ask any session to take it over.";
+    const advice = "Ask any session to take over this page.";
     const explanation = `No agent is on this page. ${saved} ${advice}`;
     return sending
       ? ["No agent", explanation, `${saved} ${advice}`]

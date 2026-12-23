@@ -245,7 +245,7 @@ test("retry errors name a reaction, lost access and an undo", async (t) => {
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "This tab lost access — open the link again",
+        "This tab lost access — open its link in a new tab",
       );
 
       // Reaction succeeds on call 3; undo fails offline on call 4.
@@ -340,9 +340,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 1);
       assert.ok(
-        readAtom(errorsAtom).some((error) =>
-          error.message.includes("not through yet"),
-        ),
+        readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
       );
 
       // Do NOT advance TestClock: resolving `read` interrupts the sleep at once.

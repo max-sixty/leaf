@@ -151,7 +151,7 @@ function createDelivery({
             // can't be reached, the status and the gesture itself say when it goes.
             retrying(
               runtime.keyRefused
-                ? "This tab lost access — open the link again"
+                ? "This tab lost access — open its link in a new tab"
                 : unreachable()
                   ? null
                   : waits,

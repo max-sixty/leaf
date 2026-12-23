@@ -265,8 +265,8 @@ test("a page nobody holds says so without the agent", () => {
     [idle.summary, idle.explanation, idle.adds],
     [
       "No agent; answers saved",
-      "No agent is on this page. Answers and comments are saved. Ask any session to take it over.",
-      "Ask any session to take it over.",
+      "No agent is on this page. Answers and comments are saved. Ask any session to take over this page.",
+      "Ask any session to take over this page.",
     ],
   );
   assert.equal(idle.tone, "");
@@ -283,7 +283,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(waiting.asks, true);
   assert.equal(
     waiting.explanation,
-    "No agent is on this page. Answers and comments are saved. Ask any session to take it over.",
+    "No agent is on this page. Answers and comments are saved. Ask any session to take over this page.",
   );
   const hosted = pageStatus(readAtom, {
     ...state(RECLAIM),
@@ -363,8 +363,8 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
     tone: "blocked",
-    summary: "This tab lost access — open the link again",
-    explanation: "This tab lost access — open the link again",
+    summary: "This tab lost access — open its link in a new tab",
+    explanation: "This tab lost access — open its link in a new tab",
     adds: "",
     asks: true,
   });

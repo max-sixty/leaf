@@ -28,9 +28,9 @@ service is enabled, and its ownership or its server is down. That leaves out a p
 the agent closed, stopped or released, a preview, which its own command serves, a
 page another session took, and a page never served.
 
-Only a start that resumes a session, or carries one on, serves pages here. One after `/clear` has a new
-session id, with no claims, and one after a compaction is in a session that never
-ended. A resume's start claims nothing itself, since a claim in a session with no live
+Only a start that resumes a session, or carries one on, serves pages here. One after
+`/clear` has a new session id, with no claims, and one after a compaction is in a
+session that never ended. A resume's start claims nothing itself, since a claim in a session with no live
 generation opens a turn (`sessions.ensure_session`). Between turns the watch revives a
 dead server once for each page it watches (`session.Watch`), and the next prompt tries
 again where that failed.

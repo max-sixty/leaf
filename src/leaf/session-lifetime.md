@@ -246,7 +246,8 @@ leaves input behind, or, on a harness with no watch, when a turn ends with somet
 still owed. What a Claude Code turn took and left unanswered as it was interrupted or its
 session ended waits for the user's next prompt, since they may have stopped it on
 purpose. Where the session's end moved its conversation to the background, the new
-session is woken for that too, since the user left it there to go on. Leaf sends one nudge for each ending of a turn, across all the session's pages.
+session is woken for that too, since the user left it there to go on. Leaf sends one
+nudge for each ending of a turn, across all the session's pages.
 A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up: once the
 harness says the session has gone idle again, input that has had no wake of its own may
 wake it, on any of its pages. A nudge that fails after it was sent is retried with a

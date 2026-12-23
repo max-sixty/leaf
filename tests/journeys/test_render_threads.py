@@ -379,7 +379,9 @@ def test_capture_area_draws_live_samples_and_survives_removed_links(browser, ser
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.mouse.up()
     expect(surface).to_be_hidden()
-    media_url = page.locator(".lf-compose-media-item img").get_attribute("src")
+    picture = page.locator(".lf-compose-media-item img")
+    expect(picture).to_have_attribute("src", re.compile("/media/"))
+    media_url = picture.get_attribute("src")
     image = Image.open(
         io.BytesIO((serve.page_dir / page_path(media_url).lstrip("/")).read_bytes())
     ).convert("RGB")
@@ -427,7 +429,9 @@ def test_capture_area_draws_a_turned_sample_as_its_reader_sees_it(browser, serve
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         page.mouse.up()
     expect(surface).to_be_hidden()
-    media_url = page.locator(".lf-compose-media-item img").get_attribute("src")
+    picture = page.locator(".lf-compose-media-item img")
+    expect(picture).to_have_attribute("src", re.compile("/media/"))
+    media_url = picture.get_attribute("src")
     image = Image.open(
         io.BytesIO((serve.page_dir / page_path(media_url).lstrip("/")).read_bytes())
     ).convert("RGB")
@@ -540,6 +544,7 @@ def test_capture_area_keeps_scrolled_shadow_pixels_and_its_comment_anchor(
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
+    expect(attachment).to_have_attribute("src", re.compile("/media/"))
     media_url = attachment.get_attribute("src")
     pixels = (serve.page_dir / page_path(media_url).lstrip("/")).read_bytes()
     image = Image.open(io.BytesIO(pixels)).convert("RGB")

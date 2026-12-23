@@ -3703,18 +3703,11 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         packages=("diff",),
     )
     wide = "_".join(["argument"] * 40)
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "calls-data",
-        call_diff(
-            call_node(
-                "changed()",
-                "app.py",
-                1,
-                children=[call_node(f"{wide}()", "app.py", 2, status="added")],
-            )
-        ),
-    )
+    # A call's name wraps, so only calls nested past the tree's width make it scroll.
+    calls = call_node("last()", "app.py", 2, status="added")
+    for depth in range(60):
+        calls = call_node(f"call_{depth}()", "app.py", 1, children=[calls])
+    page_data_model.cmd_data_set(serve.page_dir, "calls-data", call_diff(calls))
     page_data_model.cmd_data_set(
         serve.page_dir,
         "patch-data",

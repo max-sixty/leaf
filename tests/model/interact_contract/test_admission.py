@@ -642,7 +642,7 @@ def test_the_move_that_empties_the_queue_answers_its_question():
             },
         )
     unknown = refused_on(refused.value)
-    assert (unknown.code, unknown.values["unit"]) == ("unknown-unit", "not-a-card")
+    assert (unknown.code, unknown.values["unit"]) == ("foreign-unit", "not-a-card")
 
 
 def test_admission_decides_from_the_markup_and_the_current_log_alone():

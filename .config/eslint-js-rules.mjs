@@ -1,9 +1,9 @@
 /* Leaf-internal JS/TS design-system rules enforced by ESLint.
  *
- * Shared JS convention rules (`controls-by-role`, `layout-style-isolation`, placements,
- * scroll writes, focus listeners, top-level await, children arrays, spelled keys, and
- * widget conventions) live once in `src/leaf/source/js_lint.py` so bundled and author
- * packages pass the exact same gate (`leaf package check`, `leaf-dev lint`).
+ * Shared JS convention rules (placements, scroll writes, focus listeners, rendering
+ * globals, top-level await, children arrays, `randomUUID`, and widget conventions)
+ * live once in `src/leaf/source/js_lint.py` so bundled and author packages pass the exact
+ * same gate (`leaf package check`, `leaf-dev lint`).
  *
  * - `architecture/press-role`: every button or `role="button"` built by a bundled module
  *   wears a role's face (`control-faces.js`, `ACTION_FACES`).

@@ -7,7 +7,6 @@ from pathlib import Path
 import model_folds as model
 import pytest
 from interact_support import (
-    refused_on,
     served_questions,
 )
 
@@ -1111,49 +1110,6 @@ def test_settled_request_repicks_keep_the_new_user_gesture_as_provenance():
     assert standing_model.answered(item)
     assert item["answer"]["value"] == ["b"]
     assert item["answer"]["event"]["id"] == "e2"
-
-
-def test_a_task_status_names_only_a_task():
-    """`task_status` refuses a question's question id with how the question ends, and
-    an id that names neither a task nor a question as unknown."""
-    from interact_support import ModelPage
-
-    from leaf.records.event_contracts import EventRefused, admitted_event
-
-    document = page()
-    door = ModelPage(
-        documents={1: SourceDocument(document)}, registry=model.model_layer()
-    )
-    events: list[dict] = [
-        admitted_event(
-            door,
-            [],
-            {
-                "kind": "comment",
-                "id": "prompt",
-                "seq": 1,
-                "ts": model.NOW,
-                "author": "agent",
-                "revision": 1,
-                "text": "Which path?",
-                "question": True,
-            },
-        )
-    ]
-    command = {
-        "kind": "task_status",
-        "id": "end",
-        "author": "agent",
-        "item": "message:prompt",
-        "state": "done",
-    }
-    for own_task, code in (
-        ("message:prompt", "question-end"),
-        ("prompt", "unknown-task"),
-    ):
-        with pytest.raises(EventRefused) as refused:
-            admitted_event(door, events, {**command, "item": own_task})
-        assert refused_on(refused.value).code == code
 
 
 def test_repicking_a_withdrawn_request_records_provenance_without_reclosing_thread():

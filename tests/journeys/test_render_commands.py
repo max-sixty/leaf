@@ -1243,58 +1243,46 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     failed = run_page_code(RoutedBrowser(fail_helper=True), url)
     # The runtime's own report carries the error's stack; the check's refusal quotes
     # only the reason the page shows.
-    by_code = {}
-    for report in failed:
-        by_code.setdefault(report.code, []).append(report.values)
+    assert {report.code for report in failed} == {"page-report"}, failed
     assert any(
-        "<lf-film" in report["text"] and "TypeError" in report["text"]
-        for report in by_code["page-report"]
-    ), failed
-    assert any(
-        report["kind"] == "script"
-        and report["error"]
-        and report["frame"] == url.split("?")[0]
-        and report["url"].endswith("/page/helper.js")
-        for report in by_code["request-failed"]
-    ), failed
-    assert any(
-        report["status"] == 404
-        and report["kind"] == "image"
-        and report["url"].endswith("/page/missing-image.png")
-        for report in by_code["request-status"]
+        "<lf-film" in report.values["text"] and "TypeError" in report.values["text"]
+        for report in failed
     ), failed
 
     assert run_page_code(RoutedBrowser(fail_helper=False), url) == []
 
     # `page check --render` takes the same reading on the render check's first page,
-    # and says none of it again. A page that refuses never upgrades, so a reading that
+    # and says no report again. A page that refuses never upgrades, so a reading that
     # missed the refusal would wait out each page's deadline, shortened here.
     monkeypatch.setattr(render_probes_model, "HANDOVER_DEADLINE_MS", 20_000)
     routed = RoutedBrowser(fail_helper=True)
     folded = []
     reading = render_check_model.render_revision(routed, url, page_code=folded)
     assert folded == failed
-    assert (reading.findings, routed.opened) == ([], 1)
+    assert routed.opened == 1
+    # What the browser says of each request that failed stands beside it.
+    assert {f.code for f in reading.findings} == {"console-error"}, reading.findings
+    assert {f.values["url"].rpartition("/")[2] for f in reading.findings} == {
+        "helper.js",
+        "missing-image.png",
+    }, reading.findings
 
 
 def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, serve):
     """`page check` draws a Firefox reader's page in Firefox, which hands the check no
     post's body. The page-code reading still hears
-    the runtime's report of a script that throws, in the words the watcher gets, with
-    the request that failed beside it, and the render check reads a page whose code
+    the runtime's report of a script that throws, in the words the watcher gets, and the render check reads a page whose code
     passes to the end."""
     thrown = serve(
         leaf_page(
             "Throws",
             '<p id="words">Words.</p><script type="module">'
-            'await fetch("page/missing.json");'
             'throw new Error("thrown by the page");</script>',
         )
     )
     found = run_page_code(bidi_firefox.unwatched, thrown)
-    assert [f.code for f in found] == ["page-report", "request-status"], found
+    assert [f.code for f in found] == ["page-report"], found
     assert "thrown by the page" in found[0].values["text"], found
-    assert found[1].values["url"].endswith("/page/missing.json"), found
 
     clean = serve(leaf_page("Passes", '<p id="words">Words.</p>'))
     folded = []
@@ -1330,6 +1318,40 @@ def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
     assert {"desktop-1280px-1.png", "dark-1280px.png"} <= names, names
     assert lightness(into / "desktop-1280px-1.png") > 128
     assert lightness(into / "dark-1280px.png") < 128
+
+
+def test_a_page_that_asks_for_missing_files_gets_its_screens_and_hears_of_each_once(
+    browser, serve, monkeypatch
+):
+    """The check opens the page again for its screens, where the browser reports the
+    same missing files."""
+    serve(
+        leaf_page(
+            "Missing files",
+            """<p id="words">Words.</p><script type="module">
+            const name = "missing";
+            await fetch(`/page/${name}.json`);
+            await import(`/page/${name}.js`);
+            </script>""",
+        )
+    )
+    monkeypatch.setattr(
+        render_command_model,
+        "starting_browser",
+        lambda engine: nullcontext(
+            lambda read: (read(browser.unwatched), "the suite's browser")
+        ),
+    )
+    report, _ = check_page(serve.page_dir, render=True)
+    errors = [f for f in report["findings"] if f["severity"] == "error"]
+    assert sorted(
+        (f["code"], f["values"].get("url", "").rpartition("/")[2]) for f in errors
+    ) == [
+        ("console-error", "missing.js"),
+        ("console-error", "missing.json"),
+        ("page-report", ""),
+    ], report
+    assert report["browser"]["screens"]["views"], report
 
 
 @pytest.mark.parametrize("script", ["", "<script>throw Error('broken');</script>"])

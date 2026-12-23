@@ -1840,14 +1840,10 @@ def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
         page.keyboard.press(key)
     assert ringed in said(page)
     page.keyboard.down("Alt")
-    # Until Alt is read, the outline shows where `c` goes, on the ring's point.
-    page.wait_for_function(
-        """([aim, x]) => {
-            const box = document.querySelector(aim)?.getBoundingClientRect();
-            return box && Math.abs(box.x + box.width / 2 - x) <= 1.5;
-        }""",
-        arg=[f"#{chart} .lf-chart-aim[data-lf-aimed]", x],
-    )
+    aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
+    expect(aim).to_have_count(1)
+    box = aim.bounding_box()
+    assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1.5)
     page.mouse.click(x, y)
     page.keyboard.up("Alt")
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(

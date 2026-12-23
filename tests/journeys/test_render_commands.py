@@ -1389,8 +1389,12 @@ def test_a_page_that_asks_for_missing_files_gets_its_screens_and_hears_of_each_o
     assert sorted(
         (f["code"], f["values"].get("url", "").rpartition("/")[2]) for f in errors
     ) == [
-        ("console-error", "missing.js"),
-        ("console-error", "missing.json"),
+        # Firefox says nothing of a failed fetch, and names the page for a failed import.
+        *(
+            [("console-error", "")]
+            if browser.browser_type.name == "firefox"
+            else [("console-error", "missing.js"), ("console-error", "missing.json")]
+        ),
         ("page-report", ""),
     ], report
     assert report["browser"]["screens"]["views"], report

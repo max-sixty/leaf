@@ -9,7 +9,7 @@ is "other widget". PICTURES gets a before and after of up to 40 gained marks, wi
 `index.html` to look through them.
 
 It reads a temporary copy of each page and serves that copy on this machine alone, under
-a state home of its own, and the browser can reach nothing else.
+a state home of its own, and the browser can reach nothing off it.
 """
 
 import argparse
@@ -105,7 +105,7 @@ async ([before, after, registry, files]) => {
     return hushed(was, files[0], undo) === hushed(el, files[1], undo);
   });
   const seat = (side, el) => el && {
-    tag: el.localName,
+    tag: el instanceof HTMLUnknownElement ? "other element" : el.localName,
     place: place(side.sourceOf.get(el)) - place(side.sourceOf.get(side.root.firstElementChild)),
   };
   return {
@@ -276,9 +276,10 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
 
     totals, kinds, unseen, spent = Counter(), Counter(), Counter(), [0.0, 0.0]
     shown: list[tuple[str, bool, bool]] = []
-    local = "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost, EXCLUDE [::1]"
+    # Every request outside this machine goes to a proxy that isn't there.
+    nowhere = {"server": "http://127.0.0.1:9", "bypass": "127.0.0.1"}
     with (
-        headless_shell(args=[f"--host-resolver-rules={local}"]) as browser,
+        headless_shell(proxy=nowhere) as browser,
         serving(ROOT, scratch / "state", host) as address,
     ):
         context = browser.new_context(viewport={"width": 1000, "height": 900})
@@ -295,10 +296,14 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
         for folder in folders:
             page = scratch / "copy" / "page"
             shutil.rmtree(page, ignore_errors=True)
-            shutil.copytree(folder, page, ignore=shutil.ignore_patterns("*.sock"))
             totals["pages"] += 1
             wanted = []
-            numbers = list_revisions(page)
+            try:
+                shutil.copytree(folder, page, ignore=shutil.ignore_patterns("*.sock"))
+                numbers = list_revisions(page)
+            except Exception:  # noqa: BLE001 - counted, and named nowhere
+                totals["pages not read"] += 1
+                continue
             for before, after in zip(numbers, numbers[1:], strict=False):
                 totals["pairs"] += 1
                 try:
@@ -322,8 +327,11 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
                     wanted.append((before, after, mark))
             wanted = wanted[: PICTURED - len(shown)]
             if wanted:
-                with serving(ROOT, scratch / f"state-{totals['pages']}", page) as served:
-                    pictures_of(page, wanted, context, served, pictures, shown)
+                try:
+                    with serving(ROOT, scratch / f"state-{totals['pages']}", page) as at:
+                        pictures_of(page, wanted, context, at, pictures, shown)
+                except Exception:  # noqa: BLE001 - counted, and named nowhere
+                    totals["pages not pictured"] += 1
 
     cells = "".join(
         f"<tr><th>{stem}"

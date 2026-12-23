@@ -42,6 +42,7 @@ from leaf.records import page_data as page_data_model
 
 FIXTURES = PLUGIN_ROOT / "tests" / "fixtures" / "packages"
 VERDICT = FIXTURES / "verdict"
+EXAMPLE_VERDICT = PLUGIN_ROOT / "docs" / "verdict"
 CONTROLS = FIXTURES / "controls"
 
 QUESTION = """
@@ -134,6 +135,29 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
         if event["kind"] == "comment"
     ] == [{"element": "verdict", "part": "choice:hold"}]
     assert ship.get_attribute("aria-pressed") == "true", "aiming at a choice decided it"
+
+
+def test_the_docs_example_records_a_standing_answer_once(browser, serve):
+    markup = (
+        '<h1 id="title">Release 4.2</h1><lf-group id="release" label="Ship 4.2 today?">'
+        '<lf-verdict id="verdict"></lf-verdict></lf-group>'
+    )
+    url = live_url(
+        serve(leaf_page("Release 4.2", markup), packages=(EXAMPLE_VERDICT,))
+    )
+    page = open_page(browser, url)
+    ship, hold = choice(page, "verdict", "ship"), choice(page, "verdict", "hold")
+
+    with sending(page, "the first answer"):
+        ship.click()
+    expect(ship).to_have_attribute("aria-pressed", "true")
+    ship.click()
+    round_trip(page)
+    expect(ship).to_have_attribute("aria-pressed", "true")
+    with sending(page, "the changed answer"):
+        hold.click()
+    expect(hold).to_have_attribute("aria-pressed", "true")
+    assert decisions(serve.page_dir) == [("verdict", "ship"), ("verdict", "hold")]
 
 
 def test_an_event_that_reaches_nobody_is_its_elements_failure(browser, serve):

@@ -1,58 +1,65 @@
-"""Detecting when another copy of Leaf replaces the running process's install in
-place (`LoadedCopy`, `CopyReplaced`).
+"""Loading the whole of this copy of Leaf into a process that can outlive it.
 
-Long-running Leaf processes — page servers, Codex's delivery adapter, and between-turn
-watches — outlive the hooks that start them and check here on each pass whether to
-hand over to the copy now at their path."""
+Codex, Pi and Antigravity update Leaf by replacing its directory in place, so a module
+imported afterwards would come from the new copy. A page server, Codex's delivery
+adapter, and Pi's watch and pages follower outlive the hooks that start them, so each
+calls `load_copy` as it starts. From then on it runs the copy it loaded, whatever stands
+at its path. `reconnect` says how a session moves to the new copy."""
 
-from __future__ import annotations
+import os
+from pathlib import Path
 
-from leaf.base import state
-from leaf.base.state import still_named
+import leaf
+from leaf.base.refusals import Refused
 
-
-class LoadedCopy:
-    """The copy of Leaf this process loaded, held so that a process that outlives
-    the hooks that start it can tell once another copy stands at its path
-    (`replaced`): a page server and Codex's delivery adapter then hand over to it,
-    and a watch between turns lets a newer watch from that copy take over
-    (`session.watch_between_turns`).
-
-    Codex and Antigravity update a copy by replacing the `PLUGIN_ROOT` directory
-    itself, changing its inode; Pi resets its git clone and runs `git clean -fdx`,
-    removing `.venv` (`session-lifetime.md`, "Which Leaf runs a session"). Holding
-    an open descriptor on `PLUGIN_ROOT` detects directory replacement for every
-    harness with no false trigger when Claude Code deletes an old versioned cache
-    copy (whose `.venv` may disappear before its directory during `rm -rf`).
-    Holding an open descriptor on `.venv` only in git clones detects Pi's clean in
-    place. Asking Git which commit the copy holds would take a process each pass,
-    would not work without `.git`, and would answer between Pi's reset and its
-    clean, when a successor's environment would still be deleted. Claude Code
-    installs an update at a new path instead, and the hooks of a session that runs
-    it move the session's servers there (`reconnect`)."""
-
-    def __init__(self) -> None:
-        self._root = state.PLUGIN_ROOT
-        self._dir, self._venv = state.LOADED_COPY_FDS
-
-    def replaced(self) -> bool:
-        """Whether another copy now stands at this copy's path: either `PLUGIN_ROOT`
-        was replaced in place (Codex, Antigravity), or a git clone's `.venv` was
-        removed in place (Pi). Between the two renames that replace a copy,
-        `PLUGIN_ROOT` is absent and this returns False."""
-        if not self._root.is_dir():
-            return False
-        if self._dir is not None and not still_named(self._dir, self._root):
-            return True
-        return self._venv is not None and not still_named(
-            self._venv, self._root / ".venv"
-        )
+# What no module of `leaf` imports at its top, since a hook loads that module and every
+# hook would wait for it, and the backend AnyIO imports as a server answers its first
+# request. Playwright is left out: only a command drives a browser.
+_IMPORTED_AS_NEEDED = (
+    "anyio._backends._asyncio",
+    "jmespath",
+    "markdown_it",
+    "mdit_py_plugins.tasklists",
+    "psutil",
+    "regress",
+    "tree_sitter",
+    "tree_sitter_javascript",
+    "uvicorn",
+    "websockets.sync.client",
+)
 
 
-class CopyReplaced(Exception):
-    """A watch between turns has found another copy in place of the copy it loaded
-    (`LoadedCopy.replaced`), as Pi puts one there when it updates its clone, and has
-    stopped reading pages and let its lease go for that copy's watch to take
-    (`hooks.main`). It is defined here rather than beside the watch so that
-    `hooks.main` catches it without importing the watch, which a hook in a session
-    holding no page never loads."""
+def _standing() -> list[tuple[int, int] | None]:
+    """What moves as another copy takes this one's path: the directory itself, or, in a
+    git clone an update resets, the log of its commits."""
+    root = Path(__file__).resolve().parents[3]
+    reading = []
+    for path, field in ((root, "st_ino"), (root / ".git/logs/HEAD", "st_mtime_ns")):
+        try:
+            stat = os.stat(path)
+        except (FileNotFoundError, NotADirectoryError):
+            reading.append(None)
+        else:
+            reading.append((stat.st_dev, getattr(stat, field)))
+    return reading
+
+
+# `__main__` imports this module first, so this reading precedes every other import.
+_AT_START = _standing()
+
+
+def load_copy() -> None:
+    """Import every module of `leaf` and of its environment that this process may use,
+    and refuse to go on where another copy took this one's place meanwhile. What the
+    process read of its copy before this call, such as which Leaf it is
+    (`layer.payload_provenance`), is then all of one copy."""
+    import importlib
+    import pkgutil
+
+    for module in pkgutil.walk_packages(leaf.__path__, "leaf."):
+        if module.name != "leaf.__main__":
+            importlib.import_module(module.name)
+    for name in _IMPORTED_AS_NEEDED:
+        importlib.import_module(name)
+    if _standing() != _AT_START:
+        raise Refused("Leaf was updated as this process started")

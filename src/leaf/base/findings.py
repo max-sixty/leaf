@@ -274,7 +274,6 @@ _SERVES = "every page Leaf activates can be served and loads its runtime"
 _ONE_ID = "each id names one element for comments and commands to reach"
 _RUNTIME_NAMES = "the runtime's own ids and markers name only what it wrote"
 _DECIDES = "each decision the user makes is recorded and reads back as made"
-_SUGGESTS = "a suggestion the user decides changes exactly the words it shows"
 _REFERS = "each reference a widget makes reaches the element it names"
 _DATA = "each widget reads the data its markup names, in its declared contract"
 _UNSTYLED = "the page looks as its source says, whatever its threads hold"
@@ -883,31 +882,19 @@ _TEXT = {
         _SERVES, lambda at, v: f"{v['path']} is not UTF-8: {v['error']}"
     ),
     # A sample's initial history, read from the JSON script its template names.
-    "sample-source-both": _refuses(
-        _SAMPLED,
-        lambda at, v: "use either data-sample-events or data-sample-threads, not both",
+    "sample-history": _fixture(
+        lambda v: (
+            " must name one inline script here holding a JSON array of events:"
+            f" {v['error']}"
+        )
     ),
-    "sample-script": _fixture(
-        lambda v: " must name one script in the markup declaring its template"
-    ),
-    "sample-script-type": _fixture(
-        lambda v: " needs an inline application/json script"
-    ),
-    "sample-json": _fixture(lambda v: f": invalid JSON: {v['error']}"),
-    "sample-array": _fixture(lambda v: " must contain an array of event objects"),
     "fixture-ts": _fixture(lambda v: "ts must be an ISO timestamp with a time zone"),
     "fixture-id-repeated": _fixture(lambda v: f"event id {v['id']!r} already exists"),
-    "fixture-id-taken": _fixture(
-        lambda v: f"event id {v['id']!r} is already a document or message widget id"
-    ),
     "fixture-media": _fixture(
         lambda v: "; ".join(Finding.loads(found).said for found in v["findings"])
     ),
     "fixture-markup": _fixture(
         lambda v: f"{v['kind']} markup doesn't validate:\n{_listed(v['findings'])}"
-    ),
-    "fixture-ids-taken": _fixture(
-        lambda v: f"message widget ids already taken by events: {json_value(v['ids'])}"
     ),
     "fixture-event": _fixture(
         lambda v: "; ".join(Finding.loads(found).said for found in v["findings"])
@@ -1222,10 +1209,6 @@ _TEXT = {
     "duplicate-ids": _refuses(
         _ONE_ID, lambda at, v: f"duplicate ids: {json_value(v['ids'])}"
     ),
-    "spaced-ids": lambda at, v: (
-        f"ids containing whitespace, which HTML forbids in an id: {json_value(v['ids'])};"
-        " a comment anchors on the whole id, so rename it before a thread holds it"
-    ),
     "reserved-ids": _refuses(
         _RUNTIME_NAMES,
         lambda at, v: f"ids in the runtime's own lf- namespace: {json_value(v['ids'])}",
@@ -1347,12 +1330,6 @@ _TEXT = {
             f'{_line(at, v)}: {v["attr"]}="{v["target"]}" names no element on this page'
         ),
     ),
-    "ambiguous-data-binding": _refuses(
-        _DATA,
-        lambda at, v: (
-            f"{_line(at, v)}: input {v['input']!r} binds both an external source and widget output"
-        ),
-    ),
     "output-contract": _refuses(
         _DATA,
         lambda at, v: (
@@ -1369,20 +1346,11 @@ _TEXT = {
             " would do nothing"
         ),
     ),
-    "nested-suggestion": _refuses(
-        _SUGGESTS, lambda at, v: f"{_line(at, v)}: suggestions don't nest"
-    ),
     "empty-suggestion": _refuses(
         _ANSWERABLE,
         lambda at, v: (
             f"{_line(at, v)}: needs a <lf-old> (what it replaces), a <lf-new> (what it"
             " proposes), or both"
-        ),
-    ),
-    "repeated-slot": _refuses(
-        _SUGGESTS,
-        lambda at, v: (
-            f"{_line(at, v)}: carries {v['count']} <{v['slot']}> children, one at most"
         ),
     ),
     "unknown-thread": lambda at, v: (
@@ -1397,21 +1365,7 @@ _TEXT = {
             f" {_seat(v['then'])}; use a new source id for the new meaning"
         ),
     ),
-    "file-contract": _refuses(
-        _DATA,
-        lambda at, v: (
-            f"source {v['source']!r} is a file the page binds, a 'text-document', but"
-            f" {_seat(v['seat'])} reads it as {v['seat']['contract']!r}; bind that"
-            " input to another source, or show the file in an input that reads"
-            " 'text-document'"
-        ),
-    ),
     # Message markup, which no revision settles.
-    "message-settlement": lambda at, v: (
-        f"{at} proposes a change inside a message, where deciding it changes only the"
-        " message's own words and no revision writes it into the page; to propose a"
-        " change to the page, put it in the page's next revision"
-    ),
     "message-style": _refuses(
         _UNSTYLED,
         lambda at, v: (
@@ -1545,10 +1499,6 @@ _TEXT = {
     "attributes-schema": _declared(
         lambda v: f"attributes are not a valid JSON Schema: {v['reason']}"
     ),
-    "invalid-example": _declared(
-        lambda v: f"`example` is invalid: {Finding.loads(v['finding']).said}",
-        keeps=None,
-    ),
     "data-input": _declared(
         lambda v: {
             "inputs": "its body is the text of its `value` input when the markup"
@@ -1580,14 +1530,6 @@ _TEXT = {
     ),
     "reading-role-attr": _declared(
         lambda v: f"`reading-role` {v['role']} instances require a string {v['attr']}"
-    ),
-    "data-source": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) source attribute `{v['attr']}` is"
-            " not declared a string, so only `leaf data`'s own grammar checks the"
-            " names it holds"
-        ),
-        keeps=None,
     ),
     # Its conditions, read against its own attributes.
     "predicate-schema": _declared(
@@ -1787,10 +1729,6 @@ _TEXT = {
         lambda v: "a stylesheet dependency must have CSS MIME type"
     ),
     "css-not-utf8": _captured(lambda v: "CSS is not UTF-8"),
-    "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "manifest-digest": _captured(
-        lambda v: "captured manifest digest does not match revision"
-    ),
     "layer-import-remote": lambda at, v: (
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"
@@ -2074,11 +2012,11 @@ _TEXT = {
         ),
     ),
     # A task, a start and an ending (`work.task_error`).
-    "unknown-plan-item": _refuses(
+    "unknown-parent-task": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} names no task or question on this page; name an id from"
-            " `leaf page state`, or write a new step as a `task` with its title"
+            f"{v['parent']!r} is not a task you opened on this page; --parent takes the"
+            " `id` that `leaf task create` or `leaf thread reply --task` printed"
         ),
     ),
     "unowed-start": _refuses(
@@ -2179,7 +2117,7 @@ _TEXT = {
         )
         + f" still on it; run `leaf page claim {v['page']}` to take it back"
     ),
-    # `delivery read` acknowledging a delivery's single or final part
+    # `delivery read` acknowledging the delivery it printed
     # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
@@ -2188,6 +2126,10 @@ _TEXT = {
     "delivery-partly-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged except on a page that refused it:"
         f" {v['refusal']}"
+    ),
+    # `delivery read` leaving out a page (`delivery.read_delivery`):
+    "delivery-page-unread": lambda at, v: (
+        f"left out and not acknowledged, {v['page']}: {v['error']}"
     ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
@@ -2215,14 +2157,12 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    # A page a background follow refused (`vendoring.follow_copy`), with why.
-    "page-unreadable": lambda at, v: f"{v['page']}: {v['error']}",
     "server-stays-stopped": lambda at, v: (
         f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
         " it again."
     ),
     "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays stopped;"
+        f"{v['page']}'s server has no live session owner, so it stays down;"
         f" `leaf server start {v['page']}` serves it for this one."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf

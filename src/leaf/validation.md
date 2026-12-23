@@ -42,8 +42,8 @@ These are the decisions behind them:
 - **`lf-` and `data-lf-` names are Leaf's**, for the names it uses now and any it adds
   later. The exception is the `lf-` classes that Leaf offers for pages to write in their
   own markup (`structure.AUTHORED_CLASSES`).
-- **An element and an event can't share an id**, because a command that takes an id
-  accepts either.
+- **On a page, an element and an event can't share an id**, because a command that takes
+  an id accepts either.
 - **The past never vetoes a revision.** Wording, placement and vocabulary may all
   change. The check says which threads would move ([events.md,
   "Revisions"](events.md#revisions)), and activation records the moves together with the
@@ -154,7 +154,7 @@ is only evidence, since it can differ from what a widget draws. It is used to:
   (`anchor_capture.capture_anchor`);
 - move a thread as a revision activates. An open thread goes to its element when the
   files held its quote before and no longer do, and is detached when the element has
-  gone too (`source_history.revision_reanchors`);
+  gone too (`source_history.revision_moves`);
 - tell the agent about a selection in data. A change to data makes no revision and moves
   no thread. An anchor with an `identity` follows its subject from one value to the next
   ([events.md, "Anchors"](events.md#anchors)). When the new value no longer holds the

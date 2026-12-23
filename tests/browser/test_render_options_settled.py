@@ -54,17 +54,18 @@ def test_a_reconnected_settled_question_restores_its_comparison_reading(browser,
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     compare_with(page, 1)
     expect(page.locator("#transport .lf-settled-diff")).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="decision"] .lf-tabdiff')).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("")
+    decision = page.locator('[aria-controls="decision"]')
+    expect(decision).to_have_attribute("data-lf-tab-mark", "changed")
+    expect(decision).to_have_accessible_description(re.compile("^1 change"))
+    expect(page.locator('[aria-controls="notes"]')).not_to_have_attribute(
+        "data-lf-tab-mark", "changed"
+    )
     # Version-diff counts wear neutral chip ink/ground, never the user's green.
     chip_bg = token_colour(page, "--lf-chip")
     chip_ink = token_colour(page, "--lf-ink-2")
-    for chip in (
-        page.locator("#transport .lf-settled-diff"),
-        page.locator('[aria-controls="decision"] .lf-tabdiff'),
-    ):
-        expect(chip).to_have_css("background-color", chip_bg)
-        expect(chip).to_have_css("color", chip_ink)
+    chip = page.locator("#transport .lf-settled-diff")
+    expect(chip).to_have_css("background-color", chip_bg)
+    expect(chip).to_have_css("color", chip_ink)
 
     page.evaluate("""() => {
         window.detachedViews = document.getElementById('views');
@@ -76,7 +77,7 @@ def test_a_reconnected_settled_question_restores_its_comparison_reading(browser,
     page.evaluate("() => document.querySelector('main').append(window.detachedViews)")
     expect(page.locator("#transport .lf-settled")).to_have_count(1)
     expect(page.locator("#transport .lf-settled-diff")).to_have_count(0)
-    expect(page.locator('[aria-controls="decision"] .lf-tabdiff')).to_have_text("")
+    expect(decision).not_to_have_attribute("data-lf-tab-mark", "changed")
 
 
 def test_settled_options_collapse_without_going_out_of_reach(browser, serve):

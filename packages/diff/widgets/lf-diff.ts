@@ -683,6 +683,22 @@ const standIn = (key: string, data: SourceProps) => {
   return own && own !== key ? [own, head] : [head];
 };
 
+export function patchHolds(patch: InputReading<DataUnifiedDiff>, key: string): boolean {
+  const records = recordsOf({ value: patch });
+  if (!records || !("files" in records)) return false;
+  const coordinate = readDiffCoordinate(key);
+  const file = findDiffFile(
+    records.files.flatMap((source) =>
+      "file" in source ? [{ file: source.file, record: source.file.record }] : [],
+    ),
+    coordinate,
+  )?.file;
+  return Boolean(
+    file &&
+    (findDiffLine(sourceLines(file), coordinate) ?? expansionForLine(file, coordinate)),
+  );
+}
+
 function operationWord(record: FileSummary) {
   return record.operation === "add"
     ? "added"
@@ -1976,7 +1992,7 @@ const ConnectFile = Schema.Struct({
 });
 type ConnectFile = typeof ConnectFile.Type;
 
-// While a file's row cuts its path short, its `title` is the whole path, computed
+// While a file's row cuts its path short, its `title` is its whole text, computed
 // lazily on pointer entry; a path the row shows whole has none. A part is cut where
 // its words run past its box, measured by a Range to the layout unit (`scrollWidth`
 // rounds to whole pixels, while the ellipsis is drawn for a fraction of one).
@@ -1999,8 +2015,21 @@ const meetRow = (event: Event) => {
   if (past > 0) scrollerFor(fold).scrollBy({ top: -past, behavior: "instant" });
 };
 
+const answering = ({ type, target }: Event) => {
+  if (!(target instanceof Element)) return;
+  const outlet = target.closest(".lf-diff-file-thread-outlet");
+  const stuck = document.querySelector(".lf-diff-answering");
+  if (stuck !== outlet || (type === "pointerdown" && !stuck?.matches(":focus-within")))
+    stuck?.classList.remove("lf-diff-answering");
+  const writing = target.closest("[data-lf-anchored-comment-box-row]");
+  if (type === "focusin" && outlet && writing)
+    if (outlet.getBoundingClientRect().top > innerHeight)
+      outlet.classList.add("lf-diff-answering");
+};
+
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
-// file's row, taps on a Comment that slid from under the finger and lazy path tooltips.
+// file's row or in its conversation, taps on a Comment that slid from under the finger and
+// lazy path tooltips.
 // What a datum is called and what stands for one not drawn are the module's
 // (`datumLabel`, `standIn`).
 //
@@ -2065,6 +2094,8 @@ const Connect = Mount.makeStream(
         body.addEventListener("beforematch", matched);
         body.addEventListener("touchend", lifted, { passive: false });
         body.addEventListener("click", meetRow);
+        body.addEventListener("focusin", answering);
+        body.addEventListener("pointerdown", answering);
         body.addEventListener("pointerenter", entered, {
           capture: true,
           passive: true,
@@ -2106,6 +2137,8 @@ const Connect = Mount.makeStream(
             body.removeEventListener("beforematch", matched);
             body.removeEventListener("touchend", lifted);
             body.removeEventListener("click", meetRow);
+            body.removeEventListener("focusin", answering);
+            body.removeEventListener("pointerdown", answering);
             body.removeEventListener("pointerenter", entered, true);
           }),
         );
@@ -2199,42 +2232,44 @@ const Tell = Mount.makeStream(
 // The view
 // ---------------------------------------------------------------------------
 
-// A path separates ancestors, the immediate parent, and the basename. A narrow row
-// elides ancestors first so repeated basenames keep their distinguishing parent; a
-// rename shares the space between both basenames before folders (styles/diff-drawn.css).
+// A path separates its folders from the basename. A narrow row cuts folders first, from
+// their start, so repeated basenames keep the folders nearest them; a rename shares the
+// space between both basenames before folders (styles/diff-drawn.css).
 // Where a path wraps, as in a rename's row, it breaks after its slashes before
 // anywhere else: with no break in it but the one the stylesheet forces, a narrow row
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
 // opportunity.
-function pathParts(h: H, path: string) {
+function pathParts(h: H, path: string, cut?: "ltr") {
   const slash = () => h.wbr.class("lf-diff-break");
-  const parts = path.split("/");
-  const base = parts.pop() ?? "";
-  const parent = parts.pop();
+  const folders = path.split("/");
+  const base = folders.pop();
+  const dirs = folders.flatMap((folder) => [`${folder}/`, slash()]);
+  const whole = () => h.bdi.attr("dir", "ltr");
   return [
-    parts.length
-      ? h.span
-          .class("lf-diff-dir lf-diff-dir-ancestor")
-          .children(parts.flatMap((part) => [`${part}/`, slash()]))
+    dirs.length ? h.span.class("lf-diff-dir").children(whole().children(dirs)) : null,
+    base
+      ? h.span.class("lf-diff-base").attr("dir", cut).children(whole().children(base))
       : null,
-    parent !== undefined
-      ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
-      : null,
-    parent !== undefined ? slash() : null,
-    h.span.class("lf-diff-base").children(h.bdi.attr("dir", "ltr").children(base)),
   ];
 }
 
+const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
 function filePath(h: H, { path, previousPath }: FileSummary) {
+  const [before, after] = [basename(previousPath ?? ""), basename(path)];
+  const moved = before === after && path.includes("/");
+  const source = (moved && previousPath?.slice(0, -after.length)) || previousPath;
+  const apart = [...before].findIndex((letter, at) => letter !== after[at]);
+  const cut = apart >= 0 && apart < before.length / 2 ? "ltr" : undefined;
   return h.span
     .key(JSON.stringify([path, previousPath ?? null]))
     .class("lf-diff-path")
     .children(
-      previousPath
+      source
         ? [
-            h.span.class("lf-diff-source-path").children(pathParts(h, previousPath)),
+            h.span.class("lf-diff-source-path").children(pathParts(h, source, cut)),
             h.span.class("lf-diff-arrow").children(" → "),
-            h.span.class("lf-diff-destination-path").children(pathParts(h, path)),
+            h.span.class("lf-diff-destination-path").children(pathParts(h, path, cut)),
           ]
         : pathParts(h, path || UNNAMED),
     );
@@ -3073,7 +3108,14 @@ function outputOf(props: DiffProps, derived: Derived): DataFileList | null {
     ...(props.singleFile && derived.active !== null ? { current: derived.active } : {}),
     files: derived.entries.map(({ path, record }) => {
       const said = status(record.operation);
-      return { path, key: fileKey(path), ...(said ? { status: said } : {}) };
+      const { additions, deletions } = record;
+      return {
+        path,
+        key: fileKey(path),
+        ...(said && { status: said }),
+        ...(additions !== undefined && { additions }),
+        ...(deletions !== undefined && { deletions }),
+      };
     }),
   };
 }
@@ -3506,6 +3548,7 @@ export const Diff = Html.component({
       // The file inventory, which a navigator beside the diff lists.
       report: (model, props) => ({
         files: filesOf(model, props),
+        patch: props.value?.value ?? null,
       }),
     },
     summaryHost: {

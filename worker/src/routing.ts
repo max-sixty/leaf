@@ -199,7 +199,7 @@ export function containerId(sessionId: string, scope: string): string {
 }
 
 /** Ask a visitor's session object, naming the record scope its id begins with, so that
- * an object on a release with another scope can refuse (`LeafSession`). */
+ * an object on a release with another scope can refuse (`VisitorSession`). */
 export function askSession(
   env: Env,
   containerId: string,
@@ -272,7 +272,7 @@ export const COPY_KEPT = 7 * 24 * 60 * 60;
 /** The cookies that lead back to a visitor's own copy: their session, and the scope at
  * which they made this page, and each other one marked in the `held` Cookie header, their
  * own. Each answer from the copy renews them together, since one object holds all of the
- * visitor's pages, and they end before it does (`LeafSession.alarm`), so no request names
+ * visitor's pages, and they end before it does (`VisitorSession.alarm`), so no request names
  * a deleted copy. */
 export function copyCookies(
   sessionId: string,

@@ -114,7 +114,7 @@ records and keeps them, with the plugin install's output, under
 `leaf-website-dev`, at <https://leaf-website-dev.maxsixty.workers.dev>, runs the same
 Worker, container image, credential proxy, and agent journey as production. It has its
 own Worker, container application, Durable Objects, and Analytics Engine dataset
-(`leaf_website_events_dev`), and shares only the rate-limit namespace with production.
+(`leaf_website_events_dev`), and shares only its rate-limit namespaces with production.
 
 Deploy the current checkout, uncommitted changes included:
 
@@ -138,7 +138,7 @@ CLOUDFLARE_API_TOKEN=... OPENAI_API_KEY=... pnpm run deploy:dev
 A push to `main` that changes the site runs `publish-site`; the workflow's `paths`
 list says which files count. Just before the deploy it adds the files of the release
 leaf.page answers as, which that release's own run saved as an artifact
-(`leaf-dev site carry`). The new version answers as that release for its first two
+(`leaf-dev site carry`). The new version answers as that release for its first five
 minutes, while the upload reaches Cloudflare's edges, and holds both releases' files
 until the next deploy. If those files are missing, the deploy goes out without them,
 opens at once, and leaves most visitors who arrive during it on a page that couldn't
@@ -213,10 +213,16 @@ against the rate limits below.
 
 Revert the change on `main` and land the revert. The revert touches the same files, so
 its push runs `publish-site`, which deploys it as a new release through the same checks.
-A deploy reaches an open tab only once its visitor reloads or acts, and for its first two
+A deploy reaches an open tab only once its visitor reloads or acts, and for its first five
 minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert moves the page
 protocol or the session store's format (`worker/src/store-format.json`).
+
+Where the change added a session class, keep that class in the revert: every class
+`worker/src/index.ts` exports, every migration in `worker/wrangler.toml`, and the
+container and `PAGES` bindings that name the new one. Cloudflare refuses a deploy that
+stops exporting a class whose objects it holds. Delete the class it replaced later, in a
+deploy of its own.
 
 Do not use `wrangler rollback`. It reactivates an earlier Worker version without its
 Durable Object migrations, so a version from before a migration names a session class

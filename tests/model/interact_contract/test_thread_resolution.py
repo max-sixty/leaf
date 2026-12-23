@@ -576,6 +576,7 @@ def test_a_gesture_at_a_coordinate_reaches_only_the_answers_still_in_force_there
             "verb": "decide",
             "detail": {"outcome": outcome},
             "meaning": {"unit": "sug-a", "depends": list(depends), "answer": answer},
+            "facts": {},
         }
 
     comments = [{"kind": "comment", "id": "c1"}, {"kind": "comment", "id": "c2"}]
@@ -695,6 +696,7 @@ def test_every_change_to_a_threads_resolution_reaches_its_membership():
                     "verb": "decide",
                     "detail": {},
                     "meaning": {"unit": "w", "depends": [*step[2]], "answer": step[1]},
+                    "facts": {},
                 }
                 in_force.append(event["id"])
             elif step[0] == "undo":

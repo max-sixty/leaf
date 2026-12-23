@@ -28,7 +28,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from leaf.base.claims import claim_path, remove_claim
-from leaf.base.detached import Handshake, StartRefused, starting_detached
+from leaf.base.detached import (
+    Handshake,
+    StartRefused,
+    StillStarting,
+    starting_detached,
+)
 from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import (
     claim_harness,
@@ -37,6 +42,7 @@ from leaf.base.harness import (
 )
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import (
+    ServerChanging,
     end_if_terminated,
     lock_is_held,
     page_locked,
@@ -44,6 +50,7 @@ from leaf.base.leases import (
     serving_locked,
     take_lease,
 )
+from leaf.base.loaded_copy import load_copy
 from leaf.base.locations import paths_same
 from leaf.base.machine import caller_exited, user_instructions
 from leaf.base.refusals import Refused
@@ -359,6 +366,7 @@ class TemporaryPageServer:
     ) -> None:
         from leaf.serving.http import page_endpoint
 
+        self.page_dir = page_dir
         self.token = token or secrets.token_urlsafe(16)
         self.httpd = LeafHTTPServer(
             ("127.0.0.1", port),
@@ -377,7 +385,7 @@ class TemporaryPageServer:
 
     @property
     def url(self) -> str:
-        return f"{self.origin}/?t={self.token}"
+        return page_url(self.page_dir, "127.0.0.1", self.port, self.token)
 
     @property
     def running(self) -> bool:
@@ -541,9 +549,9 @@ def _reuse_differs(
 def _stop_for_replacement(
     page_dir: Path, host: str | None, persistent: bool, harness: Harness | None
 ) -> None:
-    """Stop the running server only after checking the page, host and ownership.
-    Restore the service record after the stop so the previous owner can revive
-    it if the new start fails."""
+    """End the running server only after checking the page, host and ownership. The
+    page stays to be served, so its owner's watcher revives it if the new start
+    fails."""
     if host:
         page_access(page_dir, host)
     check_servable(page_dir)
@@ -551,10 +559,7 @@ def _stop_for_replacement(
         refuse_held(page_dir, harness)
     service = read_service(page_dir)
     assert service is not None
-    try:
-        _stop(page_dir)
-    finally:
-        write_service(page_dir, service)
+    _end_for_replacement(page_dir, service)
 
 
 def _reuse_server(
@@ -581,16 +586,24 @@ def _reuse_server(
 
 
 def _take_server_lease(page_dir: Path):
-    """Take the process lease after checking reuse under the page lock."""
+    """Take the process lease after checking reuse under the page lock.
+
+    A holder the page's record doesn't name is a server on its way out, as one is
+    whose stop or replacement was cut short, so this waits for it to exit."""
 
     def clear_identity(held):
         held.truncate(0)
         held.flush()
 
-    lease = take_lease(page_dir / SERVER_LOCK, prepare=clear_identity)
-    if lease is not None:
-        return lease
-    if SERVICE.others(page_dir / SERVICE_FILE):
+    while True:
+        lease = take_lease(page_dir / SERVER_LOCK, prepare=clear_identity)
+        if lease is not None:
+            return lease
+        others = SERVICE.others(page_dir / SERVICE_FILE)
+        if others or running_server(page_dir) is not None:
+            break
+        time.sleep(0.05)
+    if others:
         # Its record is of a shape this Leaf doesn't read, so no start can reuse
         # the server or ask it to stop; a stop removes that record (`cmd_stop`).
         raise Refused(
@@ -643,9 +656,7 @@ def preparing_delivery(
 
 
 def claim_for_harness(page_dir: Path, harness: Harness) -> None:
-    """Prepare `harness`'s delivery and publish its claim on `page_dir`, under the
-    page's serving lock (`leases.serving_locked`): a claim made while a change to
-    the page's server runs, such as a restart, waits for it."""
+    """Prepare `harness`'s delivery and publish its claim on `page_dir`."""
     claim = prepare_claim(harness, page_dir)
     with (
         preparing_delivery(harness),
@@ -679,7 +690,7 @@ def handoff_page(page_dir: Path) -> dict:
     caller can repair it with `page init`)."""
     from leaf.records.activity import answer_command
     from leaf.records.event_contracts import write_refusal
-    from leaf.records.revisioning import activate_source
+    from leaf.records.revisioning import activated_page
     from leaf.serving.served_state.context import read_page
     from leaf.serving.served_state.page import read_served_page
 
@@ -690,8 +701,7 @@ def handoff_page(page_dir: Path) -> dict:
     instructions = user_instructions()
     # A page the agent moved here since `page init` isn't hidden yet.
     hide_from_git(page_dir)
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
         context = read_page(page_dir, page.events)
         served = read_served_page(context).state
         owed = context.work.answers
@@ -724,17 +734,18 @@ def _refuse_other_owned(
     if not held or any(paths_same(page, page_dir) for page in held):
         return
     options = [
-        "close each page you have finished with `leaf page close <page>`",
-        f"pass `--alongside` to hold {page_dir} too",
+        "for a second page the user will use, `--alongside`",
+        "close each finished page with `leaf page close <page>`",
     ]
     if offer_persistent:
-        options.append(
-            "pass `--lifetime persistent` to serve it unclaimed, "
-            "so its input reaches no session and only `leaf server stop` ends it"
+        options.insert(
+            0,
+            "to try a copy out, `--lifetime persistent` serves it and no session "
+            "hears its input, until `leaf server stop`",
         )
     raise Refused(
         f"this session already holds {', '.join(map(str, held))}; "
-        f"{', '.join(options[:-1])}, or {options[-1]}"
+        f"{'; '.join(options[:-1])}; or {options[-1]}"
     )
 
 
@@ -788,7 +799,7 @@ def cmd_close(page_dir: Path) -> dict:
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
     from leaf.agents.presence import page_debt
-    from leaf.log.event_log import read_events
+    from leaf.base.event_reader import read_events
     from leaf.records.activity import unanswered
 
     with _dropping_claim(page_dir, "close") as claim:
@@ -840,8 +851,8 @@ def cmd_release(page_dir: Path) -> dict:
     released. When the log is readable, notes any unread input, answers owed, or
     open tasks left behind (`page-released-with-work`)."""
     from leaf.agents.presence import page_debt
+    from leaf.base.event_reader import read_events
     from leaf.base.refusals import PageUnreadable
-    from leaf.log.event_log import read_events
     from leaf.records.event_contracts import write_refusal
 
     left_behind = None
@@ -888,8 +899,9 @@ def cmd_serve(
     `harness` passes the claim its starter prepared (`prepared_claim`).
 
     A detached serve acts under the serving lock and delivery its starter holds
-    (`_starting_server`). `server run`, with no `handshake`, is its own starter, and
-    lets both go once it has committed, before it serves.
+    (`_starting_server`), and holds the lock with it until it serves or exits. `server
+    run`, with no `handshake`, is its own starter, and lets both go once it has
+    committed, before it serves.
     """
     from leaf.agents.delivery import retire_gone_deliveries
     from leaf.serving.handover_pass import HandoverPass
@@ -949,7 +961,8 @@ def cmd_serve(
                     claimed,
                     payload_provenance(include_path=True),
                 )
-                url = page_url(service["host"], service["port"], token)
+                load_copy()
+                url = page_url(page_dir, service["host"], service["port"], token)
 
             def commit() -> dict:
                 try:
@@ -1003,6 +1016,8 @@ def cmd_serve(
         held.close()
         if httpd is None or not announced:
             return
+        if handshake is not None:
+            handshake.stands()
         threading.Thread(target=publisher.run, daemon=True).start()
         threading.Thread(
             target=HandoverPass(page_dir).run, args=(publisher.moved,), daemon=True
@@ -1012,7 +1027,7 @@ def cmd_serve(
         threading.Thread(target=expire_observations, daemon=True).start()
         threading.Thread(
             target=stop_when_service_ends,
-            args=(page_dir,),
+            args=(page_dir, httpd.server_id),
             daemon=True,
         ).start()
         detail = None
@@ -1055,13 +1070,14 @@ def _starting_server(
     *,
     port: int | None = None,
     harness: Harness | None,
+    lock: int,
     acquire: bool = False,
     claim: dict | None = None,
     deadline: float | None = None,
 ):
-    """Prepare a private serving resource and expose its owner before accepting,
-    refusing a start that is not ready by `deadline`, a `time.monotonic()` reading,
-    for a caller that holds the page's serving lock (`leases.serving_locked`). A
+    """Prepare a private serving resource and expose its owner before accepting, or
+    leave the start to finish by itself at `deadline`, a `time.monotonic()` reading,
+    for a caller that holds the page's serving lock, `lock` (`leases.serving_locked`). A
     start that fails or is cancelled after it took `claim` stops that claim's
     service, and only where its server committed that claim (`_stop`)."""
     try:
@@ -1082,6 +1098,7 @@ def _starting_server(
             ],
             harness=harness,
             what=f"the server for {page_dir}",
+            lock=lock,
             deadline=deadline,
         ) as ready:
             yield PageStart(ready["url"], ready["claim"], page_dir, ready["fresh"])
@@ -1098,6 +1115,7 @@ def start_server(
     revive: bool = False,
     *,
     harness: Harness | None,
+    deadline: float | None = None,
 ) -> PageStart:
     """Start or reuse a server for `harness` without acquiring page ownership,
     under the page's serving lock (`leases.serving_locked`).
@@ -1107,11 +1125,20 @@ def start_server(
     while holding the page lock. Every revival retains the recorded
     address. One that waited for another change to the page's server finds what
     that change left, and reuses a server it started (`PageStart.fresh`).
+
+    A hook passes its `deadline`, and a revival not up by then goes on without it
+    (`detached.StillStarting`), still holding the serving lock.
     """
     with (
-        serving_locked(page_dir),
+        serving_locked(page_dir, deadline=deadline) as lock,
         _starting_server(
-            page_dir, host, persistent, revive, harness=harness
+            page_dir,
+            host,
+            persistent,
+            revive,
+            harness=harness,
+            lock=lock,
+            deadline=deadline,
         ) as started,
     ):
         pass
@@ -1119,12 +1146,7 @@ def start_server(
 
 
 @contextlib.contextmanager
-def claim_and_start(
-    page_dir: Path,
-    *,
-    prepared_claim: dict | None = None,
-    deadline: float | None = None,
-):
+def claim_and_start(page_dir: Path):
     """Prepare delivery and serving, expose their acquisition, then commit, under
     the page's serving lock (`leases.serving_locked`), which comes after delivery.
 
@@ -1132,24 +1154,18 @@ def claim_and_start(
     The caller captures its exact acquisition inside this context and exposes the
     URL only after exit confirms publication. Once accepted, cancellation cannot
     restore a superseded owner; the captured acquisition governs owner cleanup.
-
-    A caller whose environment does not imply the harness it acts for passes a
-    claim it prepared, and holds delivery preparation through this commit: a prompt
-    hook, whose payload names the session (`reconnect`). It also passes its own
-    `deadline`; a start not ready and confirmed by then, or one that would wait
-    past it for another change to the page's server, is refused.
     """
-    harness = claim_harness(prepared_claim) if prepared_claim else session_harness()
-    claim = prepared_claim
+    harness = session_harness()
+    claim = None
     delivery = contextlib.nullcontext()
-    if claim is None and harness is not None:
+    if harness is not None:
         claim = prepare_claim(harness, page_dir)
         delivery = preparing_delivery(harness)
     with (
         delivery,
-        serving_locked(page_dir, deadline=deadline),
+        serving_locked(page_dir) as lock,
         _starting_server(
-            page_dir, harness=harness, acquire=True, claim=claim, deadline=deadline
+            page_dir, harness=harness, lock=lock, acquire=True, claim=claim
         ) as ready,
     ):
         yield ready
@@ -1184,7 +1200,7 @@ def start_page(
         if not alongside:
             _refuse_other_owned(page_dir, harness, offer_persistent=True)
         delivery = preparing_delivery(harness)
-    with delivery, serving_locked(page_dir):
+    with delivery, serving_locked(page_dir) as lock:
         existing = running_server(page_dir)
         if existing is not None and (
             other_serving_leaf(page_dir) is not None
@@ -1197,6 +1213,7 @@ def start_page(
             persistent,
             port=port,
             harness=harness,
+            lock=lock,
             acquire=True,
             claim=claim,
         ) as started:
@@ -1274,24 +1291,45 @@ def _stop(
         time.sleep(0.05)
 
 
-def serving_incarnation(page_dir: Path) -> str:
-    """The server the page's service names or, where this Leaf reads no service, as
-    over a record a Leaf of another `SERVICE` shape wrote, the one the server lease
-    names (`server.running_server`)."""
-    if (service := read_service(page_dir)) is not None:
-        return service["server_id"]
-    try:
-        return (page_dir / SERVER_LOCK).read_text()
-    except FileNotFoundError:
-        return ""
+def _end_for_replacement(
+    page_dir: Path, service: ServiceRecord, deadline: float | None = None
+) -> None:
+    """End the server running `service`, if one is, for another to take its place, and
+    return once it has released its lease. The caller holds the page's serving lock.
+
+    The record goes on saying to serve the page throughout, unlike a stop's (`_stop`),
+    so a replacement cut short anywhere leaves what a dead server does: a page that its
+    session's watcher or next prompt serves again. It names another server until this
+    one has gone, which is what ends it (`server_lifetime.service_ended`). A hook past
+    its `deadline` is refused and leaves a running server serving; one that has asked
+    the server to end waits the second or two that takes."""
+    while True:
+        with page_locked(page_dir):
+            if (lease := take_lease(page_dir / SERVER_LOCK)) is not None:
+                release_lease(lease)
+                write_service(page_dir, service)
+                return
+            if running_server(page_dir) is not None:
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise ServerChanging(
+                        f"the hook had no time left to replace {page_dir}'s server"
+                    )
+                write_service(page_dir, {**service, "server_id": secrets.token_hex(16)})
+        time.sleep(0.05)
 
 
 @contextlib.contextmanager
-def restarting_server(page_dir: Path, harness: Harness | None):
-    """Hold a page's service down for the block, and start it again after, for the
+def restarting_server(
+    page_dir: Path,
+    harness: Harness | None,
+    *,
+    lock: int,
+    deadline: float | None = None,
+):
+    """Hold a page's server down for the block, and start it again after, for the
     session `harness` names.
 
-    The caller holds the page's serving lock (`leases.serving_locked`) from the
+    The caller holds the page's serving lock, `lock` (`leases.serving_locked`), from the
     reading that decided the restart, so nothing else starts or stops the page's
     server, or takes its claim, between this stop and this start: a stop made
     meanwhile waits, and then stops the server this started, a start or revival
@@ -1300,9 +1338,8 @@ def restarting_server(page_dir: Path, harness: Harness | None):
 
     `page init` rewrites a page's layer record inside this, since a server reads the
     record once, as it starts, and one an older Leaf started runs that Leaf's code.
-    The service goes down through a stop, which disables it. A watching `leaf wait`
-    goes on watching through the gap: a stopped service does not end a wait
-    (`session-lifetime.md`, "Lifetime").
+    The page stays to be served throughout (`_end_for_replacement`), and a watcher that
+    finds it down meanwhile waits for the serving lock and then finds the new server.
 
     Only an enabled service comes back, under its recorded lifetime and address; a
     stopped one stays stopped, and a page never served has nothing to hold down. A
@@ -1311,28 +1348,21 @@ def restarting_server(page_dir: Path, harness: Harness | None):
     (`service.refuse_held`). A session service comes back only for the session
     holding its claim, and claims nothing to do it: the claim is still that
     session's, and taking it again would reopen a turn the Stop hook closed. One
-    whose session has ended has no owner to come back for, so it is stopped and
-    stays stopped for the next `server start` to claim.
+    whose session has ended has no owner to come back for, so it stays down, as when
+    such a server retires, for the session's next prompt or a `server start`.
 
-    The service comes back only after a block that completed. The caller decides
-    whatever can refuse before it enters, while the page is still served; a block
-    that fails anyway, or is interrupted, leaves a page nobody vouches for, and a
-    server started over it could run this Leaf's code against the layer the page
-    kept. So the service stays stopped, and says so. A start the server then
-    refuses leaves the service enabled and down, as a dead server is, for a
-    watching `leaf wait` to revive or report.
+    A block that fails or is interrupted, or a start the server refuses, leaves the
+    page as a dead server does, for the holder's watcher or next prompt to serve again.
+    That start judges the page the block left as any start does (`http.page_endpoint`).
+    At a hook's `deadline` the start goes on by itself (`detached.StillStarting`).
     """
-    # Read under the page lock, which an accepted start holds until it has
-    # committed, so a start whose starter died after accepting it, letting the
-    # serving lock go, lands before this decides.
-    with page_locked(page_dir):
-        service = read_service(page_dir)
-        # A server runs over a record this version cannot read, as one an older
-        # Leaf started does.
-        unread = service is None and lock_is_held(page_dir / SERVER_LOCK)
-        if unread or (service and service["enabled"]):
-            refuse_held(page_dir, harness)
-        held = page_claim(page_dir)
+    service = read_service(page_dir)
+    # A server runs over a record this version cannot read, as one an older
+    # Leaf started does.
+    unread = service is None and lock_is_held(page_dir / SERVER_LOCK)
+    if unread or (service and service["enabled"]):
+        refuse_held(page_dir, harness)
+    held = page_claim(page_dir)
     if unread:
         # It has no lifetime this version could bring back, so it stops and stays
         # stopped.
@@ -1344,22 +1374,49 @@ def restarting_server(page_dir: Path, harness: Harness | None):
         yield
         return
     persistent = service["lifetime"] == "persistent"
-    comes_back = persistent or claim_is_active(held)
-    _stop(page_dir)
-    if not comes_back:
+    _end_for_replacement(page_dir, service, deadline)
+    if not persistent and not claim_is_active(held):
         note(Finding("server-unowned", values={"page": str(page_dir)}))
         yield
         return
     try:
         yield
     except BaseException:
-        note(Finding("server-stays-stopped", values={"page": str(page_dir)}))
+        note(Finding("server-down", values={"page": str(page_dir)}))
         raise
-    write_service(page_dir, service)
     try:
-        with _starting_server(
-            page_dir, persistent=persistent, revive=True, harness=harness
+        with (
+            contextlib.suppress(StillStarting),
+            _starting_server(
+                page_dir,
+                persistent=persistent,
+                revive=True,
+                harness=harness,
+                lock=lock,
+                deadline=deadline,
+            ),
         ):
             pass
     except StartRefused as error:
         raise Refused(f"the page's server did not start again: {error}") from error
+
+
+def move_server(page_dir: Path, server_id: str, lock: int) -> None:
+    """`server _move`: restart at its address, under this Leaf, the server
+    `server_id` names, which another copy started, as the hooks of the session holding
+    the page ask (`reconnect`). The caller holds the page's serving lock, `lock`.
+
+    A server another start put in its place keeps running, and a page this Leaf can't
+    serve stays with the server serving it. A restart that fails, as one another update
+    cuts short, leaves the page to be served, so the session's next prompt serves it or
+    says why it can't."""
+    held, service = page_claim(page_dir), read_service(page_dir)
+    if (
+        service is None
+        or service["server_id"] != server_id
+        or not claim_is_active(held)
+    ):
+        return
+    check_servable(page_dir)
+    with restarting_server(page_dir, claim_harness(held), lock=lock):
+        pass

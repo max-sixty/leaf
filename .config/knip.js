@@ -28,7 +28,7 @@ export default {
     // Boot, the public package API, and what pages, samples and exports load by URL.
     "browser/leaf.js",
     "browser/runtime/{widget-api,effect-widget,threads}.js",
-    "browser/runtime/{bootstrap,host/sample,base/offline-delivery,lib/copied-forms}.js",
+    "browser/runtime/{bootstrap,host/sample,base/offline-delivery,lib/copied-controls}.js",
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*,docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
     // The render check's probes, which Python calls by name, and the script an export

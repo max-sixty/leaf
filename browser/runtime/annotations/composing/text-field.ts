@@ -8,10 +8,10 @@
  * message's disabled checkbox, a rule as the rule, a table as its grid, an entity as
  * the character it names, an inline or display formula as Temml MathML
  * (readings/formulas.js), a picture as the picture, drawn after its source while the
- * caret is in it, and a link that leaves the page with the mark the page draws after
+ * caret is in it, and a link that leaves the page with the mark a message draws after
  * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
  * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
- * or a break's backslash, an entity's name, a formula's LaTeX, a picture's source) is
+ * backslash, an entity's name, a formula's LaTeX, a picture's source) is
  * hidden unless a caret touches the construct or a non-enclosing selection overlaps it;
  * mouse drags hold the current preview until mouseup so dragging across prose does not
  * reflow. A table's syntax shows while the caret or a non-enclosing selection is in the
@@ -26,31 +26,23 @@
  * (`markdownTokens`), never from a second grammar, so the preview and the message agree
  * on what is a link, a heading or code, Shift+Enter and pasted code continue the quotes
  * and list items the message will hold, and Tab nests a list item while Shift+Tab takes
- * an item or quote out a level (down to plain text, stopping at the margin in `file` mode).
+ * an item or quote out a level (down to plain text, stopping at a body's margin).
  * A fence is left as a code span is, by typing its marks, wherever the code's last line
  * ends, and the next words go below it (field-editor-settling.js, `fenceBreak`). Down from the
- * draft's last line leaves it too, and leaves the indented code a body reads
- * (field-editor-motion.js, `leaveCode`).
+ * draft's last line leaves it too (field-editor-motion.js, `leaveCode`).
  *
- * A field that edits words where they are shown, as a draft's does over its body, is
- * marked `file`, before its editor builds: its words read as the Markdown file the
- * body shows, so it draws a line break inside a paragraph as a space, Return splits a
- * paragraph or list item (falling back to a hard break inside inline markup such as
- * emphasis or a link), and Shift+Enter writes a hard break directly
- * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`). It draws each heading at its level's size and a
- * table in the table's type, as the body's reading face does (prose-face.css), and a
- * quote and a code block at the theme's insets, as the body does (rendered.css).
+ * A field that edits a Markdown body where the page shows it, as a draft's does, is
+ * marked `body`. It draws each heading at its level's size and a table in the table's
+ * type, as the body's reading face does (prose-face.css), and a quote and a code block at
+ * the theme's insets, as the body does (rendered.css).
  *
  * Every line of the source is a row, and every blank line a row of the words' height,
- * so each Return shows a line, Return at the start of a paragraph pushes it down a
- * blank line, and Return at the start of a heading or other non-paragraph block opens
- * a blank line above it (`newLine`). The user chose this for how
- * dependable it is: a line's height follows from the words alone, so no caret move,
- * click or selection lays a run out again. A body the field edits in place draws its
- * blocks by the same rule: a line of space for each source line it draws nothing for,
- * such as a blank line, a link's definition or a setext heading's underline, which
- * the field draws as a row of the words' height, a definition one row tall until the
- * caret comes to it, and touching where there is none (lib/markdown.js,
+ * so each Return shows a line. The user chose this for how dependable it is: a line's
+ * height follows from the words alone, so no caret move, click or selection lays a run
+ * out again. A body the field edits in place draws its blocks by the same rule: a line of
+ * space for each source line it draws nothing for, such as a blank line or a link's
+ * definition, which the field draws as a row of the words' height, a definition one row
+ * tall until the caret comes to it, and touching where there is none (lib/markdown.js,
  * `data-lf-gap` and `data-lf-trail`; draft.css). So the field has no gap to imitate
  * and no word moves as it opens (browser/AGENTS.md, "Editing something keeps it where
  * it stood and as it read"). The body's own rules
@@ -160,9 +152,11 @@
  * Leaf's key dispatcher owns submission and Escape. Return inserts a newline unless
  * its owner cancels `lf-edit-return` to reserve the press for submission. Android's
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
- * editing route is explicit. Shift+Enter inserts a line and continues each quote and
- * list item the caret stands in; on a line holding only their markers, it leaves the
- * innermost (`continueBlocks`, field-editor-blocks.js). A host the page marks `one-line`,
+ * editing route is explicit. A line begun with Return or Shift+Enter continues each quote
+ * and list item the caret stands in, and on a line holding only their markers, it leaves
+ * the innermost (`continueBlocks`, field-editor-blocks.js). In a list, Return begins the
+ * next item and Shift+Enter a line of the same one, and where the owner reserves Return,
+ * Shift+Enter begins the next item. A host the page marks `one-line`,
  * such as an option's title, holds one line: Shift+Enter inserts nothing, a line break
  * pasted or inserted any other way becomes a space, and its owner reserves Return. Mod+Z
  * and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
@@ -288,10 +282,10 @@ sheet.replaceSync(`
     background: var(--lf-code-inline-bg, var(--lf-chip)); border-radius: var(--lf-r-s);
     padding: var(--lf-code-inline-pad); box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
-  /* A file field's heading stands at its level's size and a table at the table's, as
-     the body it edits draws them (prose-face.css, \`h1\`, \`table\`). A message's
+  /* In a field editing a body, a heading stands at its level's size and a table at the
+     table's, as the body draws them (prose-face.css, \`h1\`, \`table\`). A message's
      heading is bold at its words' size. */
-  :host([file]) {
+  :host([body]) {
     & .lf-md-h1 { font-size: var(--lf-t-1); line-height: 1.16; letter-spacing: -0.014em; }
     & .lf-md-h2 { font-size: var(--lf-t-2); line-height: 1.25; letter-spacing: -0.008em; }
     & .lf-md-h3 { font-size: var(--lf-t-3); line-height: 1.3; }
@@ -340,7 +334,7 @@ sheet.replaceSync(`
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
   /* A picture fits the field as media fits its container on the page, centred on its
-     line (base.css), and the mark after a link that leaves the page is the page's
+     line (base.css), and the mark after a link that leaves the page is Leaf's
      own (surfaces.css). A display formula matches the body's typeset \`<pre>\`
      (readings/formulas.js, code-face.css) so opening a draft holding a math fence
      moves nothing. */
@@ -828,8 +822,7 @@ class LeafText extends HTMLElement {
       attributes: this.#contentAttributes(),
       returned: () => this.#returned(),
       oneLine: () => this.#oneLine,
-      // Words edited where a Markdown body shows them read as that body does.
-      message: () => !this.hasAttribute("file"),
+      body: () => this.hasAttribute("body"),
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
       revealed: (view, pos) => moveScrollerBy(this, this.#rowTravel(module, view, pos)),
@@ -1315,6 +1308,15 @@ class LeafText extends HTMLElement {
     if (composing) content.editContext = composing;
     this.#paintEmpty();
     this.#measureOverflow();
+  }
+
+  /** Where the caret stands, in client pixels. */
+  get caretBox(): Box {
+    const at = this.#view?.coordsAtPos(this.#range.head);
+    const { left, right, top, bottom } = at ?? this.#rest.getBoundingClientRect();
+    return !at && getComputedStyle(this).direction === "rtl"
+      ? { left: right - 1, right, top, bottom }
+      : { left, right: left + 1, top, bottom };
   }
 
   get selectionStart() {

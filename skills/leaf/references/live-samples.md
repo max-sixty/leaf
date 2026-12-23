@@ -109,9 +109,9 @@ message is opened again.
 ## A served page in a frame
 
 To show another page with its own lasting history, put it in a plain `<iframe>`. Build
-its address from the port in its `leaf page list` `url` and this page's own host name,
-so that the user's browser may open it:
-`` `${location.protocol}//${location.hostname}:${port}/` ``. Changing the address's
+its address from the port and path in its `leaf page list` `url`, without the key
+(`?t=…`), and this page's own host name, so that the user's browser may open it:
+`` `${location.protocol}//${location.hostname}:${port}${path}` ``. Changing the address's
 fragment to `#thread=<id>` opens a thread without a reload. To hear when the user
 presses Escape to leave the frame, greet it after each of its loads, at its own origin.
 It then sends this window a `message` whose data is

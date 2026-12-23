@@ -22,8 +22,8 @@
  * that release, so a tab still opening as a deploy lands isn't reloaded. A document
  * request names none, and gets the release the edge serves now (`answeringRelease`), or
  * the deployed one where that release lacks the page. A visitor's own page moves to the
- * deployed release as their container does (`LeafSession`), and a saved response serves
- * only the release whose container captured it.
+ * deployed release as their container does (`VisitorSession`), and a saved response
+ * serves only the release whose container captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -97,7 +97,7 @@ import {
 
 export interface Env {
   ASSETS: Fetcher;
-  PAGES: DurableObjectNamespace<LeafSession>;
+  PAGES: DurableObjectNamespace<VisitorSession>;
   WEBSITE_EVENTS: AnalyticsEngineDataset;
   CF_VERSION_METADATA: WorkerVersionMetadata;
   SOURCE_AGENT_RATE_LIMITER: RateLimit;
@@ -143,9 +143,9 @@ const CONTAINER_ENV = {
 // with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB.
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // How long a container keeps running after its visitor last did something, or their agent
-// last asked the model something (`LeafSession.alarm`). It is also the inactivity timeout,
-// which Cloudflare counts from when the object goes inactive, and without which it stops
-// the container soon after that.
+// last asked the model something (`VisitorSession.alarm`). It is also the inactivity
+// timeout, which Cloudflare counts from when the object goes inactive, and without which
+// it stops the container soon after that.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
 // The session object's key for when its visitor last came, noted at most once an hour,
 // since each note is a write.
@@ -162,10 +162,10 @@ const CONTAINER_POLL_MS = 100;
 // first, for this long.
 const CONTAINER_PLACING_MS = 15_000;
 const CONTAINER_PLACING_PAUSE_MS = 250;
-// An upload reaches Cloudflare's edges over some seconds, about 20 as measured on
+// An upload reaches Cloudflare's edges over some seconds, from 5 to 80 as measured on
 // leaf.page, and until then one browser's requests land on either version. So a version
 // opens, serving its own release, only once every edge should be running it.
-const SETTLING_MS = 2 * 60 * 1000;
+const SETTLING_MS = 5 * 60 * 1000;
 interface AcceptedEvent {
   event: Event;
   needsReply: boolean;
@@ -199,7 +199,7 @@ declare global {
  * deploy added is one the previous image doesn't have; and a visitor who keeps their
  * container busy would never reach the deployed release.
  */
-export class LeafSession extends DurableObject<Env> {
+export class VisitorSession extends DurableObject<Env> {
   private store: PageStore | null = null;
   // The start in progress, which every request arriving meanwhile waits on.
   private starting: Promise<void> | null = null;
@@ -588,6 +588,10 @@ export class LeafSession extends DurableObject<Env> {
     return this.forward(request);
   }
 }
+
+/** The class `VisitorSession` replaced, here until Cloudflare has deleted it. It answers
+ * the edges still on the version before, which an empty class would fail. */
+export class LeafSession extends VisitorSession {}
 
 type HttpFailure =
   | { source: "adapter" | "unclassified" }
@@ -979,6 +983,9 @@ function copyGone(): Response {
   });
 }
 
+/** The page's published state for the revision a tab shows, or its active one's where the
+ * page never had that revision, as a tab left open across a release that starts
+ * visitors' copies again names one of the copy before. */
 async function staticState(
   request: Request,
   env: Env,
@@ -989,8 +996,7 @@ async function staticState(
   const viewRevision =
     new URL(request.url).searchParams.get("revision") ||
     request.headers.get("Leaf-View-Revision");
-  const statePath = viewRevision === null ? route.state : route.states[viewRevision];
-  if (statePath === undefined) return copyGone();
+  const statePath = route.states[viewRevision ?? ""] ?? route.state;
   const url = new URL(manifest.root + statePath, request.url);
   const response = await env.ASSETS.fetch(new Request(url));
   if (!response.ok) return new Response("state unavailable", { status: 503 });
@@ -1185,12 +1191,8 @@ export default {
     if (!active && request.method === "GET" && route.inside === "api/state") {
       return staticState(request, env, manifest, route, reference);
     }
-    // Only a tab on the visitor's own copy asks for these.
-    if (
-      !active &&
-      request.method === "GET" &&
-      (route.inside === "api/news" || route.inside === "api/drafts")
-    )
+    // Only a tab on the visitor's own copy asks for news.
+    if (!active && request.method === "GET" && route.inside === "api/news")
       return copyGone();
     // An active page's current document and its versions belong to its private
     // record, including on ordinary reload, since their addresses don't name their
@@ -1293,11 +1295,11 @@ export default {
       answer.headers.delete("Content-Encoding");
     }
     answer.headers.set("Leaf-Session-Reference", reference);
+    if (showing) stampDelivery(answer.headers, route, manifest);
     // Only Python's own answer, which names its session (`Leaf-Session: active`), shows
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
-    if (showing) stampDelivery(answer.headers, route, manifest);
     // Showing a page's live samples writes nothing on it, so a published page stays one,
     // whose open tab asks no container for news. The same goes for a sample's release.
     if (request.method === "POST" && route.inside === "api/samples")

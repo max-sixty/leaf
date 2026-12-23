@@ -15,7 +15,6 @@ from pathlib import Path
 from starlette.datastructures import URL
 from starlette.responses import FileResponse, Response
 
-from leaf.base.files import revision_num
 from leaf.base.locations import canonical_path, path_is_within
 from leaf.base.page_memory import memo, once
 from leaf.base.schema import CONTENT_TYPES
@@ -68,14 +67,14 @@ class _Executions:
     (`addressed_execution`)."""
 
     def __init__(self) -> None:
-        self.revisions: dict[str, str] = {}
+        self.revisions: dict[str, int] = {}
         self.searched: dict = {}
 
 
 def execution_for_revision(page_dir: Path, source: PageSource, revision: int) -> str:
     """The identity `revision` executes under here, memoized for `addressed_execution`."""
     identity = execution_identity(source.artifact(revision))
-    memo(page_dir, _Executions).revisions[identity] = source.revision_names[revision]
+    memo(page_dir, _Executions).revisions[identity] = revision
     return identity
 
 
@@ -94,10 +93,8 @@ def addressed_execution(
     so an address no revision answers costs one search in this process."""
     held = memo(page_dir, _Executions)
     names = source.revision_names
-    if (
-        (known := held.revisions.get(identity)) is not None
-        and names.get(revision := revision_num(known)) == known
-        and (executed := named_execution(source.artifact(revision), identity))
+    if (revision := held.revisions.get(identity)) is not None and (
+        executed := named_execution(source.artifact(revision), identity)
     ):
         return executed
     for revision in sorted(names, reverse=True):
@@ -131,7 +128,7 @@ def page_delivery(
     bootstrap with its server incarnation probe, so historical
     sources inherit the current delivery boundary without carrying delivery markup
     themselves. A keyed top-level page declares its share address here, including
-    on a bare-URL reload. Disposable samples and public website documents have no
+    on a keyless reload. Disposable samples and public website documents have no
     such address. The website's build delivers published documents the same way
     (`leaf_website.live_shell`).
 
@@ -169,17 +166,17 @@ def page_delivery(
     )
 
 
-def page_scope(page_dir: Path, page_root: str) -> str:
+def page_scope(page_dir: Path) -> str:
     """Which page a document of a server without a release is. The local server serves
-    its one page at the root of a port that another page's server takes once this one
-    stops, so the page directory names it. What the browser keeps for the page is kept
+    its one page on a port that another page's server takes once this one stops, so
+    the page directory names it. What the browser keeps for the page is kept
     under this name (prepaint.js): by the address alone, Threads listed a draft typed on
     another page a month before. The tab's requests bring it back (`Leaf-Page`), so a
     server refuses a tab of the page its port served before
     (`http.PageEndpoint._answer`).
 
     A page made again in a deleted page's directory takes its name."""
-    return f"{page_key(page_dir)[:16]}{page_root}/"
+    return f"{page_key(page_dir)[:16]}/"
 
 
 def document_delivery(
@@ -217,7 +214,7 @@ def document_delivery(
     if release is not None:
         return delivery
     # A release's path names its page under its host (prepaint.js).
-    scope = page_scope(page_dir, page_root)
+    scope = page_scope(page_dir)
     # The drafts the user is writing arrive with the document, so a box opens on
     # its words before any look (`runtime/records/drafts.js`). A release's document may be
     # the edge's, which its visitors share, so there they arrive with the first look.
@@ -229,6 +226,8 @@ def document_delivery(
     return replace(
         delivery,
         head=delivery.head + drafts,
+        # The reload that brings a new version (runtime/features/version.js).
+        holds_previous_page="_leaf-revision" in request_url.query,
         html_attributes={**delivery.html_attributes, "data-lf-page-scope": scope},
     )
 

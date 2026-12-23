@@ -46,20 +46,29 @@ class PageUnreadable(Refused):
     """A page this Leaf can't read. Either one of its packages broke after `page init`
     (`damaged`), or its log holds what this Leaf doesn't expect, as an update that
     changed how an event is logged leaves a page an earlier Leaf wrote: a line of
-    another shape, which fails the reading (`transaction.reading_page`), or of a type
-    it doesn't know, which renewal finds (`vendoring._init_page`). A reader of all the
-    session's pages skips this one, so the hooks, the watch and the pages follower keep
-    running for the others, and the prompt hook names it to the agent. Its log keeps
-    the user's input, which the next hook that can read the page hands over."""
+    another shape, which fails the reading (`transaction.reading_page`), or what renewal
+    finds (`vendoring._refuse_unreadable`). A reader of all the session's pages skips
+    this one, so the hooks, the watch and the pages follower keep running for the others,
+    and the prompt hook names it to the agent. Its log keeps the user's input, which the
+    next hook that can read the page hands over.
+
+    The agent makes a page an earlier Leaf wrote again in the same place because a tab
+    knows its page by directory and port (`http_assets.page_scope`), so one left open
+    reloads onto the new page and links to it still open. Moving the directory is enough
+    to end the server, which finds no `service.json` there
+    (`server_lifetime.service_ended`)."""
 
     def __init__(self, reason: str, page_dir: Path, *, damaged: bool = False):
         repair = (
             "The next hook after the repair hands over what the user said there."
             if damaged
-            else "If an earlier Leaf wrote the events this one can't read, write the "
-            "page into a new directory, restating what its log leaves open, hand over "
-            f"that page's URL, and run `leaf page release {page_dir}` so the session "
-            "stops holding it."
+            else "If an earlier Leaf wrote the page, make it again at the address the "
+            "user has, carrying over what they decided and what is still open. Move "
+            f"{page_dir} to an unused name, which ends its server. Write the page at "
+            f"{page_dir}, with the old "
+            "`drafts@*.json` copied in, since it holds words the user hasn't sent. Then "
+            f"run `leaf server start {page_dir} --port PORT`, with the port in the old "
+            "`service@*.json`."
         )
         super().__init__(
             f"Leaf can't read the page: {reason}. "

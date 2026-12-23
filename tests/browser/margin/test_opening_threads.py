@@ -7,7 +7,7 @@ from time import monotonic
 import pytest
 from click.testing import CliRunner
 from in_page import focus, margin_opening_threads
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -449,6 +449,71 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
     assert all(is_problem(problem, gone) for problem in take_browser_errors(page))
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_search_into_another_tab_leaves_the_open_thread_behind(
+    request, serve, engine
+):
+    """Page search steps from an open thread to a match in its own tab, whose card
+    stands on, and then to one in another tab, which hides the thread's passage: the
+    match shows and the card goes. The floating panel draws the thread at neither, and
+    `t` goes on to the next one."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            SEASONS_PAGE,
+            events=[
+                {**_comment_on("summer-words"), "id": "summer01"},
+                {**_comment_on("winter-words"), "id": "winter01"},
+            ],
+        ),
+    )
+    page.evaluate(WATCH_PANEL_THREADS)
+    summer, winter = (
+        page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{name}"]')
+        for name in ("summer01", "winter01")
+    )
+    status = page.locator(".lf-page-search-status")
+    page.keyboard.press("t")
+    expect(summer).to_be_visible()
+    page.keyboard.press("/")
+    page.keyboard.type("sailings")
+    expect(status).to_have_text("1 of 2")
+    rendered(page)
+    expect(summer).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(status).to_have_text("2 of 2")
+    expect(page.locator("#winter-words")).to_be_in_viewport()
+    expect(summer).to_be_hidden()
+    rendered(page)
+    assert page.evaluate("panelThreads") == []
+    page.keyboard.press("Enter")
+    page.keyboard.press("t")
+    expect(winter).to_be_visible()
+    assert page.evaluate("panelThreads") == []
+
+
+def test_a_search_into_another_tab_keeps_an_unsent_reply_at_hand(browser, serve):
+    """A card holding a reply the user hasn't sent goes as a search shows another tab,
+    and the floating panel takes its thread, with the words in its box once the search
+    has given the box back."""
+    page = open_page(browser, serve(SEASONS_PAGE, events=[_comment_on("summer-words")]))
+    page.keyboard.press("t")
+    page.keyboard.press("c")
+    page.keyboard.type("On the hour")
+    page.keyboard.press("Escape")
+    page.keyboard.press("/")
+    page.keyboard.type("captain")
+    expect(page.locator("#winter-words")).to_be_in_viewport()
+    expect(page.locator(PANEL_THREAD)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(text_field(page.locator(PANEL), re.compile("^Reply"))).to_have_js_property(
+        "value", "On the hour"
+    )
+    # The search's field stands over the panel's box until Escape.
+    gone = {"code": "words-left-screen", "words": "On the hour"}
+    assert all(is_problem(problem, gone) for problem in take_browser_errors(page))
+
+
 LONG_STRIP_PAGE = leaf_page(
     "a thread in the closed tab of a long strip",
     """
@@ -622,7 +687,9 @@ def test_a_card_open_across_a_revision_opens_where_its_passage_stands(
         expect(page.locator(".lf-margin-preview-close")).to_be_focused()
         expect(page.locator(PANEL_THREAD)).to_have_count(0)
     else:
-        expect(page.locator(PANEL_THREAD)).to_be_focused()
+        expect(
+            page.locator(PANEL).get_by_role("button", name="Close", exact=True)
+        ).to_be_focused()
         expect(page.locator("#view-closed")).to_be_hidden()
         expect(card).to_be_hidden()
 
@@ -727,7 +794,8 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
     """When a live edit to a bound Markdown document rewrites the quoted words a margin
     card stands on, Leaf hands the thread to the floating panel with focus and any reply
     in progress intact — including a reply whose thread was resolved first. Re-anchoring
-    an open thread onto the replacement words returns it to a card on Preview."""
+    an open thread onto the replacement words leaves the user writing in the panel, and
+    Show on page takes them to a card on Preview."""
     url = live_url(
         serve(
             leaf_page(
@@ -784,7 +852,7 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
             "value", "and then think of options for "
         )
         if posture == "resolved-reply":
-            events_model.append_event(
+            append_event(
                 serve.page_dir,
                 {
                     "kind": "resolve",
@@ -841,6 +909,10 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
     )
     assert moved.exit_code == 0, moved.output
     told(page)
+    show = page.locator(PANEL).get_by_role("button", name="Show on page", exact=True)
+    expect(show).to_be_visible()
+    expect(panel_reply).to_be_focused()
+    show.click()
     expect(preview_tab).to_have_attribute("aria-selected", "true")
     expect(card).to_be_visible()
     expect(card.locator("leaf-text")).to_be_focused()
@@ -2102,3 +2174,89 @@ def test_closed_margin_card_with_draft_reply_stays_closed_on_agent_reply(
     # paint to finish before reading the absence once (`tests/AGENTS.md`, "Absences").
     rendered(page)
     assert card.is_hidden()
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_tap_on_a_long_section_s_pin_moves_the_page_only_from_under_the_thread(
+    request, serve, engine, subtests
+):
+    """On a phone a tap on a pin in view opens its thread at the foot of the window and
+    leaves the page where it is, though the section the pin marks runs past the window.
+    A pin the thread would cover comes clear of it."""
+    source = leaf_page(
+        "Long section",
+        f"""<h1>Plan</h1>{"<p>Before the section.</p>" * 20}
+<section id="work"><h2>Everyday work</h2>
+{"<p>Words in the section.</p>" * 60}</section>""",
+    )
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(source, events=[_comment_on("work")]),
+        context=request.getfixturevalue(engine).new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    margins_laid_out(page)
+    marker = page.locator('[data-lf-margin-for="work"] .lf-margin-marker')
+    thread = page.locator(".lf-floating-panel .lf-page-thread")
+
+    def tap_at(top):
+        page.evaluate(
+            """top => scrollTo({behavior: 'instant',
+              top: scrollY + document.getElementById('work').getBoundingClientRect().top - top})""",
+            top,
+        )
+        margins_laid_out(page)
+        before = page.evaluate("scrollY")
+        press_visible(page, marker, touch=True)
+        expect(thread).to_be_visible()
+        panel_settled(page)
+        scroll_settled(page)
+        return page.evaluate("scrollY") - before
+
+    for top in (150, 300):
+        with subtests.test(top=top):
+            assert tap_at(top) == 0
+            page.keyboard.press("Escape")
+            expect(thread).to_be_hidden()
+            panel_settled(page, open=False)
+    with subtests.test(case="covered"):
+        assert tap_at(700) > 0
+        pin = marker.bounding_box()
+        panel = page.locator(".lf-fp-card").bounding_box()
+        assert 0 <= pin["y"] and pin["y"] + pin["height"] <= panel["y"], (pin, panel)
+
+
+def test_a_tap_brings_a_wide_table_clear_of_its_thread(browser, serve):
+    """A table that runs past the window only sideways still comes clear of the thread
+    its pin opens, though the pin stands clear of it already."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Wide table",
+                f"""<h1>Plan</h1>{"<p>Before the table.</p>" * 30}
+<div style="overflow-x: auto"><table id="table" style="width: 900px; height: 200px">
+<tr><td>One</td><td>Two</td></tr></table></div>{"<p>After it.</p>" * 40}""",
+            ),
+            events=[_comment_on("table")],
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    margins_laid_out(page)
+    page.evaluate(
+        """() => scrollTo({behavior: 'instant',
+          top: scrollY + document.getElementById('table').getBoundingClientRect().top - 540})"""
+    )
+    margins_laid_out(page)
+    marker = page.locator('[data-lf-margin-for="table"] .lf-margin-marker')
+    press_visible(page, marker, touch=True)
+    expect(page.locator(".lf-floating-panel .lf-page-thread")).to_be_visible()
+    panel_settled(page)
+    scroll_settled(page)
+    table = page.locator("#table").bounding_box()
+    assert (
+        table["y"] + table["height"] <= page.locator(".lf-fp-card").bounding_box()["y"]
+    )

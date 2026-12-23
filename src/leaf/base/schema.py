@@ -34,8 +34,9 @@ WIDGET_NAME_RULE = (
 # The grammars of the names Leaf looks up from a widget's attributes: an element id, a
 # data source and a data contract. Composition writes each into the attributes that
 # hold one (`registry.contract.stamp_grammars`), so no package declaration restates
-# one. The browser checks none of them.
-ELEMENT_ID = r"[a-z0-9][a-z0-9-]*"
+# one. The browser checks none of them. An id takes no `:`, which parts it from a key in
+# a link (`#<id>:<key>`).
+ELEMENT_ID = r"[A-Za-z0-9][A-Za-z0-9_-]*"
 DATA_SOURCE_NAME = HTML_NAME
 DATA_CONTRACT_NAME = r"[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*"
 # A prop name Seat passes to a widget component for a bound input. It is never `state`,
@@ -229,6 +230,7 @@ AWAITS_SCHEMA = {
         "submits": {"const": True},
         "value": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         "all": {"type": "string", "pattern": f"^{HTML_NAME}$"},
+        "receipt": {"const": True},
     },
     "required": ["value"],
     "additionalProperties": False,
@@ -591,6 +593,8 @@ PACKAGES_DIR = "package-copies"
 # The diagnostic request and interaction trace (`observation_log.py`).
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
+# What every revision of the page holds (`revision_artifact.py`).
+REVISIONS_DIR = "revisions"
 PREVIEW_FILE = "preview.json"
 READER_FILE = "reader.json"
 DRAFTS_FILE = "drafts.json"
@@ -632,7 +636,7 @@ PAGE_STATE_FILES = (
 )
 PAGE_OWNED_FILES = ("index.html", *PAGE_STATE_FILES)
 PAGE_OWNED_DIRS = (
-    "revisions",
+    REVISIONS_DIR,
     MEDIA_DIR,
     DATA_DIR,
     "page",
@@ -652,7 +656,7 @@ VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"
 # `leaf-dev site build` writes: a static miss under a session directory is a file the
 # page's container has. `api` is the page server's protocol prefix, which the Worker
 # names with the endpoints under it.
-SESSION_ROUTE_DIRS = (MEDIA_DIR, "revisions", "versions", RENDER_PROBES_DIR)
+SESSION_ROUTE_DIRS = (MEDIA_DIR, REVISIONS_DIR, "versions", RENDER_PROBES_DIR)
 PAGE_ROUTE_DIRS = ("api", *BROWSER_DIRS, *SESSION_ROUTE_DIRS)
 CONTENT_TYPES = {
     ".js": "application/javascript",

@@ -90,6 +90,7 @@ import {
 } from "../records/thread/workflow.js";
 import { agentSays, inlineWords, leafSays } from "../base/voice.js";
 import {
+  builtIn,
   composedParentNode,
   isElement,
   renderedOrdering,
@@ -97,6 +98,7 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
+import { declarationFor } from "../state/registry.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
 import { hasSource, isTask } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -287,7 +289,8 @@ export function createAnnotationInventory({
     // while a live-revision replacement at the same authored coordinate can still
     // retain its marker and preview focus.
     const prefix = host ? `${targetPath(host)}/shadow/` : "";
-    if (target.id) return `${prefix}id:${target.id}`;
+    const own = builtIn(target, "id");
+    if (own) return `${prefix}id:${own}`;
     const steps = [];
     let from = "path:";
     for (let node = target; ;) {
@@ -299,15 +302,16 @@ export function createAnnotationInventory({
         from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
         break;
       }
-      if (node.id) {
-        from = `id:${node.id}/`;
+      const id = builtIn(node, "id");
+      if (id) {
+        from = `id:${id}/`;
         break;
       }
       const parent =
         node.parentElement ??
         (node.parentNode instanceof ShadowRoot ? node.parentNode : null);
       if (!parent) break;
-      const siblings = [...parent.children].filter(
+      const siblings = [...builtIn(parent, "children")].filter(
         (candidate) => !candidate.matches(GENERATED),
       );
       steps.push(`${node.localName}:${siblings.indexOf(node)}`);
@@ -796,9 +800,17 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
+      const answer = reading.work.byId.get(`widget:${entry.e.widget}`)?.answer;
+      // Shown on what the answer picked, so one that picks nothing keeps its marker.
+      const drawn =
+        ["sent", "pickup"].includes(face.kind) &&
+        !receipt.unheld &&
+        [answer?.value ?? []].flat().length > 0 &&
+        declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,
+        ...(drawn && { marker: false }),
         text: labelWords(`${face.word.text} · ${account}`),
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
@@ -887,7 +899,7 @@ export function createAnnotationInventory({
         // always was, and the change's card answering null is what says so
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the
         // press, and to the reference. Hovering or focusing the entry outlines the
-        // whole change (margin-projection.js, `refreshHighlight`).
+        // whole change (margin-projection.js, `trace`).
         act: { kind: "change", index, account },
       });
     });
@@ -1006,7 +1018,7 @@ export function createAnnotationInventory({
           );
           const kept: EntryGroup = Object.freeze({
             key: group.key,
-            targetId: group.target.id,
+            targetId: builtIn(group.target, "id"),
             title,
             offers: Object.freeze(group.offers.map((offered) => offered.model)),
             items: Object.freeze(

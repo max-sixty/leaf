@@ -3,7 +3,6 @@
 from typing import NamedTuple
 
 from leaf.base.standing import answered, is_open, leading
-from leaf.log.action_words import ActionWords, RevisionReader
 from leaf.log.events import UndoReading, is_reaction_chip, updates_to_answer
 from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, page_reading
@@ -88,7 +87,6 @@ def browser_state(
     events: list,
     active_revision: int,
     view_revisions: set[int],
-    revisions: RevisionReader,
     work: WorkState,
     *,
     include_history: bool = False,
@@ -98,16 +96,14 @@ def browser_state(
     Documents and the append-only log remain the authorities. Each of `readings`
     is one revision's document under the registry it is read in. This object is an
     ephemeral transport projection of the exact log sequence and revisions from
-    which it was read; the page server names what it serves (`tail.answer`). `revisions`
-    reads a revision an action names that is not among `readings`, and `work` is the
-    snapshot's work state (`PageRead.work`).
+    which it was read; the page server names what it serves (`tail.answer`). `work` is
+    the snapshot's work state (`PageRead.work`).
     """
     through_seq = events[-1]["seq"] if events else 0
 
     durable = work.durable
     active_page = durable.page
     assert active_page is not None
-    active_registry = active_page.registry
     withdrawn = durable.structure.withdrawn
     threads = durable.threads
     undo_reading = UndoReading(events, withdrawn=withdrawn)
@@ -131,7 +127,6 @@ def browser_state(
             "claim_session"
         ) and start_holds(event, work.presence)
 
-    words = ActionWords(events, active_registry, revisions)
     rendered = browser_thread(durable, progress_holds)
     tasks = [{**record, "answered": answered(record)} for record in work.tasks]
     views = {}
@@ -172,7 +167,6 @@ def browser_state(
                 reading,
                 viewed.thread.projection,
                 undo_reading=undo_reading,
-                words=words,
             ),
             "on_lists": on_lists(workflows, records, threads, reading.within),
         }
@@ -182,7 +176,6 @@ def browser_state(
             history(
                 events,
                 threads,
-                words,
                 durable.thread.thread_by_name,
                 durable.thread.thread_by_widget,
             )
@@ -190,7 +183,6 @@ def browser_state(
             else []
         ),
         "views": views,
-        "plan": durable.plan(work.tasks),
         "thread_memberships": {
             identity: threads
             for identity, threads in durable.memberships.items()
@@ -212,22 +204,19 @@ def project_browser_state(
     include_history: bool = False,
 ) -> tuple[dict, BrowserReading] | None:
     """Project only the documents one browser reading can consume: the shown and
-    active revisions. Historical action words use the same context at the requested
-    log boundary. Pass `include_history=True` to populate `history`."""
+    active revisions. Pass `include_history=True` to populate `history`."""
     active = context.active
     if active is None:
         return None
     active_revision = active["revision"]
-    requested_revision = view_revision or active_revision
-    if requested_revision not in context.revisions:
-        raise ValueError(f"unknown view revision r{requested_revision}")
-    wanted = {requested_revision, active_revision}
+    if view_revision is None:
+        view_revision = active_revision
+    wanted = {view_revision, active_revision}
     return browser_state(
         {revision: context.revision(revision) for revision in sorted(wanted)},
         context.events,
         active_revision,
         wanted,
-        context.revision,
         context.work,
         include_history=include_history,
     )

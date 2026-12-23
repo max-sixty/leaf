@@ -12,6 +12,15 @@ claim in that callback, so an abandoned start publishes nothing. The Codex adapt
 passes no callback: it checks its queue command before announcing and exits if
 abandoned. A child that fails and starts again holds off on `retry_delay`'s ladder.
 
+A starter that can't wait past a deadline, as a hook can't, accepts the start as it
+leaves (`StillStarting`), so a slow machine makes the start late rather than ending it.
+
+The child says it is ready over the `--starter` socket. The starter holds a lock that lets one start of its kind run at a time, a page's
+serving lock (`leases.serving_locked`) or a Codex task's start lock, and hands it to
+the child, which holds it until it stands (`Handshake.stands`) or has exited. So the
+next start waits for this one's process, whether this one was refused, or its starter
+was killed or left at a deadline.
+
 A missing confirmation raises `StartUnconfirmed`, though the child may have
 committed. `hosting.claim_and_start` then stops the server only while the page still
 holds the claim it captured, and never restores the claim that start replaced.
@@ -25,7 +34,7 @@ import sys
 import time
 import traceback
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from leaf.base.harness import detached_environment
@@ -54,49 +63,49 @@ class StartUnconfirmed(Refused):
     committed, though the caller reports it like a refusal."""
 
 
+class StillStarting(Refused):
+    """A start its starter left, accepted, at its deadline. The child goes on to
+    commit or refuse with nobody to tell."""
+
+
 @contextmanager
 def starting_detached(
     arguments: list[str],
     *,
     harness: Harness | None,
     what: str,
+    lock: int,
     log: Path | None = None,
     deadline: float | None = None,
     module: str = "leaf",
-    launcher: Path | None = None,
 ):
-    """Spawn `python -P -m MODULE ARGUMENTS --handshake FD` in a session of its own,
+    """Spawn `python -P -m MODULE ARGUMENTS --starter FD` in a session of its own,
     and yield its announcement, then accept and confirm on context exit. `-P` keeps
     the caller's working directory off the child's module path, as `bin/leaf` does.
 
     Detached children outlive their caller and run in `state_home()` rather than
     inheriting the caller's working directory, which a hook running inside a
-    replaceable plugin tree or a removed worktree can unlink under them (causing
-    `uv` in a later follow launch to fail on `getcwd`).
+    replaceable plugin tree or a removed worktree can unlink under them.
 
-    Raises `StartRefused` with the child's reason when it refuses, exits, or has not
-    answered by `deadline`, a `time.monotonic()` reading, which also bounds the wait
-    for its confirmation; a child that has not answered by then is terminated.
+    Raises `StartRefused` with the child's reason when it refuses or exits, and
+    `StillStarting` where it has not answered or confirmed by `deadline`, a
+    `time.monotonic()` reading; a child that has not answered by then is accepted as it
+    is left, so only a caller with nothing to decide in the block passes one.
+    `lock` is the descriptor of the lock the child holds with its starter
+    (`state.flocked_for_start`), sent over the handshake socket.
     `what` names the child in a refusal that carries no reason of its own.
-    sys.executable is the resolved uv environment, so this skips uv. A child that
-    the copy now at this one's path runs, as the successor of a server or adapter
-    whose copy was replaced in place does, starts through that copy's `launcher`
-    instead; the handshake descriptor passes through the launcher's exec chain
-    unchanged.
+    sys.executable is the resolved uv environment, so this skips uv.
     """
     caller, child = socket.socketpair()
     try:
+        socket.send_fds(caller, [b"\n"], [lock])
         environment = detached_environment(harness)
         with open(log or os.devnull, "wb", buffering=0) as output:
-            process = subprocess.Popen(
+            subprocess.Popen(
                 [
-                    *(
-                        [str(launcher)]
-                        if launcher
-                        else [sys.executable, "-P", "-m", module]
-                    ),
+                    *(sys.executable, "-P", "-m", module),
                     *arguments,
-                    "--handshake",
+                    "--starter",
                     str(child.fileno()),
                 ],
                 cwd=state_home(),
@@ -114,13 +123,19 @@ def starting_detached(
                 if (remaining := deadline - time.monotonic()) <= 0:
                     raise TimeoutError
                 caller.settimeout(remaining)
-            return caller.makefile("rb").readline()
+            try:
+                return caller.makefile("rb").readline()
+            except ConnectionResetError:
+                # The child ended before it read the lock sent above, which Linux
+                # reports as a reset rather than an end of stream.
+                return b""
 
         try:
             line = answer_line()
         except TimeoutError:
-            process.terminate()
-            raise StartRefused(f"{what} did not become ready") from None
+            with suppress(OSError):
+                caller.sendall(b"\n")
+            raise StillStarting(f"{what} is still starting") from None
         answer = json.loads(line) if line else {"error": None}
         if "error" in answer:
             raise StartRefused(answer["error"] or f"{what} did not start")
@@ -129,9 +144,7 @@ def starting_detached(
         try:
             confirmed = answer_line()
         except TimeoutError:
-            raise StartUnconfirmed(
-                f"{what} was accepted but did not confirm publication"
-            ) from None
+            raise StillStarting(f"{what} is still starting") from None
         if not confirmed:
             raise StartUnconfirmed(
                 f"{what} was accepted but did not confirm publication"
@@ -155,6 +168,7 @@ class Handshake:
     def __init__(self, fd: int) -> None:
         self._socket = socket.socket(fileno=fd)
         self._answered = False
+        [self.lock] = socket.recv_fds(self._socket, 1, 1)[1]
 
     def announce(
         self,
@@ -169,8 +183,11 @@ class Handshake:
         resource, and cleans it up itself when this returns False. A confirmation
         that fails to send does not undo the commit.
         """
-        try:
+        # A starter that left at its deadline can't hear the answer, and accepted
+        # before it went.
+        with suppress(OSError):
             self._socket.sendall(json.dumps(answer or {}).encode() + b"\n")
+        try:
             accepted = self._socket.recv(1) == b"\n"
         except OSError:
             accepted = False
@@ -187,6 +204,11 @@ class Handshake:
         finally:
             self._socket.close()
         return True
+
+    def stands(self) -> None:
+        """Let go of the lock this start held, now that what it started stands. A
+        child that never calls this holds the lock until it exits."""
+        os.close(self.lock)
 
     def __enter__(self):
         return self

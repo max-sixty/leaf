@@ -27,9 +27,9 @@ from render_harness import (
 
 from leaf.base import server as server_model
 from leaf.base import state as cleanup_model
-from leaf.base.files import stamped_versions
+from leaf.base.event_reader import read_events
+from leaf.base.files import version_revisions
 from leaf.commands import cli as cli_model
-from leaf.log.event_log import read_events
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.serving import media as media_model
@@ -275,21 +275,14 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
     expect(offline.locator("[data-lf-playground-submit]")).to_be_disabled()
-    said = offline.locator("lf-playground-output")
-    expect(said).to_have_attribute("data-lf-playground-lead", "✓ Sent to Claude")
+    expect(offline.locator("[data-lf-playground-submit]")).to_have_attribute(
+        "aria-pressed", "true"
+    )
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")
         pressure.press("Home")
         pressure.press("ArrowRight")
         expect(offline.locator(".notification-demo-card-banner")).to_have_count(2)
-        # The settings have moved on from the choice sent, which this copy can't send.
-        expect(offline.locator("[data-lf-playground-submit]")).to_have_css(
-            "opacity", "0.6"
-        )
-        expect(offline.locator(".lf-playground-note")).to_have_text(
-            "Can’t send: this is a copy, so answer by replying to the message "
-            "it came with"
-        )
     elif stem == "release-query":
         offline.get_by_role("button", name="Add filter").click()
         expect(offline.locator(".query-row")).to_have_count(3)
@@ -356,7 +349,7 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert first["version"] is None
     assert first["revision"] == 1
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
-    assert stamped_versions(page_dir, read_events(page_dir)) == []
+    assert version_revisions(read_events(page_dir)) == {}
 
     stamp_version(page_dir)
     source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
@@ -373,7 +366,7 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert draft["version"] is None
     assert draft["revision"] > first["revision"]
     assert '<h1 id="export-heading">Second</h1>' in output.read_text()
-    assert stamped_versions(page_dir, read_events(page_dir)) == [1]
+    assert version_revisions(read_events(page_dir)) == {1: 1}
 
 
 def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_path):
@@ -525,17 +518,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "text": "STATUSWORD",
         },
     )
-    append_carried_log_record(
-        claimed,
-        {
-            "kind": "plan",
-            "author": "agent",
-            "steps": [
-                {"depth": 0, "title": "PLANWORD"},
-                {"depth": 1, "item": own_task["id"]},
-            ],
-        },
-    )
     source.write_text(
         leaf_page("Decisions", f"<h1>Decisions</h1>{decisions}{page_notes}")
     )
@@ -552,7 +534,6 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "TITLEWORD",
         "TODOWORD",
         "STATUSWORD",
-        "PLANWORD",
         "FIRSTCHANGELOGWORD",
         "SECONDCHANGELOGWORD",
         # Where the agent's session works.

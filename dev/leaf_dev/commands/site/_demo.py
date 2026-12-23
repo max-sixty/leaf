@@ -20,7 +20,7 @@ from PIL import Image
 from playwright.sync_api import Browser, Page
 
 from leaf.agents import thread_titles
-from leaf.agents.delivery import freeze_delivery, receive_held
+from leaf.agents.delivery import receive_held, record_delivery
 from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
@@ -115,7 +115,7 @@ class DemoWaiter:
         if not stdout.strip():
             payload = {}
         elif hooked:
-            payload = freeze_delivery(
+            payload = record_delivery(
                 [plan.batch for plan in read_plans(harness.session)[0] if plan.batch]
             )
             record = session_record(harness.session)

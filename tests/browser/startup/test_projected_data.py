@@ -458,7 +458,7 @@ QUEUED_STATE_READS = """() => {
   window.fetch = async (...args) => {
     const input = args[0];
     const url = typeof input === 'string' ? input : input.url;
-    if (new URL(url, location.href).pathname !== '/api/state') return native(...args);
+    if (!new URL(url, location.href).pathname.endsWith('/api/state')) return native(...args);
     window.__leafStateRequests += 1;
     while (!window.__leafStateReads.length)
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -1044,7 +1044,7 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
         const revision = document.querySelector('meta[name="lf-revision"]')?.content;
         if (
           revision === '2' &&
-          path.startsWith('/revisions/') &&
+          path.includes('/revisions/') &&
           path.endsWith('/registry.json')
         ) {
           window.__lfRevisionRegistryBlocked = true;

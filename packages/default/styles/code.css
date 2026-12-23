@@ -13,7 +13,6 @@ lf-code {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);
-  overflow: clip;
   contain: inline-size;
   --lf-code-gap: 8px;
   --lf-code-inset-inline: 14px;
@@ -48,6 +47,7 @@ lf-code {
   display: block;
   margin: 0;
   padding: var(--lf-code-inset-block) 0;
+  border-radius: inherit;
   overflow: auto hidden;
   background-color: var(--lf-pre-bg);
   color: var(--lf-code-ink);
@@ -72,6 +72,7 @@ lf-code[inert][aria-busy] > pre {
   padding-block: var(--lf-code-inset-block);
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
+  border-radius: inherit;
   background: var(--lf-pre-bg);
   &::after {
     content: none;
@@ -294,6 +295,10 @@ lf-code lf-note code {
     translate: 0 50%;
     opacity: 1;
     pointer-events: auto;
+    &:has(> :only-child) {
+      inset-inline-end: calc(var(--lf-aim-floor) / 2 - 1px);
+      translate: 50% 50%;
+    }
   }
 }
 @media screen {

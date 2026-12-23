@@ -79,7 +79,6 @@ const sourceOf = (value: string | null | undefined) =>
 const PlotInfo = Schema.Struct({
   axis: Schema.Literals(["x", "y"]),
   lengths: Schema.Array(Schema.Number),
-  height: Schema.Number,
 });
 // The arrows along the plotted axis step through a series' points, and the arrows
 // across it change series.
@@ -227,6 +226,7 @@ const ChartSurface = Mount.makeStream(
         let at: Point | null = null;
         let place: Point | null = null;
         let away: Point | null = null;
+        let pressed = false;
         let by: By = "pointer";
         let over = false;
         let walked = false;
@@ -251,6 +251,7 @@ const ChartSurface = Mount.makeStream(
           if (nextAt !== at) clearWalk();
           at = nextAt;
           by = nextBy;
+          pressed = false;
           drawing?.present(at);
           send(Message.TipChanged({ said: saidOf(at, by) }));
         };
@@ -261,15 +262,13 @@ const ChartSurface = Mount.makeStream(
         };
         const draw = () => Queue.offerUnsafe(redraw, undefined);
         const room = sizeObserver(([entry]) => {
-          const box = entry?.contentRect;
-          const next = Math.round(box?.width ?? 0);
-          if (!box || !next || next === width) return;
-          width = next;
+          const across = Math.round(entry?.contentRect.width ?? 0);
+          const down = Math.round(entry?.contentRect.height ?? 0) || 400;
+          if (!across || (across === width && down === height)) return;
+          width = across;
+          height = down;
           if (drawing) draw();
           else {
-            // The box holds the height the chart states, or 400px (chart.css).
-            height = box.height || 400;
-            // The first drawing releases the reserved height.
             cancelRender(frame);
             frame = nextRender(draw);
           }
@@ -326,6 +325,7 @@ const ChartSurface = Mount.makeStream(
           { signal, passive: true },
         );
         node.addEventListener("pointerleave", leave, { signal });
+        node.addEventListener("pointerdown", () => void (pressed = true), { signal });
         const touched = (event: PointerEvent) => {
           if (event.pointerType !== "touch" || !drawing) return;
           const on =
@@ -392,8 +392,10 @@ const ChartSurface = Mount.makeStream(
               }
               if (by !== "pointer") return at && drawing.partAt(at);
               const under =
-                pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
-              return under ? drawing.partUnder(under, pointer, at) : null;
+                pointer &&
+                (!away || pressed) &&
+                document.elementFromPoint(pointer.x, pointer.y);
+              return under ? drawing.partUnder(under, pointer, at ?? away) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -431,8 +433,8 @@ const ChartSurface = Mount.makeStream(
           lastSeq = action.seq;
           if (action.kind === "dismiss") {
             // Escape lets go of the point the ring stands on, with its tooltip, and so
-            // does a press. The keys step on from it, and the pointer reads it again
-            // once it has been to another.
+            // does a press, though `c` still takes the point pressed. The keys step on
+            // from it, and the pointer reads it again once it has been to another.
             place = by === "pointer" ? place : at;
             away = over ? at : null;
             clearWalk();
@@ -444,6 +446,7 @@ const ChartSurface = Mount.makeStream(
           const landed = stepPoint(plot.reading, at ?? place, action.key);
           at = landed;
           by = "kept";
+          pressed = false;
           place = null;
           plot.present(at);
           if (landed) {
@@ -529,7 +532,7 @@ const ChartSurface = Mount.makeStream(
             });
             send(
               Message.Drawn({
-                info: { axis, lengths: series.map((run) => run.length), height },
+                info: { axis, lengths: series.map((run) => run.length) },
                 said: saidOf(at, by),
               }),
             );
@@ -608,12 +611,10 @@ export const Chart = Html.component({
   view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
     const source = sourceOf(h.props.value);
-    const authoredHeight = Number(h.props.attrs?.["data-height"]);
-    const blockHeight = info ? info.height : authoredHeight > 0 ? authoredHeight : null;
+    const stated = Number(h.props.attrs?.["data-height"]);
     const drawing = h.div
       .class("lf-chart-drawing")
       .attr("data-lf-gen", "1")
-      .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
       .onMount(ChartSurface({ source, ring, action }));
     const hold = waiting && Busy(h, {});
     const tip =
@@ -626,6 +627,7 @@ export const Chart = Html.component({
     // The keys stand on the chart's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>
       root
+        .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
         // A chart with points to step through takes a stop of its own.
         .attr("tabindex", info?.lengths.length ? "0" : undefined)
         .children(

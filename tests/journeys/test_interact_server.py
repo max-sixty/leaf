@@ -3,7 +3,6 @@
 import http.client
 import json
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -35,6 +34,7 @@ from interact_support import (
     revision_root,
     spawn_probe,
     stamp_version,
+    starting_sockets,
     wait_for,
     write_record,
 )
@@ -175,7 +175,8 @@ def test_server_round_trip(server, page_dir):
         f'<meta name="lf-executable" content="{artifact.executable}" data-lf-runtime>'
         '<meta name="lf-version" content="1" data-lf-runtime>'
     ).encode()
-    artifact_root = revision_root(page_dir, 2)
+    own = server_model.page_root(page_dir, TOKEN)
+    artifact_root = own + revision_root(page_dir, 2)
     entry = (
         f'<script type="module" src="{artifact_root}/leaf.js" data-lf-runtime></script>'
     ).encode()
@@ -527,7 +528,6 @@ def test_server_round_trip(server, page_dir):
             "text": "hi",
             "anchor": {"element": "plan"},
         },
-        {"kind": "reply", "parent": "nope", "revision": 2, "text": "hi"},
         {"kind": "resolve", "thread": "nope"},
         # A report is agent-authored: its one door is `leaf page report`,
         # so the browser door refuses the kind outright rather than minting user
@@ -587,7 +587,8 @@ def test_the_live_root_places_its_delivery_at_the_parsers_head_boundary(
     assert "Backfill plan\u2028Q3" in body
     assert "<title>Backfill plan\u2028Q3</title>" in body
     # The old splice corrupted this tag while leaving the page renderable.
-    artifact_root = revision_root(page_dir, 1)
+    own = server_model.page_root(page_dir, TOKEN)
+    artifact_root = own + revision_root(page_dir, 1)
     theme = structure_model.SourceDocument(body).tree.find(
         "link", attrs={"href": f"{artifact_root}/theme.css"}
     )
@@ -1141,7 +1142,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
     assert not listings_model.PAGE_LISTING.file(
         listings_model.page_listing_path(neighbor)
     ).exists()
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -1153,7 +1154,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
             "--revive",
             "--harness",
             harness_model.harness_argument(holder),
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -1208,7 +1209,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
 
 def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spawn):
     """Another start cannot adopt a listener its caller has not accepted."""
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -1219,7 +1220,7 @@ def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spaw
             "persistent",
             "--harness",
             "null",
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),
@@ -1434,7 +1435,7 @@ def test_a_page_runs_the_runtime_of_the_leaf_serving_it(server, page_dir):
     stamp_version(page_dir)
     runtime = serving_runtime().resources({}, {})
     executed = executing(artifact_model.read_artifact(page_dir, 1)).resources
-    root = revision_root(page_dir, 1)
+    root = server_model.page_root(page_dir, TOKEN) + revision_root(page_dir, 1)
 
     status, document = fetch(server + "/")
     assert status == 200
@@ -1591,7 +1592,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert (root + "/theme.css").encode() in document
         # A live server in the same process serves the same revision under the
         # replaced copy, at another address, and the preview keeps its own.
-        name = files_model.revision_path(page, 1).name
+        name = files_model.revision_name(page, 1) + ".html"
         with hosting_model.TemporaryPageServer(page, token=TOKEN) as live:
             status, served = fetch(f"{live.origin}/revisions/{name}")
         assert status == 200
@@ -1630,7 +1631,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
     (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
     stamp_version(page_dir)
     with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as preview:
-        origin = preview.origin
+        origin = preview.origin + server_model.page_root(page_dir, TOKEN)
 
         allocation_pages = {}
 
@@ -1641,7 +1642,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
                 token=token,
             )
             assert status == 200, raw
-            url = origin + json.loads(raw)["url"].rstrip("/")
+            url = preview.origin + json.loads(raw)["url"].rstrip("/")
             if routed and parent == origin:
                 url += "~" + "1" * 64
             allocation_pages[url] = json.loads(raw)["page"]

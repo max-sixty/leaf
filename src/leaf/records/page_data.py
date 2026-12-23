@@ -63,7 +63,7 @@ def page_data_document_readings(
     documents = []
     structure = thread_structure(events)
     for message, fragment in structure.fragments.items():
-        revision = structure.wordings[message][-1].get("revision") or newest
+        revision = structure.worded_by[message].get("revision") or newest
         selected_registry = (
             registry if revision is None else read_revision(page_dir, revision).registry
         )

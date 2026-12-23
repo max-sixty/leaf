@@ -48,7 +48,7 @@ import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
-import { skipped } from "../lib/shadow-tree.js";
+import { builtIn, skipped } from "../lib/shadow-tree.js";
 import { portHeight } from "../lib/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
@@ -469,7 +469,7 @@ function watchHeld(
 ): () => void {
   const observer = sizeObserver(changed);
   observer.observe(box);
-  for (const child of box.children) observer.observe(child);
+  for (const child of builtIn(box, "children")) observer.observe(child);
   const children = new MutationObserver((records) => {
     for (const { addedNodes, removedNodes } of records) {
       for (const node of addedNodes)

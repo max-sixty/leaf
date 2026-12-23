@@ -276,7 +276,7 @@ def test_instance_contracts_read_the_sending_revision_and_recheck_changed_domain
     command = {
         key: value
         for key, value in action.items()
-        if key not in {"meaning", "attention"}
+        if key not in {"meaning", "facts", "attention"}
     }
     with pytest.raises(events_model.EventRefused) as refused:
         event_contracts_model.admitted_event(page, [], {**command, "revision": 2})
@@ -1108,14 +1108,23 @@ def test_created_ids_cannot_collide_across_page_and_thread_content():
 
 def test_several_events_land_together_or_not_at_all(page_dir):
     """`append_all_admitted` admits each event after the ones before it and writes
-    none of them where any is refused, a retry naming another payload included."""
+    none of them where any is refused."""
     from leaf.records.transaction import PageTransaction
 
     stamp_version(page_dir)
     before = events_model.read_events(page_dir)
-    asked = {"kind": "comment", "author": "user", "revision": 1, "attempt": "a" * 16}
-    with PageTransaction(page_dir) as page, pytest.raises(events_model.AttemptConflict):
-        event_contracts_model.append_all_admitted(
-            page, [{**asked, "text": "One"}, {**asked, "text": "Two"}]
+    asked = {"kind": "comment", "author": "user", "revision": 1, "text": "One"}
+    answers = [
+        {"kind": "reply", "author": "user", "parent": parent, "text": "Two"}
+        for parent in ("aabb0011", "aabb0012")
+    ]
+    with PageTransaction(page_dir) as page:
+        with pytest.raises(events_model.EventRefused):
+            event_contracts_model.append_all_admitted(
+                page, [{**asked, "id": "aabb0011"}, *answers]
+            )
+        assert events_model.read_events(page_dir) == before
+        landed = event_contracts_model.append_all_admitted(
+            page, [{**asked, "id": "aabb0011"}, answers[0]]
         )
-    assert events_model.read_events(page_dir) == before
+    assert events_model.read_events(page_dir) == [*before, *landed]

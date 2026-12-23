@@ -1,7 +1,8 @@
 /* What this browser keeps for the page and for the user, in three stores, each a
  * `KeyValueStore` that its own `Atom.runtime` acquires: the tab's (`sessionStorage`) and
  * the writing place's (`localStorage`), scoped to the page, and the user's preferences
- * (a cookie each), which are theirs on every page of the host. An entry of each is an atom
+ * (a cookie each), which are theirs on every page of the host. `unsentStore` is a layer
+ * that records/drafts.js reads and writes itself. An entry of the three is an atom
  * (`tabEntry` or `tabValue`, `writingEntry`, `preference`) whose backing is chosen as its
  * store is acquired: memory where the browser refuses the store, so a refusal costs the
  * user the keeping and never the page, and in a live sample, whose state stays in its
@@ -37,9 +38,9 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // comment, a reply, an `lf-draft`) and hasn't sent, are every tab's and every device's,
 // so the page's server keeps them (records/drafts.js), and the agent reads none of them, because
 // sending is when the user says them. An edit to a bound file is not one: the file on
-// disk is what tabs share, so its buffer stays in its tab. The tab holds unsent words
-// only from a page to its reload, while the server has yet to answer their writes
-// (records/drafts.js). A `preference` is this user's lasting choice across pages, which
+// disk is what tabs share, so its buffer stays in its tab. This browser keeps unsent words
+// too while the server has yet to answer for them, for the page's next opening here
+// (`unsentStore`). A `preference` is this user's lasting choice across pages, which
 // is the chrome they arrange and expect to find arranged. The stores reach this tab or
 // this browser. What another browser or the agent must read is none of them: it goes in
 // the log, which every tab already follows, such as a playground's settings before the
@@ -66,13 +67,13 @@ type Store = Readonly<{
 // back on the next, at an offset that meant nothing there. The browser tells this
 // document of another's write by a `storage` event that names the key, or names none as
 // a clear does.
+const scoped = (open: () => Storage, scope: string) =>
+  Layer.effect(
+    KeyValueStore.KeyValueStore,
+    KeyValueStore.KeyValueStore.useSync(KeyValueStore.prefix(scope)),
+  ).pipe(Layer.provide(backing(KeyValueStore.layerStorage(open))));
 const webStorage = (open: () => Storage, scope: string): Store => ({
-  runtime: Atom.runtime(
-    Layer.effect(
-      KeyValueStore.KeyValueStore,
-      KeyValueStore.KeyValueStore.useSync(KeyValueStore.prefix(scope)),
-    ).pipe(Layer.provide(backing(KeyValueStore.layerStorage(open)))),
-  ),
+  runtime: Atom.runtime(scoped(open, scope)),
   written: (get, key) => {
     const written = (event: StorageEvent) => {
       if (event.key === null || event.key === scope + key) get.refreshSelf();
@@ -84,6 +85,9 @@ const webStorage = (open: () => Storage, scope: string): Store => ({
 
 const tabStore = webStorage(() => sessionStorage, PAGE_SCOPE);
 const writingStore = webStorage(() => localStorage, PAGE_SCOPE);
+/** The unsent words this browser keeps for the page, an entry for each attempt
+ *  (records/drafts.js, `keepUnsent`). */
+export const unsentStore = scoped(() => localStorage, `${PAGE_SCOPE}lf-unsent:`);
 
 // The user's store keeps each choice in a cookie, which belongs to the host on every port,
 // where web storage belongs to one origin and `leaf server start` serves each page on a

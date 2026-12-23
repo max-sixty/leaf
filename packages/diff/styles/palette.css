@@ -1,24 +1,16 @@
-/* The diff's change colours, resolved at the widget root so its local semantic colors
- * survive inheritance into its shadow renderer. Both adapters fill changed rows with
- * them, and lf-diff marks a changed word with the marks.
+/* The diff's change colours: a row's fill and a changed word's mark. They stand on each
+ * diff element rather than on :root, so they follow a token set around or on the diff,
+ * and the diff's shadow renderer inherits them.
  *
- * Each mixes its status token into the code canvas in oklch, 15% for a row and 30%
- * for a mark, then triples the mix's chroma up to a cap. So a row's lightness follows
- * --lf-pre-bg and its hue is the token's, whatever a theme or page sets for each, a
- * dark code canvas on a light page included. Without the tripling a mix can't separate
- * the rows: the status colours are muted, so a mix light enough for a row stays near
- * grey (16% in sRGB left the rows 0.032 apart in Oklab), and one coloured enough makes
- * a mid-tone row.
- * With it, an added and a removed row stand 0.058 apart, as GitHub's light rows stand
- * 0.057; the row's cap is near the most chroma sRGB holds for a red that light. A
- * heavier mark stands further from its row but takes the light scheme's code under
- * 4.5:1 (4.4:1 at 35%); at 30% a mark stands about 0.08 from its row, or 0.056 where a
- * dark code canvas sits under the light scheme's status colours.
+ * Each mixes its status token into the code canvas, so its hue is the token's and its
+ * lightness follows --lf-pre-bg, whatever a theme or page sets for either. The status
+ * colours are muted, so a mix light enough for a row is near grey, and an added row
+ * reads like a removed one. Tripling the mix's chroma tells them apart. The row's cap is
+ * near the most chroma sRGB holds for a red that light.
  *
- * The canvas loses its chroma and hue first, so the mix keeps the token's hue rather
- * than turning toward a tinted canvas's. Mixing in oklab instead leaves the mix's hue
- * powerless at its low chroma in Chromium, so the tripled colour read hue 0, a pink. A
- * grey token mixes to a grey row. */
+ * A mark of 35% takes the light scheme's code under 4.5:1, and no test catches it.
+ * --lf-code-canvas drops the canvas's chroma and hue, so a tinted canvas doesn't shift
+ * the token's hue. */
 :where(lf-call-diff),
 :where(lf-diff),
 :where(lf-worktree),

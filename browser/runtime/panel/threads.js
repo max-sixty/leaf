@@ -176,7 +176,7 @@ export function createThreads(
             ? "Thread gone"
             : draft.part === "widget"
               ? "Not on the page"
-            : anchorLabelWith(get, anchor, about) || "The page",
+              : anchorLabelWith(get, anchor, about) || "The page",
         kind: draftSends(draft),
         said: draftWords(draft, get),
         listed: draft,

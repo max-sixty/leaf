@@ -144,8 +144,16 @@ const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // which Cloudflare counts from when the object goes inactive, and without which it stops
 // the container soon after that.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
+// How long a visitor's copy is kept after their last visit: as long as Workers Logs keeps
+// its records of what they did (`worker/README.md`).
+const COPY_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+// Noting a visit writes to storage, so one this soon after the last noted visit is not
+// noted, and a copy can go up to this much early.
+const VISIT_PRECISION_MS = 60 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
+// The session object's key for when its visitor last came.
+const LAST_VISIT = "last-visit";
 // A started container answers on its port within about 7 s. One that has not answered
 // in many times that is stuck, and the request that waits on it fails.
 const CONTAINER_READY_MS = 120_000;
@@ -189,13 +197,13 @@ declare global {
  * container busy would never reach the deployed release.
  */
 export class LeafSession extends DurableObject<Env> {
-  private pages: PageStore;
+  // Built at its first use, which makes its tables, so an emptied object holds nothing.
+  private store: PageStore | null = null;
   // The start in progress, which every request arriving meanwhile waits on.
   private starting: Promise<void> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.pages = new PageStore(ctx.storage);
     // A container outlives the object's restart, but not the idle timeout the previous
     // instance set, and its outbound routes still name the previous code's handler.
     const container = ctx.container;
@@ -207,6 +215,23 @@ export class LeafSession extends DurableObject<Env> {
       });
   }
 
+  private get pages(): PageStore {
+    return (this.store ??= new PageStore(this.ctx.storage));
+  }
+
+  // Any request to the object is a visit, a tab's own included, so no copy goes from under
+  // a page that is open. An object no request reaches keeps what it holds: nothing sweeps
+  // the copies left from before visits were noted. Once a visit is noted an alarm is
+  // always set, which `alarm` sets again until the copy is due.
+  private async visited(): Promise<void> {
+    const { kv } = this.ctx.storage;
+    const now = Date.now();
+    if (now - (kv.get<number>(LAST_VISIT) ?? 0) < VISIT_PRECISION_MS) return;
+    if ((await this.ctx.storage.getAlarm()) === null)
+      await this.ctx.storage.setAlarm(now + COPY_KEPT_MS);
+    kv.put(LAST_VISIT, now);
+  }
+
   /** Run the container for `CONTAINER_IDLE_MS` from now: the visitor did something, if
    * only scroll, or their agent asked the model something. */
   async stay(): Promise<void> {
@@ -214,11 +239,19 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   /** Stop the container once `CONTAINER_IDLE_MS` have passed since the last `stay`. A tab
-   * in front holds a request for news, so its object is never inactive. */
+   * in front holds a request for news, so its object is never inactive. Then delete the
+   * visitor's copy if `COPY_KEPT_MS` have passed since their last visit, or come back
+   * when they will have. */
   async alarm(): Promise<void> {
-    const container = this.ctx.container!;
-    if (container.running)
-      await this.ctx.blockConcurrencyWhile(() => container.destroy());
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const container = this.ctx.container!;
+      if (container.running) await container.destroy();
+      const now = Date.now();
+      const due = (this.ctx.storage.kv.get<number>(LAST_VISIT) ?? now) + COPY_KEPT_MS;
+      if (now < due) return this.ctx.storage.setAlarm(due);
+      await this.ctx.storage.deleteAll();
+      this.store = null;
+    });
   }
 
   // Hear the container stop, however it stops, so that `running` reads false at once
@@ -512,6 +545,7 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    await this.visited();
     const manifest = await siteManifest(request, this.env);
     const url = new URL(request.url);
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
@@ -533,6 +567,29 @@ export class LeafSession extends DurableObject<Env> {
         // holds none and answers 404 instead of waking.
         if (sampleObjectId(route.inside) !== null) {
           return new Response("not found", { status: 404 });
+        }
+        // A browser marks a page active once a container answered for it, so an object
+        // that remembers starting none was emptied since (`alarm`). The tab's log and
+        // revisions are gone, so it can take no reading of a new copy: another release's
+        // name has it reload, and the document sends the browser to the published page.
+        const secure = url.protocol === "https:";
+        const scope = recordScope(manifest);
+        if (
+          activeFromCookie(request.headers.get("Cookie"), secure, route.root, scope) &&
+          this.ctx.storage.kv.get(CONTAINER_RELEASE) === undefined
+        ) {
+          if (route.resource !== "document")
+            return new Response(null, {
+              status: 204,
+              headers: { "Leaf-Release": "deleted" },
+            });
+          return new Response(null, {
+            status: 302,
+            headers: {
+              Location: route.root === "/" ? "/" : `${route.root}/`,
+              "Set-Cookie": `${activeCookie(secure, route.root, scope)}; Max-Age=0`,
+            },
+          });
         }
         // Optional reader snapshots are useful only to a running agent.
         // Like captured previews, a dormant page acknowledges them without work.

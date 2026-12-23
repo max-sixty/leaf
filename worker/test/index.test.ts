@@ -2647,6 +2647,86 @@ describe("website page agent", () => {
     }
   });
 
+  it("deletes a visitor's copy seven days after their last visit, and starts its tabs over", async () => {
+    const { storage, close } = sqliteStorage();
+    const minute = 60_000;
+    const day = 24 * 60 * minute;
+    const first = 1_700_000_000_000;
+    let now = first;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const { ctx, session } = await startedSession(storage);
+      const page = "https://leaf.page/examples/triage-board/";
+      const read = (path: string, init: RequestInit = {}) =>
+        session.fetch(
+          new Request(`${page}${path}`, {
+            ...init,
+            headers: { Cookie: activeMarker("/examples/triage-board") },
+          }),
+        );
+      const drafts = { store: "a-store", version: 1, drafts: {} };
+      await session.pageStore(
+        storeRequest("/drafts", {
+          method: "PUT",
+          body: JSON.stringify({
+            root: "/examples/triage-board",
+            replaces: null,
+            drafts,
+          }),
+        }),
+      );
+      const records = () => session.pageStore(storeRequest("/records"));
+      const saved = async () => {
+        const [file] = await unpackTar((await records()).body!);
+        return JSON.parse(new TextDecoder().decode(file.data));
+      };
+      // The container stops first, and the alarm comes back for the copy.
+      now = first + 10 * minute;
+      await session.alarm();
+      expect(ctx.container.running).toBe(false);
+      expect(await storage.getAlarm()).toBe(first + 7 * day);
+      // They come back on the third day, which holds the copy for seven more.
+      now = first + 3 * day;
+      expect(await (await read("api/news")).text()).toBe("container");
+      now += 10 * minute;
+      await session.alarm();
+      expect(await storage.getAlarm()).toBe(first + 10 * day);
+      now = first + 10 * day - 1;
+      await session.alarm();
+      expect((await saved()).drafts).toEqual({ "/examples/triage-board": drafts });
+
+      ctx.container.start.mockClear();
+      now = first + 10 * day;
+      await session.alarm();
+      expect(await storage.getAlarm()).toBeNull();
+      // An open tab reloads, onto the published page the edge serves an unmarked browser.
+      const event = { method: "POST", body: "{}" };
+      for (const answer of [
+        await read("api/news"),
+        await read("api/state"),
+        await read("api/event", event),
+      ]) {
+        expect(answer.ok).toBe(true);
+        expect(answer.headers.get("Leaf-Release")).not.toBe(RELEASE);
+      }
+      const document = await read("versions/v2.html");
+      expect(document.status).toBe(302);
+      expect(document.headers.get("Location")).toBe("/examples/triage-board/");
+      expect(document.headers.get("Set-Cookie")).toContain(
+        `${activeMarker("/examples/triage-board")}; `,
+      );
+      expect(document.headers.get("Set-Cookie")).toContain("Max-Age=0");
+      expect(ctx.container.start).not.toHaveBeenCalled();
+      // The same object takes the next copy.
+      expect(await saved()).toEqual({ records: {}, drafts: {} });
+      const comment = await session.fetch(new Request(`${page}api/event`, event));
+      expect(await comment.text()).toBe("container");
+    } finally {
+      clock.mockRestore();
+      close();
+    }
+  });
+
   it("stops the container ten minutes after its visitor last did something, whatever their tab asks for", async () => {
     const { storage, close } = sqliteStorage();
     const now = vi.spyOn(Date, "now");

@@ -192,6 +192,8 @@ test("a message draws its HTML, a drawing's SVG and the registry's widgets, and 
       '<lf-options id="title" for="plan" multiple across onclick="go()">One</lf-options>',
       '<lf-options id="title" for="plan" multiple="">One</lf-options>',
     ],
+    ['<h3 id="title">Plan</h3>', '<h3 id="title">Plan</h3>'],
+    ['<input id="method">', '<input id="method">'],
     ['<lf-unknown at="1">there</lf-unknown>', "there"],
     [
       '<svg role="img"><title>Load</title><path d="M0 0h9"></path></svg>',
@@ -202,6 +204,7 @@ test("a message draws its HTML, a drawing's SVG and the registry's widgets, and 
     ["<script>go()</script>Said", "Said"],
     // A form's fields are its properties, which Leaf's walk of the message reads.
     ['<form><input name="parentNode"></form>', "<form><input></form>"],
+    ['<form><input id="parentNode"></form>', "<form><input></form>"],
   ])
     assert.equal(drawn(`<div>${text}</div>`), `<div>${shown}</div>`);
 });

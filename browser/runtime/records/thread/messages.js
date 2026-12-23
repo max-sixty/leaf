@@ -743,13 +743,18 @@ export function authoredChange(entries                               ) {
 }
 
 // An instance of the runtime's own, since a file's preview shares the library's. The
-// library drops an `id` that names a property of `document` or of a form, and `for`
-// outside a label, which on a widget are its address and what it is about.
+// library drops an `id` that names a property of `document` or of a form, such as
+// `title`. Only an image or a form's field can stand in for one, so everything else
+// keeps its address. It also drops `for` outside a label, which on a widget says what it
+// is about.
 const sanitizer = DOMPurify(window);
 sanitizer.addHook("uponSanitizeAttribute", (element, attribute) => {
+  const widget = registeredTag(element.localName);
+  const readByName =
+    element.localName === "img" || (element                             ).form;
   if (
-    (attribute.attrName === "id" || attribute.attrName === "for") &&
-    registeredTag(element.localName)
+    (attribute.attrName === "id" && (widget || !readByName)) ||
+    (attribute.attrName === "for" && widget)
   )
     attribute.forceKeepAttr = true;
 });

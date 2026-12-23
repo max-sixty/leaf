@@ -345,7 +345,7 @@ const recordOf = (
 };
 // Two copies of a draft's words as one: the longer, where one holds the other once
 // both are trimmed, else the server's, a blank line, then this document's.
-export const bothWords = (theirs: string = "", mine: string = "") =>
+const bothWords = (theirs: string = "", mine: string = "") =>
   theirs.trim().includes(mine.trim())
     ? theirs
     : mine.trim().includes(theirs.trim())

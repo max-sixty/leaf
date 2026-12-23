@@ -177,7 +177,10 @@ export function createMenu() {
       rows: [
         ...rows,
         { key: "rule" },
-        rows.length || commands?.some(({ title }) => holds(title))
+        rows.length ||
+        commands?.some(({ title, description = "", keys }) =>
+          [title, description, ...keys].some(holds),
+        )
           ? {
               key: "find-commands",
               label: `Search commands for “${words}”`,

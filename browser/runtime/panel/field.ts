@@ -58,7 +58,6 @@ import type { Hint, HintView } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
 import {
   atEnd,
-  bothWords,
   latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
@@ -860,7 +859,10 @@ export function createField({
 
   const askAgent = (words: string) =>
     putAwayThen(() => {
-      saveDraft(PAGE_DRAFT, bothWords(loadDraft(PAGE_DRAFT)?.text, words));
+      if (loadDraft(PAGE_DRAFT)?.text !== words) {
+        if (parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) noticeDraftKept();
+        saveDraft(PAGE_DRAFT, words);
+      }
       void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
     });
 

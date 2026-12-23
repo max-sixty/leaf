@@ -6141,29 +6141,29 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
 
 def test_the_menu_s_search_hands_the_agent_words_that_match_nothing(browser, serve):
     """Words that name no row, thread, version or command go to the page's comment box
-    on Enter, after any draft it holds, with the caret after them and nothing sent."""
+    on Enter, with the caret after them and nothing sent. A draft the box held is saved
+    among Threads' drafts."""
     url = serve(LONG_PAGE)
     page = floating(browser, url)
     box = field(page)
-    for typed, held in (
-        ("dark mode", "dark mode"),
-        ("make this shorter", "dark mode\n\nmake this shorter"),
-    ):
+    for typed in ("dark mode", "dark"):
         menu = panel_menu(page)
         page.get_by_role("combobox", name="Search menu").click()
         page.keyboard.type(typed)
         expect(menu.locator(".lf-fp-item")).to_have_text([f"Ask Claude “{typed}”"])
         page.keyboard.press("Enter")
         expect(box).to_be_focused()
-        expect(box).to_have_js_property("value", held)
+        expect(box).to_have_js_property("value", typed)
         assert box.evaluate("el => [el.selectionStart, el.selectionEnd]") == [
-            len(held),
-            len(held),
+            len(typed),
+            len(typed),
         ]
-        # The caret the next words' landing would keep stands before the draft's.
         page.keyboard.press("ControlOrMeta+Home")
         page.keyboard.press("Escape")
-        expect(box).to_have_js_property("value", held)
+        expect(box).to_have_js_property("value", typed)
+    panel_menu(page)
+    page.get_by_role("button", name="Threads 0", exact=True).click()
+    expect(page.locator(".lf-fp-draft")).to_contain_text("dark mode")
     round_trip(page)
     assert not [
         event

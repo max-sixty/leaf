@@ -27,6 +27,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    served_in,
     take_browser_errors,
     write,
 )
@@ -234,7 +235,7 @@ def test_a_page_that_starts_after_an_early_error_takes_typing(request, serve, en
         live_url(serve(source)),
         init_script=EARLY_THROW,
     )
-    with hold_routes(page, "**/runtime/base/rendering.js") as held:
+    with hold_routes(page, served_in("runtime/base/rendering.js")) as held:
         page.reload(wait_until="commit")
         holding(page, held, 1, "a module Leaf's entry imports")
         expect(page.locator("#town")).to_be_disabled()

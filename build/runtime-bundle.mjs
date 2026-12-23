@@ -15,11 +15,12 @@
  * publishes, so it compiles Effect UI in and ships what they use. Where a page's own
  * code imports it (`EFFECT_UI` among the entries), its public URL answers with all of it.
  *
- * The tree commits no kernel, so an install from git serves the source modules, and
- * two branches that change the runtime conflict only where their sources do. A
- * prepared installation, which the website's build and container use, compiles its
- * own into `dist/kernel/` (`leaf_dev.commands.site._distribution.prepare`) and serves it
- * while it matches that tree's modules (`leaf.source.runtime_selection.read_runtime`).
+ * The tree commits no kernel, so an install from git joins the source modules as its
+ * server starts (`leaf.source.joined_runtime`), and two branches that change the runtime
+ * conflict only where their sources do. A prepared installation, which the website's
+ * build and container use, compiles its own into `dist/kernel/`
+ * (`leaf_dev.commands.site._distribution.prepare`) and serves it while it matches that
+ * tree's modules (`leaf.source.runtime_selection.read_runtime`).
  * Rolldown names shared chunks from their modules, without content hashes, and writes
  * their references itself.
  *
@@ -238,8 +239,8 @@ function literal(value) {
  * evaluated from a `data:` URL with its JSON imports inlined, so the values come from
  * the bytes on disk now, never from a module Node cached earlier in a long build.
  * Each file it inlines joins `read`, which `kernelOutputs` records as compiled in and
- * with its hash, so an edit to the registry serves the source modules, which read it,
- * until the kernel is rebuilt.
+ * with its hash, so an edit to the registry makes the kernel stale
+ * until it is rebuilt.
  */
 function kernelFacts(layerRoot, read) {
   const facts = join(layerRoot, "runtime/state/kernel-facts.js");

@@ -15,9 +15,9 @@ from urllib.parse import urlsplit
 # starts on its own name the code that starts them (`Traffic`).
 ALONE_S = 2
 
-# The runtime's one HTTP transport (browser/runtime/transport/http.ts), whose fetch is the
-# top frame of every request the runtime sends.
-TRANSPORT = "http.js"
+# The runtime's one HTTP transport (browser/runtime/transport/http.ts), the top frame of
+# every request the runtime sends.
+TRANSPORT = "pageFetch"
 
 
 @dataclass
@@ -55,7 +55,7 @@ def starter(initiator: dict, url: str) -> str:
             f"{frame['functionName'] or '(anonymous)'} {file_name(frame['url'])}"
             f":{frame['lineNumber'] + 1}:{frame['columnNumber'] + 1}"
         )
-        if file_name(frame["url"]) == TRANSPORT:
+        if frame["functionName"] == TRANSPORT:
             name += f" {route(url)}"
         return name
     return f"{initiator['type']} {file_name(url)}"

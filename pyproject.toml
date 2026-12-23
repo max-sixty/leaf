@@ -31,6 +31,8 @@
 # regress is an ECMAScript regular-expression engine; schema `pattern`s are read
 # with it (`registry/schema.py`) so they mean what they mean to the browser rather
 # than Python's `re`, whose `$` also matches before a final newline.
+# esbuild-bin is esbuild's own executable in a wheel, which a page's server runs to join
+# the browser runtime (`source/joined_runtime.py`).
 # watchdog supplies the native subscriptions shared by page maintenance, delivery
 # waits and developer previews, avoiding repeated idle filesystem scans. 7.0 shares
 # one inotify instance across a process (`file_changes`).
@@ -49,6 +51,7 @@ requires-python = ">=3.12"
 dependencies = [
   "anyio>=4.10",
   "click>=8.2",
+  "esbuild-bin>=0.28.2",
   "jmespath>=1",
   "jsonschema>=4.18",
   "linkify-it-py>=2",

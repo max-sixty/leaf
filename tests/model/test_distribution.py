@@ -1,23 +1,26 @@
 """The runtime a Leaf serves, and package admission, preserve the public kernel
 boundary."""
 
+import json
 import shutil
+import tempfile
 
 import pytest
 
 from leaf.base.refusals import Refused
 from leaf.base.schema import KERNEL_FILES
+from leaf.source import joined_runtime, runtime_selection
 from leaf.source import layer as layer_model
-from leaf.source import runtime_selection
 from leaf.source.package import read_package
+from leaf.source.resource_urls import PUBLIC_MODULES
 from leaf.source.revision_artifact import Resource
 from leaf_dev.commands.site._distribution import bundle_runtime
 
 
 def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monkeypatch):
     """A Leaf runs pages under a prepared installation's kernel, built from that
-    tree's own modules, and the source modules once any of them changes, until the
-    kernel is rebuilt. The layer a page selects holds none of it."""
+    tree's own modules, and joins the source modules itself once any of them changes,
+    until the kernel is rebuilt. The layer a page selects holds none of it."""
     assets, kernel = tmp_path / "assets", tmp_path / "kernel"
     shutil.copytree(layer_model.ASSETS, assets)
     bundle_runtime(assets, kernel)
@@ -62,17 +65,16 @@ def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monke
     registry = assets / "runtime/kernel-registry.json"
     shipped = registry.read_bytes()
     registry.write_bytes(shipped + b"\n")
-    files = runtime_selection.read_runtime().resources({}, {})
-    assert files["/leaf.js"].data == (assets / "leaf.js").read_bytes()
-    assert files["/runtime/kernel-registry.json"].data == registry.read_bytes()
+    stale = runtime_selection.read_runtime()
+    assert stale.kernel is not None
+    assert stale.kernel["/leaf.js"].data != (kernel / "leaf.js").read_bytes()
     registry.write_bytes(shipped)
 
     module = assets / "runtime/state/context.js"
-    module.write_text(module.read_text() + "\n")
+    module.write_text(module.read_text() + "globalThis.lfEdited = 1;\n")
     stale = runtime_selection.read_runtime()
     files = stale.resources({}, {})
-    assert files["/leaf.js"].data == (assets / "leaf.js").read_bytes()
-    assert files["/runtime/state/context.js"].data == module.read_bytes()
+    assert any(b"globalThis.lfEdited = 1" in file.data for file in files.values())
     assert not any(path.startswith("/runtime/bundle-") for path in files)
     assert stale.identity != runtime.identity
 
@@ -83,6 +85,51 @@ def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monke
     chrome = runtime_selection.read_runtime().resources({}, {})["/runtime/chrome.css"]
     assert b".lf-edited" in chrome.data
     assert b"@import" not in chrome.data
+
+
+def test_a_leaf_joins_its_runtime_and_serves_the_modules_it_cannot_join(
+    tmp_path, monkeypatch
+):
+    """A Leaf joins its runtime into fewer files, each public module at its own address
+    and each source module named by a source map. The same modules make the same files
+    wherever Leaf is installed and whatever stands in the shared temporary directory,
+    so an open tab stays on the runtime it started with. A
+    module being edited, or a machine that can't run the joiner, leaves the modules as
+    they are, so the browser names what is wrong in them."""
+    shipped = runtime_selection.read_runtime()
+    assert shipped.kernel is not None
+    files = shipped.resources({}, {})
+    public = {path for path in PUBLIC_MODULES if path.startswith("/runtime/")}
+    assert public <= files.keys()
+    assert sum(path.endswith(".js") for path in shipped.kernel) < len(shipped.replaces)
+    mapped = {
+        source.partition("/browser")[2]
+        for path, file in shipped.kernel.items()
+        if path.endswith(".map")
+        for source in json.loads(file.data)["sources"]
+    }
+    assert "/runtime/document-root.js" in mapped
+    assert mapped <= shipped.replaces
+
+    assets = tmp_path / "deeper/assets"
+    shutil.copytree(layer_model.ASSETS, assets)
+    monkeypatch.setattr(layer_model, "ASSETS", assets)
+    (tmp_path / "package.json").write_text('{"sideEffects": false}')
+    (tmp_path / "tsconfig.json").write_text("not json")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    assert runtime_selection.read_runtime().kernel == shipped.kernel
+
+    module = assets / "runtime/state/context.js"
+    whole = module.read_text()
+    module.write_text(whole + "export const half = {\n")
+    edited = runtime_selection.read_runtime()
+    assert edited.kernel is None
+    files = edited.resources({}, {})
+    assert files["/runtime/state/context.js"].data == module.read_bytes()
+
+    module.write_text(whole)
+    monkeypatch.setattr(joined_runtime, "ESBUILD", tmp_path / "absent")
+    assert runtime_selection.read_runtime().kernel is None
 
 
 @pytest.mark.parametrize(

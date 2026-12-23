@@ -16,6 +16,7 @@ from render_harness import (
     panel_menu,
     panel_view,
     refuse,
+    served_in,
     stamp_page,
     wait_for_revision,
 )
@@ -257,7 +258,7 @@ def test_page_diagnostics_chunk_load_failure_surfaces_error_and_retries(browser,
             route.continue_()
 
     page = open_page(browser, url)
-    page.route("**/runtime/panel/page-inspection.js", fail_first_chunk)
+    page.route(served_in("runtime/panel/page-inspection.js"), fail_first_chunk)
 
     panel_control(page, "inspection").click()
     expect(page.locator(".lf-inspection-dialog")).to_have_count(0)

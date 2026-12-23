@@ -53,6 +53,7 @@ from render_harness import (
     said,
     selection_field,
     sending,
+    served_in,
     stored_drafts,
     take_browser_errors,
     told,
@@ -848,7 +849,7 @@ def recover_from_a_failed_entry(page, replacement, meanwhile):
             route.continue_()
 
     page.on("request", navigated)
-    page.route("**/runtime/base/rendering.js", lose)
+    page.route(served_in("runtime/base/rendering.js"), lose)
     page.route("**/registry.json", probe)
     page.reload(wait_until="commit")
     holding(page, held, 1, "startup recovery's probe")
@@ -863,7 +864,7 @@ def recover_from_a_failed_entry(page, replacement, meanwhile):
             "() => document.documentElement.hasAttribute('data-lf-startup-error')"
         )
         expect(page.get_by_text(WAITING)).to_be_visible()
-    page.unroute("**/runtime/base/rendering.js")
+    page.unroute(served_in("runtime/base/rendering.js"))
     page.unroute("**/registry.json")
     page.remove_listener("request", navigated)
     assert len(failed) == (1 if replacement == "starts" else 2), failed
@@ -954,7 +955,9 @@ def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve):
         "<body", '<body contenteditable="true"', 1
     )
     page = open_page(browser, live_url(serve(source)))
-    page.route("**/runtime/base/rendering.js", lambda route: route.abort("failed"))
+    page.route(
+        served_in("runtime/base/rendering.js"), lambda route: route.abort("failed")
+    )
 
     # Recovery's own reload waits on its probe of the source, the registry at the
     # server's root, so the press is what reloads the page.
@@ -1017,7 +1020,7 @@ def test_words_typed_before_the_root_fails_come_back_after_its_reload(browser, s
             body=failing, headers={"content-type": "text/javascript; charset=utf-8"}
         )
 
-    context.route("**/runtime/document-root.js*", failing_root)
+    context.route(served_in("runtime/document-root.js"), failing_root)
     page = open_page(
         browser,
         live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
@@ -2159,7 +2162,7 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
             route.continue_()
 
     page.on("request", navigated)
-    page.route("**/runtime/base/rendering.js", lose)
+    page.route(served_in("runtime/base/rendering.js"), lose)
     page.route("**/registry.json", probe)
     page.route("**/api/state*", state)
     page.goto(f"{url}&thread=one", wait_until="commit")
@@ -2175,7 +2178,7 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     for route in states:
         route.continue_()
     wait_until_ready(page)
-    page.unroute("**/runtime/base/rendering.js")
+    page.unroute(served_in("runtime/base/rendering.js"))
     page.unroute("**/registry.json")
     page.remove_listener("request", navigated)
     assert len(failed) == 1, failed
@@ -2302,7 +2305,7 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
             route.continue_()
 
     page.on("request", navigated)
-    page.route("**/runtime/base/rendering.js", lose)
+    page.route(served_in("runtime/base/rendering.js"), lose)
     page.route("**/api/**", answer)
     page.route("**/registry.json", answer)
     with page.expect_navigation(wait_until="commit"):
@@ -2314,7 +2317,7 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
     with page.expect_navigation(wait_until="commit"):
         held.pop().continue_()
     wait_until_ready(page)
-    page.unroute("**/runtime/base/rendering.js")
+    page.unroute(served_in("runtime/base/rendering.js"))
     page.unroute("**/api/**")
     page.unroute("**/registry.json")
     page.remove_listener("request", navigated)

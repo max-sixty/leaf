@@ -469,6 +469,7 @@ def _compose_offline(
         path: inliner.address(path)
         for path, resource in resources.items()
         if resource.mime not in {"application/javascript", "text/css"}
+        and not path.endswith(".js.map")
     }
     embedded_resources["/shadow.css"] = inliner.address("/shadow.css")
     embedded_resources["/registry.json"] = inliner.address("/registry.json")

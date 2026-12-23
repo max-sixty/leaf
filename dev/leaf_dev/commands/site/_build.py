@@ -22,8 +22,7 @@ publishes beside each revision. The website's container image installs the same 
 so a revision a hosted session writes captures the layer the published revisions were
 built from and runs the same runtime. The suite and
 `site previews` serve the site with this checkout's adapter, which refuses pages
-at another page protocol, so they build with the checkout's own Leaf; the suite's
-browser probes also import source modules a compiled kernel no longer has.
+at another page protocol, so they build with the checkout's own Leaf.
 
 A dead link is the failure a static host cannot report, so the build resolves every
 local href and src it wrote through the website server's routing and refuses a site

@@ -293,6 +293,24 @@ wheels = [
 ]
 
 [[package]]
+name = "esbuild-bin"
+version = "0.28.2"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/75/45/1dce4179ebf8843b6839081852924e6bca193b25698a658ca7062f90b274/esbuild_bin-0.28.2-py3-none-macosx_12_0_arm64.whl", hash = "sha256:79f67e4960a4b3128798524901c29db7c789132670743242b9241661c1a5473d", size = 4351736, upload-time = "2026-11-25T17:45:18.901Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/e2/0f3a57a038c970a34a8d395a5ed189a41ec0bdf8b3e7cd8ae8df82b3012e/esbuild_bin-0.28.2-py3-none-macosx_12_0_x86_64.whl", hash = "sha256:ec34246fac59c90be51b6c8b687d6ef21afee0d1cb843f28f25c8affb908a945", size = 4761274, upload-time = "2026-11-25T17:45:20.446Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/49/36cf34f29fbd69a95a7e389b1d9c5433debe4ca6b7c36ff70c6fd32f3269/esbuild_bin-0.28.2-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:c053d1593ff764cdac4384bd3a4f15acae65953cb88cbadf08a61dbcdccbfe3b", size = 4205186, upload-time = "2026-11-25T17:45:22.156Z" },
+    { url = "https://files.pythonhosted.org/packages/12/27/b70d16c8169bc6138264bfa122e543ab00a0abc66bec97bfc731daf14535/esbuild_bin-0.28.2-py3-none-manylinux_2_17_armv7l.manylinux2014_armv7l.musllinux_1_1_armv7l.whl", hash = "sha256:302527bbd6bf48d92db8353671a9a9ac6f71bbf882064c115ab8250e299e0cd7", size = 4425292, upload-time = "2026-11-25T17:45:23.982Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/08/7dab50414f779d61d757abfe1fbd7fd6ca5230e519952565d8143d8fe80c/esbuild_bin-0.28.2-py3-none-manylinux_2_17_i686.manylinux2014_i686.musllinux_1_1_i686.whl", hash = "sha256:e5c97617674f415bf25389d9c2bc38bb18086c1171a58a954a0f7b51bc893402", size = 4447471, upload-time = "2026-11-25T17:45:25.461Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/fb/8c02905e1b5cd9b022a5e0e1cd2d9bdad27c9f7bdf9fc337b98916728b5e/esbuild_bin-0.28.2-py3-none-manylinux_2_17_ppc64le.manylinux2014_ppc64le.musllinux_1_1_ppc64le.whl", hash = "sha256:f4af847ad10e4bc11cff47a19360f4fb0ba2e0d931b458958f14f6f3d3d8f33f", size = 4268628, upload-time = "2026-11-25T17:45:27.084Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/e3/5669b0a4b706d493983e8e8d35bc78af77f08e43ddd83b6f84679facceb8/esbuild_bin-0.28.2-py3-none-manylinux_2_17_s390x.manylinux2014_s390x.musllinux_1_1_s390x.whl", hash = "sha256:85086dee4351490d1c0b0f636bfed2196ac181eb96f86b05776ff7e645707a22", size = 4582706, upload-time = "2026-11-25T17:45:28.846Z" },
+    { url = "https://files.pythonhosted.org/packages/10/01/c1611513a50baf3dd1ea4cdc46af78c241ba636289c90085ac163cc445e5/esbuild_bin-0.28.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:b4e9e3cfb3d8592543f12d213656240de27ea6d7c19276400827466e6094f331", size = 4700968, upload-time = "2026-11-25T17:45:30.299Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/c3/3a4cb4f30d5487c6dd29fdd5cead32f7f6ced294fb6cb9f090143b3123e1/esbuild_bin-0.28.2-py3-none-win32.whl", hash = "sha256:357c4a18711de6b5d9c3ebe1c8c8d479ee0579b56781cadbadefbacd8edf5bff", size = 4615632, upload-time = "2026-11-25T17:45:32.052Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/7d/23e7f09d30ad6922da674f6b23022b5b35ba729473936bdd9823c93bcc70/esbuild_bin-0.28.2-py3-none-win_amd64.whl", hash = "sha256:7f8eec7e592e79fc8ae0ad583ca7d174563ddf47d00ba2570837612da5523be6", size = 4779399, upload-time = "2026-11-25T17:45:33.638Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/80/27768b29c8ccb045fa07a99010a34c39c65c7233e15e6a543319f376bd20/esbuild_bin-0.28.2-py3-none-win_arm64.whl", hash = "sha256:bd8838862778356860c6c4ae1a97c228ae8891a471f2e7d4f0c3b8021598c129", size = 4242008, upload-time = "2026-11-25T17:45:34.918Z" },
+]
+
+[[package]]
 name = "execnet"
 version = "2.1.2"
 source = { registry = "https://pypi.org/simple" }
@@ -691,6 +709,7 @@ source = { editable = "." }
 dependencies = [
     { name = "anyio" },
     { name = "click" },
+    { name = "esbuild-bin" },
     { name = "jmespath" },
     { name = "jsonschema" },
     { name = "linkify-it-py" },
@@ -736,6 +755,7 @@ dev = [
 requires-dist = [
     { name = "anyio", specifier = ">=4.10" },
     { name = "click", specifier = ">=8.2" },
+    { name = "esbuild-bin", specifier = ">=0.28.2" },
     { name = "jmespath", specifier = ">=1" },
     { name = "jsonschema", specifier = ">=4.18" },
     { name = "linkify-it-py", specifier = ">=2" },

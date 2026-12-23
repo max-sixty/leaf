@@ -34,6 +34,7 @@ from render_harness import (
     ran_its_clock,
     refuse,
     sending,
+    served_in,
     told,
     watched,
     write,
@@ -696,7 +697,8 @@ def test_a_page_whose_module_failed_to_load_asks_its_server_once_more(
             route.continue_()
 
     page.on("request", heard)
-    page.route(f"**/{lost}", lose)
+    file = served_in(lost) if lost.endswith(".js") else f"**/{lost}"
+    page.route(file, lose)
     page.route("**/registry.json", probe)
     page.goto(serve(LONG_PAGE), wait_until="load")
     holding(page, documents, 2, "the document recovery asks for")
@@ -712,13 +714,13 @@ def test_a_page_whose_module_failed_to_load_asks_its_server_once_more(
     assert len(documents) == 2, documents
     assert "_leaf-recovered" in documents[1], documents
     assert "_leaf-recovered" not in page.evaluate("location.href")
-    page.unroute(f"**/{lost}", lose)
+    page.unroute(file, lose)
     page.unroute("**/registry.json", probe)
     # Chromium reports every load the network lost; Firefox only a module's, so the
     # lost stylesheet and the registry probe leave its console nothing.
     reports = [ChromiumSays("net::ERR_INTERNET_DISCONNECTED")]
     if lost.endswith(".js"):
-        reports.append(lost)
+        reports.append(file.removeprefix("**"))
     consume_browser_errors(page, *reports)
 
 

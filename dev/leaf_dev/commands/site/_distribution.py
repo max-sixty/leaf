@@ -1,8 +1,8 @@
 """Prepare installation trees with a compiled kernel.
 
-An install is the tracked tree, which commits no kernel, so it serves the browser
-runtime's source modules (`leaf.source.runtime_selection.read_runtime`), as does every
-developer checkout, the suite and the previews. The website's container installs a
+An install is the tracked tree, which commits no kernel, so its page server joins the
+browser runtime's source modules as it starts (`leaf.source.joined_runtime`), as does
+that of every developer checkout, the suite and the previews. The website's container installs a
 prepared payload (`prepare`, `_build`) instead: the tree with the
 kernel compiled into `dist/kernel/` by `build/runtime-bundle.mjs`, which loads in a
 few dozen requests rather than a few hundred. Nothing compiles during installation,

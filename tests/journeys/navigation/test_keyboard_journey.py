@@ -4,6 +4,7 @@ import pytest
 from browser.navigation.test_keyboard_journey import TABS, tab_strips
 from render_harness import open_page
 
+from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -13,6 +14,11 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     """Moving between two of a page's forty tab strips reports the strip entered and
     redraws the two strips, and does no more work than the same move on a page of eight:
     no other strip reports or draws, and neither does the page's root."""
+
+    joined_files = {
+        path.split("/")[-1]: file.data.decode()
+        for path, file in (serving_runtime().kernel or {}).items()
+    }
 
     def moved(count):
         page = open_page(browser, serve(tab_strips(count)))
@@ -29,9 +35,15 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
         )
         counted = {}
         for script in session.send("Profiler.takePreciseCoverage")["result"]:
-            module = script["url"].split("/")[-1].split("?")[0]
+            file = script["url"].split("/")[-1].split("?")[0]
+            joined = joined_files.get(file, "")
             for function in script["functions"]:
                 if function["ranges"][0]["count"]:
+                    # The comment esbuild opens each module it joins with.
+                    _, _, below = joined[
+                        : function["ranges"][0]["startOffset"]
+                    ].rpartition("\n// browser/")
+                    module = below.partition("\n")[0].split("/")[-1] or file
                     name = f"{module}:{function['functionName']}"
                     counted[name] = (
                         counted.get(name, 0) + function["ranges"][0]["count"]

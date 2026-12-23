@@ -65,17 +65,30 @@ def counting(page: Page, origin: str):
     session.send("Profiler.enable")
     session.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
     breaks: dict[str, list[int]] = {}
+    modules: dict[str, list[tuple[int, str]]] = {}
 
-    def line(url: str, offset: int) -> int:
-        """The line of `url`'s script that holds `offset`, which V8 counts in UTF-16
-        units, read from the server."""
+    def place(url: str, offset: int) -> tuple[str, int]:
+        """The file and line that hold `offset` of `url`'s script, which V8 counts in
+        UTF-16 units, read from the server. In a joined file they are the module's, by
+        the comment esbuild opens each module with, so an edit to another module in the
+        file renames nothing here."""
         if url not in breaks:
+            text = page.request.get(url).text()
             at, breaks[url] = 0, []
-            for character in page.request.get(url).text():
+            for character in text:
                 if character == "\n":
                     breaks[url].append(at)
                 at += 2 if ord(character) > 0xFFFF else 1
-        return bisect_left(breaks[url], offset) + 1
+            modules[url] = [
+                (number, line)
+                for number, line in enumerate(text.split("\n"), 1)
+                if line.startswith("// browser/")
+            ]
+        line = bisect_left(breaks[url], offset) + 1
+        opened, module = max(
+            (each for each in modules[url] if each[0] < line), default=(0, url)
+        )
+        return module, line - opened
 
     def counted(act: Callable[[], object]) -> Counts:
         # Taking coverage resets its counts, so the span counts from here.
@@ -103,7 +116,7 @@ def counting(page: Page, origin: str):
                     where, at = (
                         ("inline", f"@{start}")
                         if urlsplit(url).path == urlsplit(page.url).path
-                        else (url, line(url, start))
+                        else place(url, start)
                     )
                     hottest[function_name(function["functionName"], where, at)] += most
         return dict(counts), dict(hottest)

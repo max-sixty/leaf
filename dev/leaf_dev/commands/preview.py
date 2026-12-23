@@ -44,8 +44,8 @@ together.
 `--devtools` attaches the Effect UI DevTools overlay and local MCP server to a plain
 preview (`--devtools-port`, default 4774; `_preview_devtools.py`).
 
-The preview serves the selected checkout in place, with its runtime's source modules,
-so a runtime edit reaches the page with no build.
+The preview serves the selected checkout in place, joining its runtime's source modules
+as each server starts, so a runtime edit reaches the page with no build.
 
 While it runs, a native subscription (`leaf.log.file_changes`) reports edits.
 Initialization decides whether the layer actually changed; identical saves leave the

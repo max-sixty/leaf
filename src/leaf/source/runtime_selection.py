@@ -33,8 +33,9 @@ reload after one of them fetches none of the runtime again.
 A package may add modules under `/widgets/` and `/vendor/` and replace a vendor
 module of the kernel's, so a layer's `/vendor/` file wins over the runtime's. Where it replaces a module compiled
 into the kernel, the revision runs the source modules instead, since the kernel holds
-its own copy: the kernel is chosen only while it was compiled from the modules this
-tree holds and no layer file replaces one it compiled in.
+its own copy. A prepared installation's kernel serves only while it was compiled from the
+modules this tree holds; any other tree joins its modules as it reads them
+(`joined_runtime`).
 """
 
 import hashlib
@@ -53,6 +54,7 @@ from leaf.base.schema import (
     RUNTIME_ENTRY,
 )
 from leaf.base.state import json_bytes
+from leaf.source.joined_runtime import join_runtime
 from leaf.source.layer import (
     LayerComposition,
     files_identity,
@@ -79,7 +81,7 @@ def _served(package: Package) -> dict[str, Resource]:
     stylesheet as a page receives it (`Package.sheet`)."""
     served = {}
     for path, data in package.files.items():
-        if path.partition("/")[0] in (RUNTIME_ENTRY, *RUNTIME_DIRS):
+        if path.startswith((RUNTIME_ENTRY, *RUNTIME_DIRS)):
             sheet = package.sheet(path) if path.endswith(".css") else None
             served[f"/{path}"] = Resource(
                 sheet.text.encode() if sheet else data, resource_type(path), sheet
@@ -104,8 +106,8 @@ class _ExecutingArtifact(RevisionArtifact):
 
 @dataclass(frozen=True)
 class ServingRuntime:
-    """One Leaf's browser runtime, read whole: its source modules, the compiled
-    kernel where it is current, and the probes."""
+    """One Leaf's browser runtime, read whole: its source modules, the kernel compiled
+    from them where there is one, and the probes."""
 
     source: Mapping[str, Resource]
     kernel: Mapping[str, Resource] | None
@@ -203,8 +205,8 @@ def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
         # `leaf.js`, each `.js` under the kernel's browser directories, and each file
         # it compiled in as values, such as the kernel registry
         # (`build/runtime-bundle.mjs`, `kernelOutputs`). A tree whose files differ
-        # runs its source modules, so an install never runs a runtime other than the
-        # one its tree holds.
+        # joins its own, so an install never runs a runtime other than the one its tree
+        # holds.
         read_by_build = {
             path: hashlib.sha256(data).hexdigest()
             for path, data in {
@@ -216,6 +218,9 @@ def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
         if read_by_build == built["inputs"]:
             kernel = _served(compiled)
             replaces = frozenset("/" + path for path in built["replaces"])
+    if kernel is None and (joined := join_runtime(modules.root, kernel_layer)):
+        compiled, replaces = joined
+        kernel = _served(compiled)
     return ServingRuntime(
         MappingProxyType(source),
         MappingProxyType(kernel) if kernel is not None else None,

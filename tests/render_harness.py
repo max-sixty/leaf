@@ -110,6 +110,7 @@ from leaf.source.render_probes import (
     rendered,
     wait_until_ready,
 )
+from leaf.source.runtime_selection import serving_runtime
 from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
@@ -957,6 +958,7 @@ def hold_routes(target, pattern=None, *, when=None):
     block, yielding an empty list.
     """
     held: list = []
+    holds = True
     registered: list[tuple[object, object]] = []
     patterns = (
         ()
@@ -967,7 +969,7 @@ def hold_routes(target, pattern=None, *, when=None):
     )
 
     def callback(route):
-        if when is None or when(route):
+        if holds and (when is None or when(route)):
             held.append(route)
         else:
             route.continue_()
@@ -990,6 +992,9 @@ def hold_routes(target, pattern=None, *, when=None):
                 target.unroute(pat, cb)
         raise
     else:
+        # A request that arrives during the release goes on by itself: held, it would
+        # keep `unroute_all` waiting for good.
+        holds = False
         for route in list(held):
             route.continue_()
         held.clear()
@@ -1270,6 +1275,17 @@ def available_commands(page):
     withheld, such as Undo while a gesture is unaccounted for."""
     rendered(page)
     return keyboard.available_commands(page)
+
+
+def served_in(module):
+    """The route pattern of the file a page loads a runtime `module` in, such as
+    `runtime/base/rendering.js`: the one the server joined it into, which names it in
+    its source map."""
+    return next(
+        "**" + path.removesuffix(".map")
+        for path, file in (serving_runtime().kernel or {}).items()
+        if path.endswith(".js.map") and f'browser/{module}"'.encode() in file.data
+    )
 
 
 # A request a test stops is cancelled rather than failed. The page cannot tell the two

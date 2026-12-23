@@ -625,7 +625,7 @@
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
     (by) => /vendor\/effect-ui\.js:/.test(by[0]),
-    (by) => /^stopWhereItStands\b.*\bruntime\/dom\/arrivals\.js:/.test(by[0]),
+    (by) => /^stopWhereItStands\b.*\bruntime\//.test(by[0]),
   ];
   // Run one scroll write to `box`, `options` saying how it moves.
   const scrollWrite = (box, how, options, write) => {

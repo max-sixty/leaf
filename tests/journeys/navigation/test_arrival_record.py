@@ -23,6 +23,7 @@ from render_harness import (
     open_page,
     open_threads,
     scroll_settled,
+    served_in,
     stamp_page,
     take_browser_errors,
     wait_for_revision,
@@ -84,7 +85,7 @@ def test_a_reload_recovery_asks_for_again_returns_to_the_record(serve, browser):
             failed.append(route.request.url)
             route.abort("internetdisconnected")
 
-    page.route("**/runtime/base/rendering.js", lose)
+    page.route(served_in("runtime/base/rendering.js"), lose)
     page.wait_for_function("navigation.transition === null")
     page.reload(wait_until="commit")
     holding(page, documents, 2, "the document recovery asks for")

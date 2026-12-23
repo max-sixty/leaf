@@ -6,7 +6,7 @@ import re
 import pytest
 from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
-from render_harness import FEATURE_GALLERY, leaf_page, open_page
+from render_harness import FEATURE_GALLERY, leaf_page, open_page, resized
 
 
 def test_filter_combines_fields_and_search_without_closing_rows(browser, serve):
@@ -426,3 +426,30 @@ def test_a_filtered_list_of_names_takes_its_ends_from_the_names_that_show(
     expect(page.locator("#names [data-lf-filter-hidden]")).to_have_count(2)
     assert page.locator("#two").evaluate(ends) == first
     assert page.locator("#three").evaluate(ends) == last
+
+
+def test_a_filter_s_clear_stays_whole_beside_a_long_field_name(browser, serve):
+    field = "team-that-owns-the-service-and-answers-for-it-when-it-breaks-at-night"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Services",
+                f'<lf-filter id="services" by="{field}">'
+                f'<p data-{field}="Payments">Checkout</p>'
+                f'<p data-{field}="Search">Index</p></lf-filter>',
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    page.get_by_role("button", name=re.compile("^Filter by")).click()
+    clear = page.get_by_role("button", name="Clear", exact=True)
+    expect(clear).to_be_visible()
+    assert (
+        clear.evaluate("""clear => {
+          const words = document.createRange();
+          words.selectNodeContents(clear);
+          return words.getClientRects().length;
+        }""")
+        == 1
+    )

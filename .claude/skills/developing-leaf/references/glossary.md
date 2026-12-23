@@ -99,7 +99,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
-| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent; saved”, “Delivered”, “Starting the agent” on leaf.page | *delivery*, *seen*, *unseen* |
+| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent; saved”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick | *delivery*, *seen*, *unseen* |
 | **Delivery** | The envelope that hands an agent its pages' new updates, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
@@ -215,8 +215,7 @@ composition and the layer record.
 ## Declarations and elements
 
 The registry's `$keys` defines what a declaration can say. For a playground's controls
-and previews, use the names in `packages/playground/instructions/author.md` ("What the
-reader is deciding").
+and previews, use the names in `packages/playground/instructions/author.md`.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|

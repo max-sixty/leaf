@@ -510,8 +510,8 @@ cost.</lf-option>
 </lf-options>
 </lf-group>
 <lf-group id="toolbar-q" label="Which bar design?">
-<lf-playground id="toolbar-playground" data-width="available">
-<aside id="toolbar-axes">
+<lf-playground id="toolbar-playground" data-width="available" controls="top">
+<form id="toolbar-axes">
 <fieldset id="toolbar-lens">
 <legend>Scenario</legend>
 <label><input type="radio" name="scenario" value="ab" checked> In-place A/B</label>
@@ -528,7 +528,7 @@ cost.</lf-option>
 <label><input type="radio" name="look" value="capsules" checked> Capsules</label>
 <label><input type="radio" name="look" value="tracks"> Tracks</label>
 </fieldset>
-</aside>
+<button>Use these settings</button></form>
 <div class="toolbar-stage"><p>Live preview canvas below the sticky top bar.</p></div>
 <lf-playground-output>Use <output for="look"></output>.</lf-playground-output>
 </lf-playground>

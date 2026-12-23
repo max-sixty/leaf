@@ -74,14 +74,11 @@ import {
   deferredArrival,
   markPagePresented,
   markPageUpgraded,
+  markStartupFailed,
   whenArrived,
 } from "./readings/presentation.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "./state/context.js";
-import {
-  applicationState,
-  stateApplying,
-  whenApplicationPresented,
-} from "./state/semantic-state.js";
+import { stateApplying, whenApplicationPresented } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { ServerClient,                          } from "./transport/server-client.js";
 
@@ -119,7 +116,7 @@ export function reportStartupFailure(
     } catch {
       reportError(error);
     }
-    applicationState.setReach({ reach: "broken" });
+    markStartupFailed();
   });
 }
 

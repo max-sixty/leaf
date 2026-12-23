@@ -14,7 +14,6 @@ from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
-    SHORT_CHIP_PAGE,
     SHOT_PAGE,
     SHOT_SRC,
     SHOTS,
@@ -30,7 +29,6 @@ from render_harness import (
     leaf_page,
     open_page,
     opened_tab,
-    page_declarations,
     primed,
     refuse,
     resized,
@@ -888,12 +886,12 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         return [box.x + scrollX, box.y + scrollY, box.width, box.height];
       })]))"""
     held = shots.evaluate_all(boxes)
-    # The 600 × 300 captures at 2×: each frame takes the focus's 80 px, not the
-    # captures' 150, and Slider lays the pair's frames over each other.
+    # The 600 × 300 captures at 2×: each frame takes the focus's 80 px and its
+    # edges, not the captures' 150, and the pair's frames stand side by side.
     for shot in focused:
         _, before, after = held[shot]
-        assert before[3] == pytest.approx(80, abs=1), (shot, held)
-        assert after == pytest.approx(before, abs=1), (shot, held)
+        assert before[3] == pytest.approx(82, abs=1), (shot, held)
+        assert after[1:] == pytest.approx(before[1:], abs=1), (shot, held)
     assert shots.locator("img").evaluate_all(
         "images => images.every(image => image.naturalWidth === 0)"
     )
@@ -982,10 +980,11 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
 
 
 def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
-    """`view` names the view a pair opens in, with that view's radio chosen: Pair draws
-    both captures whole and no divider, and Pixels draws its mask unpressed."""
+    """`view` names the view a pair opens in, with that view's radio chosen: Pixels draws
+    its mask unpressed, and Pair, where the author names none, draws both captures whole
+    and no divider."""
     pairs = "".join(
-        f'<lf-shot id="opens-{view}" view="{view}" alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>'
+        f'<lf-shot id="opens-{view}" {f'view="{view}"' if view != "pair" else ""} alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>'
         for view in ("pair", "pixels")
     )
     source = leaf_page("Opening views", f"<h1>Opening views</h1>{pairs}")
@@ -1160,8 +1159,8 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
 
 
 def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, serve):
-    """Outline clustering and its density-clustering bundle load only when the reader
-    turns on Outline changes, never on initial load or when viewing Pixels."""
+    """A pair is read for outlines only once the reader turns on Outline changes, never
+    on initial load or when viewing Pixels."""
     before = solid_png(600, 300, (210, 220, 235))
     after_a = solid_png(
         600, 300, (210, 220, 235), patch=(420, 200, 60, 40, (30, 30, 30))
@@ -1180,21 +1179,11 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
         f'<lf-shot id="lazy-b" alt="pair b" before="{sources[before]}" after="{sources[after_b]}"></lf-shot>',
     )
     url = serve(source, media={path: data for data, path in sources.items()})
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    clustering_requests: list[str] = []
-    context.on(
-        "request",
-        lambda req: (
-            clustering_requests.append(req.url)
-            if "density-clustering.esm.js" in req.url
-            else None
-        ),
-    )
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url)
 
     shot_a = page.locator("#lazy-a")
     shot_b = page.locator("#lazy-b")
-    # Inspecting Pair and Pixels computes the pixel mask without loading DBSCAN outlines.
+    # Inspecting Pair and Pixels computes the pixel mask without outlines.
     shot_a.get_by_role("radio", name="Pair", exact=True).click()
     shot_a.get_by_role("radio", name="Pixels", exact=True).click()
     expect(shot_a.locator(".lf-shot-pixel-mask")).to_have_css(
@@ -1202,22 +1191,105 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
     )
     shot_a.get_by_role("radio", name="Pair", exact=True).click()
     render_probes_model.rendered(page)
-    assert clustering_requests == []
     expect(shot_a.locator(".lf-shotdiff")).to_have_count(0)
     expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
     assert shot_a.locator(".lf-shotstage").get_attribute("aria-description") is None
     assert shot_b.locator(".lf-shotstage").get_attribute("aria-description") is None
 
-    # Toggling Outline changes on one shot loads DBSCAN and outlines only that shot.
+    # Toggling Outline changes on one shot outlines only that shot.
     shot_a.get_by_role("button", name="Image options").click()
     shot_a.get_by_role("checkbox", name="Outline changes", exact=True).check()
     expect(shot_a.locator(".lf-shotdiff > span").first).to_be_visible()
     expect(shot_a.locator(".lf-shotstage")).to_have_attribute(
         "aria-description", "1 changed area"
     )
-    assert len(clustering_requests) == 1
     expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
     assert shot_b.locator(".lf-shotstage").get_attribute("aria-description") is None
+
+
+def test_a_shot_opens_outlined_where_its_author_asks_until_the_reader_turns_it_off(
+    browser, serve
+):
+    """`outlines` opens a pair with its changes outlined, and only that pair is read. Both
+    pairs' pictures are on screen in a frame before the reading begins, however late one
+    loads, nothing moves as the outlines arrive, and the reader's own choice stands over
+    a reload."""
+    before = solid_png(600, 300, (210, 220, 235))
+    after = solid_png(600, 300, (210, 220, 235), patch=(420, 200, 60, 40, (30, 30, 30)))
+    media = {
+        f"/media/{hashlib.sha256(data).hexdigest()[:16]}.png": data
+        for data in (before, after, solid_png(600, 300, (235, 215, 205)))
+    }
+    one, other, late = media
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    context.route(f"**{late}", lambda route: None)
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Opens outlined",
+                "<h1>Opens outlined</h1>"
+                f'<lf-shot id="asked" alt="a" before="{one}" after="{other}" outlines></lf-shot>'
+                f'<lf-shot id="plain" alt="b" before="{one}" after="{late}"></lf-shot>',
+            ),
+            media=media,
+        ),
+        init_script="""(() => {
+          const seen = window.lfReadings = {drawn: null, reads: []};
+          const boxes = () => [...document.querySelectorAll('lf-shot')].map(shot => {
+            const {x, y, width, height} = shot.getBoundingClientRect();
+            return [x + scrollX, y + scrollY, width, height];
+          });
+          const frame = () => {
+            if (document.querySelectorAll('.lf-shotframe img[src]').length === 4)
+              seen.drawn ??= {at: document.timeline.currentTime, boxes: boxes()};
+            else requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+          const {prototype} = OffscreenCanvasRenderingContext2D;
+          const read = prototype.getImageData;
+          prototype.getImageData = function (...args) {
+            seen.reads.push([document.timeline.currentTime, boxes()]);
+            return read.apply(this, args);
+          };
+        })()""",
+        context=context,
+        wait_until="commit",
+        upgraded=False,
+    )
+    asked, plain = page.locator("#asked"), page.locator("#plain")
+    expect(asked.locator(".lf-shotframe img[src]")).to_have_count(2)
+    page.evaluate(
+        """async () => {
+          for (let frame = 0; frame < 5; frame++)
+            await new Promise(requestAnimationFrame);
+        }"""
+    )
+    assert page.evaluate("window.lfReadings.reads") == []
+    # Taking the hold away lets the request it held go on.
+    context.unroute(f"**{late}")
+    expect(asked.locator(".lf-shotdiff > span").first).to_be_visible()
+    expect(plain.locator(".lf-shotdiff")).to_have_count(0)
+    seen = page.evaluate("window.lfReadings")
+    assert len(seen["reads"]) == 2, seen
+    assert all(at > seen["drawn"]["at"] for at, _ in seen["reads"]), seen
+    settled = [
+        [box["x"], box["y"], box["width"], box["height"]]
+        for box in (asked.bounding_box(), plain.bounding_box())
+    ]
+    for _, boxes in seen["reads"]:
+        for drawn, final in zip(boxes, settled, strict=True):
+            assert drawn == pytest.approx(final, abs=0.5), (seen, settled)
+
+    asked.get_by_role("button", name="Image options").click()
+    outlines = asked.get_by_role("checkbox", name="Outline changes", exact=True)
+    expect(outlines).to_be_checked()
+    outlines.uncheck()
+    expect(asked.locator(".lf-shotdiff")).to_have_count(0)
+    page.reload()
+    render_probes_model.wait_until_ready(page)
+    expect(asked.locator(".lf-shotframe img").first).to_be_visible()
+    expect(asked.locator(".lf-shotdiff")).to_have_count(0)
 
 
 def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
@@ -1397,8 +1469,9 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
     """Captures at two widths, such as a laptop beside a phone, share no coordinates to
     slide, flip or subtract. The pair shows both whole, side by side at their own
     proportions, inside the window and never past the size they were captured at, with
-    neither the views that need shared coordinates nor their options. A `view` and a
-    `focus` kept from a pair at one width change nothing. A press opens the original."""
+    neither the views that need shared coordinates nor their options. A `view`,
+    `focus` and `outlines` kept from a pair at one width change nothing. A press opens
+    the original."""
     data = {
         side: solid_png(*size, colour)
         for side, size, colour in zip(
@@ -1414,7 +1487,7 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
         f"""<h1>Two widths</h1><lf-shot id="widths" alt="two widths" density="{density}"
         before="{sources["before"]}" after="{sources["after"]}"
         before-label="Laptop" after-label="Phone"
-        view="slider" focus="10 10 260 190"></lf-shot>""",
+        view="slider" focus="10 10 260 190" outlines></lf-shot>""",
     )
     page = open_page(
         browser,
@@ -1594,7 +1667,7 @@ def test_a_shot_displays_custom_labels_verbatim_across_views(browser, serve):
     }
     source = leaf_page(
         "Labeled pair",
-        f'<h1>Labeled pair</h1><lf-shot id="labeled-pair" view="pair" '
+        f'<h1>Labeled pair</h1><lf-shot id="labeled-pair" '
         f'before-label="Current (1920×720)" after-label="Proposed: 50dvh + 1120px" '
         f'alt="card grid" before="{sources["before"]}" after="{sources["after"]}"></lf-shot>',
     )
@@ -1662,8 +1735,7 @@ def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
     pair = views.get_by_role("radio", name="Pair", exact=True)
     slider = views.get_by_role("radio", name="Slider", exact=True)
     pixels = views.get_by_role("radio", name="Pixels", exact=True)
-    expect(slider).to_have_attribute("aria-checked", "true")
-    pair.click()
+    expect(pair).to_have_attribute("aria-checked", "true")
     outlines = patch.locator(".lf-shot-outline")
     options_button = patch.get_by_role("button", name="Image options")
     options_button.click()
@@ -1952,29 +2024,19 @@ def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, 
 
 def test_reduced_motion_is_the_page_s_to_answer(browser, serve):
     """With the reader's preference for less motion, Leaf's stylesheets stop their own
-    motion and leave the page's: a spinner the page never stops keeps turning, and the
-    gate's reading names it, while one the page stops under the preference is quiet, as
-    is one a scroll timeline drives, which moves only as the reader scrolls."""
+    motion and leave the page's: a spinner the page never stops keeps turning."""
     url = serve(
         leaf_page(
             "motion",
             "<style>@keyframes turn { to { rotate: 1turn } }"
             ".spinner { width: 20px; height: 20px; animation: turn 1s linear infinite }"
-            "@media (prefers-reduced-motion: reduce) { #calm { animation: none } }"
-            ".pan { width: 100px; overflow-x: auto; scroll-timeline: --pan x }"
-            "#panned { width: 400px; height: 10px; animation: turn linear both;"
-            " animation-timeline: --pan }"
             "</style><h1>Motion</h1>"
-            '<div class="spinner" id="busy"></div><div class="spinner" id="calm"></div>'
-            '<div class="pan"><div id="panned"></div></div>',
+            '<div class="spinner" id="busy"></div>',
         )
     )
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="reduce")
     expect(page.locator("#busy")).to_have_css("animation-iteration-count", "infinite")
-    found = render_probes_model.evaluate_probe(page, "unreducedMotion")
-
-    assert [f["at"] for f in found] == ["<div id=busy>"], found
 
 
 def test_the_gate_passes_a_page_that_carries_a_comment(browser, serve):
@@ -2017,64 +2079,6 @@ def test_the_gate_passes_a_page_that_carries_a_comment(browser, serve):
     assert any(
         "planted float" in (found["words"], found["covered"]) for found in reported
     ), "the planted control covers no words, so a gate that never looked would pass too"
-
-
-def test_the_gate_measures_an_inline_widget_by_its_words(browser, serve):
-    """A gloss is set among the words around it, so its box is the words in it and there is
-    no width it was ever going to reach. Held to the floor written for a widget that lays
-    out a region, a gloss saying `£9` reads as a collapse, and the gate refuses a page with
-    nothing wrong with it — for a price, which is the shortest thing an author is likely to
-    put in one. A suggestion swapping one short word is the same case in a second tag,
-    there because the gate dispatches on the declaration: the day the wrapper took a box
-    it stood in front of this floor, and only `inline` says whose floor is whose.
-
-    The floor a gloss does keep is the height, since a line of words is a line tall under
-    any layout. Both halves are asserted, because a floor deleted outright passes the
-    first on its own."""
-    url = serve(SHORT_CHIP_PAGE)
-    page = open_page(browser, url)
-    widths = page.locator("lf-gloss").evaluate_all(
-        "els => els.map(el => Math.round(el.getBoundingClientRect().width))"
-    )
-    assert widths and max(widths) < 40, (
-        f"these glosses are {widths}px, so they clear the floor and prove nothing"
-    )
-    sug_width = page.locator("#sug-flag").evaluate(
-        "el => Math.round(el.getBoundingClientRect().width)"
-    )
-    assert sug_width < 40, (
-        f"the suggestion is {sug_width}px, so it clears the floor and proves nothing"
-    )
-
-    assert (
-        render_probes_model.evaluate_probe(page, "tinyBoxes", page_declarations(page))
-        == []
-    ), "the gate refuses glosses and a suggestion with nothing wrong with them"
-
-    # Asked without the declaration, the same floor flags it — so what passes the page
-    # is the declaration, not a floor gone missing.
-    undeclared = json.loads(json.dumps(page_declarations(page)))
-    del undeclared["lf-suggestion"]["inline"]
-    assert [
-        box
-        for box in render_probes_model.evaluate_probe(page, "tinyBoxes", undeclared)
-        if box["tag"] == "lf-suggestion"
-    ], (
-        "with `inline` stripped the gate stays quiet, so the floor is gone rather than declared"
-    )
-
-    # Flattened, the same glosses are a collapse and the gate says so — the reading the
-    # declaration narrows rather than switches off.
-    page.add_style_tag(
-        content="lf-gloss { display: block; height: 2px; overflow: hidden; }"
-    )
-    flattened = render_probes_model.evaluate_probe(
-        page, "tinyBoxes", page_declarations(page)
-    )
-    page.close()
-    assert [box for box in flattened if box["tag"] == "lf-gloss"], (
-        "a gloss with no height left reports nothing, so the floor is gone rather than declared"
-    )
 
 
 def test_a_shot_s_labels_read_whole_on_a_phone(browser, serve):

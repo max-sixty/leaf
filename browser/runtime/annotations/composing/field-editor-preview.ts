@@ -393,16 +393,25 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   // Where the paragraph that shows its spaces (`showsSpaces`) ends. Its inline tokens
   // follow it in source order.
   let preserveSpacesUntil = 0;
+  // Whether the row starts here or a space was just drawn, so that the message draws no
+  // space next, as where a link's words open with one.
+  let spaced = true;
   for (let placedIndex = 0; placedIndex < placed.length; placedIndex++) {
     const placement = placed[placedIndex]!;
     const { token, from, to, content, spelled, words: said } = placement;
     const item = items.get(placement);
+    if (token.type === "text") {
+      const text = state.doc.sliceString(from, to);
+      if (from >= preserveSpacesUntil)
+        for (const run of text.matchAll(/^ +| {2,}/g)) {
+          const [a, b] = [from + run.index, from + run.index + run[0].length];
+          const kept = run.index === 0 && spaced ? 0 : 1;
+          if (!reveals(state, a, b)) add(a, b - kept, hide);
+        }
+      spaced = text.endsWith(" ");
+    } else if (token.block || /break$/.test(token.type)) spaced = true;
+    else if (token.nesting === 0) spaced = false;
     if (!DRAWN.has(token.type)) continue;
-    if (token.type === "text" && from >= preserveSpacesUntil)
-      for (const run of state.doc.sliceString(from, to).matchAll(/ {2,}/g)) {
-        const [a, b] = [from + run.index, from + run.index + run[0].length];
-        if (!reveals(state, a, b)) add(a, b - 1, hide);
-      }
     // A block's range runs on to the next line's start, where a caret stands on
     // the line below it, so its syntax shows while the selection reaches its own
     // lines.

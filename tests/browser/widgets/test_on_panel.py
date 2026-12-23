@@ -173,11 +173,11 @@ Adds --dry-run to every mutating command.
   <lf-option id="tag-beta" label="Beta"><strong>Beta</strong></lf-option>
 </lf-options></lf-group>
 <lf-group id="tone-ask" label="Which notification?"><h2 id="tone-ask-h">Which notification?</h2>
-<lf-playground id="tone">
-  <aside><fieldset id="format"><legend>Format</legend>
+<lf-playground id="tone" controls="top">
+  <form><fieldset id="format"><legend>Format</legend>
     <label id="format-banner"><input type="radio" name="format" value="banner" checked> Banner</label>
     <label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label>
-  </fieldset></aside>
+  </fieldset><button>Use these settings</button></form>
   <p id="tone-preview">The notification.</p>
   <lf-playground-output>Build the <output for="format"></output>
   notification.</lf-playground-output>

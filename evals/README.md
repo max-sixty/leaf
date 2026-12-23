@@ -102,7 +102,7 @@ To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
 `<lf-eval-cite>` embeds retained artifacts and is replaced with standard Leaf elements:
 
 - `output="RUN/SAMPLE[@PHASE]"` (optional `label`) — captures, saved-page link, and model.
-- `before="RUN/SAMPLE" after="RUN/SAMPLE"` (optional `before-label`, `after-label`, `aligned`) — side-by-side outputs (`aligned` enables the wipe in `lf-shot` for identical-state pairs).
+- `before="RUN/SAMPLE" after="RUN/SAMPLE"` (optional `before-label`, `after-label`, `aligned`) — side-by-side outputs (`aligned` shows an identical-state pair in one `lf-shot`).
 - `file="/absolute/path"` (optional `label`) — embeds an image or `.diff` in place, or links other files.
 - `links` — renders inline links instead of captures/embeds.
 

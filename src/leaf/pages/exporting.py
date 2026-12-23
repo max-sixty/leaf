@@ -344,7 +344,7 @@ def _module_urls(
         if path in urls:
             continue
         resource = artifact.resources[path]
-        imports = list(captured_imports(resource.data, path, artifact.resources))
+        imports = list(captured_imports(resource.data, path))
         for _, _, target in imports:
             enqueue(target)
         source = bind_imports(resource.data, imports, lambda path: f"leaf:{path}")
@@ -609,7 +609,7 @@ def export_document(
 
 def _addressed(document: SourceDocument) -> str:
     """`document`'s markup with an id on each heading and each `hgroup` that has none. A
-    contents list takes an entry to one or the other (`sourceDestinationFor`, lf-toc.ts),
+    contents list takes an entry to one or the other (`destinationOf`, lf-toc.ts),
     linking to it by its id and scrolling to one without an id by script, which the
     default file leaves out."""
     taken = set(document.all_ids)

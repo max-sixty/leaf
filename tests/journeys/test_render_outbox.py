@@ -72,13 +72,13 @@ def test_a_tab_whose_key_is_refused_keeps_its_moves_and_names_the_link(browser, 
         pass
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf).to_have_attribute(
-        "aria-label", re.compile(r" · This tab lost access — open the link again$")
+        "aria-label",
+        re.compile(r" · This tab lost access — open its link in a new tab$"),
     )
     expect(page.locator(PANEL_THREAD)).to_contain_text("Words the server never read")
-    # The Leaf menu says what the user can do about it, and that the tab stays open.
+    # The Leaf menu says what the user can do about it.
     expect(panel_menu(page).locator(".lf-fp-state")).to_have_text(
-        "This tab lost access — open the link again"
-        "Keep this tab open so changes made here go through."
+        "This tab lost access — open its link in a new tab"
     )
     leaf.click()
     expect(pick).to_have_attribute("aria-checked", "true")

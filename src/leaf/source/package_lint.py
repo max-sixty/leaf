@@ -24,6 +24,7 @@ from leaf.source.layer import selected_vocabulary
 from leaf.source.package import Package
 from leaf.source.registry.contract import RegistryError, package_declarations
 from leaf.source.registry.storage import layer_record
+from leaf.source.styles import css_drops
 
 PACKAGE_PAGE_SIDE_ENTRIES = ("defaults.css", "widget-shadow.css", "theme.css")
 
@@ -98,13 +99,9 @@ def lint_package(package: Package) -> list[Finding]:
             continue
         label = str(package.root / rel)
         if rel.endswith(".css"):
-            findings.extend(
-                lint_css(
-                    data.decode("utf-8", errors="replace"),
-                    label,
-                    package_css_options(rel, ctx),
-                )
-            )
+            css = data.decode("utf-8", errors="replace")
+            findings.extend(css_drops(css, label))
+            findings.extend(lint_css(css, label, package_css_options(rel, ctx)))
         elif rel.endswith(".js"):
             findings.extend(lint_js(data, label, package_js_options(rel, ctx)))
     return findings

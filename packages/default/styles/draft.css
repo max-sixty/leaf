@@ -59,6 +59,7 @@ lf-draft .lf-markdown-body {
      rendered.css). */
   --lf-measure: none;
   --lf-draft-line: 1lh;
+  overflow-wrap: break-word;
   /* The spaces its lines start with show, as in its field and in a message
      (rendered.css, `.lf-msg-text > p`). */
   & > p {
@@ -243,10 +244,6 @@ lf-draft > pre {
   .lf-draft-tools {
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
-  }
-  .lf-draft-discard {
-    padding: 0 var(--lf-sp-1);
-    font: var(--lf-font-fine);
   }
   .lf-draft-saved {
     display: grid;

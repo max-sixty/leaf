@@ -1619,7 +1619,8 @@ deleted message:
         The user deleted their message `message`: `was` is what it said, and the
         thread now shows it as deleted. Treat what it said as withdrawn. If your
         earlier answer or work depended on it, say what that changes and undo or
-        redo the work; if nothing did, acknowledge the deletion in a line.
+        redo the work; if nothing did, settle it with `leaf thread reply <answer.ref>
+        --no-reply`, adding `--resolve` where the thread holds nothing else.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
@@ -1906,7 +1907,8 @@ deleted suggestion:
         The user deleted their message `message`: `was` is what it said, and the
         thread now shows it as deleted. Treat what it said as withdrawn. If your
         earlier answer or work depended on it, say what that changes and undo or
-        redo the work; if nothing did, acknowledge the deletion in a line.
+        redo the work; if nothing did, settle it with `leaf thread reply <answer.ref>
+        --no-reply`, adding `--resolve` where the thread holds nothing else.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral

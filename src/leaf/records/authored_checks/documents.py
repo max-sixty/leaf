@@ -41,7 +41,6 @@ from leaf.records.markup_checks.instances import (
     inert_allocation_advice,
     invoker_errors,
     markup_findings,
-    message_settlement_advice,
     question_errors,
     reference_errors,
     suggestion_errors,
@@ -242,7 +241,6 @@ def message_markup_findings(
     """
 
     def own() -> Iterator[Finding]:
-        yield from message_settlement_advice(frag, registry)
         yield from fragment_style_errors(frag)
         yield from uncaptured_errors(frag, page_dir)
         held = {
@@ -454,8 +452,6 @@ def initial_sample_events(
         ]:
             raise Rejected(conflicts)
         return copied, []
-    if "data-sample-threads" in attrs:
-        raise Rejected([Finding("sample-source-both")])
     scripts = [
         script
         for script in [
@@ -464,23 +460,19 @@ def initial_sample_events(
         ]
         if script["attrs"].get("id") == reference
     ]
-    if not reference or len(scripts) != 1:
-        raise _refused("sample-script", reference)
-    script = scripts[0]
-    if (
-        script["attrs"].get("type", "").strip().lower() != "application/json"
-        or "src" in script["attrs"]
-    ):
-        raise _refused("sample-script-type", reference)
     try:
-        commands = json.loads(script["body"], parse_constant=_non_json_number)
+        if len(scripts) != 1:
+            raise ValueError(f"{len(scripts)} scripts have that id")
+        commands = json.loads(
+            scripts[0].get("body", ""), parse_constant=_non_json_number
+        )
+        if not (
+            isinstance(commands, list)
+            and all(isinstance(item, dict) for item in commands)
+        ):
+            raise ValueError("not an array of objects")
     except ValueError as error:
-        reason = error.msg if isinstance(error, json.JSONDecodeError) else str(error)
-        raise _refused("sample-json", reference, error=reason) from error
-    if not isinstance(commands, list) or any(
-        not isinstance(item, dict) for item in commands
-    ):
-        raise _refused("sample-array", reference)
+        raise _refused("sample-history", reference, error=str(error)) from error
     child = template["document"]
     view = InitialPageView(child, registry, contracts)
     events, notes = [], []
@@ -513,8 +505,6 @@ def initial_sample_events(
                 raise _refused(
                     "fixture-id-repeated", reference, event=seq, id=event["id"]
                 )
-            if event["id"] in child.ids | thread_structure(events).holders.keys():
-                raise _refused("fixture-id-taken", reference, event=seq, id=event["id"])
             if event.get("anchor"):
                 event["anchor"], found = _fixture_anchor(
                     event["anchor"], AdmissionReadings(view, events, registry)
@@ -555,12 +545,6 @@ def initial_sample_events(
                         event=seq,
                         kind=kind,
                         findings=[found.json(text=False) for found in errors],
-                    )
-                if collision := fragment.ids & (
-                    {logged["id"] for logged in events} | {event["id"]}
-                ):
-                    raise _refused(
-                        "fixture-ids-taken", reference, event=seq, ids=sorted(collision)
                     )
             events.append(admitted_event(view, events, event))
         except EventRefused as error:

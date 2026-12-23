@@ -23,7 +23,6 @@ from interact_support import (
     ROOT,
     SHIPPED_PACKAGES,
     STATED_TIMEOUT,
-    add_test_widget,
     available_loopback_port,
     command_findings,
     command_notes,
@@ -462,6 +461,11 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         "Bash(leaf --root)",
         "Bash(leaf --version)",
         *(f"Bash({name} --help)" for name in {"leaf", *asks}),
+        # The pictures `leaf page check` saves, which are outside the user's project.
+        "Read(~/.local/state/leaf/screens/**)",
+        # The skill's own guides, also outside it. A rule takes an absolute path after `//`,
+        # and the variable starts with one slash of its own.
+        "Read(/${CLAUDE_SKILL_DIR}/**)",
     }
     assert approved - commands.keys() == {"jq", "mktemp"}
     assert {name for name in asks if not isinstance(commands[name], click.Group)} == {
@@ -893,6 +897,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/page-layout.md",
         "skills/leaf/references/page-margins-and-layers.md",
         "skills/leaf/references/live-samples.md",
+        "skills/leaf/references/picture-parts.md",
         "skills/leaf/references/serving-pages.md",
         "skills/leaf-session-review/SKILL.md",
         "packages/default/registry.json",
@@ -2401,7 +2406,7 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
 @pytest.mark.parametrize(
     ("path", "contents", "named"),
     [
-        ("defaults.css", ".note { broken; }\n", "defaults.css syntax error"),
+        ("defaults.css", ".note { color: red } }\n", "defaults.css syntax error"),
         (
             "widgets/helper.js",
             'export { x } from "/runtime/state/semantic-state.js";\n',
@@ -2419,8 +2424,8 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
         ),
         (
             "registry.json",
-            '{"$languages": {"paths": {".notes": "notes"}}}\n',
-            "$languages.names does not declare",
+            '{".note": {"description": "A note."}}\n',
+            "names no widget",
         ),
     ],
     ids=["sheet", "module", "cross-package", "uncomposed-package", "registry"],
@@ -2813,7 +2818,7 @@ def test_a_package_holds_every_sheet_its_sheets_import(tmp_path):
         """p { content: '@import "new.css"'; } @import url(o\\6c d.css);\n"""
     )
     assert held() == {"styles/old.css"}
-    part.write_text('p { broken; } @import "new.css";')
+    part.write_text('p { color: ] } @import "new.css";')
     assert held() == {"styles/new.css"}
     with pytest.raises(Refused, match=r"part\.css syntax error"):
         read_package(package).sheet("defaults.css")
@@ -3015,7 +3020,7 @@ def test_a_rejected_init_leaves_a_precreated_directory_empty(tmp_path, monkeypat
     page.mkdir()
     layer = tmp_path / ".leaf"
     layer.mkdir()
-    (layer / "overrides.css").write_text(".bad { color red; }\n")
+    (layer / "overrides.css").write_text(".bad { color: red; } }\n")
 
     result = leaf("page", "init", "--package", "./.leaf", page)
 
@@ -3149,7 +3154,7 @@ def test_init_refuses_malformed_layer_css_before_revendoring(tmp_path, monkeypat
     }
     theme = tmp_path / ".leaf" / "overrides.css"
     theme.parent.mkdir(parents=True)
-    theme.write_text(".bad { color red; }\n")
+    theme.write_text(".bad { color: red; } }\n")
 
     result = leaf("page", "init", "--package", "./.leaf", page)
 
@@ -3223,44 +3228,6 @@ def test_init_refuses_a_package_nested_in_a_page_owned_directory(
     assert "overlaps page destination" in result.output
     assert theme.read_text() == ":root { --lf-accent: teal; }\n"
     assert not (page / cleanup_model.EVENTS_FILE).exists()
-
-
-@pytest.mark.parametrize(
-    ("example", "code"),
-    [
-        (
-            '<lf-toned-note id="repeat"><p id="repeat">Two</p></lf-toned-note>',
-            "duplicate-ids",
-        ),
-        (
-            '<tr><td id="repeat">One</td><td id="repeat">Two</td></tr>',
-            "duplicate-ids",
-        ),
-        ('<lf-toned-note id="lf-example">One</lf-toned-note>', "reserved-ids"),
-    ],
-    ids=["duplicate", "table-duplicate", "reserved"],
-)
-def test_init_advises_on_invalid_ids_in_a_registry_example(
-    tmp_path, monkeypatch, example, code
-):
-    """An example whose ids a page could not hold is documentation that misleads,
-    not a vocabulary that breaks, so `page init` composes the layer and names the
-    example and the refusal a page holding it would meet."""
-    monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
-    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    registry["lf-toned-note"]["example"] = example
-    registry_path.write_text(json.dumps(registry))
-
-    [advice] = command_notes(
-        "page", "init", "--package", "./.leaf", str(tmp_path / "page")
-    )
-
-    assert (advice.code, advice.at) == ("invalid-example", "<lf-toned-note>")
-    assert advice.values["finding"]["code"] == code
 
 
 def test_a_page_leaves_the_packages_of_the_project_it_stands_in(tmp_path, monkeypatch):
@@ -3603,36 +3570,12 @@ def test_package_allows_a_symlink_managed_external_layer(tmp_path, monkeypatch):
     assert checked.exit_code == 0, checked.output
 
 
-def test_package_check_advises_on_a_registry_example_that_violates_its_schema(
-    tmp_path, monkeypatch
-):
-    monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
-    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
-
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    entry = registry["lf-toned-note"]
-    entry["attributes"]["properties"]["tone"] = {"enum": ["quiet", "loud"]}
-    entry["attributes"]["required"].append("tone")
-    registry_path.write_text(json.dumps(registry))
-
-    status, [advice] = package_findings(".leaf")
-    assert status == 0
-
-    assert (advice.code, advice.at) == ("invalid-example", "<lf-toned-note>")
-    example = Finding.loads(advice.values["finding"])
-    assert (example.code, example.values["keyword"]) == ("attribute-schema", "required")
-    assert "'tone'" in example.values["reason"]
-
-
 def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     layer = tmp_path / ".leaf"
     layer.mkdir(parents=True)
     theme = layer / "overrides.css"
-    theme.write_text(".bad { color red; }\n")
+    theme.write_text(".bad { color: red; } }\n")
 
     before = theme.read_bytes()
     result = leaf("package", "check", ".leaf")
@@ -3668,7 +3611,7 @@ def test_package_install_refuses_a_source_it_cannot_check_or_name(
     for source in (broken, unnamable):
         created = leaf("package", "init", source)
         assert created.exit_code == 0, created.output
-    (broken / "overrides.css").write_text(".bad { color red; }\n")
+    (broken / "overrides.css").write_text(".bad { color: red; } }\n")
 
     failed = leaf("package", "install", broken)
     misnamed = leaf("package", "install", unnamable)
@@ -3839,27 +3782,6 @@ def test_package_init_widget_cannot_overwrite_a_member_created_during_init(
         "// concurrent writer keeps this\n"
     )
     assert (package / "registry.json").read_bytes() == before_registry
-
-
-def test_package_init_widget_writes_a_candidate_whose_example_package_check_names(
-    tmp_path, monkeypatch
-):
-    """`package init --widget` validates the declaration it writes, and an example a
-    page could not hold is the author's to fix, which `package check` names."""
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / "package"
-    declaration = element_declaration("lf-risk-note", upgrade=True)
-    declaration["example"] = "<lf-risk-note>Missing the required id.</lf-risk-note>"
-    monkeypatch.setattr(
-        packages_model, "starter_element_declaration", lambda tag: declaration
-    )
-
-    assert (
-        command_notes("package", "init", str(package), "--widget", "lf-risk-note") == []
-    )
-    status, [advice] = package_findings(package)
-
-    assert (status, advice.code, advice.at) == (0, "invalid-example", "<lf-risk-note>")
 
 
 @pytest.mark.parametrize(
@@ -4305,7 +4227,9 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     capture listener (packages/file-tree/widgets/lf-file-tree.js) observes Enter while
     `@pierre/trees`'s search is open because Trees selects the match and stops
     propagation inside its shadow root without clicking the row, keeping search text
-    and focus in the field. Another is how
+    and focus in the field. The playground's (packages/playground/widgets/lf-playground.js)
+    cancels the repeats of an Enter or Space held on its send button, or on what takes
+    that button's place, so a held key presses once. Another is how
     every drift the keyboard replaced began — a `keydown` beside a display list, the two
     of them free to disagree about which keys the widget answers."""
     sources = [
@@ -4335,6 +4259,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "panel-view.js": 1,
         "media.js": 1,
         "lf-file-tree.js": 1,
+        "lf-playground.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
         "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "
@@ -4413,8 +4338,8 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
     monkeypatch,
 ):
     """For a page a Firefox last showed, the check launches the installed Firefox through
-    Playwright's WebDriver BiDi channel, and where the host has none, the Chrome it
-    launches for every other reader."""
+    Playwright's WebDriver BiDi channel, told to leave a waiting update alone, and where
+    the host has none, the Chrome it launches for every other reader."""
     from playwright.sync_api import Error as PlaywrightError
 
     for variable in browser_model.VARIABLES:
@@ -4440,17 +4365,16 @@ def test_a_firefox_reader_s_check_launches_the_installed_firefox_or_chrome(
         "a firefox",
         "Firefox",
     )
-    assert calls == [("firefox", {"channel": "moz-firefox"})]
+    env = {**os.environ, "MOZ_DISABLE_UPDATE_PROCESSING": "1"}
+    firefox = ("firefox", {"channel": "moz-firefox", "env": env})
+    assert calls == [firefox]
     calls.clear()
     assert browser_model.launch_browser(Playwright(False), "firefox") == (
         "a chromium",
         "Chrome, since the reader's Firefox didn't launch: BrowserType.launch: no"
         " firefox",
     )
-    assert calls == [
-        ("firefox", {"channel": "moz-firefox"}),
-        ("chromium", {"channel": "chrome"}),
-    ]
+    assert calls == [firefox, ("chromium", {"channel": "chrome"})]
     calls.clear()
     assert browser_model.launch_browser(Playwright(True)) == ("a chromium", "Chrome")
     assert calls == [("chromium", {"channel": "chrome"})]

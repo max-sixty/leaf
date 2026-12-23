@@ -287,7 +287,7 @@ def test_the_band_opens_a_page_from_the_keyboard(
     assert read_result_2 is not None
     title = read_result_2["listing"]["title"]
     [button] = elements(band, "Button")
-    assert button["props"]["label"] == ("copy link" if ssh else "open")
+    assert button["props"]["label"] == ("[copy link]" if ssh else "[open]")
     assert button["props"]["autoFocus"] is True
     driven.send({"press": button["props"]["key"]})
     if ssh:
@@ -359,7 +359,7 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
     folded = [
         ("Leaf Release · On Me 3: Which route? · Writing the notes · 1 unread", url)
     ]
-    driven.send({"press": band(folded)["more"]})
+    driven.send({"press": band(folded)["[more]"]})
     listed = band(
         [
             ("Leaf Release · Writing the notes · 1 unread", url),
@@ -367,7 +367,7 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
             ("Poll interval",),
         ]
     )
-    driven.send({"press": listed["less"]})
+    driven.send({"press": listed["[less]"]})
     band(folded)
     driven.quit()
 

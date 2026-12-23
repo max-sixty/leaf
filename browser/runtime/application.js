@@ -28,7 +28,7 @@
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
-import { shutUnsent } from "./lib/copied-forms.js";
+import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { offlineInteractive, runtimeAtoms } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
@@ -275,7 +275,7 @@ function createApplication({
     afterEnqueue,
     // A widget's gesture is announced by the name the widget gave it, the name its undo
     // is announced by too. The live region alone says it: the pick is drawn where the
-    // user made it, and the margin's receipt says it was saved.
+    // user made it.
     named: (entry, says) => {
       undo.retainGesture(entry.event.attempt, { says });
       void entry.answer.then((admitted) => {
@@ -593,6 +593,8 @@ function createApplication({
   if (offlineInteractive) {
     applicationState.setHostAvailable(false);
     window.addEventListener("submit", shutUnsent);
+    for (const aim of ["pointerover", "focusin"])
+      window.addEventListener(aim, shutUnanswered);
   }
 
   // The chrome's controllers, made before the document's root draws. Each acts on what

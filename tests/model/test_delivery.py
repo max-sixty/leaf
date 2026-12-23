@@ -818,6 +818,37 @@ def test_the_waking_line_quotes_a_long_message_whole(page_dir):
     )
 
 
+def test_the_waking_line_quotes_the_draft_a_question_was_answered_with(page_dir):
+    """Saving a draft the page asks for is the user's answer in their own words, so the
+    line holds those and not the author's words they replaced."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter" required><pre>Pay by 8 January.</pre></lf-draft>'
+            "</section>",
+        )
+    )
+    stamp_version(page_dir)
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": "Pay by 15 January."},
+            "answered": True,
+        },
+    )
+    assert (
+        delivery_model.quoted_input(
+            page_dir, events_model.read_events(page_dir), [saved]
+        )
+        == "The user wrote “Pay by 15 January.”"
+    )
+
+
 def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
     """A card moved between columns names the card, whose words would read to auto
     mode's classifier as a pick of them: moving "Merge the pull request" is no
@@ -933,8 +964,8 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
     (page_dir / "index.html").write_text(
         '<!doctype html><html lang="en"><head><title>t</title></head><body><main>'
         '<lf-group id="kitchen-q" label="Which kitchen?">'
-        f'<lf-playground id="kitchen"><aside><p>{about}</p><label id="top">Worktop '
-        '<input name="worktop" value="laminate" /></label></aside>'
+        f'<lf-playground id="kitchen"><form><p>{about}</p><label id="top">Worktop '
+        '<input name="worktop" value="laminate" /></label><button>Build it</button></form>'
         "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
         "</lf-group></main></body></html>"
     )
@@ -1586,9 +1617,9 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     def playground(ident, card):
         return (
             f'<lf-group id="{ident}-q" label="Which radius?">'
-            f'<lf-playground id="{ident}">'
-            f'<aside><label id="{ident}-radius">Radius <input type="range" name="radius" '
-            'value="8" max="20" /></label></aside>'
+            f'<lf-playground id="{ident}" controls="top">'
+            f'<form><label id="{ident}-radius">Radius <input type="range" name="radius" '
+            'value="8" max="20" /></label><button>Use these settings</button></form>'
             f'<p id="{card}">Deployed.</p>'
             "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
             "</lf-group>"
@@ -2230,6 +2261,10 @@ def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_
     [handed] = p.frozen(batch)["batches"]
     edit = handed["events"][-2]
     assert edit["detail"] == {"value": "Pay by 15 January."}
+    # The words the save replaced go nowhere: beside the new ones, an agent took the
+    # letter the page's author wrote for the one to send.
+    assert "says" not in edit and "names" not in edit
+    assert "8 January" not in json.dumps(edit)
     assert "answer" not in edit
     assert "This action owes no answer of its own." in [
         handed["handling"][clause] for clause in edit["handling"]
@@ -2250,6 +2285,8 @@ def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     back = p.undo(second, answered=True)
     p.undo(p.move("card-0", "doing"))
     asked = p.comment()
+    [handed] = p.frozen(p.deliverable())["batches"]
+    assert "8 January" not in json.dumps(handed["events"])
     assert p.heard() == ids(first, back, asked)
 
 

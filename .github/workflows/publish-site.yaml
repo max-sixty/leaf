@@ -99,6 +99,18 @@ jobs:
       - name: Verify the bundled release locally in a browser
         run: uv run leaf-dev site verify website-worker
 
+      # Saved before the deploy, so a release that goes live has its files here even where
+      # a later push cancels this run.
+      - name: Pack this release's files
+        run: tar --zstd -cf .tmp/site-assets.tar.zst -C .tmp/site-assets .
+      - name: Save them for the next deploy
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: site-assets-${{ env.LEAF_SITE_RELEASE }}
+          path: .tmp/site-assets.tar.zst
+          compression-level: 0
+
       - name: Deploy public Leaf pages
         working-directory: worker
         env:

@@ -414,6 +414,9 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#path", 1)
 
+    # The sent comment's card stands under its box, over the next diagram.
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview-card")).to_be_hidden()
     aim(page.locator('#exchange g[data-id="User"]:not(.pele-actor-footer)'))
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · User"
@@ -426,6 +429,8 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         page.keyboard.press("ControlOrMeta+Enter")
     expect_comment_notes(page, "#exchange", 1)
 
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview-card")).to_be_hidden()
     aim(page.locator('#model g[data-id="Job"]'))
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         "§ diagram · Job"

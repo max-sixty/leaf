@@ -1,10 +1,14 @@
 """Shared contract and helpers for schema-constrained inference.
 
-None of the providers loads the agent's conversation. Antigravity still offers its
-model one tool, which has nothing to act on (`antigravity.AGENT_HEAD`). The host
-fixes the model; callers supply input, instructions and a required JSON Schema.
-Results contain value, model, usage and duration metadata. This layer neither
-retries requests nor collects or persists page data; callers own those policies.
+A request wants one answer and no action. Claude Code and Pi send the model no tools.
+Codex offers it a few whatever Leaf asks, so its provider runs the request on a
+read-only thread (`codex`). Antigravity still offers its model one tool, which has
+nothing to act on (`antigravity.AGENT_HEAD`).
+
+None of the providers loads the agent's conversation. The host fixes the model;
+callers supply input, instructions and a required JSON Schema. Results contain
+value, model, usage and duration metadata. This layer neither retries requests nor
+collects or persists page data; callers own those policies.
 
 Providers validate responses against the schema with `answered`; those that take no
 native answer schema carry the schema in the system prompt (`answering`). An answer

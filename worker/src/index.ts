@@ -77,6 +77,7 @@ import {
   readBoundedText,
   releaseAssetRoute,
   sampleCorsHeaders,
+  sampleHeaders,
   sampleObjectId,
   sessionCookie,
   sessionFromCookie,
@@ -134,11 +135,12 @@ const CONTAINER_ENV = {
 // A page's first write waits while its container boots and composes the page's layer,
 // CPU-bound work that takes about 8.7 s on `basic`'s 1/4 vCPU and 1.9 s on one vCPU.
 // Cloudflare bills CPU only as it is used, so the smallest custom instance, one vCPU
-// with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB. The
-// account's limit of 1,500 concurrent vCPU bounds how many run at once, the dev site's
-// included.
+// with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB.
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
-// How long a container keeps running after its session's last request.
+// How long a container keeps running after its visitor last did something, or their agent
+// last asked the model something (`LeafSession.alarm`). It is also the inactivity timeout,
+// which Cloudflare counts from when the object goes inactive, and without which it stops
+// the container soon after that.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
@@ -181,8 +183,8 @@ declare global {
  * then. The maintainer chose this over letting that container run until it idles. The
  * previous image's server and the deployed Worker share no version for what they send
  * each other, so its saves could fail with no reload to rescue the visitor; a page the
- * deploy added is one the previous image doesn't have; and an open tab keeps its
- * container busy, so the visitor would never reach the deployed release.
+ * deploy added is one the previous image doesn't have; and a visitor who keeps their
+ * container busy would never reach the deployed release.
  */
 export class LeafSession extends DurableObject<Env> {
   private pages: PageStore;
@@ -201,6 +203,20 @@ export class LeafSession extends DurableObject<Env> {
         await container.setInactivityTimeout(CONTAINER_IDLE_MS);
         this.watch();
       });
+  }
+
+  /** Run the container for `CONTAINER_IDLE_MS` from now: the visitor did something, if
+   * only scroll, or their agent asked the model something. */
+  async stay(): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + CONTAINER_IDLE_MS);
+  }
+
+  /** Stop the container once `CONTAINER_IDLE_MS` have passed since the last `stay`. A tab
+   * in front holds a request for news, so its object is never inactive. */
+  async alarm(): Promise<void> {
+    const container = this.ctx.container!;
+    if (container.running)
+      await this.ctx.blockConcurrencyWhile(() => container.destroy());
   }
 
   // Hear the container stop, however it stops, so that `running` reads false at once
@@ -291,6 +307,7 @@ export class LeafSession extends DurableObject<Env> {
         catch: (error) => error,
       });
       self.ctx.storage.kv.put(CONTAINER_RELEASE, release);
+      yield* Effect.promise(() => self.stay());
       yield* Effect.tryPromise({
         try: () => self.routeOutbound(),
         catch: (error) => error,
@@ -458,6 +475,9 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   private async forward(request: Request): Promise<Response> {
+    // A tab sends these with nobody using it.
+    if (!/\/api\/(news|reader|state)$/.test(new URL(request.url).pathname))
+      await this.stay();
     // A connection lost while the container starts or restarts says nothing about
     // the request, so a request Python answers the same way twice gets one more
     // attempt, once the container answers its health route again or a new one has
@@ -616,6 +636,11 @@ export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
           });
         }
       case MODEL_HOST:
+        // A turn asks the model something every few seconds, so one that runs on after
+        // its visitor went quiet keeps its container.
+        this.ctx.waitUntil(
+          this.env.PAGES.get(this.env.PAGES.idFromString(session)).stay(),
+        );
         return proxyModelRequest(request, this.env, session);
       default:
         return new Response("Origin is disallowed", { status: 520 });
@@ -857,6 +882,12 @@ async function staticState(
   return answer;
 }
 
+const NO_SERVICE_WORKER = `self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) =>
+  event.waitUntil(self.registration.unregister()),
+);
+`;
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestStarted = Date.now();
@@ -864,6 +895,17 @@ export default {
     const pathname = url.pathname;
     if (isPrivatePageRequest(pathname)) {
       return new Response("not found", { status: 404 });
+    }
+    // Leaf registers no service worker, and a browser asks for the script of one it has
+    // on each visit, so the answer is a worker that removes itself.
+    if (request.headers.has("Service-Worker")) {
+      return new Response(NO_SERVICE_WORKER, {
+        headers: {
+          "Cache-Control": "no-store",
+          "Content-Type": "text/javascript",
+          "Service-Worker-Allowed": "/",
+        },
+      });
     }
     const manifest = await siteManifest(request, env);
     const releasedAsset = releaseAssetRoute(pathname, manifest);
@@ -930,12 +972,12 @@ export default {
       const forwarded = new Request(request);
       forwarded.headers.delete("Cookie");
       const fetched = await env.PAGES.get(id).fetch(forwarded);
-      const response = new Response(fetched.body, fetched);
-      response.headers.delete("Set-Cookie");
       // Every answer reaches the opaque frame readable, including one the session
       // object gives for its stopped or lost container rather than Python.
-      for (const [name, value] of Object.entries(sampleCorsHeaders(request.headers)))
-        response.headers.set(name, value);
+      const headers = sampleHeaders(request.headers, fetched.headers);
+      if (route.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
+      const { status, statusText } = fetched;
+      const response = new Response(fetched.body, { status, statusText, headers });
       // Only the container can admit this capability. After admission, retain the
       // same bounded, redacted cloud evidence as a parent batch; the clone lets
       // the native request also keep its full local trace.
@@ -948,6 +990,14 @@ export default {
         );
       return response;
     }
+
+    // Leaf's pages post only from the site itself, and a live sample's posts are answered
+    // above.
+    if (
+      request.method === "POST" &&
+      request.headers.get("Sec-Fetch-Site") === "cross-site"
+    )
+      return new Response("leaf.page takes no posts from other sites", { status: 403 });
 
     const secure = url.protocol === "https:";
     const cookie = request.headers.get("Cookie");
@@ -968,6 +1018,8 @@ export default {
         { reference },
         manifest.release,
         (batch) => {
+          if (active && batch.entries.some(({ trusted }) => trusted))
+            ctx.waitUntil(env.PAGES.getByName(privateContainer).stay());
           if (startsTyping(batch))
             ctx.waitUntil(
               prewarmContainer(env, privateContainer, reference, route.root, sourceId),
@@ -1086,7 +1138,11 @@ export default {
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
-    if (!active && response.headers.has("Leaf-Session"))
+    // Showing a page's live samples writes nothing on it, so a published page stays one,
+    // whose open tab asks no container for news. The same goes for a sample's release.
+    if (request.method === "POST" && route.inside === "api/samples")
+      answer.headers.delete("Leaf-Session");
+    else if (!active && response.headers.has("Leaf-Session"))
       answer.headers.append("Set-Cookie", activeCookie(secure, route.root, scope));
     if (response.headers.get("Content-Type")?.startsWith("text/html")) {
       answer.headers.set("Server-Timing", `leaf;dur=${Date.now() - requestStarted}`);

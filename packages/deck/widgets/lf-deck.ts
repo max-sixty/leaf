@@ -545,6 +545,7 @@ const WatchDeck = Mount.makeStream(
                     noteIntent();
                 });
                 signal.addEventListener("abort", stopKeys);
+                host.addEventListener("click", noteIntent, { signal, capture: true });
                 host.addEventListener(
                   "pointerdown",
                   (event) => {

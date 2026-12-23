@@ -9,8 +9,10 @@ import { sqliteStorage } from "./sqlite";
 const forwardedContainerFetch = vi.hoisted(() =>
   vi.fn(async (_request: Request) => new Response("container")),
 );
-// The session object an edge request reaches by its name.
+// The session object an edge request reaches by its name, and what keeps the container
+// of the one an outbound request comes from running.
 const getByName = vi.hoisted(() => vi.fn());
+const stay = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class {
@@ -29,7 +31,7 @@ vi.mock("cloudflare:workers", () => ({
 
 import worker, { LeafSession, SessionOutbound, type Env } from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
-import { activeCookie } from "../src/routing";
+import { activeCookie, SAMPLE_POLICY } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
@@ -164,7 +166,12 @@ function environment(overrides: Partial<Env> = {}): Env {
   });
   return {
     ASSETS: { fetch } as unknown as Fetcher,
-    PAGES: { getByName, ...overrides.PAGES } as unknown as Env["PAGES"],
+    PAGES: {
+      getByName,
+      idFromString: (id: string) => id,
+      get: () => ({ stay }),
+      ...overrides.PAGES,
+    } as unknown as Env["PAGES"],
     WEBSITE_EVENTS: { writeDataPoint: vi.fn() },
     SOURCE_AGENT_RATE_LIMITER: allow,
     MODEL_RATE_LIMITER: allow,
@@ -201,7 +208,10 @@ describe("product-site delivery", () => {
     const sample = `/examples/triage-board/api/samples/${sampleId}~${objectId}`;
     const id = { toString: () => objectId } as DurableObjectId;
     const allocationFetch = vi.fn(async () =>
-      Response.json({ url: allocated, page: `/api/samples/${sampleId}` }),
+      Response.json(
+        { url: allocated, page: `/api/samples/${sampleId}` },
+        { headers: { "Leaf-Session": "active" } },
+      ),
     );
     getByName.mockReturnValue({ fetch: allocationFetch } as never);
     const containerFetch = vi.fn(async (request: Request) => {
@@ -231,6 +241,12 @@ describe("product-site delivery", () => {
         {
           headers: {
             "Access-Control-Allow-Origin": "*",
+            "Clear-Site-Data": '"cookies"',
+            "Content-Security-Policy": "sandbox",
+            ETag: '"1"',
+            "Leaf-Session": "active",
+            Refresh: "0; url=https://example.com/",
+            "Service-Worker-Allowed": "/",
             "Set-Cookie": "parent-cookie-must-not-reach-the-child=1",
           },
         },
@@ -255,6 +271,9 @@ describe("product-site delivery", () => {
     );
     // The edge passes on the release a container names, which this one leaves out.
     expect(allocation.headers.get("Leaf-Release")).toBeNull();
+    // The page showing the sample stays the published one.
+    expect(allocation.headers.get("Leaf-Session")).toBeNull();
+    expect(allocation.headers.get("Set-Cookie")).toBeNull();
     expect(await allocation.json()).toEqual({
       url: `${sample}/`,
       page: `/api/samples/${sampleId}~${objectId}`,
@@ -267,6 +286,7 @@ describe("product-site delivery", () => {
       ["GET", `${sample}/revisions/r1-0123456789abcdef/leaf.js`],
       ["GET", `${sample}/api/state`],
       ["POST", `${sample}/api/event`],
+      ["POST", `${sample}/api/release`],
       ["OPTIONS", `${sample}/api/event`],
       ["POST", `${sample}/api/samples`],
       ["GET", `${sample}/api/samples/${"07".repeat(16)}/api/state`],
@@ -285,9 +305,25 @@ describe("product-site delivery", () => {
         );
         expect(response.status).toBe(method === "OPTIONS" ? 204 : 200);
         expect(response.headers.get("Set-Cookie")).toBeNull();
+        expect(response.headers.get("Clear-Site-Data")).toBeNull();
+        expect(response.headers.get("Refresh")).toBeNull();
+        expect(response.headers.get("Service-Worker-Allowed")).toBeNull();
         expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+        if (method === "GET") {
+          expect(response.headers.get("Content-Security-Policy")).toBe(
+            `${SAMPLE_POLICY}, sandbox`,
+          );
+          expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+          expect(response.headers.get("Content-Type")).toBe("application/json");
+          expect(response.headers.get("ETag")).toBe('"1"');
+        }
         // The container names no release, and the edge adds none of its own.
         expect(response.headers.get("Leaf-Release")).toBeNull();
+        // The sample's own page is private; its release says nothing of the page round it.
+        if (method === "GET")
+          expect(response.headers.get("Leaf-Session")).toBe("active");
+        if (path.endsWith("/api/release"))
+          expect(response.headers.get("Leaf-Session")).toBeNull();
         if (method === "POST" && path.endsWith("/api/samples"))
           expect(await response.json()).toEqual({
             url: `${sample}/api/samples/${"07".repeat(16)}/`,
@@ -308,6 +344,30 @@ describe("product-site delivery", () => {
     expect(pages.get.mock.calls.every(([value]) => value === id)).toBe(true);
     expect(waitUntil).not.toHaveBeenCalled();
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
+  });
+
+  it("answers a request for a service worker's script with one that removes itself", async () => {
+    const pages = { idFromString: vi.fn(), get: vi.fn() };
+    const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
+    for (const path of [
+      "/leaf.js",
+      `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/page/worker.js`,
+    ]) {
+      const response = await worker.fetch(
+        new Request(`https://leaf.page${path}`, {
+          headers: { "Service-Worker": "script" },
+        }),
+        env,
+        executionContext(),
+      );
+      // A worker keeps its scope only if its new script may have it.
+      expect(response.headers.get("Service-Worker-Allowed")).toBe("/");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Content-Type")).toBe("text/javascript");
+      expect(await response.text()).toContain("registration.unregister()");
+    }
+    expect(pages.get).not.toHaveBeenCalled();
+    expect(getByName).not.toHaveBeenCalled();
   });
 
   it("never treats a routing reference outside a sample prefix as parent session identity", async () => {
@@ -1023,6 +1083,48 @@ describe("product-site delivery", () => {
     }
   });
 
+  it("keeps the container of a page its visitor is using", async () => {
+    const sessionId = "18".repeat(16);
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    getByName.mockClear().mockReturnValue({ stay } as never);
+    stay.mockClear();
+    const sends = (cookie: string, entry: Record<string, unknown>) =>
+      worker.fetch(
+        new Request("https://leaf.page/examples/triage-board/api/interaction", {
+          method: "POST",
+          headers: { Cookie: `__Host-leaf-page=${sessionId}${cookie}` },
+          body: JSON.stringify({
+            tab: "a".repeat(32),
+            entries: [
+              {
+                monotonic_ms: 1,
+                visibility: "visible",
+                observed_at: "2026-11-10T12:00:00.000Z",
+                sequence: 1,
+                ...entry,
+              },
+            ],
+          }),
+        }),
+        environment(),
+        executionContext(),
+      );
+    try {
+      const active = `; ${activeMarker("/examples/triage-board")}`;
+      const scroll = { type: "scroll", trusted: true };
+      expect((await sends("", scroll)).status).toBe(204);
+      // What the page reports by itself isn't its visitor's doing.
+      expect((await sends(active, { type: "resource" })).status).toBe(204);
+      expect(getByName).not.toHaveBeenCalled();
+      await sends(active, scroll);
+      expect(getByName).toHaveBeenCalledExactlyOnceWith(containerId(sessionId));
+      expect(stay).toHaveBeenCalledOnce();
+    } finally {
+      getByName.mockClear();
+      logged.mockRestore();
+    }
+  });
+
   it("has the session's container compose the page when the visitor focuses a text box", async () => {
     const sessionId = "17".repeat(16);
     const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -1134,7 +1236,6 @@ describe("product-site delivery", () => {
             headers: {
               Cookie: `__Host-leaf-page=${sessionId}; ${activeMarker("/examples/triage-board")}`,
               "Content-Type": "application/json",
-              "Leaf-Layer": LAYER,
               "Leaf-Release": RELEASE,
             },
             ...(method === "POST" && { body: JSON.stringify({ kind: "comment" }) }),
@@ -1194,6 +1295,32 @@ describe("product-site delivery", () => {
     expect(getByName).not.toHaveBeenCalled();
   });
 
+  it("takes no post from another site, and starts no session for one", async () => {
+    getByName.mockImplementation(() => ({
+      fetch: async () => Response.json({}, { headers: { "Leaf-Session": "active" } }),
+    }));
+    const post = (site: string, path: string) =>
+      worker.fetch(
+        new Request(`https://leaf.page/examples/triage-board/${path}`, {
+          method: "POST",
+          headers: { "Sec-Fetch-Site": site },
+          body: "words",
+        }),
+        environment(),
+        executionContext(),
+      );
+
+    for (const path of ["api/event", ""]) {
+      const refused = await post("cross-site", path);
+      expect(refused.status).toBe(403);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+    }
+    expect(getByName).not.toHaveBeenCalled();
+
+    expect((await post("same-origin", "api/event")).status).toBe(200);
+    expect(getByName).toHaveBeenCalled();
+  });
+
   it("maps a release-addressed module graph to immutable edge assets", async () => {
     const assetFetch = vi.fn(
       async (_request: Request) =>
@@ -1227,7 +1354,10 @@ describe("product-site delivery", () => {
         `https://leaf.page/_leaf-release/${RELEASE}/examples--triage-board/runtime/host/state-feed.js`,
         {
           method: "OPTIONS",
-          headers: { Origin: "null", "Access-Control-Request-Headers": "leaf-layer" },
+          headers: {
+            Origin: "null",
+            "Access-Control-Request-Headers": "leaf-view-revision",
+          },
         },
       ),
       env,
@@ -2046,9 +2176,10 @@ function outbound(
   env: Env,
   { containerId }: { containerId: string },
 ) {
-  return new SessionOutbound({ props: { session: containerId } } as never, env).fetch(
-    request,
-  );
+  return new SessionOutbound(
+    { ...executionContext(), props: { session: containerId } } as never,
+    env,
+  ).fetch(request);
 }
 
 // A model request with the fields the container's Codex sends, and its tools where it
@@ -2546,6 +2677,41 @@ describe("website page agent", () => {
     }
   });
 
+  it("stops the container ten minutes after its visitor last did something, whatever their tab asks for", async () => {
+    const { storage, close } = sqliteStorage();
+    const now = vi.spyOn(Date, "now");
+    const minute = 60_000;
+    try {
+      now.mockReturnValue(0);
+      const { ctx, session } = await startedSession(storage);
+      const page = "https://leaf.page/examples/triage-board";
+      now.mockReturnValue(3 * minute);
+      for (const [path, method] of [
+        ["news", "GET"],
+        ["state", "GET"],
+        ["reader", "POST"],
+      ]) {
+        await session.fetch(new Request(`${page}/api/${path}`, { method }));
+        expect(await storage.getAlarm()).toBe(10 * minute);
+      }
+      now.mockReturnValue(4 * minute);
+      await session.fetch(
+        new Request(`${page}/api/event`, { method: "POST", body: "{}" }),
+      );
+      expect(await storage.getAlarm()).toBe(14 * minute);
+      await session.alarm();
+      expect(ctx.container.destroy).toHaveBeenCalledOnce();
+      // A container the tab itself starts, for an answer its page is owed, stops too.
+      now.mockReturnValue(20 * minute);
+      await session.fetch(new Request(`${page}/api/news`));
+      expect(ctx.container.running).toBe(true);
+      expect(await storage.getAlarm()).toBe(30 * minute);
+    } finally {
+      now.mockRestore();
+      close();
+    }
+  });
+
   it("answers 404 for sample routes when the container is stopped", async () => {
     const { storage, close } = sqliteStorage();
     try {
@@ -2836,8 +3002,9 @@ describe("website page agent", () => {
     }
   });
 
-  it("keeps the OpenAI secret in the trusted outbound handler", async () => {
+  it("keeps the OpenAI secret in the trusted outbound handler, and the container running", async () => {
     const env = environment();
+    stay.mockClear();
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     const response = await outbound(
@@ -2852,6 +3019,7 @@ describe("website page agent", () => {
     });
     const forwarded = upstream.mock.calls[0][0];
     expect(forwarded.headers.get("Authorization")).toBe("Bearer test-key");
+    expect(stay).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
   });
 
@@ -2956,7 +3124,6 @@ describe("website page agent", () => {
       ).toEqual([
         "model_request_started",
         "model_response_headers",
-        "model_response_first_byte",
         "model_response_first_output",
         "model_response_completed",
       ]);
@@ -2971,17 +3138,86 @@ describe("website page agent", () => {
         tokenLimit: 2_000_000,
         tokensLeft: 1_900_000,
       });
-      expect(records[3]).toMatchObject({
+      expect(records[2]).toMatchObject({
         responseEvent: "response.output_item.added",
         outputType: "reasoning",
         upstreamRequestId: "upstream-request",
       });
-      expect(records[4]).toMatchObject({
+      expect(records[3]).toMatchObject({
         status: 200,
       });
       expect(JSON.stringify(records)).not.toContain("private");
     } finally {
       logged.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ["with a 429", 429, false],
+    ["inside the stream of a 200", 200, true],
+  ])("spreads out the tries OpenAI's limit refuses %s", async (_, status, streamed) => {
+    const error = {
+      code: "rate_limit_exceeded",
+      message: "Please try again in 317ms.",
+    };
+    const opening = "x".repeat(40_000);
+    const refusal = streamed
+      ? [
+          { type: "response.created", response: opening },
+          { type: "response.in_progress", response: opening },
+          { type: "error", error },
+        ]
+          .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+          .join("")
+      : JSON.stringify({ error });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(refusal, { status, headers: { "retry-after": "1" } }),
+      ),
+    );
+    const random = vi.spyOn(Math, "random");
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const waits = [];
+      for (const drawn of [0, 0.999]) {
+        random.mockReturnValue(drawn);
+        const response = await outbound(modelRequest(), environment(), {
+          containerId: "user-container",
+        });
+        expect(response.status).toBe(429);
+        expect(await response.json()).toMatchObject({ error });
+        waits.push(response.headers.get("retry-after"));
+      }
+      expect(waits).toEqual(["3", "9"]);
+      const events = logged.mock.calls.map(([record]) => record);
+      expect(events.at(-1)).toMatchObject({
+        event: "model_response_refused",
+        status,
+        retryAfter: 9,
+      });
+      expect(events).toHaveLength(6);
+    } finally {
+      logged.mockRestore();
+      random.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("passes on a stream whose error is not the account's limit", async () => {
+    const body = 'data: {"type":"error","error":{"code":"server_error"}}\n\n';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body)),
+    );
+    try {
+      const response = await outbound(modelRequest(), environment(), {
+        containerId: "user-container",
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(body);
+    } finally {
       vi.unstubAllGlobals();
     }
   });
@@ -3026,11 +3262,10 @@ describe("website page agent", () => {
       expect(records.map((record) => record.event)).toEqual([
         "model_request_started",
         "model_response_headers",
-        "model_response_first_byte",
         "model_response_first_output",
         "model_response_cancelled",
       ]);
-      expect(records[4]).toMatchObject({
+      expect(records[3]).toMatchObject({
         bytes: keepalive.byteLength,
         idleMs: expect.any(Number),
         status: 200,

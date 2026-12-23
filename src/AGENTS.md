@@ -9,11 +9,7 @@ package's `__init__.py` holds only a header saying what the package holds, so fi
 owner by its header (`head -n 3 leaf/*/*.py leaf/*/*/*.py`) and import it directly. The
 packages stand in one order: a module imports only from its own package and the
 packages below it, with no cycle inside a package (`../.config/importlinter.ini` says
-what to do when a change breaks either rule). A module imports what it uses at its top,
-and inside a function only where loading it with the module would add start-up work to
-a process started often, such as a hook or a `leaf` command, that doesn't call the
-function; would fail on a platform Leaf supports; or would set off an effect, as
-importing `agents/app_server.py` registers an exit handler.
+what to do when a change breaks either rule).
 
 Domain code refuses by raising `refusals.Refused` or a subclass; only a process or
 transport boundary exits, prints or answers HTTP. Some owners are the one way to do
@@ -28,20 +24,9 @@ something anywhere in the package:
   `harness.owner_lives` (or `service.claim_is_active` for a page claim);
 - a setting the user states once for every Leaf on the machine, such as the host new
   pages are served on, is a key of the config file `machine.settings` reads, since each
-  harness starts Leaf from an environment of its own; `machine.settings` ignores keys
-  it doesn't know so a newer Leaf can add one without breaking an older copy sharing
-  the file. A setting only one harness's module reads is that harness's plugin option
-  instead, such as Claude Code's `userConfig`.
-
-Where the agent's work stands has one vocabulary (`base/standing.py`), and Python
-decides it once for every surface: `records/activity.py` for the page and
-`records/workflows.py` for each update the user handed over and the task it opens. A
-busy page doesn't mean every message is being worked on. Another page's activity reaches
-a page only as its `serving/page_listing_publisher.py` listing and whether its server
-is alive, shown only in the `pages` events of a tab's news stream (`serving/news.py`),
-which follow that list as it changes and feed no page's own state or server reading.
-`leaf page state` reports what deliveries said about each event
-(`records/event_facts.py`).
+  harness starts Leaf from an environment of its own. A setting only one harness's
+  module reads is that harness's plugin option instead, such as Claude Code's
+  `userConfig`.
 
 Leaf wakes an agent, or holds its turn, only for something the agent can end
 (`leaf/session-lifetime.md`, "The hook", owns how a wake names, records and settles its
@@ -58,11 +43,11 @@ script guards nothing: don't add one.
 ## Packaging
 
 `bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the
-install must be writable; Leaf writes nothing else into it. A plugin update may replace
-the install directory, so anything that must survive an update belongs in the page
-directory or the state home. Each runtime dependency, including one a bundled package's
-script uses, states a minimum version and no maximum. The host supplies Chrome and `jq`;
-Leaf never downloads a browser.
+install must be writable. A plugin update may replace the install directory, so anything
+that must survive an update belongs in the page directory or the state home. Each
+runtime dependency, including one a bundled package's script uses, states a minimum
+version and no maximum. The host supplies Chrome and `jq`; Leaf never downloads a
+browser.
 
 ## Protocol references
 

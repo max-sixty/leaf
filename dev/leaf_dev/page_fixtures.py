@@ -22,6 +22,7 @@ from typing import Literal, Protocol
 import click
 from click.testing import CliRunner
 
+from leaf.base.event_reader import read_events
 from leaf.base.schema import (
     HTML_NAME,
     MEDIA_DIR,
@@ -31,7 +32,6 @@ from leaf.base.schema import (
 )
 from leaf.base.state import EVENTS_FILE
 from leaf.commands.cli import cli
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import append_observations
 from leaf.serving.media import media_name
 from leaf.source.registry.storage import layer_packages

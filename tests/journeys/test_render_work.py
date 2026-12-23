@@ -8,6 +8,7 @@ import pytest
 from browser.threads import open_panel_thread
 from click.testing import CliRunner
 from in_page import render_work
+from interact_support import moved_threads
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import COMMAND_HUB_EXAMPLE, live_url
@@ -22,8 +23,8 @@ from render_harness import (
     write,
 )
 
+from leaf.base.event_reader import read_events
 from leaf.commands import cli as cli_model
-from leaf.log.event_log import read_events
 from leaf.records import page_data as page_data_model
 from leaf.source.passages import page_passages
 from leaf.source.render_probes import wait_until_ready
@@ -41,7 +42,7 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     start = datetime.fromisoformat("2026-08-25T12:00:00-07:00")
     refreshed_at = (start - timedelta(seconds=5)).isoformat()
     reported_at = start.isoformat()
-    monkeypatch.setattr("leaf.log.event_log.now_iso", lambda: reported_at)
+    monkeypatch.setattr("leaf.records.event_contracts.now_iso", lambda: reported_at)
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     hold_time_at(context.clock, monkeypatch, start)
     page = open_page(browser, live_url(serve(COMMAND_HUB_EXAMPLE)), context=context)
@@ -238,6 +239,4 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
     assert [
         event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ] == [blocked, active]
-    assert not [
-        event for event in read_events(serve.page_dir) if event["kind"] == "reanchor"
-    ]
+    assert not moved_threads(read_events(serve.page_dir))

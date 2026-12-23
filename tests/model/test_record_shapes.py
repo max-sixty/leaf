@@ -33,6 +33,7 @@ from leaf.base import state as state_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import DRAFTS_FILE, FILE_BINDINGS_FILE
 from leaf.commands import hooks as hooks_model
+from leaf.commands import reconnect as reconnect_model
 from leaf.commands import session as session_model
 from leaf.commands.cli import cli
 from leaf.pages import hosting as hosting_model
@@ -153,9 +154,18 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
     claimed, monkeypatch, capsys, protocol
 ):
     """The next prompt of a session whose claim an update left at another shape takes
-    the page back and hands over what the user wrote since. Where the update moved the
-    page protocol too, the prompt names the one command that does both."""
-    serving(claimed, 1)
+    the page back and hands over what the user wrote since, renewing the page where the
+    update moved the page protocol too."""
+    activate_source(claimed)
+    fixture_service(claimed, 1)
+    started = []
+    monkeypatch.setattr(
+        hosting_model,
+        "start_server",
+        lambda page_dir, **_: started.append(
+            event_contracts_model.write_refusal(page_dir)
+        ),
+    )
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
@@ -165,9 +175,7 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
 
     run_hook(monkeypatch, "UserPromptSubmit")
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    if protocol == "older":
-        assert f"`leaf page claim {claimed}`" in context["additionalContext"]
-        return
+    assert started == [None]
     [batch] = inlined(context["additionalContext"])["batches"]
     assert [event["id"] for event in batch["events"]] == [asked["id"]]
     assert transaction_model.held_pages("s1") == [claimed]
@@ -191,18 +199,19 @@ def test_a_page_taken_while_a_prompt_starts_it_stays_taken(
     claimed, monkeypatch, capsys, shape
 ):
     """A session that takes the page once another's prompt has set out to serve it
-    again, and before that start has the page's lock, keeps it."""
+    again, and before that claim has the page's lock, keeps it."""
     fixture_service(claimed, 1, "session")
     if shape == "another":
         claim_at_another_shape(claimed, monkeypatch)
-    renew = vendoring_model.renew_for_serve
+    prepare = reconnect_model.prepare_claim
 
-    def taken_after(page_dir, *args, **kwargs):
-        renew(page_dir, *args, **kwargs)
+    def taken_after(harness, page_dir, directory):
+        claim = prepare(harness, page_dir, directory)
         record_claim(page_dir, id="other")
         serving(page_dir, 1)
+        return claim
 
-    monkeypatch.setattr(vendoring_model, "renew_for_serve", taken_after)
+    monkeypatch.setattr(reconnect_model, "prepare_claim", taken_after)
     run_hook(monkeypatch, "UserPromptSubmit")
     assert "another session has taken the page" in capsys.readouterr().out
     assert service_model.held_elsewhere(claimed, None) == "session other"

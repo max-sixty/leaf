@@ -1239,10 +1239,10 @@ def nudge(page_dir):
 
     The page asks for state when its freshness reading says the page has moved, and the
     reading names file stamps. A test that wants the page's next read — to park it, or to
-    watch it refused — doesn't wait for the poll's timer; it moves the revisions
-    directory stamp, which the state fingerprint reads without changing page content.
+    watch it refused — doesn't wait for the poll's timer; it moves the log's stamp,
+    which the state fingerprint reads without changing page content.
     """
-    os.utime(page_dir / "revisions")
+    os.utime(page_dir / "events.jsonl")
 
 
 # ⌘Z is the one press whose subject is read rather than pointed at, so Undo's row says it

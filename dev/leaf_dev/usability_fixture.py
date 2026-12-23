@@ -11,8 +11,8 @@ from pathlib import Path
 
 from leaf.agents.delivery import (
     batch_data,
-    freeze_delivery,
     receive_batch,
+    record_delivery,
     record_pickup,
 )
 from leaf.agents.thread import post_answer
@@ -31,7 +31,7 @@ def answer(directory: str, event_id: str, text: str) -> None:
     with PageTransaction(page) as transaction:
         event = next(e for e in transaction.events if e["id"] == event_id)
         batch = batch_data(page, transaction, [event])
-    payload = freeze_delivery([batch])
+    payload = record_delivery([batch])
     post_answer(payload["batches"][0]["events"][0]["answer"]["ref"], text)
 
 

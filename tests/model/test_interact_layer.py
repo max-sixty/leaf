@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import tomllib
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import click
@@ -797,10 +797,10 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
         tmp_path / "plugins" / "cache" / "marketplace" / "leaf" / cached_commit
     )
     # A harness's copy carries no `.git`, so the time it was made is the only date it
-    # has: every file written then, the running module's own included.
-    copied_at = 1_790_000_000
+    # has, which the files' own dates needn't show: a harness may keep the source's.
     layer = cached / "src" / "leaf" / "source" / "layer.py"
-    os.utime(layer, (copied_at, copied_at))
+    os.utime(layer, (1_790_000_000, 1_790_000_000))
+    copied_at = datetime.fromtimestamp(layer.stat().st_ctime, UTC)
     elsewhere = tmp_path / "unrelated-project"
     elsewhere.mkdir()
 
@@ -828,7 +828,7 @@ def test_the_version_and_root_flags_describe_the_payload_this_leaf_ran_out_of(
     assert version.returncode == 0, version.stderr
     assert (
         version.stdout.strip()
-        == f"leaf {cached_commit}, installed 2026-09-21T14:13:20+00:00"
+        == f"leaf {cached_commit}, installed {copied_at.isoformat(timespec='seconds')}"
     )
 
     checkout = asked(checkout_launcher, "--version")

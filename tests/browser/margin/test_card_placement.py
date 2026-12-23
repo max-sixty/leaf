@@ -6,7 +6,12 @@ from datetime import datetime, timedelta
 
 import pytest
 from in_page import margin_card, margin_card_placement
-from interact_support import append_carried_log_record, record_claim, working
+from interact_support import (
+    append_carried_log_record,
+    append_event,
+    record_claim,
+    working,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
 from render_harness import (
@@ -574,7 +579,7 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
         for event in event_log.read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
-    event_log.append_event(
+    append_event(
         serve.page_dir,
         {
             "kind": "resolve",

@@ -21,14 +21,12 @@ state store: subsequent updates use the ordinary log.
 """
 
 import json
-import re
 from collections.abc import Callable, Iterable, Iterator
 from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from pathlib import Path
 
 import turbohtml
-from turbohtml.clean import Policy, sanitize_report_node
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.schema import MEDIA_DIR
@@ -68,7 +66,6 @@ from leaf.source.structure import (
     SourceDocument,
     element_attrs,
     is_plain_text_script_attrs,
-    script_kind,
 )
 
 
@@ -204,37 +201,6 @@ def message_script_bodies(frag: SourceDocument, registry: dict) -> list[Finding]
     return findings
 
 
-def message_markup_removed(frag: SourceDocument) -> list[Finding]:
-    """Refuse markup turbohtml's sanitizer removes under every policy. A message often
-    quotes markup, which Markdown draws rather than shows as words.
-
-    The policy here allows every element, attribute and address scheme the message holds,
-    so what the sanitizer still removes is its fixed baseline, which none relaxes. It
-    reads the markup as the browser parses it, in a template
-    (`browser/runtime/records/thread/messages.ts`), less a live sample's template, whose
-    child has a frame of its own, and a script of data."""
-    tree = turbohtml.parse_fragment(frag.html, context="template", scripting=True)
-    for template in tree.find_all("template"):
-        if "data-sample" in template.attrs:
-            template.decompose()
-    for script in tree.find_all("script"):
-        if script_kind(element_attrs(script)) == "data":
-            script.decompose()
-    policy = Policy(
-        tags=frozenset(element.tag for element in tree.find_all(True)),
-        attributes={"*": frozenset({"*"})},
-        url_schemes=frozenset(re.findall(r"[a-z][a-z0-9+.-]*(?=:)", frag.html.lower())),
-    )
-    _, removed = sanitize_report_node(tree, policy)
-    return [
-        Finding(
-            "message-markup",
-            f"<{' '.join(filter(None, [item.tag, item.attribute]))}>",
-        )
-        for item in dict.fromkeys(removed)
-    ]
-
-
 def message_static_findings(
     frag: SourceDocument,
     registry: dict,
@@ -243,14 +209,12 @@ def message_static_findings(
     """What a message's markup says on its own, which `render_check.messages.message_check`
     asks before it draws one, with the `own` checks `message_markup_findings` adds.
 
-    Where Markdown broke up HTML the author wrote, or drew HTML they were quoting, the
-    other checks would judge that drawing: a quoted `<title>` is also unclosed, and a
-    quoted id is taken. So that is reported alone, as what the parser repaired is
+    Where Markdown broke up HTML the author wrote, the other checks would judge that
+    drawing, so that is reported alone, as what the parser repaired is
     (`markup_findings`)."""
     return [
         *split_preformatted(frag),
         *message_script_bodies(frag, registry),
-        *message_markup_removed(frag),
     ] or markup_findings(frag, registry, own)
 
 

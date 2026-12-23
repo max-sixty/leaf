@@ -34,9 +34,11 @@ pnpm run eval:view
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
   the same request, revisions and judge with no Leaf skill, runtime or widgets.
-- **Viewports.** The `--viewport` sizes also reach the author, as the windows its user
-  has, so another size changes the task as well as the captures. To inspect another size without changing
-  the task, explore the saved sample with `--judge discovery` below.
+- **Viewports.** `--viewport` sets the windows a page is captured and judged in. An
+  `authoring_eval` author isn't told them: it gets the request alone, so a page made here
+  can be compared with one made outside the harness from the same words, and a request
+  whose reader is on a phone says so itself. An `arrangement_eval` author is told, as the
+  user's second message.
 - **Promptfoo options.** Anything after the cases goes to `promptfoo eval`, such as
   `--repeat 3`, `-j 4` or `--filter-pattern`.
 

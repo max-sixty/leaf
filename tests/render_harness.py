@@ -738,9 +738,8 @@ def page_declarations(page):
 
 
 def post_event(page, url, **kwargs):
-    """An event arriving from another tab running this page's current layer."""
-    identity = page_registry(page)["$layer"]["identity"]
-    return page.request.post(url, headers={"Leaf-Layer": identity}, **kwargs)
+    """An event arriving from another tab of this page."""
+    return page.request.post(url, **kwargs)
 
 
 # What the page has sent and how much of it has come back, read off the ledger the

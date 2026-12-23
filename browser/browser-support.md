@@ -1,13 +1,13 @@
 # Browser support gaps
 
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
-Chrome and Edge need version 132, and Safari needs 26.2 (iOS 26.2). An iPhone on iOS
-18.6 starts too, with the differences below; no Safari before 26.2 was tried on a Mac.
-Before 18, Safari shows the page to read, under a notice naming the versions, and takes
-no comments or answers. The first section lists the differences someone reading a page
-may notice. The rest is for whoever changes Leaf: each gap that Leaf works around or
-accepts, and how to tell when a browser has closed it. The file covers the gaps found so
-far, so a feature that isn't here may still differ.
+Chrome and Edge need version 132, Safari on a Mac needs 26.2, and an iPhone or iPad
+needs iOS 18.6. From iOS 18.0 to 18.5 a page still starts, and nothing on it says that
+comments may not work. Before 18, Safari shows the page to read, under a notice naming
+the versions, and takes no comments or answers. The first section lists the differences
+someone reading a page may notice. The rest is for whoever changes Leaf: each gap that
+Leaf works around or accepts, and how to tell when a browser has closed it. The file
+covers the gaps found so far, so a feature that isn't here may still differ.
 
 ## Differences you may notice
 
@@ -30,18 +30,18 @@ far, so a feature that isn't here may still differ.
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
   slides differ as they do in Firefox.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
-  Mac. Before iOS 27.3 the on-screen keyboard can cover the floating panel and an open
-  comment box.
-- **Safari before 26.2.** Back, Forward and a reload don't return you to where you were
-  reading, and Back doesn't close an open dialog. Tapping words someone commented on
-  doesn't open their thread, which opens from its marker beside the words. A draft opens
-  for editing with the caret at its end, not at the word you tapped. A button that a
-  page wires to a widget by `command` does nothing, as in Chrome before 135.
-- **Safari on iOS 18.6.** The same as before 26.2. The floating panel starts a few
-  pixels off the window's left edge, a question's comment button stands on the heading
-  below it, and a comment box opened from that button doesn't follow its question as the
-  page scrolls. On iOS 18.2 the panel stands at the foot of the page, so selected words
-  can't be commented on, and a question's comment box opens at the top of it.
+  Mac. Before iOS 27.3 the page can jump as the on-screen keyboard opens.
+- **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
+  where you were reading, and Back doesn't close an open dialog. Tapping words someone
+  commented on doesn't open their thread, which opens from its marker beside the words.
+  A draft opens for editing with the caret at its end, not at the word you tapped. A
+  button that a page wires to a widget by `command` does nothing, as in Chrome before 135.
+- **An iPhone or iPad on iOS 18.** The same as before 26.2. On 18.6, the floating panel
+  starts a few pixels off the window's left edge, a question's comment button stands on
+  the heading below it, and a comment box opened from that button doesn't follow its
+  question as the page scrolls. On 18.2, which is older than Leaf supports, the panel
+  stands at the foot of the page, so selected words can't be commented on, and a
+  question's comment box opens at the top of it. The versions between were not tried.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -554,7 +554,11 @@ each form once Leaf gives up the browsers that need it.
 The viewport's `interactive-widget=resizes-content`, which keeps the floating panel and
 an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). Playwright's Linux WebKit logs the unread viewport key as a console error, which
+2026). An iPhone gets a new Safari only with a new iOS, so for the ones before 27.3 Leaf
+measures the keyboard from the visible viewport (`windowHeight` in
+`browser/runtime/lib/scroll-range.ts`, `browser/runtime/dom/on-screen-keyboard.ts`), which
+can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
+as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
 Recheck on iOS 27.3 by opening `examples/catch-up.html`, sending an image from the

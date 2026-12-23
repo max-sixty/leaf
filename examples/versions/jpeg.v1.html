@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>What JPEG throws away</title>
+    <meta
+      name="description"
+      content="Drag JPEG quality on chelsea.png and inspect any 8 by 8 block."
+    />
+    <link rel="stylesheet" href="/page/jpeg.css" />
+    <script type="module" src="/page/jpeg-page.js"></script>
+  </head>
+  <body>
+    <main class="layout-workspace">
+      <header>
+        <h1>What JPEG throws away</h1>
+        <p id="jpeg-asked" class="asked">
+          Claude was asked: “Use Leaf to show me what JPEG throws away. Let me drag the
+          quality on chelsea.png, and ask you about any single block.” This page is its
+          answer.
+        </p>
+        <label class="quality" id="quality-control"
+          >Quality
+          <input type="range" id="quality" min="1" max="100" value="11" />
+          <output id="quality-value" for="quality">11</output>
+        </label>
+        <p id="totals" class="totals"></p>
+      </header>
+      <div class="bench" id="bench">
+        <div id="pictures">
+          <lf-blocks
+            id="blocks"
+            role="group"
+            tabindex="0"
+            aria-label="Picture blocks. Arrow keys move the selected block."
+          >
+            <figure>
+              <figcaption>
+                <strong>Decoded JPEG</strong>
+                <label class="peek"
+                  ><input type="checkbox" id="peek" /> Show original</label
+                >
+              </figcaption>
+              <div class="picture" data-picture="out"></div>
+            </figure>
+          </lf-blocks>
+          <lf-blocks
+            id="lost-blocks"
+            role="group"
+            tabindex="-1"
+            aria-label="Blocks of what was thrown away. Arrow keys move the selected block."
+          >
+            <figure>
+              <figcaption>
+                <strong>Thrown away</strong>
+                <span class="quiet">error × 4, including halved colour detail</span>
+              </figcaption>
+              <div class="picture" data-picture="lost"></div>
+            </figure>
+          </lf-blocks>
+        </div>
+        <input type="hidden" id="chosen" value="33,18" />
+        <section id="inspector" aria-labelledby="block-name">
+          <div class="block-head">
+            <h2 id="block-name">Block</h2>
+            <p id="block-facts"></p>
+            <p class="ask">
+              <span class="by-mouse"
+                >Click a block, then press <kbd>C</kbd> to ask about it.</span
+              >
+              <span class="by-touch"
+                >To ask about a block, tap the leaf twice, then Menu, Annotations and
+                Select mode, then the block.</span
+              >
+            </p>
+          </div>
+          <div class="block-body">
+            <div class="tiles" id="tiles"></div>
+            <div class="grids" id="grids"></div>
+          </div>
+        </section>
+        <p id="credit" class="quiet">
+          Photo: <a id="photo" href="/media/596aa1e7cb875eb7.png">chelsea.png</a> by
+          Stefan van der Walt, CC0.
+        </p>
+      </div>
+    </main>
+  </body>
+</html>

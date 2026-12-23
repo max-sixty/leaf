@@ -9,11 +9,14 @@ from render_cases_interaction import live_url, open_seat_box, panel_comment
 from render_cases_navigation import JOURNEY_V1, NOTED_PAGE, _publish
 from render_harness import (
     REPLY_HOST_PAGE,
+    close_panel_menu,
     consume_browser_errors,
     holding,
+    latest_press,
     leaf_page,
     open_latest,
     open_page,
+    open_threads,
     panel_field,
     press_draft_control,
     refuse,
@@ -975,3 +978,48 @@ def test_what_arrives_mid_word_leaves_the_comment_box_as_the_user_has_it(
     stamp_page(serve.page_dir, source, "Put a paragraph above the passage")
     expect(page.locator("#above")).to_be_visible()
     undisturbed()
+
+
+def test_an_unsaved_draft_edit_is_under_drafts_while_its_section_is_gone(
+    browser, serve
+):
+    """The user opens a version without the section whose draft they are editing. Their
+    words are under Drafts until the section comes back, and its editor opens on them;
+    saving or discarding them there leaves none under Drafts."""
+    section = """<section id="crew"><h2>Crew</h2>
+<lf-draft id="crew-note"><pre>Two on deck.</pre></lf-draft></section>"""
+    whole = leaf_page(
+        "Crew", f'<h1>Crew list</h1><p id="lede">Four boats.</p>{section}'
+    )
+    page = open_page(browser, live_url(serve(whole)))
+    source = serve.page_dir / "index.html"
+    editor = page.locator("#crew-note leaf-text")
+    listed = page.locator(".lf-fp-draft")
+
+    for revision, words, ending in (
+        (2, "Three on deck in winter.", "save"),
+        (4, "Nobody on deck at all.", "cancel"),
+    ):
+        page.locator("#crew-note").hover()
+        press_draft_control(page, "edit", "crew-note")
+        write(editor, words)
+        round_trip(page)
+        source.write_text(whole.replace(section, ""))
+        latest_press(page).click()
+        wait_for_revision(page, revision)
+        consume_browser_errors(page, {"code": "words-left-screen", "words": words})
+        open_threads(page)
+        expect(listed).to_have_count(1)
+        expect(listed).to_contain_text(words)
+        expect(listed).to_contain_text("Not on the page")
+
+        source.write_text(whole)
+        wait_for_revision(page, revision + 1)
+        expect(editor).to_have_js_property("value", words)
+        expect(listed).to_have_count(0)
+        press_draft_control(page, ending, "crew-note")
+        expect(editor).to_have_count(0)
+        open_threads(page)
+        expect(listed).to_have_count(0)
+        close_panel_menu(page)
+    expect(page.locator("#crew-note")).to_contain_text("Three on deck in winter.")

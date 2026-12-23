@@ -1101,22 +1101,13 @@
   }
 
   /* ---------- folded to the Leaf icon ---------- */
-  /* A tab on the window's right edge, whichever way the page reads. Its marks stand midway
-     between the outline drawn down its left side and the window's edge, and take what the
-     room on either side leaves of its width, so a tab of another width keeps them whole
-     and in the middle. On a phone it is no wider than the margin the page keeps beside
-     its words. */
+  /* A tab on the window's right edge, whichever way the page reads, as wide as the margin
+     a Layout keeps beside its words on a phone (layout.css). The Leaf icon stands in it at
+     the size it has everywhere, under the count, the two centred together between the
+     outline down the tab's left side and the window's edge. */
   .lf-floating-panel[data-lf-rest="mark"] {
-    --lf-fp-width: 22px;
+    --lf-fp-width: 24px;
     --lf-fp-tab-line: 1px;
-    --lf-fp-tab-room: 3px;
-    --lf-fp-tab-mark: calc(
-      var(--lf-fp-width) - var(--lf-fp-tab-line) - 2 * var(--lf-fp-tab-room)
-    );
-    @media screen and (width <= 30rem) {
-      --lf-fp-width: 16px;
-      --lf-fp-tab-room: 1.5px;
-    }
     --lf-fp-left: calc(100% - var(--lf-fp-width) - var(--lf-safe-right));
     .lf-fp-field,
     .lf-fp-expand,
@@ -1137,43 +1128,37 @@
       border-top-right-radius: 0;
       border-bottom-right-radius: 0;
     }
-    /* The marks stand in the tab rather than out over the page, the count and news over
-       the leaf and an error under it, each in a row of its own, so one that comes moves
-       no other. Where the page can't reach its server, that row says so in the error's
-       place, with the mark a stalled update wears. */
+    /* Only the count takes a place of its own. News and an error are dots at the two corners
+       the leaf's shape leaves empty, and where the page can't reach its server the clock a
+       stalled update wears stands in the leaf's place, so the tab keeps no room for what
+       may never come. */
     .lf-fp-leaf > .lf-badges {
-      --lf-badge-reach: 0px;
-      --lf-badge-count: var(--lf-fp-tab-mark);
-      --lf-badge-dot: 6px;
-      inset: 2px var(--lf-fp-tab-line) 4px 0;
-      display: grid;
-      grid-template: var(--lf-badge-count) var(--lf-badge-dot) 1fr / 100%;
-      row-gap: 2px;
-      justify-items: center;
-      &::after {
-        content: none;
-      }
+      display: contents;
       > .lf-fp-badge {
-        grid-row: 1;
+        grid-area: 1 / 1;
+        margin: 0 0 6px;
         padding: 0;
-        font-size: calc(var(--lf-fp-tab-mark) * 2 / 3);
+        box-shadow: none;
       }
-      > .lf-fp-news-dot {
-        grid-row: 2;
+      > :is(.lf-fp-news-dot, .lf-fp-error-dot) {
+        --lf-badge-dot: 7px;
+        grid-area: 2 / 1;
+        place-self: start;
+        margin-inline-start: -1px;
+        box-shadow: none;
       }
       > .lf-fp-error-dot {
-        grid-row: 3;
-        align-self: end;
+        place-self: end;
+        margin: 0;
       }
       > .lf-fp-stuck[data-lf-shown] {
-        grid-row: 3;
-        align-self: end;
+        grid-area: 2 / 1;
         display: block;
-        inline-size: var(--lf-fp-tab-mark);
-        block-size: var(--lf-fp-tab-mark);
+        inline-size: 19px;
+        block-size: 19px;
         box-shadow: none;
         color: var(--lf-danger-ink);
-        + .lf-fp-error-dot {
+        ~ .lf-fp-error-dot {
           display: none;
         }
       }
@@ -1188,9 +1173,12 @@
       padding: 0;
     }
     .lf-fp-leaf {
+      display: grid;
+      place-content: center;
+      justify-items: center;
       width: var(--lf-fp-width);
       min-width: 0;
-      height: 72px;
+      height: 64px;
       margin: 0;
       padding: 0 var(--lf-fp-tab-line) 0 0;
       --lf-ring-at: var(--lf-focus-ring-inset);
@@ -1203,8 +1191,10 @@
       }
     }
     .lf-fp-leaf > svg[data-lf-icon="leaf"] {
-      inline-size: var(--lf-fp-tab-mark);
-      block-size: var(--lf-fp-tab-mark);
+      grid-area: 2 / 1;
+    }
+    .lf-fp-leaf[data-lf-tone="blocked"] > svg[data-lf-icon="leaf"] {
+      display: none;
     }
   }
   /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left

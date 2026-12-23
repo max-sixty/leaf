@@ -633,7 +633,7 @@ function createApplication({
     moveThread,
     supplyClearance,
     // Resume writing is built once the thread destinations it reveals in stand.
-    resumeDraft: (context) => writingResume.resumeDraft(context),
+    resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
     messageCommands: inlineView,
   });
   // The panel and Leaf's icon, as the document's root draws them (panel/panel.js).

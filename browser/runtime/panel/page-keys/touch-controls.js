@@ -49,10 +49,10 @@ const ON_THE_PAGE              = {
   },
   around: [],
 };
-// What `?` would list on the page itself. `addressOf` falls back to it, so a click on one
-// of the page's controls reaches its command while focus sits in a box that keeps the
-// command's key.
-const onThePage = Atom.make((get) => {
+/** What `?` would list on the page itself. `addressOf` falls back to it, so a click on one
+ *  of the page's controls reaches its command while focus sits in a box that keeps the
+ *  command's key. */
+export const onThePage = Atom.make((get) => {
   const mirrored = keyReading(get);
   return mirrored
     ? readKeys(

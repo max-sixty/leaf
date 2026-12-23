@@ -6100,7 +6100,7 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     # Typing while a stepped row is highlighted refines the query directly.
     page.keyboard.type("s")
     expect(search).to_have_value("draws")
-    expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draws”")
+    expect(menu.locator(".lf-fp-item").last).to_have_text("Ask Claude “draws”")
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Escape")
     expect(search).to_be_focused()
@@ -6137,6 +6137,39 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(page.get_by_role("combobox", name="Search commands")).to_have_value("undo")
+
+
+def test_the_menu_s_search_hands_the_agent_words_that_match_nothing(browser, serve):
+    """Words that name no row, thread, version or command go to the page's comment box
+    on Enter, after any draft it holds, with the caret after them and nothing sent."""
+    url = serve(LONG_PAGE)
+    page = floating(browser, url)
+    box = field(page)
+    for typed, held in (
+        ("dark mode", "dark mode"),
+        ("make this shorter", "dark mode\n\nmake this shorter"),
+    ):
+        menu = panel_menu(page)
+        page.get_by_role("combobox", name="Search menu").click()
+        page.keyboard.type(typed)
+        expect(menu.locator(".lf-fp-item")).to_have_text([f"Ask Claude “{typed}”"])
+        page.keyboard.press("Enter")
+        expect(box).to_be_focused()
+        expect(box).to_have_js_property("value", held)
+        assert box.evaluate("el => [el.selectionStart, el.selectionEnd]") == [
+            len(held),
+            len(held),
+        ]
+        # The caret the next words' landing would keep stands before the draft's.
+        page.keyboard.press("ControlOrMeta+Home")
+        page.keyboard.press("Escape")
+        expect(box).to_have_js_property("value", held)
+    round_trip(page)
+    assert not [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
 
 
 def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):

@@ -9,11 +9,9 @@ lf-chart .lf-chart-drawing {
   font: var(--lf-font-small);
   color: var(--lf-muted);
 }
-/* Where the runtime runs, the chart's box holds the height it draws at, its `data-height`
- * or 400px, from first paint, so nothing below it moves as it draws. Plot draws for the
- * box (lf-chart.js), so a height the page gives the chart decides, and a row that
- * stretches it doesn't. The drawing's own size counts for nothing in the box's (`contain`):
- * a box sized by its drawing grows with each one. Paper lays it out as it stands. */
+/* Where the runtime runs, the chart's box holds its `data-height` or 400px from first
+ * paint, and Plot draws for the box (lf-chart.js), so a height the page gives the chart
+ * decides, and a row that stretches it doesn't. Paper lays it out as it stands. */
 @media screen {
   html[data-lf-interactive] lf-chart:not(:has(> .lf-error)) {
     box-sizing: border-box;
@@ -29,9 +27,6 @@ lf-chart .lf-chart-drawing {
     contain: size;
     contain-intrinsic-block-size: var(--lf-chart-height, 400px);
   }
-}
-lf-chart:not([data-lf-space]) {
-  max-inline-size: 100%;
 }
 /* The source waiting in the box is code for the drawing rather than words for the
  * reader. */

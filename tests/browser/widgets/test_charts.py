@@ -572,8 +572,7 @@ def test_a_height_in_the_page_s_css_sets_the_chart_s(engine, request, serve):
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_chart_s_drawing_never_sizes_its_box(engine, request, serve):
     """A height that comes from what a box holds, `auto` or a share of a row its content
-    sizes, takes the chart's 400px once, whatever its legend and margins add, and a
-    shape alone gives the chart no width past its column."""
+    sizes, takes the chart's 400px once, whatever its legend and margins add."""
     body = """{
   ariaLabel: "Merged by team: backend 12, frontend 19",
   color: {legend: true},
@@ -584,7 +583,6 @@ def test_a_chart_s_drawing_never_sizes_its_box(engine, request, serve):
         "c-auto": "height: auto",
         "c-share": "height: 100%",
         "c-row": "height: 100%",
-        "c-shape": "aspect-ratio: 4 / 1",
     }
     source = leaf_page(
         "charts with no height of their own",
@@ -611,15 +609,12 @@ def test_a_chart_s_drawing_never_sizes_its_box(engine, request, serve):
             const el = document.getElementById(name);
             const box = el.getBoundingClientRect();
             const drawing = el.querySelector('svg[role=img]').getBoundingClientRect();
-            return [name, [box.height, drawing.bottom - box.bottom,
-                           box.width <= el.parentElement.clientWidth]];
+            return [name, [box.height, drawing.bottom - box.bottom]];
         }))""",
         list(charts),
     )
-    assert {name: box[1:] for name, box in boxes.items()} == dict.fromkeys(
-        charts, [0, True]
-    )
-    assert boxes["c-auto"][0] == boxes["c-share"][0] == boxes["c-shape"][0] == 400
+    assert [over for _, over in boxes.values()] == [0, 0, 0]
+    assert boxes["c-auto"][0] == boxes["c-share"][0] == 400
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

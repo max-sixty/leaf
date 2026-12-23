@@ -1052,8 +1052,8 @@ const ThreadCardNoDeps = Html.component({
         .attr("data-lf-resolved", drawn.resolved ? "" : undefined)
         .attr("data-lf-attempt", drawn.attempt || undefined)
         // A card is itself where a send or a walk stands the user, so it carries the
-    XX
-        // which the card reads next, and said whole in the name it was heard twice.
+        // thread's name, cut short: the name opens with the first message, which the
+        // card reads next, and said whole it was heard twice.
         .attr("role", "group")
         .attr("aria-label", `Thread, ${excerptWords(drawn.name, LISTED_NAME)}`)
         // A thread whose reply stands apart ends with its messages, so it grows only at

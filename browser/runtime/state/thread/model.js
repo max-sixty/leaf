@@ -481,7 +481,6 @@ function messageReading(
     activation,
     responds,
     start,
-    title,
     ...record
   } = message;
   // A captured body belongs to the content_version it was rendered from, so a pending

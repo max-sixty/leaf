@@ -724,7 +724,7 @@ test("a draw of the diff that changes no file hands each file's component the pr
 
 test("a file drawn again for a thread on one of its lines reuses the rows of every line", () => {
   const given = {
-    source: { path: "a.py", own: "a.py", shown: { before: "v1", after: "v1" } },
+    source: { path: "a.py", shown: { before: "v1", after: "v1" } },
     rendering: drawn([1, 2, 3], null),
     error: null,
     open: true,

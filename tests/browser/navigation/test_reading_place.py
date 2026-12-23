@@ -641,6 +641,10 @@ def test_back_returns_past_a_place_that_takes_focus(
             "a => a.addEventListener('mousedown', e => e.preventDefault())"
         )
         page.evaluate("document.activeElement.blur()")
+    # WebKit on a Mac gives a pressed link no focus, and the panel around it takes it.
+    pressed.evaluate(
+        "a => a.addEventListener('click', () => window.held = document.activeElement)"
+    )
     box = pressed.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(page.locator("#end")).to_be_in_viewport()
@@ -652,7 +656,7 @@ def test_back_returns_past_a_place_that_takes_focus(
     rendered(page)
     scroll_settled(page)
     assert page.evaluate("scrollY") == pytest.approx(read_to, abs=2)
-    expect(page.locator("#panel")).not_to_be_focused()
+    page.wait_for_function("document.activeElement === held")
 
 
 FOCUSES_ITS_TARGET = leaf_page(
@@ -2279,7 +2283,7 @@ def test_align_current_tall_block_in_a_pane_in_a_pane_lands_its_opening(browser,
         '<div style="height:1000px"></div></div><div style="height:3000px"></div>',
     )
     page = open_page(browser, serve(source))
-    page.set_viewport_size({"width": 1440, "height": 900})
+    resized(page, 1440, 900)
     page.emulate_media(reduced_motion="reduce")
     page.locator("#tall").evaluate("el => el.focus({preventScroll: true})")
     page.evaluate(

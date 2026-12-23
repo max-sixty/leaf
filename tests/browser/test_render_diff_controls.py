@@ -1312,8 +1312,8 @@ def test_a_file_tree_reads_whole_beside_a_small_patch(browser, serve):
 
 
 def test_a_file_tree_offers_search_only_where_its_list_scrolls(browser, serve):
-    """A list all in view shows no search field, and a route to the tree lands on its
-    first row. A longer list shows the field, which stays as a search narrows it. News
+    """A list that fits its room, or nearly does, shows whole with no search field, and a
+    route to the tree lands on its first row. A longer list shows the field, which stays as a search narrows it. News
     that makes a list long moves none of its rows. A tree with no files is one line."""
 
     def listing(count):
@@ -1325,7 +1325,9 @@ def test_a_file_tree_offers_search_only_where_its_list_scrolls(browser, serve):
             '<p><a id="go" href="#short">Files</a></p>'
             '<lf-file-tree id="long" source="long" label="Long"></lf-file-tree>'
             '<lf-file-tree id="empty" source="empty"></lf-file-tree>'
+            '<lf-file-tree id="near" source="short" label="Near"></lf-file-tree>'
             '<lf-file-tree id="short" source="short" label="Short"></lf-file-tree>',
+            head="<style>#near { --lf-file-tree-height: 110px; }</style>",
         ),
         packages=("file-tree",),
     )
@@ -1336,6 +1338,9 @@ def test_a_file_tree_offers_search_only_where_its_list_scrolls(browser, serve):
     short, long = page.locator("#short"), page.locator("#long")
     expect(short.get_by_role("treeitem", name="file_02.py")).to_be_visible()
     expect(short.get_by_role("textbox", name="Search Short")).to_be_hidden()
+    near = page.locator("#near")
+    expect(near.get_by_role("textbox", name="Search Near")).to_be_hidden()
+    assert near.bounding_box()["height"] == short.bounding_box()["height"]
     empty = page.locator("#empty")
     said = empty.get_by_text("No files.").bounding_box()
     assert empty.bounding_box()["height"] == pytest.approx(said["height"], abs=1)

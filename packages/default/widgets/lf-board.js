@@ -72,7 +72,7 @@ import {
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
-import { hold } from "/runtime/lib/widget-events.js";
+import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
 import { Choice } from "./choice-schema.js";
 import {
   BOARD_CARD_MESSAGES,
@@ -836,7 +836,7 @@ export const Board = Html.component({
       root
         .pipe(asReadingRegion({ name: "" }))
         .ref(BoardRoot)
-        .onMount(TrackCards({}))
+        .onMount(TrackCards({ placement }))
         .children(columnViews),
     );
   },
@@ -848,10 +848,10 @@ export const Board = Html.component({
 // a grip moves nothing.
 const REST = 120;
 
-/** The board's cards dragged by a pointer (`Sortable.trackDrag`), and the board's
- *  writing direction. A drag takes the user to its grip and then takes focus off it,
- *  since Chromium scrolls to a focused card as it moves (browser-support.md,
- *  "State-preserving content reordering").
+/** The board's cards dragged by a pointer (`Sortable.trackDrag`), the board's writing
+ *  direction, and `lf-layout` as cards change places. A drag takes the user to its grip
+ *  and then takes focus off it, since Chromium scrolls to a focused card as it moves
+ *  (browser-support.md, "State-preserving content reordering").
  *
  *  Works around Effect: what starts a drag in `Sortable`.
  *  - A mouse selects a card's words, which `Sortable` takes as a drag of the card.
@@ -859,70 +859,83 @@ const REST = 120;
  *
  *  Changed args let go of a press, so the board changes them for these (`refuse`). The
  *  first goes if a card drags by its words too, and the second if a swipe may drag. */
-const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =>
-  Stream.callback         ((queue) =>
-    Effect.gen(function* () {
-      if (host.matches(":dir(rtl)"))
-        Queue.offerUnsafe(queue, BoardMessage.MeasuredDirection({ rtl: true }));
-      const args = yield* Queue.unbounded                        ();
-      const refuse = () =>
-        void Queue.offerAllUnsafe(args, [{ disabled: true }, { disabled: false }]);
-      let rested = 0;
-      let moved = 0;
-      let dragging = false;
-      let returning                    ;
-      const heard = listenEvents       ((_send, signal) => {
-        host.addEventListener(
-          "pointerdown",
-          ({ target, pointerType, timeStamp }) => {
-            rested = pointerType === "touch" ? timeStamp + REST : 0;
-            if (!(target           ).closest(`[${Sortable.handle}]`)) refuse();
-          },
-          { signal },
+const TrackCards = Mount.makeStream(
+  "BoardTrackCards",
+  { args: { placement: Schema.NullOr(Placement) } },
+  (host             , _args, changes) =>
+    Stream.callback         ((queue) =>
+      Effect.gen(function* () {
+        yield* Stream.runForEach(Stream.drop(changes, 1), () =>
+          Effect.sync(() => layoutChanged(host)),
+        ).pipe(Effect.forkScoped);
+        if (host.matches(":dir(rtl)"))
+          Queue.offerUnsafe(queue, BoardMessage.MeasuredDirection({ rtl: true }));
+        const args = yield* Queue.unbounded                        ();
+        const refuse = () =>
+          void Queue.offerAllUnsafe(args, [{ disabled: true }, { disabled: false }]);
+        let rested = 0;
+        let latest                          ;
+        let dragging = false;
+        let returning                    ;
+        const follow = ({ clientX, clientY }              ) => {
+          host.style.setProperty("--lf-hand-x", `${clientX}px`);
+          host.style.setProperty("--lf-hand-y", `${clientY}px`);
+        };
+        const heard = listenEvents       ((_send, signal) => {
+          host.addEventListener(
+            "pointerdown",
+            ({ target, pointerType, timeStamp, isPrimary }) => {
+              if (!isPrimary) return;
+              rested = pointerType === "touch" ? timeStamp + REST : 0;
+              if (!(target           ).closest(`[${Sortable.handle}]`)) refuse();
+            },
+            { signal },
+          );
+          document.addEventListener(
+            "pointermove",
+            (moved) => {
+              if (!moved.isPrimary) return;
+              latest = moved;
+              if (dragging) follow(moved);
+            },
+            { signal },
+          );
+        });
+        // `Sortable` listens first, so a press it is to let go of is one it has taken.
+        yield* Stream.merge(
+          Sortable.trackDrag(host, { disabled: false }, Stream.fromQueue(args)),
+          heard,
+        ).pipe(
+          Stream.runForEach((event) =>
+            Effect.sync(() => {
+              if (event._tag === "Started") {
+                dragging = latest .timeStamp >= rested;
+                if (dragging) follow(latest );
+                else refuse();
+              }
+              if (!dragging) return;
+              Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
+              const ended = event._tag === "Dropped" || event._tag === "Cancelled";
+              if (ended) dragging = false;
+              const grip = host.querySelector             (
+                `#${CSS.escape(event.id)} > .lf-grip`,
+              );
+              if (!grip) return;
+              if (event._tag === "Started") {
+                cancelRender(returning);
+                focusDestination(grip, "press");
+                grip.blur();
+              }
+              if (ended)
+                returning = nextFrame(() => {
+                  if (document.activeElement === document.body)
+                    focusDestination(grip, "return");
+                });
+            }),
+          ),
         );
-        document.addEventListener(
-          "pointermove",
-          ({ buttons, clientX, clientY, timeStamp }) => {
-            moved = timeStamp;
-            if (!buttons || timeStamp < rested) return;
-            host.style.setProperty("--lf-hand-x", `${clientX}px`);
-            host.style.setProperty("--lf-hand-y", `${clientY}px`);
-          },
-          { signal },
-        );
-      });
-      // `Sortable` listens first, so a press it is to let go of is one it has taken.
-      yield* Stream.merge(
-        Sortable.trackDrag(host, { disabled: false }, Stream.fromQueue(args)),
-        heard,
-      ).pipe(
-        Stream.runForEach((event) =>
-          Effect.sync(() => {
-            if (event._tag === "Started") {
-              dragging = moved >= rested;
-              if (!dragging) refuse();
-            }
-            if (!dragging) return;
-            Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
-            const grip = host.querySelector             (
-              `#${CSS.escape(event.id)} > .lf-grip`,
-            );
-            if (!grip) return;
-            if (event._tag === "Started") {
-              cancelRender(returning);
-              focusDestination(grip, "press");
-              grip.blur();
-            }
-            if (event._tag === "Dropped" || event._tag === "Cancelled")
-              returning = nextFrame(() => {
-                if (document.activeElement === document.body)
-                  focusDestination(grip, "return");
-              });
-          }),
-        ),
-      );
-    }),
-  ),
+      }),
+    ),
 );
 
 export default defineWidget("lf-board", Board);

@@ -710,6 +710,59 @@ def test_the_words_at_the_pointer_show_past_a_scrolling_board_s_side(browser, se
     page.mouse.up()
 
 
+# The box the words by the pointer paint, which a pseudo-element can't be asked for, and
+# whether they run to a second line.
+HAND = """card => {
+  const drawn = getComputedStyle(card, "::after");
+  const box = document.createElement("div");
+  for (const name of ["position", "inset", "translate", "width", "height", "box-sizing"])
+    box.style.setProperty(name, drawn.getPropertyValue(name));
+  card.append(box);
+  const { right, bottom, height } = box.getBoundingClientRect();
+  box.remove();
+  const inset = parseFloat(drawn.paddingInlineEnd);
+  return { right: right - inset, bottom, wraps: height > 2 * parseFloat(drawn.lineHeight) };
+}"""
+
+
+def test_a_narrow_column_s_place_reads_on_one_line(browser, serve):
+    """The words by the pointer stand over the cards the user aims among, and a narrow
+    column doesn't break its own name in them."""
+    page = open_page(
+        browser,
+        serve(SQUEEZED_BOARD_PAGE.replace('label="Lane', 'label="Reading lane')),
+    )
+    held = page.locator("#sq-card-0")
+    page.mouse.move(*centre(held.locator(".lf-grip")))
+    page.mouse.down()
+    page.mouse.move(*centre(page.locator("#sq-card-2")), steps=4)
+    expect(held).to_have_attribute("data-lf-hand", re.compile("Reading lane 2, . of 2"))
+    assert not held.evaluate(HAND)["wraps"]
+    page.keyboard.press("Escape")
+    page.mouse.up()
+
+
+def test_the_leaf_icon_leaves_a_held_card_s_place_readable(browser, serve):
+    """A phone's user holds a card at the window's foot, under its grip, to scroll down.
+    The Leaf icon stands in that corner."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 500}, has_touch=True
+    )
+    page = open_page(browser, serve(TALL_BOARD_PAGE), context=context)
+    held = page.locator("#sq-card-0")
+    x, y = centre(held.locator(".lf-grip"))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    # A thumb coming down the window strays outward.
+    page.mouse.move(x + 24, 490, steps=8)
+    expect(held).to_have_attribute("data-lf-hand", re.compile("Lane 0, "))
+    words, leaf = held.evaluate(HAND), page.locator(".lf-fp-leaf").bounding_box()
+    assert words["bottom"] > leaf["y"]
+    assert words["right"] <= leaf["x"]
+    page.keyboard.press("Escape")
+    page.mouse.up()
+
+
 def test_a_mouse_on_a_card_s_words_selects_them(browser, serve):
     """A user points at the words of a card to comment on them. A mouse dragged across them
     selects them and leaves the card where it is, and its grip still drags it after."""
@@ -720,6 +773,7 @@ def test_a_mouse_on_a_card_s_words_selects_them(browser, serve):
     page.mouse.move(words["x"] + 60, words["y"] + words["height"] / 2, steps=6)
     assert page.evaluate("getSelection().toString().length") > 3
     expect(page.locator(".lf-lift")).to_have_count(0)
+    expect(page.locator("#sprint")).not_to_have_attribute("style", re.compile("hand"))
     page.mouse.up()
     page.mouse.move(*centre(page.locator("#card-heater .lf-grip")))
     page.mouse.down()
@@ -747,7 +801,7 @@ FINGER = """async (grip, rests) => {
 
 def test_a_swipe_that_starts_on_a_grip_moves_nothing(browser, serve):
     """A phone's user scrolls with a thumb that often comes down on a grip. A finger drags
-    a card only once it has rested on its grip."""
+    a card only once it has rested on its grip, and a second finger leaves it in hand."""
     page = open_page(browser, serve(TALL_BOARD_PAGE))
     grip = page.locator("#sq-card-0 .lf-grip")
     grip.evaluate(FINGER, False)
@@ -758,7 +812,15 @@ def test_a_swipe_that_starts_on_a_grip_moves_nothing(browser, serve):
         "pointerup", {"pointerId": 7, "pointerType": "touch", "isPrimary": True}
     )
     grip.evaluate(FINGER, True)
-    expect(page.locator("#sq-card-0.lf-inhand")).to_have_count(1)
+    held = page.locator("#sq-card-0.lf-inhand")
+    expect(held).to_have_count(1)
+    words = held.evaluate(HAND)
+    second = {"pointerId": 8, "pointerType": "touch", "buttons": 1, "clientX": 5}
+    page.locator("#sq-card-3").dispatch_event("pointerdown", second)
+    page.locator("#sq-card-3").dispatch_event("pointermove", second)
+    rendered(page)
+    expect(held).to_have_count(1)
+    assert held.evaluate(HAND) == words
     page.keyboard.press("Escape")
     expect(page.locator(".lf-lift")).to_have_count(0)
 

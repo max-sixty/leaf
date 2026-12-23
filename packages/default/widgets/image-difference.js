@@ -230,16 +230,15 @@ function outlines(states                , bare             , apart        )     
       shown.push({ ...group, kind: "changed" });
   }
   for (const box of bare) shown.push({ ...box, kind: "changed" });
-  const places = (["changed", "moved"]         ).flatMap((kind) =>
-    merged(shown.filter((mark) => mark.kind === kind).map(box), (p, q) =>
-      near(p, q, apart),
-    ).map((place) => ({ ...place, kind })),
-  );
-  return places.filter(
-    (place) =>
-      place.kind === "changed" ||
-      !places.some((outer) => outer.kind === "changed" && contains(outer, place)),
-  );
+  const places = (kind              , within        ) =>
+    merged(
+      shown
+        .filter((mark) => mark.kind === kind && !within.some((at) => contains(at, mark)))
+        .map(box),
+      (p, q) => near(p, q, apart),
+    ).map((place) => ({ ...place, kind }));
+  const changed = places("changed", []);
+  return [...changed, ...places("moved", changed)];
 }
 
 /* The blocks of one image: each with its box, its squares (numbered in the pair's

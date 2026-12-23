@@ -44,9 +44,10 @@
  * Images and their source-coordinate marks share one clipped plane. Cropping moves
  * that plane, including pixel masks, rather than having each renderer reinterpret
  * the focus rectangle. Pixel comparison runs on demand, one comparison at a time, each
- * once every pair that is loading has loaded and painted, so no picture waits for one.
- * Masks are computed only while Pixels shows, and change outlines only while Outline
- * changes is on outside Pixels.
+ * once the frames drawn before it have painted. A page can open outlined, so outlines
+ * also wait for every pair that is loading, and no picture waits for them. Masks are
+ * computed only while Pixels shows, and change outlines only while Outline changes is on
+ * outside Pixels.
  *
  * A pair opens in the view its `view` attribute names, Pair by default, with its changes
  * outlined where it has `outlines`, unless the reader chose otherwise in this tab, and the
@@ -242,7 +243,6 @@ let comparing = false;
 async function takeTurns() {
   comparing = true;
   while (turns.length) {
-    await Promise.allSettled(loads);
     await new Promise<void>((resolve) => nextFrame(() => nextFrame(() => resolve())));
     await turns.shift()?.();
   }
@@ -368,12 +368,14 @@ export const shotQueries = Layer.suspend(() => {
     ),
     ReadDifference.toLayer(({ sources }) =>
       Effect.tryPromise({
-        try: (signal) =>
-          inTurn(async () => {
+        try: async (signal) => {
+          await Promise.allSettled(loads);
+          return inTurn(async () => {
             superseded(signal);
             const reading = compareImages(...(await loadPair(sources)));
             return { ...reading, description: describeDifference(reading) };
-          }),
+          });
+        },
         catch: reasonOf,
       }),
     ),

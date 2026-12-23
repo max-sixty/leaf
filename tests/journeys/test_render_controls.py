@@ -197,7 +197,7 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    return "over" if approvals &gt; 12 else limit
 </pre></lf-diff>
 """
-    f"""<lf-shot id="stable-shot" alt="the release card"
+    f"""<lf-shot id="stable-shot" view="slider" alt="the release card"
          before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>
 """,
 )
@@ -233,7 +233,7 @@ CONTROL_ARCHETYPES = (
     {
         # Switching views must not move the buttons under the pointer.
         "name": "shot-view",
-        "target": '#stable-shot .lf-shot-views [role="radio"]:nth-child(1)',
+        "target": '#stable-shot .lf-shot-views [role="radio"]:nth-child(2)',
     },
 )
 

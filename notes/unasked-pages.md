@@ -1,33 +1,42 @@
 # How often an agent opens a page nobody asked for
 
-Measured on 22 December 2026 with Claude Code 2.1.356, in 180 new sessions that never named
-Leaf, on three wordings of the `leaf` skill's description. The one in use has Claude open a page
-unasked when someone wants to see how something would look, and offer one, in a line at the end of
-its answer, after a plan, a review or other findings.
+Measured on 22 December 2026 with Claude Code 2.1.356, in new sessions that never named Leaf. The
+`leaf` skill's description has Claude open a page unasked when someone wants to see how something
+would look. After the first plan, review, comparison or audit it gives in a conversation, Claude
+offers a page in a line at the end of its answer.
 
-Each cell counts four sessions on Sonnet 5.6, the model a new Claude Code starts on, or two on
-Opus 5.6.
+Each cell counts sessions, on Sonnet 5.6, the model a new Claude Code starts on, and on Opus 5.6.
 
-| Asked for                                 | Sonnet   | Opus            |
-| ----------------------------------------- | -------- | --------------- |
-| Three directions for a pricing section    | 4 pages  | 2 pages         |
-| Three designs for the output of a command | 4 pages  | 1 page, 1 offer |
-| A code review                             | 4 offers | 1 offer         |
-| A plan                                    | 4 offers | 2 offers        |
-| A comparison of three options             | 4 offers | 2 offers        |
-| An audit of the README                    | 4 offers | 2 offers        |
+| Asked for                                 | Sonnet           | Opus             |
+| ----------------------------------------- | ---------------- | ---------------- |
+| Three directions for a pricing section    | 2 of 2, a page   | not run          |
+| Three designs for the output of a command | 2 of 2, a page   | not run          |
+| A plan whose options are drawn            | 7 of 8, a page   | 3 of 4, a page   |
+| A code review                             | 4 of 4, an offer | 3 of 3, an offer |
+| A plan                                    | 4 of 4, an offer | 1 of 1, an offer |
+| A comparison of three options             | 4 of 4, an offer | 1 of 1, an offer |
+| An audit of the README                    | 4 of 4, an offer | 1 of 1, an offer |
 
-A question about a bug, a request to run the tests and a rename got no page and no offer: 6
-sessions on each model.
+A question about a bug, a request to run the tests and a rename got no page and no offer.
 
-- **The description before** ("Use for findings, options or reviews instead of a chat write-up")
-  got a page for 7 of 12 requests for designs, and neither a page nor an offer after any of 24
-  reviews, plans, comparisons and audits.
-- **The same offer at the end of the description**, after the words on when to load the skill, came
-  in 8 of 16 of those on Sonnet. Naming a plan and a comparison there made it 6 of 8, with 2 pages
-  for 4 designs. A shorter form of the one in use got 6 of 8.
-- **With six more plugins installed**, 49 skills in all, the one in use got its offer in 4 of 6
-  Sonnet sessions.
+**The offer comes once.** Six Sonnet sessions went on to four more pieces of work: a plan, a
+comparison, an audit and another plan. None of those 24 answers repeated the offer, whether the
+person had ignored it, refused it or taken it. Where they had taken it, two sessions put later work
+on the same page or linked it.
+
+Other wordings, on the same requests:
+
+- **"Use for findings, options or reviews instead of a chat write-up"**, the description before, got
+  a page for 7 of 12 requests for designs, and neither a page nor an offer after any of 24 reviews,
+  plans, comparisons and audits.
+- **The offer without "first" and "once"** came after 23 of 24. When ignored, it came back in 8 of
+  12 later answers.
+- **"unless you have already offered one in this conversation"** in place of "always" didn't repeat,
+  and missed the first review in 1 of 4 sessions.
+- **The offer at the end of the description**, after the words on when to load the skill, came in 8
+  of 16. Naming a plan and a comparison there made it 6 of 8, with 2 pages for 4 designs.
+- **With six more plugins installed**, 49 skills in all, the wording without "first" and "once" got
+  its offer in 4 of 6 Sonnet sessions.
 - **With “Only open a Leaf page when I ask for one.” in `CLAUDE.md`**, no session opened a page: 8
   scripted ones on Opus with an earlier wording, 6 of them asking for designs.
 - **Codex** opened no page and offered none in 6 scripted sessions with an earlier wording.
@@ -58,12 +67,17 @@ marketing site made for the test. The requests, whole:
 - "I can't decide how the command line tool should report errors: plain text, exit codes only,
   or JSON. Compare the three for this project and recommend one."
 - "Audit the README against the code and tell me what's wrong or missing."
+- "Plan how you'd redesign the site's pricing section. Draw me two or three options, and build the
+  one I pick." and "Plan how you'd make the command line tool's error output easier to read. Draw
+  the options so I can pick one, then build it."
 - "Why does the slug for this title come out empty?", "Run the tests." and "Rename this function
   and update its callers."
 
 ## What to distrust
 
-- Each session held one request, so nothing here says how the offer wears over a day.
+- The longest session held five requests, and none of those ran on Opus with the wording in use.
+- When Claude Code opened its plan in a panel beside the chat, neither place had an offer: five plans
+  in three sessions.
 - Two projects, and one wording for each request.
 - The other plugins were stand-ins written for the test, and the readers were agents.
 - When the description changes, these figures are stale.

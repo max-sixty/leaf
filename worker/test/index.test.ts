@@ -29,12 +29,7 @@ vi.mock("cloudflare:workers", () => ({
   },
 }));
 
-import worker, {
-  LeafSession,
-  SessionOutbound,
-  VisitorSession,
-  type Env,
-} from "../src/index";
+import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
 import { activeCookie, SAMPLE_POLICY } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
@@ -2755,34 +2750,6 @@ describe("website page agent", () => {
       const sent = await ask("api/event", { method: "POST", body: "{}" });
       expect(sent.status).toBe(503);
       expect(ctx.container.start).not.toHaveBeenCalled();
-    } finally {
-      close();
-    }
-  });
-
-  it("answers an edge still on the version before from the class it asks", async () => {
-    const { storage, close } = sqliteStorage();
-    try {
-      // The deploy gives this class no container.
-      const ctx = { ...sessionContext(storage), container: undefined };
-      const session = new LeafSession(ctx as never, environment());
-      const board = "https://leaf.page/examples/triage-board/";
-      const sent = await session.fetch(
-        new Request(`${board}api/event`, {
-          method: "POST",
-          headers: { "Leaf-Record-Scope": `${PROTOCOL - 1}.${STORE_FORMAT}` },
-          body: "{}",
-        }),
-      );
-      expect(sent.status).toBe(503);
-      expect(await sent.text()).toContain("leaf.page is being updated.");
-      const sample = `${board}api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
-      expect((await session.fetch(new Request(sample))).status).toBe(404);
-      // A page the visitor's new object gave them loads its files through that edge too.
-      const file = `https://leaf.page/_leaf-release/${RELEASE}/examples--triage-board/leaf.js`;
-      const held = await session.fetch(new Request(file));
-      expect(held.headers.get("Leaf-Release")).toBe(RELEASE);
-      await session.alarm();
     } finally {
       close();
     }

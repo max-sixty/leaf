@@ -3287,6 +3287,7 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
             expect(playground).not_to_have_attribute(
                 "data-lf-playground-chosen", re.compile("")
             )
+            past_a_double_press(page)
 
     # The script draws its fields again after a reload, and Leaf fills them in with the rest.
     page.evaluate("() => { sessionStorage.drawn = '1'; }")
@@ -3564,6 +3565,17 @@ def test_a_button_stays_pressed_until_something_changes(
     with sending(page, "the new size"):
         save.dblclick()
     reads(True, "choose", "undo", "choose", "choose")
+    # A change made between two quick presses is sent.
+    with sending(page, "the fifth size"):
+        size.fill("5")
+        save.click()
+        size.fill("6")
+        save.click()
+    reads(True, "choose", "undo", *["choose"] * 4)
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {"size": "6"}
+    with sending(page, "the last answer taken back"):
+        save.dblclick()
+    reads(False, "choose", "undo", *["choose"] * 4, "undo")
 
 
 def past_a_double_press(page):

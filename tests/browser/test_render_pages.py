@@ -4,6 +4,7 @@ import io
 import json
 import math
 import re
+import shutil
 
 import pytest
 from click.testing import CliRunner
@@ -980,6 +981,48 @@ def test_a_screenshot_comment_contour_paints_above_its_edge_to_edge_frame(
     assert all(changed[side] > 0 for side in changed), (
         f"the screenshot frame covered part of its annotation contour: {changed}"
     )
+
+
+@pytest.mark.parametrize(
+    "example, names, boxes",
+    [
+        (
+            "live-progress",
+            (">Build and test v2<", ">deployer<"),
+            ("#lp-owners th[scope=row]",),
+        ),
+        (
+            "orders-store",
+            (">Orders store<", ">checkout-api<", ">Writes<"),
+            ("#clients", "#note-s5"),
+        ),
+    ],
+)
+def test_an_example_with_long_names_fits_a_phone(
+    browser, serve, tmp_path, example, names, boxes
+):
+    """Another author's release, service or agent can be named by a path or an address,
+    which wraps in its place rather than widening the page or crossing its neighbour."""
+    unbroken = (
+        "https://example.com/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd1"
+    )
+    authored = named_source(example)
+    for path in (*authored.parent.glob(f"{example}.*"), authored.parent / "layer.json"):
+        copy = shutil.copytree if path.is_dir() else shutil.copy
+        copy(path, tmp_path / path.name)
+    source = tmp_path / authored.name
+    text = source.read_text()
+    for name in names:
+        assert name in text
+        text = text.replace(name, f">{unbroken}<")
+    source.write_text(text)
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, serve(source), context=context)
+    assert root_overflow(page) <= 0
+    for box in boxes:
+        held = page.locator(box).first
+        expect(held).to_be_visible()
+        assert held.evaluate("box => box.scrollWidth <= box.clientWidth"), box
 
 
 def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, serve):

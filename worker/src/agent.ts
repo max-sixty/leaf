@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
 import type { Env } from "./index";
+import { askSession } from "./routing";
 
 interface AgentTaskParams {
   containerId: string;
@@ -100,7 +101,9 @@ function askContainer(
 ): Effect.Effect<AgentResult["status"], unknown> {
   return Effect.tryPromise({
     try: async () => {
-      const response = await env.PAGES.getByName(params.containerId).fetch(
+      const response = await askSession(
+        env,
+        params.containerId,
         agentRequest(params.route, ask),
       );
       if (!response.ok) {
@@ -178,7 +181,9 @@ export async function prewarmContainer(
     if (!allowed) return false;
     yield* Effect.tryPromise({
       try: async () => {
-        const response = await env.PAGES.getByName(containerId).fetch(
+        const response = await askSession(
+          env,
+          containerId,
           agentRequest(route, { action: "prewarm" }),
         );
         if (!response.ok) {

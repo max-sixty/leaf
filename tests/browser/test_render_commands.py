@@ -267,10 +267,9 @@ TOUCH_ONLY = UNLINKED | {
 
 @pytest.mark.parametrize("touch", [False, True])
 def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
-    scrollbar_browser, serve, touch
+    browser, serve, touch
 ):
     """Controls and image taps work on touch; source labels stay passive."""
-    browser = scrollbar_browser
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=touch
     )
@@ -278,17 +277,11 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
         browser,
         live_url(serve(SHOT_PAGE, media={SHOT_SRC[n]: d for n, d in SHOTS.items()})),
         context=context,
-        # A classic track changes the stage's available width when its view changes.
-        # This sheet models the platform outside Leaf's authored-CSS isolation.
-        init_script="""(() => {
-          const sheet = new CSSStyleSheet();
-          sheet.replaceSync('.lf-shotstage::-webkit-scrollbar { width: 15px; height: 15px; }');
-          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-        })()""",
     )
     shot = page.locator("lf-shot")
 
     def assert_source_words():
+        render_probes_model.rendered(page)
         reading = render_commands.source_words(shot)
         assert len(reading["visible"]) == 2
         assert reading["whole"] == " ".join(
@@ -300,13 +293,6 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     assert_source_words()
     expect(shot).to_have_attribute("data-lf-shot-mode", "slider")
     assert_source_words()
-    # The classic track is on: its stable gutter takes both edges.
-    assert (
-        shot.locator(".lf-shotstage").evaluate(
-            "node => node.offsetWidth - node.clientWidth"
-        )
-        == 2 * 15
-    )
     toolbar = shot.locator(".lf-shot-toolbar")
     toolbar.scroll_into_view_if_needed()
     controls = toolbar.get_by_role("button").or_(toolbar.get_by_role("radio")).all()
@@ -443,13 +429,17 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
                 assert abs(unused_height) <= 1
     # Pair takes the arrangement that draws the 2:1 captures larger on screen.
     shot.get_by_role("radio", name="Pair", exact=True).click()
-    for width, height, layout in (
-        (1000, 844, "stack"),
-        (1000, 360, "side"),
-        (390, 844, "stack"),
+    for width, height, stacked in (
+        (1000, 844, True),
+        (1000, 360, False),
+        (390, 844, True),
     ):
         page.set_viewport_size({"width": width, "height": height})
-        expect(shot).to_have_attribute("data-lf-shot-layout", layout)
+        before, after = [
+            box.bounding_box() for box in shot.locator(".lf-shotframe").all()
+        ]
+        assert (before["y"] < after["y"]) == stacked, (before, after)
+        assert (before["x"] < after["x"]) != stacked, (before, after)
         assert_source_words()
     # Slider's single frame fits the screen too, so the reader sees all of it while
     # sliding.
@@ -1396,7 +1386,8 @@ def test_a_shot_narrower_than_its_box_keeps_its_labels_on_its_frames(
     """A capture narrower than the shot's box stands centred in it, so the source labels
     stand on the frames' edges in each view rather than on the box's, hundreds of
     pixels from what they name, and the tools hold the axis as the frames change. A
-    classic scrollbar's gutter, as on Linux and Windows, moves neither."""
+    classic scrollbar, as on Linux and Windows, moves neither where the shot holds its
+    height and scrolls a capture at 100%."""
     data = {
         "before": solid_png(600, 300, (210, 220, 235)),
         "after": solid_png(600, 300, (235, 215, 205)),
@@ -1407,8 +1398,8 @@ def test_a_shot_narrower_than_its_box_keeps_its_labels_on_its_frames(
     }
     source = leaf_page(
         "Narrow pair",
-        f"""<h1>Narrow pair</h1><lf-shot id="narrow" data-width="available" alt="a narrow pair"
-        before="{sources["before"]}" after="{sources["after"]}"></lf-shot>""",
+        f"""<h1>Narrow pair</h1><div id="room" data-width="available"><lf-shot id="narrow" alt="a narrow pair"
+        before="{sources["before"]}" after="{sources["after"]}"></lf-shot></div>""",
     )
     page = open_page(
         scrollbar_browser,
@@ -1441,6 +1432,20 @@ def test_a_shot_narrower_than_its_box_keeps_its_labels_on_its_frames(
         assert after["x"] + after["width"] == pytest.approx(right, abs=1), (view, after)
         held = held or tools.bounding_box()
         assert tools.bounding_box() == held, view
+    page.locator("#room").evaluate(
+        "node => { node.style.blockSize = '260px'; node.style.setProperty('--lf-full-height', '1'); }"
+    )
+    shot.get_by_role("button", name="Image options").click()
+    shot.get_by_role("button", name="100%", exact=True).click()
+    stage = shot.locator(".lf-shotstage")
+    assert stage.evaluate("node => node.scrollHeight > node.clientHeight")
+    frame = shot.locator(".lf-shotframe").first.bounding_box()
+    before, after = [caption.bounding_box() for caption in captions.all()]
+    assert before["x"] == pytest.approx(frame["x"], abs=1), (before, frame)
+    assert after["x"] + after["width"] == pytest.approx(
+        frame["x"] + frame["width"], abs=1
+    ), (after, frame)
+    assert tools.bounding_box()["x"] == held["x"]
 
 
 @pytest.mark.parametrize(
@@ -1578,8 +1583,12 @@ def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
     assert before["y"] >= stage_box["y"] - 1
     assert after["y"] + after["height"] <= stage_box["y"] + stage_box["height"] + 1
     assert after["y"] + after["height"] <= 900
-    assert frames.first.locator("img").bounding_box()["width"] <= 650
+    drawn = frames.first.locator("img").bounding_box()["width"]
+    assert drawn <= 650
     shot.get_by_role("button", name="Image options").click()
+    fit = shot.get_by_role("button", name="Fit", exact=True)
+    fit.hover()
+    expect(fit).to_have_accessible_description(f"Fit · {round(100 * drawn / 1200)}%")
     shot.get_by_role("button", name="100%", exact=True).click()
     expect(
         shot.get_by_role("button", name="100%", exact=True, include_hidden=True)
@@ -1670,7 +1679,6 @@ def test_a_shot_displays_custom_labels_verbatim_across_views(browser, serve):
     )
     resized(page, 1280, 800)
     labeled = page.locator("#labeled-pair")
-    expect(labeled).to_have_attribute("data-lf-shot-layout", "stack")
     frame_caps = labeled.locator(".lf-shot-frame-label .lf-shotcap")
     toolbar_caps = labeled.locator(".lf-shot-toolbar .lf-shotcap")
     expect(frame_caps.nth(0)).to_be_visible()

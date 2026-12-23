@@ -99,8 +99,9 @@ open pages in place without reloading. Past a short single-file draft, keep CSS 
 scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits touch
 only the changed file.
 
-A theme gives ordinary HTML a coordinated look that page styles can override. Without
-one, start from browser defaults. Leaf’s widgets, classes and panel keep their styling
+Where the page has no theme, choose the type, colours and spacing that suit this subject,
+in the page's own CSS. A theme gives ordinary HTML a look that page styles override.
+Leaf’s widgets, classes and panel keep their styling
 either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
 those Leaf draws, in a widget as in its panel and thread cards. A heavier selector
 (`button:hover`, `.card button`) or an `!important` reaches them, so give your own

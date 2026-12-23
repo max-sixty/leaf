@@ -49,8 +49,8 @@ ids not used in any revision or earlier message. Leaf validates message HTML (re
 document declarations or `<style>`/`<link rel=stylesheet>`) and draws data widgets
 (charts, diagrams) once before posting, refusing draw failures (without a browser,
 failures arrive as `error` events when opened). A message leaves out scripts, handlers
-such as `onclick`, frames, and an SVG's `<use>` and `<foreignObject>`, and says nothing
-of it. Use `<lf-sample>` for live practice pages and their scripts (`live-samples.md`):
+such as `onclick`, styles (`style` and an SVG's `<style>`), frames, and an SVG's `<use>`
+and `<foreignObject>`, and says nothing of it. Use `<lf-sample>` for live practice pages and their scripts (`live-samples.md`):
 
 ```bash
 leaf thread reply <answer.ref> --done <<'EOF'

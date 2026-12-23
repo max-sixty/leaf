@@ -199,6 +199,11 @@ test("a message draws its HTML, a drawing's SVG and the registry's widgets, and 
       '<svg role="img"><title>Load</title><path d="M0 0h9"></path></svg>',
       '<svg role="img"><title>Load</title><path d="M0 0h9"></path></svg>',
     ],
+    // A style reaches the page around the message.
+    [
+      '<svg><path d="M0 0h9" style="fill: red"></path><style>p { color: red }</style></svg>',
+      '<svg><path d="M0 0h9"></path></svg>',
+    ],
     ['<button onclick="go()">Go</button>', "<button>Go</button>"],
     ['<a href="javascript:go()">Go</a>', "<a>Go</a>"],
     ["<script>go()</script>Said", "Said"],

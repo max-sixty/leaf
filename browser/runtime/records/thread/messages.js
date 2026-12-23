@@ -758,12 +758,15 @@ sanitizer.addHook("uponSanitizeAttribute", (element, attribute) => {
   )
     attribute.forceKeepAttr = true;
 });
-/** An agent's message as an inert fragment: the sanitizer's own HTML, SVG and MathML,
- * and each element the page's registry declares, with the attributes it declares. An
- * element outside those leaves its words. */
+/** An agent's message as an inert fragment: the sanitizer's own HTML, SVG and MathML
+ * without styles, which would reach the page around it, and each element the page's
+ * registry declares, with the attributes it declares. An element outside those leaves
+ * its words. */
 const authoredFragment = (source        )                   =>
   sanitizer.sanitize(renderAuthoredMarkdown(source, pageLinks), {
     RETURN_DOM_FRAGMENT: true,
+    FORBID_TAGS: ["style"],
+    FORBID_ATTR: ["style"],
     CUSTOM_ELEMENT_HANDLING: {
       tagNameCheck: registeredTag,
       attributeNameCheck: (name        , tag         ) =>

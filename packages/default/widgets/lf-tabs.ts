@@ -473,6 +473,11 @@ const Tab = (
           .class("lf-tab-answer")
           .onMount(TitleWhereCut({}))
           .children(drawInline(h, row.answer)),
+      // The summary keeps its room under the answer, so the rows below stay.
+      row.answer &&
+        side &&
+        face === undefined &&
+        h.span.class("lf-tab-room").attr("aria-hidden", "true").children(panel.summary),
       h.span.class("lf-tabdiff lf-chip").children(changes ? `Δ${changes}` : ""),
       h.span.class("lf-tab-matches lf-chip").attrs({
         "aria-hidden": "true",

@@ -167,6 +167,9 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       .lf-tabstrip .lf-tab-btn {
         padding-inline: 1px;
         font: var(--lf-font-compact);
+        & > .lf-tab-status {
+          margin-inline: 0 6px;
+        }
       }
     }
     @media (hover: hover) {
@@ -269,10 +272,13 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       & .lf-tab-status {
         grid-column: 3;
       }
-      & :is(.lf-tab-summary, .lf-tab-answer) {
-        grid-column: 1 / -1;
+      & :is(.lf-tab-summary, .lf-tab-answer, .lf-tab-room) {
+        grid-area: 2 / 1 / 3 / -1;
         font: var(--lf-font-compact);
         color: var(--lf-muted);
+      }
+      & .lf-tab-room {
+        visibility: hidden;
       }
       & .lf-tab-answer {
         overflow: hidden;

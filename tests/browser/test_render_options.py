@@ -2298,6 +2298,14 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
     told(page)
     assert ticks(page, "#queue") == [two, True]
 
+    own = "#fixes > lf-option[data-lf-gen]"
+    with sending(page, "an answer in the user's own words"):
+        write(text_field(page, name="Something else", exact=True).first, "Drop it")
+        page.keyboard.press("Enter")
+    assert ticks(page, own) == [one, False]
+    take_in(page, d)
+    assert ticks(page, own) == [two, True]
+
     # Done with nothing picked leaves no mark to say it, so the margin does.
     done = page.locator("#mail .lf-done")
     marker = page.locator('[data-lf-margin-for="who"] .lf-margin-marker')

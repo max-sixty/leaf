@@ -31,7 +31,7 @@ vi.mock("cloudflare:workers", () => ({
 
 import worker, { LeafSession, SessionOutbound, type Env } from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
-import { activeCookie } from "../src/routing";
+import { activeCookie, SAMPLE_POLICY } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
@@ -243,9 +243,14 @@ describe("product-site delivery", () => {
         {
           headers: {
             "Access-Control-Allow-Origin": "*",
+            "Clear-Site-Data": '"cookies"',
+            "Content-Security-Policy": "sandbox",
+            ETag: '"1"',
             "Leaf-Session": "active",
             "Leaf-Release": "c".repeat(64),
             "Leaf-Layer": "container-layer",
+            Refresh: "0; url=https://example.com/",
+            "Service-Worker-Allowed": "/",
             "Set-Cookie": "parent-cookie-must-not-reach-the-child=1",
           },
         },
@@ -303,7 +308,18 @@ describe("product-site delivery", () => {
         );
         expect(response.status).toBe(method === "OPTIONS" ? 204 : 200);
         expect(response.headers.get("Set-Cookie")).toBeNull();
+        expect(response.headers.get("Clear-Site-Data")).toBeNull();
+        expect(response.headers.get("Refresh")).toBeNull();
+        expect(response.headers.get("Service-Worker-Allowed")).toBeNull();
         expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+        if (method === "GET") {
+          expect(response.headers.get("Content-Security-Policy")).toBe(
+            `${SAMPLE_POLICY}, sandbox`,
+          );
+          expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+          expect(response.headers.get("Content-Type")).toBe("application/json");
+          expect(response.headers.get("ETag")).toBe('"1"');
+        }
         // The container's release needn't be the one of the page round the sample.
         expect(response.headers.get("Leaf-Release")).toBeNull();
         expect(response.headers.get("Leaf-Layer")).toBeNull();
@@ -332,6 +348,26 @@ describe("product-site delivery", () => {
     expect(pages.get.mock.calls.every(([value]) => value === id)).toBe(true);
     expect(waitUntil).not.toHaveBeenCalled();
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
+  });
+
+  it("answers no request for a service worker's script", async () => {
+    const pages = { idFromString: vi.fn(), get: vi.fn() };
+    const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
+    for (const path of [
+      "/leaf.js",
+      `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/page/worker.js`,
+    ]) {
+      const response = await worker.fetch(
+        new Request(`https://leaf.page${path}`, {
+          headers: { "Service-Worker": "script" },
+        }),
+        env,
+        executionContext(),
+      );
+      expect(response.status).toBe(404);
+    }
+    expect(pages.get).not.toHaveBeenCalled();
+    expect(getByName).not.toHaveBeenCalled();
   });
 
   it("never treats a routing reference outside a sample prefix as parent session identity", async () => {
@@ -3586,6 +3622,49 @@ describe("a deploy's first two minutes", () => {
       expect(getByName).not.toHaveBeenCalled();
     },
   );
+
+  it("holds a sample to its policy whichever release the tab names", async () => {
+    const env = uploadEnvironment();
+    const fetch = vi.fn(
+      async () =>
+        new Response("<!doctype html>", {
+          headers: {
+            "Content-Type": "text/html",
+            "Leaf-Release": RELEASE,
+            Refresh: "0; url=https://example.com/",
+            "Set-Cookie": "from-the-container=1",
+          },
+        }),
+    );
+    env.PAGES = {
+      idFromString: (name: string) => name,
+      get: () => ({ fetch }),
+    } as never;
+    const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
+    for (const seconds of [0, 119, 3600]) {
+      afterUpload(seconds);
+      for (const named of ["", REPLACED, RELEASE]) {
+        const answer = await ask(env, sample, { "Leaf-Release": named });
+        expect(await answer.text()).toBe("<!doctype html>");
+        expect(answer.headers.get("Content-Security-Policy")).toBe(SAMPLE_POLICY);
+        expect(answer.headers.get("X-Content-Type-Options")).toBe("nosniff");
+        for (const dropped of ["Leaf-Release", "Refresh", "Set-Cookie"])
+          expect(answer.headers.get(dropped)).toBeNull();
+      }
+    }
+    // Nor does either release's own address give a script to a service worker.
+    for (const release of [REPLACED, RELEASE]) {
+      const script = await worker.fetch(
+        new Request(
+          `https://leaf.page/_leaf-release/${release}/examples--triage-board/leaf.js`,
+          { headers: { "Service-Worker": "script" } },
+        ),
+        env,
+        executionContext(),
+      );
+      expect(script.status).toBe(404);
+    }
+  });
 
   it("opens a live sample in a reader's page without moving the tab on", async () => {
     const sample = `/examples/triage-board/api/samples/${"04".repeat(16)}`;

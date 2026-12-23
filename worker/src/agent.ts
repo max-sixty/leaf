@@ -94,27 +94,43 @@ function agentRequest(route: string, { action, ...body }: AgentAsk): Request {
   });
 }
 
+// An upload can stop the container under a request, which the edge sees only as a lost
+// one, so that request goes once more, to the container that replaces it. One container
+// starts one turn for a comment, and a comment gets one failure, however often either is
+// asked for (`attach` and `write_failure_answer` in `worker/leaf_website/server.py`). An
+// answer that says the start failed is final.
 function askContainer(
   env: Env,
   params: AgentTaskParams,
   ask: AgentAsk,
 ): Effect.Effect<AgentResult["status"], unknown> {
   return Effect.tryPromise({
-    try: async () => {
-      const response = await askSession(
-        env,
-        params.containerId,
-        agentRequest(params.route, ask),
-      );
-      if (!response.ok) {
-        throw new Error(
-          `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
-        );
-      }
-      return ((await response.json()) as AgentResult).status;
-    },
+    try: () => askSession(env, params.containerId, agentRequest(params.route, ask)),
     catch: (error) => error,
-  });
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        agentLog("container_request_lost", params, {
+          action: ask.action,
+          error: errorName(error),
+        }),
+      ),
+    ),
+    Effect.retry({ times: 1 }),
+    Effect.flatMap((response) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (!response.ok) {
+            throw new Error(
+              `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
+            );
+          }
+          return ((await response.json()) as AgentResult).status;
+        },
+        catch: (error) => error,
+      }),
+    ),
+  );
 }
 
 function runAgentTask(

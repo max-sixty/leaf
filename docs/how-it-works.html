@@ -407,7 +407,8 @@
                   open still shows the page. What you do there waits in that tab until
                   the server is back, so keep the tab open until then, or you may lose
                   it. Resume the session, and in Codex, Pi or Antigravity send it any
-                  prompt: Leaf serves the page at the same address. Your next prompt
+                  prompt: Leaf serves the page at the same address. Claude Code in a
+                  terminal then takes up by itself what it hadn’t seen. Your next prompt
                   hands over whatever is still unanswered. Another session can also take
                   the page over.
                 </td>
@@ -616,7 +617,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             <code>--lifetime persistent</code>, and that server runs until
             <code>leaf server stop</code>. Quitting Antigravity’s app ends its pages’
             servers. Sleep pauses every process. After a restart, a page stays down
-            until its session gets a message or the agent serves it again.
+            until you resume its session, which in Codex, Pi and Antigravity also needs
+            a message, or until the agent serves it again.
           </p>
           <p id="machine-short">
             The comment watcher passes on what you do on a page. It has two parts in

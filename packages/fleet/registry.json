@@ -36,9 +36,9 @@
         }
       },
       "fleet-order": {
-        "description": "The order the agent holding a Fleet page gives the sidebar's rows, most worth the user's attention first: each row's `page_key` and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in the row when it read them (`waiting`: the ids of its On Me items, and of the newest unread message of each of its threads with messages the user hasn't read). Fleet ranks the rows by it within the groups the listing settles, and shows a row's reason until what waits on the user there changes.",
+        "description": "The order the agent holding a Fleet page gives the sidebar's sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in its pages when it read them (`waiting`: the ids of their On Me items, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes.",
         "instructions": {
-          "producer": "Write it with `leaf package run fleet order.py set`, as the fleet package's instructions say, rather than by hand: the script numbers the rows as `order.py rows` listed them and records what the agent read."
+          "producer": "Write it with `leaf package run fleet order.py set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.py rows` listed them and records what the agent read."
         },
         "schema": {
           "type": "object",
@@ -48,7 +48,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "page_key": {
+                  "session": {
                     "type": "string",
                     "minLength": 1
                   },
@@ -79,7 +79,7 @@
                     "additionalProperties": false
                   }
                 },
-                "required": ["page_key", "title", "why", "waiting"],
+                "required": ["session", "title", "why", "waiting"],
                 "additionalProperties": false
               }
             }
@@ -199,6 +199,30 @@
         "attention": true
       },
       "end": {
+        "detail": {
+          "properties": {
+            "request": {
+              "type": "string",
+              "minLength": 1
+            },
+            "asked": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "page_key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": ["request", "asked", "page_key", "title"]
+        },
+        "unit": "request",
+        "attention": true
+      },
+      "close": {
         "detail": {
           "properties": {
             "request": {

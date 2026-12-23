@@ -466,9 +466,9 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
 ):
     """The rail falling takes the card's room, not its thread: the marker becomes a pin,
     and the thread goes on in the floating panel, the reply being written in the card
-    with it, keeping focus, words, caret and undo history. The rail returning gives the
-    thread back to a card the same way, whether the card was opened from its marker or
-    by the panel's Show on page, which asked for the page alone."""
+    with it, keeping focus, words, caret and undo history. The rail returning leaves the
+    user writing in the panel, whether the card was opened from its marker or by the
+    panel's Show on page, and Show on page takes the reply back to a card the same way."""
     page = open_page(
         browser,
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
@@ -502,6 +502,10 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     assert field.evaluate("el => el.selectionStart") == len("Keep the reape")
 
     resized(page, 1440, 900)
+    margins_laid_out(page)
+    expect(field).to_be_focused()
+    expect(card).to_be_hidden()
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
     expect(card).to_be_visible()
     expect(page.locator(".lf-fp-view")).to_have_count(0)
     typed = card.locator("leaf-text")
@@ -537,10 +541,9 @@ def test_a_caret_an_opening_left_in_the_reply_crosses_to_the_small_screen(
     expect(field).to_have_js_property("value", "r")
 
 
-def test_widening_from_a_thread_in_the_panel_lands_in_its_card(browser, serve):
-    """A user reading a thread in the floating panel as the rail returns goes on in its
-    card: focus lands on the card's thread, never on the panel's view the card
-    replaces, which left them on the page's body once that view went."""
+def test_widening_leaves_the_user_on_a_thread_in_the_panel(browser, serve):
+    """A user reading a thread in the floating panel as the rail returns goes on there,
+    and `p` takes them to its card."""
     page = open_page(
         browser,
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
@@ -554,7 +557,11 @@ def test_widening_from_a_thread_in_the_panel_lands_in_its_card(browser, serve):
     expect(page.locator(".lf-fp-view")).to_be_focused()
 
     resized(page, 1440, 900)
+    margins_laid_out(page)
     card = page.locator(".lf-margin-preview")
+    expect(page.locator(".lf-fp-view")).to_be_focused()
+    expect(card).to_be_hidden()
+    page.keyboard.press("p")
     expect(card).to_be_visible()
     expect(card.locator(".lf-page-thread")).to_be_focused()
 
@@ -563,8 +570,8 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
     browser, serve
 ):
     """No card draws a resolved thread that holds no draft, so the floating panel shows
-    it. Reopening it there lets the page draw it again: the thread goes back to its card
-    beside its passage, and the user standing on it goes with it."""
+    it. Reopening it there lets the page draw it again: the user goes on standing on it
+    in the panel, and Show on page takes them to its card."""
     page_dir_url = serve(QUESTION_PAGE, events=[COMMENT_ON_QUESTION])
     (comment,) = [
         event
@@ -596,9 +603,12 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
     with sending(page, "the reopen"):
         page.keyboard.press("Shift+r")
     assert event_log.read_events(serve.page_dir)[-1]["kind"] == "reopen"
+    margins_laid_out(page)
+    expect(in_panel).to_be_focused()
+    expect(card).to_be_hidden()
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
     expect(card).to_be_visible()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
-    expect(card.locator(".lf-page-thread")).to_be_focused()
 
 
 def test_a_reflow_that_moves_a_marker_carries_its_open_card(browser, serve):

@@ -112,7 +112,8 @@ def test_merge_film_inspection_has_touch_and_keyboard_routes(browser, serve):
 
 def test_a_chart_picks_the_point_plot_s_own_pointer_picks(browser, serve):
     """At every place over a chart, the chart reads the datum Plot's own pointer picks
-    for the same chart, and stands its ring where Plot's tip points: across facets,
+    for the same marks, drawn with the room Leaf leaves over a titled plot, and stands
+    its ring where Plot's tip points: across facets,
     each judged in its own frame; on a dot anchored to the frame's foot; along y where
     the author named y; along x on bars, where no tip was named; of two marks, the one
     whose pick stands nearer; of one data drawn twice, by either mark's own rule and
@@ -130,7 +131,7 @@ def test_a_chart_picks_the_point_plot_s_own_pointer_picks(browser, serve):
             """async ([name, marks, scales, width, height]) => {
               const {Plot} = await import('/vendor/plot.esm.js');
               const options = new Function('Plot', `return {${scales}marks: [${marks}]};`)(Plot);
-              const figure = Plot.plot({...options, width, height});
+              const figure = Plot.plot({marginTop: 26, ...options, width, height});
               figure.id = `${name}-alone`;
               const chart = document.getElementById(name);
               chart.after(figure);

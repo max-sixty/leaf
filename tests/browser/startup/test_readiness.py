@@ -2644,13 +2644,15 @@ def test_words_typed_after_the_server_restarts_are_still_saved(
     assert stored_draft_text(page, "general") == "Hello"
     typed = "Hello"
     if last_answer == "lost":
-        with hold_routes(page, "**/api/draft") as held:
-            page.keyboard.insert_text(",")
-            holding(page, held, 1, "the save the old server took")
-            assert held[0].fetch().json()["written"]
-            answer_as_another_runtime(page)
-            refuse(held.pop(0))
+        held = []
+        page.route("**/api/draft", held.append)
         typed += ","
+        page.keyboard.insert_text(",")
+        holding(page, held, 1, "the save the old server took")
+        page.unroute("**/api/draft")
+        answer_as_another_runtime(page)
+        assert held[0].fetch().json()["written"]
+        refuse(held[0])
     else:
         answer_as_another_runtime(page)
     for letter in " rehearsal":

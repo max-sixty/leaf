@@ -111,7 +111,12 @@ const pageReadSchema = Schema.Struct({
   kind: Schema.Literal("read"),
   attempt: Schema.optional(Schema.String),
 });
-const passiveEventSchema = Schema.Union([pageFaultSchema, pageReadSchema]);
+const pageSeenSchema = Schema.Struct({ kind: Schema.Literal("seen") });
+const passiveEventSchema = Schema.Union([
+  pageFaultSchema,
+  pageReadSchema,
+  pageSeenSchema,
+]);
 const decodeSiteRelease = Schema.decodeUnknownOption(siteRelease);
 const decodePassiveEvent = Schema.decodeUnknownOption(passiveEventSchema);
 const MAX_PASSIVE_EVENT_BYTES = 64 * 1024;
@@ -220,9 +225,8 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   // Any request to the object is a visit, a tab's own included, so no copy goes from under
-  // a page that is open. An object no request reaches keeps what it holds: nothing sweeps
-  // the copies left from before visits were noted. Once a visit is noted an alarm is
-  // always set, which `alarm` sets again until the copy is due.
+  // a page that is open. Once a visit is noted an alarm is always set, which `alarm` sets
+  // again until the copy is due.
   private async visited(): Promise<void> {
     const { kv } = this.ctx.storage;
     const now = Date.now();
@@ -235,6 +239,7 @@ export class LeafSession extends DurableObject<Env> {
   /** Run the container for `CONTAINER_IDLE_MS` from now: the visitor did something, if
    * only scroll, or their agent asked the model something. */
   async stay(): Promise<void> {
+    await this.visited();
     await this.ctx.storage.setAlarm(Date.now() + CONTAINER_IDLE_MS);
   }
 
@@ -246,8 +251,11 @@ export class LeafSession extends DurableObject<Env> {
     await this.ctx.blockConcurrencyWhile(async () => {
       const container = this.ctx.container!;
       if (container.running) await container.destroy();
+      const { kv } = this.ctx.storage;
       const now = Date.now();
-      const due = (this.ctx.storage.kv.get<number>(LAST_VISIT) ?? now) + COPY_KEPT_MS;
+      // An object no visit has been noted for counts its days from here.
+      if (kv.get(LAST_VISIT) === undefined) kv.put(LAST_VISIT, now);
+      const due = kv.get<number>(LAST_VISIT)! + COPY_KEPT_MS;
       if (now < due) return this.ctx.storage.setAlarm(due);
       await this.ctx.storage.deleteAll();
       this.store = null;
@@ -568,28 +576,16 @@ export class LeafSession extends DurableObject<Env> {
         if (sampleObjectId(route.inside) !== null) {
           return new Response("not found", { status: 404 });
         }
-        // A browser marks a page active once a container answered for it, so an object
-        // that remembers starting none was emptied since (`alarm`). The tab's log and
-        // revisions are gone, so it can take no reading of a new copy: another release's
-        // name has it reload, and the document sends the browser to the published page.
-        const secure = url.protocol === "https:";
-        const scope = recordScope(manifest);
-        if (
-          activeFromCookie(request.headers.get("Cookie"), secure, route.root, scope) &&
-          this.ctx.storage.kv.get(CONTAINER_RELEASE) === undefined
-        ) {
-          if (route.resource !== "document")
-            return new Response(null, {
-              status: 204,
-              headers: { "Leaf-Release": "deleted" },
-            });
-          return new Response(null, {
-            status: 302,
-            headers: {
-              Location: route.root === "/" ? "/" : `${route.root}/`,
-              "Set-Cookie": `${activeCookie(secure, route.root, scope)}; Max-Age=0`,
-            },
-          });
+        // Nothing is held of the page, so what a tab asks for by itself has it start
+        // over. What its user does goes to a container, as the first thing on a new copy.
+        if (!this.pages.holds(route.root) && (await asksByItself(request, route))) {
+          if (route.resource !== "document") return startOver();
+          const cookie = activeCookie(
+            url.protocol === "https:",
+            route.root,
+            recordScope(manifest),
+          );
+          return publishedPage(route, { "Set-Cookie": `${cookie}; Max-Age=0` });
         }
         // Optional reader snapshots are useful only to a running agent.
         // Like captured previews, a dormant page acknowledges them without work.
@@ -724,9 +720,33 @@ function containerId(sessionId: string, scope: string): string {
   return `${scope}:${sessionId}`;
 }
 
-// The events a passive session's runtime sends on its own, which the edge answers
-// rather than activating a private container to hold them. Null for any other event,
-// which goes to the container as before.
+// Has an open tab reload, once its user isn't typing and nothing they did is still being
+// sent, by naming a release that isn't its own: the copy it shows was deleted
+// (`LeafSession.alarm`), so its log and revisions are gone and it can take no reading of
+// the page as it now stands.
+function startOver(): Response {
+  return new Response(null, { status: 204, headers: { "Leaf-Release": "deleted" } });
+}
+
+function publishedPage(route: PageRoute, headers: Record<string, string> = {}): Response {
+  const Location = route.root === "/" ? "/" : `${route.root}/`;
+  return new Response(null, { status: 302, headers: { Location, ...headers } });
+}
+
+const missingVersion = (route: PageRoute, { status }: Response): boolean =>
+  status === 404 && route.resource === "document" && route.inside !== "";
+
+// Whether a tab sends this with nobody doing anything on its page.
+async function asksByItself(request: Request, route: PageRoute): Promise<boolean> {
+  if (route.inside === "api/event") return (await passiveEvent(request)) !== null;
+  return (
+    route.resource !== "api" ||
+    ["api/state", "api/news", "api/drafts"].includes(route.inside)
+  );
+}
+
+// The events a runtime sends on its own, which are no reason to start a container for a
+// page that holds nothing of its visitor's. Null for any other event.
 //
 // A passive session reads the published page, whose author is the site. A fault it
 // reports owes no reply, so it would start no agent work; in a container it would only
@@ -919,9 +939,7 @@ async function staticState(
     new URL(request.url).searchParams.get("revision") ||
     request.headers.get("Leaf-View-Revision");
   const statePath = viewRevision === null ? route.state : route.states[viewRevision];
-  if (statePath === undefined) {
-    return new Response("unknown page revision", { status: 400 });
-  }
+  if (statePath === undefined) return startOver();
   const url = new URL(statePath, request.url);
   const response = await env.ASSETS.fetch(new Request(url));
   if (!response.ok) return new Response("state unavailable", { status: 503 });
@@ -1098,6 +1116,7 @@ export default {
         route,
         manifest,
       );
+      if (missingVersion(route, response)) return publishedPage(route);
       if (
         response.status !== 404 ||
         route.resource !== "session" ||
@@ -1150,6 +1169,10 @@ export default {
       await copy;
     }
     const response = await answered;
+    // Only a tab or an address from a copy since deleted names a revision or a version
+    // that the visitor's copy lacks.
+    if (route.inside === "api/state" && response.status === 400) return startOver();
+    if (missingVersion(route, response)) return publishedPage(route);
     let body: BodyInit | null = response.body;
     if (request.method === "POST" && route.inside === "api/samples" && response.ok) {
       const answer = (await response.json()) as ServedSampleResponse;

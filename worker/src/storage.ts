@@ -327,6 +327,19 @@ export class PageStore {
     });
   }
 
+  /** Whether anything of a page is held, under whichever release it was written. */
+  holds(root: string): boolean {
+    return (
+      this.storage.sql
+        .exec(
+          `SELECT root FROM leaf_pages WHERE root = ?1 AND staged = 0
+           UNION ALL SELECT root FROM leaf_drafts WHERE root = ?1`,
+          root,
+        )
+        .toArray().length > 0
+    );
+  }
+
   /** Take a page's drafts store where the one held is the one it `replaces`, and
    * answer with the store held once it has: the one saved, or the one that turned
    * it away. */

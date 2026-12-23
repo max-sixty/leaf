@@ -616,35 +616,19 @@ const keptEdit = (id: string, saved: string) => {
   return null;
 };
 
-// How many of `one`'s words `other` holds, in their order.
-const wordsShared = (one: string, other: string) =>
-  diffArrays(one.split(/\s+/), other.split(/\s+/))
-    .filter(({ added, removed }) => !added && !removed)
-    .reduce((sum, { value }) => sum + value.length, 0);
-
-// Where a paragraph of `was` stands in `now`, moved or not: the paragraph that holds the
-// most of its words, and more than half of them, where no other of `was` has more words
-// in it; or -1, as for one `was` holds twice.
-function standsAt(paragraph: string, was: string[], now: string[]) {
-  const others = was.filter((part) => part !== paragraph);
-  if (others.length < was.length - 1) return -1;
-  const shared = now.map((part) =>
-    others.includes(part) ? 0 : wordsShared(paragraph, part),
-  );
-  const most = Math.max(...shared);
-  const at = shared.indexOf(most);
-  return most > paragraph.split(/\s+/).length / 2 &&
-    others.every((part) => wordsShared(part, now[at]!) <= most)
-    ? at
-    : -1;
-}
-
 /** `own`, which began as `was`, with the paragraphs `now` changed, except those `own`
- *  changed too, which stand as `own` has them, where `now` moved them. */
+ *  changed too, which stand as `own` has them. Where `now` holds each of those word for
+ *  word, they stand where `now` moved them. */
 export function mergeParagraphs(was: string, own: string, now: string) {
   const parts = (text: string) => text.split(/(\n\s*\n)/);
-  const base = parts(was);
-  const current = parts(now);
+  const [base, edited, current] = [parts(was), parts(own), parts(now)];
+  const keptOnce = (paragraph: string) =>
+    [base, current].every((text) => text.filter((part) => part === paragraph).length === 1);
+  if (
+    edited.length === base.length &&
+    base.every((part, at) => part === edited[at] || keptOnce(part))
+  )
+    return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
   const editsIn = (text: string[]) => {
     const edits: { from: number; to: number; put: string[] }[] = [];
     let at = 0;
@@ -658,16 +642,7 @@ export function mergeParagraphs(was: string, own: string, now: string) {
     }
     return edits;
   };
-  // An edit of one paragraph goes where the paragraph stands now, unless a paragraph
-  // added beside it would stay behind, as where the user split it in two.
-  const mine = editsIn(parts(own)).filter(({ from, to, put }, _index, edits) => {
-    const beside = edits.some(
-      (edit) => edit.from === edit.to && [from - 1, to + 1].includes(edit.from),
-    );
-    const at = to - from === 1 && !beside ? standsAt(base[from]!, base, current) : -1;
-    if (at >= 0) current[at] = put.join("");
-    return at < 0;
-  });
+  const mine = editsIn(edited);
   const theirs = editsIn(current).filter((edit) =>
     mine.every(
       ({ from, to, put }) =>

@@ -371,48 +371,31 @@ test("a save keeps each paragraph the user changed and takes the agent's others"
 });
 
 test("a save puts the user's words where the agent moved their paragraph", () => {
-  const rent = (/** @type {number} */ flat, /** @type {string} */ day) =>
-    `Rent for flat ${flat} is due on ${day}.`;
-  const [open, mine, cut] = [
-    "Prices go up in May. Nobody likes it.",
-    "Prices rise in May. Nobody likes it.",
-    "Prices go up in May.",
-  ];
+  const [open, mine] = ["Prices go up in May. Nobody likes it.", "Prices rise in May."];
   for (const [name, was, own, now, merged] of [
+    ["moved", [open, "B", "C"], [mine, "B", "C"], ["B", "D", open], ["B", "D", mine]],
+    ["two moved", ["A", "B", "C"], ["A1", "B1", "C"], ["B", "C", "A"], ["B1", "C", "A1"]],
+    // The user's words stay where they typed them when the agent changed them too.
     [
-      "moved and cut",
-      [open, "B", "C"],
-      [mine, "B", "C"],
-      ["B", "C", cut],
-      ["B", "C", mine],
+      "one moved and another changed",
+      ["A", "B", "C", "D"],
+      ["A1", "B", "C", "D1"],
+      ["B", "C", "D2", "A"],
+      ["A1", "B", "C", "D1"],
     ],
     [
-      "all moved",
-      [open, "B", "C", "D"],
-      [mine, "B", "C", "D"],
-      ["D", "C", "B", open],
-      ["D", "C", "B", mine],
-    ],
-    [
-      "two alike changed places",
-      [rent(1, "Monday"), rent(2, "Monday")],
-      [rent(1, "Friday"), rent(2, "Sunday")],
-      [rent(2, "Monday"), rent(1, "Monday")],
-      [rent(2, "Sunday"), rent(1, "Friday")],
-    ],
-    [
-      "one like it changed, and it went",
-      [rent(1, "Monday"), rent(2, "Monday")],
-      [rent(1, "Friday"), rent(2, "Monday")],
-      [rent(2, "Tuesday")],
-      [rent(1, "Friday"), rent(2, "Monday")],
+      "one deleted and another changed",
+      ["A one", "B two", "C"],
+      ["A 1", "B 2", "C"],
+      ["B two three", "C"],
+      ["A 1", "B 2", "C"],
     ],
     [
       "split in two by the user",
       [open, "B", "C"],
-      ["Prices rise in May.", "Nobody likes it.", "B", "C"],
+      [mine, "Nobody likes it.", "B", "C"],
       ["B", open, "C"],
-      ["Prices rise in May.", "Nobody likes it.", "B", open, "C"],
+      [mine, "Nobody likes it.", "B", open, "C"],
     ],
   ]) {
     const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");

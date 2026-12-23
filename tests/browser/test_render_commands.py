@@ -898,12 +898,12 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         return [box.x + scrollX, box.y + scrollY, box.width, box.height];
       })]))"""
     held = shots.evaluate_all(boxes)
-    # The 600 × 300 captures at 2×: each frame takes the focus's 80 px, not the
-    # captures' 150, and Slider lays the pair's frames over each other.
+    # The 600 × 300 captures at 2×: each frame takes the focus's 80 px and its
+    # edges, not the captures' 150, and the pair's frames stand side by side.
     for shot in focused:
         _, before, after = held[shot]
-        assert before[3] == pytest.approx(80, abs=1), (shot, held)
-        assert after == pytest.approx(before, abs=1), (shot, held)
+        assert before[3] == pytest.approx(82, abs=1), (shot, held)
+        assert after[1:] == pytest.approx(before[1:], abs=1), (shot, held)
     assert shots.locator("img").evaluate_all(
         "images => images.every(image => image.naturalWidth === 0)"
     )
@@ -992,10 +992,11 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
 
 
 def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
-    """`view` names the view a pair opens in, with that view's radio chosen: Pair draws
-    both captures whole and no divider, and Pixels draws its mask unpressed."""
+    """`view` names the view a pair opens in, with that view's radio chosen: Pixels draws
+    its mask unpressed, and Pair, where the author names none, draws both captures whole
+    and no divider."""
     pairs = "".join(
-        f'<lf-shot id="opens-{view}" view="{view}" alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>'
+        f'<lf-shot id="opens-{view}" {f'view="{view}"' if view != "pair" else ""} alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>'
         for view in ("pair", "pixels")
     )
     source = leaf_page("Opening views", f"<h1>Opening views</h1>{pairs}")
@@ -1216,6 +1217,77 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
     )
     expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
     assert shot_b.locator(".lf-shotstage").get_attribute("aria-description") is None
+
+
+def test_a_shot_opens_outlined_where_its_author_asks_until_the_reader_turns_it_off(
+    browser, serve
+):
+    """`outlines` opens a pair with its changes outlined, and only that pair is read. Its
+    pictures are on screen in a frame before the reading begins, nothing moves as the
+    outlines arrive, and the reader's own choice stands over a reload."""
+    before = solid_png(600, 300, (210, 220, 235))
+    after = solid_png(
+        600, 300, (210, 220, 235), patch=(420, 200, 60, 40, (30, 30, 30))
+    )
+    media = {
+        f"/media/{hashlib.sha256(data).hexdigest()[:16]}.png": data
+        for data in (before, after)
+    }
+    one, other = media
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Opens outlined",
+                "<h1>Opens outlined</h1>"
+                f'<lf-shot id="asked" alt="a" before="{one}" after="{other}" outlines></lf-shot>'
+                f'<lf-shot id="plain" alt="b" before="{one}" after="{other}"></lf-shot>',
+            ),
+            media=media,
+        ),
+        init_script="""(() => {
+          const seen = window.lfReadings = {drawn: null, reads: []};
+          const boxes = () => [...document.querySelectorAll('lf-shot')].map(shot => {
+            const {x, y, width, height} = shot.getBoundingClientRect();
+            return [x + scrollX, y + scrollY, width, height];
+          });
+          const frame = () => {
+            if (document.querySelectorAll('.lf-shotframe img[src]').length === 4)
+              seen.drawn ??= {at: document.timeline.currentTime, boxes: boxes()};
+            else requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+          const {prototype} = OffscreenCanvasRenderingContext2D;
+          const read = prototype.getImageData;
+          prototype.getImageData = function (...args) {
+            seen.reads.push([document.timeline.currentTime, boxes()]);
+            return read.apply(this, args);
+          };
+        })()""",
+    )
+    asked, plain = page.locator("#asked"), page.locator("#plain")
+    expect(asked.locator(".lf-shotdiff > span").first).to_be_visible()
+    expect(plain.locator(".lf-shotdiff")).to_have_count(0)
+    seen = page.evaluate("window.lfReadings")
+    assert len(seen["reads"]) == 2, seen
+    assert all(at > seen["drawn"]["at"] for at, _ in seen["reads"]), seen
+    settled = [
+        [box["x"], box["y"], box["width"], box["height"]]
+        for box in (asked.bounding_box(), plain.bounding_box())
+    ]
+    for _, boxes in seen["reads"]:
+        for drawn, final in zip(boxes, settled, strict=True):
+            assert drawn == pytest.approx(final, abs=0.5), (seen, settled)
+
+    asked.get_by_role("button", name="Image options").click()
+    outlines = asked.get_by_role("checkbox", name="Outline changes", exact=True)
+    expect(outlines).to_be_checked()
+    outlines.uncheck()
+    expect(asked.locator(".lf-shotdiff")).to_have_count(0)
+    page.reload()
+    render_probes_model.wait_until_ready(page)
+    expect(asked.locator(".lf-shotframe img").first).to_be_visible()
+    expect(asked.locator(".lf-shotdiff")).to_have_count(0)
 
 
 def test_a_shot_opens_on_its_focus_and_preserves_choices_when_it_changes(
@@ -1642,8 +1714,7 @@ def test_a_shot_outlines_and_explains_its_pixel_difference(browser, serve):
     pair = views.get_by_role("radio", name="Pair", exact=True)
     slider = views.get_by_role("radio", name="Slider", exact=True)
     pixels = views.get_by_role("radio", name="Pixels", exact=True)
-    expect(slider).to_have_attribute("aria-checked", "true")
-    pair.click()
+    expect(pair).to_have_attribute("aria-checked", "true")
     outlines = patch.locator(".lf-shot-outline")
     options_button = patch.get_by_role("button", name="Image options")
     options_button.click()

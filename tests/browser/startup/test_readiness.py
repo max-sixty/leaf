@@ -740,6 +740,55 @@ def test_a_value_a_page_script_writes_yields_to_the_one_the_reload_carries(
     expect(page.locator("#who")).to_have_value("Ada")
 
 
+@pytest.mark.parametrize("letter_first", [True, False])
+def test_a_page_script_hears_what_a_reload_puts_back(browser, serve, letter_first):
+    """After a reload, a cost follows the hours the user had set, and the letter they
+    rewrote keeps their words though the page's script writes one for the hours."""
+    fields = [
+        '<p><label>Letter <textarea id="letter"></textarea></label></p>',
+        '<p><label>Hours <input id="hours" type="range" min="1" max="9" value="3">'
+        '</label> <output id="cost">€60</output></p>',
+    ]
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Carers",
+                    "<h1>Carers</h1>"
+                    + "".join(fields if letter_first else fields[::-1])
+                    + """<script>
+let rewritten = false;
+const letter = document.getElementById("letter");
+const hours = document.getElementById("hours");
+const write = () => {
+  if (!rewritten) letter.value = `Please come for ${hours.value} hours.`;
+};
+document.body.addEventListener("input", ({ target }) => {
+  if (target === letter) rewritten = true;
+  if (target !== hours) return;
+  document.getElementById("cost").textContent = `€${hours.value * 20}`;
+  write();
+});
+write();
+</script>""",
+                )
+            )
+        ),
+    )
+    letter, hours, cost = (page.locator(each) for each in ("#letter", "#hours", "#cost"))
+    hours.press("ArrowRight")
+    letter.fill("Mornings only, please.")
+    for value, euros in ((4, "€80"), (5, "€100")):
+        page.reload()
+        wait_until_ready(page)
+        expect(hours).to_have_value(str(value))
+        expect(cost).to_have_text(euros)
+        expect(letter).to_have_value("Mornings only, please.")
+        hours.press("ArrowRight")
+        expect(letter).to_have_value("Mornings only, please.")
+
+
 # A form of two fields that keep no value of the browser's own across a reload, and
 # a paragraph to put a second entry of the page at.
 NAME_AND_TOWN = (

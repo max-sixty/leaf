@@ -17,8 +17,8 @@ in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 Content- and style-only revisions update the open page in place. A JavaScript or registry
 change reloads it, which clears script variables but keeps reading position, drafts, focus,
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
-`id` in your markup. That state is back before your script runs, so keep what the reader
-sets in those elements and draw from them.
+`id` in your markup. That state is back before your script runs, and each control the
+reader set then sends `input`, so draw from them.
 
 ## A page script
 

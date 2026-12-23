@@ -2401,7 +2401,7 @@ def test_requests_arriving_together_compose_the_pages_layer_once(page_dir, monke
 @pytest.mark.parametrize(
     ("path", "contents", "named"),
     [
-        ("defaults.css", ".note { broken; }\n", "defaults.css syntax error"),
+        ("defaults.css", ".note { color: red } }\n", "defaults.css syntax error"),
         (
             "widgets/helper.js",
             'export { x } from "/runtime/state/semantic-state.js";\n',
@@ -2813,7 +2813,7 @@ def test_a_package_holds_every_sheet_its_sheets_import(tmp_path):
         """p { content: '@import "new.css"'; } @import url(o\\6c d.css);\n"""
     )
     assert held() == {"styles/old.css"}
-    part.write_text('p { broken; } @import "new.css";')
+    part.write_text('p { color: ] } @import "new.css";')
     assert held() == {"styles/new.css"}
     with pytest.raises(Refused, match=r"part\.css syntax error"):
         read_package(package).sheet("defaults.css")
@@ -3015,7 +3015,7 @@ def test_a_rejected_init_leaves_a_precreated_directory_empty(tmp_path, monkeypat
     page.mkdir()
     layer = tmp_path / ".leaf"
     layer.mkdir()
-    (layer / "overrides.css").write_text(".bad { color red; }\n")
+    (layer / "overrides.css").write_text(".bad { color: red; } }\n")
 
     result = leaf("page", "init", "--package", "./.leaf", page)
 
@@ -3149,7 +3149,7 @@ def test_init_refuses_malformed_layer_css_before_revendoring(tmp_path, monkeypat
     }
     theme = tmp_path / ".leaf" / "overrides.css"
     theme.parent.mkdir(parents=True)
-    theme.write_text(".bad { color red; }\n")
+    theme.write_text(".bad { color: red; } }\n")
 
     result = leaf("page", "init", "--package", "./.leaf", page)
 
@@ -3632,7 +3632,7 @@ def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypat
     layer = tmp_path / ".leaf"
     layer.mkdir(parents=True)
     theme = layer / "overrides.css"
-    theme.write_text(".bad { color red; }\n")
+    theme.write_text(".bad { color: red; } }\n")
 
     before = theme.read_bytes()
     result = leaf("package", "check", ".leaf")
@@ -3668,7 +3668,7 @@ def test_package_install_refuses_a_source_it_cannot_check_or_name(
     for source in (broken, unnamable):
         created = leaf("package", "init", source)
         assert created.exit_code == 0, created.output
-    (broken / "overrides.css").write_text(".bad { color red; }\n")
+    (broken / "overrides.css").write_text(".bad { color: red; } }\n")
 
     failed = leaf("package", "install", broken)
     misnamed = leaf("package", "install", unnamable)

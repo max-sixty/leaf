@@ -514,9 +514,7 @@ def markup_findings(
     A document the HTML parser had to repair gets only the parser's findings, and
     neither these checks nor the gate's run, since each would read the repaired tree:
     a `<pre>` that closes the paragraph Markdown drew around a one-line `<lf-code>`
-    leaves that widget with no body. The sheets delivery rewrites are read once for a
-    document and its samples (`revision_artifact.document_drops`), so they are each
-    gate's whole document's to read."""
+    leaves that widget with no body."""
     structural = structure_errors(document)
     if repair_errors(document):
         return structural

@@ -1099,12 +1099,6 @@ _TEXT = {
         f"{v['sheet']} syntax error at {v['row']}:{v['column']}, a declaration or"
         f" rule a browser drops without a word: {v['message']}"
     ),
-    "unlayered-reset": lambda at, v: (
-        f"{v['sheet']} line {v['row']}: universal reset (`*`) outside `@layer reset` or"
-        " `@layer base` overrides Leaf's layered widgets and Layouts; wrap the reset in"
-        " `@layer reset { … }` (or `@layer base { … }`)"
-        ' (page-margins-and-layers.md, "Page CSS and Leaf\'s controls")'
-    ),
     "unset-property": lambda at, v: (
         f"{v['sheet']} reads {v['property']} with no fallback on line"
         f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
@@ -1947,20 +1941,11 @@ _TEXT = {
     # Capturing the page and the files it loads as an immutable revision: `file` is
     # the file a finding concerns, and `specifier` the reference in it.
     "dependency-url": _captured(lambda v: f"invalid dependency URL: {v['error']}"),
-    "dependency-scheme-dependent": _captured(
-        lambda v: (
-            "dependency's local or external meaning depends on the page's URL scheme;"
-            " use a relative path or a complete http(s) URL"
-        )
-    ),
     "dependency-not-local": _captured(
         lambda v: (
             "dependency must be a local URL (module URLs have no query or"
             " fragment), or an http(s) URL"
         )
-    ),
-    "dependency-encoded": _captured(
-        lambda v: "decoded dependency path contains a backslash or control character"
     ),
     "dependency-escapes": _captured(
         lambda v: "dependency escapes the page", keeps=_CONFINED
@@ -1998,15 +1983,7 @@ _TEXT = {
         lambda v: "a stylesheet dependency must have CSS MIME type"
     ),
     "css-not-utf8": _captured(lambda v: "CSS is not UTF-8"),
-    "css-url": lambda at, v: (
-        f"{v['sheet']} at {v['row']}:{v['column']}: url() holds more than one value,"
-        " so a browser drops its declaration without a word; write one quoted URL"
-    ),
-    "css-import": _captured(
-        lambda v: "CSS @import requires a stylesheet with CSS MIME type"
-    ),
     "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "digest-collision": _captured(lambda v: "immutable artifact digest collision"),
     "manifest-digest": _captured(
         lambda v: "captured manifest digest does not match revision"
     ),
@@ -2014,7 +1991,6 @@ _TEXT = {
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"
     ),
-    "layer-import-missing": _captured(lambda v: "captured layer import is missing"),
     # The package check's refusal.
     "package": _refuses(_COMPOSES, lambda at, v: v["text"]),
     # The widget quality report, for a widget's author.

@@ -797,11 +797,14 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
-      // A widget that declares it draws its answer's receipt (`$awaits`) says these two.
+      // A widget that declares it draws its answer's receipt (`$awaits`) says these two,
+      // on what the user picked, so not for an answer that picks nothing.
+      const answered = reading.work.byId.get(`widget:${entry.e.widget}`);
+      const value = answered?.answered ? answered.answer?.value : null;
       const drawn =
         (face.kind === "sent" || face.kind === "pickup") &&
         !receipt.unheld &&
-        reading.work.byId.get(`widget:${entry.e.widget}`)?.answered &&
+        (Array.isArray(value) ? value.length > 0 : value != null) &&
         declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,

@@ -15,6 +15,7 @@ from interact_support import (
     newest_move,
     record_claim,
     refused_on,
+    response_reference,
     working,
 )
 from PIL import Image
@@ -77,6 +78,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.agents import delivery as delivery_model
+from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -2360,18 +2362,27 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
     take_in(page, d)
     assert ticks(page, "#queue") == [two, True]
     # The agent settles the answer, and Leaf keeps no task for it from then on.
-    done = leaf("task", "status", d, newest_move(d, "fixes"), "done")
-    assert done.exit_code == 0, done.output
+    settled = leaf("task", "status", d, newest_move(d, "fixes"), "done")
+    assert settled.exit_code == 0, settled.output
     told(page)
     assert ticks(page, "#queue") == [two, True]
 
+    # Done with nothing picked leaves no mark to say it, so the margin does.
+    done = page.locator("#mail .lf-done")
+    marker = page.locator('[data-lf-margin-for="who"] .lf-margin-marker')
+    with sending(page, "none of them"):
+        done.click()
+    expect(marker).to_have_attribute("aria-label", re.compile("^Queued for Claude"))
+    with sending(page, "Done taken back"):
+        done.click()
     with sending(page, "one of several"):
         page.locator("#ops > .lf-pick").click()
     take_in(page, d)
     assert ticks(page, "#ops") == [one, False]
     with sending(page, "Done"):
-        page.locator("#mail .lf-done").click()
+        done.click()
     assert ticks(page, "#ops") == [one, False]
+    expect(marker).to_be_hidden()
     take_in(page, d)
     assert ticks(page, "#ops") == [two, True]
 
@@ -2392,6 +2403,27 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
     assert ticks(page, "#rp-stage") == [one, False]
     take_in(page, d)
     assert ticks(page, "#rp-stage") == [two, True]
+    # The harness gives up on it, and the user asks again.
+    move = next(
+        e for e in events_model.read_events(d) if e["id"] == newest_move(d, "rp-live")
+    )
+    thread_model.post_answer(
+        response_reference(d, move), "No answer came.", failure="turn_failed"
+    )
+    told(page)
+    assert ticks(page, "#rp-stage") == [one, False]
+    append_command(
+        d,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": "c-schema",
+            "revision": 1,
+            "text": "Try again?",
+        },
+    )
+    told(page)
+    assert ticks(page, "#rp-stage") == [one, False]
 
 
 def test_a_pick_the_agent_doesnt_have_shows_one_tick(browser, serve):

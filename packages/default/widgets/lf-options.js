@@ -193,17 +193,21 @@ const askingAtom = Atom.family((id        ) =>
 );
 
 // The answers the agent doesn't have: no turn has taken them in, or the one that did
-// stopped or gave them back. A page widget's are by its id, since its updates share one
-// task. A thread's task stands for messages too, so an answer there is by its own event.
+// stopped or gave them back. A page widget's updates share one task, addressed to the
+// newest, so its answer is by the widget's id and waits while an older update speaks for
+// the task. A thread's task stands for messages too, so an answer there is by its event.
 const undeliveredAtom = Atom.make((get)                      => {
-  const waits = (item                                                                        ) =>
-    !item.taken_in || item.state === "stalled" || item.reason === "handed_back";
+  const waits = (
+    item                                                                        ,
+  ) =>
+    item.state !== "running" &&
+    (!item.taken_in || item.state === "stalled" || item.reason === "handed_back");
   return new Set([
     ...readWork(get).all.flatMap((item) =>
       item.source.kind === "update" &&
       item.source.subject.kind === "widget" &&
       item.thread === null &&
-      waits(item)
+      (waits(item) || ("workflow" in item && item.workflow !== item.id))
         ? [item.source.subject.id]
         : [],
     ),
@@ -214,15 +218,21 @@ const undeliveredAtom = Atom.make((get)                      => {
 });
 
 // Whether the agent has the user's answer. Leaf drops an answer's task once the agent has
-// finished with it, so a logged answer that isn't waiting has arrived. One this tab is
-// still sending names no event yet.
+// finished with it, so a logged answer that isn't waiting has arrived, unless the last the
+// agent's side said in its thread since is that it failed. One this tab is still sending
+// names no event yet.
 const deliveredAtom = Atom.family((id        ) =>
   Atom.make((get)          => {
-    const record = readWork(get).byId.get(`widget:${id}`);
-    const event = record?.answered ? record.answer?.event : null;
-    return Boolean(
-      event && !get(undeliveredAtom).has(record .thread === null ? id : event.id),
-    );
+    const { answered, answer, thread } = readWork(get).byId.get(`widget:${id}`) ?? {};
+    const event = answered && answer?.event;
+    if (!event || get(undeliveredAtom).has(thread === null ? id : event.id))
+      return false;
+    const last = readThreads(get)
+      .threads.find((each) => each.id === thread)
+      ?.msgs.findLast(
+        ({ author, seq }) => author === "agent" && Number(seq) > event.seq,
+      );
+    return !(last && "failure" in last && last.failure);
   }),
 );
 

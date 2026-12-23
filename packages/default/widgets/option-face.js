@@ -35,7 +35,8 @@ export const KeyBadge =      (h             ) =>
   h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's words, whether the agent has the pick, and its § reference. */
+ *  pick, or nothing, with the mark's words, whether the agent has the pick, and its §
+ *  reference. */
 export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
@@ -292,9 +293,7 @@ export const OptionItem =      (
   const children = [
     // The digit takes the mark's place while the user is in the question, until the mark
     // has their answer's arrival to show them there.
-    pressable && !face.delivered
-      ? keys.badge(KeyBadge(h).key("key"), answer)
-      : null,
+    pressable && !face.delivered ? keys.badge(KeyBadge(h).key("key"), answer) : null,
     pressable
       ? OptionMark(h, {
           // Each mark's own key, so each holds a scope of keys of its own.

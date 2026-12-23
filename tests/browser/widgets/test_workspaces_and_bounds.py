@@ -21,10 +21,12 @@ from render_harness import (
     regions_side_by_side,
     resized,
     scroll_settled,
+    select_words,
     sending,
     stamp_page,
     told,
     wait_for_revision,
+    write,
 )
 
 from browser.widgets import (
@@ -122,6 +124,32 @@ def test_root_scrollbar_appears_only_when_page_overflows(
             root.clientWidth < window.innerWidth && root.scrollTop > 0;
         }"""
     )
+
+
+def test_a_page_whose_body_scrolls_takes_a_comment_past_its_first_screen(
+    browser, serve
+):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "an app whose body scrolls",
+                '<div style="height: 2400px"></div><p id="last">The last line.</p>',
+                head="""<style>
+                  html, body { height: 100%; margin: 0; }
+                  body { overflow: auto; }
+                </style>""",
+                layout=None,
+            )
+        ),
+    )
+    select_words(page, "#last")
+    page.keyboard.press("c")
+    field = page.locator(".lf-response-control")
+    write(field, "Said past the first screen.")
+    with sending(page, "the comment"):
+        page.keyboard.press("Control+Enter")
+    expect(page.locator(".lf-margin-thread")).to_be_in_viewport()
 
 
 @pytest.mark.parametrize("captured", [False, True], ids=["block", "text-document"])

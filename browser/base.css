@@ -315,6 +315,7 @@ body {
      * where it covers what the user reads. */
     box-sizing: border-box;
     padding-top: var(--lf-head-room);
+    overflow-y: auto;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
      * `--lf-root-headers` (dom/root-headers.js). Stated without `!important` in
      * `lf-theme`, so a page's own `scroll-padding-top` on the root wins for the browser

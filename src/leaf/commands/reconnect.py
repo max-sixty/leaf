@@ -58,7 +58,7 @@ this one under another commit or install, unless a git checkout at another path
 started it or the page is a preview. It returns once the follow has taken the
 restart on, which runs beside the turn. The first hook of any kind that runs a
 new copy for the session, such as a compaction's straight after a reload, does
-the same (`hooks._cmd_hook`), since a prompt need not come first. A page at
+the same (`hooks.cmd_hook`), since a prompt need not come first. A page at
 another page protocol is left to the hook's renewal, which restarts its server
 under this Leaf (`vendoring.renew_held`), or, at a newer one, is a page this Leaf
 can't serve. A follow that doesn't start is tried again at the next prompt, and

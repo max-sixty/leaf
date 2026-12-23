@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { openLayersRule } from "../../eslint.config.mjs";
+import { openLayersRule } from "../../.config/eslint.config.mjs";
 import { ruleReports } from "./lint-rule.mjs";
 
 const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));

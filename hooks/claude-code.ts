@@ -1208,7 +1208,7 @@ export const register: Register = (on, options) => {
               ...toggle,
               h(Button, {
                 key: page_key,
-                label: remote ? "[copy link]" : "[open page]",
+                label: remote ? "[copy link]" : "[open]",
                 plain: true,
                 dimColor: true,
                 ...(index === 0 ? { autoFocus: true } : {}),

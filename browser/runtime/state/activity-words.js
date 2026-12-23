@@ -316,9 +316,7 @@ export function pageStatus(
     const summary = local
       ? `Page offline — ask ${agent} for it`
       : "Lost the connection — reconnecting";
-    const adds = local
-      ? `If ${agent} has quit, start it and ask for this page.`
-      : "";
+    const adds = local ? `If ${agent} has quit, start it and ask for this page.` : "";
     return {
       kind: "unreachable",
       tone: isUnheld(state) ? "" : "blocked",

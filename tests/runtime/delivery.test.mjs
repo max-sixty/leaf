@@ -341,7 +341,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
       assert.equal(calls, 1);
       assert.ok(
         readAtom(errorsAtom).some((error) =>
-          error.message.includes("Lost the connection"),
+          error.message.includes("not through yet"),
         ),
       );
 
@@ -353,7 +353,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
 
   assert.equal(calls, 1, "poll admission must not wait for or send another POST");
   assert.equal(
-    readAtom(errorsAtom).some((error) => error.message.includes("Lost the connection")),
+    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
     false,
     "held retry error must clear when poll admission wins",
   );

@@ -535,6 +535,7 @@ lf-trace-bookmark {
   }
   .lf-trace-heading {
     position: static;
+    z-index: auto;
   }
   .lf-trace-choices {
     order: -1;

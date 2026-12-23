@@ -3498,13 +3498,23 @@ describe("website page agent", () => {
     ]);
   });
 
-  it("answers a comment whose agent couldn't be started twice with a failure", async () => {
+  it("answers a comment with a failure where its second start fails too", async () => {
     const { asked, event } = await agentAsked([
       lost,
       async () => new Response("unavailable", { status: 503 }),
     ]);
     expect(asked).toEqual([
       ["start", { event }],
+      ["start", { event }],
+      ["fail", { event, failure: "startup_failed" }],
+    ]);
+  });
+
+  it("asks once for a start that the container answers with a failure", async () => {
+    const { asked, event } = await agentAsked([
+      async () => new Response("unavailable", { status: 503 }),
+    ]);
+    expect(asked).toEqual([
       ["start", { event }],
       ["fail", { event, failure: "startup_failed" }],
     ]);
@@ -3786,7 +3796,10 @@ describe("a deploy's first two minutes", () => {
     const page = await ask(env, "/");
     expect(await page.text()).toBe(`${RELEASE[0]} /examples/triage-board/`);
     expect(page.headers.get("Leaf-Release")).toBe(RELEASE);
-    const sample = await ask(env, `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`);
+    const sample = await ask(
+      env,
+      `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`,
+    );
     expect(await sample.text()).toBe("the sample");
   });
 

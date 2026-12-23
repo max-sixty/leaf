@@ -93,25 +93,43 @@ function agentRequest(route: string, { action, ...body }: AgentAsk): Request {
   });
 }
 
+// An upload can stop the container under a request, which the edge sees only as a lost
+// one, so that request goes once more. The container starts one turn for a comment and
+// writes one failure, however often it is asked (`attach` and `write_failure_answer` in
+// `worker/leaf_website/server.py`). An answer that says the start failed is final.
 function askContainer(
   env: Env,
   params: AgentTaskParams,
   ask: AgentAsk,
 ): Effect.Effect<AgentResult["status"], unknown> {
   return Effect.tryPromise({
-    try: async () => {
-      const response = await env.PAGES.getByName(params.containerId).fetch(
-        agentRequest(params.route, ask),
-      );
-      if (!response.ok) {
-        throw new Error(
-          `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
-        );
-      }
-      return ((await response.json()) as AgentResult).status;
-    },
+    try: () =>
+      env.PAGES.getByName(params.containerId).fetch(agentRequest(params.route, ask)),
     catch: (error) => error,
-  });
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        agentLog("container_request_lost", params, {
+          action: ask.action,
+          error: errorName(error),
+        }),
+      ),
+    ),
+    Effect.retry({ times: 1 }),
+    Effect.flatMap((response) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (!response.ok) {
+            throw new Error(
+              `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
+            );
+          }
+          return ((await response.json()) as AgentResult).status;
+        },
+        catch: (error) => error,
+      }),
+    ),
+  );
 }
 
 function runAgentTask(
@@ -136,14 +154,7 @@ function runAgentTask(
       return yield* measuredAgentOperation(
         "container_start",
         params,
-        // An upload can stop the container while it is starting the agent, which the edge
-        // sees only as a lost request. A second start never adds a turn beside the first:
-        // the container starts one under a lock for a comment that has none, and answers
-        // with the turn a comment already has (`attach` in `worker/leaf_website/server.py`),
-        // and a session has one container at a time.
-        askContainer(env, params, { action: "start", event: params.eventId }).pipe(
-          Effect.retry({ times: 1 }),
-        ),
+        askContainer(env, params, { action: "start", event: params.eventId }),
       );
     }
     // The words the user gets belong to the adapter, which declares them beside the

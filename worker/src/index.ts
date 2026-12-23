@@ -17,10 +17,10 @@
  * another than its document's (`transport/server-client.js`). A deploy carries the
  * release it replaces, and the edge answers a request that names a release it holds as
  * that release, so a tab still opening as a deploy lands isn't reloaded. A document
- * request names none, and gets the release the edge serves now (`answeringRelease`). A
- * visitor's own page moves to the deployed release as their container does
- * (`LeafSession`), and a saved response serves only the release whose container
- * captured it.
+ * request names none, and gets the release the edge serves now (`answeringRelease`), or
+ * the deployed one where that release lacks the page. A visitor's own page moves to the
+ * deployed release as their container does (`LeafSession`), and a saved response serves
+ * only the release whose container captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample

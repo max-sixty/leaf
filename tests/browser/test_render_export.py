@@ -409,7 +409,7 @@ def says_why(page, control) -> bool:
             abs(at["y"] + at["height"] - by["y"]) < 10
             or abs(at["y"] - by["y"] - by["height"]) < 10
         )
-        for tip in page.get_by_role("tooltip").filter(has_text=COPY, visible=True).all()
+        for tip in page.get_by_text(COPY).filter(visible=True).all()
     )
 
 

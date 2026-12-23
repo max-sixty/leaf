@@ -404,7 +404,7 @@
     }
     fieldset > label:has(> input[type="radio"]:disabled) {
       opacity: 1;
-      color: var(--lf-muted);
+      color: color-mix(in srgb, var(--lf-ink-2) 50%, transparent);
       cursor: not-allowed;
     }
     fieldset > label:has(> input[type="radio"]:checked:disabled) {

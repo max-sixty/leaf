@@ -426,6 +426,23 @@ def pick_page(serve):
     return Built(live_url(serve(PICK_PAGE)), serve.page_dir, PICK_PAGE)
 
 
+def new_file(lines):
+    """A patch that adds a file of `lines` lines."""
+    return (
+        "diff --git a/new.py b/new.py\n--- /dev/null\n+++ b/new.py\n"
+        f"@@ -0,0 +1,{lines} @@\n" + "".join(f"+row {n}\n" for n in range(lines))
+    )
+
+
+def late_page(serve):
+    """A question two paragraphs below a short diff the page holds, whose drawing a
+    test can hold back."""
+    source = PICK_PAGE.replace(
+        '<p id="p-28">', f'<lf-diff id="patch"><pre>{new_file(5)}</pre></lf-diff>\n<p id="p-28">'
+    )
+    return Built(live_url(serve(source)), serve.page_dir, source)
+
+
 PAGES = {
     "thread": thread_page,
     "map": map_page,
@@ -440,6 +457,7 @@ PAGES = {
     "deck": deck_page,
     "filter": filter_page,
     "pick": pick_page,
+    "late": late_page,
 }
 
 # ---------------------------------------------------------------------------------
@@ -1442,6 +1460,13 @@ PLACES = [
         {"page above": None, "on screen above": None, "removal above": None},
     ),
     Place(
+        "pick-under-diff",
+        "late",
+        put_pick,
+        Found("#tidy"),
+        {"drawn late above": "patch"},
+    ),
+    Place(
         "field",
         "pick",
         put_field,
@@ -1888,6 +1913,29 @@ def press_while_pending(page, built, target, place):
     expect(page.locator("lf-diff#patch")).to_contain_text("review.go")
 
 
+def land_undrawn(page, built):
+    """Land a revision that adds twenty lines to the page's diff, and hold the diff's
+    drawing of them."""
+    diff_holds.hold_diffs(page)
+    html = built.source.replace(new_file(5), new_file(25))
+    built.revision += 1
+    stamp_page(built.page_dir, html, f"Revision {built.revision}")
+    page.wait_for_function(
+        "revision => document.querySelector('meta[name=lf-revision][data-lf-runtime]')"
+        "?.content === String(revision)",
+        arg=built.revision,
+    )
+    diff_holds.holds.wait(page, 1)
+
+
+def longer_patch(page, built, target, place):
+    """The diff above the place draws a revision's twenty more lines after the revision
+    has landed."""
+    land_undrawn(page, built)
+    diff_holds.release_diffs(page)
+    expect(page.locator(f"#{target} .lf-diff-line")).to_have_count(25)
+
+
 def turn(page, label):
     """Press a depth with the pointer, as the reader does, and wait out its glide.
 
@@ -2012,6 +2060,7 @@ CHANGES = [
     Change("revision-above", "page above", revision_above_window, firefox=True),
     Change("revision-on-screen", "on screen above", revision_on_screen, firefox=True),
     Change("revision-removes", "removal above", revision_removes, firefox=True),
+    Change("revision-draws-late", "drawn late above", longer_patch, firefox=True),
     Change("revision-in-pane", "pane above", revision_in_pane, firefox=True),
     Change("seat-thread", "seat above", new_thread),
     Change("map-thread", "map row above", new_thread),
@@ -2309,3 +2358,27 @@ def test_the_page_holds_still_under_the_user(
         f"a painted frame showed the place {painted:.1f}px off "
         + ("its scroll's path" if place.travel else "where it stood"),
     )
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_drawing_after_the_user_scrolls_leaves_them_where_they_scrolled(
+    request, serve, engine
+):
+    """A version lands, the user scrolls away from the option they picked, and then the
+    diff above it draws its longer patch. Their scroll stands."""
+    built = late_page(serve)
+    page = open_page(request.getfixturevalue(engine), built.url)
+    resized(page, 1440, 900)
+    put_pick(page, built)
+    settle(page)
+    land_undrawn(page, built)
+    page.mouse.wheel(0, -1200)
+    scroll_settled(page)
+    read = page.locator("#p-12")
+    expect(read).to_be_in_viewport()
+    stood = read.bounding_box()["y"]
+    diff_holds.release_diffs(page)
+    expect(page.locator("#patch .lf-diff-line")).to_have_count(25)
+    settle(page)
+    rendered(page)
+    assert read.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)

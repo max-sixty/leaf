@@ -188,7 +188,7 @@ export function rowFacts(
   const { onUser = 0, onAgent = 0, open = 0, total = 0, words = "" } = asked ?? {};
   const mine = onMe || onUser > 0;
   const answer = total === 1 && !open ? words : "";
-  const summarized = side && !answer && face === undefined && summary !== undefined;
+  const shown = side && !answer && face === undefined;
   const status = mine
     ? "To answer"
     : onAgent
@@ -203,11 +203,10 @@ export function rowFacts(
   return {
     answer,
     icon: mine ? actionIcon("on-me") : open ? "waiting" : total ? "check" : null,
-    summarized,
     status,
     description: [
       side && group && `${group} group`,
-      !summarized && summary,
+      !shown && summary,
       changes && counted(changes, "change"),
       matches && counted(matches, "match", "matches"),
       status,
@@ -436,6 +435,7 @@ const Tab = (
   const { id, label, face, changes } = panel;
   const matches = search.counts[index] ?? 0;
   const row = rowFacts(panel, { side, agent, matches });
+  const underName = face === undefined ? panel.summary : undefined;
   const said = children && { "data-lf-gen": "1", "data-lf-said": "" };
   return h.span
     .key(`tab:${id}`)
@@ -466,23 +466,19 @@ const Tab = (
             ? label
             : h.span.class("lf-tab-face").prop("innerHTML", face),
         ),
-      row.summarized &&
+      side &&
+        (underName !== undefined || panel.asked?.total === 1) &&
         h.span
           .class("lf-tab-summary")
+          // An answer stands in this line, which keeps its room, so the rows below stay.
+          .style({ visibility: row.answer ? "hidden" : undefined })
           .attrs(said ?? {})
-          .children(panel.summary),
+          .children(underName),
       row.answer &&
         h.span
           .class("lf-tab-answer")
           .onMount(TitleWhereCut({}))
           .children(drawInline(h, row.answer)),
-      // Holds the second line through an answer and its undo, so the rows below stay.
-      panel.asked?.total === 1 &&
-        !row.summarized &&
-        h.span
-          .class("lf-tab-room")
-          .attr("aria-hidden", "true")
-          .children(face === undefined ? panel.summary : ""),
       h.span.class("lf-tabdiff lf-chip").children(changes ? `Δ${changes}` : ""),
       h.span.class("lf-tab-matches lf-chip").attrs({
         "aria-hidden": "true",

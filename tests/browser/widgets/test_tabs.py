@@ -856,7 +856,7 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
     answer = row.locator(".lf-tab-answer")
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    expect(row.locator(".lf-tab-summary")).to_have_count(0)
+    expect(row.locator(".lf-tab-summary")).to_be_hidden()
     expect(row).to_have_accessible_description(
         "Company-wide SSO outage · Severity 1. Answered"
     )
@@ -1439,7 +1439,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
         page.locator("#answered .lf-pick").first.click()
     status("answered", "check")
     expect(answer("answered")).to_have_text("Alpha")
-    expect(summary("answered")).to_have_count(0)
+    expect(summary("answered")).to_be_hidden()
     # The answer is in the name, so the description adds the summary it stands in for
     # and that it's answered.
     expect(row("answered")).to_have_accessible_name("Answered Alpha")

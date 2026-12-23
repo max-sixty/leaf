@@ -336,8 +336,8 @@ LONG_STRIP_PAGE = leaf_page(
 def test_a_thread_whose_passage_stays_hidden_opens_in_the_panel(browser, serve):
     """Where the passage stays hidden, its card has no row to stand beside, so the
     floating panel shows the thread. A thread opened with `scroll: false` reveals no
-    closed tab, since a tab switch moves the page, and a passage the page hides,
-    with `hidden` or `visibility: hidden`, can't be revealed at all."""
+    closed tab, and a passage the page hides, with `hidden` or `visibility: hidden`,
+    can't be revealed at all."""
     page = open_page(
         browser,
         serve(
@@ -360,6 +360,26 @@ def test_a_thread_whose_passage_stays_hidden_opens_in_the_panel(browser, serve):
         assert margin_opening_threads.open_thread(page, section, "stay") is True, (
             section
         )
+
+
+def test_a_thread_in_view_opens_and_leaves_the_side_list(browser, serve):
+    """A thread whose passage is in view opens without moving the list of tabs the user
+    scrolled beside it."""
+    page = open_page(
+        browser,
+        serve(
+            LONG_STRIP_PAGE.replace('id="views"', 'id="views" list="side"'),
+            events=[_comment_on("open-words")],
+        ),
+    )
+    resized(page, 1000, 240)
+    tabs = page.locator("#views").get_by_role("tab")
+    tabs.last.scroll_into_view_if_needed()
+    expect(tabs.first).not_to_be_in_viewport()
+    stood = tabs.last.bounding_box()
+    assert margin_opening_threads.open_thread(page, "open-words", "stay") is True
+    expect(page.locator(".lf-page-thread").first).to_be_visible()
+    assert tabs.last.bounding_box() == stood
 
 
 def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):

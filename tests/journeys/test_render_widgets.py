@@ -169,6 +169,11 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
     assert row_heights() == heights
+    page.keyboard.press("Tab")
+    tabs.first.focus()
+    name = tabs.first.locator(".lf-tab-name").bounding_box()
+    assert name["y"] + name["height"] <= answer.bounding_box()["y"] + 0.5
+
     # The set moves elsewhere in the page and back, each move a mutation batch of its
     # own. A move keeps the set in the page, so it keeps its root (effect-widget.js,
     # "Lifecycle"); one taken out of the page past a microtask would draw anew.

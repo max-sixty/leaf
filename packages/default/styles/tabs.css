@@ -275,14 +275,11 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       & .lf-tab-status {
         grid-column: 3;
       }
-      & :is(.lf-tab-summary, .lf-tab-answer, .lf-tab-room) {
+      & :is(.lf-tab-summary, .lf-tab-answer) {
         grid-area: 2 / 1 / 3 / -1;
+        min-block-size: 1lh;
         font: var(--lf-font-compact);
         color: var(--lf-muted);
-      }
-      & .lf-tab-room {
-        min-block-size: 1lh;
-        visibility: hidden;
       }
       & .lf-tab-answer {
         overflow: hidden;

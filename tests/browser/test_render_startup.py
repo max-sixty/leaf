@@ -157,6 +157,9 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     )
     assert comments(first) == [words]
     assert comments(second) == []
+    # The comment can reach its page before the browser reports the other server's last
+    # refusals.
+    told(page)
     consume_browser_errors(
         page,
         ChromiumSays("Failed to load resource"),

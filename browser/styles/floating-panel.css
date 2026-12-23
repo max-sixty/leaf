@@ -1559,6 +1559,10 @@
       transparent 100%
     );
   }
+  /* As in a margin card (annotation-chrome.css). */
+  .lf-fp-view[data-lf-route="thread"]:has(.lf-msg-body :is(svg, iframe)) {
+    scrollbar-gutter: stable;
+  }
   .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not(:has(.lf-awaited)) {
     --lf-fp-fade-end: 12px;
   }

@@ -1,6 +1,7 @@
 /* A navigator keeps the file listing beside the evidence it navigates. It is as tall as
- * its rows, up to --lf-file-tree-height, past which it scrolls; in a definite-height grid
- * or flex container, such as a pane's body, it fills the cell. */
+ * its rows where they all fit --lf-file-tree-height, and otherwise that tall and scrolls;
+ * in a definite-height grid or flex container, such as a pane's body, it fills the
+ * cell. */
 lf-file-tree {
   position: relative;
   display: flex;
@@ -38,12 +39,14 @@ lf-file-tree {
   .lf-file-tree {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    flex: 1 1
-      min(
-        var(--lf-file-tree-height, 24rem),
-        var(--lf-file-tree-rows, 0) * var(--lf-file-tree-row)
-      );
+    flex: 1 1 var(--lf-file-tree-height, 24rem);
     min-block-size: 0;
+  }
+  .lf-file-tree:has(> [data-lf-all-in-view]) {
+    flex-basis: min(
+      var(--lf-file-tree-height, 24rem),
+      var(--lf-file-tree-rows) * var(--lf-file-tree-row)
+    );
   }
   .lf-file-tree-empty {
     margin: 0;

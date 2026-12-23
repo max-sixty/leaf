@@ -138,22 +138,14 @@ const selectOnly = (tree       , path        ) => {
     if (selected !== path) tree.getItem(selected)?.deselect();
   tree.getItem(path)?.select();
 };
-const INK = {
-  added: "var(--lf-ok-ink)",
-  modified: "var(--lf-warn-ink)",
-  deleted: "var(--lf-danger-ink)",
-  renamed: "var(--lf-accent)",
-};
 const changeOf = ({ status, additions, deletions }      ) => {
-  const counts = [
-    ...(additions ? [{ text: `+${additions}`, color: INK.added }] : []),
-    ...(deletions ? [{ text: `−${deletions}`, color: INK.deleted }] : []),
-  ];
-  const parts =
-    counts.length || !status
-      ? counts
-      : [{ text: status[0] .toUpperCase(), color: INK[status] }];
-  return { text: parts.map(({ text }) => text).join(" "), parts, title: status };
+  const parts = [
+    { text: additions ? `+${additions}` : "", color: "var(--lf-ok-ink)" },
+    { text: deletions ? `−${deletions}` : "", color: "var(--lf-danger-ink)" },
+  ].filter(({ text }) => text);
+  return parts.length
+    ? { text: parts.map(({ text }) => text).join(" "), parts }
+    : { text: status?.[0]?.toUpperCase() ?? "", title: status };
 };
 const isRow = (target                                )                    =>
   target instanceof Element && target.getAttribute("role") === "treeitem";
@@ -197,6 +189,8 @@ const DrawTrees = Mount.makeStream(
           getComputedStyle(node).getPropertyValue("--lf-file-tree-row"),
         );
         let listed = new Map              ();
+        // How many rows Trees shows with every folder open.
+        let unfolded = 0;
         const tree = yield* Effect.acquireRelease(
           Effect.sync(() => {
             const made = new Trees({
@@ -210,6 +204,7 @@ const DrawTrees = Mount.makeStream(
               },
               itemHeight: row,
             });
+            unfolded = made.getVisibleCount();
             for (const folder of args.closed) directory(made, folder)?.collapse();
             return made;
           }),
@@ -247,10 +242,12 @@ const DrawTrees = Mount.makeStream(
             if (tree.getFileTreeContainer()) {
               tree.unmount();
               shadowStage(node, []);
+              node.removeAttribute("data-lf-all-in-view");
             }
             return;
           }
-          if (!tree.getFileTreeContainer()) draw();
+          const first = !tree.getFileTreeContainer();
+          if (first) draw();
           if (
             last &&
             (last.files.length !== paths.length ||
@@ -265,8 +262,16 @@ const DrawTrees = Mount.makeStream(
               return standing ? !standing.isExpanded() : held.has(folder);
             });
             tree.resetPaths(paths);
+            unfolded = tree.getVisibleCount();
             for (const folder of closing) directory(tree, folder)?.collapse();
           }
+          // Whether the list is all in view, and so needs no search, is settled as it is
+          // first drawn, so no later news moves the rows by bringing the field.
+          if (first)
+            node.toggleAttribute(
+              "data-lf-all-in-view",
+              unfolded * row <= node.clientHeight,
+            );
           if (next.current) selectOnly(tree, next.current);
           const search = stage.querySelector("input");
           keeps(
@@ -307,19 +312,6 @@ const DrawTrees = Mount.makeStream(
         // in search, reads only how many rows Trees shows, so what it costs doesn't grow
         // with the tree; a change of that number reads the fold of each folder of the
         // list, derived as the list arrives.
-        const markInView = () =>
-          node.toggleAttribute(
-            "data-lf-all-in-view",
-            tree.getVisibleCount() * row <= node.clientHeight,
-          );
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const sizes = new ResizeObserver(markInView);
-            sizes.observe(node);
-            return sizes;
-          }),
-          (sizes) => Effect.sync(() => sizes.disconnect()),
-        );
         const modelChanges = Stream.callback      ((changed) =>
           Effect.acquireRelease(
             Effect.sync(() => {
@@ -341,7 +333,6 @@ const DrawTrees = Mount.makeStream(
           Stream.zipLatest(listedFolders),
           Stream.runForEach(([rows, listed]) =>
             Effect.sync(() => {
-              markInView();
               send(FileTreeMessage.CountedRows({ rows }));
               if (tree.isSearchOpen()) return;
               const held = listed.filter((folder) => directory(tree, folder));
@@ -499,7 +490,9 @@ export const FileTree = Html.component({
         withKeys(h, FILE_KEYS, (keys) =>
           h.div
             .class("lf-file-tree lf-ui")
-            .style({ "--lf-file-tree-rows": Math.max(model.rows, 0) })
+            .style({
+              "--lf-file-tree-rows": model.rows < 0 ? files.length : model.rows,
+            })
             .children(
               h.div
                 .ref(TreeBox)

@@ -8,6 +8,7 @@ import pytest
 from in_page import render_diff_controls, widget_preparation
 from interact_support import wait_for
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
     holding,
@@ -17,6 +18,7 @@ from render_harness import (
     resized,
     scroll_settled,
     sending,
+    told,
 )
 
 from leaf.log import event_log as events_model
@@ -945,6 +947,10 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
     assert outlet.bounding_box()["width"] <= code.bounding_box()["width"]
 
 
+# A tree too short for its files, which is where it offers its search.
+SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 120px; }</style>"
+
+
 def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     """The optional tree consumes a path list on its own and retains its mounted
     navigation when an unrelated data value changes."""
@@ -954,7 +960,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
             "<h1>Project files</h1>"
             '<a href="#project-files">Back to files</a>'
             '<lf-file-tree id="project-files" source="project"></lf-file-tree>',
-            head="<style>#project-files { --lf-file-tree-height:280px; }</style>",
+            head="<style>#project-files { --lf-file-tree-height:80px; }</style>",
         ),
         packages=("file-tree",),
     )
@@ -971,7 +977,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     page = open_page(browser, url)
     tree = page.locator("#project-files")
     # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
-    assert tree.bounding_box()["height"] == pytest.approx(280, abs=0.01), (
+    assert tree.bounding_box()["height"] == pytest.approx(80, abs=0.01), (
         "flow keeps the authored height"
     )
     row = tree.get_by_role("treeitem", name=re.compile(r"README\.md"))
@@ -1024,6 +1030,7 @@ def test_file_tree_search_enter_opens_matched_file(browser, serve):
                 "<h1>Search files</h1>"
                 '<lf-file-tree id="files" for="patch"></lf-file-tree>'
                 f'<lf-diff id="patch" view="file"><pre>{escape(patch)}</pre></lf-diff>',
+                head=SCROLLING_TREE,
             )
         ),
     )
@@ -1079,6 +1086,7 @@ def test_tab_from_a_file_trees_search_goes_to_the_file_it_found(browser, serve):
                 "Find a file",
                 '<h1>Find a file</h1><lf-file-tree id="files" source="project">'
                 "</lf-file-tree>",
+                head=SCROLLING_TREE,
             ),
             packages=("file-tree",),
         ),
@@ -1122,6 +1130,7 @@ def test_a_tap_after_opening_a_found_file_lands_where_the_finger_aimed(
                 "<h1>Find a file</h1>"
                 '<lf-file-tree id="files" for="patch"></lf-file-tree>'
                 f'<lf-diff id="patch"><pre>{escape(patch)}</pre></lf-diff>',
+                head="<style>#files { --lf-file-tree-height: 150px; }</style>",
             )
         ),
         context=context,
@@ -1186,54 +1195,84 @@ def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
     )
 
 
-def test_file_tree_renders_nested_filenames_in_sans_without_truncation(browser, serve):
-    """`lf-file-tree` defaults to `--lf-sans` and compact gutters so ordinary nested
-    filenames fit inside a 240px sidebar pane without author overrides."""
+def test_a_file_tree_reads_whole_beside_a_small_patch(browser, serve):
+    """In a narrow column every changed file's name is read whole, with the lines it
+    adds and removes beside it, and the tree ends at its last file."""
+    files = {
+        "docs/operations/upload-retries.md": ("", "+one\n+two\n"),
+        "docs/releases/artifact-uploader.md": ("", "+one\n"),
+        "src/artifacts/uploader.py": ("-old\n", "+new\n+newer\n"),
+    }
+    patch = "".join(
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        f"@@ -1,{before.count(chr(10)) + 1} +1,{after.count(chr(10)) + 1} @@\n"
+        f" kept\n{before}{after}"
+        for path, (before, after) in files.items()
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Narrow tree",
+                '<div style="width:188px"><lf-file-tree id="files" for="patch">'
+                f'</lf-file-tree></div><lf-diff id="patch"><pre>{patch}</pre></lf-diff>',
+            ),
+            packages=("diff", "file-tree"),
+        ),
+    )
+    tree = page.locator("#files")
+    row = tree.locator('[role="treeitem"][data-item-type="file"]')
+    expect(row.locator('[data-item-section="decoration"]')).to_have_text(
+        ["+2", "+1", "+2−1"]
+    )
+    names = row.locator('[data-item-section="content"] > :first-child')
+    expect(names).to_have_text([path.rsplit("/")[-1] for path in files])
+    cut = names.evaluate_all("els => els.map(el => el.scrollHeight - el.clientHeight)")
+    assert cut == [0, 0, 0]
+    last = row.last.bounding_box()
+    box = tree.bounding_box()
+    assert box["y"] + box["height"] == pytest.approx(last["y"] + last["height"], abs=1)
+
+
+def test_a_file_tree_offers_search_only_where_its_list_scrolls(browser, serve):
+    """A list all in view shows no search field, and a route to the tree lands on its
+    first row. A longer list shows the field, which stays as a search narrows it. News
+    that makes a list long moves none of its rows."""
+
+    def listing(count):
+        return {"files": [{"path": f"src/file_{n:02}.py"} for n in range(count)]}
+
     url = serve(
         leaf_page(
-            "Sidebar tree",
-            '<div style="width:240px">'
-            '<lf-file-tree id="project-files" source="project"></lf-file-tree>'
-            "</div>",
+            "Search in a tree",
+            '<p><a id="go" href="#short">Files</a></p>'
+            '<lf-file-tree id="long" source="long" label="Long"></lf-file-tree>'
+            '<lf-file-tree id="short" source="short" label="Short"></lf-file-tree>',
         ),
         packages=("file-tree",),
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "project",
-        {
-            "files": [
-                {"path": "docs/operations/upload-retries.md", "status": "added"},
-                {"path": "docs/releases/artifact-uploader.md", "status": "added"},
-                {"path": "src/artifacts/uploader.py", "status": "modified"},
-            ]
-        },
-    )
-    page = open_page(browser, url)
-    tree = page.locator("#project-files")
-    expect(tree.get_by_role("treeitem", name="upload-retries.md")).to_be_visible()
-    reading = page.evaluate("""() => {
-      const host = document.getElementById('project-files');
-      const sans = getComputedStyle(document.documentElement).getPropertyValue('--lf-sans').trim();
-      const font = getComputedStyle(host).getPropertyValue('--trees-font-family-override').trim();
-      const walk = (root) => {
-        let found = [];
-        for (const el of root.querySelectorAll('[role="treeitem"]')) {
-          const span = el.querySelector('[data-item-section="content"] span') || el;
-          found.push({
-            name: span.textContent.trim(),
-            truncated: span.scrollWidth > span.clientWidth + 1,
-          });
-        }
-        for (const el of root.querySelectorAll('*')) if (el.shadowRoot) found.push(...walk(el.shadowRoot));
-        return found;
-      };
-      return {sans, font, items: walk(host)};
-    }""")
-    assert reading["font"] == reading["sans"], reading
-    by_name = {item["name"]: item["truncated"] for item in reading["items"]}
-    assert by_name["upload-retries.md"] is False, reading
-    assert by_name["artifact-uploader.md"] is False, reading
+    page_data_model.cmd_data_set(serve.page_dir, "short", listing(3))
+    page_data_model.cmd_data_set(serve.page_dir, "long", listing(40))
+    page = open_page(browser, live_url(url))
+    short, long = page.locator("#short"), page.locator("#long")
+    expect(short.get_by_role("treeitem", name="file_02.py")).to_be_visible()
+    expect(short.get_by_role("textbox", name="Search Short")).to_be_hidden()
+    page.locator("#go").click()
+    expect(short.get_by_role("treeitem").first).to_be_focused()
+
+    search = long.get_by_role("textbox", name="Search Long")
+    expect(search).to_be_visible()
+    search.fill("file_07")
+    expect(long.get_by_role("treeitem", name="file_07.py")).to_be_visible()
+    expect(long.get_by_role("treeitem", name="file_08.py")).to_have_count(0)
+    expect(search).to_be_visible()
+
+    row = short.get_by_role("treeitem", name="file_02.py")
+    before = row.bounding_box()
+    page_data_model.cmd_data_set(serve.page_dir, "short", listing(40))
+    told(page)
+    expect(short.get_by_role("treeitem", name="file_09.py")).to_be_visible()
+    assert row.bounding_box() == before
 
 
 def test_file_tree_keeps_the_folders_the_reader_closed_when_its_paths_change(

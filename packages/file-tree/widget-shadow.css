@@ -19,12 +19,8 @@
 :host(.lf-file-tree-rows) [role="treeitem"][data-item-focused="true"]:not(:focus) {
   background-color: var(--lf-ok-wash);
 }
-/* A list all in view needs no search, unless the user is searching it. */
-:host([data-lf-all-in-view])
-  [data-file-tree-search-container]:not(
-    :focus-within,
-    :has(input:not(:placeholder-shown))
-  ) {
+/* A list all in view needs no search. */
+:host([data-lf-all-in-view]) [data-file-tree-search-container] {
   display: none;
 }
 :host(.lf-file-tree-rows) [data-file-tree-search-input] {
@@ -38,6 +34,7 @@
 /* A name wraps where it outruns the room its counts leave, over the two lines a row
  * holds. */
 :host(.lf-file-tree-rows) [data-item-section="content"] > :first-child {
+  direction: ltr;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

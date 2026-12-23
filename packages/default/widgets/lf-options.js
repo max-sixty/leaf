@@ -63,6 +63,7 @@ import {
 
   withKeys,
 } from "/runtime/effect-widget.js";
+import { readThreads } from "/runtime/threads.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -81,6 +82,7 @@ import {
   markWalk,
   OptionItem,
   SECTION,
+
 
 
 } from "./option-face.js";
@@ -181,12 +183,47 @@ const optionValue = (option               )         =>
 
 
 
+
 // Narrow boolean projection of whether the page currently asks this group's question, so
 // answering an unrelated question stops propagating at `boolean === boolean`.
 const askingAtom = Atom.family((id        ) =>
   Atom.make((get)          => {
     const record = readWork(get).byId.get(`widget:${id}`);
     return record !== undefined && record.state !== "ended";
+  }),
+);
+
+// The answers no turn of the agent's has taken in, by the event each stands on: an update
+// on the page is the task it opens, and one in a thread, where one reply answers several,
+// is its own delivery. One the harness handed back is the user's to send again.
+const waitingAtom = Atom.make((get)                      => {
+
+  const waits = ({ taken_in, reason }        ) =>
+    !taken_in || reason === "handed_back";
+  return new Set([
+    ...readWork(get).all.flatMap((item) =>
+      item.source.kind === "update" &&
+      "taken_in" in item &&
+      item.thread === null &&
+      waits(item          )
+        ? [item.id]
+        : [],
+    ),
+    ...readThreads(get).threads.flatMap(({ workflows }) =>
+      workflows.filter(waits).map(({ input }) => input),
+    ),
+  ]);
+});
+
+// How far the user's answer has got. Leaf keeps no delivery of an answer the agent has
+// finished with, so a logged answer that isn't waiting has been taken in. One this tab is
+// still sending names no event yet.
+const receiptAtom = Atom.family((id        ) =>
+  Atom.make((get)          => {
+    const record = readWork(get).byId.get(`widget:${id}`);
+    if (!record?.answered) return null;
+    const event = record.answer?.event;
+    return event && !get(waitingAtom).has(event.id) ? "delivered" : "sent";
   }),
 );
 
@@ -204,6 +241,7 @@ const askingAtom = Atom.family((id        ) =>
 const pageFactsOf = Atom.family((key          ) =>
   Atom.make((get)             => {
     const asking = key.checkAsking && key.id ? get(askingAtom(key.id)) : false;
+    const receipt = key.id ? get(receiptAtom(key.id)) : null;
     const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
     const refs                           = {};
     for (const target of key.targets) {
@@ -224,7 +262,7 @@ const pageFactsOf = Atom.family((key          ) =>
         if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
       }
     }
-    return { asking, changes, refs, labels };
+    return { asking, receipt, changes, refs, labels };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 
@@ -673,7 +711,7 @@ export const Options = Html.component({
     const config = groupConfig(props);
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
-    const { changes } = h.reads.facts;
+    const { changes, receipt } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -694,6 +732,7 @@ export const Options = Html.component({
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
+          receipt: choosable && checked ? receipt : null,
           word,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`

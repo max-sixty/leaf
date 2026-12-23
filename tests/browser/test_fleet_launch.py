@@ -7,7 +7,6 @@ the agent answers it in."""
 import base64
 import re
 
-import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_layout import solid_png
@@ -197,15 +196,15 @@ def test_a_request_stands_in_the_list_until_its_answer_is_resolved(browser, serv
     expect(empty).to_have_text("No other live pages")
 
 
-@pytest.mark.parametrize("act", ["close", "name the repository"])
-def test_new_session_takes_back_a_send_waiting_for_its_picture(browser, serve, act):
-    """The user sends the prompt while its picture uploads, then closes the dialog or
-    goes on filling it in: no session starts, and the words and the picture stay in the
-    prompt."""
+def test_new_session_takes_back_a_send_waiting_for_its_picture(browser, serve):
+    """The user sends the prompt while its picture uploads, then goes on filling the
+    dialog in, or closes it: each takes the send back, so no session starts as the
+    picture lands, and the words and the picture stay in the prompt."""
     page = open_page(browser, serve(FLEET, packages=["ui", "fleet"], reading=False))
     new = page.get_by_role("button", name="New session")
     dialog = page.get_by_role("dialog", name="New session")
     prompt = text_field(dialog, "Prompt", exact=True)
+    send = dialog.locator(".lf-compose-submit")
     new.click()
     expect(prompt).to_be_focused()
     page.keyboard.type(PROMPT)
@@ -214,21 +213,20 @@ def test_new_session_takes_back_a_send_waiting_for_its_picture(browser, serve, a
     dispatch_paste(prompt, solid_png(240, 120, (255, 128, 64)))
     holding(page, held, 1, "the pasted picture")
     page.keyboard.press("Enter")
-    if act == "close":
-        page.keyboard.press("Escape")
-        expect(dialog).to_be_hidden()
-    else:
-        dialog.get_by_label("Repository").fill("leaf")
-        # The picture lands above the form's other fields, so the user goes back to the
-        # prompt, which it leaves where it stands.
-        prompt.click()
+    expect(send).to_have_attribute("aria-busy", "true")
+    dialog.get_by_label("Repository").fill("leaf")
+    expect(send).not_to_have_attribute("aria-busy", "true")
+    prompt.click()
+    page.keyboard.press("Enter")
+    expect(send).to_have_attribute("aria-busy", "true")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         held.pop().continue_()
     rendered(page)
     round_trip(page)
     kinds = [event["kind"] for event in events_model.read_events(serve.page_dir)]
     assert "action" not in kinds
-    if act == "close":
-        new.click()
+    new.click()
     expect(prompt).to_have_js_property("value", PROMPT)
     expect(dialog.locator(".lf-compose-media-item")).to_have_count(1)

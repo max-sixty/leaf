@@ -695,9 +695,10 @@ const datumLabel = (key        ) => {
 };
 
 // Where a key the diff hasn't drawn stands (`standIn`, an option of `defineWidget`): on
-// its file's head, as a folded file shows its head alone. A line the file no longer
-// holds, such as a removed line put back, is gone from there. A file the data can't
-// parse keeps every line it held. The data is parsed as the view's is (`recordsOf`).
+// its file's head, as a folded file shows its head alone, or, for an address by number
+// (`source`), on the row drawn for its line. A line the file no longer holds, such as a
+// removed line put back, is gone from there. A file the data can't parse keeps every line
+// it held. The data is parsed as the view's is (`recordsOf`).
 const standIn = (key        , data             ) => {
   const records = recordsOf(data);
   if (!records || !("files" in records)) return [key];
@@ -712,8 +713,11 @@ const standIn = (key        , data             ) => {
   );
   if (!coordinate || !entry) return [];
   const head = fileKey(entry.path);
-  const held = !entry.parsed || numbered(entry.parsed, coordinate);
-  return held ? [key, head] : [head];
+  if (!entry.parsed) return [key, head];
+  if (!coordinate.source)
+    return numbered(entry.parsed, coordinate) ? [key, head] : [head];
+  const line = findDiffLine(sourceLines(entry.parsed), coordinate);
+  return line ? [key, lineKey(entry.parsed, line) , head] : [key, head];
 };
 
 export function patchHolds(patch                               , key        )          {

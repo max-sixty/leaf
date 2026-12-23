@@ -5621,6 +5621,7 @@ new file mode 120000
     ]:
         line = page.locator(f"lf-diff [data-lf-datum-label='{path} · {side} line 1']")
         expect(line).to_have_text(text)
+        key = line.get_attribute("data-lf-datum")
         comment = page.get_by_role(
             "button", name=f"Comment on {path} · {side} line 1", exact=True
         )

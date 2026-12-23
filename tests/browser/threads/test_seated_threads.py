@@ -1644,7 +1644,7 @@ def test_a_comment_being_written_on_a_diff_line_stays_there_as_the_line_moves(
         'return "new"'
     )
     assert box.evaluate("(box, kept) => box === kept", kept)
-    assert blurs(box) == []
+    assert blurs(box) == 0
     page.keyboard.type(" tr")
     expect(box).to_have_js_property("value", "Half tr a thought")
 

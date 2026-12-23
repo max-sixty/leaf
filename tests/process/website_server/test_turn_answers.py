@@ -270,9 +270,9 @@ class Provider:
 
         return Socket()
 
-    def first_turn(self, page_dir):
-        """The turn a first comment started, which has answered that comment."""
-        append_event(
+    def begin(self, page_dir):
+        """The turn a first comment started, that comment, and its delivery's id."""
+        comment = append_event(
             page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
         )
         prepared = website_server.prepare_codex_delivery(
@@ -283,7 +283,12 @@ class Provider:
         )
         self.rollout.started("app-server-turn")
         assert record_taken(prepared.payload, "hosted-thread", "app-server-turn")
-        answer_as_the_agent(prepared.payload["id"], "Done.")
+        return turn, comment, prepared.payload["id"]
+
+    def first_turn(self, page_dir):
+        """The turn a first comment started, which has answered that comment."""
+        turn, _, delivery = self.begin(page_dir)
+        answer_as_the_agent(delivery, "Done.")
         return turn
 
     def tool_step(self, capsys) -> str:
@@ -586,6 +591,40 @@ def test_a_comment_handed_to_a_turn_that_died_before_reading_it_gets_the_next_tu
             "cannot start": "startup_failed",
         }[next_turn]
     )
+    assert owed_answers(page_dir) == []
+
+
+@pytest.mark.parametrize("read", [False, True])
+def test_a_comment_rewritten_once_its_turn_began_is_answered_in_its_new_words(
+    page_dir, provider, capsys, read
+):
+    """A turn that ends before reading the visitor's new words leaves them to the next
+    turn, and says nothing of its own ending. One that read them and answered nothing
+    gets one failure answer, on the rewrite."""
+    stamp_version(page_dir)
+    turn, comment, _ = provider.begin(page_dir)
+    rewrite = append_command(
+        page_dir,
+        {
+            "kind": "edit",
+            "author": "user",
+            "message": comment["id"],
+            "text": "edit the title",
+        },
+    )
+    output = provider.tool_step(capsys)
+    if read:
+        provider.rollout.hooked(output)
+    provider.during = lambda delivery: answer_as_the_agent(delivery["id"], "Edited.")
+
+    provider.harness._run_follow_turn(turn)
+    provider.settle()
+
+    assert failures(page_dir) == ([rewrite["id"]] if read else [])
+    assert [
+        [event["text"] for batch in delivery["batches"] for event in batch["events"]]
+        for delivery in provider.started
+    ] == ([] if read else [["edit the title"]])
     assert owed_answers(page_dir) == []
 
 

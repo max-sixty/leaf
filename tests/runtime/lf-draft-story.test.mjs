@@ -308,7 +308,12 @@ test("a save keeps each paragraph the user changed and takes the agent's others"
   const change = (/** @type {string} */ from, /** @type {string} */ to) =>
     was.replace(from, to);
   for (const [name, own, now, merged] of [
-    ["the user changed nothing", was, change("Prices", "Rents"), change("Prices", "Rents")],
+    [
+      "the user changed nothing",
+      was,
+      change("Prices", "Rents"),
+      change("Prices", "Rents"),
+    ],
     ["the agent changed nothing", change("Jo", "Jo B"), was, change("Jo", "Jo B")],
     ["both made one change", `${was}\n\nBye.`, `${was}\n\nBye.`, `${was}\n\nBye.`],
     [

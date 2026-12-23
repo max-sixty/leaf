@@ -129,7 +129,7 @@ import {
   reactionsLayer,
 } from "./annotations/reactions.js";
 import { visualActionsLayer } from "./annotations/visual-actions.js";
-import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
+import { commentMarksLayer } from "./annotations/comment-marks.js";
 import { revealOnShrink } from "./readings/off-flow.js";
 import {
   pageGeometryLayer,
@@ -384,7 +384,6 @@ function createApplication({
     openPageThread,
     openPageMap,
     pageMapDialogContains,
-    marksFor: (get, id) => getService(CommentMarkSurface).marksFor(get, id),
     openInPanel: (id) => moveThread(id, "panel"),
     drawn,
     opening: { record, release, supplyCard },

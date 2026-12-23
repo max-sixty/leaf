@@ -218,11 +218,11 @@ const markReadingAtom = Atom.make((get): MarkReading => {
 const MarkReadingShare = UiAtom.share(markReadingAtom, { name: "CommentMarkReading" });
 
 /** A thread's marks: its passage's ranges, or the element parts it stands on. */
-const marksOf = (
-  reading: MarkReading,
-  id: string | null,
-): readonly (Element | Range)[] =>
-  id === null ? [] : (reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? []);
+const marksOf = (reading: MarkReading, id: string): readonly (Element | Range)[] =>
+  reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? [];
+/** The same, read through `get`, which follows the marks only for a thread. */
+export const marksFor = (get: AtomRead, id: string | null) =>
+  id === null ? [] : marksOf(get(markReadingAtom), id);
 
 // ---------- Where the pointer finds a mark ----------
 
@@ -405,8 +405,6 @@ type Surface = {
   /** Have the pointer and the location read again, the marks having moved under a
    *  still pointer, or onto or off the element the user's focus is on. */
   readonly reread: () => void;
-  /** A thread's marks, its passage's ranges or its element's parts, read through `get`. */
-  readonly marksFor: (get: AtomRead, id: string | null) => readonly (Element | Range)[];
 };
 
 /** The marks' reach into the page, the highlight registry and the pointer, which the
@@ -740,7 +738,6 @@ const surfaceLayer = Layer.effect(
       reread: () => {
         for (const ask of rereads) ask();
       },
-      marksFor: (get, id) => marksOf(get(markReadingAtom), id),
     });
   }),
 );

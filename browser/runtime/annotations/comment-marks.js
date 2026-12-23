@@ -218,11 +218,11 @@ const markReadingAtom = Atom.make((get)              => {
 const MarkReadingShare = UiAtom.share(markReadingAtom, { name: "CommentMarkReading" });
 
 /** A thread's marks: its passage's ranges, or the element parts it stands on. */
-const marksOf = (
-  reading             ,
-  id               ,
-)                               =>
-  id === null ? [] : (reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? []);
+const marksOf = (reading             , id        )                               =>
+  reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? [];
+/** The same, read through `get`, which follows the marks only for a thread. */
+export const marksFor = (get          , id               ) =>
+  id === null ? [] : marksOf(get(markReadingAtom), id);
 
 // ---------- Where the pointer finds a mark ----------
 
@@ -370,8 +370,6 @@ const LocatedSchema = Schema.Struct({
   ring: Schema.NullOr(elementRef()),
   pointed: Schema.NullOr(Schema.String),
 });
-
-
 
 
 
@@ -740,7 +738,6 @@ const surfaceLayer = Layer.effect(
       reread: () => {
         for (const ask of rereads) ask();
       },
-      marksFor: (get, id) => marksOf(get(markReadingAtom), id),
     });
   }),
 );

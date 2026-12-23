@@ -2,25 +2,57 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   advanceCardIntent,
+  decideCardTransition,
   findThreadEntry,
   pickThreadEntryForTarget,
-  placeCard,
-  readCard,
   resolveCard,
 } from "/runtime/annotations/annotation-overlay/margin-place.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { AtomRegistry } from "/vendor/effect-ui.js";
+import { servedMessage, servedState, servedThread } from "../served.mjs";
 
-const { cardChoice } = await import("/runtime/records/thread/destination.js");
+const { replyContext } = await import("/runtime/records/drafts.js");
+const { engagedAtom } = await import("/runtime/records/editor-sessions.js");
+const { leaveMargin } = await import("/runtime/records/thread/destination.js");
+const { threadStateAtom } = await import("/runtime/records/thread/state.js");
+const { seatedThreadsAtom } = await import("/runtime/records/thread/outlets.js");
 
-// What becomes of the card's thread as the inventory changes: the margin reads how the
-// inventory stands for it (`readCard`), the opening chooses (`cardChoice`), and the card
-// is placed for the choice (`placeCard`). `standing` is the thread as the log reads it.
-const decide = ({ standing = null, editing = false, ...args }) => {
-  const reading = readCard(args);
-  const thread = standing && {
-    resolved: Boolean(standing.resolved),
-    seated: args.seated.has(standing.id),
-  };
-  return placeCard(cardChoice(reading.entries, thread, editing), reading, args.posture);
+// The margin's decision with the opening's own reading of the card's thread
+// (`leaveMargin`), which `standing` states as the log does, and `editing` as a reply the
+// user writes in it.
+const decide = ({ standing, editing = false, ...args }) => {
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [
+                servedThread(
+                  [servedMessage(standing.id, { kind: "comment", author: "user" })],
+                  { resolved: standing.resolved },
+                ),
+              ],
+            },
+          },
+        },
+      },
+    }),
+  );
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [threadStateAtom, readAtom(threadStateAtom)],
+      [seatedThreadsAtom, new Map([...args.seated].map((id) => [id, {}]))],
+      [engagedAtom, new Set(editing ? [replyContext(standing.id)] : [])],
+    ],
+  });
+  return decideCardTransition({
+    ...args,
+    leave: (inCard, next) =>
+      leaveMargin((atom) => registry.get(atom), args.prev.threadKey, inCard, next),
+  });
 };
 
 const threadItem = (id, key = id, attempt = undefined) => ({
@@ -157,7 +189,7 @@ test("findThreadEntry and pickThreadEntryForTarget match logged id, root key, an
   );
 });
 
-test("the margin and the opening decide the next thread and focus landing for stay, advance, seat, and close", () => {
+test("decideCardTransition decides both next thread and focus landing for stay, advance, seat, and close", () => {
   const sectionEntry = entryWithThreads("id:p1", "p1", [threadItem("t1")]);
   const stayedMoved = decide({
     prev: intentFor("id:p1@quote", "t1", 0),
@@ -170,7 +202,7 @@ test("the margin and the opening decide the next thread and focus landing for st
     accompaniesOnMove: () => true,
     controlFor: readyControl(true),
   });
-  assert.equal(stayedMoved.kind, "place");
+  assert.equal(stayedMoved.kind, "stay");
   assert.equal(stayedMoved.moved, true);
   assert.equal(stayedMoved.intent.entryKey, "id:p1");
   assert.equal(stayedMoved.intent.accompanies, true);
@@ -187,7 +219,7 @@ test("the margin and the opening decide the next thread and focus landing for st
     accompaniesOnMove: () => false,
     controlFor: readyControl(false),
   });
-  assert.equal(advancedFromCard.kind, "place");
+  assert.equal(advancedFromCard.kind, "advance");
   assert.equal(advancedFromCard.intent.threadKey, "t2");
   assert.equal(advancedFromCard.landing, "card");
 
@@ -202,7 +234,7 @@ test("the margin and the opening decide the next thread and focus landing for st
     accompaniesOnMove: () => false,
     controlFor: readyControl(false),
   });
-  assert.equal(advancedElsewhere.kind, "place");
+  assert.equal(advancedElsewhere.kind, "advance");
   assert.equal(advancedElsewhere.landing, "none");
 
   const seatedInOutlet = decide({
@@ -246,7 +278,7 @@ test("the margin and the opening decide the next thread and focus landing for st
   assert.deepEqual(yieldedNarrow, { kind: "yield" });
 });
 
-test("the opening lets a detached thread go open while the user is in the card or editing a reply", () => {
+test("decideCardTransition yields a detached thread while the user is in the card or editing a reply", () => {
   const base = {
     prev: intentFor("e1", "t1", 0),
     inventory: [],
@@ -293,50 +325,45 @@ test("the opening lets a detached thread go open while the user is in the card o
   );
 });
 
-test("the opening keeps a thread whose next step a fold hides, and closes where the card has nowhere to step", () => {
-  const entries = (next, overrides = {}) => ({
-    here: "gone",
-    room: true,
-    inCard: false,
-    next,
-    ...overrides,
-  });
-  const resolved = { resolved: true, seated: false };
+test("decideCardTransition unfolds the next thread's row before stepping on, and closes where it has nowhere to stand", () => {
+  const resolvedInPlace = (overrides) =>
+    decide({
+      prev: intentFor("e1", "t1", 0),
+      posture: "elsewhere",
+      inventory: [entryWithThreads("e1", "p1", [threadItem("t2")])],
+      targetThreadIds: ["t2"],
+      seated: new Set(),
+      standing: { id: "t1", resolved: true },
+      room: true,
+      accompaniesOnMove: () => false,
+      controlFor: readyControl(false),
+      ...overrides,
+    });
   assert.equal(
-    cardChoice(
-      entries({ key: "t2", state: "needs-unfold", moved: false }),
-      resolved,
-      false,
-    ),
-    "keep",
+    resolvedInPlace({
+      controlFor: () => ({ state: "needs-unfold", changed: false }),
+    }).kind,
+    "unfold",
   );
-  assert.equal(
-    cardChoice(entries({ key: "t2", state: "ready", moved: true }), resolved, false),
-    "advance",
+  assert.deepEqual(
+    resolvedInPlace({ controlFor: () => ({ state: "unavailable", changed: false }) }),
+    { kind: "close", landing: "none" },
   );
-  assert.equal(
-    cardChoice(
-      entries({ key: "t2", state: "ready", moved: true }, { room: false }),
-      resolved,
-      false,
-    ),
-    "close",
+  assert.deepEqual(
+    resolvedInPlace({
+      inventory: [entryWithThreads("e2", "p1", [threadItem("t2")])],
+      room: false,
+    }),
+    { kind: "close", landing: "none" },
   );
-  assert.equal(
-    cardChoice(
-      entries({ key: "t2", state: "unavailable", moved: false }),
-      resolved,
-      false,
-    ),
-    "close",
-  );
-  assert.equal(cardChoice(entries(null), null, false), "close");
-  assert.equal(
-    cardChoice(
-      { here: "unavailable", room: true, inCard: true, next: null },
-      null,
-      false,
-    ),
-    "close",
+  // The card's own row, which the page no longer draws.
+  assert.deepEqual(
+    resolvedInPlace({
+      posture: "in-card",
+      inventory: [entryWithThreads("e1", "p1", [threadItem("t1")])],
+      standing: { id: "t1", resolved: false },
+      controlFor: () => ({ state: "unavailable", changed: false }),
+    }),
+    { kind: "close", landing: "target" },
   );
 });

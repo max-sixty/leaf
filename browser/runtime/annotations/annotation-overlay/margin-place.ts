@@ -8,11 +8,9 @@
    so resolving or withdrawing it advances to the next thread at the same place. Which
    thread the card shows is the reading's. No inventory reading, thread record, or DOM
    node is stored in state; everything about where the thread stands now is derived from
-   the live inventory (`resolveCard`). As the inventory changes, the margin reads how it
-   stands for the card's thread (`readCard`), the thread opening chooses what becomes of
-   the thread, so the margin makes no second choice of which thread stays open
-   (records/thread/destination.js, `entriesChanged`), and the card's place and where the
-   user lands follow that choice (`placeCard`).
+   the live inventory (`resolveCard`), and `decideCardTransition` decides both the card's
+   next place and where focus lands, once the opening has said what becomes of a thread
+   the inventory no longer holds (records/thread/destination.js, `leaveMargin`).
 
    Resolve moves the card on to the next open thread at its passage, the one after the
    resolved thread in the card's count ("1/3"), else the one before, and stands the user
@@ -44,12 +42,7 @@ import type {
   ThreadChoice as Choice,
   ThreadItem as Item,
 } from "../../features/margin-model.js";
-import type {
-  CardChoice,
-  CardEntries,
-  ControlState,
-  SendFrame,
-} from "../../records/thread/destination.js";
+import type { leaveMargin, SendFrame } from "../../records/thread/destination.js";
 
 export type CardOrigin = Pick<
   SendFrame,
@@ -57,7 +50,8 @@ export type CardOrigin = Pick<
 >;
 
 /** The minimal user intent for an open margin card: plain data, no derived readings
- *  and no DOM nodes. */
+ *  and no DOM nodes. `route` is a token of the showing that asked for the card
+ *  (`show`, margin-card.js), which waits for the card to stand for it. */
 export type CardIntent = {
   readonly threadKey: string;
   readonly entryKey: string;
@@ -66,6 +60,7 @@ export type CardIntent = {
   readonly forced: boolean;
   readonly disclosed: boolean;
   readonly origin: CardOrigin | null;
+  readonly route: string | null;
 };
 
 /** The live derived reading of an open margin card against the current inventory. */
@@ -83,11 +78,20 @@ export type ResolvedCard = {
 /** Where focus stood before a margin pass (`in-card`, on its `opener`, or elsewhere). */
 export type FocusPosture = "in-card" | "on-opener" | "elsewhere";
 
-/** Where the card stands, and where the user lands, after a change of the inventory
- *  (`placeCard`). */
+/** Availability of the margin control an entry's card hangs from. */
+export type ControlState = "ready" | "needs-unfold" | "unavailable";
+
+/** One unified decision for what the open card shows and where focus lands after a
+ *  reading (`decideCardTransition`). */
 export type CardTransition =
   | {
-      readonly kind: "place";
+      readonly kind: "stay";
+      readonly intent: CardIntent;
+      readonly moved: boolean;
+      readonly landing: "none" | "opener";
+    }
+  | {
+      readonly kind: "advance";
       readonly intent: CardIntent;
       readonly moved: boolean;
       readonly landing: "none" | "card" | "opener";
@@ -195,6 +199,7 @@ export function advanceCardIntent(
       forced: prev.forced,
       disclosed: prev.disclosed,
       origin: null,
+      route: null,
     };
   }
   const nextEntry = pickThreadEntryForTarget(inventory, targetThreadIds, null, (id) =>
@@ -211,29 +216,24 @@ export function advanceCardIntent(
     forced: true,
     disclosed: false,
     origin: null,
+    route: null,
   };
 }
 
-/** Where the card would stand for one thread of the new inventory, and whether that
- *  is another entry than it stood at (`moved`). */
-type CardAt = {
-  readonly entry: Entry;
-  readonly intent: CardIntent;
-  readonly moved: boolean;
-  readonly control: { readonly state: ControlState; readonly changed: boolean };
-};
-/** How the margin's new inventory stands for the card's thread, for the opening's
- *  choice (`entries`), and where the card would stand (`at`): at the thread's own entry,
- *  else at the next thread at its place. */
-export type CardReading = { readonly entries: CardEntries; readonly at: CardAt | null };
-
-/** Reads it for the card's place `prev`, before the rail draws the new inventory. */
-export function readCard({
+/** Single decision owner for what an open margin card shows and where focus lands after a
+ *  reading: stay (in place or moved to another row), advance to the next thread at the
+ *  same passage/target, unfold a folded owner, yield (leave the thread open where the
+ *  card can't stand it, at phone width, in a widget's seat, or when it leaves the margin
+ *  while the user is in the card or editing a reply, which the reading of where the open
+ *  thread is drawn then puts in a seat or the floating panel;
+ *  records/thread/destination.js, `drawnAtom`), or close. */
+export function decideCardTransition({
   prev,
   posture,
   inventory,
   targetThreadIds,
   seated,
+  leave,
   room,
   accompaniesOnMove,
   controlFor,
@@ -243,17 +243,19 @@ export function readCard({
   inventory: readonly Entry[];
   targetThreadIds: readonly string[];
   seated: { readonly has: (id: string) => boolean };
+  leave: (inCard: boolean, next: string | null) => ReturnType<typeof leaveMargin>;
   room: boolean;
   accompaniesOnMove: (entry: Entry) => boolean;
   controlFor: (
     entry: Entry,
     options: { accompanies: boolean; forced: boolean },
   ) => { state: ControlState; changed: boolean };
-}): CardReading {
-  const inCard = posture === "in-card";
+}): CardTransition {
+  const closeLanding: "none" | "target" = posture === "in-card" ? "target" : "none";
   const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {
+    if (!room) return { kind: "yield" };
     const accompanies =
       resolved.moved && accompaniesOnMove(resolved.entry) ? true : prev.accompanies;
     const intent: CardIntent = resolved.moved
@@ -269,53 +271,53 @@ export function readCard({
         ? { ...prev, index: resolved.index }
         : prev;
     const control = controlFor(resolved.entry, intent);
+    if (control.state === "needs-unfold")
+      return {
+        kind: "unfold",
+        entry: resolved.entry,
+        transferOpenerFocus: posture === "on-opener",
+      };
+    if (control.state === "unavailable")
+      return { kind: "close", landing: closeLanding };
     return {
-      entries: { here: control.state, room, inCard, next: null },
-      at: { entry: resolved.entry, intent, moved: resolved.moved, control },
+      kind: "stay",
+      intent,
+      moved: resolved.moved,
+      landing: posture === "on-opener" && control.changed ? "opener" : "none",
     };
   }
-  const advanced = advanceCardIntent(prev, inventory, targetThreadIds, seated);
-  const found = advanced ? resolveCard(advanced, inventory, seated) : null;
-  if (!advanced || !found)
-    return { entries: { here: "gone", room, inCard, next: null }, at: null };
-  const moved = advanced.entryKey !== prev.entryKey;
-  const control = controlFor(found.entry, advanced);
-  return {
-    entries: {
-      here: "gone",
-      room,
-      inCard,
-      next: { key: advanced.threadKey, state: control.state, moved },
-    },
-    at: { entry: found.entry, intent: advanced, moved, control },
-  };
-}
 
-/** Where the card stands, and where the user lands, for what the opening chose
- *  (`CardChoice`): a thread kept, or one stepped on to, stands at its entry, unfolding a
- *  fold that hides its control; a user who stood on the card's opener goes to the
- *  control it hangs from now where that changed, and one who was in the card goes with
- *  a step into the card. A thread let go leaves the card, and a closed one lets a user
- *  who was in the card go beside its target. */
-export function placeCard(
-  choice: CardChoice,
-  { at }: CardReading,
-  posture: FocusPosture,
-): CardTransition {
-  if (choice === "yield") return { kind: "yield" };
-  if (choice === "close" || !at)
-    return { kind: "close", landing: posture === "in-card" ? "target" : "none" };
-  const onOpener = posture === "on-opener";
-  if (at.control.state === "needs-unfold")
-    return { kind: "unfold", entry: at.entry, transferOpenerFocus: onOpener };
+  const advanced = advanceCardIntent(prev, inventory, targetThreadIds, seated);
+  const found = resolveCard(advanced, inventory, seated);
+  const moved = advanced?.entryKey !== prev.entryKey;
+  const control =
+    advanced && found && (room || !moved) ? controlFor(found.entry, advanced) : null;
+  // The opening waits at its own thread while a fold hides the next one.
+  const folded = control?.state === "needs-unfold";
+  const next = folded
+    ? prev.threadKey
+    : control?.state === "ready"
+      ? advanced!.threadKey
+      : null;
+  const left = leave(posture === "in-card", next);
+  if (left === "stays") return { kind: "yield" };
+  if (left === "closes" || !advanced || !found || !control)
+    return { kind: "close", landing: closeLanding };
+  if (folded)
+    return {
+      kind: "unfold",
+      entry: found.entry,
+      transferOpenerFocus: posture === "on-opener",
+    };
+
   return {
-    kind: "place",
-    intent: at.intent,
-    moved: at.moved,
+    kind: "advance",
+    intent: advanced,
+    moved,
     landing:
-      choice === "advance" && posture === "in-card"
+      posture === "in-card"
         ? "card"
-        : onOpener && at.control.changed
+        : posture === "on-opener" && control.changed
           ? "opener"
           : "none",
   };

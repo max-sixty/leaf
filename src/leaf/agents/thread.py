@@ -655,8 +655,8 @@ def post_reply(
     until the task ends. ``running`` starts the newly opened task atomically
     in the same transaction with that status line.
 
-    ``resolve`` appends a `resolve` event in the same transaction (refused with
-    `--question`, `--task`, `--ephemeral`, or an asking widget).
+    ``resolve`` appends a `resolve` event in the same transaction (refused with an
+    asking widget).
 
     ``choices_owed`` makes the agent's own command owe the choices only the agent can
     make about the thread it writes in (`_compose_and_append`): Leaf's own writes,

@@ -316,7 +316,7 @@ function fit(box: HTMLElement, links: HTMLElement[], shown: Stand[], end: number
   if (needs(kept, sizes, line / 2) > track) {
     const full = sizes;
     sizes = heights(true);
-    for (let depth = 5; depth > 0 && needs(kept, sizes) > track; depth--)
+    for (let depth = 4; depth > 0 && needs(kept, sizes) > track; depth--)
       kept = kept.filter((stand) => depthOf(stand) < depth);
     if (needs(kept, sizes) > track) {
       const room = Math.max(2, Math.floor(track / Math.max(...sizes)));
@@ -342,7 +342,7 @@ function fit(box: HTMLElement, links: HTMLElement[], shown: Stand[], end: number
 }
 
 /** Keep the rows on the map, its lens and the section being read as the page has them,
- *  and ask `again` for the sections once one isn't on it. */
+ *  and ask `again` once a section or the scroller isn't the page's. */
 function follow(
   box: HTMLElement,
   { main, starts }: Atom.Type<ReturnType<typeof drawnAtom>>,
@@ -410,7 +410,8 @@ function follow(
   };
 
   const measure = () => {
-    if (!starts.every((start) => start.isConnected)) return again();
+    if (scrollerFor(main) !== scroller || !starts.every((start) => start.isConnected))
+      return again();
     const zero = scroller.scrollTop - (root ? 0 : scroller.getBoundingClientRect().top);
     const topOf = (node: Element) =>
       node === scroller ? 0 : node.getBoundingClientRect().top + zero;
@@ -482,7 +483,7 @@ const keyArgs = { id: Schema.String, maxLevel: Schema.Number };
 
 export const FollowPage = Mount.makeStream(
   "Toc.FollowPage",
-  { args: { ...keyArgs, keys: Schema.Array(Schema.String) } },
+  { args: keyArgs },
   (box: HTMLElement, initial, changes) =>
     Stream.callback<typeof TocMessage.Type, never, AtomRegistry.AtomRegistry>((queue) =>
       Effect.gen(function* () {
@@ -655,9 +656,7 @@ export const Toc = Html.component({
                   .on("focusout", ({ within }) =>
                     within ? undefined : TocMessage.Left(),
                   )
-                  .onMount(
-                    FollowPage({ ...keyOf(h.props), keys: rows.map(({ key }) => key) }),
-                  )
+                  .onMount(FollowPage(keyOf(h.props)))
                   .children(
                     h.span.class("lf-toc-window").attr("aria-hidden", "true"),
                     h.ol.children(rows.map(item)),

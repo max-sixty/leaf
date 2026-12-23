@@ -263,7 +263,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         display: block;
         top: 0;
       }
-      lf-toc a[aria-current="location"] + .lf-toc-marker {
+      lf-toc a[aria-current="location"] ~ .lf-toc-marker {
         border-color: var(--lf-ok);
         background: var(--lf-ok);
       }

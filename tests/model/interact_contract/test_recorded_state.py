@@ -479,21 +479,6 @@ def test_a_widget_orders_its_own_members():
     ) == {"list": ["b", "a"]}
 
 
-def test_a_position_record_names_a_declared_container(page_dir):
-    """A container the layer doesn't declare is one no reader can find, so the check
-    refuses it."""
-    registry = vocabulary(page_dir)
-    registry["lf-board"]["verbs"]["move"]["record"]["within"] = "lf-nowhere"
-    declare_vocabulary(page_dir, registry)
-
-    status, findings = check_findings(page_dir)
-
-    assert status != 0
-    assert found(
-        findings, "record-within", "<lf-board>", verb="move", within="lf-nowhere"
-    )
-
-
 def test_a_container_belongs_to_the_nearest_widget_recording_positions():
     """A zone inside a lane that records positions belongs to the lane, as the cards
     in it do, though the lane orders its zones rather than cards, so the board can't

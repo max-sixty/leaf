@@ -1060,14 +1060,14 @@ def test_the_key_docs_hold_to_the_keys_their_schema_admits(fact, admitted):
 def test_the_kernel_facts_are_not_a_layer_extension(page_dir, tmp_path, fact):
     """Python reads the running Leaf's kernel facts and the browser a copy generated
     from them, so a layer's change to one, even taking a member out, would reach
-    neither runtime; `page init` keeps the kernel's and says so."""
+    neither runtime, and `page init` keeps the kernel's."""
     overlay = tmp_path / ".leaf"
     overlay.mkdir(parents=True)
     shipped = vocabulary_model.load_registry(page_dir)[fact]
     member = next(key for key in shipped if key != "description")
     (overlay / "registry.json").write_text(json.dumps({fact: {member: None}}))
 
-    assert found(init_notes(page_dir), "fixed-kernel-fact", name=fact)
+    init_notes(page_dir)
     assert vocabulary_model.load_registry(page_dir)[fact] == shipped
 
 

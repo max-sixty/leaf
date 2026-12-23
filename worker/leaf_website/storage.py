@@ -78,6 +78,7 @@ from leaf.base.schema import (
     SESSION_FILES,
 )
 from leaf.base.state import record_name
+from leaf.log.event_log import read_events
 from leaf.log.file_changes import FileChanges
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.revision_activation import Activation
@@ -366,6 +367,10 @@ def _current(page_dir: Path) -> str:
     return hashlib.sha256(repr(stamps).encode()).hexdigest()
 
 
+def _last_seq(events: list[dict]) -> int:
+    return events[-1]["seq"] if events else 0
+
+
 def _record(page_dir: Path, blobs: _BlobSet) -> dict:
     """The record of the page's files (`_record_files`), into `blobs`."""
     record = {}
@@ -537,10 +542,12 @@ def save_drafts(
 class _Page:
     """What the server keeps of one page it publishes: the lock that runs its
     publications one at a time, the reading the store holds it at (`_current`, None
-    where that is unknown), whether a thread follows it, and the page's memory, which
-    keeps its activation answer (`revisioning.held_activation`)."""
+    where that is unknown), the last event it holds of the page's log, whether a thread
+    follows it, and the page's memory, which keeps its activation answer
+    (`revisioning.held_activation`)."""
 
     published: str | None
+    saved_seq: int
     memory: PageMemory
     lock: threading.Lock = field(default_factory=threading.Lock)
     followed: bool = False
@@ -554,9 +561,11 @@ class Publications:
 
     The server opens each page a request binds before the request reads or writes it
     (`open`), and settles it before answering (`settle`), so a write is answered only
-    once the store holds it, and failing to publish fails the request. A read waits
-    for no publication already under way, since the page's follower publishes what
-    the read shows. An opened page
+    once the store holds it, and failing to publish fails the request. A read is
+    answered during a publication, since the page's follower publishes what the read
+    shows, except where the log holds an event of the visitor's that the store doesn't:
+    a tab stops sending an event once a read shows it (`browser/runtime/host/delivery.ts`,
+    `deliver`), so a container that stopped then would lose it. An opened page
     is followed: a thread waits on changes to the files its record carries, and
     settles the page after each, so what the agent writes between requests reaches
     the store as it lands, as a development server publishes what an editor saves. A
@@ -631,14 +640,20 @@ class Publications:
     def settle(self, page_dir: Path, *, wait: bool = True) -> None:
         """Publish `page_dir` where it moved from what the store holds, and return
         once the store holds it. Without `wait`, return at once where a publication of
-        the page is under way, whose follower publishes what moved since. A page the
-        site doesn't serve is left alone."""
+        the page is under way, whose follower publishes what moved since, unless the
+        visitor has an event the store lacks. A page the site doesn't serve is left
+        alone."""
         page_dir = page_dir.resolve()
         if (root := self.roots.get(page_dir)) is None:
             return
         page = self._page(page_dir)
         if not page.lock.acquire(blocking=wait):
-            return
+            if not any(
+                event["author"] == "user" and event["seq"] > page.saved_seq
+                for event in read_events(page_dir)
+            ):
+                return
+            page.lock.acquire()
         try:
             self._publish(page_dir, root, page)
         finally:
@@ -657,7 +672,9 @@ class Publications:
                 # Asked under the lease, where no other read of the page can activate
                 # it again and replace the answer the capture used.
                 covered = held_activation(page_dir, source_readings(page_dir)[0])
+                captured_seq = _last_seq(transaction.events)
             _store(self.manifest["release"], publication, blobs)
+        page.saved_seq = captured_seq
         if covered is not None:
             page.published = reading
 
@@ -677,6 +694,7 @@ class Publications:
                 restored = self.roots[page_dir] in self.restored
                 page = self.pages[page_dir] = _Page(
                     published=None if restored else _current(page_dir),
+                    saved_seq=_last_seq(read_events(page_dir)),
                     memory=memory_of(page_dir),
                 )
             return page

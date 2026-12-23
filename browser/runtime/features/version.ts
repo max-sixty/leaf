@@ -388,8 +388,10 @@ const changedFiles = (doc: Document): readonly string[] =>
 function reloadFrames(doc: Document) {
   const changed = changedFiles(doc).map(decoded);
   if (!changed.length) return;
-  const isChanged = (address: string) =>
-    changed.some((path) => decoded(address).includes(path));
+  const isChanged = (address: string) => {
+    const name = decoded(address);
+    return changed.some((path) => name.includes(path));
+  };
   const reload = (frame: HTMLIFrameElement) => {
     // What a script or a link has put here since, unless the frame is sandboxed or lazy.
     const inside = frame.contentDocument;

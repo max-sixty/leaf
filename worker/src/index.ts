@@ -13,12 +13,14 @@
  * restores them and serves them on its own runtime, and a new protocol or format selects
  * new records. The maintainer chose this over a record per release, which reset every
  * visitor's comments, choices and agent thread at each deploy.
- * Every answer names the release of the code that gave it (`Leaf-Release`): the edge
- * its own, a container the one its image runs, and a saved response the one whose
- * container captured it, which the store serves only to that release. A session's
- * containers run the deployed image from the deploy's first request on (`LeafSession`),
- * so a tab reloads onto the deployed release at its first answer after the deploy
- * (`transport/server-client.js`).
+ * Every answer names its release (`Leaf-Release`), and a tab reloads at one that names
+ * another than its document's (`transport/server-client.js`). A deploy carries the
+ * release it replaces, and the edge answers a request that names a release it holds as
+ * that release, so a tab still opening as a deploy lands isn't reloaded. A document
+ * request names none, and gets the release the edge serves now (`answeringRelease`). A
+ * visitor's own page moves to the deployed release as their container does
+ * (`LeafSession`), and a saved response serves only the release whose container
+ * captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -56,7 +58,6 @@ import {
   readPublication,
   readPublicationCommit,
   sha256Hex,
-  STORE_FORMAT,
 } from "./storage";
 
 import { agentLog, dispatchAgentTask, prewarmContainer } from "./agent";
@@ -69,13 +70,14 @@ import {
 import { proxyModelRequest } from "./model-proxy";
 import {
   activeCookie,
-  activeFromCookie,
+  activeScope,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
   pageRoute,
   readBoundedText,
   releaseAssetRoute,
+  releasedPageRoot,
   sampleCorsHeaders,
   sampleHeaders,
   sampleObjectId,
@@ -91,6 +93,7 @@ export interface Env {
   ASSETS: Fetcher;
   PAGES: DurableObjectNamespace<LeafSession>;
   WEBSITE_EVENTS: AnalyticsEngineDataset;
+  CF_VERSION_METADATA: WorkerVersionMetadata;
   SOURCE_AGENT_RATE_LIMITER: RateLimit;
   MODEL_RATE_LIMITER: RateLimit;
   OPENAI_API_KEY: string;
@@ -135,9 +138,7 @@ const CONTAINER_ENV = {
 // A page's first write waits while its container boots and composes the page's layer,
 // CPU-bound work that takes about 8.7 s on `basic`'s 1/4 vCPU and 1.9 s on one vCPU.
 // Cloudflare bills CPU only as it is used, so the smallest custom instance, one vCPU
-// with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB. The
-// account's limit of 1,500 concurrent vCPU bounds how many run at once, the dev site's
-// included.
+// with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB.
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // How long a container keeps running after its visitor last did something, or their agent
 // last asked the model something (`LeafSession.alarm`). It is also the inactivity timeout,
@@ -155,6 +156,10 @@ const CONTAINER_POLL_MS = 100;
 // first, for this long.
 const CONTAINER_PLACING_MS = 15_000;
 const CONTAINER_PLACING_PAUSE_MS = 250;
+// An upload reaches Cloudflare's edges over some seconds, about 20 as measured on
+// leaf.page, and until then one browser's requests land on either version. So a version
+// opens, serving its own release, only once every edge should be running it.
+const SETTLING_MS = 2 * 60 * 1000;
 interface AcceptedEvent {
   event: Event;
   needsReply: boolean;
@@ -174,7 +179,7 @@ declare global {
 }
 
 /**
- * One visitor's session at one record scope (`recordScope`): their page records, and
+ * One visitor's session at one record scope (`SiteManifest`): their page records, and
  * the container that runs Leaf on them.
  *
  * The object chooses its container's image when it starts one, from the Worker
@@ -237,7 +242,7 @@ export class LeafSession extends DurableObject<Env> {
    * and the object can restart on newer code while a request the handler passed is on
    * its way. */
   async pageStore(request: Request): Promise<Response> {
-    const manifest = await siteManifest(new Request("https://leaf.page/"), this.env);
+    const { own: manifest } = await heldReleases(this.env);
     if (request.headers.get("Leaf-Release") !== manifest.release) {
       return new Response(`the page store serves release ${manifest.release}`, {
         status: 409,
@@ -305,7 +310,7 @@ export class LeafSession extends DurableObject<Env> {
     const container = this.ctx.container!;
     return Effect.gen(function* () {
       const { release } = yield* Effect.tryPromise({
-        try: () => siteManifest(new Request("https://leaf.page/"), self.env),
+        try: async () => (await heldReleases(self.env)).own,
         catch: (error) => error,
       });
       self.ctx.storage.kv.put(CONTAINER_RELEASE, release);
@@ -512,8 +517,13 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const manifest = await siteManifest(request, this.env);
     const url = new URL(request.url);
+    if (releasedPageRoot(url.pathname) !== null)
+      return (
+        (await releasedFile(request, this.env)) ??
+        new Response("not found", { status: 404 })
+      );
+    const { own: manifest } = await heldReleases(this.env);
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
     if (
       this.ctx.container?.running &&
@@ -652,15 +662,6 @@ export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
 
 function randomSessionId(): string {
   return hex(crypto.getRandomValues(new Uint8Array(16)));
-}
-
-// What a visitor's record is readable by: Leaf's page protocol for the page files, and
-// the store's own format for the tables holding them (`STORE_FORMAT`). Each scope has
-// its own durable record and container, so a deploy that keeps both keeps a visitor's
-// page, and one that moves either starts them on the published page. Container
-// replacement keeps the same record.
-function recordScope(manifest: SiteManifest): string {
-  return `${manifest.protocol}.${STORE_FORMAT}`;
 }
 
 function containerId(sessionId: string, scope: string): string {
@@ -821,40 +822,101 @@ function stampDelivery(
   if (reference !== undefined) headers.set("Leaf-Session-Reference", reference);
 }
 
-// The isolate keeps the manifest once a request has read it, and keeps no promise of
-// it: a promise settles only in the request that made it, so one shared while pending
-// never settles for the others once that request ends, as when its browser navigates
-// away, and every later request in the isolate fails.
-const manifests = new WeakMap<object, SiteManifest>();
-
-async function siteManifest(request: Request, env: Env): Promise<SiteManifest> {
-  const known = manifests.get(env.ASSETS as object);
-  if (known) return known;
-  const response = await env.ASSETS.fetch(
-    new Request(new URL("/_leaf/site.json", request.url)),
-  );
-  if (!response.ok) throw new Error(`site manifest returned ${response.status}`);
-  const manifest = (await response.json()) as SiteManifest;
-  manifests.set(env.ASSETS as object, manifest);
-  return manifest;
+/** A release whose files this version holds, and where they stand in its assets. */
+type HeldRelease = SiteManifest & { root: string };
+interface HeldReleases {
+  own: HeldRelease;
+  /** The release this version replaces, where the deploy carried it
+   * (`leaf-dev site carry`). */
+  replaced: HeldRelease | null;
 }
 
-// A fetched asset's headers are immutable, so this takes the one copy each stamped
-// edge answer makes; the stamps after it edit that copy in place.
-function stampedStaticResponse(
-  response: Response,
-  page: SitePage,
-  manifest: SiteManifest,
-): Response {
+// The isolate keeps the manifests once a request has read them, and keeps no promise of
+// them: a promise settles only in the request that made it, so one shared while pending
+// never settles for the others once that request ends, as when its browser navigates
+// away, and every later request in the isolate fails.
+const manifests = new WeakMap<object, HeldReleases>();
+
+async function heldReleases(env: Env): Promise<HeldReleases> {
+  const known = manifests.get(env.ASSETS as object);
+  if (known) return known;
+  const own = await readManifest(env, "");
+  const held = {
+    own,
+    replaced: own.carried === undefined ? null : await readManifest(env, own.carried),
+  };
+  manifests.set(env.ASSETS as object, held);
+  return held;
+}
+
+async function readManifest(env: Env, root: string): Promise<HeldRelease> {
+  const response = await env.ASSETS.fetch(
+    new Request(`https://leaf.page${root}/_leaf/site.json`),
+  );
+  if (!response.ok) throw new Error(`site manifest returned ${response.status}`);
+  return { ...((await response.json()) as SiteManifest), root };
+}
+
+/** Whether some edges may still run the version before this one. */
+function settling(env: Env): boolean {
+  return Date.now() < Date.parse(env.CF_VERSION_METADATA.timestamp) + SETTLING_MS;
+}
+
+/** The release that answers a request: the one it names, as a tab asking for its state
+ * names its document's, and otherwise the one this version serves now. */
+function answeringRelease(
+  request: Request,
+  env: Env,
+  { own, replaced }: HeldReleases,
+): HeldRelease {
+  const named = request.headers.get("Leaf-Release");
+  if (replaced === null || named === own.release) return own;
+  return named === replaced.release || settling(env) ? replaced : own;
+}
+
+// The file one release has at a public path. A fetched asset's headers are immutable, so
+// this takes the one copy each edge answer makes; the stamps after it edit that copy in
+// place.
+async function releaseAsset(
+  request: Request,
+  env: Env,
+  { root }: HeldRelease,
+  pathname: string,
+): Promise<Response> {
+  const url = new URL(request.url);
+  url.pathname = root + pathname;
+  const response = await env.ASSETS.fetch(new Request(url, request));
   const answer = new Response(response.body, response);
-  stampDelivery(answer.headers, page, manifest);
+  // The asset server sends a document asked for by its file name to its address.
+  const location = answer.headers.get("Location");
+  if (location !== null) answer.headers.set("Location", location.slice(root.length));
   return answer;
+}
+
+/** The file at a release's own address (`/_leaf-release/<release>/<page>/…`), or null
+ * where this version doesn't hold that release. Once the version is open its headers name
+ * its own release, so a tab that couldn't start on the one it replaces reloads onto it
+ * (`bootstrap.ts`). */
+async function releasedFile(request: Request, env: Env): Promise<Response | null> {
+  const { pathname } = new URL(request.url);
+  const { own, replaced } = await heldReleases(env);
+  for (const manifest of replaced === null ? [own] : [own, replaced]) {
+    const released = releaseAssetRoute(pathname, manifest);
+    if (released === null) continue;
+    const response = await releaseAsset(request, env, manifest, released.pathname);
+    stampDelivery(response.headers, released.page, settling(env) ? manifest : own);
+    response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
+    response.headers.set("Access-Control-Allow-Origin", "*");
+    response.headers.set("Access-Control-Expose-Headers", "*");
+    return response;
+  }
+  return null;
 }
 
 async function staticState(
   request: Request,
   env: Env,
-  manifest: SiteManifest,
+  manifest: HeldRelease,
   route: PageRoute,
   reference: string,
 ): Promise<Response> {
@@ -865,7 +927,7 @@ async function staticState(
   if (statePath === undefined) {
     return new Response("unknown page revision", { status: 400 });
   }
-  const url = new URL(statePath, request.url);
+  const url = new URL(manifest.root + statePath, request.url);
   const response = await env.ASSETS.fetch(new Request(url));
   if (!response.ok) return new Response("state unavailable", { status: 503 });
   const state = (await response.json()) as ServedState;
@@ -876,7 +938,7 @@ async function staticState(
   const answer = Response.json(state, {
     headers: {
       "Cache-Control": "no-cache",
-      Vary: "Leaf-Data-Version, Leaf-View-Revision",
+      Vary: "Leaf-Data-Version, Leaf-Release, Leaf-View-Revision",
       "Leaf-Session": "passive",
     },
   });
@@ -909,9 +971,14 @@ export default {
         },
       });
     }
-    const manifest = await siteManifest(request, env);
-    const releasedAsset = releaseAssetRoute(pathname, manifest);
-    if (releasedAsset !== null) {
+    const secure = url.protocol === "https:";
+    const cookie = request.headers.get("Cookie");
+    const existing = sessionFromCookie(cookie, secure);
+    const releases = await heldReleases(env);
+    const { own } = releases;
+    const { scope } = own;
+    const releasedRoot = releasedPageRoot(pathname);
+    if (releasedRoot !== null) {
       if (request.method === "OPTIONS")
         return new Response(null, {
           status: 204,
@@ -921,19 +988,27 @@ export default {
             "Access-Control-Allow-Headers": "*",
           },
         });
-      const assetUrl = new URL(request.url);
-      assetUrl.pathname = releasedAsset.pathname;
-      const response = stampedStaticResponse(
-        await env.ASSETS.fetch(new Request(assetUrl, request)),
-        releasedAsset.page,
-        manifest,
-      );
-      response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
-      response.headers.set("Access-Control-Allow-Origin", "*");
-      response.headers.set("Access-Control-Expose-Headers", "*");
-      return response;
+      const held = await releasedFile(request, env);
+      if (held !== null) return held;
+      // A session object moves to a new release before this edge does, and holds the
+      // files of the release whose document it gave the visitor.
+      if (
+        (request.method === "GET" || request.method === "HEAD") &&
+        existing !== null &&
+        activeScope(cookie, secure, releasedRoot) === scope
+      )
+        return env.PAGES.getByName(containerId(existing, scope)).fetch(request);
+      return new Response("not found", { status: 404 });
     }
-    const route = pageRoute(pathname, manifest);
+    let manifest = answeringRelease(request, env, releases);
+    let route = pageRoute(pathname, manifest);
+    const marked = route && activeScope(cookie, secure, route.root);
+    // An upload that moves the record scope leaves a visitor's own page behind, so their
+    // tab reloads onto the published one rather than reading a published state as its own.
+    if (marked !== scope && marked === manifest.scope) {
+      manifest = own;
+      route = pageRoute(pathname, manifest);
+    }
     if (route === null) {
       return env.ASSETS.fetch(request);
     }
@@ -978,6 +1053,10 @@ export default {
       // object gives for its stopped or lost container rather than Python.
       const headers = sampleHeaders(request.headers, fetched.headers);
       if (route.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
+      // The page showing the sample can be on another release (`showing`, below), and
+      // would reload at an answer that names the container's.
+      headers.delete("Leaf-Release");
+      headers.delete("Leaf-Layer");
       const { status, statusText } = fetched;
       const response = new Response(fetched.body, { status, statusText, headers });
       // Only the container can admit this capability. After admission, retain the
@@ -1001,11 +1080,7 @@ export default {
     )
       return new Response("leaf.page takes no posts from other sites", { status: 403 });
 
-    const secure = url.protocol === "https:";
-    const cookie = request.headers.get("Cookie");
-    const existing = sessionFromCookie(cookie, secure);
-    const scope = recordScope(manifest);
-    const active = activeFromCookie(cookie, secure, route.root, scope);
+    const active = marked === scope;
     const sessionId = existing ?? randomSessionId();
     const privateContainer = containerId(sessionId, scope);
     const reference = sessionReference(sessionId);
@@ -1060,11 +1135,11 @@ export default {
       route.resource !== "api" &&
       !privateDocument
     ) {
-      const response = stampedStaticResponse(
-        await env.ASSETS.fetch(request),
-        route,
-        manifest,
-      );
+      let response = await releaseAsset(request, env, manifest, pathname);
+      const other = manifest === own ? releases.replaced : own;
+      if (response.status === 404 && route.resource === "session" && other !== null)
+        response = await releaseAsset(request, env, other, pathname);
+      stampDelivery(response.headers, route, manifest);
       if (
         response.status !== 404 ||
         route.resource !== "session" ||
@@ -1084,6 +1159,15 @@ export default {
         }
         return response;
       }
+    }
+    // A published page opens its live sample in a container, which can be on a later
+    // release than the tab around an upload. The sample is of the container's own copy of
+    // the page, and its answer is the tab's release's, so opening a page with one doesn't
+    // reload it.
+    const showing = !active && route.inside === "api/samples";
+    if (showing) {
+      request = new Request(request);
+      request.headers.delete("Leaf-View-Revision");
     }
     const answered = env.PAGES.getByName(privateContainer).fetch(request);
     const handOver = async (response: Response) => {
@@ -1140,6 +1224,7 @@ export default {
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
+    if (showing) stampDelivery(answer.headers, route, manifest);
     // Showing a page's live samples writes nothing on it, so a published page stays one,
     // whose open tab asks no container for news. The same goes for a sample's release.
     if (request.method === "POST" && route.inside === "api/samples")

@@ -15,10 +15,9 @@
    neither is a box that a `data-lf-bound` no view draws bounds in CSS alone: nothing
    here searches the DOM for scrollers. Such a box scrolls as on any page. The browser's
    scroll anchoring keeps the user's line in it through a revision that updates the page
-   in place; one that reloads it keeps the offset of a box with an id (records/carry.js),
-   so rows added above move that line. The reading keys and the wheel find the box through CSS
-   (`scrollChainOf`, scroll-containers.js), and a landing in it brings its target into
-   view.
+   in place, and a reload starts it at its top. The reading keys and the wheel find the
+   box through CSS (`scrollChainOf`, scroll-containers.js), and a landing in it brings
+   its target into view.
    Containment follows the rendered tree, including assigned slots: a native message
    laid out by a package's shadow reader belongs to that reader's region.
 
@@ -210,6 +209,7 @@ export function registerReadingRegion({
     width: null,
     away: false,
   };
+  region.away = concealed(region);
   regions.set(id, region);
   byHost.set(host, [...(byHost.get(host) ?? []), region]);
   byBody.set(body, [...(byBody.get(body) ?? []), region]);
@@ -610,13 +610,18 @@ function measureRegions(asked: readonly RegionRegistration[] | null) {
     const scroller = effectiveScroller(region);
     const width = region.host.offsetWidth;
     // A region concealed when last measured, as a closed disclosure's, returns: its
-    // words stood in no scroller meanwhile, though one carried its box.
+    // words stood in no scroller meanwhile, though one carried its box. One concealed
+    // when it registered returns too, where it scrolls: it may have a place to take.
     const away = concealed(region);
     const handed = region.scroller !== null && region.scroller !== scroller;
-    if (region.scroller && (viewportChanged || !asSeen(region, scroller, width)))
+    if (
+      region.scroller
+        ? viewportChanged || !asSeen(region, scroller, width)
+        : region.away && !away && scroller === region.body
+    )
       shifted.push({
         region: regionRecord(region),
-        from: region.scroller,
+        from: region.scroller ?? scroller,
         to: scroller,
         returned: Boolean(region.away) && !away,
       });

@@ -3373,36 +3373,33 @@ describe("website page agent", () => {
     });
   });
 
-  it("settles a failed direct startup with a visible failure reply", async () => {
-    const sessionId = "08".repeat(16);
+  // What the container was asked, after it took a comment, where it answers each start
+  // from `starts` in turn.
+  async function agentAsked(starts: (() => Promise<Response>)[]) {
     const eventId = "09".repeat(16);
-    const attempt = "failed-start-attempt";
-    const containerFetch = vi
-      .fn()
-      .mockResolvedValueOnce(
-        Response.json({
+    const attempt = "a-start-that-fails";
+    const asked: unknown[] = [];
+    const containerFetch = vi.fn(async (request: Request) => {
+      const action = new URL(request.url).pathname.split("/_leaf/agent/")[1];
+      if (action === undefined)
+        return Response.json({
           ok: true,
           event: { id: eventId, attempt, kind: "comment", revision: 1 },
           needs_reply: true,
-          state: {
-            events: [{ id: eventId, attempt, kind: "comment", revision: 1 }],
-            activity: { answers: [eventId] },
-          },
-        }),
-      )
-      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
-      .mockResolvedValueOnce(
-        Response.json({ status: "appended", event: "10".repeat(16) }),
-      );
+        });
+      asked.push([action, await request.json()]);
+      return action === "start"
+        ? starts.shift()!()
+        : Response.json({ status: "appended", event: "10".repeat(16) });
+    });
     getByName.mockReturnValue({ fetch: containerFetch } as never);
     const waitUntil = vi.fn();
-
     const response = await worker.fetch(
       new Request("https://leaf.page/examples/triage-board/api/event", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Cookie: `__Host-leaf-page=${sessionId}`,
+          Cookie: `__Host-leaf-page=${"08".repeat(16)}`,
         },
         body: JSON.stringify({ kind: "comment", attempt }),
       }),
@@ -3410,14 +3407,34 @@ describe("website page agent", () => {
       executionContext(waitUntil),
     );
     await waitUntil.mock.calls[0][0];
-
     expect(response.status).toBe(200);
-    expect(containerFetch.mock.calls[2][0].url).toBe(
-      "http://container/examples/triage-board/_leaf/agent/fail",
-    );
-    expect(await containerFetch.mock.calls[2][0].json()).toEqual({
-      event: eventId,
-      failure: "startup_failed",
-    });
+    return { asked, event: eventId };
+  }
+
+  const lost = async (): Promise<Response> => {
+    throw new Error("Durable Object reset because its code was updated.");
+  };
+
+  it("starts the agent once more where an upload cut its start off", async () => {
+    const { asked, event } = await agentAsked([
+      lost,
+      async () => Response.json({ status: "started", thread: "thread-1" }),
+    ]);
+    expect(asked).toEqual([
+      ["start", { event }],
+      ["start", { event }],
+    ]);
+  });
+
+  it("answers a comment whose agent couldn't be started twice with a failure", async () => {
+    const { asked, event } = await agentAsked([
+      lost,
+      async () => new Response("unavailable", { status: 503 }),
+    ]);
+    expect(asked).toEqual([
+      ["start", { event }],
+      ["start", { event }],
+      ["fail", { event, failure: "startup_failed" }],
+    ]);
   });
 });

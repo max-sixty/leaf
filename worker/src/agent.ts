@@ -136,7 +136,14 @@ function runAgentTask(
       return yield* measuredAgentOperation(
         "container_start",
         params,
-        askContainer(env, params, { action: "start", event: params.eventId }),
+        // An upload can stop the container while it is starting the agent, which the edge
+        // sees only as a lost request. A second start never adds a turn beside the first:
+        // the container starts one under a lock for a comment that has none, and answers
+        // with the turn a comment already has (`attach` in `worker/leaf_website/server.py`),
+        // and a session has one container at a time.
+        askContainer(env, params, { action: "start", event: params.eventId }).pipe(
+          Effect.retry({ times: 1 }),
+        ),
       );
     }
     // The words the user gets belong to the adapter, which declares them beside the

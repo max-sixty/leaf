@@ -1669,7 +1669,7 @@ def test_a_shot_displays_custom_labels_verbatim_across_views(browser, serve):
     }
     source = leaf_page(
         "Labeled pair",
-        f'<h1>Labeled pair</h1><lf-shot id="labeled-pair" view="pair" '
+        f'<h1>Labeled pair</h1><lf-shot id="labeled-pair" '
         f'before-label="Current (1920×720)" after-label="Proposed: 50dvh + 1120px" '
         f'alt="card grid" before="{sources["before"]}" after="{sources["after"]}"></lf-shot>',
     )

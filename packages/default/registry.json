@@ -367,7 +367,7 @@
           "pattern": "\\S"
         },
         "view": {
-          "enum": ["slider", "pair", "pixels"]
+          "enum": ["slider", "pixels"]
         },
         "outlines": {
           "type": "boolean"

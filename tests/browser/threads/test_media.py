@@ -226,7 +226,7 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
             leaf_page(
                 "Images",
                 f"""<h1>Images</h1>
-                <lf-shot id="pair" view="pair" before="{before}" after="{after}" alt="the rail"></lf-shot>
+                <lf-shot id="pair" before="{before}" after="{after}" alt="the rail"></lf-shot>
                 <figure>{image.format(before, "Figure")}<figcaption>The figure</figcaption></figure>
                 <table><thead><tr><td></td><th scope="col">Light</th><th scope="col">Dark</th></tr></thead>
                 <tbody><tr><th scope="row">Before</th>

@@ -64,6 +64,7 @@
       "--lf-font-choice",
       "--lf-font-code",
       "--lf-font-compact",
+      "--lf-font-file",
       "--lf-font-fine",
       "--lf-font-heading",
       "--lf-font-message",

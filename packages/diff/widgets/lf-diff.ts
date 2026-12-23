@@ -3073,7 +3073,14 @@ function outputOf(props: DiffProps, derived: Derived): DataFileList | null {
     ...(props.singleFile && derived.active !== null ? { current: derived.active } : {}),
     files: derived.entries.map(({ path, record }) => {
       const said = status(record.operation);
-      return { path, key: fileKey(path), ...(said ? { status: said } : {}) };
+      const { additions, deletions } = record;
+      return {
+        path,
+        key: fileKey(path),
+        ...(said && { status: said }),
+        ...(additions !== undefined && { additions }),
+        ...(deletions !== undefined && { deletions }),
+      };
     }),
   };
 }

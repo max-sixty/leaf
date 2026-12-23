@@ -208,6 +208,10 @@ calmer red, save your best guess and put the control for it on the page, so that
 themselves and send you the value. They have the page open, so end the turn with its address
 and a line on what it doesn't say.
 
+**Each time the work moves on,** as when the user brings something new or work lands, reread
+the page and bring all of it up to date: open work and open questions fill the column, and
+finished work shrinks to its outcome, out of the way.
+
 **Once they answer in chat or a comment,** an approval included, first say what they decided,
 in your reply and on the page, its opening included, so that it no longer reads as waiting for
 them. Write `settled` on the widget that asked, such as its `lf-playground`: the question

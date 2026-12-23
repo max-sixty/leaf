@@ -285,7 +285,7 @@
     "refers": {
       "for": {}
     },
-    "instructions": "Every option is a mark beside its name in a frame, and options that are names alone join into a list. A name alone needs no `label`. Any other option’s `label` names it on the user’s list and isn’t drawn, so open it with its title in `<strong>`, then short facts, each in a `.lf-tag`, then its case in a `<p>`. Figures the options share go in an `.lf-facts` list, which stands at the option’s right. `recommended` marks the one you advise; give your reason in the group’s prose. `selected` sets a default. `for` names a section or work item the option is about, which must still make sense whatever is decided. `value` is what the option answers where another view shows the answer, such as a board’s column (`lf-board`)."
+    "instructions": "Every option is a mark beside its name in a frame, and options that are names alone join into a list. A name alone needs no `label`. Any other option’s `label` names it on the user’s list and isn’t drawn, so open it with its title in `<strong>`, then short facts, each in a `.lf-tag`, then its case in a `<p>`. Figures the options share go in an `.lf-facts` list, which stands at the option’s right. `recommended` marks the one you advise; give your reason in the group’s prose. `for` names a section or work item the option is about, which must still make sense whatever is decided. `value` is what the option answers where another view shows the answer, such as a board’s column (`lf-board`)."
   },
   "lf-code": {
     "description": "A source-code excerpt with syntax coloring, highlighted lines, line-anchored remarks, and a mark on the lines another widget is at.",

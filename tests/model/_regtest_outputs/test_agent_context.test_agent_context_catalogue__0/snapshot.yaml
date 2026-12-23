@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4509
-      handling_bytes: 3007
+      total_bytes: 4886
+      handling_bytes: 3384
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 5257
-      handling_bytes: 3126
+      total_bytes: 5634
+      handling_bytes: 3503
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 13414
+  delivery_clauses_distinct_total_chars: 13791
   typical_event_clause_chars:
-    comment_untitled: 2952
-    reply_titled: 3060
-    reaction_on_reply: 3663
+    comment_untitled: 3329
+    reply_titled: 3437
+    reaction_on_reply: 4040
     action_page_question: 1485
-    action_in_thread: 3111
+    action_in_thread: 3488
     resolve: 476
-    edit_rewrite: 3357
+    edit_rewrite: 3734
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -79,7 +79,7 @@ budget_summary:
     line_fork_idle: 998
     line_fork_running: 1059
     summary_fork: 2287
-    turn_end_check_static_without_page_text: 7694
+    turn_end_check_static_without_page_text: 7734
 
 delivery_clauses_index:
   c01:
@@ -237,7 +237,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c28:
-    chars: 2398
+    chars: 2775
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -543,13 +543,13 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5933
+    turn_end_check_md: 5973
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 6693
-    total_static_chars: 7694
+    writer_system: 6718
+    total_static_chars: 7734
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

@@ -1209,7 +1209,8 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
                 if width == 1400 and index == shown[-1]
                 else 0
             )
-            page.mouse.move(away, box["y"] + 2, steps=6)
+            # In one step, since a mark passed on the way would show its own words.
+            page.mouse.move(away, box["y"] + 2)
             expect(tooltip).to_be_hidden()
 
 

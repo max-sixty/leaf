@@ -16,6 +16,7 @@ from render_harness import (
     held_frames,
     hold_routes,
     leaf_page,
+    next_control,
     open_page,
     pane_scroll_behavior,
     regions_side_by_side,
@@ -953,7 +954,7 @@ def test_a_pane_shorter_than_its_footer_keeps_its_body_and_its_controls_in_reach
     expect(last).not_to_be_in_viewport()
     page.locator("#run").click()
     for _ in range(12):
-        page.keyboard.press("Tab")
+        page.keyboard.press(next_control(engine))
         if last.evaluate("el => el === document.activeElement"):
             break
     expect(last).to_be_focused()

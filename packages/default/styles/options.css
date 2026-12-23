@@ -164,7 +164,8 @@ lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
 }
 /* The option the page advises wears a chip after the name's last word, in the agent's blue,
  * since only the user picks in green. A card with no `strong` of its own floats it to the end
- * of the first line, which keeps the name level with the mark. An opening picture clears it.
+ * of the first line, which keeps the name level with the mark, or sets a wide opening picture
+ * under it.
  *
  * After a name, the chip is inline text opening with a zero-width space, which stays on the
  * name's line and takes the margin with it, so a chip that wraps starts at the name's edge.
@@ -180,15 +181,10 @@ lf-option:not([label])[recommended]::after {
   color: var(--lf-accent);
   font: var(--lf-font-chip);
 }
-lf-option[label][recommended]:not(:has(> strong)) {
-  &::before {
-    float: inline-end;
-    margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
-    padding-block: 0;
-  }
-  & > :is(figure, svg, img):is([part~="mark"] + *, :first-child) {
-    clear: inline-end;
-  }
+lf-option[label][recommended]:not(:has(> strong))::before {
+  float: inline-end;
+  margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
+  padding-block: 0;
 }
 /* A `dl.lf-facts` list docks at the card's end where the card holds it beside a measure
  * of about 46 characters, so figures align down the group, and stacks where it doesn't. */

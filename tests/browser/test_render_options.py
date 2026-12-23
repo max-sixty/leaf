@@ -3760,7 +3760,7 @@ def test_the_recommendation_stands_on_the_line_of_a_name_inside_the_authors_elem
 ):
     """Where a card has no `strong` of its own, its one chip ends the first line, and the
     name stands where a card without a chip has it, as does a later figure. A picture
-    that opens a card stands under the chip."""
+    that opens a card stands beside the chip where it fits, and under it otherwise."""
     shapes = {
         "row": '<div class="row"><strong class="name">Roll back</strong><b>0.33%</b></div>',
         "heading": '<h4 class="name">Roll back</h4><dl class="lf-facts"><dt>Cost</dt>'
@@ -3804,7 +3804,7 @@ def test_the_recommendation_stands_on_the_line_of_a_name_inside_the_authors_elem
             advised = page.locator(f"#{shape}-rec").evaluate(read)
             plain = page.locator(f"#{shape}-not").evaluate(read)
             assert (advised["advised"], plain["advised"]) == (True, False)
-            under = advised["chip"] if shape in ("picture", "drawing") else 0
+            under = advised["chip"] if shape == "drawing" else 0
             for part in ("name", "later"):
                 assert advised[part] == pytest.approx(plain[part] + under, abs=1), part
 

@@ -404,6 +404,24 @@ def filter_page(serve):
     return Built(live_url(serve(source)), serve.page_dir, source)
 
 
+PICK_PAGE = leaf_page(
+    "Pick",
+    '<h1 id="title">Pick</h1>'
+    + paragraphs(0, 30)
+    + '<lf-group id="design" label="Which design?"><h2 id="design-h">Which design?</h2>'
+    '<lf-options id="designs"><lf-option id="tidy"><strong>Tidy</strong>'
+    + paragraphs(0, 6, "tidy")
+    + '</lf-option><lf-option id="scale"><strong>Scale</strong></lf-option>'
+    "</lf-options></lf-group>" + paragraphs(30, 30),
+)
+
+
+def pick_page(serve):
+    """A question between screens of paragraphs, its first option long enough
+    that the window's foot can cut it above the floating panel."""
+    return Built(live_url(serve(PICK_PAGE)), serve.page_dir, PICK_PAGE)
+
+
 PAGES = {
     "thread": thread_page,
     "map": map_page,
@@ -417,6 +435,7 @@ PAGES = {
     "floating": floating_page,
     "deck": deck_page,
     "filter": filter_page,
+    "pick": pick_page,
 }
 
 # ---------------------------------------------------------------------------------
@@ -882,6 +901,17 @@ def put_pane(page, built):
     )
     scroll_settled(page, "#left-body")
     page.mouse.move(*ASIDE)
+
+
+def put_pick(page, built):
+    """The user picks an option the window's foot cuts, pressing what shows of it, and
+    leaves the pointer there."""
+    option = page.locator("#tidy")
+    height = option.bounding_box()["height"]
+    scroll_to(page, option, 900 - height / 2)
+    box = option.bounding_box()
+    page.mouse.click(box["x"] + box["width"] - 20, box["y"] + height / 4)
+    expect(option).to_have_attribute("selected", "")
 
 
 def put_on_me_row(page, built):
@@ -1389,6 +1419,7 @@ PLACES = [
         {"filter rows": "changes"},
         engines=BOTH_ENGINES,
     ),
+    Place("pick", "pick", put_pick, Found("#tidy"), {"page above": None}),
     Place(
         "on-me-row",
         "queue",
@@ -2055,7 +2086,6 @@ def held(still, message):
 
 ENGINES = {"browser": "chromium", "firefox_browser": "firefox"}
 
-REVISION_LANDING = "the revision's landing moves the message clicked 96px up"
 ON_SCREEN = "the paragraph read moves 67.4px down under the paragraph the revision adds"
 REMOVES = "the paragraph read moves 67.4px up into the paragraph the revision takes out"
 DIFF_READING = (
@@ -2071,8 +2101,6 @@ GROWN_AFTER_GLIDE = (
 # pass, and its strict mark then fails until its entry goes.
 MOVES_ON_MAIN = {
     "diff-reading-deletions-chromium": DIFF_READING,
-    "message-revision-above-chromium": REVISION_LANDING,
-    "message-revision-above-firefox": REVISION_LANDING,
     "reading-page-revision-on-screen-chromium": ON_SCREEN,
     "reading-page-revision-on-screen-firefox": ON_SCREEN,
     "smooth-reply-above-firefox": (

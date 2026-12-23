@@ -41,13 +41,15 @@
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace`
  * returns the user to it: the passage is found again by its words, so a place survives
  * what moved the pixels under it — a new revision, a resize, a view that was hidden
- * while its width changed. A focused destination where the user is (user-place.js,
- * `focusPlace`), and not riding a stuck box (dom/geometry.js, `stuckBox`), is the live place
- * while that gesture still holds focus in this region. Focus on the reading surface
- * itself keeps its passage as the place, and so
- * does focus on a container holding that passage, as a section a fragment landed on. The
- * destination's DOM identity stays local; serialized places and replaced elements use
- * the ordinary passage reading, and the node is held weakly, since a place can outlive
+ * while its width changed. Where the user stood on a control they could see
+ * (user-place.js, `focusPlace`), and not riding a stuck box (dom/geometry.js, `stuckBox`),
+ * the place holds that control too, live, while that gesture still holds focus in this
+ * region. A restore puts the words back first, so a control the box's edge cuts stays
+ * cut, and brings the control into view only where the user would lose sight of it. The
+ * control stands for the place where the words are gone. Focus on the reading surface
+ * itself, or on a container holding the passage, as a section a fragment landed on, adds
+ * no control. The control's DOM identity stays local; serialized places and replaced
+ * elements use the passage alone, and the node is held weakly, since a place can outlive
  * the document that drew it. A restore jumps rather than glides. It keeps the reader's
  * current disclosures and views: a landmark they concealed supplies no geometry. It
  * returns the reader to a place they had rather than choosing one, so it says where it
@@ -176,10 +178,10 @@ export type ReadingPlace = Partial<Anchor> & {
 type DrawnRun = { segments: Segment[]; boxes: DOMRect[] };
 
 // A live focused place belongs to this DOM, not a serialized history record. Its
-// symbol keeps that node out of JSON; the ordinary passage reading remains the
-// fallback when a replacement or a later gesture has given focus elsewhere. The node
-// and its reading surface are held weakly: a place outlives the revision that removes
-// them until the reader next records one.
+// symbol keeps that node out of JSON; the passage stands alone when a replacement or a
+// later gesture has given focus elsewhere. The node and its reading surface are held
+// weakly: a place outlives the revision that removes them until the reader next records
+// one.
 const FOCUSED_PLACE = Symbol("live focused place");
 const focusedPlace = (reading: ReadingPlace | null | undefined) => {
   const place = reading?.[FOCUSED_PLACE];
@@ -1161,9 +1163,8 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     };
   const bounds = readingBounds(region);
   const column = bounds && readerColumn(bounds, body);
-  // The block whose words name the place, so focus on a container the user reads
-  // through, such as a section a fragment landed on, names that passage rather than
-  // itself: only focus on what the passage is not inside, a control, is the place.
+  // The block whose words name the place. Focus on a container of it, such as a section
+  // a fragment landed on, adds no control.
   let named = null;
   // The first line at or below the edge, read down the blocks on screen in document
   // order. Where blocks stand side by side at that line, as columns do, the one across
@@ -1297,10 +1298,11 @@ const drawnQuote = (view: ReadingPlace) => {
   );
   return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
 };
-// What a place stands on now, found as `restorePlace` finds it: the live focused
-// destination, the drawing the edge cut, the passage's drawn words, or the drawn
-// section. `node` names it and `top` reads where the point it keeps stands. Null where the place has no landmark the page draws, so
-// only its own scroller's offset can take it.
+// What a place stands on now: the live focused destination, which stays with the user
+// where a change of layout parts it from the words, else what `restorePlace` lines up:
+// the drawing the edge cut, the passage's drawn words, or the drawn section. `node`
+// names it and `top` reads where the point it keeps stands. Null where the place has no
+// landmark the page draws, so only its own scroller's offset can take it.
 function landmarkOf(view: ReadingPlace) {
   const live = focusedPlace(view);
   if (live) return { node: live, top: () => shownBox(live).top };
@@ -1367,52 +1369,45 @@ export function restorePlace(
   const body = region?.body ?? pageDocument();
   const destination = focusedPlace(view);
   const currentLocation = destination && under(destination, body) ? destination : null;
-  // Within one scroller, live focus is the reading place. Across a handover,
-  // first preserve the passage's reading band, then keep that focus reachable.
-  if (!currentLocation || !sameScroller(view, box)) {
-    if (view.end) {
-      scrollToEnd(box);
-    } else if (view.start && sameScroller(view, box)) {
-      setScroll(box, { top: 0 });
-    } else {
-      const band = landingBand(box);
-      if (!band) return;
-      const boxTop = band.top;
-      // Restoration keeps the reader's disclosures and chosen views: a landmark
-      // the user has since concealed supplies no geometry, and nothing reopens
-      // it. Explicit navigation reveals a destination before restoring a place.
-      const drawn = drawnPlace(view);
-      const segments = drawn && under(drawn.node, body) ? [] : drawnQuote(view);
-      if (drawn && under(drawn.node, body)) {
-        moveScrollerBy(box, drawn.top() - boxTop);
-      } else if (segments.length && view.quote) {
-        moveScrollerBy(box, segmentsBox(segments).top - boxTop - view.quoteTop);
-      } else if (!currentLocation) {
-        // An unresolved or concealed passage leaves live focus as the precise
-        // destination; section and raw-offset fallbacks belong to readings without one.
-        const found = view.element
-          ? targetElement(resolveAnchor({ element: view.element }))
-          : null;
-        const section = found && drawsText(found) ? found : null;
-        if (section && view.element) {
-          // A section containing the scroller cannot align its contents by its
-          // outer rectangle. Keep the old offset only where it still fits.
-          if (under(box, section))
-            setScroll(box, {
-              top: rawOffsetFits(view, box) ? view.y : 0,
-            });
-          else
-            moveScrollerBy(
-              box,
-              shownBox(section).top - boxTop - Number(view.elementTop),
-            );
-        } else if (rawOffsetFits(view, box)) setScroll(box, { top: view.y });
-      }
+  if (view.end) {
+    scrollToEnd(box);
+  } else if (view.start && sameScroller(view, box)) {
+    setScroll(box, { top: 0 });
+  } else {
+    const band = landingBand(box);
+    if (!band) return;
+    const boxTop = band.top;
+    // Restoration keeps the reader's disclosures and chosen views: a landmark
+    // the user has since concealed supplies no geometry, and nothing reopens
+    // it. Explicit navigation reveals a destination before restoring a place.
+    const drawn = drawnPlace(view);
+    const segments = drawn && under(drawn.node, body) ? [] : drawnQuote(view);
+    if (drawn && under(drawn.node, body)) {
+      moveScrollerBy(box, drawn.top() - boxTop);
+    } else if (segments.length && view.quote) {
+      moveScrollerBy(box, segmentsBox(segments).top - boxTop - view.quoteTop);
+    } else if (!currentLocation) {
+      // An unresolved or concealed passage leaves live focus as the precise
+      // destination; section and raw-offset fallbacks belong to readings without one.
+      const found = view.element
+        ? targetElement(resolveAnchor({ element: view.element }))
+        : null;
+      const section = found && drawsText(found) ? found : null;
+      if (section && view.element) {
+        // A section containing the scroller cannot align its contents by its
+        // outer rectangle. Keep the old offset only where it still fits.
+        if (under(box, section))
+          setScroll(box, {
+            top: rawOffsetFits(view, box) ? view.y : 0,
+          });
+        else
+          moveScrollerBy(box, shownBox(section).top - boxTop - Number(view.elementTop));
+      } else if (rawOffsetFits(view, box)) setScroll(box, { top: view.y });
     }
   }
-  // A restored passage or end can carry its focused control beyond the new
-  // viewport. Nearest reveal changes nothing when the destination already fits.
-  if (currentLocation)
+  // Asked whether the user still sees any of it, not whether it shows whole: a control
+  // the edge already cut would otherwise scroll the words they read.
+  if (currentLocation && focusPlace() !== currentLocation)
     scrollIntoView(currentLocation, {
       block: "nearest",
       kept: true,

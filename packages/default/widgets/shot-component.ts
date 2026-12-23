@@ -30,10 +30,9 @@
  * Pair chooses the orientation that gives both images the larger scale. A bounded
  * host supplies the height; stacked frames in flow fit the screen below the toolbar.
  * In ordinary flow it takes only the height its windows need; the toolbar stays
- * in place while content below follows the images. Fit recalculates for that
- * layout; 100% retains the captured CSS
- * scale, or bitmap pixels when no `density` is stated. The reader's inspection
- * choices, the view, scale, full frame, outlines and the divider's position, are how
+ * in place while content below follows the images. This module states the captures'
+ * sizes and shot.css fits them. 100% retains the captured CSS scale, or bitmap pixels
+ * when no `density` is stated. The reader's inspection choices, the view, scale, full frame, outlines and the divider's position, are how
  * they look at the pair in this tab, not the document's application state. The tab
  * keeps each choice that differs from where the pair opens (the `inspection` member,
  * extending-leaf.md, "Where a widget keeps its state"), so a shot that mounts again, as one
@@ -63,15 +62,15 @@
  * whole until the new pair's reading and mask had loaded took a second set of queries,
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
  * script restating a pair in place reaches, so that path redraws instead.
- * The props are data: the pair's facts as its attributes state them. One stage Mount
- * (`ShotSurface`) measures the allocated room and reports layout changes; refusals
- * report through `ShowFailure`.
+ * The props are data: the pair's facts as its attributes state them. Refusals report
+ * through `ShowFailure`.
  * Pair's images are original-image links using the shared viewer; dragging or
  * scrolling them never opens the viewer. Image options holds scale, outlines and the
  * pixel key, so the row holds only the views and nothing there reads as a fourth one.
  * Print shows both complete original images. */
 import {
   AsyncResult,
+  Command,
   Component,
   Effect,
   Html,
@@ -81,6 +80,7 @@ import {
   Option,
   Query,
   Queue,
+  Renderer,
   Schema,
   Slider,
   Stream,
@@ -101,12 +101,7 @@ import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
-import {
-  cancelRender,
-  nextFrame,
-  nextRender,
-  sizeObserver,
-} from "/runtime/lib/frame-pass.js";
+import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -117,8 +112,6 @@ import {
   describeDifference,
   paperOf,
 } from "./image-difference.js";
-import { fitShotGeometry } from "./shot-geometry.js";
-import type { ShotGeometry } from "./shot-geometry.js";
 
 const View = Schema.Literals(["slider", "pair", "pixels"]);
 const Side = Schema.Literals(["before", "after"]);
@@ -167,20 +160,14 @@ const Mask = Schema.Struct({
   url: Schema.String,
   paper: Schema.NullOr(Schema.Struct({ color: Schema.String, scheme: Schema.String })),
 });
-const Room = Schema.Struct({
-  available: Schema.Number,
-  availableHeight: Schema.UndefinedOr(Schema.Number),
-  screenHeight: Schema.Number,
-  labelHeight: Schema.Number,
-  gap: Schema.Number,
-});
 const SourceGeometry = Schema.Struct({
   sourceWidth: Schema.Number,
   sourceHeight: Schema.Number,
   focus: Schema.UndefinedOr(Rectangle),
 });
 const Message = UiSchema.TaggedEnum({
-  MeasuredRoom: { room: Room },
+  NamesMoved: { named: Schema.Boolean },
+  FitRead: { fit: Schema.NullOr(Schema.Number) },
   ViewChosen: { view: View },
   ScaleChosen: { scale: Scale },
   OptionsOpened: {},
@@ -391,12 +378,10 @@ export const shotQueries = Layer.suspend(() => {
   );
 });
 
-// One stage Mount measures the allocated room once a frame as the stage, toolbar or
-// window resizes (reading outside ResizeObserver delivery, since applying a fit can
-// change the observed height), and announces layout changes when the shot's source or
-// inspection mode changes.
-const ShotSurface = Mount.makeStream(
-  "WatchShotSurface",
+// The stage can keep its box while the frames in it move, so the shot says so when its
+// captures or the reader's inspection change.
+const AnnounceLayout = Mount.makeStream(
+  "AnnounceShotLayout",
   {
     args: {
       source: SourceGeometry,
@@ -406,69 +391,27 @@ const ShotSurface = Mount.makeStream(
     },
   },
   (stage: HTMLElement, _initial, changes) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.gen(function* () {
-        const signal = yield* Effect.abortSignal;
-        const host = stage.parentElement;
-        const toolbar = host?.querySelector<HTMLElement>(":scope > .lf-shot-toolbar");
-        let frame = 0;
-        const measure = () => {
-          const style = getComputedStyle(stage);
-          const padding =
-            parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-          const available =
-            stage.clientWidth -
-            parseFloat(style.paddingLeft) -
-            parseFloat(style.paddingRight);
-          if (available <= 0) return;
-          const gap = parseFloat(style.getPropertyValue("--lf-shot-gap")) || 0;
-          const label = stage.querySelector<HTMLElement>(".lf-shot-frame-label");
-          const labelHeight =
-            (label ? parseFloat(getComputedStyle(label).blockSize) : NaN) ||
-            (parseFloat(style.getPropertyValue("--lf-shot-label-height")) || 0) + gap;
-          const screen =
-            stage.ownerDocument.documentElement.clientHeight || window.innerHeight;
-          Queue.offerUnsafe(
-            queue,
-            Message.MeasuredRoom({
-              room: {
-                available,
-                availableHeight:
-                  style.getPropertyValue("--lf-holds-height").trim() === "1"
-                    ? stage.clientHeight - padding
-                    : undefined,
-                screenHeight: screen - (toolbar?.offsetHeight ?? 0) - padding,
-                labelHeight,
-                gap,
-              },
-            }),
-          );
-        };
-        const later = () => {
-          if (frame) return;
-          frame = nextRender(() => {
-            frame = 0;
-            measure();
-          });
-        };
-        const size = sizeObserver(later);
-        size.observe(stage);
-        if (toolbar) size.observe(toolbar);
-        window.addEventListener("resize", later, { passive: true, signal });
-        later();
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            cancelRender(frame);
-            size.disconnect();
-          }),
-        );
-        // Room measurements follow Leaf's own layout. Only the shot's intrinsic size,
-        // crop or inspection controls can change these args.
-        yield* Stream.runForEach(Stream.drop(changes, 1), () =>
-          Effect.sync(() => layoutChanged(host ?? stage)),
-        ).pipe(Effect.forkScoped);
-      }),
+    changes.pipe(
+      Stream.drop(1),
+      Stream.tap(() => Effect.sync(() => layoutChanged(stage))),
+      Stream.drain,
     ),
+);
+// Hears which of its two names shot.css shows a capture by, its frame's or the header's;
+// both captures' change together.
+export const WatchName = Mount.makeStream("WatchShotName", {}, (label: HTMLElement) =>
+  Stream.callback<Msg>((queue) =>
+    Effect.gen(function* () {
+      const size = sizeObserver(() =>
+        Queue.offerUnsafe(
+          queue,
+          Message.NamesMoved({ named: label.checkVisibility() }),
+        ),
+      );
+      size.observe(label);
+      yield* Effect.addFinalizer(() => Effect.sync(() => size.disconnect()));
+    }),
+  ),
 );
 // Works around Effect: `Slider` does not ignore non-primary `pointerdown` events.
 // A second finger must not start a drag or steal focus from the primary contact's
@@ -533,7 +476,10 @@ const decodeInspection = Schema.decodeUnknownOption(Inspection);
 
 const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
-  room: Schema.NullOr(Room),
+  /** Whether the frames show their captures' names, and the header doesn't. */
+  named: Schema.Boolean,
+  /** The share of a capture's own width Fit draws it at, as last read. */
+  fit: Schema.NullOr(Schema.Number),
   view: View,
   scale: Scale,
   full: Schema.Boolean,
@@ -557,7 +503,6 @@ export function inspectionOf(model: Model, props: Props) {
       .map((choice) => [choice, model[choice]]),
   );
 }
-const sameRoom = Schema.toEquivalence(Room);
 
 // What the view draws from: the frames the capture query holds, and the reading and
 // mask read for them.
@@ -580,6 +525,17 @@ function sourceOf(shown: Evidence, props: Props) {
 }
 const Trigger = Html.ref("shot-options", "button");
 const ScaleButton = Html.ref("shot-scale", "button");
+const ReadFit = Command.make("ReadShotFit", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const trigger = Option.getOrNull(yield* refs.lookup(Trigger));
+    if (!trigger) return Message.FitRead({ fit: null });
+    const style = getComputedStyle(trigger);
+    const read = (name: string) => parseFloat(style.getPropertyValue(name));
+    const width = read("--lf-shot-width");
+    return Message.FitRead({ fit: width ? read("--lf-shot-fit") / width : null });
+  }),
+);
 
 type Result<A> = AsyncResult.AsyncResult<A, string>;
 const valueOf = <A>(result: Result<A>) => Option.getOrNull(AsyncResult.value(result));
@@ -662,15 +618,16 @@ export const Shot = Html.component({
     const kept = Option.getOrUndefined(decodeInspection(props.kept?.inspection));
     const inspection = { ...opening(props), ...kept };
     return {
-      room: null,
+      named: false,
+      fit: null,
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
     };
   },
   update: {
-    MeasuredRoom: ($, { room }) =>
-      $.model.room && sameRoom(room, $.model.room) ? $ : $.evolve({ room }),
+    NamesMoved: ($, { named }) => (named === $.model.named ? $ : $.evolve({ named })),
+    FitRead: ($, { fit }) => $.evolve({ fit }),
     ViewChosen: ($, { view }) => {
       if (view === $.model.view) return $;
       const next: Model = {
@@ -695,10 +652,12 @@ export const Shot = Html.component({
         ),
       );
     },
-    OptionsOpened: ($) => $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
+    OptionsOpened: ($) =>
+      $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
     FullFrameChanged: ($, { full }) => {
       const next: Model = { ...$.model, full };
       return $.set(next).run(
+        ReadFit.make(),
         Kept.set(
           { id: $.props.id ?? "", name: "inspection", scope: $.props.scope },
           inspectionOf(next, $.props),
@@ -747,20 +706,28 @@ export const Shot = Html.component({
       ? inspected
       : { ...inspected, view: "pair", scale: "fit", pixelsVisited: false };
     const source = sourceOf(shown, h.props);
-    const geometry =
-      model.room &&
-      fitShotGeometry({
-        ...model.room,
-        ...source,
-        full: model.full,
-        actual: model.scale === "actual",
-        view: model.view,
-      });
-    // Each frame carries its own name where the header's two ends don't stand over them.
-    const named = !aligned || (model.view === "pair" && geometry?.layout === "stack");
+    const { focus } = source;
+    const crop = model.full ? undefined : focus;
+    const shape = crop ?? { width: source.sourceWidth, height: source.sourceHeight };
+    const sizes = shape.width
+      ? {
+          width: shape.width,
+          height: shape.height,
+          "source-width": source.sourceWidth,
+          "source-height": source.sourceHeight,
+          "crop-x": crop?.x ?? 0,
+          "crop-y": crop?.y ?? 0,
+          ...(focus && {
+            "focus-x": focus.x,
+            "focus-y": focus.y,
+            "focus-width": focus.width,
+            "focus-height": focus.height,
+          }),
+        }
+      : {};
     const frames = sides.map((side) =>
       h.children.frames(side, {
-        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, named) },
+        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt) },
       }),
     );
     // A refused pair draws no frames beside its refusal, nor a divider over none.
@@ -835,18 +802,6 @@ export const Shot = Html.component({
                   ),
             })
           : frames;
-    const style = geometry
-      ? Object.fromEntries([
-          ...Object.entries(geometry.lengths).map(([name, value]) => [
-            `--lf-shot-${name}`,
-            layoutPx(value),
-          ]),
-          ...Object.entries(geometry.props).map(([name, value]) => [
-            `--lf-shot-${name}`,
-            value,
-          ]),
-        ])
-      : {};
     return drawRoot(h, (root) =>
       root
         .class("lf-shotview")
@@ -854,14 +809,20 @@ export const Shot = Html.component({
           "data-lf-scroll-host": "capture",
           "data-lf-shot-mode": model.view,
           "data-lf-shot-scale": model.scale,
-          "data-lf-shot-layout": aligned ? geometry?.layout : "own",
-          "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
-          "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
+          "data-lf-shot-layout": aligned ? undefined : "own",
+          "data-lf-shot-focus": focus && !crop ? "" : undefined,
         })
-        .style(style)
+        .style(
+          Object.fromEntries(
+            Object.entries(sizes).map(([name, value]) => [
+              `--lf-shot-${name}`,
+              String(value),
+            ]),
+          ),
+        )
         .children(
-          toolbar(h, model, shown, optionsId, geometry, named, h.props),
-          // The stage's own mount measures it, so it scrolls the capture's reading region
+          toolbar(h, model, shown, optionsId, h.props),
+          // The stage has a mount of its own, so it scrolls the capture's reading region
           // from a part's layer beside that mount.
           ReadingRegions(h, {
             view: (regions) =>
@@ -876,7 +837,7 @@ export const Shot = Html.component({
                   "aria-description": shown.reading?.description,
                 })
                 .onMount(
-                  ShotSurface({
+                  AnnounceLayout({
                     source,
                     view: model.view,
                     scale: model.scale,
@@ -958,13 +919,15 @@ function shotFrame(
   model: Model,
   shown: Evidence,
   alt: string,
-  named: boolean,
 ) {
   const frame = h.div.class("lf-shotframe").attrs({
     ...generated,
     "data-lf-state": side,
     "data-lf-scroll-host": side,
   });
+  const name = h.div
+    .class("lf-shot-frame-label")
+    .attrs({ ...generated, "data-lf-state": side });
   return (
     model.view === "slider"
       ? frame.on("click", ({ button, alt: altKey, ctrl, meta, shift }) =>
@@ -974,10 +937,9 @@ function shotFrame(
         )
       : frame
   ).children(
-    h.div
-      .class("lf-shot-frame-label")
-      .attrs({ ...generated, "data-lf-state": side })
-      .children(caption(h, side, label, named)),
+    (side === "before" ? name.onMount(WatchName()) : name).children(
+      caption(h, side, label, model.named),
+    ),
     shotViewport(h, side, label, model, shown, alt),
   );
 }
@@ -1065,8 +1027,6 @@ function toolbar(
   model: Model,
   shown: Evidence,
   optionsId: string,
-  geometry: ShotGeometry | null,
-  named: boolean,
   props: Props,
 ) {
   const metadata = metadataOf(shown, props);
@@ -1077,7 +1037,7 @@ function toolbar(
       ? metadata.pixelRatio
         ? "Captured CSS size"
         : "One image pixel per CSS pixel"
-      : geometry && `Fit · ${Math.round(geometry.fitScale * 100)}%`;
+      : model.fit !== null && `Fit · ${Math.round(100 * model.fit)}%`;
   const options = h.div
     .attrs(offer("div", "lf-shotoptions lf-popover"))
     .attrs({
@@ -1147,7 +1107,7 @@ function toolbar(
     model.view === "slider" && model.position === position;
   const { alt, labels } = attributesOf(props);
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
-    caption(h, "before", labels.before, !named, alt, end(0)),
+    caption(h, "before", labels.before, !model.named, alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
       aligned &&
         radioGroup(h, {
@@ -1178,7 +1138,7 @@ function toolbar(
           aligned && options,
         ),
     ),
-    caption(h, "after", labels.after, !named, alt, end(100)),
+    caption(h, "after", labels.after, !model.named, alt, end(100)),
   );
 }
 

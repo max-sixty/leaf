@@ -601,6 +601,33 @@ def test_what_delivery_cannot_read_is_refused_at_each_door(
     assert refused.values["sheet"].startswith("<p style>")
 
 
+@pytest.mark.parametrize("door", ["page", "page-sample", "message-sample"])
+def test_a_sheet_delivery_refuses_reports_nothing_dropped(page_dir, door):
+    """A sheet delivery's reader refuses has its syntax error and nothing more: a
+    reparse past that error would report the rules it misreads as dropped."""
+    sheet = "<style>p { ] }</style>"
+    sample = f'<template id="practice" data-sample>{sheet}<h1>Child</h1></template>'
+    if door == "message-sample":
+        stamped(page_dir)
+        findings = command_findings(
+            "thread",
+            "create",
+            page_dir,
+            "--text",
+            f"Try:\n\n{sample}",
+            "--title",
+            "Agent thread",
+        )
+    else:
+        (page_dir / "index.html").write_text(
+            styled("", sample) if door == "page-sample" else styled("p { ] }")
+        )
+        _, findings = check_findings(page_dir)
+    assert [
+        (f.code, f.values["message"]) for f in findings if f.severity == "error"
+    ] == [("css-syntax", "Unmatched ]")]
+
+
 def test_a_message_is_refused_what_the_sanitizer_takes_out(page_dir, subtests):
     """An agent quotes markup in a message, and Markdown draws the tags in it. What the
     sanitizer takes out is refused until the quote shows it as words. A live sample's
@@ -649,6 +676,33 @@ def test_a_message_takes_the_advice_its_markup_draws_on_a_page(page_dir):
         "Agent thread",
     )
     assert [f.code for f in noted] == ["literal-markdown"]
+
+
+def test_a_dropped_declaration_is_advice(page_dir):
+    """A declaration a browser drops is one delivery's reader reads whole, so it
+    refuses nothing of Leaf's: the check reports it beside a passing result, and a
+    message carrying it is admitted with the same advice beside the command's result
+    (`styles.css_drops`)."""
+    (page_dir / "index.html").write_text(styled("p { color: red; broken; }"))
+    status, findings = check_findings(page_dir)
+    [dropped] = found(findings, "css-dropped")
+    assert (status, dropped.severity) == (0, "advice")
+    published_markup = (
+        '<template id="practice" data-sample><style>p { broken; }</style>'
+        "<h1>Child</h1></template>"
+    )
+    (page_dir / "index.html").write_text(PAGE)
+    stamped(page_dir)
+    noted = command_notes(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        f"Try:\n\n{published_markup}",
+        "--title",
+        "Agent thread",
+    )
+    assert [(f.code, f.severity) for f in noted] == [("css-dropped", "advice")]
 
 
 def test_a_sampled_thread_starts_as_its_source_log_leaves_it():

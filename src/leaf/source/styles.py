@@ -10,7 +10,8 @@ still parses it: a check that walks them (`css_stylesheet`), what a browser drop
 
 A sheet the parser can't read whole, as where it ends inside a string, can't be
 re-addressed or wrapped in a layer, so capture and composition refuse it
-(`css_syntax`). What only a browser drops, such as `broken;` in a sheet's rule, stands.
+(`css_syntax`). What only a browser drops, such as `broken;` in a sheet's rule, is
+advice (`css_drops`).
 
 Each stylesheet is parsed on its own, matching browser EOF recovery. Composition
 serializes that reading before adding wrappers, so a missing delimiter cannot put
@@ -75,9 +76,15 @@ def css_syntax(
     )
 
 
-def css_drops(source: str, sheet: str, declarations: bool = False) -> list[Finding]:
+@lru_cache(maxsize=512)
+def css_drops(
+    source: str, sheet: str, declarations: bool = False
+) -> tuple[Finding, ...]:
     """Each rule and declaration a browser drops from a sheet, since it doesn't parse,
-    as About this page lists them. `sheet` names the sheet to its author."""
+    as About this page and the checks list them. `sheet` names the sheet to its author.
+
+    Advice, by the maintainer's decision: delivery reads such a sheet whole, so
+    refusing it protects nothing of Leaf's."""
     found: dict[tuple, Finding] = {}
 
     def walk(nodes):
@@ -95,7 +102,7 @@ def css_drops(source: str, sheet: str, declarations: bool = False) -> list[Findi
     # The parser places an unfinished rule at its last token, so a comment after it
     # would move the line a finding names.
     walk(_parse_css(source, declarations, skip_comments=True))
-    return list(found.values())
+    return tuple(found.values())
 
 
 # How a sheet or module sets a custom property by name: a declaration, an `@property`,

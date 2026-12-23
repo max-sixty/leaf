@@ -96,7 +96,7 @@ from leaf.source.structure import (
     script_kind,
     splice,
 )
-from leaf.source.styles import CssReading, read_css
+from leaf.source.styles import CssReading, css_drops, read_css
 
 # The page's own declarations, which a revision captures beside its modules; the
 # layer they compose over is the reading Leaf's.
@@ -240,6 +240,18 @@ class RevisionArtifact:
     def executable(self) -> str:
         """The captured module graph's executable identity."""
         return json.loads(self.manifest)["executable"]
+
+
+def document_drops(document: SourceDocument) -> list[Finding]:
+    """`css_drops` for every sheet delivery rewrites in `document`
+    (`structure.delivered_sheets`), less those the capture refuses for a syntax error,
+    whose later rules the parser misreads."""
+    return [
+        finding
+        for css, sheet, declarations in delivered_sheets(document)
+        if not read_css(css, declarations).broken
+        for finding in css_drops(css, sheet, declarations)
+    ]
 
 
 def unanswered_media(refs, page_dir: Path) -> list[Finding]:

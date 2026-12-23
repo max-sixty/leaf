@@ -37,8 +37,12 @@ from leaf.source.registry.storage import IncompatibleLayer
 from leaf.source.revision_artifact import (
     RevisionArtifact,
     capture_artifact,
+    document_drops,
+    page_files,
+    resource_type,
 )
 from leaf.source.structure import SourceDocument
+from leaf.source.styles import css_drops, read_css
 from leaf.source.vocabulary import read_page_registry
 
 
@@ -83,6 +87,23 @@ def _source_bytes(page_dir: Path) -> tuple[bytes, Finding | None]:
             "not-utf8", values={"path": str(path), "error": str(error)}
         )
     return data, None
+
+
+def _page_file_drops(page_dir: Path) -> list[Finding]:
+    """What a browser drops from each stylesheet under `page/` (`styles.css_drops`), as
+    the document's own sheets get from `document_drops`. What delivery's reader can't
+    read in one, or a file that isn't UTF-8, the capture refuses."""
+    found = []
+    for path in page_files(page_dir):
+        if resource_type(path) != "text/css":
+            continue
+        try:
+            css = (page_dir / path.lstrip("/")).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not read_css(css).broken:
+            found.extend(css_drops(css, path))
+    return found
 
 
 def moved_threads(
@@ -273,6 +294,8 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
             artifact = capture_artifact(page_dir, document, registry)
         except ArtifactError as error:
             errors.extend(error.findings)
+    errors.extend(document_drops(document))
+    errors.extend(_page_file_drops(page_dir))
     notes = tuple(error for error in errors if not error.refuses)
     errors = [error for error in errors if error.refuses]
     revision = predecessor_reading(page_dir, data, events, artifact)

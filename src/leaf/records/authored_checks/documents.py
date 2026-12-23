@@ -60,6 +60,7 @@ from leaf.source.passages import JOINS_WORDS_TAGS, markdown_dialect
 from leaf.source.registry.contract import body_is_data
 from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.revision_artifact import (
+    document_drops,
     unanswered_media,
     uncaptured_errors,
 )
@@ -105,7 +106,13 @@ def _page_errors(
 
 
 def authored_document_checks(document, events, registry, thread_ids):
-    """The same authored-page gate for the root and each isolated child document."""
+    """The same authored-page gate for the root and each isolated child document.
+
+    The stylesheets a document's delivery rewrites, its children's among them, and
+    the files it names are read once for the whole document: by the capture
+    (`revision_artifact.capture_artifact`) and `source.check_source`'s
+    `document_drops`, or for a message no capture reads, by its gate
+    (`message_markup_findings`)."""
 
     return markup_findings(
         document, registry, lambda: _page_errors(events, document, registry, thread_ids)
@@ -310,6 +317,7 @@ def message_markup_findings(
         # logged.
         yield from sample_errors(page_dir, page, events, frag, registry, contracts)
         yield from uncaptured_sample_errors(page_dir, frag)
+        yield from document_drops(frag)
 
     return message_static_findings(frag, registry, own)
 

@@ -2437,7 +2437,7 @@ def screenshot_pixels(page: Page) -> None:
 def screenshot_views_keyboard(page: Page) -> None:
     """The comparison's chosen view holding keyboard focus."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).evaluate(
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).evaluate(
         "node => node.focus({focusVisible: true})"
     )
     page.keyboard.press("Shift")  # keyboard modality, which Chromium's focus reads
@@ -2463,7 +2463,7 @@ def dial_keyboard(page: Page) -> None:
 def screenshot_view_hover(page: Page) -> None:
     """An unchosen view under the pointer, beside the chosen one."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).hover()
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).hover()
 
 
 def dial_press(page: Page) -> None:

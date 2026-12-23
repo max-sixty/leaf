@@ -50,7 +50,7 @@ def test_render_check_keeps_departed_samples_invalid_outputs(
             for frame in page.frames[1:]:
                 frame.goto("about:blank")
 
-    findings, _, complete = _render_page(
+    findings, complete = _render_page(
         browser.unwatched,
         url,
         RENDER_VIEWPORT,

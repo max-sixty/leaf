@@ -31,7 +31,7 @@ vi.mock("cloudflare:workers", () => ({
 
 import worker, { LeafSession, SessionOutbound, type Env } from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
-import { activeCookie } from "../src/routing";
+import { activeCookie, SAMPLE_POLICY } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
 function executionContext(waitUntil = vi.fn()): ExecutionContext {
@@ -241,7 +241,12 @@ describe("product-site delivery", () => {
         {
           headers: {
             "Access-Control-Allow-Origin": "*",
+            "Clear-Site-Data": '"cookies"',
+            "Content-Security-Policy": "sandbox allow-same-origin allow-scripts",
+            ETag: '"1"',
             "Leaf-Session": "active",
+            Refresh: "0; url=https://example.com/",
+            "Service-Worker-Allowed": "/",
             "Set-Cookie": "parent-cookie-must-not-reach-the-child=1",
           },
         },
@@ -300,7 +305,16 @@ describe("product-site delivery", () => {
         );
         expect(response.status).toBe(method === "OPTIONS" ? 204 : 200);
         expect(response.headers.get("Set-Cookie")).toBeNull();
+        expect(response.headers.get("Clear-Site-Data")).toBeNull();
+        expect(response.headers.get("Refresh")).toBeNull();
+        expect(response.headers.get("Service-Worker-Allowed")).toBeNull();
         expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+        if (method === "GET") {
+          expect(response.headers.get("Content-Security-Policy")).toBe(SAMPLE_POLICY);
+          expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+          expect(response.headers.get("Content-Type")).toBe("application/json");
+          expect(response.headers.get("ETag")).toBe('"1"');
+        }
         // The container names no release, and the edge adds none of its own.
         expect(response.headers.get("Leaf-Release")).toBeNull();
         // The sample's own page is private; its release says nothing of the page round it.
@@ -328,6 +342,26 @@ describe("product-site delivery", () => {
     expect(pages.get.mock.calls.every(([value]) => value === id)).toBe(true);
     expect(waitUntil).not.toHaveBeenCalled();
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
+  });
+
+  it("answers no request for a service worker's script", async () => {
+    const pages = { idFromString: vi.fn(), get: vi.fn() };
+    const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
+    for (const path of [
+      "/leaf.js",
+      `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/page/worker.js`,
+    ]) {
+      const response = await worker.fetch(
+        new Request(`https://leaf.page${path}`, {
+          headers: { "Service-Worker": "script" },
+        }),
+        env,
+        executionContext(),
+      );
+      expect(response.status).toBe(404);
+    }
+    expect(pages.get).not.toHaveBeenCalled();
+    expect(getByName).not.toHaveBeenCalled();
   });
 
   it("never treats a routing reference outside a sample prefix as parent session identity", async () => {

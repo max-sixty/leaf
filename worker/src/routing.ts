@@ -126,6 +126,37 @@ export function sampleObjectId(inside: string): string | null {
   return SAMPLE_ROUTE.exec(inside)?.[1] ?? null;
 }
 
+/** `SAMPLE_POLICY` in `src/leaf/serving/http_security.py`: a sample keeps an origin of
+ * its own however it is opened. */
+export const SAMPLE_POLICY =
+  "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox " +
+  "allow-modals allow-downloads allow-pointer-lock";
+
+const SAMPLE_ANSWER = new Set([
+  "accept-ranges",
+  "cache-control",
+  "content-length",
+  "content-range",
+  "content-type",
+  "etag",
+  "last-modified",
+  "vary",
+]);
+
+/** The headers of a sample's answer. A visitor's agent can change whatever its container
+ * answers, and anyone can open the sample's address, so the Worker sets the policy itself
+ * and passes on only the container's headers that describe the body, and Leaf's own. */
+export function sampleHeaders(requestHeaders: Headers, answered: Headers): Headers {
+  const headers = new Headers({
+    ...sampleCorsHeaders(requestHeaders),
+    "Content-Security-Policy": SAMPLE_POLICY,
+    "X-Content-Type-Options": "nosniff",
+  });
+  for (const [name, value] of answered)
+    if (name.startsWith("leaf-") || SAMPLE_ANSWER.has(name)) headers.set(name, value);
+  return headers;
+}
+
 /** CORS headers allowing an opaque sample frame to read every HTTP result
  * (`sample_cors_headers` in `src/leaf/serving/http_security.py`). */
 export function sampleCorsHeaders(requestHeaders: Headers): Record<string, string> {

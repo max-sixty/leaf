@@ -729,6 +729,58 @@ def test_words_change_wherever_they_stand(browser, serve):
     expect(card.locator("del")).to_have_text(["Ana", "Monday"])
 
 
+def test_a_drawing_changes_as_its_source_does(browser, serve):
+    """What the page draws from its source, such as a picture, a chart or a control, is
+    marked where its author wrote it anew. One whose lines alone are broken differently,
+    or whose file only the new revision's address serves, is unchanged."""
+
+    def drawing(width, name=""):
+        return f'<svg {name} viewBox="0 0 9 9" width="60"><path d="M0 0H{width}V9z"/></svg>'
+
+    picture = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>'
+    before = leaf_page(
+        "Drawn",
+        f"""
+<h1 id="t">Drawn</h1>
+<figure>{drawing(3, 'id="drawn"')}</figure>
+<p>One.</p>
+<div>{drawing(5)}</div>
+<p>Two.</p>
+<div><img id="picture" src="/page/a.svg" alt="A"></div>
+<p>Three.</p>
+<div><img id="same" src="/page/b.svg" alt="B"></div>
+<p id="line">A line with {drawing(4, 'id="inline"')} in it.</p>
+<p>Between.</p>
+<lf-chart id="chart"><pre>{{ariaLabel: "c", marks: [Plot.barY([3, 2])]}}</pre></lf-chart>
+<p>Four.</p>
+<lf-chart id="reflowed"><pre>{{ariaLabel: "r", marks: [Plot.barY([3, 2])]}}</pre></lf-chart>
+<p>Five.</p>
+<label>Size <input id="size" type="range" min="0" max="9" value="2"></label>
+<p>Six.</p>
+""",
+    )
+    url = live_url(serve(before, page_files={"a.svg": picture, "b.svg": picture}))
+    (serve.page_dir / "page" / "c.svg").write_text(picture)
+    revise(
+        serve.page_dir,
+        ("M0 0H3V9z", "M0 0H8V9z"),
+        ("M0 0H5V9z", "M0 0H7V9z"),
+        ("/page/a.svg", "/page/c.svg"),
+        ("M0 0H4V9z", "M0 0H6V9z"),
+        ('"c", marks: [Plot.barY([3, 2])]', '"c", marks: [Plot.barY([3, 5])]'),
+        ('"r", marks:', '"r",\n  marks:'),
+        ('value="2"', 'value="7"'),
+    )
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    marked = page.locator("main [data-lf-ins-block]")
+    expect(marked).to_have_count(6)
+    assert marked_ids(page) == ["drawn", "", "picture", "inline", "chart", "size"]
+    expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
+        "aria-label", "6 changes since v1"
+    )
+
+
 def test_a_change_s_card_reads_it_in_order(browser, serve):
     """A change's card reads it in the order the reader met it: a paragraph the revision
     took out between two it edited stands struck between their word diffs, and a new

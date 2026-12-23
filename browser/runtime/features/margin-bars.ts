@@ -112,6 +112,7 @@ import { leafSurface } from "../readings/passages.js";
 import { inkedBox, markedBox, scrollContainer } from "../dom/geometry.js";
 import { markRoom } from "../readings/mark-room.js";
 import { union } from "../lib/rect.js";
+import { DRAWING } from "../lib/shown-box.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { onPressAway } from "../dom/press.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -152,15 +153,17 @@ const inked = (target: Element, rect: Box): Box => inkedBox(target) ?? rect;
 // (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
 // target draws and round each box about it whose marks reach the lane
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
-// right-to-left text, and outside its table's marks for a cell, so the bar stands in the
-// margin rather than in the cell before it. A target with no room before it, such as a
+// right-to-left text, and outside its table's marks for a cell or its line's for a
+// drawing among words, so the bar stands in the margin rather than on the cell or word
+// before it. A target with no room before it, such as a
 // site header standing at the window's edge beside `main`, keeps its bar inside the
 // window, over its own edge.
 export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
-  const table = target.closest("table");
-  const edge = (table && markedBox(table)) ?? { left: Infinity, right: -Infinity };
+  const line = target.matches(DRAWING) ? target.parentElement : null;
+  const around = target.closest("table") ?? (line?.textContent.trim() ? line : null);
+  const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
   const left = target.matches(":dir(rtl)")
     ? Math.min(
         Math.max(box.right + room.right, edge.right) + CLEAR,

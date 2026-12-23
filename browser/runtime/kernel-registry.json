@@ -24,6 +24,7 @@
       "--lf-block-control-inset",
       "--lf-block-frame",
       "--lf-border",
+      "--lf-bottom",
       "--lf-bound",
       "--lf-card",
       "--lf-chip",

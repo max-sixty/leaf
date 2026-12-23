@@ -162,6 +162,11 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         ).to_be_visible()
         page.keyboard.press("w")
         expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+        if offline:
+            # An exported page takes no comments, so its viewer has no `c`.
+            page.keyboard.press("c")
+            rendered(page)
+            expect(viewer).to_be_visible()
         page.keyboard.press("Escape")
         expect(viewer).to_be_hidden()
         expect(image_link).to_be_focused()

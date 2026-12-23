@@ -201,7 +201,7 @@ turn/start:
             "kind": "reply",
             "parent": "user-event",
             "responds": "user-event",
-            "ref": "/page:user-event:8684f808"
+            "ref": "user-event:8684f808:/page"
            },
            "handling": [
             "h1"

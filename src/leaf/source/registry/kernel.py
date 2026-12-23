@@ -4,13 +4,12 @@ Every `$events` member but `handling` and `answering` is the transport contract 
 package can change (`layer.merge_layer_declarations`), `$passages` is how a page reads
 as text, `$marks` the declarations painted for stylesheets, `$names` the widget and
 attribute name grammars, and `$authored` the page-wide declarations `page check` holds
-an author to. A package that declares any of these differently is told the package's
-value has no effect (`layer.kernel_fact_advice`). All are read from the running Leaf's
-kernel registry, which the browser reads too (`runtime/state/kernel-facts.js`), rather
-than from a page's composed vocabulary, which may be another Leaf's at the same
-`protocol` (`state.kernel_protocol`). Reading them needs no schema validator, and this
-module imports none: the page service sorts every event by these kinds, including in a
-harness hook that validates nothing."""
+an author to. A package's own value for any of these has no effect. All are read from
+the running Leaf's kernel registry, which the browser reads too
+(`runtime/state/kernel-facts.js`), rather than from a page's composed vocabulary, which
+may be another Leaf's at the same `protocol` (`state.kernel_protocol`). Reading them
+needs no schema validator, and this module imports none: the page service sorts every
+event by these kinds, including in a harness hook that validates nothing."""
 
 from functools import cache
 

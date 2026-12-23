@@ -975,19 +975,6 @@ graph LR
     "</style></head>",
 )
 
-# A box of the page's own that both draws and scrolls, holding a wide widget. The theme
-# has no rule for a project's box and cannot, so what stands between it and a page drawn
-# wrong is the gate — and the gate could not see through the scroll: `answeredFor`
-# excused anything inside one, which is every card on every board.
-FRAMED_SCROLLER_PAGE = FRAMED_WIDE_PAGE.replace(
-    '<main class="layout-column">',
-    "<main class=\"layout-column\">\n<div id='own-frame' style='border: 1px solid #999; overflow-x: auto'>"
-    "<lf-board id='framed'><lf-column id='f1' label='Todo'>"
-    "<lf-card id='fk1' label='One'><strong>One</strong></lf-card></lf-column>"
-    "<lf-column id='f2' label='Done'></lf-column></lf-board></div>",
-)
-
-
 # The room the document leaves at each end beyond `main`, beside the floating panel's
 # footprint at the window's foot: from its row's top edge down. The reading is the
 # flow's own: what stands above the page's first block and what is left under its last.

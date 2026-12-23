@@ -61,7 +61,7 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
     forward = page.locator("#forward")
     backward = page.locator("#backward")
     expect(play).to_have_accessible_name("Play")
-    expect(play).to_have_text("Play")
+    expect(play).to_have_text("")
     expect(page.locator(".lf-motion-controls button")).to_have_count(1)
 
     # Native range keys seek both ways and repaint all compared views immediately.

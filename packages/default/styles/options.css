@@ -73,6 +73,7 @@ lf-option {
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   color: var(--lf-ink);
+  overflow-wrap: break-word;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 /* The mark's column stands from the page's first paint, before the view draws. It
@@ -342,6 +343,14 @@ lf-option[selected] > [part~="mark"]::before {
     background: CanvasText;
   }
 }
+/* The agent has the answer: a messenger's second tick (`pickup`, icon-paths.js), larger
+ * and thinner than the first tick alone, so the two stay apart at 19px. */
+lf-option[selected] > [part~="delivered"]::before {
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E"),
+    linear-gradient(#000 0 0);
+  mask-size: 88%, auto;
+}
 /* The digit that stands in a picked mark's place shows the pick too. */
 lf-option[selected] > [part~="key"] {
   border-color: var(--lf-ok);
@@ -506,8 +515,8 @@ lf-options > [part~="done"] {
 }
 
 /* `settled`: the decision is made, so the group is one line that opens onto its options
- * (controls.css, `.lf-fold`). Collapsed, an option is out of the grid's flow and holds no
- * room, and find in page and a link to it still reach it. Paper prints the options. */
+ * (controls.css, `.lf-fold`). Collapsed, an option is out of the grid's flow, so it
+ * leaves no gap either. Paper prints the options. */
 lf-options > [part~="settled"] {
   display: none;
   margin: 0;
@@ -520,15 +529,7 @@ lf-options > [part~="settled"] {
   lf-options > [part~="settled"] {
     display: flex;
   }
-  /* Being collapsed outranks a page's own padding and least height for its cards. */
   lf-option[hidden="until-found"] {
     position: absolute !important;
-    display: block !important;
-    inline-size: 0 !important;
-    block-size: 0 !important;
-    min-block-size: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    overflow: hidden;
   }
 }

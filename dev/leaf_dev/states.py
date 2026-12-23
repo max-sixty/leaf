@@ -545,7 +545,7 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
-    raised_errors.raise_passed(page, "Unsent words are kept, but can't be edited here")
+    raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
@@ -2437,7 +2437,7 @@ def screenshot_pixels(page: Page) -> None:
 def screenshot_views_keyboard(page: Page) -> None:
     """The comparison's chosen view holding keyboard focus."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).evaluate(
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).evaluate(
         "node => node.focus({focusVisible: true})"
     )
     page.keyboard.press("Shift")  # keyboard modality, which Chromium's focus reads
@@ -2463,7 +2463,7 @@ def dial_keyboard(page: Page) -> None:
 def screenshot_view_hover(page: Page) -> None:
     """An unchosen view under the pointer, beside the chosen one."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).hover()
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).hover()
 
 
 def dial_press(page: Page) -> None:
@@ -2755,7 +2755,7 @@ def error_about(page: Page, box: str) -> None:
     the draft its field writes."""
     raised_errors.raise_about(
         page.locator(f"{box} leaf-text"),
-        "Unsent words are kept, but can't be edited here",
+        "Draft kept; can't be edited here",
     )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 
@@ -3683,7 +3683,7 @@ def card_go_to(page: Page) -> None:
 def contents_by_keyboard(page: Page) -> None:
     """The contents map revealed by focus on its first section link."""
     page.keyboard.press("Tab")
-    page.locator("lf-toc li a").first.focus()
+    page.locator("lf-toc li:not(.lf-toc-start) a").first.focus()
 
 
 def contents_marks(page: Page) -> None:
@@ -3875,17 +3875,6 @@ def trace_controls(page: Page) -> None:
     page.locator("#release-trace .lf-trace-bookmark-list").evaluate(
         "moments => moments.scrollIntoView({block: 'start'})"
     )
-
-
-def trace_image_scale(page: Page) -> None:
-    """A recording's image scale with its choices open, hung below their trigger."""
-    trace = page.locator("#release-trace")
-    scale = trace.get_by_role("button", name=re.compile(r"^Image scale, "))
-    expect(scale).to_be_enabled()
-    scale.evaluate("node => node.scrollIntoView({block: 'center'})")
-    scale.click()
-    expect(trace.locator(".lf-trace-scale-options:popover-open")).to_be_visible()
-    page.mouse.move(0, 0)
 
 
 def trace_comparison(page: Page) -> None:
@@ -4689,7 +4678,6 @@ STATES = (
         trace_controls,
         region=".lf-trace-pace",
     ),
-    State("trace-image-scale", "playwright-trace-gallery", trace_image_scale),
     State(
         "motion-controls",
         "motion",

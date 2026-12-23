@@ -618,6 +618,9 @@ class Delivery:
     # version, and each immutable revision all serve it, and the page root stands for
     # them. Relative to the delivery, which has no origin to know.
     page_root: str | None = None
+    # Keeps the previous page on screen until the runtime entry runs, in browsers that
+    # support `blocking="render"`.
+    holds_previous_page: bool = False
     html_attributes: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -720,7 +723,14 @@ def compose_document(
         )
         + delivery.head
         + (
-            runtime_element("script", {"type": "module", "src": entry})
+            runtime_element(
+                "script",
+                {
+                    "type": "module",
+                    "src": entry,
+                    "blocking": "render" if delivery.holds_previous_page else None,
+                },
+            )
             if (entry := delivery.address("/leaf.js")) is not None
             else ""
         )

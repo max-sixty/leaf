@@ -445,7 +445,7 @@ function createServerClient({
     owedReload.set("waiting");
     onceIdle(() => {
       owedReload.set(null);
-      notify("Leaf has been updated — reloading this page.");
+      notify("Leaf updated — reloading");
       reloadDocumentFn();
     });
   }
@@ -883,8 +883,7 @@ export class ServerClient extends Context.Service                               
         // Chrome also puts ResizeObserver loop notices on window.error without an
         // exception. This one live page cannot tell an occasional scheduling notice
         // from a layout feedback loop, so it persists neither in the user's log. The
-        // render check and test navigation take one complete confirming reading and
-        // report a notice that recurs there.
+        // render check names a loop by what keeps moving.
         if (e.message?.startsWith("ResizeObserver loop")) return;
         // A parse error can have a stack containing only its name and message. The
         // browser's event still names its source, independently of those stack frames.

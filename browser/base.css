@@ -53,10 +53,11 @@
    ask their own container; device typography asks the window
    (references/extending-leaf.md).
 
-   Text may break at any character needed to keep the page inside its column.
-   `overflow-wrap` is inherited from the page. Any token that must remain one unit, such
-   as a small badge or key chip, declares `white-space: nowrap` locally. Test long
-   identifiers and paths, not only ordinary prose.
+   On a page with a Layout, text may break at any character needed to stay inside its box.
+   Without one the author's words stay whole, so a widget that can hold a long name or
+   path sets `overflow-wrap` on its own text. Any token that must remain one unit, such as
+   a small badge or key chip, declares `white-space: nowrap` locally. Test long identifiers
+   and paths, not only ordinary prose.
 
    A spatial element reads the room past the measure declared by `space`:
 
@@ -159,10 +160,10 @@
   initial-value: 0;
 }
 /* A box that holds its own height and scrolls inside it says so, as a bounded block
- * below does: a widget in ordinary flow grows with its content, so a scroller nobody
- * declared is the defect the widget quality check `grows-with-content` names
- * (browser/AGENTS.md, "The page holds still under the user's aim"). It does not inherit, so a box inside a
- * declared one answers for its own scroll. */
+ * below does: a widget in ordinary flow grows with its content, so the suite reports a
+ * scroller nobody declared (browser/AGENTS.md, "The page holds still under the user's
+ * aim"). It does not inherit, so a box inside a declared one answers for its own
+ * scroll. */
 @property --lf-holds-height {
   syntax: "<integer>";
   inherits: false;
@@ -255,15 +256,7 @@
 body {
   box-sizing: border-box !important;
 }
-/* A run with nothing to break on breaks anyway rather than painting outside the box that
- * was holding it, over whatever stands beside that box or past the window, where the
- * page would scroll sideways, which the render check refuses. It reaches everything by
- * inheritance and does nothing anywhere a line already can't wrap, so the widgets
- * that scroll instead (lf-board, lf-diff) are untouched. A metric's headline has
- * no width to spare at all, and without this a long value runs out of its card and
- * across whatever the grid put beside it.
- */
-:root {
+html[data-lf-layout] {
   overflow-wrap: break-word;
 }
 :where(pre) {
@@ -383,9 +376,10 @@ body {
  * The same rank makes `hidden` hide whatever display another rule states for the
  * element, which the UA's own rule loses to, so no rule restores it per selector.
  * Templates carry their future content's layout classes but never generate a box. A box
- * shown without its contents takes another state than `hidden`; `until-found` keeps its
- * box for find-in-page, and the owner of that box states it. Shadow trees repeat this
- * (styles/shadow-leading.css).
+ * shown without its contents takes another state than `hidden`. `until-found` has to keep
+ * a box for find-in-page and links to open, so that box takes no room. It stays in the
+ * flow, since a box leaving it ends the browser's scroll anchoring and moves what the
+ * user reads. Shadow trees repeat this (styles/shadow-leading.css).
  *
  * Paper has no tab to press, so it prints every member of a view (`data-lf-view`) in
  * document order, as it prints a shut <details> open (controls.css). A hidden member
@@ -401,6 +395,15 @@ body {
   @media not print {
     [data-lf-view][hidden] {
       display: none !important;
+    }
+    [hidden="until-found"] {
+      inline-size: 0 !important;
+      min-inline-size: 0 !important;
+      block-size: 0 !important;
+      min-block-size: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
     }
   }
   @media print {

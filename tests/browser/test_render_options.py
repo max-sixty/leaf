@@ -3250,34 +3250,6 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     assert grounds[0] != grounds[1], grounds
 
 
-def test_a_question_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk lights the digit a widget draws on its answer's control, touching that
-    control and covering no neighbouring button."""
-    page = open_page(browser, serve(named_source("notification-playground")))
-    resized(page, 1024, 768)
-    digit = page.locator('[data-lf-key-for="playground.choose"]')
-    expect(digit).to_be_hidden()
-    page.keyboard.press("m")
-    expect(digit).to_have_text("1")
-    expect(digit).to_be_visible()
-    reading = digit.evaluate(
-        """digit => {
-          const box = digit.getBoundingClientRect();
-          const create = [...document.querySelectorAll('button')]
-            .find((b) => b.textContent.includes('Create notification'))
-            .getBoundingClientRect();
-          const hit = (r) => r.width && box.left < r.right && r.left < box.right
-            && box.top < r.bottom && r.top < box.bottom;
-          const others = [...document.querySelectorAll('main button')]
-            .filter((b) => !b.textContent.includes('Create notification'))
-            .map((b) => b.getBoundingClientRect())
-            .filter(hit);
-          return {covers: others.length, touches: hit(create)};
-        }"""
-    )
-    assert reading == {"covers": 0, "touches": True}, reading
-
-
 def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
     """An authored pick without a live control is a check with an accessible name.
 

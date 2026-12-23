@@ -291,13 +291,39 @@
     <main class="layout-workspace" id="notification-workspace">
       <lf-group id="notification-ask" label="Which deploy notification should I build?">
         <h1>Which deploy notification should I build?</h1>
-        <lf-playground
-          id="notification-playground"
-          controls="rail"
-          contract="notification-playground-values"
-          submit-label="Create notification"
-        >
-          <aside>
+        <lf-playground id="notification-playground" controls="rail">
+          <form id="notification-playground-settings">
+            <fieldset>
+              <legend>Presets</legend>
+              <lf-playground-preset id="preset-routine-release" label="Routine release">
+                <lf-playground-setting for="events" value="2"></lf-playground-setting>
+                <lf-playground-setting for="tone" value="calm"></lf-playground-setting>
+                <lf-playground-setting
+                  for="compact"
+                  value="false"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="accent"
+                  value="#4f766f"
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="preset-needs-attention" label="Needs attention">
+                <lf-playground-setting for="events" value="4"></lf-playground-setting>
+                <lf-playground-setting
+                  for="tone"
+                  value="urgent"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="compact"
+                  value="true"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="accent"
+                  value="#b6533c"
+                ></lf-playground-setting>
+              </lf-playground-preset>
+            </fieldset>
+
             <div class="setting" id="events">
               <label
                 >Concurrent release events
@@ -348,20 +374,16 @@
                 placeholder="Notification heading"
               />
             </label>
-          </aside>
-
-          <lf-playground-preset id="preset-routine-release" label="Routine release">
-            <lf-playground-setting for="events" value="2"></lf-playground-setting>
-            <lf-playground-setting for="tone" value="calm"></lf-playground-setting>
-            <lf-playground-setting for="compact" value="false"></lf-playground-setting>
-            <lf-playground-setting for="accent" value="#4f766f"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="preset-needs-attention" label="Needs attention">
-            <lf-playground-setting for="events" value="4"></lf-playground-setting>
-            <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
-            <lf-playground-setting for="compact" value="true"></lf-playground-setting>
-            <lf-playground-setting for="accent" value="#b6533c"></lf-playground-setting>
-          </lf-playground-preset>
+            <footer>
+              <lf-playground-output id="notification-instruction">
+                Build it as <code>deployment-notification.html</code>, test it in a
+                browser with <output for="events"></output> releases at once, then show
+                me the source here.
+              </lf-playground-output>
+              <button>Create notification</button>
+              <button type="reset">Reset</button>
+            </footer>
+          </form>
 
           <div class="notification-stage">
             <p>
@@ -375,7 +397,13 @@
                 <figure class="notification-demo-candidate" id="format-banner">
                   <div class="notification-demo-caption">
                     <label
-                      ><input type="radio" name="format" value="banner" checked />
+                      ><input
+                        form="notification-playground-settings"
+                        type="radio"
+                        name="format"
+                        value="banner"
+                        checked
+                      />
                       Banner</label
                     >
                     <span class="notification-demo-metric" aria-live="polite"
@@ -402,8 +430,13 @@
                 <figure class="notification-demo-candidate" id="format-status-strip">
                   <div class="notification-demo-caption">
                     <label
-                      ><input type="radio" name="format" value="status strip" /> Status
-                      strip</label
+                      ><input
+                        form="notification-playground-settings"
+                        type="radio"
+                        name="format"
+                        value="status strip"
+                      />
+                      Status strip</label
                     >
                     <span class="notification-demo-metric" aria-live="polite"
                       ><output for="events">2</output> rows · compact summary</span
@@ -433,19 +466,6 @@
               class="language-html"
             ></lf-text-document>
           </section>
-
-          <lf-playground-output id="notification-instruction">
-            Build the
-            <output for="format"></output> deployment notification as
-            <code>deployment-notification.html</code>. Use
-            <output for="tone"></output> styling, <output for="radius"></output>px
-            corners, <output for="accent"></output> accents, compact spacing set to
-            <output for="compact"></output>, owner visibility set to
-            <output for="show-owner"></output>, and title it
-            <output for="title"></output>. Test it in a browser with
-            <output for="events"></output> releases at once, then show me the source
-            here.
-          </lf-playground-output>
         </lf-playground>
       </lf-group>
     </main>

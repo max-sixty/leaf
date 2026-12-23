@@ -4307,7 +4307,9 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     capture listener (packages/file-tree/widgets/lf-file-tree.js) observes Enter while
     `@pierre/trees`'s search is open because Trees selects the match and stops
     propagation inside its shadow root without clicking the row, keeping search text
-    and focus in the field. Another is how
+    and focus in the field. The playground's (packages/playground/widgets/lf-playground.js)
+    cancels the repeats of an Enter or Space held on its send button, or on what takes
+    that button's place, so a held key presses once. Another is how
     every drift the keyboard replaced began — a `keydown` beside a display list, the two
     of them free to disagree about which keys the widget answers."""
     sources = [
@@ -4337,6 +4339,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "panel-view.js": 1,
         "media.js": 1,
         "lf-file-tree.js": 1,
+        "lf-playground.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
         "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "

@@ -34,8 +34,8 @@
  * every `classic.*`, `session.compact` and the others its README lists
  * (https://github.com/anthropics/claude-code/tree/main/mods/sec-default). A hook on one
  * works for everyone else and never runs for those users, so the module registers none.
- * `hooks.json` has a command hook for the one it would need, the start after a
- * compaction. An organization can also refuse the module whole (`allowManagedModsOnly`).
+ * `hooks.json` has command hooks for the ones it would need, the starts after a
+ * compaction and at a resume. An organization can also refuse the module whole (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
  * (`announce`), is missing: the watch stands down, and a `leaf` command that takes a page
  * tells the agent to wait for input itself (`ClaudeCodeHarness.hooks_silent`).

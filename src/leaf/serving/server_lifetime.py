@@ -142,7 +142,7 @@ def stop_when_service_ends(page_dir: Path) -> None:
     the server only once the session takes the page under the new shape
     (`reconnect`, `leaf page claim`). A server whose session has ended retires on
     its copy after its grace, which leaves its service enabled for a resumed
-    session's prompt to serve again; a restart would instead disable it
+    session to serve again; a restart would instead disable it
     (`hosting.restarting_server`). A server another Leaf started is moved by the
     hooks of the session holding its page (`reconnect`)."""
 

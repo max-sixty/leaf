@@ -11,6 +11,17 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PLUGIN_ROOT\" 2>/dev/null && [ -x bin/leaf ] || exit 0; exec bin/leaf hook --harness claude-code --if-claimed",
+            "async": true,
+            "timeout": 600
+          }
+        ]
       }
     ],
     "Stop": [

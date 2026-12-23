@@ -440,18 +440,17 @@ function writtenIn(
   event: UndoEvent,
 ): { ctx: string; text: string; payload?: object; under?: string | null } | null {
   const text = event.text ?? "";
+  const threads = readAtom(threadStateAtom);
   switch (event.kind) {
     case "comment": {
       const { anchor } = event;
-      const thread = threadNamed(event.id, readAtom(threadStateAtom));
+      const thread = threadNamed(event.id, threads);
       const under = thread ? replyContext(threadKey(thread)) : null;
       if (anchor) return { ...commentDraft({ ...event, anchor }), text, under };
       return text ? { ctx: PAGE_DRAFT, text, under } : null;
     }
     case "reply": {
-      const thread = event.parent
-        ? threadNamed(event.parent, readAtom(threadStateAtom))
-        : null;
+      const thread = event.parent ? threadNamed(event.parent, threads) : null;
       return thread && text ? { ctx: replyContext(threadKey(thread)), text } : null;
     }
     case "edit":

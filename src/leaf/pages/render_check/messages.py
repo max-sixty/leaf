@@ -102,9 +102,8 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
     )
     with starting_browser(user_engine(page_dir)) as run:
         ran = browser_check(page_dir, snapshot, run, render=False, screens=False)
-    # What explains a failure without deciding one, such as a request that failed,
-    # and a run the browser couldn't finish, which posts the message as a host with
-    # no browser does, go beside the result.
+    # A run the browser couldn't finish posts the message, as a host with no browser
+    # does, and is noted beside the result.
     note(*(f for f in ran.findings() if not f.refuses))
     if ran.status:
         raise Rejected(

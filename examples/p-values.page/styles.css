@@ -254,3 +254,14 @@ main :is(h1, h2, h3) {
   color: var(--lf-ink);
   font: var(--lf-t-4) / 1.5 var(--lf-serif);
 }
+
+#quiz form > button {
+  margin-block-start: var(--lf-sp-2);
+  border: 1px solid var(--lf-accent);
+  background: var(--lf-accent);
+  color: var(--lf-card);
+}
+#quiz form > button[data-lf-playground-submit="chosen"] {
+  background: transparent;
+  color: var(--lf-accent);
+}

@@ -64,6 +64,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { diffArrays } from "/vendor/array-diff.esm.js";
 import {
   aimedAt,
   nameOf,
@@ -150,7 +151,6 @@ const DraftModel = Schema.Struct({
   // into it when the next input came first, as Firefox's composition over a selection
   // sends two, and wipe its undo history.
   opened: Schema.NullOr(Schema.String),
-  untouched: Schema.NullOr(Schema.String),
   // The open editor's words as of its opening and its typing's last rest, which the
   // `text` output holds while it stands.
   held: Schema.NullOr(Schema.String),
@@ -200,8 +200,8 @@ const DraftMessage = UiSchema.TaggedEnum({
   PressedFrame: {},
   // A press away from the draft while it edits, which saves it.
   PressedAway: {},
-  // The words the user saves and the generation of the draft that holds them
-  // (`attempt`), which the save sends; whether the user was in the draft.
+  // The words the save sends and the generation of the draft they come from
+  // (`attempt`); whether the user was in the draft.
   StartedSave: {
     text: Schema.String,
     attempt: Schema.optional(Schema.String),
@@ -234,7 +234,7 @@ function caretAt(
 )               {
   const pos = document.caretPositionFromPoint?.(x, y);
   if (!pos) return null;
-  const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset, false);
+  const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset);
   return offset === null ? null : [offset, offset];
 }
 
@@ -250,15 +250,8 @@ function selectionIn(body             , source        )               {
     source,
     range.startContainer,
     range.startOffset,
-    false,
   );
-  const end = markdownSourceOffset(
-    body,
-    source,
-    range.endContainer,
-    range.endOffset,
-    false,
-  );
+  const end = markdownSourceOffset(body, source, range.endContainer, range.endOffset);
   if (start === null || end === null) return null;
   return [start, end];
 }
@@ -354,6 +347,7 @@ const HostDraft = Mount.makeStream(
         const send = (message          ) => Queue.offerUnsafe(queue, message);
         let args = initial;
         let editor                = null;
+        let over = initial.saved;
         let history                 = null;
         let standing                      = null;
         let folding                   = null;
@@ -461,7 +455,8 @@ const HostDraft = Mount.makeStream(
             arming.reset();
             if (!editor || event.target !== editor) return;
             const text = editor.value;
-            if (edit.read()?.text !== text) edit.save(text);
+            const kept = edit.read();
+            if (kept?.text !== text) edit.save(text, kept?.payload ?? { over });
             send(DraftMessage.TypedInEditor({ text }));
           },
           { signal },
@@ -544,6 +539,7 @@ const HostDraft = Mount.makeStream(
               if (history?.text === nextEditor.value) nextEditor.adopt(history);
               history = null;
               editor = nextEditor;
+              over = next.saved;
               watch(editor);
             }
           } else {
@@ -591,12 +587,55 @@ const keptEdit = (id        , saved        ) => {
   return null;
 };
 
+/** `own`, which began as `was`, with the paragraphs `now` changed, except those `own`
+ *  changed too, which stand as `own` has them. */
+export function mergeParagraphs(was        , own        , now        ) {
+  const parts = (text        ) => text.split(/(\n\s*\n)/);
+  const base = parts(was);
+  const editsIn = (text        ) => {
+    const edits                                                = [];
+    let at = 0;
+    for (const { added, removed, value } of diffArrays(base, parts(text))) {
+      let edit = edits.at(-1);
+      if ((added || removed) && edit?.to !== at)
+        edits.push((edit = { from: at, to: at, put: [] }));
+      if (added) edit .put = value;
+      else at += value.length;
+      if (removed) edit .to = at;
+    }
+    return edits;
+  };
+  const mine = editsIn(own);
+  const theirs = editsIn(now).filter((edit) =>
+    mine.every(
+      ({ from, to, put }) =>
+        (to <= edit.from || edit.to <= from) &&
+        !(from === edit.from && to === edit.to && put.join() === edit.put.join()),
+    ),
+  );
+  for (const { from, to, put } of [...mine, ...theirs].sort(
+    (a, b) => b.from - a.from || b.to - a.to,
+  ))
+    base.splice(from, to - from, ...put);
+  return base.join("");
+}
+
+// The words the open editor saves: those the user typed, with what changed in the saved
+// words since the ones the edit began from (`over`, kept beside it in the draft store).
+const wordsToSave = (id        , saved        ) => {
+  const kept = draft(id, "edit").read();
+  if (!kept) return saved;
+  const { over = saved } = (kept.payload ?? {})                     ;
+  return mergeParagraphs(over, kept.text, saved);
+};
+
 // Saves the open editor's words: words left as they were close it, keeping nothing.
 const SaveEdit = Command.make(
   "SaveDraftEdit",
-  { args: { id: Schema.String, saved: Schema.String, text: Schema.String } },
-  ({ id, saved, text }) =>
+  { args: { id: Schema.String, saved: Schema.String } },
+  ({ id, saved }) =>
     Effect.gen(function* () {
+      const text = wordsToSave(id, saved);
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
@@ -623,17 +662,16 @@ const DiscardEdit = Command.make(
     args: {
       id: Schema.String,
       saved: Schema.String,
-      text: Schema.String,
       pointer: Schema.Boolean,
     },
   },
-  ({ id, saved, text, pointer }) =>
+  ({ id, saved, pointer }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
-      if (text === saved) edit.clear();
+      if (wordsToSave(id, saved) === saved) edit.clear();
       else edit.discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
       return DraftMessage.ClosedEditor({ focused, fold });
@@ -832,17 +870,14 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
   }),
 );
 
-// What the question was answered with: the current words, read as the body draws
-// them, as a Markdown file.
+// What the question was answered with: the current words, read as the body draws them.
 function answerWords(value         ) {
   if (typeof value !== "string")
     throw new Error("A draft answer must be Markdown text");
-  return inlineFromHtml(renderMarkdown(value, {}, false)) || "Empty";
+  return inlineFromHtml(renderMarkdown(value, {})) || "Empty";
 }
 
 
-const wordsIn = ({ text, untouched }                        , saved        ) =>
-  text === null || text === untouched ? saved : text;
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
 // returns to the draft itself, where Enter copies and Tab reaches Edit without pinning
 // the toolbar over line 1.
@@ -855,7 +890,6 @@ function closeEditor(
     editing: false,
     text: null,
     opened: null,
-    untouched: null,
     held: null,
     failed: false,
     typing: false,
@@ -912,7 +946,6 @@ export const Draft = Html.component({
       editing: pending !== null,
       text: pending,
       opened: pending,
-      untouched: null,
       held: pending,
       submitted: null,
       failed: false,
@@ -928,22 +961,16 @@ export const Draft = Html.component({
       const { saved, available } = readingOf($.props.state);
       if (!live(tool, $.model, available)) return $;
       const id = $.props.id ?? "";
-      const text = wordsIn($.model, saved);
       if (tool === "edit") return $.run(OpenEdit.make({ id, saved }));
-      if (tool === "save") return $.run(SaveEdit.make({ id, saved, text }));
-      return $.run(DiscardEdit.make({ id, saved, text, pointer }));
+      if (tool === "save") return $.run(SaveEdit.make({ id, saved }));
+      return $.run(DiscardEdit.make({ id, saved, pointer }));
     },
     AskedToOpen: ($, { at, arrive, kept }) => {
       const { saved, available } = readingOf($.props.state);
       if ($.model.editing || !available) return $;
       if ($.model.submitted !== null) return $.run(SayWaitForSave.make());
       const text = kept ?? saved;
-      return openEditor(
-        $.evolve({ untouched: kept === null ? saved : null }),
-        text,
-        text === saved ? at : null,
-        arrive,
-      );
+      return openEditor($, text, text === saved ? at : null, arrive);
     },
     ReturnedEdit: ($, { text, arrive }) =>
       $.model.editing ? $ : openEditor($, text, null, arrive),
@@ -956,9 +983,7 @@ export const Draft = Html.component({
     PressedAway: ($) => {
       if (!$.model.editing) return $;
       const { saved } = readingOf($.props.state);
-      return $.run(
-        SaveEdit.make({ id: $.props.id ?? "", saved, text: wordsIn($.model, saved) }),
-      );
+      return $.run(SaveEdit.make({ id: $.props.id ?? "", saved }));
     },
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text
@@ -1043,16 +1068,16 @@ export const Draft = Html.component({
             )
             .children(
               body,
-              // The editor stands where the body did, and reads its words as the body
-              // does (`file`). The draft's keys work in it, ahead of the keys its text
-              // claims (`keys.field`).
+              // The editor stands where the body did, and wears its faces (`body`). The
+              // draft's keys work in it, ahead of the keys its text claims
+              // (`keys.field`).
               editing && opened !== null
                 ? TextField(h)
                     .ref(EditorRef)
                     .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
                     .attr("data-lf-focus-face", "control")
                     .attr("data-lf-runtime", "")
-                    .attr("file", "")
+                    .attr("body", "")
                     .attr("aria-label", `Edit ${h.reads.name}`)
                     .attrs(keys.field)
                     // The words it opened on, which the field takes before it

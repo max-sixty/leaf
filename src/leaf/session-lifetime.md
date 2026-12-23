@@ -10,15 +10,15 @@ rely on.
 ### Sessions, turns and claims
 
 One lifecycle record per session (`sessions.SESSION`) holds its **owner**, its current
-**generation** and its latest **turn**. A generation is one lifetime of the session: a
-session that ended and is taken up again keeps its id and gets a new one. The owner is
-what keeps the session alive: a process, or something that outlives one, such as a
-background job's record or a desktop chat (`harness.owner_lives`). When a harness
-process exits, or says it has ended a session it owned, that session ends. A session
-whose owner outlives the process only has its turn closed, and it goes on holding its
-pages (`sessions.end_harness_instance`). Codex's word that a session ended can reach
-Leaf seconds late, after the user has resumed that session, so it ends nothing once a
-later turn has opened.
+**generation** and its latest **turn**. A claim names a generation. A prompt or a claim
+after the session ended starts a new one, and a resume can take up the one it left
+("Serving again"). The owner is what keeps the session alive: a process, or something
+that outlives one, such as a background job's record or a desktop chat
+(`harness.owner_lives`). When a harness process exits, or says it has ended a session it
+owned, that session ends. A session whose owner outlives the process only has its turn
+closed, and it goes on holding its pages (`sessions.end_harness_instance`). Codex's word
+that a session ended can reach Leaf seconds late, after the user has resumed that
+session, so it ends nothing once a later turn has opened.
 
 A turn is opened by a prompt, by a host that starts turns through Codex's App Server, or
 by what Leaf reads in Codex's transcript, and takes the harness's own id for it where
@@ -90,8 +90,8 @@ A `start` is the agent's word that it has an item in hand. It ends when:
 
 - the item is answered or ended, or a `task_status` moves it;
 - a `handover` follows it, or a newer start on the item replaces it;
-- the generation of the session that wrote it ends. A later generation under the same
-  session id doesn't revive it;
+- the generation of the session that wrote it ends. Neither a later generation under the
+  same session id nor a resume that takes this one up again revives it;
 - another session takes the page. The start counts again if the session that wrote it
   takes the page back in the same generation. A session that publishes its claim again
   takes nothing, so other sessions' starts stand.
@@ -208,12 +208,21 @@ to do, which only `vendoring.follow_copy` queues, also wakes an idle session whe
 watch between turns or a nudge can reach it. Codex has neither, so there it waits like
 any other.
 
-### Serving again at the next prompt
+### Serving again
 
 A session that is resumed finds its pages' servers retired and its claims naming an
-owner that has gone. So before it opens the turn, the prompt hook takes back and serves
-each page the session still means to serve (`reconnect.py` says which those are). The
-agent hears only of a page that didn't start.
+owner that has gone. Resuming it is enough to bring the pages back. On Claude Code the
+start hook, which runs beside the session and holds up nothing, takes up the generation
+the session left, now owned by the new process, and starts the server of each page the
+session still means to serve (`reconnect.py` says which those are). It publishes no
+claim, since the session's own claims count again, and opens no turn, so the page reads
+as held by a session between turns. The server retires when that process ends.
+
+Before it opens the turn, the prompt hook takes back and serves each such page that
+isn't up, as where no start hook ran or a start was refused. The agent hears only of a
+page that didn't start then. Codex runs its start hook only once the first input
+arrives, Antigravity has none, and Pi's extension runs only the watch as a session
+starts, so on those the prompt alone brings a page back.
 
 ### Nudging a session with no watcher
 

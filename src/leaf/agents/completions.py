@@ -1,31 +1,26 @@
-"""Model completions a page server asks of a session's hooks module or extension
-(`hooks/claude-code.ts`, `hooks/pi.ts`), which makes the call on the session's
-own model client and credentials and hands the reply back.
+"""Model completions a page server asks of a session's hooks module
+(`hooks/claude-code.ts`) or extension (`hooks/pi.ts`), which makes the call on the
+session's own model client and credentials.
 
-A page server can't reach the module or extension directly, so each request is a
-record among the session's own files in the state home (`session_file`). The page
-server writes the record, reads it again every `POLL_S` until the reply is in it
-or its deadline passes, and then removes it (`ask`). It polls rather than
-subscribing to the record (`file_changes`), since a page server is a process per
-page and a request lasts only as long as the model takes.
+A page server can't reach the module or extension directly, so a request travels as a
+record among the session's files (`COMPLETION`):
 
-The session's pages follower (`hooks.cmd_pages`) waits on the session's records
-(`watch`), and lists each request as soon as it is written, as an instruction to
-the module or extension (`listed`, `instructions.py`). The module or extension makes
-the completion and reports the reply to Leaf with `leaf hook --fork`, which
-writes it into the record (`replied`). Python writes the request and reads the
-reply; the module or extension only carries both.
+1. The page server writes the record and waits for a reply in it (`ask`).
+2. The session's pages follower (`hooks.cmd_pages`) hears the record (`watch`) and lists
+   it as an instruction (`listed`, `instructions.py`).
+3. The module or extension makes the call and reports to `leaf hook --fork`, which
+   writes the reply into the record (`replied`).
 
-The follower stops listing a request once its deadline passes. A reply that arrives
-after its page server stopped waiting finds no record and is dropped, under the
-session's completions lock. A record outlives its request only when its page server
-died while waiting, and goes with the session's other files once the session has
-ended and no claim names it (`sessions.end_session`). A session whose host
-process isn't running answers nothing, and its requests fail at their deadline,
-though its claim can stay active (`ClaudeCodeHarness.owner`): the desktop app
-stops its sessions to install an update, and starts one again only when the user
-opens it, and a background job's worker retires an hour after the job goes idle,
-until the job's next wake.
+`ask` polls the record rather than subscribing to it (`file_changes`), since each page
+has a server process of its own and a request lasts only as long as the model takes.
+
+A page server that stops waiting removes its record, so a late reply finds none and is
+dropped. Both sides hold the session's completions lock, so a late reply can't write the
+record back. A record whose page server died goes with the session's other files
+(`sessions.end_session`).
+
+A session whose host process isn't running answers nothing, though its claim can stay
+active (`ClaudeCodeHarness.owner`), so its requests fail at their deadline.
 """
 
 import fnmatch
@@ -41,10 +36,9 @@ from leaf.base.state import Record, described, flocked, object_schema, session_f
 if TYPE_CHECKING:
     from leaf.log.file_changes import FileChanges
 
-# How often a waiting page server reads its request again.
 POLL_S = 0.05
-# How much of a request's time limit is left after the model's own, for the relay
-# through the pages follower, the module and the step that writes the reply.
+# How much of a request's time limit is kept from the model, for the relay through the
+# pages follower, the module or extension, and the step that writes the reply.
 GRACE_S = 5.0
 
 COMPLETION = Record(
@@ -91,9 +85,8 @@ def _lock_path(session_id: str) -> Path:
 
 
 def ask(session_id: str, request: dict, *, timeout: float) -> dict:
-    """Ask `session_id`'s hooks module or extension for the completion `request`,
-    and return its reply, or raise `TimeoutError` once `timeout` seconds pass
-    without one."""
+    """The session's reply to the completion `request`. Raises `TimeoutError` once
+    `timeout` seconds pass without one."""
     path = _path(session_id, uuid.uuid4().hex)
     deadline = time.time() + timeout
     COMPLETION.write(path, {"request": request, "deadline": deadline})
@@ -113,9 +106,9 @@ def ask(session_id: str, request: dict, *, timeout: float) -> dict:
 
 
 def watch(session_id: str) -> "FileChanges":
-    """A subscription that hears each of `session_id`'s requests written, answered
-    or removed, holding the session's follower lease until closed."""
-    # Here, so the step that hands a reply over (`replied`) never imports it.
+    """A subscription that hears each of the session's requests written, answered or
+    removed, and holds the session's follower lease until closed."""
+    # Imported here, so the step that hands a reply over (`replied`) never loads it.
     from leaf.log.file_changes import FileChanges
 
     class _CompletionWatch(FileChanges):
@@ -149,8 +142,6 @@ def watch(session_id: str) -> "FileChanges":
 
 
 def pending(session_id: str) -> list[dict]:
-    """`session_id`'s requests still waiting for a reply, each its `id` and
-    `request`."""
     now = time.time()
     found = []
     pattern = _path(session_id, "*")
@@ -164,9 +155,6 @@ def pending(session_id: str) -> list[dict]:
 
 
 def listed(session_id: str) -> list[dict]:
-    """An instruction to the hooks module or extension for each of `session_id`'s
-    requests still waiting (`pending`): the completion to make, whose report
-    comes back to `replied`."""
     return [
         complete(
             f"complete:{asked['id']}",
@@ -178,9 +166,7 @@ def listed(session_id: str) -> list[dict]:
 
 
 def replied(session_id: str, payload: dict) -> None:
-    """Write what the completion came to, as the hooks module or extension
-    reports it (`hooks.cmd_fork`), as the reply to the request its basis names,
-    unless its page server has stopped waiting."""
+    """Take the module's or extension's report of a completion (`hooks.cmd_fork`)."""
     path = _path(session_id, payload["basis"]["completion"])
     answered = {
         name: value

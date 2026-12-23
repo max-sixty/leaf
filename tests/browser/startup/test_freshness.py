@@ -758,15 +758,16 @@ def test_a_failing_clock_selector_on_calibration_does_not_abort_state_applicatio
         body["now"] = "2030-01-01T00:00:00Z"
         route.fulfill(response=response, json=body)
 
-    page.route("**/api/state*", shift_now)
-    before = page.locator("body").get_attribute("data-lf-reading")
-    nudge(serve.page_dir)
-    # The same state response still finishes application, stamps the new reading, and
-    # never drops the page offline.
-    page.wait_for_function(
-        "prev => document.body.getAttribute('data-lf-reading') !== prev", arg=before
-    )
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(panel_field(page)).not_to_have_attribute("placeholder", OFFLINE)
-    page.unroute("**/api/state*", shift_now)
+    with hold_routes(page):
+        page.route("**/api/state*", shift_now)
+        before = page.locator("body").get_attribute("data-lf-reading")
+        nudge(serve.page_dir)
+        # The same state response still finishes application, stamps the new reading,
+        # and never drops the page offline.
+        page.wait_for_function(
+            "prev => document.body.getAttribute('data-lf-reading') !== prev",
+            arg=before,
+        )
+        expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
+        expect(panel_field(page)).not_to_have_attribute("placeholder", OFFLINE)
     consume_browser_errors(page, "clock selector threw on calibration")

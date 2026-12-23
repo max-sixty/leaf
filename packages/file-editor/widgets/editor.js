@@ -412,6 +412,15 @@ export function createEditor(
     keyed = new Compartment();
   let shownKeys = keys;
   let shownHint = "";
+  // Line numbers wait for the file, since a longer one's wider numbers would push its
+  // text along as it lands. The read-only comparison presents both versions through text
+  // decorations and has none.
+  const beside = () =>
+    shownHint
+      ? placeholder(shownHint)
+      : original === null
+        ? [lineNumbers(), highlightActiveLineGutter(), highlightActiveLine()]
+        : [];
   let readonly = readOnly,
     shownLanguage                            = null,
     conflict = original,
@@ -440,13 +449,8 @@ export function createEditor(
         drawSelection(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         language.of([]),
-        hint.of([]),
+        hint.of(beside()),
         theme,
-        // Only the primary editor needs line coordinates and an active line.
-        // The read-only comparison presents both versions through text decorations.
-        original === null
-          ? [lineNumbers(), highlightActiveLineGutter(), highlightActiveLine()]
-          : [],
         dropCursor(),
         rectangularSelection(),
         crosshairCursor(),
@@ -563,7 +567,7 @@ export function createEditor(
     set placeholder(text        ) {
       if (shownHint === text) return;
       shownHint = text;
-      view.dispatch({ effects: hint.reconfigure(text ? placeholder(text) : []) });
+      view.dispatch({ effects: hint.reconfigure(beside()) });
     },
     // The attributes of the widget's keys as they stand now.
     set keys(value                                  ) {
@@ -616,7 +620,7 @@ export function createEditor(
       const settings = next.update({
         effects: [
           editable.reconfigure(readonlyExtension()),
-          hint.reconfigure(shownHint ? placeholder(shownHint) : []),
+          hint.reconfigure(beside()),
           keyed.reconfigure(EditorView.contentAttributes.of(shownKeys)),
           languageEffect(langForPath(name)),
         ],

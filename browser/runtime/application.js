@@ -56,7 +56,6 @@ import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { endGoneReplies } from "./records/thread/replies.js";
 import {
-  advance,
   attachPrimary,
   createThreadDestinations,
   drawn,
@@ -96,7 +95,6 @@ import { contributionEntries } from "./features/contributions.js";
 import {
   AnchorTravel,
   anchorTravelLayer,
-  arrive,
   focusForNavigation,
   supplyClearance,
   supplyFocus,
@@ -170,6 +168,7 @@ import { readPageSourceIndex,                     } from "./state/widget-output.
 import { sourceParentsOf,                    } from "./state/page-source.js";
 import { ServerClient,                     } from "./transport/server-client.js";
 
+
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
 
@@ -229,6 +228,7 @@ function createApplication({
   const travel = () => getService(AnchorTravel);
   const openPageThread             = (id, options) =>
     travel().openPageThread(id, options);
+  const arrive         = (resolve, options) => travel().arrive(resolve, options);
   const showElement              = (target, intent) =>
     travel().showElement(target, intent);
   const moveThread = (id        , to                  ) => travel().moveThread(id, to);
@@ -384,10 +384,10 @@ function createApplication({
     openPageThread,
     openPageMap,
     pageMapDialogContains,
-    marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
+    marksFor: (get, id) => getService(CommentMarkSurface).marksFor(get, id),
     openInPanel: (id) => moveThread(id, "panel"),
     drawn,
-    opening: { record, advance, release, supplyCard },
+    opening: { record, release, supplyCard },
     supplyFocus,
   });
 

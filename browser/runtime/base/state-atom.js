@@ -23,6 +23,24 @@ import { documentRuntime } from "./effect-runtime.js";
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom           = (atom) => documentRuntime.registry.get(atom);
 
+/** Resolves with the first reading of `read` that isn't null, read now and again as
+ *  what it reads changes, as a wait for the box to stand a node, or the card a thread, does. */
+export function until   (read                             )             {
+  return new Promise((resolve) => {
+    let found = false;
+    const stop = documentRuntime.registry.subscribe(
+      Atom.make(read),
+      (next) => {
+        if (next === null || found) return;
+        found = true;
+        queueMicrotask(() => stop());
+        resolve(next);
+      },
+      { immediate: true },
+    );
+  });
+}
+
 
 
 

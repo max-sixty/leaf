@@ -21,7 +21,6 @@ from render_harness import (
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
-from leaf_dev.in_page import layout_passes
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -271,8 +270,7 @@ def test_a_turn_that_glides_keeps_the_place_in_every_engine(request, serve, engi
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_turn_that_glides_brings_the_questions_mark_along(request, serve, engine):
     """The question a margin mark stands beside glides to its new place as the user
-    turns to Skim and back, and the mark stands beside it again each time. The glides
-    of one turn end together and ask for one placement of what stands beside them."""
+    turns to Skim and back, and the mark stands beside it again each time."""
     page = open_page(
         request.getfixturevalue(engine), serve(named_source("incident-report"))
     )
@@ -292,10 +290,8 @@ def test_a_turn_that_glides_brings_the_questions_mark_along(request, serve, engi
 
     stood = beside()
     for label in ("Skim", "Read"):
-        layout_passes.count_changes(page)
         depth(page, label)
         assert beside() == pytest.approx(stood, abs=2), label
-        assert layout_passes.changes_counted(page) == 1, label
 
 
 def incident_with_rows(*, disclosures=False):

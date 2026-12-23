@@ -46,11 +46,11 @@
  * Where the user is on a control they can see (user-place.js, `focusPlace`), the control
  * is the place instead, ahead of the box's start or end, and a restore puts its top back
  * where it stood. They are on it while focus named their place last, while it is a text
- * field, wherever the pointer has gone since, and while the pointer rests on it. A
- * pointer resting anywhere else names what they read there. So a field they type in or an
- * option they press stays put, and the words above it move by whatever a revision adds
- * between. The passage stands in once the control is gone, hidden or no longer holds
- * focus. It is also the place where the control can't mark one: where it rides a stuck
+ * field, wherever the pointer has gone since, until they scroll, and while the pointer
+ * rests on it. A pointer resting anywhere else names what they read there. So a field
+ * they type in or an option they press stays put, and the words above it move by whatever
+ * a revision adds between. The passage stands in once the control is gone, hidden or no
+ * longer holds focus. It is also the place where the control can't mark one: where it rides a stuck
  * box (dom/geometry.js, `stuckBox`) or one Leaf anchors to words, as a margin card, which
  * follows them only as the browser next renders (scroll-containers.js, `scrollersOf`),
  * or where it holds the passage at the edge, as an option cut at its top and a section a
@@ -149,7 +149,7 @@ import {
 } from "../dom/scrolling.js";
 import { runtime } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { recentPlaceInput, focused } from "../dom/focus.js";
+import { recentPlaceInput, focused, scrolledSinceFocus } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import { focusPlace, pointsAt, readingAt, readingLine } from "./user-place.js";
@@ -1157,7 +1157,7 @@ export function capturePlace(region                       = null)               
   const focusedRecord =
     currentLocation &&
     (recentPlaceInput() === "focus" ||
-      typesText(currentLocation) ||
+      (typesText(currentLocation) && !scrolledSinceFocus()) ||
       pointsAt(currentLocation)) &&
     [...scrollersOf(currentLocation)].includes(box) &&
     under(currentLocation, body) &&

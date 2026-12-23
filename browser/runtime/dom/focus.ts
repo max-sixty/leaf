@@ -1018,8 +1018,18 @@ let placeInput = "focus";
 // How many inputs have named a place, so an arrival names the place only where no
 // input followed it.
 let placeInputs = 0;
+// Whether the user has scrolled, with a wheel or a finger, since focus last named the
+// place. A finger's scroll cancels its pointer.
+let scrolledSince = false;
+export const scrolledSinceFocus = () => scrolledSince;
+for (const type of ["wheel", "pointercancel"])
+  addEventListener(type, () => (scrolledSince = true), {
+    capture: true,
+    passive: true,
+  });
 const namePlace = (input: "focus" | "pointer") => {
   placeInput = input;
+  if (input === "focus") scrolledSince = false;
   placeInputs += 1;
 };
 let focusIsPlace: () => unknown = () => true;

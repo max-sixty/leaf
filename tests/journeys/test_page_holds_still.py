@@ -2440,6 +2440,39 @@ def test_a_field_a_reload_returned_the_user_to_stands_still_as_the_window_narrow
     assert reason.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
 
 
+@pytest.mark.parametrize(
+    "engine, finger",
+    [*((engine, False) for engine in ENGINES), ("browser", True)],
+)
+def test_a_field_the_user_scrolls_away_from_gives_the_place_to_the_words(
+    request, serve, engine, finger
+):
+    """The user types in a field and scrolls up with the wheel or a finger to reread, the
+    field still in sight below. A version that adds words between the two leaves what they
+    read where it stands."""
+    built = pick_page(serve)
+    browser = request.getfixturevalue(engine)
+    context = browser.new_context(has_touch=finger)
+    page = open_page(browser, built.url, context=context)
+    resized(page, 1440, 900)
+    put_field(page, built)
+    if finger:
+        swipe(page, (720, 300), (720, 450))
+    else:
+        page.mouse.wheel(0, -150)
+    scroll_settled(page)
+    expect(page.locator("#reason")).to_be_in_viewport()
+    if not finger:
+        page.mouse.move(ASIDE[0], ASIDE[1] + 5)
+    read = page.locator("#p-37")
+    stood = read.bounding_box()["y"]
+    html = PICK_PAGE.replace('<p id="p-39">', ADDED.format(n=0) + '<p id="p-39">')
+    stamp_page(built.page_dir, html, "Revision 2")
+    expect(page.locator("#added-0")).to_have_count(1)
+    settle(page)
+    assert read.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
 @pytest.mark.parametrize("scrolls", [False, True], ids=["tapped", "tapped-scrolled"])
 def test_a_tapped_option_holds_still_until_a_finger_scrolls(browser, serve, scrolls):
     """On a phone the option a finger tapped is the user's place as a version arrives,

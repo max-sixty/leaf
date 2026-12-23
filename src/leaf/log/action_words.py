@@ -16,8 +16,9 @@ report (`widget_facts`):
 - An element that encloses another named one, or that a move puts a unit into, has only
   a name: its words are those of everything in it, so a list would otherwise travel
   whole with every row pressed in it, and a column with every card moved to it. A widget
-  whose unsent work changes has only a name too: the work is in the action's `detail`,
-  and one drag of a slider can record many changes.
+  whose members an action picks has only a name too, whether or not it picks any, and so
+  does one whose unsent work changes: the work is in the action's `detail`, and one drag
+  of a slider can record many changes.
 - Done names no option, so it says the ones its widget's `awaits.value` verb held as the
   user pressed it, in the words of the action that set them, or of Done's own document
   where the pick is authored, and what the user wrote beside them (`own_words`). An
@@ -118,7 +119,7 @@ def widget_facts(
         named_only = (
             {event["detail"]["value"]} if record.get("kind") == "position" else set()
         )
-        if acted.get("unsent"):
+        if acted.get("unsent") or record.get("kind") == "attribute":
             named_only.add(widget)
         facts = _said(depends, reading, named_only)
         # A list a move names and nothing titles goes by its words, cut to fit.

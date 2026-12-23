@@ -449,7 +449,6 @@ def test_sample_fixture_accepts_native_message_markup(page_dir):
             "finds 'Words only in the parent' nowhere in #child",
         ),
         ({"element": "child", "quote": "Child passage"}, True, ""),
-        ({"element": "generated-option", "quote": "Generated passage"}, True, ""),
         ({"element": "message-widget"}, True, ""),
         (None, True, ""),
     ],
@@ -470,17 +469,6 @@ def test_sample_fixture_anchors_are_captured_in_the_child_reading(
             **({"anchor": anchor} if anchor is not None else {}),
         },
     ]
-    if anchor and anchor.get("element") == "generated-option":
-        history.insert(
-            1,
-            {
-                "kind": "action",
-                "widget": "message-widget",
-                "verb": "add",
-                "detail": {"option": "generated-option", "text": "Generated passage"},
-                "answered": False,
-            },
-        )
     source = (
         '<p id="outer-only">Words only in the parent</p>'
         f'<script id="fixture" type="application/json">{json.dumps(history)}</script>'

@@ -21,9 +21,8 @@ tells you. The rest is in the code under `leaf --root`:
   `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`.
-- **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice,
-  `lf-options-addition.ts` for typed words, `lf-metric.ts` for live data, `lf-diff.ts`
-  for many rows that take comments.
+- **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
+  words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
 
 ## Interface goals
 

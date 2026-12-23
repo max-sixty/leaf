@@ -871,7 +871,7 @@
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Three are only in `names`: an element that encloses another one named, the list a move puts a unit into, and a widget whose unsent work changes. A Done has the words of the pick it confirms.",
+                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Four are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, and one whose unsent work changes. A Done has the words of the pick it confirms.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },

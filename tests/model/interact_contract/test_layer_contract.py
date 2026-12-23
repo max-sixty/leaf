@@ -584,10 +584,6 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             **owes("reply"),
         },
         "pick on the page": {"kind": "action", "meaning": on_page, **owes("status")},
-        "option the user added": {
-            "kind": "action",
-            "meaning": {**on_page, "creates": "lf-option"},
-        },
         "pick on a page with a held task": {
             "kind": "action",
             "meaning": on_page,

@@ -9,7 +9,9 @@ import { Kept, RecordAction, TakeBack } from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
   Options,
-  ReachAnother,
+  ReachField,
+  ReturnWords,
+  SendWords,
 } from "../../packages/default/widgets/lf-options.js";
 
 /** @param {string} id @param {string} label @param {string} [value] */
@@ -20,10 +22,9 @@ const optionNode = (id, label, value) => ({
   children: [label],
 });
 
-/** @param {string[]} picked @param {object} [more] */
-const reading = (picked, more = {}) => ({
-  choose: { available: true, detail: { value: picked } },
-  add: { available: true, units: {} },
+/** @param {string[]} picked @param {object} [more] @param {string[]} [words] */
+const reading = (picked, more = {}, words = []) => ({
+  choose: { available: true, detail: { value: picked, ...(words.length && { words }) } },
   answer: { available: true },
   ...more,
 });
@@ -61,17 +62,20 @@ const tell = (given, story) =>
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
-/** @param {string[]} value @param {string} says */
-const chose = (value, says) =>
-  RecordAction.make({ verb: "choose", detail: { value }, says });
+/** @param {string[]} value @param {string} says @param {string[]} [words] @param {string} [attempt] */
+const chose = (value, says, words, attempt) =>
+  RecordAction.make({
+    verb: "choose",
+    detail: { value, ...(words && { words }) },
+    says,
+    ...(attempt && { attempt }),
+  });
 
 test("a pick in a group taking one replaces the pick in force", () =>
   tell({ state: reading(["ship"]) }, (s) => {
     s.send({ _tag: "Picked", id: "hold" })
       .expectExact(chose(["hold"], "Chose “Hold it”"))
       .resolve(RecordAction, Component.noop);
-    // The add field's words remember the pick the user made beside them.
-    assert.deepEqual(s.model.chose, ["hold"]);
   }));
 
 test("picking the one option in force again clears the pick", () =>
@@ -106,21 +110,69 @@ test("dropping one of several names the option dropped", () =>
       .resolve(RecordAction, Component.noop),
   ));
 
-test("a pick of an option the user added names it by its words", () =>
+const GROUP = "ship-or-hold";
+
+/** Sends `text` from the field, as the draft's generation `attempt`.
+ *  @param {any} s @param {string} text */
+const send = (s, text, attempt = "a".repeat(32)) =>
+  s
+    .send({ _tag: "RequestedSend", text })
+    .expectExact(SendWords.make({ group: GROUP, text }))
+    .resolve(SendWords, { _tag: "Sent", text, attempt });
+
+test("words sent on a question taking one answer replace the pick, and a pick the words", () => {
+  tell({ state: reading(["ship"], {}, ["Neither"]) }, (s) =>
+    send(s, "Ship half")
+      .expectExact(chose([], "Answered “Ship half”", ["Ship half"], "a".repeat(32)))
+      .resolve(RecordAction, Component.noop),
+  );
+  tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
+    s
+      .send({ _tag: "Picked", id: "hold" })
+      .expectExact(chose(["hold"], "Chose “Hold it”"))
+      .resolve(RecordAction, Component.noop),
+  );
+});
+
+test("words sent on a question taking several stand beside its picks and earlier words", () => {
+  const state = reading(["ship"], {}, ["Ask Ana", "Ask Ben"]);
+  tell({ multiple: true, state }, (s) =>
+    send(s, "Ask Ana")
+      .expectExact(
+        chose(["ship"], "Answered “Ask Ana”", ["Ask Ben", "Ask Ana"], "a".repeat(32)),
+      )
+      .resolve(RecordAction, Component.noop),
+  );
+  tell({ multiple: true, state }, (s) =>
+    s
+      .send({ _tag: "Picked", id: "hold" })
+      .expectExact(chose(["ship", "hold"], "Chose “Hold it”", ["Ask Ana", "Ask Ben"]))
+      .resolve(RecordAction, Component.noop),
+  );
+});
+
+test("a press on the user's own words takes them back to the field", () =>
   tell(
-    {
-      state: reading([], {
-        add: {
-          available: true,
-          units: { "choice-option-1": { detail: { text: "Ship half" } } },
-        },
-      }),
-    },
+    { multiple: true, state: reading(["ship"], {}, ["Ask Ana", "Ask Ben"]) },
     (s) =>
       s
-        .send({ _tag: "Picked", id: "choice-option-1" })
-        .expectExact(chose(["choice-option-1"], "Chose “Ship half”"))
-        .resolve(RecordAction, Component.noop),
+        .send({ _tag: "PressedOwn", index: 0 })
+        .expectExact(
+          chose(["ship"], "Took back “Ask Ana”", ["Ask Ben"]),
+          ReturnWords.make({ group: GROUP, text: "Ask Ana" }),
+          ReachField.make(),
+        )
+        .resolve(RecordAction, Component.noop)
+        .resolve(ReturnWords, Component.noop)
+        .resolve(ReachField, Component.noop),
+  ));
+
+test("a press on the user's own words while the question is asked again answers with them", () =>
+  tell({ asking: true, state: reading([], {}, ["Ship half"]) }, (s) =>
+    s
+      .send({ _tag: "PressedOwn", index: 0 })
+      .expectExact(chose([], "Answered “Ship half”", ["Ship half"]))
+      .resolve(RecordAction, Component.noop),
   ));
 
 test("a group that takes no pick now asks nothing", () => {
@@ -203,23 +255,23 @@ test("the settled disclosure opens from where this tab left it, and holds each f
   });
 });
 
-test("a digit names an option for good: one added later takes the next, and keeps it", () =>
+test("a digit names an option for good: one a revision brings takes the next, and keeps it", () =>
   tell({ multiple: true }, (s) => {
-    // The author's options, another option and Done are numbered as the group mounts.
+    // The author's options, the field and Done are numbered as the group mounts.
     assert.deepEqual(s.model.numbered, ["choose:ship", "choose:hold", "write", "done"]);
-    s.send({ _tag: "Numbered", ids: ["choose:added-1", "choose:ship"] }).expectNone();
+    s.send({ _tag: "Numbered", ids: ["choose:new", "choose:ship"] }).expectNone();
     assert.deepEqual(s.model.numbered, [
       "choose:ship",
       "choose:hold",
       "write",
       "done",
-      "choose:added-1",
+      "choose:new",
     ]);
   }));
 
-test("the key for another option puts the user in the add field", () =>
+test("the field's key puts the user in it", () =>
   tell({}, (s) => {
-    s.send({ _tag: "ReachedAnother" })
-      .expectExact(ReachAnother.make())
-      .resolve(ReachAnother, Component.noop);
+    s.send({ _tag: "ReachedField" })
+      .expectExact(ReachField.make())
+      .resolve(ReachField, Component.noop);
   }));

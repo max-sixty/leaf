@@ -187,17 +187,11 @@ Adds --dry-run to every mutating command.
     )
     page = open_page(browser, url)
     door = url.rsplit("/versions/", 1)[0] + "/api/event"
-    # Each with the word its widget sends: an added option, like a tune, answers
-    # nothing until the pick or the choice that follows it.
+    # Each with the word its widget sends: a tune answers nothing until the choice that
+    # follows it.
     for widget, action, detail, answered in [
         ("note", "edit", {"value": "Adds --dry-run to every command."}, True),
-        (
-            "cache",
-            "add",
-            {"option": "cache-redis", "text": "**Redis** in front"},
-            False,
-        ),
-        ("cache", "choose", {"value": ["cache-redis"]}, True),
+        ("cache", "choose", {"value": [], "words": ["**Redis** in front"]}, True),
         ("tags", "answer", {}, True),
         # The controls draw the tune in force, which submitting records first.
         ("tone", "tune", {"values": {"format": "strip"}}, False),
@@ -1245,7 +1239,7 @@ def test_on_me_shows_the_explanation_after_a_choice_label(browser, serve):
     open_on_me(page)
     card = on_card(page, "widget:stick")
     choices = card.locator(".lf-fp-answer[aria-pressed]")
-    expect(choices).to_have_count(5)  # and Another option
+    expect(choices).to_have_count(5)  # and Something else
     box, aside, rule, none = (choices.nth(i) for i in range(4))
     expect(box.locator(".lf-fp-choice-name")).to_have_text("Wrap the blocks in one box")
     expect(box.locator(".lf-fp-choice-tag")).to_have_text("recommended")

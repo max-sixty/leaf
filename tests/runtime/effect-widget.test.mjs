@@ -1973,17 +1973,14 @@ const Unstartable = Html.component({
   view: (h) => drawRoot(h, (root) => root.children(h.output.children("started"))),
 });
 
-test("a failed shadow sheet leaves the creator's words readable and its neighbour working", async (t) => {
-  const child = registerWidget(`lf-effect-${++tags}`, Verdict, {
+test("a failed shadow sheet leaves a widget's words readable and its neighbour working", async (t) => {
+  const shadowed = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: { shadow: true },
-  });
-  const creator = registerWidget(`lf-effect-${++tags}`, Verdict, {
-    decl: { verbs: { sow: { creates: { child, words: "label" } } } },
   });
   const other = registerWidget(`lf-effect-${++tags}`, Verdict);
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const tree = mountMarkup(
-    `<${creator} id="garden"><p>A seedling</p></${creator}><${other} id="other"></${other}>`,
+    `<${shadowed} id="garden"><p>A seedling</p></${shadowed}><${other} id="other"></${other}>`,
     { onError: (/** @type {Event} */ event) => event.stopPropagation() },
   );
   try {

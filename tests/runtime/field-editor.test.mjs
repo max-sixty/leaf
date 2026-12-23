@@ -23,7 +23,6 @@ async function enterAfterCode(source, { message, readOnly = false }) {
     {
       typed: (insert) => insert(),
       returned: () => true,
-      oneLine: () => false,
       message: () => message,
       revealed: () => {},
       focused: () => {},
@@ -90,7 +89,6 @@ test("read-only fields keep paragraph and list words when Return is pressed", as
         {
           typed: (insert) => insert(),
           returned: () => true,
-          oneLine: () => false,
           message: () => message,
           revealed: () => {},
           focused: () => {},
@@ -123,7 +121,6 @@ async function draftField(source, caret = source.length, message = true) {
       {
         typed: (insert) => insert(),
         returned: () => true,
-        oneLine: () => false,
         message: () => message,
         revealed: () => {},
         focused: () => {},

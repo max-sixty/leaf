@@ -441,14 +441,14 @@ const KeepWords = Command.make("KeepOwnWords", { args: WordsArgs }, ({ group, te
 );
 // The words go to the log as the draft's generation, so a send tried again after a reload
 // is the same answer.
-const SendWords = Command.make("SendOwnWords", { args: WordsArgs }, ({ group, text }) =>
+export const SendWords = Command.make("SendOwnWords", { args: WordsArgs }, ({ group, text }) =>
   Effect.sync(() => {
     const attempt = draft(group, "choose").read()?.attempt;
     return OptionsMessage.Sent({ text, ...(attempt && { attempt }) });
   }),
 );
 // An answer the user takes back goes to the field, ahead of what they are writing there.
-const ReturnWords = Command.make("ReturnOwnWords", { args: WordsArgs }, ({ group, text }) =>
+export const ReturnWords = Command.make("ReturnOwnWords", { args: WordsArgs }, ({ group, text }) =>
   Effect.sync(() => {
     const kept = draft(group, "choose");
     kept.save([text, kept.read()?.text].filter(Boolean).join("\n\n"));

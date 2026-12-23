@@ -6,7 +6,6 @@ import pytest
 from click.testing import CliRunner
 from interact_support import (
     append_carried_log_record,
-    append_command,
     assert_revendor_serializes_writer,
     claim_page,
     delivered,
@@ -54,54 +53,6 @@ def test_init_allows_a_log_holding_a_reaction_the_incoming_layer_dropped(
             str(page_dir),
         ],
     )
-    assert result.exit_code == 0, result.output
-
-    assert events_model.read_events(page_dir)
-
-
-def test_init_allows_changed_generated_child_semantics(page_dir):
-    registry = vocabulary(page_dir)
-    options = (
-        '<lf-group id="route-decision" label="Which route?"><h2 id="route-decision-h">Which route?</h2>'
-        '<lf-options id="route">'
-        '<lf-option id="route-authored">Authored route</lf-option>'
-        "</lf-options></lf-group>"
-    )
-    version = page_dir / "index.html"
-    version.write_text(
-        version.read_text().replace("</section>", options + "</section>")
-    )
-    stamp_version(page_dir)
-    append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "route",
-            "verb": "add",
-            "detail": {"option": "route-user", "text": "User route"},
-            "answered": False,
-        },
-    )
-
-    del registry["lf-options"]["verbs"]["add"]["creates"]
-    overlay = page_dir.parent / ".leaf"
-    overlay.mkdir()
-    (overlay / "registry.json").write_text(
-        json.dumps({"lf-options": registry["lf-options"]})
-    )
-
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
-    )
-
     assert result.exit_code == 0, result.output
 
     assert events_model.read_events(page_dir)

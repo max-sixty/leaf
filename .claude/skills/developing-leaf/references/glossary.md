@@ -60,6 +60,7 @@ the On lists. `src/leaf/records/goals.py` owns goals.
 | **Widget question** | A widget's question, declared by `awaits` | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word | *widget decision* |
 | **Message question** | A question an agent's message asks in words | `question` on a `comment` or `reply`, `message:<id>`, `--question` | |
 | **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” | |
+| **Own words** | An answer the user types under a question's options, beside or instead of a pick | `words`, `$verbs.words`; “Something else…” | *added option*, *another option* |
 | **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` | *obligation*, *to-do*, *owed update*, *item* |
 | **Update's task** | A task opened by an update the user handed over | `source.kind: "update"`, `thread reply`; “Reply” on On *agent* | *owed update* |
 | **Press on a page widget** | A user's action that answers a page widget's question; the task it opens ends with `done` rather than a reply | `answer.kind: "status"`, `task status`; “Answer” on On *agent* | *owed page action* |

@@ -278,6 +278,8 @@ const replaces = (copy           , attempt        ) =>
 // before this one that came back unsent, until the user is told (`tellUnsent`).
 const pressed = new Set        ();
 const cameBack = new Set        ();
+/** Whether the gesture sent under `attempt` was made from a draft. */
+export const fromDraft = (attempt        ) => pressed.has(attempt);
 const rawDraftRecord = (ctx        ) => draftCache.get(ctx)?.record ?? null;
 /** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
  *  as the store would hold them: another tab's write arrives as new objects alike in

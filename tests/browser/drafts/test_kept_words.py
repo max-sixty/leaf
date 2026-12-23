@@ -1,6 +1,7 @@
 """Words the page's server never took, kept by the browser past the tab they were
 written in: back in their box as unsent words when the page next opens there, and gone
-from the browser once the server has answered for them."""
+from the browser once the server has answered for them. What the user did without words,
+such as a pick, is only named there."""
 
 import re
 from contextlib import contextmanager
@@ -23,10 +24,13 @@ from render_harness import (
     press_draft_control,
     refuse,
     restarting,
+    round_trip,
     sending,
     stored_draft_text,
     stored_drafts,
     take_browser_errors,
+    told,
+    undo_offered,
     write,
 )
 
@@ -61,21 +65,31 @@ def user(request):
 @contextmanager
 def server_gone(serve, *pages):
     """Stop the page's server for the span, close `pages` at its end, and serve the page
-    again at its address after them. The writes a closing page leaves behind it fail, as
-    they would were the server gone for longer than the test waits."""
+    again at its address after them. No request of theirs is left on its way then, nor
+    starts as they close, as if the server were gone for longer than the test waits."""
     port = serve.httpd.server_address[1]
-    next(each for each in serve.servers if each.httpd is serve.httpd).close()
-    yield
     for page in pages:
         page.evaluate(
             """() => {
               const { fetch } = window;
-              window.fetch = (input, init) =>
-                init?.keepalive || input.keepalive
-                  ? Promise.reject(new TypeError("gone"))
-                  : fetch(input, init);
+              const asked = new Set();
+              window.fetch = (...request) => {
+                const answer = fetch(...request);
+                asked.add(answer);
+                const gone = () => asked.delete(answer);
+                answer.then(gone, gone);
+                return answer;
+              };
+              window.fallsSilent = () => {
+                window.fetch = () => Promise.reject(new TypeError("gone"));
+                return Promise.allSettled(asked);
+              };
             }"""
         )
+    next(each for each in serve.servers if each.httpd is serve.httpd).close()
+    yield
+    for page in pages:
+        page.evaluate("async () => { await fallsSilent(); }")
         page.close()
         # Each engine words a request no server answers in its own way.
         take_browser_errors(page)
@@ -521,3 +535,171 @@ def test_an_ordinary_session_leaves_the_browser_no_words(serve, user):
         "Fifty characters typed one after another, no less.",
         SECOND,
     ]
+
+
+def choice(name, *options):
+    drawn = "".join(f'<lf-option id="{o.lower()}">{o}</lf-option>' for o in options)
+    return (
+        f'<lf-group id="{name}-q" label="{name.title()}?">'
+        f'<lf-options id="{name}">{drawn}</lf-options></lf-group>'
+    )
+
+
+TRIP_PAGE = leaf_page(
+    "Trip",
+    "<h1>Trip</h1>"
+    + choice("when", "June", "July")
+    + choice("where", "North", "South")
+    + choice("how", "Train", "Car"),
+)
+
+
+def pick(page, option):
+    page.locator(f"#{option}").click()
+    expect(page.locator(f"#{option}")).to_have_attribute("selected", "")
+
+
+def acts(serve):
+    return [
+        event["kind"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] in {"action", "undo"}
+    ]
+
+
+def left_behind(context, serve, words, count=1):
+    """Wait until another tab finds `count` acts kept by a page that closed, the last
+    one's words among them. Firefox shows them to it some time after the close."""
+    watcher = context.new_page()
+    watcher.route("**/*", lambda route: route.fulfill(body=""))
+    watcher.goto(f"http://127.0.0.1:{serve.httpd.server_address[1]}/")
+    watcher.wait_for_function(
+        """([words, count]) => Object.entries(localStorage).some(([key, value]) =>
+          key.includes("lf-unsent-acts") && value.includes(words)
+            && JSON.parse(value)?.attempts?.length === count)""",
+        arg=[words, count],
+    )
+    watcher.close()
+
+
+def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
+    """An option picked while the page's server was gone isn't picked when the page next
+    opens, which says so once, until the user acts again."""
+    url = serve(TRIP_PAGE)
+    page = open_page(None, url, context=user)
+    with server_gone(serve, page):
+        pick(page, "north")
+
+    left_behind(user, serve, "North")
+    page = open_page(None, url, context=user)
+    expect_panel_says(page, "Not sent: Chose “North”")
+    expect(page.locator("#north")).not_to_have_attribute("selected", "")
+    assert acts(serve) == []
+    pick(page, "north")
+    expect_panel_says(page, "Not sent", says=False)
+    round_trip(page)
+    assert acts(serve) == ["action"]
+
+    with restarting(page):
+        page.reload()
+    round_trip(page)
+    expect(page.locator(".lf-live")).not_to_contain_text("Not sent")
+
+
+def test_a_pick_left_as_the_page_closes_is_named(serve, user):
+    """The page closes with a pick the server, which is up, has yet to take."""
+    url = serve(TRIP_PAGE)
+    page = open_page(None, url, context=user)
+    user.route("**/api/event", refuse)
+    pick(page, "north")
+    page.close()
+
+    left_behind(user, serve, "North")
+    user.unroute("**/api/event", refuse)
+    page = open_page(None, url, context=user)
+    expect_panel_says(page, "Not sent: Chose “North”")
+    assert acts(serve) == []
+
+
+def test_several_acts_the_server_never_took_are_counted(serve, user):
+    """The page names the last act and counts the others. A pick the user undid isn't
+    among them."""
+    url = serve(TRIP_PAGE)
+    page = open_page(None, url, context=user)
+    with server_gone(serve, page):
+        pick(page, "june")
+        undo_offered(page)
+        page.keyboard.press("ControlOrMeta+z")
+        expect(page.locator("#june")).not_to_have_attribute("selected", "")
+        pick(page, "north")
+        pick(page, "train")
+
+    left_behind(user, serve, "Train", 2)
+    page = open_page(None, url, context=user)
+    expect_panel_says(page, "Not sent: Chose “Train” and 1 more")
+    assert acts(serve) == []
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["landed", "late"])
+def test_a_first_pick_the_log_holds_is_not_called_unsent(serve, user, late):
+    """A leaf.page visitor picks an option and reloads before the answer that makes the
+    page their own. The page asks for their own, and shows the pick where the log holds
+    it. Where the pick lands only later, the page takes back that it wasn't sent."""
+    url = serve(TRIP_PAGE)
+    published, first, own = [], [], []
+
+    def document(route):
+        response = route.fetch()
+        body = response.text().replace(
+            " data-lf-server", " data-lf-release='r' data-lf-server", 1
+        )
+        route.fulfill(response=response, body=body)
+
+    def state(route):
+        if own:
+            return answer(route)
+        if not published:
+            published.append(route.fetch())
+        return route.fulfill(
+            response=published[0],
+            headers={**published[0].headers, "Leaf-Session": "passive"},
+        )
+
+    def answer(route):
+        """The visitor's own page answers, which makes it theirs from then on."""
+        response = route.fetch()
+        own.append(route.request.url)
+        route.fulfill(
+            response=response, headers={**response.headers, "Leaf-Session": "active"}
+        )
+
+    def hold_the_first(route):
+        first.append(route.request)
+        refuse(route)
+
+    def land():
+        request = first[0]
+        user.request.post(request.url, data=request.post_data, headers=request.headers)
+
+    user.route(re.compile(r"/versions/v1\.html"), document)
+    user.route("**/api/drafts*", answer)
+    user.route("**/api/state*", state)
+    user.route("**/api/event", hold_the_first)
+    page = open_page(None, url, context=user)
+    pick(page, "north")
+    holding(page, first, 1, "the pick")
+    assert own == []
+    if not late:
+        land()
+    with restarting(page):
+        page.reload()
+    if late:
+        expect_panel_says(page, "Not sent: Chose “North”")
+        land()
+    expect(page.locator("#north")).to_have_attribute("selected", "")
+    told(page)
+    expect_panel_says(page, "Not sent", says=False)
+    if not late:
+        expect(page.locator(".lf-live")).not_to_contain_text("Not sent")
+    assert acts(serve) == ["action"]
+    take_browser_errors(page)

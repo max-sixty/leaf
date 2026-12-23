@@ -146,15 +146,22 @@ import {
   readApplication,
   stateApplying,
 } from "../state/semantic-state.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
+import { browserStore } from "../state/storage.js";
+import { ServerClient } from "../transport/server-client.js";
+import { afterPresentation } from "../readings/presentation.js";
 import { pageSourceIndexAtom } from "../state/page-source.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Effect,
   Equal,
+  FiberSet,
   Html,
+  KeyValueStore,
   Layer,
+  Option,
   Schema,
   UiAtom,
   UiSchema,
@@ -204,6 +211,7 @@ import {
   clearDraft,
   commentDraft,
   draftAtom,
+  fromDraft,
   PAGE_DRAFT,
   replyContext,
   saveDraft,
@@ -220,11 +228,12 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import type {
   CompleteUnion,
   EventMap,
   ServedActionWords,
+  ServedState,
 } from "../../types/contract.js";
 import type { Discarded } from "./draft-delivery.js";
 import type { DraftRoute } from "./draft-editors.js";
@@ -797,6 +806,104 @@ export const UndoKeys = Html.component({
     ),
 });
 
+// What the user did that the log hadn't answered for as the page went, kept by this
+// browser until the page next opens here, which says how much of it was never sent. An
+// act and its undo cancel out, and words come back as a draft instead
+// (records/drafts.js, `tellUnsent`).
+const Unsent = Schema.Struct({
+  attempts: Schema.Array(Schema.String),
+  words: Schema.String,
+});
+const UNSENT = "lf-unsent-acts";
+const unsentLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    if (offlineInteractive) return;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const notifications = yield* Notifications;
+    const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
+    const browser = KeyValueStore.toSchemaStore(
+      yield* KeyValueStore.KeyValueStore,
+      Unsent,
+    );
+    const run = yield* FiberSet.makeRuntime<never>();
+    const left = Option.getOrNull(
+      yield* browser.get(UNSENT).pipe(Effect.orElseSucceed(() => Option.none())),
+    );
+
+    let kept = false;
+    const keep = () => {
+      const { unresolved, authoritative } = readApplication();
+      const undoes = ({ event }: (typeof unresolved)[number]) =>
+        event.kind === "undo" ? event.undoes : null;
+      const acts = unresolved.filter(
+        (one) =>
+          !fromDraft(one.event.attempt) &&
+          !unresolved.some(
+            (other) => undoes(other) === one.localId || undoes(one) === other.localId,
+          ),
+      );
+      const last = acts.at(-1);
+      const undone = last && undoes(last);
+      const act = undone
+        ? authoritative?.events.find(({ id }) => id === undone)
+        : last && { ...last.event, id: last.localId, ts: last.timestamp };
+      if (act) {
+        const did = inlineText(said((atom) => registry.get(atom), act));
+        const acted = {
+          attempts: acts.map(({ event }) => event.attempt),
+          words: `${undone ? "Not undone" : "Not sent"}: ${did}`,
+        };
+        run(Effect.ignore(browser.set(UNSENT, acted)));
+      } else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
+      kept = Boolean(act);
+    };
+    yield* registered(() => {
+      const onVisibility = () => document.visibilityState === "hidden" && keep();
+      addEventListener("pagehide", keep);
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => {
+        window.removeEventListener("pagehide", keep);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    });
+
+    if (!left) return;
+    const ask = (path: string) =>
+      requestJsonEffect<ServedState>(
+        pageUrl(path),
+        { cache: "no-store" },
+        "what the log holds",
+      );
+    const lost = (events: Immutable<ServedState["events"]> = []) =>
+      left.attempts.filter((sent) => !events.some(({ attempt }) => attempt === sent))
+        .length;
+    yield* Effect.gen(function* () {
+      const state = yield* Effect.promise(() =>
+        until((get) => get(runtimeAtoms.state)),
+      );
+      // leaf.page's published page isn't the user's own until they ask it for
+      // something of theirs, such as their drafts.
+      const own = sessionIsActive()
+        ? state
+        : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
+      yield* browser.remove(UNSENT);
+      const more = lost(own.events) - 1;
+      if (more < 0) return;
+      // The user's next act takes the notice, which would seem to speak of that one.
+      const stands = (get: AtomRead) =>
+        !get(runtimeAtoms.unresolved).length &&
+        lost(get(runtimeAtoms.state)?.events) > 0;
+      void afterPresentation(() =>
+        notifications.notice(more ? `${left.words} and ${more} more` : left.words, {
+          background: true,
+          holds: true,
+          stands,
+        }),
+      );
+    }).pipe(Effect.ignore, Effect.forkScoped);
+  }),
+);
+
 export function createUndo({
   post,
   openThread,
@@ -1074,6 +1181,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
+      unsentLayer.pipe(Layer.provide(browserStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

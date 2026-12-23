@@ -475,7 +475,7 @@ export function rowFacts(
   const turn = onUser ? "To answer" : onAgent ? `On ${agent}` : "Open";
   const answer = total === 1 && !open ? words : "";
   const group = side ? panel.group : null;
-  const summarized = side && !answer && panel.face === null && panel.summary !== null;
+  const summarized = side && panel.face === null && panel.summary !== null;
   const progress = () => {
     if (!total) return "";
     if (open)
@@ -488,7 +488,7 @@ export function rowFacts(
   const { changes } = panel;
   const description = [
     group && `${group} group`,
-    summarized ? "" : panel.summary,
+    summarized && !answer ? "" : panel.summary,
     changes ? counted(changes, "change") : "",
     matches && !changes ? counted(matches, "match", "matches") : "",
     panel.onMe && !onUser ? "To answer" : "",
@@ -663,6 +663,8 @@ const Tab = (
       summarized
         ? h.span
             .class("lf-tab-summary")
+            // An answer stands in the summary's place, whose room the row keeps.
+            .style({ visibility: answer ? "hidden" : undefined })
             .attr("data-lf-gen", "1")
             .attr("data-lf-said", "")
             .children(panel.summary ?? "")

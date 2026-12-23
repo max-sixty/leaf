@@ -544,7 +544,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       margin-inline: 6px 5px;
     }
     /* A summary is what the reader chooses an item by, read down the list, so it is set
-     * just below the name's size. An answer takes its line, so the rows below stay. */
+     * just below the name's size. An answer stands in its place, so the rows below stay. */
     lf-tabs[list="side"] > .lf-tabstrip :is(.lf-tab-summary, .lf-tab-answer) {
       grid-column: 1 / -1;
       grid-row: 2;

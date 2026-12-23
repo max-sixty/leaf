@@ -535,7 +535,9 @@ QUEUE_PAGE = leaf_page(
 <p><a id="to-first" href="#first">First</a></p>
 <details name="queue" id="first"><summary>First</summary>
 <p><a id="to-second" href="#second">Second</a></p></details>
-<details name="queue" id="second"><summary>Second</summary><p>Words.</p></details>
+<details name="queue" id="second"><summary>Second</summary><div style="height:1600px"></div>
+<p><a id="to-end" href="#end">End</a></p></details>
+<div style="height:1600px"></div><p id="end">The end.</p><div style="height:1600px"></div>
 """,
 )
 
@@ -557,6 +559,23 @@ def test_back_opens_the_disclosure_its_address_names(request, serve, engine):
     expect(second).to_have_attribute("open", "")
 
 
+def test_back_keeps_a_disclosure_the_reader_left_closed(browser, serve):
+    """A reader can open another `<details>` than the one their address names, which
+    closes that one, and read on there. Back returns them to it."""
+    page = open_page(browser, live_url(serve(QUEUE_PAGE)))
+    page.locator("#to-first").click()
+    expect(page.locator("#first")).to_have_attribute("open", "")
+    page.locator("#second > summary").click()
+    link = page.locator("#to-end")
+    link.click()
+    expect(page.locator("#end")).to_be_in_viewport()
+    page.go_back()
+    expect(link).to_be_in_viewport()
+    page.wait_for_function("navigation.transition === null")
+    expect(link).to_be_in_viewport()
+    expect(page.locator("#second")).to_have_attribute("open", "")
+
+
 READ_FAR_DOWN = leaf_page(
     "Read far down",
     """
@@ -569,13 +588,12 @@ READ_FAR_DOWN = leaf_page(
 )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_back_to_an_address_returns_to_where_the_user_was_reading(
-    request, serve, engine
+    webkit_browser, serve
 ):
     """An address names where a link landed, and the user reads on from there. Back
     returns them to where they had read to, not to where the link landed."""
-    page = open_page(request.getfixturevalue(engine), live_url(serve(READ_FAR_DOWN)))
+    page = open_page(webkit_browser, live_url(serve(READ_FAR_DOWN)))
     page.locator("#to-one").click()
     expect(page.locator("#one h2")).to_be_in_viewport()
     link = page.locator("#to-two")

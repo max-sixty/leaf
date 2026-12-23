@@ -1,7 +1,7 @@
 """Complete immutable inputs of one authored revision, and its one held reading.
 
 A capture follows the resources each captured file names, as its readers find them
-(`resource_urls.authored_imports`, `styles.css_dependencies`), and admits only what
+(`resource_urls.authored_imports`, `styles.read_css`), and admits only what
 the page owns and the layer's public entry points (`resource_urls.resolve_dependency`).
 Neither the layer nor the runtime is captured: the Leaf delivering a revision supplies
 both (`runtime_selection`), the layer composed from the selection the manifest names, so
@@ -40,6 +40,8 @@ import hashlib
 import json
 import mimetypes
 import os
+import posixpath
+import re
 import tempfile
 import threading
 from collections.abc import Callable, Mapping
@@ -48,7 +50,7 @@ from datetime import UTC, datetime
 from functools import cached_property, lru_cache, partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from leaf.base.files import (
     file_stamp,
@@ -57,6 +59,7 @@ from leaf.base.files import (
     revision_path,
 )
 from leaf.base.findings import Finding, note
+from leaf.base.locations import location_is_within, path_location
 from leaf.base.page_memory import Slot, Stamped, memo, once
 from leaf.base.schema import (
     CONTENT_TYPES,
@@ -95,7 +98,7 @@ from leaf.source.structure import (
     script_kind,
     splice,
 )
-from leaf.source.styles import css_dependencies, css_drops
+from leaf.source.styles import CssReading, css_drops, read_css
 
 # The page's own declarations, which a revision captures beside its modules; the
 # layer they compose over is the reading Leaf's.
@@ -164,6 +167,8 @@ class Resource:
 
     content: bytes | Path
     mime: str
+    # The reading of a stylesheet Leaf composed, whose text `content` is.
+    composed: CssReading | None = None
 
     @property
     def data(self) -> bytes:
@@ -172,6 +177,11 @@ class Resource:
             if isinstance(self.content, bytes)
             else self.content.read_bytes()
         )
+
+    @property
+    def css(self) -> CssReading:
+        """The reading of a stylesheet, which delivery and export re-address."""
+        return self.composed or read_css(self.data.decode("utf-8"))
 
     @property
     def size(self) -> int:
@@ -210,6 +220,47 @@ class RevisionArtifact:
             self.page_dir,
         )
 
+    def changed_files(self, held: "RevisionArtifact") -> list[str]:
+        """The files under `page/` that draw differently than in `held`: those whose bytes
+        differ, and each that names one of them, as a preview does its stylesheet and that
+        its pictures. Scripts are left out, since the page reloads for a new one, and one
+        that only names a changed file must not run again."""
+        before, after = (json.loads(a.manifest)["resources"] for a in (held, self))
+        changed = {
+            path
+            for path, at in after.items()
+            if path.startswith("/page/") and at != before.get(path)
+        }
+        while more := {
+            path
+            for path, names in (self.names_in_files if changed else {}).items()
+            if path not in changed and names & changed
+        }:
+            changed |= more
+        return sorted(
+            path for path in changed if after[path]["mime"] != "application/javascript"
+        )
+
+    @cached_property
+    def names_in_files(self) -> dict[str, set[str]]:
+        """The `page/` files whose names stand in the text of each one that can name any,
+        by a relative address too. A name that a script puts together isn't found."""
+        files = {path for path in self.resources if path.startswith("/page/")}
+        return {
+            path: {
+                posixpath.normpath(
+                    posixpath.join(
+                        posixpath.dirname(path), unquote(re.split("[?#]", name)[0])
+                    )
+                )
+                for name in _names(self.resources[path].data.decode("utf-8", "replace"))
+            }
+            & files
+            for path in files
+            if self.resources[path].mime
+            in {"text/html", "text/css", "image/svg+xml", "application/javascript"}
+        }
+
     @cached_property
     def entries(self) -> list[str]:
         """The captured resources the authored document names directly."""
@@ -234,12 +285,20 @@ class RevisionArtifact:
         return json.loads(self.manifest)["executable"]
 
 
+def _names(text: str) -> set[str]:
+    """What may be a file's name in `text`: each quoted string, and each run of what an
+    unquoted attribute, a `srcset` or a `url()` holds."""
+    return {*re.split("[\"'`]", text), *re.split("[\\s\"'`()<>,=]+", text)}
+
+
 def document_drops(document: SourceDocument) -> list[Finding]:
     """`css_drops` for every sheet delivery rewrites in `document`
-    (`structure.delivered_sheets`)."""
+    (`structure.delivered_sheets`), less those the capture refuses for a syntax error,
+    whose later rules the parser misreads."""
     return [
         finding
         for css, sheet, declarations in delivered_sheets(document)
+        if not read_css(css, declarations).broken
         for finding in css_drops(css, sheet, declarations)
     ]
 
@@ -260,18 +319,19 @@ def unanswered_media(refs, page_dir: Path) -> list[Finding]:
 
 def uncaptured_errors(document: SourceDocument, page_dir: Path) -> list[Finding]:
     """What a capture would refuse in markup no capture reads, such as a message's,
-    which the log carries: what delivery's reader can't read in
-    the stylesheets it writes (`css_dependencies`), and each `/media/` file it names
-    that the page won't answer (`unanswered_media`), in an attribute or a
-    stylesheet. Its stylesheets are every one delivery rewrites
-    (`structure.delivered_sheets`), its samples' included; a sample child's
-    attributes its own reading names
+    which the log carries: what delivery's reader can't read in the stylesheets it
+    writes (`styles.css_syntax`), and each `/media/` file the page won't answer
+    (`unanswered_media`), in an attribute or a stylesheet. Its stylesheets are every one
+    delivery rewrites (`structure.delivered_sheets`), its samples' included; a sample
+    child's attributes its own reading names
     (`authored_checks.documents.uncaptured_sample_errors`). A page's own markup the
     capture reads (`_capture_artifact`)."""
     refused = []
     media = set(document.authoring.media_refs)
     for css, sheet, declarations in delivered_sheets(document):
-        for specifier in css_dependencies(css, sheet, declarations, refused=refused):
+        reading = read_css(css, declarations)
+        refused.extend(reading.errors(sheet))
+        for specifier in reading.references:
             path = _collect(refused, resolve_dependency, specifier, "/index.html")
             if path is not None and path.startswith("/media/"):
                 media.add(path)
@@ -429,20 +489,19 @@ def resource_dependencies(
     refused: list[Finding] | None = None,
 ) -> tuple[str, ...]:
     """The local dependencies of an authored module or stylesheet, collecting each
-    reference it refuses as `authored_imports` does, with what delivery's reader
-    can't read in a stylesheet (`css_dependencies`). A file that can't be read as
-    text has no references to follow."""
+    reference it refuses as `authored_imports` does."""
     problems = []
     edges = []
     if mime == "application/javascript" and path.startswith("/page/"):
         edges.extend(target for _, _, target in authored_imports(data, path, problems))
     elif mime == "text/css" and path.startswith("/page/"):
         try:
-            css = data.decode("utf-8")
+            reading = read_css(data.decode("utf-8"))
         except UnicodeDecodeError:
             problems.append(capture_finding("css-not-utf8", path))
         else:
-            for specifier in css_dependencies(css, path, refused=problems):
+            problems.extend(reading.errors(path))
+            for specifier in reading.references:
                 edges.append(_collect(problems, resolve_dependency, specifier, path))
     if refused is not None:
         refused.extend(problems)
@@ -543,8 +602,9 @@ def _capture_artifact(
             if path is None:
                 continue
             entries.append(path)
-        # `resource_refs` captures a stylesheet's file, as it does every link's. A
-        # stylesheet must also name a CSS file among the page's own.
+        # `resource_refs` captures a stylesheet's file, as it does every link's, and may
+        # name one the layer serves. The theme is delivery's to link, so a stylesheet
+        # must be a CSS file of the page's own.
         for link in links_with_rel(authored.authoring.links, "stylesheet"):
             path = admit(
                 resolve_dependency, link["attrs"].get("href", ""), "/index.html"
@@ -563,7 +623,9 @@ def _capture_artifact(
     # Every sheet delivery rewrites, which a template's or a shadow root's contents
     # hold as well as the document, so a sample's are among its page's.
     for css, sheet, declarations in delivered_sheets(document):
-        for specifier in css_dependencies(css, sheet, declarations, refused=refused):
+        reading = read_css(css, declarations)
+        refused.extend(reading.errors(sheet))
+        for specifier in reading.references:
             entries.append(admit(resolve_dependency, specifier, "/index.html"))
     entries = [entry for entry in entries if entry is not None]
     for entry in entries:
@@ -599,7 +661,7 @@ def _capture_artifact(
     # runtime or a bundled package reaches the tab as a server that refuses it
     # (`runtime_selection`), and a package installed or copied anew as a server
     # that answers in another layer identity (`layer.layer_identity`), which a tab
-    # speaks to the server (`runtime/transport/server-client.js`).
+    # compares with its own (`runtime/transport/server-client.js`).
     declarations = resources.get(PAGE_DECLARATIONS)
     executable = _digest(
         _canonical_json(
@@ -712,8 +774,6 @@ def stage_artifact(page_dir: Path, revision: int, artifact: RevisionArtifact) ->
             os.rename(staged, destination)
             if durable:
                 fsync_parents([destination])
-    elif (destination / "manifest.json").read_bytes() != artifact.manifest:
-        raise artifact_error("digest-collision", destination)
     return name
 
 
@@ -977,7 +1037,7 @@ def latest_title(page_dir: Path) -> tuple[int | None, str]:
     revision = latest_revision(page_dir)
     if revision is None:
         return None, ""
-    return revision, read_revision(page_dir, revision).document.authoring.title.strip()
+    return revision, read_revision(page_dir, revision).document.title
 
 
 class _Readings:
@@ -1147,17 +1207,19 @@ def _bundle_declarations(bundle: Path) -> bytes | None:
 
 
 def _materialize(path: Path) -> RevisionArtifact:
-    """Read one immutable revision's manifest and retain its exact resource paths."""
+    """Read one immutable revision's manifest and retain its exact resource paths, each
+    inside the bundle whatever the manifest names, since the page's directory may have
+    been edited by hand."""
     bundle = path.with_suffix("")
     manifest_bytes = (bundle / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
-    resources = {
-        logical: Resource(
-            (bundle / ("resources" + logical)),
-            record["mime"],
-        )
-        for logical, record in manifest["resources"].items()
-    }
+    root = path_location(bundle)
+    resources = {}
+    for logical, record in manifest["resources"].items():
+        file = bundle / ("resources" + logical)
+        if not location_is_within(path_location(file), root):
+            raise artifact_error("dependency-escapes", file)
+        resources[logical] = Resource(file, record["mime"])
     html = path.read_bytes()
     artifact = RevisionArtifact(
         html, MappingProxyType(resources), manifest_bytes, bundle.parent.parent
@@ -1174,17 +1236,12 @@ def bind_imports(data: bytes, imports, address) -> bytes:
     )
 
 
-def captured_imports(
-    data: bytes,
-    logical_path: str,
-    resources: Mapping[str, Resource],
-):
+def captured_imports(data: bytes, logical_path: str):
     """Yield each literal import of one captured module as its span and target.
 
     Page modules resolve through `resource_urls.authored_imports`, whose public-import
     boundary is intentionally narrower. The layer's modules and the runtime's are
-    trusted, so a local import need only be among `resources`, which a caller passes
-    as the revision runs them (`runtime_selection.executing`). An import from another
+    trusted, since composing the layer checks what they import. An import from another
     server is left to load from there, as a page module's is, and noted
     (`layer-import-remote`). A computed import, such as widget loading from the
     captured registry, binds at execution time and is not yielded.
@@ -1192,12 +1249,10 @@ def captured_imports(
     if logical_path.startswith("/page/"):
         yield from authored_imports(data, logical_path)
         return
-    for start, end, specifier in javascript_imports(data, logical_path):
+    for start, end, specifier in javascript_imports(data):
         reference = dependency_reference(specifier, logical_path, module=True)
         if reference is None:
             note(capture_finding("layer-import-remote", logical_path, specifier))
             continue
         target, _suffix = reference
-        if target not in resources:
-            raise artifact_error("layer-import-missing", logical_path, specifier)
         yield start, end, target

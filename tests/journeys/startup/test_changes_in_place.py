@@ -29,7 +29,7 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.source.render_probes import rendered
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import panel_tab, scroll_settled
 
 
@@ -161,6 +161,56 @@ def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
     assert "Show changes" not in (panel_field(page).get_attribute("placeholder") or "")
 
 
+def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
+    """Coming back to a page nobody has stamped says how much changed since the user's
+    last visit. Versions lists that visit, and still lists it once they have looked away
+    and reloaded, by then as an earlier one. A comparison with a visit follows them, so
+    each return marks what changed since they left, and a return to nothing new names the
+    visit it still compares with an earlier one."""
+    url = live_url(serve(PAGE))
+    d = serve.page_dir
+    (d / "events.jsonl").write_text("")
+    page = open_page(browser, url)
+    marked = page.locator("main [data-lf-ins-block]")
+    visibility(page, "hidden")
+    wait_for_seen(d, [1], "leaving the page named no revision it showed")
+    revise(d, BETA)
+    visibility(page, "visible")
+    expect(page.locator(".lf-live")).to_have_text("1 change since your last visit")
+
+    visibility(page, "hidden")
+    wait_for_seen(d, [1, 2], "leaving the page named no revision it showed")
+    page.reload()
+    wait_until_ready(page)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    page.get_by_role("button", name="Compare with An earlier visit").click()
+    expect(marked).to_have_count(1)
+    assert marked_ids(page) == ["b"]
+
+    visibility(page, "hidden")
+    revise(d, DELTA)
+    visibility(page, "visible")
+    expect(marked).to_have_count(1)
+    expect(page.locator("#d[data-lf-ins-block]")).to_be_visible()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    hide = page.get_by_role("button", name="Hide changes since")
+    expect(hide).to_have_accessible_name("Hide changes since Your last visit")
+
+    visibility(page, "hidden")
+    wait_for_seen(d, [1, 2, 3], "leaving the page named no revision it showed")
+    visibility(page, "visible")
+    expect(hide).to_have_accessible_name("Hide changes since An earlier visit")
+    hide.click()
+    expect(marked).to_have_count(0)
+
+    visibility(page, "hidden")
+    revise(d, ("Gamma stays as it was.", "Gamma moved after all."))
+    visibility(page, "visible")
+    expect(page.locator(".lf-live")).to_have_text("1 change since your last visit")
+
+
 def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
     """A block removed with nothing in its place stands in the gap it left, in the part
     of the page it stood in: the paragraph before a `details` stands before the
@@ -187,8 +237,9 @@ def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):
     pane = page.locator("#pane")
     pane.evaluate("pane => { pane.scrollTop = pane.scrollHeight; }")
     compare_with(page, 1)
-    expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("Δ1")
-    expect(page.locator('[aria-controls="others"] .lf-tabdiff')).to_have_text("")
+    notes = page.locator('[aria-controls="notes"]')
+    expect(notes).to_have_accessible_description("1 change")
+    expect(page.locator('[aria-controls="others"]')).to_have_accessible_description("")
     rendered(page)
 
     stops = []

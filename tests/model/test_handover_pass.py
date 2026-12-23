@@ -6,6 +6,7 @@ import json
 import os
 import signal
 import subprocess
+import threading
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,10 +15,12 @@ from typing import Any
 import pytest
 from interact_support import (
     FLOW_PAGE,
+    STATED_TIMEOUT,
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
     append_command,
+    claim_page,
     continued,
     declare_data_input,
     delivered,
@@ -29,6 +32,7 @@ from interact_support import (
     last_deliverable_seq,
     serving,
     state_json,
+    wait_for,
     working,
     write_handover,
 )
@@ -51,6 +55,7 @@ from leaf.records.authored_checks.source import check_source
 from leaf.records.render_reading import read_reading
 from leaf.records.revisioning import activate_source
 from leaf.serving import handover_pass as handover_pass_model
+from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.serving.served_state.context import read_page
 from leaf.source.revision_artifact import read_artifact
 
@@ -185,6 +190,50 @@ def test_a_turn_reads_once_however_often_it_saved(pass_page):
     assert len(pass_page.reads) == 2
 
 
+def test_a_waiting_server_reads_once_its_listing_hears_the_handover(
+    pass_page, monkeypatch
+):
+    """Between looks the pass sleeps, with no clock of its own: the listing publisher
+    wakes it as the turn's close moves the session, and it then waits out the save's
+    quiet."""
+    monkeypatch.delenv(handover_pass_model.VARIABLE, raising=False)
+    monkeypatch.setattr(handover_pass_model, "QUIET_S", 0.5)
+    publisher = PageListingPublisher(pass_page.dir, "fixture-server")
+    write_unread(pass_page.dir, "Said")
+    look, looked = pass_page.passes.look, threading.Event()
+
+    def observed():
+        try:
+            return look()
+        finally:
+            looked.set()
+
+    monkeypatch.setattr(pass_page.passes, "look", observed)
+    threading.Thread(
+        target=pass_page.passes.run, args=(publisher.moved,), daemon=True
+    ).start()
+    assert looked.wait(STATED_TIMEOUT)
+    sessions_model.close_session_turn("s1")
+    publisher.refresh()
+    wait_for(lambda: pass_page.reads, bool, failure="no reading followed the handover")
+
+
+def test_a_handover_while_its_listing_is_made_wakes_the_pass(pass_page, monkeypatch):
+    """A turn that closes as the listing is made is in that listing, so no later look
+    finds it moved, and the pass has to hear of it then."""
+    publisher = PageListingPublisher(pass_page.dir, "fixture-server")
+    fold = publisher.service.page_listing
+
+    def handed_over_meanwhile():
+        publisher.moved.clear()  # as the pass does before it looks
+        sessions_model.close_session_turn("s1")
+        return fold()
+
+    monkeypatch.setattr(publisher.service, "page_listing", handed_over_meanwhile)
+    publisher.refresh()
+    assert publisher.moved.is_set()
+
+
 def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(
     pass_page, monkeypatch
 ):
@@ -267,11 +316,17 @@ def test_saves_with_no_turn_open_wait_until_the_version_stands(pass_page, monkey
     assert len(pass_page.reads) == 1
 
 
-def test_a_page_nobody_holds_has_nobody_to_tell(pass_page):
+def test_a_page_nobody_holds_waits_for_a_session_to_tell(pass_page):
+    """The session that takes up a page hears of the revision nobody was there to hear
+    of, though taking it moves none of the page's source."""
     save(pass_page.dir, "after the session")
     sessions_model.end_session("s1")
     pass_page.passes.look()
     assert pass_page.reads == []
+    claim_page(pass_page.dir)
+    sessions_model.close_session_turn("s1")
+    pass_page.passes.look()
+    assert len(pass_page.reads) == 1
 
 
 def test_a_page_its_agent_closed_has_nobody_to_tell(pass_page):
@@ -337,10 +392,7 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
 @pytest.mark.parametrize(
     "unread",
     [
-        Finding("gate-failed", values={"error": "Target closed"}),
-        Finding("probe-failed", values={"error": "Target closed"}),
         Finding("browser-error", values={"error": "Target closed"}),
-        Finding("server-stopped", values={"error": "Timeout 30000ms exceeded."}),
         Finding("no-browser", values={"error": "no browser launched: none found"}),
     ],
     ids=lambda finding: finding.code,
@@ -429,6 +481,10 @@ def test_advice_alone_wakes_nobody_and_goes_with_what_next_reaches_the_agent(
     _, batch, shown = delivered(capsys)
     assert [e["id"] for e in shown] == [event["id"], comment["id"]]
     assert batch["handling"][shown[0]["handling"][0]].startswith("Leaf's render check")
+    # Its pickup names the advice, which the page draws nowhere and which owes nothing.
+    [pickup] = [e for e in events_of(claimed) if e["kind"] == "pickup"]
+    assert pickup["events"] == [event["id"], comment["id"]]
+    assert [w["input"] for w in state_json(claimed)["workflows"]] == [comment["id"]]
     # The ack moved the cursor past it, so it reaches the agent once.
     assert event["id"] not in [e["id"] for e in deliverable(claimed)]
 

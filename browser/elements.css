@@ -52,12 +52,7 @@
  * builds for itself is what it can rely on, and which form this wrapper takes is a
  * stylesheet's to say — a layer restyling it boxless would take the controls off the
  * page altogether (see lf-suggestion.js). A wrapper that draws nothing still has to be
- * somewhere.
- *
- * Having a box also puts the wrapper in front of the render check's floors, and the
- * width floor is written for widgets that reserve a region. This one's box is its
- * content's in both forms, words included — a one-word swap is ~30px and correct — so
- * the declaration names `inline`, the key that names whose floor is whose. */
+ * somewhere. */
 lf-suggestion {
   display: inline;
 }
@@ -276,7 +271,7 @@ lf-suggestion:has(
  * the retired slot is gone, and step up after the fold had brought it to rest.
  * The transition is declared on the block slot rather than on the decided
  * state, because a transition is read from the state the element is leaving; the shared
- * reduced-motion guard in shadow.css takes it with everything else.
+ * reduced-motion guard in state.css takes it with everything else.
  *
  * An inline survivor gives up its 3px in the frame the decision lands. Its width is
  * what the margin seats the suggestion's pin by, and an inline box resizing over a
@@ -288,8 +283,8 @@ lf-suggestion:has(
  * by the padding as part of the gesture, and the pin takes its final seat once.
  *
  * Padding alone. The tint going is paint, which a state change may do freely, and a
- * transitioned background is the thing the option group's own comment above warns
- * about: the tokens themselves move when the user's system flips to dark, so every
+ * transitioned background would show
+ * another change: the tokens themselves move when the user's system flips to dark, so every
  * slot on the page would animate from one palette to the other for a change nobody
  * made. */
 lf-suggestion[data-lf-state] > :is(lf-old, lf-new) {

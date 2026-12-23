@@ -6,7 +6,7 @@ import { Atom, Command, Component, Effect, Schema } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import { pageControls } from "../base/page-controls.js";
 import { readAtom } from "../base/state-atom.js";
-import { versionPicker } from "../features/version-picker.js";
+import { pressComparison, showLatest, showVersion } from "../features/version.js";
 import { PAGE_DRAFT, saveDraft } from "../records/drafts.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import { openWalkedRewrite } from "../records/thread/message-edit.js";
@@ -147,6 +147,9 @@ export const PressControl = Command.make(
   runs(({ key, binding }) => {
     if (key === "versions") return openPanel({ view: "versions" });
     const entry = pageControls().find((candidate) => candidate.key === key);
+    // Folding puts the panel away itself. Put away first, a panel that rests folded under
+    // the menu would stand folded already, and the command would unfold it.
+    if (key === `command:${FOLD}`) return entry?.press?.(null);
     if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
   }),
 );
@@ -182,28 +185,31 @@ export const FindCommands = Command.make(
     ),
   ),
 );
+export class AskAgent extends Command.Service<AskAgent>()("FloatingPanel.askAgent", {
+  args: { words: Schema.String },
+}) {}
 // A version's row and its digit show it pinned; `l` opens the live latest revision
 // from an older one, as Open latest does; Compare and `v` compare with it.
 export const ShowVersion = Command.make(
   "FloatingPanel.version",
   {
     args: {
-      version: Schema.NullOr(Schema.Number),
+      revision: Schema.Number,
       current: Schema.Boolean,
       active: Schema.Boolean,
     },
   },
-  runs((version) => putAwayThen(() => versionPicker.activate(version))),
+  runs((version) => putAwayThen(() => showVersion(version))),
 );
 export const ShowLatest = Command.make(
   "FloatingPanel.latest",
   {},
-  runs(() => putAwayThen(() => versionPicker.latest())),
+  runs(() => putAwayThen(showLatest)),
 );
 export const CompareVersion = Command.make(
   "FloatingPanel.compare",
-  { args: { version: Schema.NullOr(Schema.Number) } },
-  runs(({ version }) => putAwayThen(() => versionPicker.compare(version))),
+  { args: { revision: Schema.Number } },
+  runs(({ revision }) => putAwayThen(() => pressComparison(revision))),
 );
 export const PressError = Command.make(
   "FloatingPanel.error",
@@ -349,10 +355,17 @@ export const JumpToStop = Command.make(
 );
 /** The page's box sent (field.js, `sendPage`). */
 export class SendPage extends Command.Service<SendPage>()("FloatingPanel.send", {
-  args: { raw: Schema.String },
+  args: { raw: Schema.String, lands: Schema.Boolean },
 }) {}
 /** Mod+Shift+s on the page's box (field.js, `savePage`). */
 export class SavePage extends Command.Service<SavePage>()("FloatingPanel.save") {}
+/** Open latest on the line over the row (panel-view.js, `readyLine`), which leaves the
+ *  view standing in the panel and the words in its field as they are. */
+export const TakeLatest = Command.make(
+  "FloatingPanel.takeLatest",
+  {},
+  runs(showLatest),
+);
 /** The press at the field's end (field.js, `pressEnd`). */
 export class PressFieldEnd extends Command.Service<PressFieldEnd>()(
   "FloatingPanel.fieldEnd",

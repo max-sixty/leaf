@@ -1,4 +1,4 @@
-/* The page a booted export draws, as one HTML file that runs no script
+/* The page an export's document draws, as one HTML file that runs no script
    (`exporting.py`, `static_document`). Playwright adds this before the page's own
    scripts, so it hears each shadow root the page attaches, closed ones included. Each
    step below runs once the page says it is ready, and the page is ready again before
@@ -24,12 +24,14 @@
 
    The file keeps what the runtime drew and leaves out what only a script can work:
    Leaf's chrome, every script and inline handler, the key shortcuts elements name, and
-   noscript fallbacks, which would draw beside the page with scripts off. Every
-   recording gets the browser's controls, since no script is left to play it, and a
-   canvas becomes an image of the pixels a script drew on it. Each object URL becomes
-   a data URL of its bytes, so images, fonts and recordings show wherever the markup
-   and its CSS name them. No browser lets a link open a data URL, so a link to one of
-   the page's own files saves that file instead.
+   noscript fallbacks, which would draw beside the page with scripts off. A button or
+   field that only a script would answer stays, shut and saying why
+   (`lib/copied-controls.ts`). Every recording gets the browser's controls, since no
+   script is left to play it, and a canvas becomes an image of the pixels a script drew
+   on it. Each embedded body's URL, and each object URL a script made, becomes a data
+   URL of its bytes, so images, fonts and recordings show wherever the markup and its
+   CSS name them. No browser lets a link open a data URL, so a link to one of the page's
+   own files saves that file instead.
 
    Some of what the page shows lives outside its markup, and goes into the markup
    first. Serializing writes attributes, not the properties a script set, so a
@@ -137,7 +139,8 @@
     await nextRendering();
   }
 
-  const OBJECT_URL = /blob:[^\s"'()<>,#]+/g;
+  // `DRAWING_EMBEDDED` (exporting.py), or an object URL.
+  const EMBEDDED_URL = /(?:blob:|https:\/\/leaf\.invalid\/embedded\/)[^\s"'()<>,#]+/g;
   const STATE = /:state\(\s*([\w-]+)\s*\)/g;
   /** @param {string} css */
   const withoutScript = (css) =>
@@ -233,9 +236,10 @@
   }
 
   async function staticDocument() {
-    // The page's runtime module, by the name the export's import map gives it.
+    // The page's runtime modules, by the names the export's import map gives them.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
-    // The name of the page file behind each object URL, from the bundle's own table,
+    const { shutControls } = await import("leaf:/runtime/lib/copied-controls.js");
+    // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
     const bundled = document.querySelector("script[data-lf-offline]");
     if (!bundled) throw new Error("The export carries no resource table");
@@ -266,17 +270,21 @@
       for (const canvas of tree.querySelectorAll("canvas")) pictureCanvas(canvas);
       for (const link of tree.querySelectorAll("a[href], area[href]")) {
         const [url = ""] = (link.getAttribute("href") ?? "").split("#");
-        if (url.startsWith("blob:") && !link.getAttribute("download"))
+        if (url.search(EMBEDDED_URL) === 0 && !link.getAttribute("download"))
           link.setAttribute("download", names.get(url) ?? "");
       }
       for (const input of tree.querySelectorAll("input"))
         if (input.type === "checkbox" || input.type === "radio")
           input.toggleAttribute("checked", input.checked);
         else if (input.type !== "file") input.setAttribute("value", input.value);
-      for (const area of tree.querySelectorAll("textarea"))
+      for (const area of tree.querySelectorAll("textarea")) {
         area.textContent = area.value;
+        // The field's stylesheet reads whether a hint is showing, which its script did.
+        if (area.ariaPlaceholder) area.placeholder = area.ariaPlaceholder;
+      }
       for (const option of tree.querySelectorAll("option"))
         option.toggleAttribute("selected", option.selected);
+      shutControls(tree);
       const end = tree === document ? document.body : tree;
       for (const sheet of tree.adoptedStyleSheets)
         end.append(adoptedStyle(tree, sheet));
@@ -300,13 +308,13 @@
         bodies.set(url, (read = window.fetch(url).then((answer) => answer.blob())));
       return read;
     };
-    // The stylesheets object URLs hold, which the markup or another of them imports.
+    // The stylesheets embedded URLs hold, which the markup or another of them imports.
     /** @type {Map<string, string>} */
     const sheets = new Map();
     /** @type {(text: string) => Promise<unknown>} */
     const findSheets = (text) =>
       Promise.all(
-        [...new Set(text.match(OBJECT_URL))].map(async (url) => {
+        [...new Set(text.match(EMBEDDED_URL))].map(async (url) => {
           if (sheets.has(url)) return;
           const blob = await body(url);
           if (blob.type !== "text/css" || sheets.has(url)) return;
@@ -368,13 +376,13 @@
     };
     /** @param {string} text @returns {Promise<string>} */
     const inline = async (text) => {
-      const urls = [...new Set(text.match(OBJECT_URL))];
+      const urls = [...new Set(text.match(EMBEDDED_URL))];
       const written = new Map(
         await Promise.all(
           urls.map(async (url) => /** @type {const} */ ([url, await dataUrl(url)])),
         ),
       );
-      return text.replace(OBJECT_URL, (url) => written.get(url) ?? url);
+      return text.replace(EMBEDDED_URL, (url) => written.get(url) ?? url);
     };
     return inline(serialize());
   }

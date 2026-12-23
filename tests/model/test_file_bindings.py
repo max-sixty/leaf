@@ -16,7 +16,6 @@ from interact_support import (
     PAGE,
     STATED_TIMEOUT,
     TOKEN,
-    check_findings,
     declare_data_input,
     fetch,
     lock_contention,
@@ -28,7 +27,7 @@ from interact_support import (
 
 from leaf.base.files import latest_revision
 from leaf.base.locations import PATH_LOCKS, path_lock_key
-from leaf.base.state import state_home
+from leaf.base.state import page_key, state_home
 from leaf.commands.cli import cli
 from leaf.log.construction import input_readings
 from leaf.records.page_data import cmd_data_clear, cmd_data_set
@@ -43,6 +42,7 @@ from leaf.source.file_bindings import (
     bind_file,
     bound_files,
     bound_paths,
+    granted_files,
     labels,
     read_file,
     save_file,
@@ -65,9 +65,9 @@ def test_explicit_cli_binding_and_lossless_save(page_dir, tmp_path):
         "label": "notes.md",
         "bytes": target.stat().st_size,
     }
-    assert BINDINGS.read(page_dir / "files.json") == {
-        "bindings": {"notes": str(target.resolve())}
-    }
+    kept = state_home() / "file-bindings" / f"{page_key(page_dir)}.json"
+    for record in (page_dir / "files.json", kept):
+        assert BINDINGS.read(record) == {"bindings": {"notes": str(target.resolve())}}
     original = read_file(page_dir, "notes")
     assert original is not None
     assert original["text"] == "# café\n\nhello\n"
@@ -165,6 +165,80 @@ def test_a_file_in_the_page_directory_moves_with_the_page(page_dir, tmp_path):
     assert target.read_text() == "replicas: 3\n"
 
 
+def test_the_pages_own_record_grants_only_files_in_its_directory(
+    server, page_dir, tmp_path
+):
+    """Whoever writes the page can write its `files.json`, so a path there that leaves
+    the page's directory, however it is spelled, names no file to read, save or name
+    others by. A file it names inside the directory reaches only that directory."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("kept\n")
+    (page_dir / "linked.txt").symlink_to(outside)
+    (page_dir / "linked").symlink_to(tmp_path)
+    (page_dir / "notes.txt").write_text("notes\n")
+    (page_dir / "beside.txt").write_text("beside\n")
+    written = {
+        "absolute": str(outside),
+        "climbing": os.path.relpath(outside, page_dir),
+        "winding": f"page/../{os.path.relpath(outside, page_dir)}",
+        "link": "linked.txt",
+        "through": "linked/outside.txt",
+        "notes": "notes.txt",
+    }
+    BINDINGS.write(page_dir / "files.json", {"bindings": written})
+
+    for binding in written.keys() - {"notes"}:
+        for path in ("", "/beside?path=outside.txt", f"/beside?path={outside}"):
+            _status, raw = fetch(f"{server}/api/files/{binding}{path}")
+            assert b"kept" not in raw, (binding, path)
+        with pytest.raises(FileBindingError):
+            save_file(page_dir, binding, {"revision": "0" * 64, "text": "changed\n"})
+    sources = json.loads(fetch(f"{server}/api/state")[1])["data"]["sources"]
+    assert "kept" not in json.dumps(sources)
+    assert sources["notes"]["value"]["text"] == "notes\n"
+    beside = f"{server}/api/files/notes/beside?path="
+    assert fetch(f"{beside}beside.txt") == (200, b"beside\n")
+    for name in (str(outside), os.path.relpath(outside, page_dir), "linked.txt"):
+        assert fetch(beside + urllib.parse.quote(name))[0] == 404
+    assert outside.read_text() == "kept\n"
+
+
+def test_a_grant_outside_the_page_stays_with_the_page_it_was_given_to(
+    page_dir, tmp_path
+):
+    """A copy of the page holds none of its grants of files outside it, and the agent
+    hears how to give it one. Neither does a new page made where a deleted one stood, or
+    a page moved there. A binding names one file: moving it into the page's directory
+    and out again leaves no grant behind."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside\n")
+    inside = page_dir / "inside.txt"
+    inside.write_text("inside\n")
+    bind_file(page_dir, "notes", outside)
+    copy = tmp_path / "copy"
+    shutil.copytree(page_dir, copy)
+    assert bound_paths(copy) == {}
+    named = granted_files(copy)["notes"]
+    assert named["path"] == str(outside.resolve())
+    assert f"leaf file bind {copy} notes {outside.resolve()}" in named["error"]
+
+    bind_file(page_dir, "notes", inside)
+    assert bound_paths(page_dir) == {"notes": inside.resolve()}
+    bind_file(page_dir, "notes", outside)
+    assert bound_paths(page_dir) == {"notes": outside.resolve()}
+
+    (copy / "own.txt").write_text("own\n")
+    bind_file(copy, "notes", copy / "own.txt")
+    page_dir.rename(tmp_path / "aside")
+    copy.rename(page_dir)
+    assert bound_paths(page_dir) == {"notes": page_dir.resolve() / "own.txt"}
+
+    shutil.rmtree(page_dir)
+    result = CliRunner().invoke(cli, ["page", "init", str(page_dir)])
+    assert result.exit_code == 0, result.output
+    assert bound_paths(page_dir) == {}
+
+
 def test_file_saves_preserve_special_permission_bits(page_dir, tmp_path):
     target = tmp_path / "executable"
     target.write_text("original\n")
@@ -208,7 +282,9 @@ def test_cli_unbinding_revokes_open_editor_access_only_for_its_grant(
     ).encode()
     status, raw = fetch(url, data=posted)
     assert status == 400
-    assert json.loads(raw)["error"] == "No file is bound as 'notes'."
+    assert json.loads(raw)["error"] == (
+        "No file is bound as 'notes'. Run `leaf file bind` to choose one."
+    )
     assert target.read_text() == "saved work\n"
     assert read_file(page_dir, "other") == original
 
@@ -579,17 +655,11 @@ def test_a_bound_file_is_the_page_s_source_under_its_binding(
 
 def test_an_input_of_another_contract_can_t_take_a_bound_file(page_dir, tmp_path):
     """A widget input reading another contract than a file's draws nothing from it, so
-    `page check` refuses markup that binds a file's id there, and the widget's
-    construction says the input has no value it can draw."""
+    the widget's construction says the input has no value it can draw."""
     declare_data_input(page_dir, "count", {"type": "number"}, activate=False)
     target = tmp_path / "count.txt"
     target.write_text("3\n")
     bind_file(page_dir, "count", target)
-    status, findings = check_findings(page_dir)
-    assert status != 0
-    assert [finding.code for finding in findings if finding.refuses] == [
-        "file-contract"
-    ]
 
     registry = read_page_registry(page_dir).registry
     reading = input_readings(

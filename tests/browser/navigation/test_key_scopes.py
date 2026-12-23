@@ -16,6 +16,7 @@ from render_cases_navigation import (
     DISCLOSED_PAGE,
     NOTED_PAGE,
     _publish,
+    actions,
     mark_point,
 )
 from render_cases_widgets import WHERE_I_STAND_PAGE
@@ -44,6 +45,7 @@ from render_harness import (
     round_trip,
     scroll_settled,
     select_words,
+    sending,
     told,
     watched,
     write,
@@ -809,6 +811,48 @@ def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(
     expect(control).to_have_attribute("aria-expanded", "false")
 
 
+def test_one_press_acts_once_where_a_page_and_leaf_both_have_the_key(browser, serve):
+    """A page's script answers digits on the document, as a ticket queue's does by
+    pressing the ticket's option. Outside the question Leaf binds no digit, so the script
+    hears it and answers. In the question the digit is Leaf's and the script doesn't hear
+    it, or its press of the option Leaf just chose would take the answer back."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Ticket queue",
+                '<h1>Ticket queue</h1><lf-group id="ticket" label="What happens to it?">'
+                '<h2 id="ticket-h">What happens to it?</h2><lf-options id="triage">'
+                '<lf-option id="close">Close</lf-option>'
+                '<lf-option id="fix">Fix</lf-option></lf-options></lf-group>',
+                head="""<script>
+                  window.heard = [];
+                  document.addEventListener('keydown', ({ key }) => {
+                    if (!/^[12]$/.test(key)) return;
+                    window.heard.push(key);
+                    document.querySelectorAll('#triage .lf-pick')[key - 1].click();
+                  });
+                </script>""",
+            )
+        ),
+    )
+
+    def answers():
+        return [event["detail"] for event in actions(serve.page_dir)]
+
+    with sending(page, "the page's own answer"):
+        page.keyboard.press("1")
+    assert page.evaluate("heard") == ["1"]
+    assert answers() == [{"value": ["close"]}]
+
+    page.keyboard.press("Tab")
+    expect(page.locator("#triage .lf-pick").first).to_be_focused()
+    with sending(page, "Leaf's answer"):
+        page.keyboard.press("2")
+    assert answers() == [{"value": ["close"]}, {"value": ["fix"]}]
+    assert page.evaluate("heard") == ["1"]
+
+
 def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     """A key a page's own code answers, preventing its default, keeps the user where
     that code left them, and Leaf takes no step of its own for it. Were Leaf to read the
@@ -825,10 +869,10 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     that answers a letter Leaf's page also uses, as a film plays on `k`, keeps it while
     focus is in the widget, and a letter it leaves unprevented goes on to Leaf's page
     command; with nothing focused, a listener on `body` that prevents the letter keeps it
-    too. A page's listener on the window comes after Leaf's and hears a key Leaf took as
-    prevented: a command declared on a focused element runs before a page-wide shortcut
-    for the same key; Escape leaves Design mode first, from a focused page control too,
-    and the listener hears the next Escape as its own. Go-to stands over the page and
+    too. A page's listener on the window comes after Leaf's and hears only the keys Leaf
+    leaves: a command declared on a focused element runs before a page-wide shortcut for
+    the same key; Escape leaves Design mode first, from a focused page control too, and
+    the listener hears the next Escape. Go-to stands over the page and
     claims every key, so its Escape closes it and reaches no listener of the page's."""
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate("""() => {
@@ -904,12 +948,11 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     expect(page.locator("#tip")).to_be_hidden()
     expect(page.locator("#info")).to_be_focused()
 
-    # Whether each Escape the page's window listener heard was already taken.
     page.evaluate("""() => {
-      window.escapes = [];
+      window.escapes = 0;
       window.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
-        window.escapes.push(event.defaultPrevented);
+        window.escapes += 1;
         event.preventDefault();
       });
       document.activeElement.blur();
@@ -919,20 +962,20 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
         expect_design_mode(page)
         if focus:
             focus.focus()
-        page.evaluate("() => { window.escapes = []; }")
+        page.evaluate("() => { window.escapes = 0; }")
         page.keyboard.press("Escape")
         expect_design_mode(page, on=False)
-        assert page.evaluate("() => window.escapes") == [True]
+        assert page.evaluate("() => window.escapes") == 0
         page.keyboard.press("Escape")
-        assert page.evaluate("() => window.escapes") == [True, False]
+        assert page.evaluate("() => window.escapes") == 1
 
     trigger.focus()
     page.keyboard.press("g")
     expect(body).to_have_attribute("data-lf-go-to-active", "")
-    page.evaluate("() => { window.escapes = []; }")
+    page.evaluate("() => { window.escapes = 0; }")
     page.keyboard.press("Escape")
     expect(body).not_to_have_attribute("data-lf-go-to-active", "")
-    assert page.evaluate("() => window.escapes") == []
+    assert page.evaluate("() => window.escapes") == 0
 
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.
@@ -944,7 +987,7 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
       document.querySelector('main').append(stepper);
       window.arrows = 0;
       window.addEventListener('keydown', (event) => {
-        if (!event.key.startsWith('Arrow') || event.defaultPrevented) return;
+        if (!event.key.startsWith('Arrow')) return;
         event.preventDefault();
         window.arrows += 1;
       });
@@ -1331,7 +1374,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
         navigation_key_scopes.give_repeated_control(button, label)
     repeated["First"].focus()
     page.keyboard.press("?")
-    expect(page.get_by_role("dialog", name="Command reference")).to_be_visible()
+    expect(page.get_by_role("dialog", name="Keyboard shortcuts")).to_be_visible()
     search = page.get_by_role("combobox", name="Search commands")
     search.fill("work only the second")
     expect(page.locator(".lf-command-reference .lf-rows-empty")).to_be_visible()
@@ -1544,11 +1587,9 @@ def test_an_offline_walk_says_its_list_cannot_be_had(browser, serve):
     page.goto(url, wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     page.keyboard.press("t")
-    expect_panel_says(
-        page, "Current threads are unavailable while the server is offline"
-    )
+    expect_panel_says(page, "Threads couldn't be loaded")
     page.keyboard.press("m")
-    expect_panel_says(page, "On Me is unavailable while the server is offline")
+    expect_panel_says(page, "On Me couldn't be loaded")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

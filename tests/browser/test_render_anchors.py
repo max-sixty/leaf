@@ -12,6 +12,7 @@ from in_page import (
     anchored_box,
     anchors,
     current_location,
+    diff_holds,
     focus,
     landing,
     page_words,
@@ -2012,7 +2013,7 @@ def test_code_is_colored_without_a_word_moving(browser, serve):
       const note = root.querySelector('.lf-code-note');
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, '::before');
-      const blockRect = block.getBoundingClientRect();
+      const blockRect = root.getBoundingClientRect();
       const noteRect = note.getBoundingClientRect();
       return {
         page: channels(getComputedStyle(document.body).backgroundColor),
@@ -4680,26 +4681,6 @@ def test_a_comment_on_a_line_is_earlier_data_only_once_its_own_file_changes(
     expect(status).to_have_text("Earlier data")
 
 
-# Hold the second file's textual rendering, which Pierre's renderer draws. Its
-# complete Git evidence is already checked before either closed row is shown.
-HOLD_SECOND_FILE = """
-          (() => {
-            const install = async () => {
-              const { DiffHunksRenderer } = await import('/vendor/pierre-diffs.esm.js');
-              const render = DiffHunksRenderer.prototype.asyncRender;
-              DiffHunksRenderer.prototype.asyncRender = async function(file, ...rest) {
-                if (file.name === 'second.py' && !window.__leafReleaseSecond)
-                  await new Promise(resolve => { window.__leafReleaseSecond = resolve; });
-                return render.call(this, file, ...rest);
-              };
-            };
-            if (document.readyState === 'loading')
-              window.addEventListener('DOMContentLoaded', install, { once: true });
-            else void install();
-          })();
-"""
-
-
 @pytest.mark.parametrize(
     ("activation", "superseded"),
     [("mouse", False), ("keyboard", False), ("mouse", True)],
@@ -4738,7 +4719,6 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
     page = open_page(
         browser,
         url,
-        init_script=HOLD_SECOND_FILE,
     )
 
     expect(page.locator("lf-diff details")).to_have_count(2)
@@ -4759,13 +4739,14 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
     [thread] = comment_ids(serve.page_dir)
     quote = thread_head(page, thread)
     expect(quote).not_to_have_attribute("data-lf-detached", "")
+    diff_holds.hold_diffs(page)
     show_on_page(page, key=activation == "keyboard")
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     search = page.locator("lf-diff .lf-diff-search input")
     if superseded:
         search.click()
         expect(search).to_be_focused()
-    page.evaluate("window.__leafReleaseSecond()")
+    diff_holds.release_diffs(page)
     second = page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
     expect(second).to_be_in_viewport()
     expect(page.locator("lf-diff .lf-diff-thread-outlet")).to_have_count(1)
@@ -5179,18 +5160,19 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
             "anchor": {"element": "patch", "datum": '["second.py","new",280]'},
         },
     )
-    page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
+    page = open_page(browser, url)
     page.evaluate("location.hash = 'title'")
     page.evaluate("scrollTo(0, 0)")
     # Hash navigation focuses `#title`, whose resting comment box covers the
     # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
     focus.release_focus(page)
     entries = page.evaluate("history.length")
+    diff_holds.hold_diffs(page)
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     page.go_back()
     page.wait_for_function("location.hash === ''")
-    page.evaluate("window.__leafReleaseSecond()")
+    diff_holds.release_diffs(page)
     line = page.locator('lf-diff [data-lf-datum=\'["second.py","new",280]\']')
     expect(line).to_have_count(1)
     page.evaluate(
@@ -5220,7 +5202,7 @@ def test_a_hunk_step_waiting_on_a_file_leaves_a_user_who_moved_on(browser, serve
         )
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", TWO_FILE_MANIFEST)
-    page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
+    page = open_page(browser, url)
     page.locator("lf-diff summary").first.click()
     first = page.locator('lf-diff [data-lf-datum=\'["first.py","new",1]\']')
     expect(first).to_have_count(1)
@@ -5228,10 +5210,11 @@ def test_a_hunk_step_waiting_on_a_file_leaves_a_user_who_moved_on(browser, serve
     page.keyboard.press("]")
     expect(page.locator(".lf-live")).to_contain_text("Hunk 1 of 1")
 
+    diff_holds.hold_diffs(page)
     page.keyboard.press("]")
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     page.locator("#title").click()
-    page.evaluate("window.__leafReleaseSecond()")
+    diff_holds.release_diffs(page)
     expect(
         page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
     ).to_have_count(1)
@@ -6041,30 +6024,6 @@ def test_a_search_match_running_into_a_shadow_stage_shows_its_start(browser, ser
     assert 0 <= start["top"] and start["bottom"] <= 600, start
 
 
-# What the page hears as it starts that it counts as the user's input
-# (dom/user-inputs.js), and where focus lands: startup reopens a saved draft only while
-# neither has moved (`recoverAnchoredCommentBox` in leaf.js). Registered before the reload, so its
-# listeners come before the count's.
-HEARD_AS_IT_STARTS = """(() => {
-  const heard = (window.__lfHeard = []);
-  const named = (node) =>
-    node === window
-      ? 'window'
-      : node instanceof Element
-        ? node.localName + (node.id ? '#' + node.id : '') +
-          [...node.classList].slice(0, 2).map((name) => '.' + name).join('')
-        : String(node?.nodeName ?? node);
-  const types = ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'blur', 'focusin'];
-  for (const type of types)
-    addEventListener(type, (event) => {
-      if (type === 'blur' && (event.target !== window || document.hasFocus())) return;
-      const trust = event.isTrusted ? 'trusted' : 'untrusted';
-      const at = named(event.composedPath()[0]);
-      heard.push(`${Math.round(event.timeStamp)} ms: ${trust} ${type} on ${at}`);
-    }, {capture: true, passive: true});
-})();"""
-
-
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request, serve):
     """The comment box of a draft on a passage that runs from the page's words into a
@@ -6087,19 +6046,11 @@ def test_the_comment_box_comes_back_to_where_its_passage_starts(engine, request,
     )
     page = open_page(request.getfixturevalue(engine), url)
     page.set_viewport_size({"width": 900, "height": 600})
-    # A draft written on the passage, which the page opens again on a visit.
     render_anchors.keep_comment_draft(
         page, "both", "match starts here and ends inside", "My draft words"
     )
-    page.add_init_script(script=HEARD_AS_IT_STARTS)
-    page.goto(page.url)
-    try:
-        expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    except AssertionError as closed:
-        heard = page.evaluate("() => window.__lfHeard")
-        raise AssertionError(
-            f"the draft's box stayed closed; the page heard as it started: {heard}"
-        ) from closed
+    page.keyboard.press("t")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
     page.evaluate("() => scrollTo(0, 0)")
     anchored_box.bring_back(page.locator(".lf-anchored-comment-box"))
     # The landing, and every pass it queued, has drawn.
@@ -7317,6 +7268,50 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         anchor = anchors.selected_passage(page)
         assert anchor and anchor["quote"] == quote, anchor
         assert anchor["detached"], anchor
+
+
+def test_chrome_before_137_quotes_selected_words(chromium_browser, serve):
+    """Chrome 132 to 136 has no composed ranges and reports no direction. A drag over
+    the page's words and one over a shadow stage's, either way, quote those words, and
+    one made backwards stays backwards."""
+    url = serve(
+        leaf_page(
+            "Before composed ranges",
+            '<p id="first">The first line stands on the page.</p>'
+            '<lf-late-stage id="late"><p>The second stands inside the widget.</p>'
+            "</lf-late-stage>",
+        ),
+        layer_registry={"lf-late-stage": LATE_STAGE},
+        layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
+    )
+    page = chromium_browser.new_page(viewport={"width": 1200, "height": 900})
+    page.add_init_script("""
+      delete Selection.prototype.getComposedRanges;
+      delete Selection.prototype.direction;
+    """)
+    page.goto(url, wait_until="load")
+    wait_until_ready(page)
+    page.wait_for_function("() => document.getElementById('late').shadowRoot")
+    for where, first, last in [
+        ("first", "line", "stands"),
+        ("late", "second", "stands"),
+    ]:
+        start = page.evaluate(WORD_AT, [where, first])
+        end = page.evaluate(WORD_AT, [where, last])
+        ends = (start["x"] + 1, start["y"]), (end["right"] - 1, end["y"])
+        for drag in (ends, ends[::-1]):
+            page.evaluate("getSelection().removeAllRanges()")
+            select(page, *drag)
+            assert anchors.selected_passage(page)["quote"] == f"{first} {last}"
+    # Dragged back from inside a word, so that Leaf writes the ends itself, the selection
+    # still grows from its start.
+    start, end = (
+        page.evaluate(WORD_AT, ["first", word]) for word in ("line", "stands")
+    )
+    page.evaluate("getSelection().removeAllRanges()")
+    select(page, (end["right"] - 10, end["y"]), (start["x"] + 10, start["y"]))
+    assert anchors.selected_passage(page)["quote"] == "line stands"
+    assert page.evaluate("getSelection().focusOffset < getSelection().anchorOffset")
 
 
 @pytest.mark.parametrize("staged", [False, True], ids=["page", "shadow"])

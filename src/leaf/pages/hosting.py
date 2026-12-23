@@ -51,7 +51,6 @@ from leaf.base.schema import ANSWER_INSTRUCTION, SERVER_LOCK, SERVICE_FILE
 from leaf.base.server import (
     SERVICE,
     host_key,
-    loopback_only,
     page_access,
     page_origin,
     page_url,
@@ -74,7 +73,7 @@ from leaf.base.service import (
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
 from leaf.log.observation_log import expire_observations
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
@@ -124,6 +123,9 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     def bound(family: int, host: str) -> socket.socket:
         sock = socket.socket(family, socket.SOCK_STREAM)
         try:
+            # Accepted connections inherit it. asyncio sets it only on a socket whose
+            # `proto` names TCP, and one accepted on macOS never does.
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             if sys.platform == "linux" or port:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if family == socket.AF_INET6:
@@ -210,6 +212,9 @@ class LeafHTTPServer:
             ws="none",
             # `http_security.apply_loopback_proxy_headers` owns loopback proxy headers.
             proxy_headers=False,
+            # uvicorn would date answers from its tick (`_page_uvicorn`), so each dates
+            # itself (`http.PageEndpoint.__call__`).
+            date_header=False,
         )
         config.load()
         config.get_loop_factory()
@@ -253,14 +258,15 @@ class LeafHTTPServer:
 
 @functools.cache
 def _page_uvicorn():
-    """Uvicorn's server, stopping when asked rather than on its next poll, and
-    never waiting on a client for longer than `STOP_GRACE_SECONDS`.
+    """Uvicorn's server, asleep until a request or a stop, and never waiting on a
+    client for longer than `STOP_GRACE_SECONDS`.
 
-    Uvicorn notices `should_exit` on a 0.1 s tick, then sleeps a fixed 0.1 s after
-    asking each connection to finish and polls every 0.1 s until they have. A page
-    server that has nothing in flight therefore took ~0.18 s to stop, and the browser
-    suite stops one per test. Here the tick also wakes on `wake()`, and the stop polls
-    at 5 ms. The order is uvicorn's: close the listeners, ask each connection to
+    Uvicorn ticks every 0.1 s for as long as it serves, to notice `should_exit` and
+    keep its `Date` header current, then sleeps a fixed 0.1 s after asking each
+    connection to finish and polls every 0.1 s until they have. A page's server runs
+    all day, mostly with nobody reading, and the browser suite stops one per test. So
+    here it ticks once, whatever sets `should_exit` also calls `wake()`, and the stop
+    polls at 5 ms. The order is uvicorn's: close the listeners, ask each connection to
     finish, and wait for the connections and their requests, unless a second signal
     forces the exit.
 
@@ -295,15 +301,17 @@ def _page_uvicorn():
         async def main_loop(self) -> None:
             self._woken = asyncio.Event()
             self._loop = asyncio.get_running_loop()
-            counter = 0
-            while not await self.on_tick(counter):
-                counter = (counter + 1) % 864000
-                with contextlib.suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(self._woken.wait(), 0.1)
+            # The tick sets the headers every answer carries.
+            if not await self.on_tick(0):
+                await self._woken.wait()
+
+        def handle_exit(self, sig, frame) -> None:
+            super().handle_exit(sig, frame)
+            self.wake()
 
         def wake(self) -> None:
             if self._loop is None or self._woken is None:
-                return  # not serving yet; the first tick reads `should_exit`
+                return  # not serving yet; the tick reads `should_exit`
             # A loop that already closed has already stopped: nothing to wake.
             with contextlib.suppress(RuntimeError):
                 self._loop.call_soon_threadsafe(self._woken.set)
@@ -466,11 +474,6 @@ def server_reading(page_dir: Path) -> dict:
 
 
 def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) -> dict:
-    """A started server's URL and reading (`server_reading`) as one object, noting
-    an address that stays on this machine (`server.loopback_only`), and adding the
-    harness's sidecar URL where one embeds the page (`Harness.sidecar_url`)."""
-    if loopback_only(page_dir):
-        note(Finding("loopback-only"))
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
     if sidecar:
@@ -627,13 +630,12 @@ def preparing_delivery(
     harness: Harness, deadline: float | None = None
 ) -> contextlib.AbstractContextManager:
     """Prepare `harness`'s watcher before the caller publishes its page, and retain
-    it until then. A harness whose delivery travels through the detached adapter's
-    record (`Harness.delivery_ack == "record"`) starts or joins it
+    it until then. A harness with a detached adapter (`Harness.adapter`) starts or joins it
     (`codex_adapter.preparing_adapter`, which a hook's `deadline` bounds); hooks,
     push wakes, or a host own every other harness's delivery, which needs no
     process of its own. It comes before the page's serving lock
     (`leases.serving_locked`), since the adapter takes that lock under its own."""
-    if harness.delivery_ack != "record":
+    if not harness.adapter:
         return contextlib.nullcontext()
     from leaf.agents.codex_adapter import preparing_adapter
 
@@ -661,7 +663,7 @@ def hide_from_git(page_dir: Path) -> None:
     virtual environment does, so Git never offers the user's comments for a commit,
     and lists the user's own files in `.leaf/` as before."""
     ignore = page_dir / ".gitignore"
-    if ".leaf" in page_dir.parts and not ignore.exists():
+    if ".leaf" in page_dir.parts and not ignore.exists(follow_symlinks=False):
         ignore.write_text("*\n")
 
 
@@ -722,17 +724,18 @@ def _refuse_other_owned(
     if not held or any(paths_same(page, page_dir) for page in held):
         return
     options = [
-        "close each page you have finished with `leaf page close <page>`",
-        f"pass `--alongside` to hold {page_dir} too",
+        "for a second page the user will use, `--alongside`",
+        "close each finished page with `leaf page close <page>`",
     ]
     if offer_persistent:
-        options.append(
-            "pass `--lifetime persistent` to serve it unclaimed, "
-            "so its input reaches no session and only `leaf server stop` ends it"
+        options.insert(
+            0,
+            "to try a copy out, `--lifetime persistent` serves it and no session "
+            "hears its input, until `leaf server stop`",
         )
     raise Refused(
         f"this session already holds {', '.join(map(str, held))}; "
-        f"{', '.join(options[:-1])}, or {options[-1]}"
+        f"{'; '.join(options[:-1])}; or {options[-1]}"
     )
 
 
@@ -786,7 +789,6 @@ def cmd_close(page_dir: Path) -> dict:
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
     from leaf.agents.presence import page_debt
-    from leaf.base.refusals import reading_page
     from leaf.log.event_log import read_events
     from leaf.records.activity import unanswered
 
@@ -839,7 +841,7 @@ def cmd_release(page_dir: Path) -> dict:
     released. When the log is readable, notes any unread input, answers owed, or
     open tasks left behind (`page-released-with-work`)."""
     from leaf.agents.presence import page_debt
-    from leaf.base.refusals import PageUnreadable, reading_page
+    from leaf.base.refusals import PageUnreadable
     from leaf.log.event_log import read_events
     from leaf.records.event_contracts import write_refusal
 
@@ -1003,7 +1005,9 @@ def cmd_serve(
         if httpd is None or not announced:
             return
         threading.Thread(target=publisher.run, daemon=True).start()
-        threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
+        threading.Thread(
+            target=HandoverPass(page_dir).run, args=(publisher.moved,), daemon=True
+        ).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()
         threading.Thread(target=retire_dead_sessions, daemon=True).start()
         threading.Thread(target=expire_observations, daemon=True).start()

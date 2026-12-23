@@ -30,15 +30,24 @@
    layout, so a trusted input enters the browsing context before those handlers run.
 
    `UserInputs` holds the controls the user changed and the fields that held a
-   password, which the carry of typed words, the arrival, revision admission and the
+   secret, which the carry of typed words, the arrival, revision admission and the
    interaction log read. The document's core provides it (document-root.js,
    `coreFoundationLayer`), since the interaction log, which records from boot, reads
    it, so its listeners start before the root draws, when no control shows to change. */
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
+import { holdsSecret } from "../lib/secret-field.js";
+import { TEXT_FIELD } from "./control-selectors.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
+
+// Leaf's own box sends an `input` of its own for each of the user's edits, and it is the
+// only one for words they dictate, drop or paste from a menu.
+function isUsers(event       ) {
+  const from = event.composedPath()[0];
+  return event.isTrusted || (from instanceof Element && from.matches(TEXT_FIELD));
+}
 
 // Hears each of the user's inputs as it goes down, in the capture phase at the window,
 // before any command or drawing handler consumes it, until `signal` aborts. Firefox can
@@ -50,6 +59,7 @@ function hearInputs(read                        , signal             ) {
   const hear = (event       ) => {
     if (
       event instanceof Event &&
+      isUsers(event) &&
       (event.type !== "blur" || (event.target === window && !document.hasFocus()))
     )
       read(event);
@@ -76,7 +86,6 @@ export const userInputsLayer = Layer.effectDiscard(
       count(event.type === "blur");
       if (
         framed &&
-        event.isTrusted &&
         (event.type === "pointerdown" || event.type === "keydown") &&
         !document.hasFocus()
       )
@@ -202,12 +211,12 @@ const groupOf = (node         )                        => {
     elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`). Each
     draw of the page reads the set whole (records/typed-words.js).
 
-    The fields that have held a password (`secret`) keep the words typed in them out of
-    everything Leaf carries or records, though a show-password control has made them
-    text fields since (records/carry.js; transport/interaction-log.js): one its author
-    wrote as a password field, whatever the user pressed first, and one a script made a
-    password field, once the user presses, types, scrolls or touches in it, or a
-    reader asks of it, while it is one. */
+    The fields that have held a secret (`secret`; lib/secret-field.js says which do) keep
+    the words typed in them out of everything Leaf carries or records, though a
+    show-password control has made them text fields since (records/carry.js;
+    transport/interaction-log.js): one its author wrote as such a field, whatever the
+    user pressed first, and one a script made such a field, once the user presses, types,
+    scrolls or touches in it, or a reader asks of it, while it is one. */
 export class UserInputs extends Context.Service                               ()(
   "leaf/UserInputs",
 ) {
@@ -219,12 +228,12 @@ export class UserInputs extends Context.Service                               ()
       const changedGroups                             = new WeakMap();
       const secrets                   = new WeakSet();
       const secret = (node                                ) => {
-        if (
-          node instanceof HTMLInputElement &&
-          (node.type === "password" ||
-            drawnFrom(node)?.attrs.type?.toLowerCase() === "password")
-        )
-          secrets.add(node);
+        if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
+          const { type, autocomplete } = drawnFrom(node)?.attrs ?? {};
+          const now = node.getAttribute("autocomplete") ?? "";
+          if (holdsSecret(node.type, now) || holdsSecret(type, autocomplete))
+            secrets.add(node);
+        }
         return node instanceof Element && secrets.has(node);
       };
       const noteChange = (node         ) => {

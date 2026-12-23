@@ -74,6 +74,7 @@
   :is([data-lf-layout-shell="views"], [data-lf-layout-box].layout-workspace)
     > header
     > * {
+    min-inline-size: 0;
     margin-block: 0;
   }
   [data-lf-layout-shell="views"] > header {
@@ -257,7 +258,7 @@
    * inside it; neither is a flow. A flow shares the room of the column's flow it stands
    * in, at any depth; one in any other box has none to share. A section that draws a frame is a flow all
    * the same: its box grows round a wide block in it (the reach, below), which runs over
-   * the frame's border and padding, as the render check reports (`outside-frame`).
+   * the frame's border and padding.
    *
    * The runtime paints `data-lf-flow` on every flow: on a widget where its registry
    * entry's `flow` holds, and on a section, article, disclosure or figure that has
@@ -621,6 +622,22 @@
        * playground's Send. */
       [data-lf-reading-role="pane"]:not([data-lf-generated]) > :not(header, footer) {
         overscroll-behavior: contain;
+      }
+      /* Panes a page stacks share the window's height, so one can be shorter than its
+       * footer. Its body then keeps one line in view, to read by scrolling, and the pane
+       * scrolls to the footer's end. An empty box in the body's cell holds the line: a
+       * least height on the body would stretch a small drawing, and one on the row would
+       * let a body whose page gives it a larger one run over the footer. One line,
+       * because CSS can't cap the height at what the body holds, and more would push the
+       * footer of a pane that just fits its one line out of view. */
+      [data-lf-reading-role="pane"]:not([data-lf-generated]):has(> footer) {
+        overflow: hidden auto;
+        --lf-holds-height: 1;
+        &::before {
+          content: "";
+          grid-area: 2 / 1;
+          block-size: calc(1lh + 2 * var(--lf-pane-inset));
+        }
       }
       /* A named group told it has a definite height, as a question that is the workspace's
        * body is, tells its children, and a child claims a share of what the others leave

@@ -67,6 +67,8 @@ export type ChildStatus =
   | { type: "height"; detail: SampleSize }
   | { type: "error"; detail: SampleFailure }
   | { type: "arrived" }
+  /** Its server no longer holds the sample, as after a restart. */
+  | { type: "gone" }
   | { type: "return" }
   | { type: "step"; detail: { amount: number; unit: "page" | "pixel" } };
 export type SampleId = number | string;

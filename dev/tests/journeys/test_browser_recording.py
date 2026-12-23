@@ -1,6 +1,5 @@
 """The probe records real Leaf and ordinary web journeys, including failures."""
 
-import io
 import json
 import os
 import subprocess
@@ -11,8 +10,6 @@ from zipfile import ZipFile
 
 import pytest
 from interact_support import running_http_server
-from PIL import Image
-from PIL.GifImagePlugin import GifImageFile
 
 from leaf_dev.arms import environment
 
@@ -48,9 +45,7 @@ def trace_launch_guard_fixture(tmp_path):
     return env, attempted
 
 
-@pytest.mark.parametrize(
-    "outcome", ["success", "checkpoints", "assertion", "closed-page"]
-)
+@pytest.mark.parametrize("outcome", ["success", "assertion", "closed-page"])
 def test_recorded_web_journey_keeps_evidence_on_success_and_failure(tmp_path, outcome):
     fails = outcome in {"assertion", "closed-page"}
     (tmp_path / "index.html").write_text(
@@ -89,11 +84,8 @@ def test_recorded_web_journey_keeps_evidence_on_success_and_failure(tmp_path, ou
                 str(journey),
                 "--record",
                 str(output),
-                "--gif",
-                "--actions",
                 "--viewport",
                 "640x480",
-                *(["--checkpoint-images"] if outcome == "checkpoints" else []),
             ],
             capture_output=True,
             text=True,
@@ -117,38 +109,16 @@ def test_recorded_web_journey_keeps_evidence_on_success_and_failure(tmp_path, ou
             for line in trace.read(name).splitlines()
         ]
         assert "aria-snapshot" in {row["type"] for row in records}
-        screenshots = [row for row in records if row["type"] == "screenshot"]
-        if outcome == "checkpoints":
-            expectation = next(
-                row
-                for row in records
-                if row["type"] == "before" and row.get("method") == "expect"
-            )
-            image = next(
-                row
-                for row in screenshots
-                if row["callId"] == expectation["callId"] and row["phase"] == "after"
-            )
-            with Image.open(io.BytesIO(trace.read(image["file"]))) as png:
-                assert png.format == "PNG"
-                assert png.size == (640, 480)
-        else:
-            assert not screenshots
     if outcome == "closed-page":
         assert not (recorded / "video.webm").exists()
     else:
         assert (recorded / "video.webm").stat().st_size > 1000
-    with Image.open(recorded / "recording.gif") as gif:
-        assert gif.size == (640, 480)
-        assert isinstance(gif, GifImageFile)
-        assert gif.n_frames > 1
 
 
 def test_recorded_leaf_source_still_uses_its_readiness_contract(tmp_path):
     output = tmp_path / "capture"
     previous = output / "head"
     previous.mkdir(parents=True)
-    (previous / "recording.gif").write_bytes(b"a GIF from the previous run")
     (previous / "notes.txt").write_text("Keep notes beside the capture")
     result = subprocess.run(
         [
@@ -175,7 +145,6 @@ def test_recorded_leaf_source_still_uses_its_readiness_contract(tmp_path):
     assert reading["result"] is False
     assert (output / "head" / "trace.zip").is_file()
     assert (output / "head" / "video.webm").stat().st_size > 1000
-    assert not (previous / "recording.gif").exists()
     assert (previous / "notes.txt").read_text() == "Keep notes beside the capture"
 
     def trace_methods(path):

@@ -5,13 +5,21 @@
  * root, and the document reads the same rules at the head of Leaf's faces (parts.css),
  * above the page's `base` layer. A rule belongs here when a declared tree has to
  * see it too. The marks and band Leaf draws on any element are element-marks.css's. */
+/* An age never breaks across two lines (runtime/age.ts). The rule stands on the age's host,
+ * and its words inherit it, so that the age's own shadow tree holds no sheet. Chromium
+ * before 161.0.8208 lays a moved row out in its old place, or ends the tab, when the row
+ * holds a shadow tree with a sheet of its own (browser/browser-support.md,
+ * "State-preserving content reordering"). */
+lf-age {
+  white-space: nowrap;
+}
 /* Words for a user listening, silent on screen: real text, the one thing every
    screen reader announces in every mode, clipped to nothing where paint already says
    the same fact to the eye (renderQuiet, lf-code's highlighted lines). Worn with
    .lf-ui, since an invisible word is apparatus the anchor pass must not offer — a
    quote resolved into a clipped box would paint a mark nobody can see. Out of flow,
-   so it holds no room, and unpadded, since a holder that pads every child, as a
-   live option group pads its cells, would make it a box that cuts off its own words;
+   so it holds no room, and unpadded, since a holder that pads every child
+   would make it a box that cuts off its own words;
    the covered-words gate skips this class.
 
    And out of the selection, which the clip does not do on its own: a word standing
@@ -234,8 +242,8 @@ a[data-lf-external]::after,
  * The ground and not the ink, because ink is what a widget spends on its own meaning:
  * an operation's press is inked by whether it is live, a pick's mark by whether it is
  * taken. A wash toward the ink leaves both of those readable and reads the same way on
- * the paper-white palette and the dark one — the joined option group's own answer to
- * this question, arrived at there for the same reason (packages/default/defaults.css).
+ * the paper-white palette and the dark one — an option's own answer to
+ * this question, arrived at there for the same reason (packages/default/styles/options.css).
  *
  * An inset shadow rather than a background, because it composes instead of competing.
  * `background` is the one property a control's own dress is written in, and every layer
@@ -393,18 +401,15 @@ button.lf-inline-action,
    sweeps (tests/in_page/aims.ts) scroll each control into view and press its
    reach's ends to find one cut short or lying over another control. Sideways these
    controls are floor-wide boxes, so a place keeps room by the box's width, not the
-   face's. A native field, picker or range can draw no box, so it stands at the line;
-   a row of a stack, such as a group's Done, has no room for a reach and keeps the
-   floor as its face.
+   face's. A native field, picker or range can draw no box, so it stands at the line.
 
    A control on this list leaves the floor's block axis (above) to its reach. No box
    inherits that, so a control inside one keeps its own floor.
 
    Where a surface knows its control's face already meets the floor, the reach would
-   be the control's own box, so the surface drops it, as options.css does for Done
-   and, under a mouse, Add: each reach and its control are positioned boxes, which
-   Chromium's hit test visits on every call wherever the point is. A kind whose face
-   can run short, such as a mark or inline action, keeps its reach. */
+   be the control's own box, so the surface drops it: each reach and its control are
+   positioned boxes, which Chromium's hit test visits on every call wherever the point
+   is. A kind whose face can run short, such as a mark or inline action, keeps its reach. */
 @property --lf-face-floor {
   syntax: "*";
   inherits: false;
@@ -554,7 +559,8 @@ summary {
   --lf-transcript-top: calc(var(--lf-thread-frame) - 1px);
 }
 [data-lf-thread-surface] .lf-thread-reply {
-  margin-inline: calc(-1 * var(--lf-thread-pad));
+  margin-inline-start: calc(-1 * var(--lf-thread-pad));
+  margin-inline-end: calc(-1 * var(--lf-thread-pad));
   margin-block-end: calc(-1 * var(--lf-thread-pad));
 }
 .lf-page-thread::after {
@@ -616,7 +622,8 @@ summary {
 }
 .lf-thread-transcript {
   min-width: 0;
-  padding-inline: var(--lf-thread-text-inset) 0;
+  padding-inline-start: var(--lf-thread-text-inset);
+  padding-inline-end: 0;
 }
 /* The positioning parent stays outside the transcript's scroll clip, so the thread's
    controls and its notice of news, placed beside the first head, keep their focus
@@ -642,6 +649,23 @@ summary {
   syntax: "<number>";
   inherits: false;
   initial-value: 0;
+}
+/* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
+   where words only get taller, so beside one a scrollbar could come and go on every
+   frame. A thread that holds one keeps the bar's room, in a margin card and in the
+   panel. */
+.lf-margin-thread
+  .lf-thread-transcript:has(
+    .lf-msg-text > :not([data-lf-gap], span),
+    :is(.lf-msg-text, .lf-msg-media)
+      :is(canvas, iframe, img, svg:not([data-lf-icon]), video)
+  ),
+.lf-fp-view[data-lf-route="thread"]:has(
+    .lf-msg-text > :not([data-lf-gap], span),
+    :is(.lf-msg-text, .lf-msg-media)
+      :is(canvas, iframe, img, svg:not([data-lf-icon]), video)
+  ) {
+  scrollbar-gutter: stable;
 }
 /* A message and a step's face arrive in one tint (messages.js, `arrivalTint`). */
 .lf-msg,
@@ -692,10 +716,12 @@ summary {
   --lf-msg-rest-ground: var(--lf-msg-agent-ground);
   --lf-ring-at: var(--lf-focus-ring-inset);
   margin-block: 0;
-  margin-inline: calc(-1 * var(--lf-transcript-start, 0px))
-    calc(-1 * var(--lf-transcript-end, 0px));
-  padding-block: calc(var(--lf-msg-gap) / 2);
-  padding-inline: var(--lf-transcript-start, 0px) var(--lf-transcript-end, 0px);
+  margin-inline-start: calc(-1 * var(--lf-transcript-start, 0px));
+  margin-inline-end: calc(-1 * var(--lf-transcript-end, 0px));
+  padding-block-start: calc(var(--lf-msg-gap) / 2);
+  padding-block-end: calc(var(--lf-msg-gap) / 2);
+  padding-inline-start: var(--lf-transcript-start, 0px);
+  padding-inline-end: var(--lf-transcript-end, 0px);
   &[data-lf-author="user"] {
     --lf-msg-rest-ground: var(--lf-msg-user-ground);
   }
@@ -886,11 +912,6 @@ summary {
 }
 .lf-thread-transcript > .lf-msg[data-lf-summarized] + .lf-thread-checkpoint {
   margin-block-start: var(--lf-msg-gap);
-}
-/* A closed fold hides its messages until found, which keeps each one's box, empty and
-   so without the gap between messages. */
-.lf-thread-transcript > .lf-msg[hidden="until-found"] {
-  margin-block: 0;
 }
 /* A summary's region starts at the frame's padding, reaching back over the words'
    inset as a rewrite's frame does, and ends at the messages' edge, which stands at
@@ -1151,10 +1172,10 @@ summary {
 .lf-thread-jump[data-lf-jump] {
   position: sticky;
   z-index: 2;
-  margin-inline: auto
-    calc(
-      (max(var(--lf-icon-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
-    );
+  margin-inline-start: auto;
+  margin-inline-end: calc(
+    (max(var(--lf-icon-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
+  );
   opacity: 0;
   visibility: hidden;
   transition:
@@ -1174,8 +1195,8 @@ summary {
 .lf-thread-jump[data-lf-jump="end"] {
   --lf-jump-overhang: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size)) / 2);
   inset-block-end: var(--lf-sp-2);
-  margin-block: calc(-1 * (var(--lf-mark-size) + var(--lf-jump-overhang)))
-    var(--lf-jump-overhang);
+  margin-block-start: calc(-1 * (var(--lf-mark-size) + var(--lf-jump-overhang)));
+  margin-block-end: var(--lf-jump-overhang);
 }
 .lf-thread-jump:focus {
   opacity: 1;
@@ -1299,7 +1320,8 @@ button.lf-thread-news {
    the words and the label start on its text. */
 .lf-quote-label {
   margin: 0;
-  padding-inline: var(--lf-thread-text-inset) 8px;
+  padding-inline-start: var(--lf-thread-text-inset);
+  padding-inline-end: 8px;
   color: var(--lf-muted);
   font: var(--lf-font-status);
   overflow-wrap: anywhere;
@@ -1314,8 +1336,11 @@ button.lf-thread-news {
 .lf-thread-quote {
   margin: 0;
   padding-block: 2px;
-  padding-inline: calc(var(--lf-thread-text-inset) - 1px) 8px;
-  border-inline-start: 1px solid var(--lf-border);
+  padding-inline-start: calc(var(--lf-thread-text-inset) - 1px);
+  padding-inline-end: 8px;
+  border-inline-start-width: 1px;
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--lf-border);
   min-width: 0;
   color: var(--lf-muted);
   font: var(--lf-font-compact);

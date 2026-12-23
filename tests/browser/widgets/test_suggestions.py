@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     COLLAPSED_PAGE,
     HOLD_MOTION,
+    NESTED_PROPOSAL_PAGE,
     PROPOSED_PAGE,
     REBUILT_INLINE_PAGE,
     SHORT_SUGGESTION,
@@ -20,6 +21,7 @@ from render_cases_navigation import actions
 from render_harness import (
     consume_browser_errors,
     expect_comment_notes,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
@@ -35,6 +37,7 @@ from render_harness import (
     sending,
     told,
     undo,
+    wait_until_ready,
 )
 
 from browser.widgets import expect_accept_all
@@ -350,6 +353,32 @@ def test_the_question_walk_lands_on_a_suggestion_the_reveal_just_opened(browser,
             "[data-lf-margin-for='sug-boxes'] [data-lf-margin-entry-key=accept]"
         )
     ).to_be_visible()
+
+
+def test_emphasis_covers_a_nested_question_drawn_after_the_change(browser, serve):
+    """The inserted words are emphasized whichever widget draws first: here the
+    question's options draw once the proposal around them has painted its emphasis, and
+    drawing moves their labels into nodes of their own."""
+    page = browser.new_page()
+    # The emphasized words still on the page, whose node can have been replaced.
+    emphasized = """() => [...(CSS.highlights.get('lf-sug-ins') ?? [])]
+        .filter(({startContainer}) => startContainer.isConnected)
+        .map(({startContainer: node, startOffset, endOffset}) =>
+            node.data.slice(startOffset, endOffset).trim())
+        .filter(Boolean)"""
+    with hold_routes(page, "**/widgets/lf-options.js") as module:
+        page.goto(serve(NESTED_PROPOSAL_PAGE), wait_until="commit")
+        holding(page, module, 1, "the options' module")
+        page.wait_for_function(f"() => ({emphasized})().length > 0")
+    wait_until_ready(page)
+    expect(page.locator("#route .lf-pick")).to_have_count(2)
+    assert page.evaluate(emphasized) == [
+        "Take",
+        "outside.",
+        "Which route should the walk follow?",
+        "Through the garden",
+        "Along the river",
+    ]
 
 
 def test_accepting_a_suggestion_settles_it_and_reaches_claude(browser, serve):
@@ -897,7 +926,7 @@ def test_a_decided_change_folds_away_rather_than_vanishing(engine, request, serv
 
 def test_a_user_who_asked_for_less_motion_gets_the_collapse_at_once(browser, serve):
     """The fold is a courtesy to the eye, and an eye that asked for stillness is owed
-    the outcome instead — the same bargain the board's own FLIP makes."""
+    the outcome instead."""
     context = browser.new_context(
         viewport={"width": 1200, "height": 900},
         color_scheme="light",

@@ -25,7 +25,7 @@
    (base/presentation.js), not this stamp, says so.
 
    Do not merge these stamps. A document can finish upgrading while its first state read
-   is pending, or the answer can wait unapplied while upgrades finish. A later semantic
+   is pending, or apply its first answer before its upgrade finishes. A later semantic
    publication or same-epoch renderer replacement leaves `data-lf-presented` set while
    the page has it to draw. A reader outside the page does not combine
    them itself: `pageReadiness` names the first of these facts, and of those below,
@@ -79,6 +79,13 @@ export const upgradedAtom = upgraded.atom;
 export function markPageUpgraded() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.upgraded, "1");
   upgraded.set(true);
+}
+// Whether the page's startup failed, which a later answer from the server doesn't mend,
+// so the page's status goes on saying it (panel/page-status.js).
+const startupFailed = createStateAtom(false);
+export const startupFailedAtom = startupFailed.atom;
+export function markStartupFailed() {
+  startupFailed.set(true);
 }
 // Whether the page has presented, for a reading that follows it through `get`, as
 // comment notes do (annotations/comment-notes.js). The stamp is written here and nowhere

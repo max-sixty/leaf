@@ -53,6 +53,11 @@ from journeys.test_render_export import (  # noqa: F401 (fixtures)
     requested_documents,
 )
 
+COPY = (
+    "This is a copy, so its controls don’t work. "
+    "To answer, reply to the message it came with."
+)
+
 
 @pytest.mark.parametrize("draft", [False, True], ids=["stamped", "draft"])
 def test_interactive_export_with_a_question_reaches_application_presentation(
@@ -88,6 +93,7 @@ def test_interactive_export_with_a_question_reaches_application_presentation(
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
+    expect(page).to_have_title("Stress-test a deployment notification")
     expect(page.locator(".lf-floating-panel")).to_be_hidden()
 
 
@@ -276,9 +282,6 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
     assert page.url.endswith("#destination")
 
     expect(page.locator("#offline-widget #choose")).to_be_disabled()
-    expect(page.locator("#offline-widget #unavailable")).to_have_text(
-        "no agent or server is available"
-    )
     page.locator("#offline-widget #force-attempt").click()
     expect(page.locator("#offline-widget #attempt-results")).to_have_text(
         "unrecorded,unrecorded"
@@ -359,7 +362,8 @@ plot.fillRect(0, 0, 30, 20);
     exporting_model.cmd_export(serve.page_dir, out, None)
     exported = out.read_text(encoding="utf-8")
     # Counted, so a failure doesn't make pytest diff the whole file.
-    assert [exported.count(word) for word in ("<script", "PRIVATEWORD")] == [0, 0]
+    absent = ("<script", "PRIVATEWORD", exporting_model.DRAWING_ORIGIN)
+    assert [exported.count(word) for word in absent] == [0, 0, 0]
     assert str(tmp_path) not in exported
 
     page = browser.new_context(java_script_enabled=False).new_page()
@@ -394,6 +398,294 @@ plot.fillRect(0, 0, 30, 20);
     ) != page.locator("#sample-code code").evaluate(
         "code => getComputedStyle(code).color"
     )
+
+
+def says_why(page, control) -> bool:
+    """Whether the reason a copy's control doesn't work stands beside `control`."""
+    by = control.bounding_box()
+    return any(
+        (at := tip.bounding_box())["y"] >= 0
+        and (
+            abs(at["y"] + at["height"] - by["y"]) < 15
+            or abs(at["y"] - by["y"] - by["height"]) < 15
+        )
+        for tip in page.get_by_text(COPY).filter(visible=True).all()
+    )
+
+
+def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
+    browser, serve, tmp_path
+):
+    """No press or Enter in a copy reloads it or clears a field, whichever kind of copy
+    it is and whether a widget or the author wrote the form, and a button that can't send
+    says how to answer when pointed at. A form that another server answers still
+    sends."""
+    serve(
+        leaf_page(
+            "Forms in a copy",
+            """
+<h1>Forms in a copy</h1>
+<lf-group id="ask"><h2>Which venue?</h2>
+<lf-playground id="venue">
+<form><label id="note">Note <input type="text" name="note"></label>
+<button>Send my answer</button></form>
+<lf-playground-output>Book it.</lf-playground-output>
+</lf-playground></lf-group>
+<form id="food"><label>Diet <input name="method"></label>
+<label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>
+<form id="find"><label>Find <input name="find"></label></form>
+<form id="elsewhere" action="https://example.com/search"><label>Search <input name="q"></label> <button>Search</button></form>
+""",
+        )
+    )
+    for kind, runtime in (("static", False), ("interactive", True)):
+        out = tmp_path / f"{kind}.html"
+        exporting_model.cmd_export(serve.page_dir, out, None, runtime=runtime)
+        page = browser.new_context(java_script_enabled=runtime).new_page()
+        page.route(
+            "https://example.com/**",
+            lambda route: route.fulfill(
+                body="<!doctype html>Found", content_type="text/html"
+            ),
+        )
+        page.goto(out.as_uri(), wait_until="load")
+        if runtime:
+            expect(page.locator("body")).to_have_attribute(
+                "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
+            )
+        loads = []
+        page.on("framenavigated", lambda frame, loads=loads: loads.append(frame.url))
+        note = page.locator("#venue input")
+        diet = page.locator("#food input[name=method]")
+        lunch = page.locator("#food input[name=lunch]")
+        find = page.locator("#find input")
+        if runtime:
+            for field in (note, diet, find):
+                field.fill("Nut allergy")
+            lunch.check()
+        for field in (note, find, diet):
+            field.press("Enter")
+        for button in ("#venue form button", "#food button"):
+            page.locator(button).first.click(force=True)
+            expect(page.locator(button).first).to_be_disabled()
+            assert says_why(page, page.locator(button).first)
+
+        # A navigation any press began would land before this one does.
+        page.locator("#elsewhere input").fill("barn")
+        for field in (note, diet, find):
+            expect(field).to_have_value("Nut allergy" if runtime else "")
+        expect(lunch).to_be_checked(checked=runtime)
+        page.locator("#elsewhere button").click()
+        page.wait_for_url("https://example.com/**")
+        assert loads == ["https://example.com/search?q=barn"], kind
+        page.context.close()
+
+
+def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
+    browser, serve, tmp_path
+):
+    """In a copy without scripts, a control nothing answers can't be changed, and says
+    why while the pointer or the keyboard is on it, a question's and the author's alike.
+    What the browser answers itself still works, and an answer already given shows."""
+    serve(
+        leaf_page(
+            "Controls in a copy",
+            """
+<h1>Controls in a copy</h1>
+<lf-group id="ask"><h2>Which venue?</h2>
+<lf-options id="venue"><lf-option id="barn" label="The barn">Holds eighty.</lf-option>
+<lf-option id="hall" label="The hall">Holds two hundred.</lf-option></lf-options></lf-group>
+<p><button id="toss" type="button">Toss a coin</button></p>
+<p><label>Heads <input id="heads" type="range" max="20" value="15"></label></p>
+<p><label>Lunch <input id="lunch" type="checkbox"></label></p>
+<p><label><input id="one" type="radio" name="tail"> One tail</label>
+<label><input id="two" type="radio" name="tail" checked> Two tails</label></p>
+<p><label>Coin <select id="coin"><option>Penny<option selected>Dime</select></label></p>
+<p><label>Name <input id="name" value="Ada"></label></p>
+<p><button id="more" type="button" popovertarget="extra">More</button></p>
+<div id="extra" popover>Extra words</div>
+<p><button id="edit" type="button" command="show-modal" commandfor="editor">Edit</button></p>
+<dialog id="editor"><form><label>Title <input id="title"></label>
+<button id="save">Save</button>
+<button id="cancel" formmethod="dialog">Cancel</button></form>
+<form method="dialog"><button id="close">Close</button></form></dialog>
+<p><a id="top" role="button" href="#ask">Back to the question</a></p>
+<form action="https://example.com/search"><label>Search <input id="q" name="q"></label>
+<button id="search">Search</button></form>
+""",
+        )
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "venue",
+            "verb": "choose",
+            "detail": {"value": ["barn"]},
+            "answered": True,
+        },
+    )
+    out = tmp_path / "copy.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    mark = page.locator("#hall > [role=checkbox]")
+    shut = [
+        mark,
+        page.locator("#venue leaf-text"),
+        *(
+            page.locator(f"#{name}")
+            for name in ("toss", "heads", "lunch", "one", "two", "coin", "name")
+        ),
+    ]
+    height = page.evaluate("document.documentElement.scrollHeight")
+    for control in shut:
+        control.hover(force=True)
+        assert says_why(page, control), control
+        page.mouse.move(0, 0)
+        assert not says_why(page, control), control
+    assert page.evaluate("document.documentElement.scrollHeight") == height
+
+    # Everything a reader reaches by keyboard: each shut control, or its label, says why,
+    # and nothing typed or pressed there changes it.
+    page.locator("h1").click()
+    said = 0
+    for _ in range(16):
+        page.keyboard.press("Tab")
+        focus = page.locator(":focus").last
+        # The reason moves with a transition of the control's.
+        page.evaluate("Promise.all(document.getAnimations().map((a) => a.finished))")
+        said += says_why(page, focus)
+        if focus.get_attribute("id") not in ("more", "edit", "top", "q", "search"):
+            page.keyboard.press("Space")
+            page.keyboard.press("ArrowDown")
+    assert said >= len(shut)
+    expect(page.locator("#heads")).to_have_value("15")
+    expect(page.locator("#lunch")).not_to_be_checked()
+    expect(page.locator("#two")).to_be_checked()
+    expect(page.locator("#coin")).to_have_value("Dime")
+    expect(page.locator("#name")).to_have_value("Ada")
+
+    # A press anywhere on an option's card says why at its mark.
+    page.locator("#hall").get_by_text("Holds two hundred.").click()
+    page.mouse.move(0, 0)
+    assert says_why(page, mark)
+
+    def opacity(control):
+        return control.evaluate("e => Number(getComputedStyle(e).opacity)")
+
+    assert opacity(mark) < 1
+    assert opacity(page.locator("#toss")) < 1
+    assert opacity(page.locator("#barn > [role=checkbox]")) == 1
+
+    page.locator("#more").click()
+    expect(page.locator("#extra")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.locator("#q").fill("barn")
+    for control in ("#more", "#edit", "#top", "#q", "#search"):
+        page.locator(control).hover()
+        assert not says_why(page, page.locator(control))
+
+    # In an open dialog the reason stands over the dialog, and only its own buttons close it.
+    page.locator("#edit").click()
+    page.locator("#title").press("Enter")
+    page.locator("#save").click(force=True)
+    expect(page.locator("#editor")).to_be_visible()
+    assert says_why(page, page.locator("#save"))
+    for closes in ("#close", "#cancel"):
+        page.locator(closes).click()
+        expect(page.locator("#editor")).to_be_hidden()
+        page.locator("#edit").click()
+
+
+def test_a_recorded_pick_can_t_be_changed_in_a_copy(browser, serve, tmp_path):
+    """The user picked another radio button than the one the author had checked."""
+    serve(
+        leaf_page(
+            "A pick in a copy",
+            """
+<h1>A pick in a copy</h1>
+<lf-group id="ask"><h2>Which surface?</h2>
+<lf-playground id="design"><form>
+<label><input id="card" type="radio" name="surface" value="card" checked> Card</label>
+<label><input id="plain" type="radio" name="surface" value="plain"> Plain</label>
+<button>Use this design</button></form></lf-playground></lf-group>
+""",
+        )
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "design",
+            "verb": "tune",
+            "detail": {"values": {"surface": "plain"}},
+            "answered": True,
+        },
+    )
+    out = tmp_path / "copy.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    expect(page.locator("#plain")).to_be_checked()
+    page.locator("#card").click(force=True)
+    expect(page.locator("#plain")).to_be_checked()
+
+
+def test_a_copy_on_a_phone_fits_its_drawings(browser, serve, tmp_path):
+    """The file is drawn once, on a desktop, so on a phone a chart keeps no blank room
+    round it, and a comparison shows both of its captures whole."""
+    before, after = (
+        solid_png(1600, 800, rgb) for rgb in ((40, 90, 160), (160, 90, 40))
+    )
+    media = {
+        f"/media/{hashlib.sha256(image).hexdigest()[:16]}.png": image
+        for image in (before, after)
+    }
+    shots = list(media)
+    serve(
+        leaf_page(
+            "On a phone",
+            '<h1>On a phone</h1><lf-chart id="load"><pre>{ariaLabel: "Load by plan", '
+            "marks: [Plot.barY([1, 3, 2])]}</pre></lf-chart>"
+            f'<lf-shot id="runs" alt="the runs" before="{shots[0]}" '
+            f'after="{shots[1]}"></lf-shot>'
+            f'<lf-shot id="pair" alt="the pair" before="{shots[0]}" '
+            f'after="{shots[1]}"></lf-shot>',
+        ),
+        media=media,
+    )
+    out = tmp_path / "phone.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+    page = browser.new_context(
+        java_script_enabled=False, viewport={"width": 390, "height": 844}
+    ).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    drawing = page.locator("#load .lf-chart-drawing").bounding_box()
+    chart = page.locator("#load svg[role=img]")
+    assert drawing["height"] == pytest.approx(chart.bounding_box()["height"], abs=1)
+    width, height = chart.evaluate("svg => [svg.clientWidth, svg.clientHeight]")
+    view = chart.evaluate(
+        "svg => [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height]"
+    )
+    assert width / height == pytest.approx(view[0] / view[1], rel=0.02)
+
+    for shot in ("#runs", "#pair"):
+        stage = page.locator(f"{shot} .lf-shotstage").bounding_box()
+        pictures = page.locator(f"{shot} .lf-shotviewport")
+        expect(pictures).to_have_count(2)
+        for picture in pictures.all():
+            box = picture.bounding_box()
+            assert stage["x"] <= box["x"]
+            assert box["x"] + box["width"] <= stage["x"] + stage["width"]
+            assert box["width"] / box["height"] == pytest.approx(2, rel=0.02)
 
 
 def test_an_export_without_scripts_shows_every_tab_and_card(browser, serve, tmp_path):
@@ -579,6 +871,54 @@ if (exporter) exporter.document = () => {
     expect(room).to_have_text(str(room.evaluate("room => room.offsetWidth")))
 
 
+def test_an_export_without_scripts_seeks_a_study_s_recording_as_the_page_does(
+    browser, serve, tmp_path
+):
+    """A motion study its page starts partway in stands its recording there while the
+    default file is drawn, so what the page draws from the recording says the same in the
+    file."""
+    url = serve(
+        leaf_page(
+            "Study",
+            '<h1>Study</h1><lf-motion id="study" duration="8000" label="Test pattern"><figure>'
+            '<video width="320" height="180" aria-label="Test pattern" '
+            'src="/media/2930ad3df7819c50.mp4"></video></figure></lf-motion>'
+            '<p id="standing">Not sought</p>',
+            head='<script type="module" src="/page/start.js"></script>',
+        ),
+        packages=("motion",),
+        page_files={
+            "start.js": """
+const sought = new Promise((resolve) => {
+  document.addEventListener("seeked", ({ target }) => {
+    document.querySelector("#standing").textContent = `At ${target.currentTime} s`;
+    resolve();
+  }, true);
+});
+const start = () => {
+  const time = document.querySelector("#study input[name=time]");
+  if (!time || document.querySelector("#study video").readyState < 2)
+    return requestAnimationFrame(start);
+  time.value = 5000;
+  time.dispatchEvent(new Event("input", { bubbles: true }));
+};
+start();
+const exporter = globalThis.__leafStaticExport;
+const write = exporter?.document;
+if (exporter) exporter.document = () => sought.then(write);
+""",
+        },
+    )
+    live = open_page(browser, url)
+    expect(live.locator("#standing")).to_have_text("At 5 s")
+    out = tmp_path / "study.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    assert page.locator("#standing").text_content() == "At 5 s"
+
+
 def test_an_export_without_scripts_stands_a_tab_s_contents_in_its_tab(
     browser, serve, tmp_path
 ):
@@ -625,14 +965,17 @@ def test_an_export_without_scripts_stands_a_tab_s_contents_in_its_tab(
       const main = document.querySelector("main");
       const top = (el) => el.getBoundingClientRect().top;
       const start = top(document.querySelector("#top"));
-      const end = top(main) + main.scrollHeight - parseFloat(getComputedStyle(main).paddingBottom);
+      const end = main.getBoundingClientRect().bottom
+        - parseFloat(getComputedStyle(main).paddingBottom);
       const track = document.querySelector("#page-list .lf-toc-rows").offsetHeight;
-      const markers = document.querySelectorAll("#page-list .lf-toc-marker");
+      const markers = document.querySelectorAll("#page-list li");
       return [...document.querySelectorAll("h1, h2")].map((heading, at) => Math.abs(
         parseFloat(markers[at].style.getPropertyValue("--lf-toc-at"))
           - ((top(heading) - start) / (end - start)) * track));
     }""")
     assert len(off) == 5 and max(off) < 2, off
+    lens = page.locator("#page-list .lf-toc-window").bounding_box()
+    assert lens["height"] == 0, "a file that can't follow the scroll marks a place"
 
 
 def test_an_export_without_scripts_links_its_contents_to_every_heading(
@@ -812,6 +1155,20 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     assert [url for url in requests() if not url.startswith(("blob:", "data:"))] == [
         out.as_uri()
     ]
+
+
+def test_an_interactive_export_opens_where_the_browser_decodes_no_base64_bytes(
+    browser, serve, tmp_path
+):
+    """Chrome before 140 has no `Uint8Array.fromBase64`; the exported page still opens."""
+    serve(leaf_page("Handoff", "<h1>Handoff</h1>"))
+    out = tmp_path / "handoff.html"
+    exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+    page = browser.new_page()
+    page.add_init_script("delete Uint8Array.fromBase64;")
+    page.goto(out.as_uri(), wait_until="load")
+    wait_until_ready(page)
+    expect(page.get_by_role("heading", name="Handoff")).to_be_visible()
 
 
 def test_an_export_keeps_utf8(browser, serve, tmp_path):
@@ -1044,7 +1401,9 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
             """
 <h1>Files</h1>
 <p><a id="notes" href="page/notes.txt">The notes</a>,
-<a id="style" href="page/report.css">the report's stylesheet</a></p>
+<a id="style" href="page/report.css">the report's stylesheet</a>,
+<a id="script" href="page/tool.js">its script</a>,
+<a id="importer" href="page/importer.js">one that imports it</a></p>
 <iframe id="report" title="Report" src="page/report.html"></iframe>
 """,
         ),
@@ -1052,6 +1411,8 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
             "notes.txt": "Kept beside the page ✓",
             "report.html": "<!doctype html><title>Report</title><p>All passed ✓</p>",
             "report.css": "p { color: green }",
+            "tool.js": "export const passed = true;",
+            "importer.js": 'import { passed } from "./tool.js";',
         },
     )
     interactive, static = tmp_path / "interactive.html", tmp_path / "static.html"
@@ -1071,9 +1432,16 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
         page.locator("#notes").click()
     assert saved.value.suggested_filename == "notes.txt"
     assert saved.value.path().read_text(encoding="utf-8") == "Kept beside the page ✓"
+    for link, words in (
+        ("#style", "p { color: green }"),
+        ("#script", "export const passed = true;"),
+    ):
+        with page.expect_download() as saved:
+            page.locator(link).click()
+        assert saved.value.path().read_text() == words
     with page.expect_download() as saved:
-        page.locator("#style").click()
-    assert saved.value.path().read_text() == "p { color: green }"
+        page.locator("#importer").click()
+    assert exporting_model.DRAWING_ORIGIN not in saved.value.path().read_text()
 
 
 def test_a_gloss_keeps_its_explanation_in_print(browser, serve):

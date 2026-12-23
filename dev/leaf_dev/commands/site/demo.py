@@ -1,12 +1,11 @@
-"""Record the README's demo GIF and two session stills, and the site's card, by
-driving the shipped runtime through one round (`_demo`).
+"""Record the README's demo GIF and the site's card (`_demo`).
 
-The four files are published under `demo/` in max-sixty/leaf-assets
+Both files are published under `demo/` in max-sixty/leaf-assets
 (`leaf_dev.leaf_assets`), which moves Leaf's pin and the README's image URLs.
 
     uv run leaf-dev site demo [--output DIR]
 
-`--output` writes the four files into DIR instead of publishing them.
+`--output` writes both files into DIR instead of publishing them.
 """
 
 import tempfile
@@ -25,7 +24,7 @@ from leaf_dev.leaf_assets import publish, stage
     help="Write the recording into this directory instead of publishing it.",
 )
 def record_demo(output: Path | None) -> None:
-    """Record the demo GIF, README stills and site card, and publish them."""
+    """Record the demo GIF and the site's card, and publish them."""
     files = capture_demo()
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)

@@ -657,7 +657,7 @@ def test_resume_writing_opens_words_whose_box_is_gone_as_a_comment_on_the_page(
     ]
     # The caret stands in the field, where nothing passing is said but to a listener.
     expect(page.locator(".lf-live")).to_have_text(
-        "Its box is gone, so its words moved to a comment on the page"
+        "Draft moved to the page's comment box"
     )
     assert stored_draft_text(page, "widget:edit:editable") is None
     assert stored_draft_text(page, "general") == joined
@@ -720,7 +720,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     browser, serve
 ):
     """A version behind the newest may lack a box the newest holds, so there Resume
-    writing says the place is unavailable and the words stay in their own draft."""
+    writing says the draft can't be edited there and the words stay in their own draft."""
     edited = '<lf-draft id="editable"><pre>Initial words</pre></lf-draft>'
     older = leaf_page("Added box", '<h1 id="top">Added box</h1><p>The page.</p>')
     first = serve(older)
@@ -735,7 +735,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect_panel_says(page, "That writing place is unavailable on this version")
+    expect_panel_says(page, "Draft kept; can't be edited on this version")
     assert stored_draft_text(page, "widget:edit:editable") == "An unsent edit."
     assert stored_draft_text(page, "general") is None
 
@@ -926,7 +926,7 @@ def test_markdown_decoration_keeps_source_editable(browser, serve):
     # last row is the next row, drawn once its first word comes.
     write(field, "| a | b |\n| - | - |\n| x | y |")
     field.press("Shift+Enter")
-    assert reading()[2]["cells"] == ["|x", "|y|"], reading()
+    assert reading()[2]["cells"] == ["| x", "| y|"], reading()
     page.keyboard.type("z")
     assert reading()[-1]["cells"] == ["z"], reading()
     cdp.detach()

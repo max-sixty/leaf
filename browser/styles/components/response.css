@@ -524,7 +524,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   inset-inline-end: calc(-1 * var(--lf-mark-overhang));
 }
 .lf-compose-media-item > .lf-compose-drawing-undo {
-  inset-inline: calc(-1 * var(--lf-mark-overhang)) auto;
+  inset-inline-start: calc(-1 * var(--lf-mark-overhang));
+  inset-inline-end: auto;
 }
 @media (hover: hover) {
   .lf-compose-media-item:not(:hover, :focus-within) > [data-lf-corner] {
@@ -634,7 +635,10 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     (var(--lf-response-height, var(--lf-line)) - 2px - 1lh) / 2
   );
   margin-inline-start: calc(-1 * var(--lf-thread-text-inset));
-  margin-block: calc(
+  margin-block-start: calc(
+    var(--lf-thread-text-pad-block, 0px) - var(--lf-compose-pad-block) - 1px
+  );
+  margin-block-end: calc(
     var(--lf-thread-text-pad-block, 0px) - var(--lf-compose-pad-block) - 1px
   );
   /* The frame's room is padding, and the frame a shadow inside it, which the focus
@@ -674,7 +678,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   padding-block-end: var(--lf-thread-text-pad-block, 0px);
 }
 .lf-msg-editor leaf-composition-field > .lf-compose-field > .lf-msg-media {
-  margin-inline: calc(var(--lf-thread-text-inset) - 1px) -1px;
+  margin-inline-start: calc(var(--lf-thread-text-inset) - 1px);
+  margin-inline-end: -1px;
   padding-block-end: var(--lf-compose-pad-block);
 }
 /* Its foot stands for its last line, whose height a reveal clears above it. */
@@ -856,7 +861,10 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   margin-block-start: calc(
     var(--lf-media-gap) + var(--lf-mark-overhang) - var(--lf-media-room)
   );
-  padding-inline: calc(
+  padding-inline-start: calc(
+    var(--lf-media-room) + var(--lf-thread-pad) + var(--lf-thread-text-inset)
+  );
+  padding-inline-end: calc(
     var(--lf-media-room) + var(--lf-thread-pad) + var(--lf-thread-text-inset)
   );
 }
@@ -918,11 +926,24 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 leaf-text.lf-response-control {
   width: 100%;
   min-width: 0;
-  padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-send-end);
+  padding-inline-start: var(--lf-compose-pad-inline-start);
+  padding-inline-end: var(--lf-compose-send-end);
   overflow-y: auto;
 }
+/* Under a mouse the words keep the room Send takes beyond their end padding as a margin,
+   which the box's own sizing counts and their width doesn't, since a percentage reads
+   as `auto` there. So a box as wide as its words (annotation-chrome.css) widens by
+   their width and Send's room, and a first line stays short of Send while the box can
+   still grow. At the measure the words fill the field, as the card's do, and a line
+   reaching Send's corner hides it as in any field (above). Rejected: a box exactly as
+   wide as its words, which hid Send for as long as a first line widened the box, so a
+   mouse found no Send; and Send's room at the end of every line, as under a finger,
+   which ends each line short of where the card Send opens ends it. */
 @media (hover: hover) and (pointer: fine) {
   leaf-text.lf-response-control {
+    margin-inline-end: calc(
+      var(--lf-compose-send-end) - var(--lf-compose-pad-inline-start)
+    );
     padding-inline-end: var(--lf-compose-pad-inline-start);
   }
 }
@@ -1001,7 +1022,7 @@ leaf-text.lf-response-control {
 }
 @media screen {
   .lf-anchored-comment-box:is([data-lf-rest], :has(> .lf-anchored-comment-box-draft)) {
-    display: var(--lf-response-display, inline-flex);
+    display: inline-flex;
   }
 }
 .lf-anchored-comment-box[data-lf-presentation="inline"] {
@@ -1014,7 +1035,8 @@ leaf-text.lf-response-control {
      sideways, as a margin comment box keeps its words where its card shows them
      (annotation-chrome.css). */
   width: 100%;
-  padding-inline: var(--lf-thread-frame);
+  padding-inline-start: var(--lf-thread-frame);
+  padding-inline-end: var(--lf-thread-frame);
   white-space: nowrap;
   color: var(--lf-ink);
 }

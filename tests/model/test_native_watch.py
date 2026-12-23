@@ -833,8 +833,9 @@ def test_a_refused_native_watch_still_notices_its_pages_changes(
     page_dir, tmp_path, monkeypatch, capfd, native, refusal, limit
 ):
     """Native watches are rationed among every program the user runs, so a process
-    the system refuses one for want of any left still notices a page's changes, and a
-    note names the limit, rather than the refusal ending it. It schedules nothing to
+    the system refuses one for want of any left still notices a page's changes, and one
+    note names the limit, however many directories it refuses, rather than the refusal
+    ending it. It schedules nothing to
     read the directories, whose other files are other sessions' and pages', except
     for a subscription that collects paths. watchdog raises the kernel's errno for
     inotify, and for FSEvents the `SystemError` its stream raises when fseventsd
@@ -866,10 +867,8 @@ def test_a_refused_native_watch_still_notices_its_pages_changes(
         _finish(looking)
     finally:
         watch.release()
-    said = [json.loads(line) for line in capfd.readouterr().err.splitlines()]
-    assert {finding["code"] for finding in said} == {"watch-limit"}
-    assert {finding["values"]["limit"] for finding in said} == {limit}
-    assert [str(page_dir)] in [finding["values"]["roots"] for finding in said]
+    (said,) = map(json.loads, capfd.readouterr().err.splitlines())
+    assert (said["code"], said["values"]) == ("watch-limit", {"limit": limit})
 
     collecting = file_changes.FileChanges(
         {tmp_path: False}, lambda _path: True, collect=True

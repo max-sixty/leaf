@@ -26,21 +26,23 @@ import re
 import time
 from collections.abc import Mapping
 from dataclasses import replace
+from email.utils import formatdate
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 import anyio
 import anyio.from_thread
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
-from leaf.base.server import preview_metadata
+from leaf.base.server import is_loopback, preview_metadata
 from leaf.log.observation_log import append_observations
 from leaf.serving.event_endpoint import event_fault, event_rejection
 from leaf.serving.http_assets import (
@@ -57,10 +59,12 @@ from leaf.serving.http_routes import (
     handle_get,
     named_revision,
     revision_layer,
+    serve_artifact_resource,
 )
 from leaf.serving.http_security import (
     CACHE_CONTROL,
     MAX_POSTED_BYTES,
+    SAMPLE_POLICY,
     apply_loopback_proxy_headers,
     check_key_authorization,
     delivery_headers,
@@ -141,13 +145,13 @@ class PageEndpoint:
         # Empty on the ordinary one-page server. A published site and a sample's child
         # serve beneath a prefix, and only Leaf-owned routes are rewritten under it.
         self.page_root = page_root
-        # The layer identity this answer speaks: none until `_answer` names the
-        # layer of the revision the tab reads, narrowed by a route to the revision it
-        # actually served.
+        # The layer identity this answer speaks: none until `_get` or `_answer` names
+        # the layer of the revision the tab reads, narrowed by a route to the revision
+        # it actually served.
         self.response_layer = ""
-        # The revision a POST's layer gate held it to (`http_routes.layer_gate`): the
-        # one the tab named, or the active one when it named none. None until that gate runs.
-        self.layer_revision: int | None = None
+        # The revision the tab reads, on a route that refuses one the page lacks
+        # (`http_routes.revision_gate`). None until that gate runs.
+        self.view_revision: int | None = None
         # Set by `authorized` when the key arrived in the query.
         self.set_cookie = False
         # Set by `authorized` when the request carried the page's key, as only the
@@ -217,15 +221,22 @@ class PageEndpoint:
         async def deliver(message):
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
+                headers["Date"] = formatdate(usegmt=True)
                 headers.setdefault("Cache-Control", CACHE_CONTROL)
                 headers.update(self._delivery_headers())
                 if self.sample_request:
                     headers.update(sample_cors_headers(self.headers))
+                    headers.setdefault("Content-Security-Policy", SAMPLE_POLICY)
                 await self._record_response(message["status"], started)
             elif self.method == "HEAD":
                 message = {**message, "body": b""}
             await send(message)
 
+        # A reader on another device waits on the network, and one on this machine would
+        # wait on the compression. A website's edge compresses for its own readers.
+        client = scope.get("client")
+        if self.release is None and client and not is_loopback(client[0]):
+            response = GZipMiddleware(response, compresslevel=6)
         await response(scope, receive, deliver)
 
     def _response(self) -> Response:
@@ -321,7 +332,11 @@ class PageEndpoint:
 
         What a tab is sent of it is `sent`'s to say.
         """
-        return self.state_service().page_state(view_revision)
+        state = self.state_service().page_state(view_revision)
+        # The answer names the layer its state was read in. The activation above may have
+        # left a newer revision active than the one `_named_layer` read.
+        self.response_layer = state["layer"]["identity"]
+        return state
 
     def sent(self, state: dict) -> dict:
         """What a tab is sent of `state`: only what changed since the reading it names
@@ -517,8 +532,8 @@ class PageEndpoint:
                 if prepare:
                     self.body_unread = True
                 return self.json({"error": ANOTHER_PAGE}, 409)
-            self.response_layer = self._named_layer()
             if prepare:
+                self.response_layer = self._named_layer()
                 self.posted, self.posted_error = prepare()
                 prepared = True
             return route()
@@ -615,7 +630,7 @@ class PageEndpoint:
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""
-        return document_delivery(
+        delivery = document_delivery(
             artifact,
             page_dir=self.page_dir,
             source=self.source,
@@ -626,6 +641,14 @@ class PageEndpoint:
             token=self.token,
             request_url=self.request.url,
         )
+        if held := self.headers.get("Leaf-View-Revision"):
+            # What the tab showing `held` loads again (`features/version.js`).
+            changed = artifact.changed_files(self.source.artifact(int(held)))
+            attributes = {"data-lf-changed": " ".join(map(quote, changed))}
+            delivery = replace(
+                delivery, html_attributes={**delivery.html_attributes, **attributes}
+            )
+        return delivery
 
     def revision_resource(
         self, artifact: RevisionArtifact, logical: str, root: str
@@ -641,6 +664,10 @@ class PageEndpoint:
         return response
 
     def _get(self) -> Response:
+        # A resource names its own layer, and a document load asks for hundreds.
+        if (resource := serve_artifact_resource(self)) is not None:
+            return resource
+        self.response_layer = self._named_layer()
         return handle_get(self)
 
     @cached_property

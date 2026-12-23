@@ -92,7 +92,7 @@ def test_activity_holds_arrivals_until_the_reader_reveals_them(browser, serve):
         serve.page_dir, {"kind": "undo", "author": "user", "undoes": resolution["id"]}
     )
     told(page)
-    expect(control).to_have_text("Activity changed")
+    expect(control).to_have_text("Refresh activity")
     assert line.bounding_box()["y"] == pytest.approx(before["y"], abs=0.5)
     control.click()
     expect(

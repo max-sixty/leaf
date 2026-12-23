@@ -2,6 +2,7 @@
 and their paths, the pinned file header, hunk landing, print, and a file compared
 with its committed text."""
 
+import difflib
 import json
 import re
 
@@ -27,17 +28,22 @@ from render_harness import (
     displayed,
     expect_panel_says,
     hold_routes,
+    holding,
     leaf_page,
     open_page,
     page_declarations,
     panel_says,
+    press_visible,
+    refuse,
     resized,
+    root_overflow,
     said,
     scroll_settled,
     select,
     selection_field,
     sending,
     told,
+    word_point,
     write,
 )
 
@@ -52,7 +58,7 @@ from leaf.log import event_log as events_model
 from leaf.pages.render_check.readings import undeclared_attributes
 from leaf.records import page_data as page_data_model
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import patch_manifest
 
@@ -277,7 +283,7 @@ def test_diff_scrolls_long_lines_unless_told_to_wrap(browser, serve):
     """On screen, a code file's long lines stay intact and scroll sideways by default at
     every width, and print wraps them with hanging indent. `overflow="wrap"` wraps long
     lines inside the diff at every width, with continuation rows hanging two characters
-    past the line's own indent. At 34rem and narrower, diffs drop the hover-opener
+    past the line's own indent, and end at the last of them. At 34rem and narrower, diffs drop the hover-opener
     reserve and omit the hover `+` badge so it stays clear of the line numbers."""
     # Longer than Pierre's tokenize limit of 1000 characters, where it cuts a line.
     line = "    " + "A changed line should stay within the reader's width. " * 20
@@ -318,6 +324,16 @@ def test_diff_scrolls_long_lines_unless_told_to_wrap(browser, serve):
       })
     )""")
     assert modes == {"code": True, "wrap": False}, modes
+    # Only rows that scroll keep room under the last one for a scrollbar.
+    room = page.evaluate("""() => Object.fromEntries(
+      [...document.querySelectorAll('lf-diff')].map(diff => {
+        const code = diff.querySelector('code[data-code]');
+        const rows = code.querySelector('.lf-diff-rows');
+        return [diff.id, Math.round(
+          code.getBoundingClientRect().bottom - rows.getBoundingClientRect().bottom)];
+      })
+    )""")
+    assert room["code"] >= 8 and room["wrap"] == 0, room
     hanging_rows = """(line) => {
       const range = document.createRange();
       range.selectNodeContents(line);
@@ -1253,6 +1269,207 @@ def test_a_closed_diff_file_reads_current_evidence_across_source_forms(browser, 
         expect(row).to_contain_text(words)
 
 
+# Each frame, where the diff's files and lines stand and whether any file's rows are in plain
+# ink, kept where either differs from the frame before.
+FRAMES = """() => {
+  window.frames = [];
+  const read = () => JSON.stringify([
+    [...document.querySelectorAll('.lf-diff-file, .lf-diff-line, [data-line]')].map((node) => {
+      const { top, height } = node.getBoundingClientRect();
+      return [top, height];
+    }),
+    [...document.querySelectorAll('.lf-diff-rows')].some(
+      (rows) => !rows.querySelector('[data-lf-syn]')),
+  ]);
+  const frame = () => {
+    const now = read();
+    if (window.frames.at(-1) !== now) window.frames.push(now);
+    requestAnimationFrame(frame);
+  };
+  frame();
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_patch_shows_its_lines_before_their_colours(request, serve, engine):
+    """A patch's lines stand in plain ink while its highlighting is still to come, and
+    the colours move none of them. A file the user has words selected in, or is pressing on,
+    is coloured once they let go, since colouring replaces the words' nodes. A revision's lines
+    come coloured, so what the user reads never goes back to plain ink."""
+
+    def patch(value):
+        return (
+            "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n"
+            "@@ -1 +1 @@\n-# Old **shade**\n+# New **shade**\n"
+            "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+            '@@ -1,2 +1,2 @@\n def shade():\n-    return "amber"\n'
+            f'+    return "{value}"\n'
+        )
+
+    url = serve(
+        leaf_page(
+            "Colours",
+            '<h1 id="t">Colours</h1><lf-diff id="patch" source="review-patch" '
+            'overflow="wrap"></lf-diff>',
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("violet"))
+    context = request.getfixturevalue(engine).new_context()
+    held = []
+    grammars = re.compile(r"/vendor/syntax/(python|markdown)\.js")
+    context.route(grammars, lambda route: held.append(route))
+    page = open_page(context.browser, url, context=context, upgraded=False)
+    files = page.locator("lf-diff .lf-diff-rows")
+    expect(files).to_have_count(2)
+    holding(page, held, 2, "the grammars")
+    tokens = files.locator("[data-lf-syn]")
+    expect(tokens).to_have_count(0)
+    line = page.locator('lf-diff [data-lf-datum=\'["app.py","new",2]\']')
+    word = word_point(line, "violet")
+    page.mouse.dblclick(word["x"], word["y"])
+    expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+    assert page.evaluate("getSelection().toString()") == "violet"
+    page.evaluate(FRAMES)
+    for route in held:
+        route.continue_()
+    expect(files.nth(0).locator("[data-lf-syn]").first).to_be_visible()
+    wait_until_ready(page)
+    assert files.nth(1).locator("[data-lf-syn]").count() == 0
+    assert page.evaluate("getSelection().toString()") == "violet"
+    boxes = {json.dumps(json.loads(one)[0]) for one in page.evaluate("frames")}
+    assert len(boxes) == 1, boxes
+    # A press collapses the selection and may begin another drag, so the colours wait
+    # for its release and then come, though the click leaves a caret in the file.
+    shade = word_point(
+        page.locator("lf-diff [data-line]").filter(has_text="shade()"), "shade"
+    )
+    page.mouse.move(shade["x"], shade["y"])
+    page.mouse.down()
+    rendered(page)
+    assert files.nth(1).locator("[data-lf-syn]").count() == 0
+    page.mouse.up()
+    expect(files.nth(1).locator("[data-lf-syn]").first).to_be_visible()
+    assert page.evaluate(
+        """() => getSelection().isCollapsed &&
+        document.querySelectorAll('lf-diff .lf-diff-rows')[1]
+          .contains(getSelection().anchorNode)"""
+    )
+    rendered(page)
+
+    page.evaluate("frames.length = 0")
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("green"))
+    told(page)
+    expect(line).to_contain_text("green")
+    rendered(page)
+    assert not any(json.loads(one)[1] for one in page.evaluate("frames"))
+
+
+def test_the_author_s_patch_stands_until_its_lines_are_drawn(browser, serve):
+    """A patch written in the page stays readable while the widget gets ready to draw it."""
+    patch = (
+        "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+        "@@ -1 +1 @@\n-old\n+new\n"
+    )
+    context = browser.new_context()
+    held = []
+    context.route("**/vendor/pierre-diffs.esm.js", lambda route: held.append(route))
+    url = serve(leaf_page("Patch", f'<lf-diff id="patch"><pre>{patch}</pre></lf-diff>'))
+    page = open_page(browser, url, context=context, upgraded=False)
+    holding(page, held, 1, "the renderer")
+    written = page.locator("lf-diff > pre")
+    expect(written).to_be_visible()
+    expect(written).to_contain_text("+new")
+    held[0].continue_()
+    expect(page.locator("lf-diff .lf-diff-rows")).to_contain_text("new")
+    expect(written).to_have_count(0)
+
+
+def test_hidden_lines_open_without_dropping_the_words_selected_in_a_plain_file(
+    browser, serve
+):
+    """A selection holds a file's colours back, so lines opened then come in plain ink."""
+    before = "".join(f"value_{n} = {n}\n" for n in range(30))
+    after = before.replace("value_20 = 20", "value_20 = 21")
+    app = "\n".join(
+        difflib.unified_diff(
+            before.splitlines(), after.splitlines(), "a/app.py", "b/app.py", lineterm=""
+        )
+    )
+    url = serve(
+        leaf_page("Hidden", '<lf-diff id="patch" source="review-patch"></lf-diff>')
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "review-patch",
+        {
+            "files": [
+                {
+                    "path": "app.py",
+                    "patch": f"diff --git a/app.py b/app.py\n{app}\n",
+                    "before": before,
+                }
+            ]
+        },
+    )
+    context = browser.new_context()
+    held = []
+    context.route("**/vendor/syntax/python.js", lambda route: held.append(route))
+    page = open_page(browser, url, context=context, upgraded=False)
+    holding(page, held, 1, "the grammar")
+    rows = page.locator("lf-diff .lf-diff-rows")
+    word = word_point(
+        rows.locator("[data-line]").filter(has_text="value_20 = 21"), "value_20"
+    )
+    page.mouse.dblclick(word["x"], word["y"])
+    held[0].continue_()
+    wait_until_ready(page)
+    rows.get_by_role("button", name="Show all").first.press("Enter")
+    expect(rows).to_contain_text("value_3 = 3")
+    assert page.evaluate("getSelection().toString()") == "value_20"
+    assert rows.locator("[data-lf-syn]").count() == 0
+    page.evaluate("getSelection().removeAllRanges()")
+    expect(rows.locator("[data-lf-syn]").first).to_be_visible()
+
+
+def test_a_file_whose_colours_never_come_stays_readable(browser, serve):
+    """A file in no language Leaf colours, and one whose grammar fails to load, keep
+    their lines in plain ink, and the hidden lines of the second still open."""
+    before = "".join(f"value_{n} = {n}\n" for n in range(30))
+    after = before.replace("value_20 = 20", "value_20 = 21")
+    app = "\n".join(
+        difflib.unified_diff(
+            before.splitlines(), after.splitlines(), "a/app.py", "b/app.py", lineterm=""
+        )
+    )
+    manifest = {
+        "files": [
+            {
+                "path": "LICENSE",
+                "patch": "diff --git a/LICENSE b/LICENSE\n--- a/LICENSE\n+++ b/LICENSE\n@@ -1 +1 @@\n-old\n+new\n",
+            },
+            {
+                "path": "app.py",
+                "patch": f"diff --git a/app.py b/app.py\n{app}\n",
+                "before": before,
+            },
+        ]
+    }
+    url = serve(
+        leaf_page("Plain", '<lf-diff id="patch" source="review-patch"></lf-diff>')
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    context = browser.new_context()
+    context.route("**/vendor/syntax/python.js", refuse)
+    page = open_page(browser, url, context=context)
+    files = page.locator("lf-diff .lf-diff-rows")
+    expect(files.nth(0)).to_contain_text("new")
+    expect(files.nth(1)).to_contain_text("value_20 = 21")
+    files.nth(1).get_by_role("button", name="Show all").first.click()
+    expect(files.nth(1)).to_contain_text("value_3 = 3")
+    expect(page.locator("lf-diff .lf-error")).to_have_count(0)
+    consume_browser_errors(page, "python.js")
+
+
 def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
     """A hunk step into a closed file opens it and waits for its lines to draw. A
     revision that takes the file away first ends the step, so the file coming back in a
@@ -1278,10 +1495,10 @@ def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
     page = open_page(browser, url)
     heads = page.locator("lf-diff summary")
     expect(heads).to_have_count(2)
-    diff_holds.hold_diffs(page, ["a.py"])
+    diff_holds.hold_diffs(page)
     heads.first.focus()
     page.keyboard.press("]")
-    diff_holds.holds.wait(page, None)
+    diff_holds.holds.wait(page, 1)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("b.py"))
     told(page)
     expect(heads).to_have_count(1)
@@ -1523,7 +1740,7 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, engine):
     """A revision that redraws a thread's own line, and puts another file before its
-    file, leaves the thread's outlet where it stands, so a frame in a reply keeps the
+    file, leaves the thread's outlet where it stands, so a sample in a reply keeps the
     document it loaded. Clearing the host's light DOM with `replaceChildren()` on each
     revision would unload it in WebKit, which lacks `moveBefore` too."""
 
@@ -1539,23 +1756,16 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
         serve.page_dir,
         root,
         "Here is the plan.",
-        '<iframe title="Plan" srcdoc="<p>The plan</p>"></iframe>',
+        '<lf-sample id="plan" label="Plan"><template id="plan-page" data-sample>'
+        "<p>The plan</p></template></lf-sample>",
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch_manifest(first))
     page = open_page(request.getfixturevalue(engine), url)
-    frame = page.locator("lf-diff .lf-diff-thread-outlet iframe")
-    expect(frame).to_be_attached()
-    frame.evaluate("""frame => new Promise(loaded => {
-      const settle = () => {
-        frame.contentWindow.lfKept = true;
-        window.lfFrameLoads = 0;
-        window.lfOutlet = frame.closest('.lf-diff-thread-outlet');
-        frame.addEventListener("load", () => window.lfFrameLoads++);
-        loaded();
-      };
-      if (frame.contentDocument?.readyState === "complete") settle();
-      else frame.addEventListener("load", settle, {once: true});
-    })""")
+    outlet = page.locator("lf-diff .lf-diff-thread-outlet")
+    expect(outlet.locator("[data-lf-load-state=ready]")).to_be_visible()
+    sample = outlet.locator("iframe").content_frame.locator("html")
+    sample.evaluate("() => { window.lfKept = true; }")
+    outlet.evaluate("node => { window.lfOutlet = node; }")
     redrawn = patch("0.py", "@@ -1 +1 @@\n-x\n+y\n") + first.replace("+new", "+newer")
     page_data_model.cmd_data_set(
         serve.page_dir, "review-patch", patch_manifest(redrawn)
@@ -1565,10 +1775,61 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
     expect(
         page.locator('lf-diff [data-lf-datum=\'["a.py","new",2]\']')
     ).to_contain_text("newer")
-    assert frame.evaluate(
-        """frame => [frame.closest('.lf-diff-thread-outlet') === window.lfOutlet,
-          frame.contentWindow?.lfKept, window.lfFrameLoads]"""
-    ) == [True, True, 0]
+    assert outlet.evaluate("node => node === window.lfOutlet")
+    assert sample.evaluate("() => window.lfKept")
+
+
+def phone_patch(browser, serve):
+    def lines(path):
+        return (
+            f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+            "@@ -1,12 +1,12 @@\n" + "".join(f" kept {n}\n" for n in range(1, 13))
+        )
+
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Patch",
+                '<h1>Patch</h1><lf-diff id="patch"><pre>'
+                f"{lines('a.py')}{lines('b.py')}</pre></lf-diff><p>After it.</p>",
+            )
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        ),
+    )
+    return page, page.locator("#lf-anchored-comment-box-quote")
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_tap_on_a_line_s_number_opens_the_comment_on_that_line(
+    request, serve, engine
+):
+    page, quote = phone_patch(request.getfixturevalue(engine), serve)
+    numbers = page.locator(".lf-diff-line-comment")
+    for line in (5, 6, 5, 2, 12, 5):
+        press_visible(page, numbers.nth(line - 1), touch=True)
+        expect(quote).to_have_text(f"§ a.py · old line {line} · new line {line}")
+
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    write(field, "Why keep this?")
+    press_visible(page, numbers.nth(5), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 6 · new line 6")
+    expect(field).to_have_js_property("value", "")
+    press_visible(page, numbers.nth(4), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 5 · new line 5")
+    expect(field).to_have_js_property("value", "Why keep this?")
+
+
+def test_a_tap_on_a_file_s_comment_below_an_open_box_opens_the_comment_there(
+    webkit_browser, serve
+):
+    page, quote = phone_patch(webkit_browser, serve)
+    press_visible(page, page.locator(".lf-diff-line-comment").nth(4), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 5 · new line 5")
+    press_visible(page, page.locator(".lf-diff-file-comment").nth(1), touch=True)
+    expect(quote).to_have_text("§ b.py · file")
 
 
 def test_a_widget_in_a_diff_line_thread_wears_its_package_s_look(browser, serve):
@@ -1673,11 +1934,11 @@ def test_a_file_opened_while_a_newer_source_draws_shows_the_newer_lines(browser,
     )
     # Hold the newer revision's drawing of the open file, and open the closed one
     # while it is held.
-    diff_holds.hold_diffs(page, None)
+    diff_holds.hold_diffs(page)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", value("latest"))
-    diff_holds.holds.wait(page, "a.py")
+    diff_holds.holds.wait(page, 1)
     b.click()
-    diff_holds.holds.wait(page, "b.py")
+    diff_holds.holds.wait(page, 2)
     diff_holds.release_diffs(page)
     expect(page.locator('lf-diff [data-lf-datum=\'["b.py","new",1]\']')).to_have_text(
         "latest"
@@ -2120,6 +2381,153 @@ def test_a_file_closed_from_its_middle_leaves_its_row_where_it_was_pressed(
         assert tops()[0] == pytest.approx(closed[0], abs=1), by
 
 
+LONG_ADDED_FILE = (
+    "diff --git a/long.py b/long.py\nnew file mode 100644\n--- /dev/null\n"
+    "+++ b/long.py\n@@ -0,0 +1,300 @@\n"
+    + "".join(f"+value_{n} = {n}\n" for n in range(1, 301))
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("size", [(1728, 999), (390, 844)], ids=["desk", "phone"])
+def test_commenting_from_a_pinned_file_row_leaves_the_reader_at_their_lines(
+    request, serve, engine, size
+):
+    """A long file's conversation hangs under its last line, far below the lines a
+    reader presses its pinned row from. The box shows with the row and those lines, and
+    writing in it, sending and leaving it keep them where they were."""
+    width, height = size
+    url = serve(LONG_LINE_DIFF_PAGE)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_ADDED_FILE)
+    page = open_page(request.getfixturevalue(engine), url)
+    page.set_viewport_size({"width": width, "height": height})
+    rendered(page)
+    row = page.locator("lf-diff summary.lf-diff-head")
+    line = page.locator("lf-diff [data-line]", has_text="value_150 ")
+    line.evaluate("line => line.scrollIntoView({ block: 'center' })")
+    scroll_settled(page)
+    rendered(page)
+
+    def tops():
+        return [
+            at.evaluate("at => at.getBoundingClientRect().top") for at in (row, line)
+        ]
+
+    def comment():
+        # A click by locator would scroll the pinned press before it lands.
+        press = page.locator("lf-diff .lf-diff-file-comment").bounding_box()
+        page.mouse.click(
+            press["x"] + press["width"] / 2, press["y"] + press["height"] / 2
+        )
+        expect(field).to_be_focused()
+        expect(field).to_be_in_viewport(ratio=1)
+
+    field = page.locator("lf-diff .lf-diff-file-thread-outlet leaf-text")
+    before = tops()
+    comment()
+    assert tops() == pytest.approx(before, abs=1)
+    page.keyboard.press("Escape")
+    expect(field).to_have_count(0)
+    assert tops() == pytest.approx(before, abs=1)
+    comment()
+    page.keyboard.insert_text("Why so long?")
+    with sending(page, "the file comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    sent = page.locator("lf-diff .lf-diff-file-thread-outlet").get_by_text(
+        "Why so long?"
+    )
+    expect(sent).to_be_in_viewport(ratio=1)
+    rendered(page)
+    assert tops() == pytest.approx(before, abs=1)
+
+
+def test_a_press_in_a_file_conversation_lands_where_it_aims(browser, serve):
+    """A conversation read under its file stays there when pressed, though its foot is
+    below the window, also after a comment written from the file's pinned row."""
+    datum = json.dumps(["long.py", "file"], separators=(",", ":"))
+    url = serve(
+        LONG_LINE_DIFF_PAGE,
+        events=[
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": f"Earlier point {n}",
+                "anchor": {"element": "patch", "datum": datum},
+            }
+            for n in range(6)
+        ],
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_ADDED_FILE)
+    page = open_page(browser, url)
+    page.set_viewport_size({"width": 1024, "height": 560})
+    rendered(page)
+    outlet = page.locator("lf-diff .lf-diff-file-thread-outlet")
+    threads = outlet.locator(".lf-page-thread")
+    line = page.locator("lf-diff [data-line]", has_text="value_150 ")
+
+    def press_resolve():
+        thread = threads.first
+        thread.evaluate("at => at.scrollIntoView({ block: 'center' })")
+        scroll_settled(page)
+        rendered(page)
+        assert outlet.evaluate("at => at.getBoundingClientRect().bottom") > 560
+        button = thread.get_by_role("button", name="Resolve thread", exact=True)
+        box = button.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        one_frame(page)
+        assert button.bounding_box() == pytest.approx(box, abs=1)
+        with sending(page, "the resolution"):
+            page.mouse.up()
+
+    expect(threads).to_have_count(6)
+    press_resolve()
+    line.evaluate("line => line.scrollIntoView({ block: 'center' })")
+    scroll_settled(page)
+    rendered(page)
+    press = page.locator("lf-diff .lf-diff-file-comment").bounding_box()
+    page.mouse.click(press["x"] + press["width"] / 2, press["y"] + press["height"] / 2)
+    page.keyboard.insert_text("One more")
+    with sending(page, "the file comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    expect(outlet.get_by_text("One more")).to_be_in_viewport(ratio=1)
+    page.evaluate("document.activeElement.blur()")
+    press_resolve()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_line_a_link_named_stays_marked_until_the_reader_acts(request, serve, engine):
+    """A link to a line leaves that line alone in the mark's colour once its arrival has
+    faded, through scrolling, until the reader presses elsewhere."""
+    url = serve(
+        LONG_LINE_DIFF_PAGE.replace(
+            "<h1 id='t'>Review</h1>",
+            "<h1 id='t'>Review</h1><p id='p'><a id='go' "
+            """href='#patch:["long.py","source","new",42]'>line 42</a></p>""",
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_ADDED_FILE)
+    page = open_page(request.getfixturevalue(engine), url)
+    line = page.locator("lf-diff [data-line]", has_text="value_42 ")
+    ground = "line => getComputedStyle(line).backgroundColor"
+    plain = line.evaluate(ground)
+    page.locator("#go").click()
+    expect(line).to_be_focused()
+    expect(line).to_be_in_viewport(ratio=1)
+    page.wait_for_function(
+        "line => line.getAnimations().length === 0", arg=line.element_handle()
+    )
+    assert line.evaluate(ground) != plain
+    page.mouse.wheel(0, 60)
+    scroll_settled(page)
+    assert line.evaluate(ground) != plain
+    other = page.locator("lf-diff [data-line]", has_text="value_50 ")
+    assert other.evaluate(ground) == plain
+    other.click()
+    expect(line).to_have_css("background-color", plain)
+
+
 def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(
     browser, serve
 ):
@@ -2468,6 +2876,39 @@ def test_a_file_row_says_its_whole_path_only_while_it_cuts_it(browser, serve):
     expect(long).not_to_have_attribute("title", path)
 
 
+def test_a_table_in_a_note_keeps_its_words_whole_on_a_phone(browser, serve):
+    """A table too wide for its note scrolls inside it, rather than breaking every word
+    to a column of letters."""
+    note = (
+        "<table><thead><tr><th>Region</th><th>Processor</th><th>Settled</th>"
+        "<th>Outstanding</th></tr></thead><tbody><tr><td>europe_west</td>"
+        "<td>Adyen</td><td>1,234,567.89</td><td>-98,765,432.10</td></tr></tbody></table>"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Table in a note",
+                '<lf-diff id="patch"><pre>'
+                "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+                "@@ -1 +1 @@\n-old\n+new\n</pre>"
+                f'<lf-diff-note id="note" file="app.py" side="new" at="1">{note}'
+                "</lf-diff-note></lf-diff>",
+            )
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    rows = page.locator("#note :is(th, td)").evaluate_all(
+        """cells => cells.map(cell => {
+          const words = new Range();
+          words.selectNodeContents(cell);
+          return words.getClientRects().length;
+        })"""
+    )
+    assert rows == [1] * 8
+    assert root_overflow(page) == 0
+
+
 def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, serve):
     """Author prose is independent of patch data, including when its line disappears."""
     from leaf.source import anchor_capture, passages, structure
@@ -2811,9 +3252,9 @@ def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
             "collapsed-note",
         ),
     ):
-        diff_holds.hold_diffs(page, [path])
+        diff_holds.hold_diffs(page)
         page.locator(f"#{link_id}").click()
-        diff_holds.holds.wait(page, path)
+        diff_holds.holds.wait(page, 1)
         # While Pierre is held, the note has not prematurely landed at line 1.
         assert page.evaluate(
             "(noteId) => document.activeElement?.id !== noteId", note_id

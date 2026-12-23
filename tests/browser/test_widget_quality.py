@@ -5,7 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import WIDGET_FIXTURES, add_test_widget
+from interact_support import WIDGET_FIXTURES, add_test_widget, checked_package
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_widgets import UNLINKED_MODULE
@@ -27,7 +27,7 @@ def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):
         (WIDGET_FIXTURES / "failing-async-paint.js").read_text()
     )
     with pytest.raises(UnreadablePage, match="The instrument paint failed"):
-        widget_findings(browser.unwatched, package)
+        widget_findings(browser.unwatched, *checked_package(package))
 
 
 def test_package_render_check_names_the_import_a_module_fails_to_link(
@@ -48,7 +48,7 @@ def test_package_render_check_names_the_import_a_module_fails_to_link(
         "run_in_browser",
         lambda read: (read(browser.unwatched), "the suite's browser"),
     )
-    [finding] = render_command_model.widget_quality(package).findings
+    [finding] = render_command_model.widget_quality(*checked_package(package)).findings
     assert finding.code == "unreadable-examples"
     error = finding.values["error"]
     assert "<lf-unlinked" in error and "no progress in" not in error, error
@@ -188,8 +188,8 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
 
 INITIAL_DRAWING_PAGE = """
 <h1 id="title">First drawing</h1>
-<lf-group id="drawing-q" label="How should the field note look?"><lf-playground id="drawing">
-  <aside>
+<lf-group id="drawing-q" label="How should the field note look?"><lf-playground id="drawing" controls="top">
+  <form>
     <label id="field-note-title">Title <input name="title" value="Field note"></label>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <label id="compact"><input type="checkbox" name="compact" role="switch"> Compact spacing</label>
@@ -197,7 +197,7 @@ INITIAL_DRAWING_PAGE = """
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button>Use these settings</button></form>
   <p id="drawing-words">The actual preview, with its own words.</p>
   <lf-playground-output>Build <output for="title"></output> with
     <output for="radius"></output>px corners and

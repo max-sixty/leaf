@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from leaf.base.files import read_json
-from leaf.base.harnesses.base import EnvironmentHarness
+from leaf.base.files import file_stamp, read_json
+from leaf.base.harnesses.base import EnvironmentHarness, lines_holding
 from leaf.base.machine import pid_alive, process_argv
 from leaf.base.page_memory import REGISTRY_READ_S, Slot
 from leaf.base.refusals import Refused
@@ -328,31 +328,9 @@ def claude_code_entered(transcript: Path, marker: str) -> list[str]:
     the conversation, and none for a prompt Escape dropped with its hooks' output;
     Escape during a tool boundary's hooks keeps that boundary's context and its
     record (measured at 2.1.310). So the record, not a later hook running, says the
-    model read a handover. A missing or unreadable transcript shows nothing.
-
-    Every hook of a session holding a page reads it, and a long session's
-    transcript runs to hundreds of MB, so this maps the file and parses only the
-    lines holding `marker`: 34 ms on a 200 MB transcript, where reading and
-    splitting it took 105 ms and 500 MB of memory."""
-    found = marker.encode()
-    lines = []
-    try:
-        with (
-            transcript.open("rb") as file,
-            mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
-        ):
-            at = 0
-            while (hit := mapped.find(found, at)) != -1:
-                start = mapped.rfind(b"\n", 0, hit) + 1
-                end = mapped.find(b"\n", hit)
-                end = len(mapped) if end == -1 else end
-                lines.append(mapped[start:end])
-                at = end
-    except (OSError, ValueError):
-        # mmap refuses an empty file with ValueError.
-        return []
+    model read a handover. A missing or unreadable transcript shows nothing."""
     entered = []
-    for line in lines:
+    for line in lines_holding(transcript, marker):
         if b'"hook_additional_context"' not in line:
             continue
         try:
@@ -580,24 +558,34 @@ def claude_code_session_records(session_id: str) -> list[dict]:
 _registry_listing = Slot()
 
 
+# Each registry record as last read, by path, beside the stamp it was read at.
+_registry_records: dict[Path, tuple] = {}
+
+
 def claude_code_registry() -> list[dict]:
-    """Every record in Claude Code's session registry, read now.
+    """Every record in Claude Code's session registry, as it stands now.
 
     Each session writes `sessions/<pid>.json` in its config directory, carrying
     `sessionId`, `pid`, its live `status` and when it last changed
     (`statusUpdatedAt`, epoch milliseconds), and `messagingSocketPath`. Each
     record is another program's live file, and a session can exit between
     listing and reading it, so a file that vanished or was caught mid-write is
-    passed over."""
-    records = []
-    for record_path in claude_code_sessions().glob("*.json"):
-        try:
-            record = json.loads(record_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(record, dict):
-            records.append(record)
-    return records
+    passed over. Every page's server asks this for as long as it runs, and the
+    registry holds every session the user has open, so a record is parsed again only
+    once its stamp moves."""
+    global _registry_records
+    current = {}
+    for path in claude_code_sessions().glob("*.json"):
+        stamp = file_stamp(path, changed=True)
+        kept = _registry_records.get(path)
+        if kept is None or kept[0] != stamp:
+            try:
+                kept = (stamp, json.loads(path.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                continue
+        current[path] = kept
+    _registry_records = current
+    return [record for _stamp, record in current.values() if isinstance(record, dict)]
 
 
 def desktop_session_record(host_session: str) -> Path | None:

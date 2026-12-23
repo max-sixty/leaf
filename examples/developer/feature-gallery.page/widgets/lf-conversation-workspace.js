@@ -1,7 +1,8 @@
 /* The workspace chooses layout and local selection. Leaf owns its conversations,
  * reply drafts, On list membership, and held news. `PrimaryReader` registers this
  * widget as the page's primary conversation reader, emitting `Open` requests and held
- * `Threads` readings; each empty keyed outlet mounts `ThreadPart` (`runtime/threads.js`).
+ * `Threads` readings; each keyed place draws a `ThreadPart`, which Leaf draws the part
+ * in (`runtime/threads.js`).
  *
  * Each layout press advances the layout target, including a press on the selected mode,
  * releasing held thread news once per press. `release` separately releases the widget's

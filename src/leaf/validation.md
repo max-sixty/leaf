@@ -34,14 +34,16 @@ These are the decisions behind them:
   identity, and declarations about the whole document (`<base>`, an http-equiv `<meta>`,
   an import map). A message can't hold a `<base>`, such a `<meta>` or an import map
   either, because it is drawn in every revision.
-- **A message can't hold markup that turbohtml's sanitizer removes under every policy**
-  (`message-markup`). A message often quotes markup, and Markdown would draw it rather
-  than show it as words.
+- **The browser cleans a message's HTML as it draws it**, through DOMPurify
+  (`browser/runtime/records/thread/messages.ts`, `authoredFragment`), since Markdown
+  draws the tags a message quotes. The checks here still refuse document declarations,
+  styles, and Leaf elements and attributes the registry doesn't declare. Whatever else
+  DOMPurify takes out goes without a finding.
 - **`lf-` and `data-lf-` names are Leaf's**, for the names it uses now and any it adds
   later. The exception is the `lf-` classes that Leaf offers for pages to write in their
   own markup (`structure.AUTHORED_CLASSES`).
-- **An element and an event can't share an id**, because a command that takes an id
-  accepts either.
+- **On a page, an element and an event can't share an id**, because a command that takes
+  an id accepts either.
 - **The past never vetoes a revision.** Wording, placement and vocabulary may all
   change. The check says which threads would move ([events.md,
   "Revisions"](events.md#revisions)), and activation records the moves together with the
@@ -131,6 +133,9 @@ Every response carries `X-Content-Type-Options: nosniff`, and the data and media
 routes serve only JSON and admitted image, video and audio types, so neither can become
 a script module.
 An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
+Every answer under a live sample's address carries the sandbox its frame has
+(`http_security.SAMPLE_POLICY`), so the sample keeps an origin of its own however it is
+opened.
 
 ## Passages
 

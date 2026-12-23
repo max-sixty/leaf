@@ -38,7 +38,7 @@ import pytest
 from browser.controls.test_press_away import swipe
 from browser.threads import append_agent_reply, seated_reply
 from click.testing import CliRunner
-from in_page import page_holds_still
+from in_page import diff_holds, page_holds_still
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
@@ -1335,7 +1335,7 @@ PLACES = [
         "diff",
         put_disclosure,
         Found("#context summary"),
-        {"grammar pending": None},
+        {"drawing pending": None},
     ),
     Place(
         "gutter-pointer", "diff", put_gutter_pointer, GUTTER_COMMENT, {"lines above": 5}
@@ -1810,29 +1810,22 @@ def deletions(page, built, target, place):
 
 
 def press_while_pending(page, built, target, place):
-    """The agent's new data brings the diff a Go file, whose syntax grammar the diff
-    waits on, and while it waits, so the page's showing of that reading is still under
+    """The agent's new data brings the diff a file, whose drawing is held, and while it
+    waits, so the page's showing of that reading is still under
     way, the user opens the disclosure. Opening it is the user's own act, which moves
     what follows the summary and not the summary."""
-    held = []
-
-    def hold(route):
-        held.append(route)
-
-    page.route("**/vendor/syntax/go.js", hold)
+    diff_holds.hold_diffs(page)
     patch = (
         "diff --git a/review.go b/review.go\n--- a/review.go\n+++ b/review.go\n"
         "@@ -1 +1 @@\n-old\n+new\n"
     )
     page_data_model.cmd_data_set(built.page_dir, "review-patch", patch)
-    holding(page, held, 1, "the diff's request for the Go grammar")
+    diff_holds.holds.wait(page, 1)
     summary = page.locator("#context summary")
     box = summary.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(page.locator("#context")).to_have_attribute("open", "")
-    page.unroute("**/vendor/syntax/go.js", hold)
-    for route in held:
-        route.continue_()
+    diff_holds.release_diffs(page)
     expect(page.locator("lf-diff#patch")).to_contain_text("review.go")
 
 
@@ -1971,7 +1964,7 @@ CHANGES = [
     Change("narrow", "filter rows", narrow_filter),
     Change("dial-skim", "skim", dial_skim),
     Change("grown-after-glide", "glided", grown_after_glide),
-    Change("press-while-pending", "grammar pending", press_while_pending),
+    Change("press-while-pending", "drawing pending", press_while_pending),
     Change("lines-grow", "lines in the block", rewrite_lines(True)),
     Change("lines-shrink", "lines in the block", rewrite_lines(False)),
 ]

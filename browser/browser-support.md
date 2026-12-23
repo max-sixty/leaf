@@ -1,17 +1,22 @@
 # Browser support gaps
 
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
-Chrome and Edge need version 132. Safari needs 26.2 (iOS 26.2): an earlier one stops at
-“Couldn't show the latest — reload”. The first section lists the differences someone
-reading a page may notice. The rest is for whoever changes Leaf: each gap that Leaf
-works around or accepts, and how to tell when a browser has closed it. The file covers
-the gaps found so far, so a feature that isn't here may still differ.
+Chrome and Edge need version 132, Safari on a Mac needs 26.2, and an iPhone or iPad
+needs iOS 18.6. From iOS 18.0 to 18.5 a page still starts, and nothing on it says that
+comments may not work. Before 18, Safari shows the page to read, under a notice naming
+the versions, and takes no comments or answers. The first section lists the differences
+someone reading a page may notice. The rest is for whoever changes Leaf: each gap that
+Leaf works around or accepts, and how to tell when a browser has closed it. The file
+covers the gaps found so far, so a feature that isn't here may still differ.
 
 ## Differences you may notice
 
-- **Chrome and Edge.** Where option cards stand side by side and one card's labels wrap,
-  its title can sit a line lower than the others'. In version 132 itself, pointing at a
-  code block in a message shows no Copy button; Enter on the block copies it.
+- **Chrome and Edge.** In version 132 itself, pointing at a
+  code block in a message shows no Copy button; Enter on the block copies it. Before
+  version 137, a comment on words that run into or out of a formula or a file tree quotes
+  only the side the selection began on. Before version 161, a row that a widget moves can
+  stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
+  a shadow tree of its own.
 - **Firefox.** A diff's folds close at once, without animation. A paragraph can end on a
   single word. Comment boxes have no dictation. A thread card opened by a click shows no
   focus ring when you carry on by keyboard. In a scaled slide, pins and cards trail the
@@ -25,8 +30,18 @@ the gaps found so far, so a feature that isn't here may still differ.
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
   slides differ as they do in Firefox.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
-  Mac. Before iOS 27.3 the on-screen keyboard can cover the floating panel and an open
-  comment box.
+  Mac. Before iOS 27.3 the page can jump as the on-screen keyboard opens.
+- **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
+  where you were reading, and Back doesn't close an open dialog. Tapping words someone
+  commented on doesn't open their thread, which opens from its marker beside the words.
+  A draft opens for editing with the caret at its end, not at the word you tapped. A
+  button that a page wires to a widget by `command` does nothing, as in Chrome before 135.
+- **An iPhone or iPad on iOS 18.** The same as before 26.2. On 18.6, the floating panel
+  starts a few pixels off the window's left edge, a question's comment button stands on
+  the heading below it, and a comment box opened from that button doesn't follow its
+  question as the page scrolls. On 18.2, which is older than Leaf supports, the panel
+  stands at the foot of the page, so selected words can't be commented on, and a
+  question's comment box opens at the top of it. The versions between were not tried.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -211,6 +226,15 @@ by the scroll distance until the next rendering update, though Chromium paints i
 animation frame callback and reading the box there and in the next frame; the gap closes
 once the two agree.
 
+### A fixed box whose anchor's name moves in WebKit
+
+When `anchor-name` moves from one element to another, or goes, as on `:hover`, the box
+anchored to it stays where it was until something else on the page restyles. An exported
+page's one tip moves this way with no script to restyle anything, so each control it
+names also starts a transition that draws nothing (`lib/copied-controls.ts`). Before
+Safari 26 no box can be anchored in CSS, so there the tip never shows. Recheck by
+removing the transition and pointing at two options of an exported page in turn.
+
 ## Layout and painting
 
 ### Frame margin trimming
@@ -244,18 +268,18 @@ Recheck once the notes of a Safari release list the fix: with those rules remove
 a page with a titled `lf-options` group 200px wide, widen it to 402px, and compare its
 card heights with a fresh load at 402px.
 
-### Baseline content-alignment
+### A width query inside a style query before Chrome 149
 
-Option cards laid across align their titles with `align-content: first baseline`
-(`packages/default/styles/options.css`). Chromium and WebKit parse it and leave the
-contents at their start, so a card whose chips wrap sets its title a chip line lower
-than its neighbours'. Firefox aligns them only where it lays out the whole row at once.
-Reading layout partway through a render would split that, so `lf-options.ts` reads none.
-Table cells with `vertical-align: baseline` can't stand in: Firefox leaves their row
-short and clips the contents it moved. Recheck by adding the `all` row to the Chromium
-case (`browser`) of
-`test_cards_laid_across_align_their_titles_whatever_chips_open_them`; its Firefox case
-catches a render that splits the row's first layout.
+In Chrome 135 to 148, `@container (width >= …)` nested in `@container style(…)` never
+matches where the two find different containers. The contents map stayed an inline list
+on a wide window there. The map puts the width query outside
+(`packages/default/styles/toc.css`), which every version reads. The nested queries left,
+for full-height tab lists and playground rails (`packages/default/styles/tabs.css` and
+`packages/playground/defaults.css`), draw nothing differently in `examples/`.
+
+Recheck: `body { container-type: inline-size } main { --a: 1 } @container style(--a: 1)
+{ @container (width >= 100px) { p { color: red } } }` with a `<p>` in `<main>`; the words
+are red in 134.0.6998.35 and 149.0.7827.55 and not in 148.0.7778.96.
 
 ### A hanging indent in a box sized to its content in Firefox
 
@@ -469,19 +493,81 @@ load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and ru
 `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
 closes once loading 256 sections costs no more CPU that way.
 
+### Style rules Safari 26 loses
+
+Seen in Safari 26.5 on a Mac, the first four on an iPhone too, and gone by 27.2. Those
+four drew every anchored comment box unstyled and as tall as the window, and took the
+padding from buttons.
+
+- **`@scope` skips an element with a shadow root**, its light children and what they
+  hold, and a scope whose own root has one. The chrome's private rules are nested in
+  `:where(.lf-chrome)` instead (`chrome.css`), which weighs the same. A scope that no
+  such element stands in works, so the reading faces keep theirs. So does a package's
+  `chrome.css`, since only a scope keeps `body:has(&)` off the page. In Safari 26 its
+  rules therefore miss a text field, which still inherits the tokens they set.
+- **`revert-layer` drops a logical shorthand that holds a `var()`**, such as
+  `padding-inline: var(--x)` or `border-block-end: 1px solid var(--c)`. The chrome's
+  guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules
+  for it write the longhands.
+- **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
+  window.** The anchored comment box is a flex column (`annotation-chrome.css`).
+- **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
+  message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and a
+  block's anchor name is written into its style (`records/block-controls.ts`).
+- **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
+  one over an attribute is. So the boxes an option's digit stands in are always
+  positioned (`options-drawn.css`).
+- **`@container style()` is lost for the children of an element** that restyles inside a
+  `display: contents` parent. The contents map's rows are boxes instead (`toc.css`).
+
+A page's own sheet meets the first too: its `@scope` rules miss a Leaf widget that has a
+shadow root and what stands inside one.
+
+Recheck each on a plain page: a rule in `@scope` for a custom element with a shadow root
+beside one without; `all: revert-layer` over a layered `padding-block: var(--x)`;
+`position: fixed; display: grid; height: max-content; grid-template-rows: 1fr`;
+`CSS.supports("margin-top", "calc(attr(data-x type(<integer>), 0) * 1px)")`; text set in
+an empty `b` under `p:has(> b:not(:empty))`; and a property set on a `p` in a
+`display: contents` box, whose child takes a color from `@container style(--on: 1)`.
+
 ## Focus, keys and selection
 
-### What Safari lacks before 26.2 and before 27.3
+### Composed ranges in Safari 18 and in Chrome before 137
 
-Safari 26.1 has neither `window.navigation` (`browser/runtime/records/history.ts`) nor
-`document.caretPositionFromPoint`, and a page stops at "Couldn't show the latest —
-reload". Both arrive in [Safari
-26.2](https://webkit.org/blog/17640/webkit-features-for-safari-26-2/). The viewport's
-`interactive-widget=resizes-content`, which keeps the floating panel and an open comment
-box above the on-screen keyboard, arrives in [Safari
+`composedRanges` (`browser/runtime/dom/native-selection.ts`) reads where a selection
+stands across shadow roots. Safari takes the roots as options from 26; before that it
+takes them as plain arguments and throws at the options. Chrome has no such call before
+137, so there each root's own selection answers (`ShadowRoot.getSelection`). It stops at
+the edge of the tree the selection began in, though Chrome paints both sides. Delete
+each form once Leaf gives up the browsers that need it.
+
+### What Safari lacks before 18, 18.6, 26, 26.2 and 27.3
+
+- **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
+  browser away.
+- **In 18.2, though not in 18.6**, a container (`container-type`) holds the fixed boxes
+  inside it. `body` is one, so the floating panel stands at the page's foot rather than
+  the window's. Playwright's WebKit 18.2 doesn't show it; in a desktop window that build
+  opens comment boxes and threads in the window's top-left corner.
+- **Before 26**, anchor positioning, so a box Leaf anchors stands where the page's flow
+  leaves it. Leaf makes up for none of that. A computed style there has no `anchorName` or
+  `positionAnchor`.
+- **Before 26.2**, `window.navigation` and `document.caretPositionFromPoint`. A page with
+  no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
+  page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
+  on words names their element.
+
+`test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
+18.6 last did the whole job on December 22, 2026, on an iPhone simulator.
+
+The viewport's `interactive-widget=resizes-content`, which keeps the floating panel and
+an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). Left unguarded, since current stable browsers have all three. Playwright's Linux
-WebKit logs the unread viewport key as a console error, which
+2026). An iPhone gets a new Safari only with a new iOS, so for the ones before 27.3 Leaf
+measures the keyboard from the visible viewport (`windowHeight` in
+`browser/runtime/lib/scroll-range.ts`, `browser/runtime/dom/on-screen-keyboard.ts`), which
+can go once most iPhones run 27.3. Playwright's Linux WebKit logs the unread viewport key
+as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
 Recheck on iOS 27.3 by opening `examples/catch-up.html`, sending an image from the
@@ -630,12 +716,37 @@ Leaf moves nodes with `moveBefore`, which keeps focus, the caret and a frame's d
 ordinary way and puts focus and caret back, and a moved frame reloads.
 `test_retained_moves_keep_native_editor_and_frame_state` exercises both paths.
 
-Chromium has two gaps of its own after such a move. `:hover` can stay on the ancestors a
+Chromium has gaps of its own after such a move. `:hover` can stay on the ancestors a
 node moved away from until the pointer crosses them again, which `leaf-dev probe` and
 `stills` correct for (`catch_up_hover`). Chromium 153 also left a focused node that
 moved through a hidden parent unmatched by `:focus-within` (October 12, 2026), so a
 selector for the focused editor asks for `:focus`. A plain page shows that in none of
 149, 159 and 160, so whether it has closed isn't known.
+
+`moveBefore` also scrolls Chromium's page to the focused element it moves, or that the
+moved node holds, in the same call. `insertBefore`, and Firefox's `moveBefore`, leave the
+page where it is. Effect UI moves keyed nodes this way, so a drag of a board's card
+gives its grip no focus and takes off what it has (`lf-board.ts`, `TrackCards`).
+Recheck: on a page of 60 paragraphs scrolled to 3,750px, move the paragraph whose button
+has focus to the top of the page; the gap closes once the page stays.
+
+Chromium before 161.0.8208 lays a moved row out in its old place, and in builds that
+check the layout tree, such as Linux Chromium, ends the tab. It does so when `moveBefore`
+moves the row while a shadow tree inside the row has a sheet of its own and is owed a
+style update, and the page's CSS holds a sibling rule ending in `*`, as Leaf's sheets do.
+A folded `<details>` puts off its contents' style updates until it opens, so a folded row
+restyled at any time before the move is enough. Leaf keeps `<lf-age>`'s tree free of
+sheets for this, and the age's `white-space` stands on its host
+(`browser/styles/components/surfaces.css`). A row that holds a widget's shadow stage,
+which carries Leaf's shadow sheets, or an author's element whose tree has a sheet, still
+meets the fault until Chrome 161. Recheck in Chromium 160 (build 1259) and in 161.0.8208
+or later with `test_a_folded_row_holding_an_age_stands_where_a_move_puts_it`, after
+giving the age a sheet again (`shadow: { styles: [":host { white-space: nowrap; }"] }` in
+`browser/runtime/age.ts`): Chromium 160 lays the moved row out third. Without Leaf, the
+same shows on a page whose CSS holds `i + * { color: red }`, with a list of folded
+`<details>` rows, each holding an element whose shadow tree has `<style>:host {
+white-space: nowrap }</style>`: restyle a paragraph in one folded row and `moveBefore`
+the row to the top in the same task.
 
 ### Clearing a shadow host unloads its frames in WebKit
 

@@ -31,7 +31,7 @@ lf-table {
  * neither the hold nor the cap a theme gives it to scroll beside. CSS can't ask whether
  * a table's columns fit, so each column counts for the room it wants: 8rem holds over 19 in
  * 20 of the tables agents have written, at any number of columns, and an answer's is its
- * own least width. Under 44rem a row of facts reads better run on than in columns. */
+ * own least width. Under 44rem a row of facts reads better stacked than in columns. */
 lf-table > table {
   display: table;
   overflow: visible;
@@ -201,14 +201,14 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   /* Done stands level with the first line, so a press that changes how many lines the
    * counts take doesn't move it. */
   align-items: first baseline;
-  justify-content: flex-end;
-  gap: var(--lf-sp-1) var(--lf-sp-3);
+  --lf-table-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
+  gap: max(var(--lf-sp-1), var(--lf-table-reach)) var(--lf-sp-3);
   padding-block: var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
-/* It keeps the table's start edge, so a count that changes moves no link before it. */
+/* Beside Done, or under it in a narrow table. */
 .lf-table-sum {
-  flex: 1 1 16rem;
+  flex: 1 1 20rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   & > span + span::before {
@@ -216,59 +216,61 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   }
   & a {
     color: var(--lf-accent);
+    @media screen and (pointer: coarse) {
+      display: inline-block;
+      padding: var(--lf-table-reach) var(--lf-sp-2);
+      margin: calc(-1 * var(--lf-table-reach)) calc(-1 * var(--lf-sp-2));
+    }
   }
 }
 
 /* ---------- Narrow: each row stacks ---------- */
 
-/* A row's name leads, its facts run on after it as words, each behind its column's name,
- * and its answers stand under them, each saying its own word since no header does. */
 @container not style(--lf-table-short: 0px) {
   lf-table > table > :is(tbody, tfoot),
-  lf-table > table > :is(tbody, tfoot) > tr,
-  lf-table > table > tfoot > tr > td,
-  lf-table > table > tbody > tr > :first-child {
+  lf-table > table > tfoot > tr,
+  lf-table > table > tfoot > tr > td {
     display: block;
   }
-  lf-table > table > tbody > tr > :first-child {
-    font-weight: 600;
-  }
-  lf-table > table > thead {
-    display: none;
-  }
   lf-table > table > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--lf-sp-3);
     padding-block: var(--lf-sp-2);
     --lf-ring-at: var(--lf-focus-ring-gap);
     border-block-end: 1px solid var(--lf-rule);
   }
   lf-table > table > tbody > tr > :is(td, th) {
+    min-inline-size: 0;
     padding: 0;
     border: 0;
     text-align: start;
   }
+  lf-table > table > tbody > tr > :first-child {
+    flex-basis: 100%;
+    font-weight: 600;
+  }
+  lf-table > table > thead {
+    display: none;
+  }
   lf-table > table > tbody > tr > [data-lf-column]:not(:first-child) {
-    display: inline;
     white-space: normal;
-    /* A line may break before each fact, where a page rule keeps a column on one. */
     &::before {
-      content: " \00b7  " attr(data-lf-column) "\00a0";
+      content: attr(data-lf-column) "\00a0";
       color: var(--lf-muted);
       font: var(--lf-font-small);
-      white-space: normal;
     }
-    &:nth-child(2)::before {
-      content: attr(data-lf-column) "\00a0";
-    }
-    &:empty::before {
-      content: none;
-    }
-    &:has(+ .lf-table-answer)::after {
-      content: "\a";
-      white-space: pre;
+    &:empty {
+      display: none;
     }
   }
+  lf-table > table > tbody > tr::after {
+    content: "";
+    flex-basis: 100%;
+  }
   lf-table > table > tbody > tr > .lf-table-answer {
-    display: inline-block;
+    order: 1;
     margin-block-start: var(--lf-sp-1);
     padding: 0;
     border: 0;
@@ -280,7 +282,6 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   .lf-table-mark {
     grid-template-columns: var(--lf-table-disc) auto;
     column-gap: var(--lf-sp-2);
-    padding-inline-end: var(--lf-sp-3);
     block-size: auto;
     min-block-size: var(--lf-aim-floor);
   }
@@ -291,14 +292,6 @@ tr[data-lf-row="changed"] > .lf-table-answer {
     content: " proposed";
     color: var(--lf-accent);
     font: var(--lf-font-small);
-  }
-  .lf-table-end {
-    justify-content: flex-start;
-  }
-  /* Under Done, for the same reason. */
-  .lf-table-sum {
-    flex-basis: 100%;
-    order: 1;
   }
 }
 

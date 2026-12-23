@@ -1,42 +1,21 @@
-/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The page's primary reader of threads, a package's or the floating panel's, and what a
-   package's reader paints from.
+/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The page's primary reader of threads, a package's or the floating panel's.
 
    This owner receives records and narrow view capabilities. It never reads delivery,
    assembles protocol events, or imports state application. One reader is the page's
-   primary at a time (records/thread/destination.js), and a route asks it to open a
-   thread (`reveal`). A package's reader paints its parts of threads in the Mount that
-   draws its outlets (threads.js, `PrimaryReader`), from the reading below
-   (`readerReading`), through its registration's `paint`: the reader draws its parts,
-   then has placement place every anchor again, since what it drew can hold an element
-   an anchor names (anchor-placement.js, `placeAgain`), and its paint ends once the
-   widgets of the messages it drew have presented, which no surface's drawing waits
-   for. A paint that fails cancels the reader, which says so (`onFailure`), and the
-   failure goes to the Mount that asked for it. The floating panel's view draws its card
-   of each thread as the document's root draws every other surface, so its reader only
-   finds those cards (primary-reader.js, `cardReader`), and nothing paints it. Which
-   outlet draws each thread is state (outlets.js), and each outlet draws the threads
-   placement seats in it (inline.js).
+   primary at a time (records/thread/destination.js, `attachPrimary`), and a route asks
+   it to open a thread (`reveal`). Each draws its threads in its own view in the
+   document's tree, a package's its parts (threads.js, `PrimaryReader`, `ThreadPart`) and
+   the floating panel its card of the open thread, so where a route lands in either is
+   read from what that view drew (primary-reader.js, `readerAt`), and nothing here
+   paints. Which outlet draws each thread is state (outlets.js), and each outlet draws the
+   threads placement seats in it (inline.js).
    When each message was said its drawing follows itself (transcript.js, `SaidTime`).
    A user in a thread a move takes elsewhere, and the reply they write there, go on
    where it stands, as the reading of where threads are drawn moves them
-   (records/thread/destination.js, `carry`). */
-import { nextRender } from "../../lib/frame-pass.js";
-import { threadCollectionAtom } from "./state.js";
-import {
-  cardReader,
-  createPrimaryReader,
-  readerHoldsAtom,
-
-
-} from "./primary-reader.js";
+   (features/thread-routes.js, `carry`). */
+import { createStateAtom } from "../../base/state-atom.js";
+import { readerAt } from "./primary-reader.js";
 import { declareOutletSide } from "./surfaces.js";
-
-import { surfaceContext } from "./inline.js";
-import { whenWidgetsPresented } from "../../state/semantic-state.js";
-import { runtimeAtoms } from "../../state/context.js";
-import { placeAgain } from "./anchor-placement.js";
-
-
 
 
 
@@ -45,55 +24,8 @@ import { placeAgain } from "./anchor-placement.js";
 /** How a primary reader's presentation opens a thread (`reveal`), and which threads it
  *  takes by its own choice, read through `get` (`takes`), where it declines some, as the
  *  floating panel declines a thread about a passage under the cards choice
- *  (records/thread/destination.js). */
-
-
-
-
-/** A package's presentation: how it opens threads (`Opens`), the outlets its view draws
- *  for parts of threads (`parts`, outlets.js), read through `get`, what it is told the
- *  reader holds (`PrimaryParts`), and how its reader asks to paint again (`paint`),
- *  which the Mount that paints it answers, as a part's news or words change. */
-
-
-
-
-
-/** The floating panel's presentation, whose view draws its card of each thread itself:
- *  how it opens threads (`Opens`), and, asked as a package's reader takes its place, how
- *  to hand that reader the conversation it shows (`yielded`). */
-
-
-
-
-/** What a package's reader paints from, read through `get` with `parts`, the outlets
- *  its view draws: each field one value its paint draws from, so a reading that leaves
- *  every one as it was asks for no paint. The threads and the page's phase, which the
- *  collection carries; the outlets; what the reader's places hold of each thread
- *  (primary-reader.ts, `readerHoldsAtom`); the document shown, whose descriptors say
- *  which widgets a message draws; and the surface context (inline.js,
- *  `surfaceContext`). Before the page has read the log, an epoch with no thread draws
- *  the same line about waiting, and such epochs leave the collection as it was. */
-const readerReading = (get          , parts                      ) => ({
-  collection: get(threadCollectionAtom),
-  parts,
-  held: get(readerHoldsAtom),
-  document: get(runtimeAtoms.document),
-  ...surfaceContext(get),
-});
-
-
-
-
-
-
-
-
-
-
-
-
-
+ *  (records/thread/destination.js). A package's reader takes every thread it is asked
+ *  for. */
 
 
 
@@ -106,191 +38,92 @@ const readerReading = (get          , parts                      ) => ({
 
 
 
-// A package's registration, with its reader while it holds the primary's place.
+// A registration, by its view's owner, with how it gives the place up while it holds it,
+// a record of the registration's life.
 
 
 
 
 
-// The floating panel's registration, with how it gives the place up while it holds it.
-
-
-
-
-
-
-// Paints `reader` from `reading`: prepares it, draws its parts, has placement place
-// every anchor again and says the parts have drawn (`drawn`), then waits for the widgets
-// of the messages it drew. A newer paint supersedes it, and a failed one cancels the
-// reader, which leaves its seats as they stood.
-async function paintReader(
-  reader               ,
-  reading               ,
-  drawn            ,
-) {
-  if (!reader.owner.isConnected) return;
-  const { collection, agent, ready, gestured } = reading;
-  let candidate                                       = null;
-  let widgets                   ;
-  try {
-    candidate = reader.prepare(
-      { agent, ready, gestured },
-      collection,
-      reading.document,
-      reading.parts,
-    );
-    if (!candidate?.current()) return;
-    widgets = await candidate.paint();
-  } catch (error) {
-    if (!candidate || candidate.current()) reader.cancel();
-    throw error;
-  }
-  if (!candidate.current()) return;
-  placeAgain();
-  drawn();
-  await whenWidgetsPresented(widgets);
-}
 
 export function createThreadPresentation({
   surfaceView,
-  onPrimaryChange,
+  attachPrimary,
 }
+
+
 
 
 
 
  ) {
-  let primary                             = null;
-
   declareOutletSide(surfaceView.composition);
 
   // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own
   // chrome registers one that yields (`registerChromeThreadPresentation`, which the
-  // runtime alone is handed): a reader the page's package registers
-  // takes the place while it stands, since the author's presentation outranks Leaf's
-  // defaults, and the chrome's returns when it leaves. `primary` says which holds it. The
-  // chrome's `yielded`, asked before its reader goes, returns how to hand the reader
-  // taking its place the conversation it shows, which runs once the package holds its
-  // registration, as that reader may ask it to open a thread.
-  // `reader` becomes the primary, opening threads as `opens` says, until what this
-  // returns gives the place up.
-  const attach = (reader                    , { reveal, takes }       ) => {
-    const registration = { owner: reader.owner, open: reveal, reader, takes };
-    primary = registration;
-    onPrimaryChange?.();
-    return () => {
-      if (primary !== registration) return;
-      primary = null;
-      onPrimaryChange?.();
-    };
-  };
-  // A package's reader, which draws parts in the outlets its view offers, and gives its
-  // place back where its paint fails (`fallBack`).
-  const attachPackage = (entry              ) => {
-    if (primary) throw new Error("The page already has a primary Thread presentation");
-    const { spec } = entry;
-    const reader = createPrimaryReader(
-      entry.owner,
-      spec,
-      surfaceView,
-      () => spec.paint?.() ?? Promise.resolve(),
-      { onFailure: () => nextRender(() => fallBack(entry)) },
-    );
-    const release = attach(reader, spec);
-    return {
-      reader,
-      detach: () => {
-        release();
-        reader.unregister();
-      },
-    };
-  };
-  let chrome                     = null;
-  let authored                      = null;
+  // runtime alone is handed): a reader the page's package registers takes the place
+  // while it stands, since the author's presentation outranks Leaf's defaults, and the
+  // chrome's returns when it leaves, as when the package's widget fails and its failure
+  // view takes its place. `primary` says which holds it. The thread the chrome's showed
+  // goes to the reader taking its place as the opening's passive moves carry it
+  // (features/thread-routes.js, `carry`).
+  // The view under `owner` becomes the primary, opening threads as `spec` says, until
+  // what this returns gives the place up.
+  const attach = (owner         , { reveal, takes }                  ) =>
+    attachPrimary({ owner, open: reveal, reader: readerAt(owner), takes });
+  // The registrations: the chrome's, and the package's that holds the place over it.
+  const chrome = createStateAtom              (null);
+  const authored = createStateAtom              (null);
   const restoreChrome = () => {
-    if (chrome && !chrome.detach) chrome.detach = attach(chrome.reader, chrome.spec);
-  };
-  // A package's reader takes the place from the chrome's.
-  const takePlace = (entry              ) => {
-    const displaced = chrome?.detach ? chrome : null;
-    const handOff = displaced ? displaced.spec.yielded() : null;
-    if (displaced) {
-      displaced.detach?.();
-      displaced.detach = null;
-    }
-    try {
-      entry.attached = attachPackage(entry);
-    } catch (error) {
-      if (displaced) restoreChrome();
-      throw error;
-    }
-    authored = entry;
-    if (handOff)
-      queueMicrotask(() => {
-        if (authored === entry) handOff();
-      });
-  };
-  // A package's reader whose paint failed holds nothing: its threads, and the asks in
-  // them, would stand in no surface the user can reach, and opening one would ask the
-  // failed reader again. So it gives the place back to the chrome's, whose floating
-  // panel draws them, until the package asks to draw again (`update`), when it takes
-  // the place, and the thread open in the panel, back. It gives way on the next frame,
-  // unless a later paint of its own has drawn by then.
-  const fallBack = (entry              ) => {
-    if (authored !== entry || !entry.attached?.reader.failed) return;
-    entry.attached.detach();
-    entry.attached = null;
-    restoreChrome();
+    const entry = chrome.peek();
+    if (entry && !entry.detach) entry.detach = attach(entry.owner, entry.spec);
   };
 
   return {
-    primaryPresentation: () => primary,
-    registerThreadPresentation: (
-      owner         ,
-      spec                  ,
-    )                           => {
-      const entry               = { owner, spec, attached: null };
-      takePlace(entry);
-      let active = true;
-      return Object.freeze({
-        get primary() {
-          return Boolean(entry.attached);
-        },
-        read: (get          ) => readerReading(get, spec.parts(get)),
-        update: ({ release = false } = {}) => {
-          if (active && authored === entry && !entry.attached) takePlace(entry);
-          if (release) entry.attached?.reader.release();
-        },
-        paint: (reading               , drawn = () => {}) =>
-          active && entry.attached
-            ? paintReader(entry.attached.reader, reading, drawn)
-            : Promise.resolve(),
-        unregister() {
-          if (!active) return;
-          active = false;
-          entry.attached?.detach();
-          entry.attached = null;
-          if (authored !== entry) return;
-          authored = null;
-          // The chrome's reader returns once the script that took the package's away
-          // ends, unless a package's reader has taken the place by then, as one a
-          // revision draws in the same commit does: the panel, which the document's
-          // root draws in that commit too, never shows a thread for the moment between.
-          queueMicrotask(() => {
-            if (!authored) restoreChrome();
-          });
-        },
-      });
+    /** Makes the package's view under `owner` the page's primary reader, taking the
+     *  place from the chrome's, until the returned end. The place goes straight from one
+     *  to the other (records/thread/destination.js, `attachPrimary`), so the opening
+     *  carries the thread the chrome's showed to the package's
+     *  (features/thread-routes.js, `leafMove`). */
+    registerThreadPresentation: (owner         , spec                  ) => {
+      const entry        = { owner, spec, detach: null };
+      const held = chrome.peek();
+      const displaced = held?.detach ? held : null;
+      if (displaced) {
+        displaced.detach?.();
+        displaced.detach = null;
+      }
+      try {
+        entry.detach = attach(owner, spec);
+      } catch (error) {
+        if (displaced) restoreChrome();
+        throw error;
+      }
+      authored.set(entry);
+      return () => {
+        if (!entry.detach) return;
+        entry.detach();
+        entry.detach = null;
+        if (authored.peek() !== entry) return;
+        authored.set(null);
+        // The chrome's reader returns once the script that took the package's away
+        // ends, unless a package's reader has taken the place by then, as one a
+        // revision draws in the same commit does: the panel, which the document's
+        // root draws in that commit too, never shows a thread for the moment between.
+        queueMicrotask(() => {
+          if (!authored.peek()) restoreChrome();
+        });
+      };
     },
     registerChromeThreadPresentation: (
       owner         ,
-      spec                        ,
+      spec                  ,
     )                           => {
-      if (chrome)
+      if (chrome.peek())
         throw new Error("The page already has a yielding Thread presentation");
-      const entry              = { spec, reader: cardReader(owner), detach: null };
-      chrome = entry;
-      if (!authored) restoreChrome();
+      const entry        = { owner, spec, detach: null };
+      chrome.set(entry);
+      if (!authored.peek()) restoreChrome();
       return Object.freeze({
         get primary() {
           return Boolean(entry.detach);
@@ -298,7 +131,7 @@ export function createThreadPresentation({
         unregister() {
           entry.detach?.();
           entry.detach = null;
-          if (chrome === entry) chrome = null;
+          if (chrome.peek() === entry) chrome.set(null);
         },
       });
     },

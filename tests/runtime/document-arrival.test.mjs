@@ -42,7 +42,6 @@ test("a reload's record places the page, whoever asked for the reload", () => {
   );
   assert.equal(arrival.aimsFragment, false);
   assert.deepEqual(arrival.thread, { kind: "none" });
-  assert.equal(arrival.opensSavedAnchoredCommentBox, false);
   assert.equal(arrival.restoresSavedView(false, 5), false);
   assert.equal(arrival.landsAutofocus(false, 5), false);
 });
@@ -56,7 +55,6 @@ test("thread URL arrival obeys record precedence and fragment coexistence", () =
     id: "m1",
     besideFragment: false,
   });
-  assert.equal(freshAlone.opensSavedAnchoredCommentBox, false);
 
   const freshBeside = resolveDocumentArrival(
     baseInput({ threadId: "m1", hasFragmentTarget: true }),
@@ -79,7 +77,6 @@ test("thread URL arrival obeys record precedence and fragment coexistence", () =
 
   const emptyThreadParam = resolveDocumentArrival(baseInput({ threadId: "" }));
   assert.deepEqual(emptyThreadParam.thread, { kind: "none" });
-  assert.equal(emptyThreadParam.opensSavedAnchoredCommentBox, true);
 
   const reloadNoRecord = resolveDocumentArrival(
     baseInput({
@@ -90,12 +87,6 @@ test("thread URL arrival obeys record precedence and fragment coexistence", () =
     }),
   );
   assert.deepEqual(reloadNoRecord.thread, { kind: "restored", id: "m1" });
-  assert.equal(reloadNoRecord.opensSavedAnchoredCommentBox, false);
-
-  const reloadNoRecordNoThread = resolveDocumentArrival(
-    baseInput({ navigation: "reload", hasEntryRecord: false, threadId: null }),
-  );
-  assert.equal(reloadNoRecordNoThread.opensSavedAnchoredCommentBox, true);
 
   const reloadWithRecord = resolveDocumentArrival(
     baseInput({
@@ -105,7 +96,6 @@ test("thread URL arrival obeys record precedence and fragment coexistence", () =
     }),
   );
   assert.deepEqual(reloadWithRecord.thread, { kind: "none" });
-  assert.equal(reloadWithRecord.opensSavedAnchoredCommentBox, false);
 });
 
 test("savedView uses live currentRevision for restore and updated notice", () => {
@@ -156,7 +146,6 @@ test("offline export keeps fragment aiming and thread URL arrival, disables onli
     }),
   );
   assert.equal(offlineFresh.aimsFragment, true);
-  assert.equal(offlineFresh.opensSavedAnchoredCommentBox, false);
   assert.equal(offlineFresh.showsUpdatedNotice(5), false);
   assert.equal(offlineFresh.restoresSavedView(false, 5), false);
   assert.deepEqual(offlineFresh.thread, {
@@ -182,7 +171,6 @@ test("landsAutofocus holds only for fresh unaddressed arrivals", () => {
   const freshPlain = resolveDocumentArrival(baseInput());
   assert.equal(freshPlain.landsAutofocus(false, 5), true);
   assert.equal(freshPlain.landsAutofocus(true, 5), false);
-  assert.equal(freshPlain.landsAutofocus(false, 5, true), false);
 
   const freshWithThread = resolveDocumentArrival(baseInput({ threadId: "m1" }));
   assert.equal(freshWithThread.landsAutofocus(false, 5), false);

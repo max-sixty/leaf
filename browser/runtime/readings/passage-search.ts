@@ -117,10 +117,10 @@ function searchableWords() {
 // Every occurrence of a user's search, as passages in the page reading. This is not
 // anchor resolution: a search is allowed to find repeated words, while a stored anchor
 // must identify one occurrence or detach. It does keep the passage reader's other rules —
-// elastic whitespace, an edge read inside a word or as a gap between two (`scan`), and
-// no match crossing an opaque passage fence — so choosing a result produces exactly the
-// kind of segments capture and resolution use. Each is found as it is asked for, and a
-// match the page doesn't show is a step that finds nothing (null).
+// elastic whitespace, an edge read inside a word or as a gap between two
+// (quote-search.js), and no match crossing an opaque passage fence — so choosing a result
+// produces exactly the kind of segments capture and resolution use. Each is found as it
+// is asked for, and a match the page doesn't show is a step that finds nothing (null).
 function* findText(text: PageReading, query: string): Generator<Segment[] | null> {
   const words = query.split(COLLAPSE).filter(Boolean);
   if (!words.length) return;

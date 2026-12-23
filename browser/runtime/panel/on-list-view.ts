@@ -229,7 +229,7 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummary) => {
             voicedNodes(
               h,
               leafSays(
-                `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
+                `Plan: ${summary.progress.done} of ${summary.progress.total} steps done.`,
               ),
             ),
           )
@@ -451,6 +451,7 @@ const askedMessage = <Msg>(
             thread: threadKey,
             message: messageKey,
             notice: !drawn,
+            replies: false,
             commands: parts.commands,
           },
         }),

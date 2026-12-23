@@ -28,6 +28,8 @@ export type Roots = Readonly<{
   /** Earlier revision roots that kept `SourceElement`s may still carry after surviving
    *  multiple revisions without reloading (`r1 -> r2 -> r3`). */
   priorRoots?: readonly string[];
+  /** The arriving addresses of the files the revision changes, each the same as no other. */
+  changed?: readonly string[];
 }>;
 
 const stripRoots = (
@@ -80,13 +82,18 @@ const unrootedMarkup = (
 const heldRoots = (roots: Roots): readonly (string | null)[] =>
   roots.priorRoots?.length ? [roots.held, ...roots.priorRoots] : [roots.held];
 
+const namesChanged = (value: string, roots: Roots) =>
+  roots.changed?.some((address) => value.includes(address));
+
 const sameValue = (held: string, value: string, roots: Roots) =>
+  !namesChanged(value, roots) &&
   unrooted(held, heldRoots(roots), roots.pageRoot) ===
-  unrooted(value, roots.arriving, roots.pageRoot);
+    unrooted(value, roots.arriving, roots.pageRoot);
 
 const sameMarkup = (held: string, value: string, roots: Roots) =>
+  !namesChanged(value, roots) &&
   unrootedMarkup(held, heldRoots(roots), roots.pageRoot) ===
-  unrootedMarkup(value, roots.arriving, roots.pageRoot);
+    unrootedMarkup(value, roots.arriving, roots.pageRoot);
 
 // ---------- data-to-data revision matching ----------
 
@@ -120,6 +127,12 @@ const sameShadowConfig = (
   );
 };
 
+/** The roots `node`'s own attributes compare across. A frame keeps the address it was
+ *  drawn at, since a script or a link may have put another file in it, and
+ *  features/version.js, `reloadFrames`, loads it again. */
+const rootsOf = (node: SourceElement, roots: Roots): Roots =>
+  node.tag === "iframe" ? { ...roots, changed: [] } : roots;
+
 /** Whether two `SourceElement` trees represent identical authored markup, reading past
  *  revision delivery roots and checking inherited render context (`inExhibit`). */
 function sameSource(
@@ -146,7 +159,7 @@ function sameSource(
     !sameMarkup(before.shadow.markup, after.shadow.markup, roots)
   )
     return false;
-  if (!sameRecord(before.attrs, after.attrs, roots)) return false;
+  if (!sameRecord(before.attrs, after.attrs, rootsOf(after, roots))) return false;
   if (!sameRecord(before.marks, after.marks, null)) return false;
   if (before.children.length !== after.children.length) return false;
   for (let i = 0; i < before.children.length; i++) {
@@ -171,6 +184,8 @@ const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
   if (!upgrades(after.tag)) return false;
+  // A widget keeps its state, and is answered, under its `id`.
+  if (before.attrs.id !== after.attrs.id) return true;
   // An input bound to other data (`inputBinding`) gives the widget another value, whose
   // provenance a fresh element reports. An unbound input reads nothing, so the place
   // it would select changes no binding.
@@ -184,12 +199,15 @@ const drawnAnew = (before: SourceElement, after: SourceElement): boolean => {
   );
 };
 
+/** All that `node` holds but the `id`s in it, which a save may add to words it leaves
+ *  alone. */
 const signatureOf = (
   node: SourceElement,
   root: string | null | readonly (string | null | undefined)[],
   pageRoot?: string | null,
 ): string => {
   const attrs = Object.entries(node.attrs)
+    .filter(([name]) => name !== "id")
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${k}=${unrooted(v, root, pageRoot)}`)
     .join("\0");
@@ -202,11 +220,19 @@ const signatureOf = (
   return `${node.tag}\x02${attrs}\x02${body}`;
 };
 
+/** Each `id` inside `node`, which a page's script may hold the element of. */
+const idsInside = (node: SourceElement): string[] =>
+  node.children.flatMap((child) =>
+    typeof child === "string"
+      ? []
+      : [...(child.attrs.id ? [child.attrs.id] : []), ...idsInside(child)],
+  );
+
 /** Each incoming sibling element (`after`) with the held one (`before`) it stands for
- *  (lib/sibling-match.ts, `matchSiblings`): by `id`, by identical markup read past the
- *  delivery roots, and then by its place among siblings of its kind. A changed link,
- *  button or field with no `id` has no kind, so it is drawn anew, and a page revision
- *  moves the words typed into it to the page's draft (records/carry.js). */
+ *  (lib/sibling-match.ts, `matchSiblings`): by `id`, by an `id` inside it, by identical
+ *  markup read past the delivery roots, and then by its place among siblings of its kind.
+ *  A changed link, button or field with no `id` has no kind, so it is drawn anew, and a
+ *  page revision moves the words typed into it to the page's draft (records/carry.js). */
 function matchSourceElements(
   before: readonly SourceNode[],
   after: readonly SourceNode[],
@@ -218,13 +244,23 @@ function matchSourceElements(
   ): Sibling<SourceElement>[] =>
     nodes
       .filter((node): node is SourceElement => typeof node !== "string")
-      .map((node) => ({
-        node,
-        key: node.attrs.id
-          ? `${node.tag}#${node.attrs.id}`
-          : signatureOf(node, assetRoots, roots.pageRoot),
-        kind: elementKind(node.tag, (name) => node.attrs[name]),
-      }));
+      .map((node) => {
+        const signature = () => signatureOf(node, assetRoots, roots.pageRoot);
+        const kind = (named: string | undefined) =>
+          elementKind(node.tag, (name) => (name === "id" ? named : node.attrs[name]));
+        return {
+          node,
+          key: node.attrs.id ? `${node.tag}#${node.attrs.id}` : signature(),
+          kind: kind(node.attrs.id),
+          // What an `id` already named is no other element, however alike the two read.
+          signs: () => [
+            ...(kind(undefined)
+              ? idsInside(node).map((id) => `${node.tag} ${id}`)
+              : []),
+            ...(node.attrs.id && nodes === before ? [] : [signature()]),
+          ],
+        };
+      });
   return matchSiblings(
     siblings(before, heldRoots(roots)),
     siblings(after, roots.arriving),
@@ -255,10 +291,11 @@ export function reviseSource(
         // Keep prior attribute spelling when only the revision's delivery root changed
         // so untouched images/media never reload.
         const attrs: Record<string, string> = {};
+        const own = rootsOf(node, roots);
         for (const [name, value] of Object.entries(node.attrs)) {
           const kept = prior.attrs[name];
           attrs[name] =
-            kept !== undefined && sameValue(kept, value, roots) ? kept : value;
+            kept !== undefined && sameValue(kept, value, own) ? kept : value;
         }
         const children =
           node.markup !== undefined || node.opaque

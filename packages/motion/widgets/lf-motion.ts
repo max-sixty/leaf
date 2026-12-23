@@ -681,6 +681,7 @@ export const Motion = Html.component({
               .attr("part", "controls")
               .attr("role", "group")
               .attr("aria-label", label)
+              .attr("dir", "ltr")
               .children(
                 // The play button wears the symbol role's face and names its action, which
                 // its state turns.

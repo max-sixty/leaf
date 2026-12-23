@@ -24,8 +24,8 @@
  * this one (`src/leaf/source/js_lint.py`, `js-scroll-write`).
  *
  * Finish drawing the destination and the content around it before asking to
- * scroll. The browser glides to a walk's last placement in the reading
- * band. A reveal that the next placement measures from lands immediately.
+ * scroll. A walk glides to its last placement in the reading band (dom/arrivals.js,
+ * `glideTo`). A reveal that the next placement measures from lands immediately.
  *
  * Room and being shown are this module's too, so a landing that asks whether to move
  * reads the same arithmetic the move then does. A destination's room (`landingRoom`) is
@@ -322,8 +322,8 @@ function marginBox(where: Destination, box: DOMRect) {
 }
 
 // What of `out` a landing can show: all of it but what the boxes between `shown` and the
-// nearest box that scrolls it clip, which no landing moves, as a joined option group's
-// own edge cuts the ring's room around its row. A box that scrolls, as a wide table's
+// nearest box that scrolls it clip, which no landing moves, as a frame's own
+// edge cuts the ring's room around a row in it. A box that scrolls, as a wide table's
 // does sideways, is one a landing moves.
 function landable(shown: Destination, out: DOMRect): Box {
   for (
@@ -537,10 +537,10 @@ function scrollIntoReadingBand(
   } = {},
 ) {
   const { moves } = readingBandMoves(target, block, through);
-  const smooth = walk && motionPlays();
+  const glides = walk && motionPlays();
   for (const { box, local, moved } of moves) {
     if (Math.abs(moved) < 1) continue;
-    if (smooth) {
+    if (glides) {
       glideTo(box, box.scrollTop + local, deepFocus());
       startScroll(box);
     } else land(box, { top: local }, { kept, held });

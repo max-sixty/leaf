@@ -107,9 +107,7 @@ def test_a_settled_delivery_activates_one_fresh_document_with_continuity(
 
         # The explicit door may release a composition hold, but it cannot release the
         # delivery hold.
-        latest = panel_control(page, "latest")
-        with page.expect_response("**/api/state*"):
-            latest.click()
+        panel_control(page, "latest").click()
         told(page)
         assert page.evaluate("performance.timeOrigin") == first_document
         assert len(held) == 1

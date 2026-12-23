@@ -960,8 +960,11 @@ def test_back_returns_the_passage_chosen_between_trips(
 
     if focusable:
         # Keep the card in its closing frame through Forward: a painted but inert
-        # card is already put away, so history must return through its page target.
-        page.locator(".lf-margin-preview").evaluate("""preview => {
+        # card is already put away, so history must return through its page target. One
+        # closed before it has begun to fade in goes with no fade to hold.
+        preview = page.locator(".lf-margin-preview")
+        expect(preview).to_have_css("opacity", "1")
+        preview.evaluate("""preview => {
           preview.addEventListener('transitionrun', event => {
             if (event.propertyName === 'opacity' && preview.inert)
               preview.getAnimations().forEach(animation => animation.pause());
@@ -2455,7 +2458,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     page.locator("lf-diff summary").click()
     # Evidence admission precedes listing; delay the textual drawing that selection
     # travel needs after the new closed file has been presented.
-    diff_holds.hold_diffs(page, None)
+    diff_holds.hold_diffs(page)
     page_data_model.cmd_data_set(
         serve.page_dir,
         "review-patch",
@@ -2474,7 +2477,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     before = page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
     page.keyboard.press("g")
     page.keyboard.press("v")
-    diff_holds.holds.wait(page, None)
+    diff_holds.holds.wait(page, 1)
     assert (
         page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
         == before

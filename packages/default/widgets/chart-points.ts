@@ -66,6 +66,24 @@ const CATEGORIES = new Set(["ordinal", "categorical"]);
 // doesn't read along counts inside a frame.
 const RADIUS = 40;
 const SQUASH = 0.01;
+// Plot's names for what a mark draws a value as, which Plot's tip says for a value whose
+// column it doesn't know. A reader sees the value drawn and has met none of these words.
+const PLOT_NAMES = new Set([
+  "fx",
+  "fy",
+  "fill",
+  "fillOpacity",
+  "opacity",
+  "r",
+  "rotate",
+  "stroke",
+  "strokeOpacity",
+  "strokeWidth",
+  "symbol",
+  "z",
+]);
+const readerName = (channel: string) =>
+  PLOT_NAMES.has(channel) ? "" : channel.replace(/^([xy])[12]$/, "$1");
 
 export type PlotBundle = typeof import("/vendor/plot.esm.js");
 type PlotModule = PlotBundle["Plot"];
@@ -630,17 +648,18 @@ export function datumPoint(reading: Reading, datum: string) {
   return reading.named.get(datum) ?? null;
 }
 
-/** A datum's token in words, each value after its channel's name, for a datum the
- * chart no longer draws: "x 2026-05-11, y 26". */
-export const datumWords = (datum: string) =>
-  datum
+/** A datum's token in words, each value after its axis or the author's name for it, for
+ * a datum the chart no longer draws: "frontend, x 2026-05-11, y 26". */
+export const datumWords = (datum: string) => {
+  const words = datum
     .split(";")
     .slice(1)
     .map((entry) => {
       const [key = "", value = ""] = entry.split("=");
-      return `${unwritten(key)} ${unwritten(value)}`.trim();
-    })
-    .join(", ");
+      return `${readerName(unwritten(key))} ${unwritten(value)}`.trim();
+    });
+  return [...new Set(words)].filter(Boolean).join(", ");
+};
 
 // A value as its token wrote it, back in its own characters. A token an agent wrote
 // by hand may hold a `%` that writes nothing, and reads as it stands.
@@ -679,21 +698,28 @@ export function cross(reading: Reading, from: Point, series: number) {
 
 /** A point says Plot's tip rows, first its name and then its details. */
 export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] } {
-  const { sources } = drawn;
+  const { sources, scales } = drawn;
   const title = sources.title;
   if (title && title !== true) {
     const said = drawn.format.title as (value: unknown, i: number) => unknown;
     const [first = "", ...rest] = String(said(title.value[i], i) ?? "").split("\n");
     return { name: first, detail: rest };
   }
+  const unnamed = new Set(
+    Object.entries(sources).flatMap(([key, source]) => {
+      const channel = source === true ? undefined : source;
+      const label = scales[channel?.scale ?? key]?.label ?? channel?.label;
+      return label == null ? [key] : [];
+    }),
+  );
   // Plot's tip says each label once, as its drawing does.
   const labelled = new Set<string>();
-  const lines = [...drawn.rows(i, drawn, sources, drawn.scales, drawn.values)]
+  const lines = [...drawn.rows(i, drawn, sources, scales, drawn.values)]
     .filter(({ label }) => !label || (!labelled.has(label) && labelled.add(label)))
     // A line as Plot's tip draws it: the label, then the value, a nullish one as none
     // (its `renderLine`).
     .map(({ label, value }) =>
-      [label, value]
+      [label && unnamed.has(label) ? readerName(label) : label, value]
         .map((part) => String(part ?? ""))
         .filter(Boolean)
         .join(" "),

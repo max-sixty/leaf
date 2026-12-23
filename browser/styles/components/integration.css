@@ -70,7 +70,8 @@
    balancing the outer marks against the wider gap and keeping their `::after`
    reaches inside the host's edge inset. */
 .lf-mark-bar:has(> :nth-child(2 of :not([hidden]))) {
-  padding-inline: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
+  padding-inline-start: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
+  padding-inline-end: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
 }
 .lf-code-copy[data-lf-bar] {
   padding: 1px;

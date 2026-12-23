@@ -16,9 +16,51 @@ do. Reconcile both On lists (`conversation-loop.md`, "The On lists") if a count 
 from what you expect, if `on_agent` is nonzero, if the page asks for something no widget
 records, or if you are handing over a review with proposals.
 
-Tell the user what they can do on the page. From the first handoff on, every turn's final
-response includes the exact page URL (progress messages omit it; exports give their file
-URL; harnesses with an embedded panel use their handoff link).
+From the first handoff on, each turn's final message sends the user to the page, which
+holds the options, findings, answers and results. If chat gives them too, the user reads
+them twice or never opens the page. So say in two or three sentences what is ready or
+done, what is theirs to do next, if anything, and what they should know before they rely
+on it:
+
+- “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
+  build it with tests, uncommitted. Nothing in the repository has changed yet.”
+- “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
+  run it against the production data. The page asks whether to commit it.”
+
+Put a question you'd ask next, such as whether to commit, on the page.
+
+Give the exact page URL (exports give their file URL; harnesses with an embedded panel
+use their handoff link). Progress messages omit it. Where the page shows what changed, one
+line beside the URL is enough.
+
+A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
+needn't be told, and one on another address opens only where the network reaches it.
+
+When the user will read the page where its URL doesn't open, as on their phone, ask
+once, as you give them the URL, whether to open it to their network. Say that the link
+opens every Leaf page this computer serves to a network, not only this one, so anyone who
+gets it there can read them all and act on them as the user. On a yes, run
+`leaf server start <page> --host <name>`, with this computer's name on that network, and
+give them the new URL in chat. Until then, once the page is ready, give them a copy to
+read.
+
+For anyone else, say that you can make a copy, and make it only once the user asks,
+since the page will change before then. When nobody will be there to ask, as with a
+scheduled report, make it at the first handoff:
+
+```bash
+leaf page export <page> --draft -o <file>
+```
+
+The copy is one file that opens on a phone or a computer, and prints. It needs no
+connection unless the page loads something from another site. It keeps nothing done in
+it, such as a pick or a ticked box, so the user makes their choices on the page first.
+It doesn't follow the page: say so, and make a new one when a change matters to whoever
+reads it. Send the user the file if your harness can. Otherwise write it where they can
+get it from the device they're on.
+
+When the user reads a copy, ask them in the chat what the page would ask, and say there
+what came of it.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`, except when
@@ -33,10 +75,12 @@ At first handoff, when Claude Desktop offers its built-in Browser pane (`preview
 with `url`, or `browser_repl`), open the keyed URL in a tab beside the chat. If the pane
 is unavailable or the user declines access, the chat link is enough.
 
-**Session list (`claude agents`)** files a session by the last line of its final chat
-message, on a line of its own, outside a code block and at most 200 characters. While On Me
-holds anything, end with `needs input: <what you want back>`, naming those items. Once
-nothing waits on the user and no work is running, end with `result: <what you delivered>`.
+**Session list (`claude agents`)** holds background sessions, the ones where
+`$CLAUDE_JOB_DIR` is set, and files each by the last line of its final chat message, on a
+line of its own, outside a code block and at most 200 characters. In one, end with
+`needs input: <what you want back>` while On Me holds anything, naming those items, and
+with `result: <what you delivered>` once nothing waits on the user and no work is
+running. In any other session the line would only repeat your message, so leave it out.
 
 ### Codex
 

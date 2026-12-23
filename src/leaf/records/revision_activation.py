@@ -138,12 +138,13 @@ def replacement(events: list, checked: SourceCheck) -> dict:
     """What the event naming `checked`'s revision records of the live revision it
     replaces, read on `events`; nothing where none is live: `replaced`
     (`replaced_revisions`), and `restated`, the ids the new revision marks rewritten
-    (`$restated`), which take back the decisions resting on them whichever command
-    activates the revision. A first revision has no decision to take back."""
+    and the replaced one doesn't (`$restated`), which take back the decisions resting
+    on them whichever command activates the revision. A first revision has no decision
+    to take back."""
     if not checked.revision.active:
         return {}
     previous = page_reading(checked.revision.previous, events, checked.revision.active)
-    restated = sorted(checked.reading.document.restated)
+    restated = sorted(checked.reading.document.restated - previous.document.restated)
     return {
         "replaced": replaced(previous, checked.reading),
         **({"restated": restated} if restated else {}),

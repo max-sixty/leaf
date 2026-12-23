@@ -555,11 +555,9 @@ def test_explicit_pointer_confirmation_refuses_a_transferred_page(
         "reader", "reader-turn", sessions_model.session_record("reader")
     )
     if harness_name == "codex":
-        # Queue/provider acceptance is already durable; this reader still needs
-        # to attest entry into its current turn under current ownership.
-        codex_model.accept_codex_delivery(
-            "reader", prepared.payload["id"], "reader-turn"
-        )
+        # Its turn has already taken the delivery, which gives it no right to
+        # confirm the delivery again once the page is another session's.
+        codex_model.record_taken(prepared.payload, "reader", "reader-turn")
     with transaction_model.PageTransaction(page_dir) as page:
         page.take_claim(
             harness_base_model.EmbeddedHarness("successor", "Codex", os.getpid())

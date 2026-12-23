@@ -38,10 +38,12 @@ body {
 }
 
 #dashboard {
+  overflow-wrap: break-word;
   padding: 18px 24px 40px;
   font: 400 14px/1.45 var(--lf-sans);
 }
 :where(#dashboard) :is(h1, h2, h3, p, figure) {
+  min-width: 0;
   margin: 0;
 }
 :where(#dashboard) :is(button, select) {
@@ -208,6 +210,7 @@ body {
    right edge and every unit one left edge. */
 .readings {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 lf-orders-ask {
   display: block;
@@ -224,9 +227,6 @@ lf-orders-ask {
 .reading > .label {
   grid-area: 1 / 1;
   color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .reading > .value {
   grid-area: 1 / 2;
@@ -269,6 +269,7 @@ lf-orders-ask {
 }
 .svc {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
   padding: 10px 0 2px;
@@ -692,6 +693,7 @@ lf-orders-shards.hover .now {
 }
 .note-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px 28px;
 }
 @container shards (width >= 47.5rem) {

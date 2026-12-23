@@ -71,7 +71,7 @@ const Depth = Schema.Literals(["skim", "read", "all"]);
 const DEPTHS = Depth.literals;
 const LABELS = { skim: "Skim", read: "Read", all: "Everything" };
 const PREVIEWS = {
-  skim: "The page's argument and what it asks of you",
+  skim: "The page's argument and what it asks of me",
   read: "The page as written",
   all: "With every closed detail open",
 };

@@ -70,7 +70,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { replaceEntry } from "../history.js";
 import { getService } from "../../base/document-context.js";
 import { Errors } from "../../transport/errors.js";
-import { threadNamed, threadStateAtom } from "./state.js";
+import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
 
 
 import { retainUserIntent,                 } from "../../dom/user-intent.js";
@@ -160,6 +160,18 @@ export function createThreadAddress({
     );
   }
 
+  function threadOrError(id        ) {
+    const state = readAtom(threadStateAtom);
+    const thread = threadNamed(id, state);
+    if (!thread)
+      getService(Errors).raiseError(
+        state.collection.phase === "offline"
+          ? THREADS_OFFLINE
+          : "This page has no such thread",
+      );
+    return thread;
+  }
+
   const claim              = (url, record, intent) => {
     const id = named(url);
     const open = registry.get(shown);
@@ -177,10 +189,7 @@ export function createThreadAddress({
     // navigation or the user's own input ends.
     return async () => {
       if (!intent()) return false;
-      if (!threadNamed(id, readAtom(threadStateAtom))) {
-        getService(Errors).raiseError(`Thread ${id} is unavailable`);
-        return false;
-      }
+      if (!threadOrError(id)) return false;
       // Where the user stands, moving no scroller: a passage the page no longer shows
       // there, as one a revision moved into a closed tab, leaves the thread to the
       // floating panel rather than reveal it under the user.
@@ -206,11 +215,8 @@ export function createThreadAddress({
     const beside = plan.kind === "fresh" && plan.besideFragment;
     return async () => {
       if (!intent()) return null;
-      const thread = threadNamed(id, readAtom(threadStateAtom));
-      if (!thread) {
-        getService(Errors).raiseError(`Thread ${id} is unavailable`);
-        return null;
-      }
+      const thread = threadOrError(id);
+      if (!thread) return null;
       const reply =
         id !== thread.root.id && thread.msgs.some((message) => message.id === id);
       return openPageThread(id, {

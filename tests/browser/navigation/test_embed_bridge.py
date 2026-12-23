@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import pytest
 from interact_support import append_carried_log_record, running_http_server, serving
 from playwright.sync_api import expect
-from render_harness import leaf_page, ran_its_clock
+from render_harness import PANEL, consume_browser_errors, leaf_page, ran_its_clock
 
 from leaf.log import event_log as events_model
 from leaf.serving.page_listing_publisher import PageListingPublisher
@@ -81,6 +81,27 @@ def _parent_host_server(leaf_url: str):
             pass
 
     return ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+
+
+def test_the_panel_s_rest_carries_between_pages_in_another_site_s_frame(browser, serve):
+    """A harness's pane frames a page from another site, `localhost` beside the page's
+    `127.0.0.1`, where a browser keeps only a cookie marked for that. A fold there
+    stands on the next page the pane frames, on another port."""
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    for title, stands in (("First", "row"), ("Second", "mark")):
+        url = serve(leaf_page(title, f"<h1>{title}</h1><p>Body.</p>", layout="column"))
+        with running_http_server(_parent_host_server(url)) as host:
+            page = context.new_page()
+            page.goto(f"http://localhost:{host.server_port}/")
+            framed = page.frame_locator("#leaf")
+            expect(framed.locator(PANEL)).to_have_attribute("data-lf-rest", stands)
+            if stands == "row":
+                framed.get_by_role("heading", name=title).click()
+                page.keyboard.press(".")
+                expect(framed.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+            if browser.browser_type.name == "firefox":
+                # Firefox logs each cookie it refuses, here the store's unmarked test.
+                consume_browser_errors(page, "Cookie “lf-cookie-kept-")
 
 
 def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):

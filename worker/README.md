@@ -114,7 +114,7 @@ records and keeps them, with the plugin install's output, under
 `leaf-website-dev`, at <https://leaf-website-dev.maxsixty.workers.dev>, runs the same
 Worker, container image, credential proxy, and agent journey as production. It has its
 own Worker, container application, Durable Objects, and Analytics Engine dataset
-(`leaf_website_events_dev`), and shares only the rate-limit namespace with production.
+(`leaf_website_events_dev`), and shares only its rate-limit namespaces with production.
 
 Deploy the current checkout, uncommitted changes included:
 
@@ -136,7 +136,13 @@ CLOUDFLARE_API_TOKEN=... OPENAI_API_KEY=... pnpm run deploy:dev
 ## Production deploy
 
 A push to `main` that changes the site runs `publish-site`; the workflow's `paths`
-list says which files count. To redeploy `main` without a new commit:
+list says which files count. Just before the deploy it adds the files of the release
+leaf.page answers as, which that release's own run saved as an artifact
+(`leaf-dev site carry`). The new version answers as that release for its first five
+minutes, while the upload reaches Cloudflare's edges, and holds both releases' files
+until the next deploy. If those files are missing, the deploy goes out without them,
+opens at once, and leaves most visitors who arrive during it on a page that couldn't
+start; its run then fails, saying so. To redeploy `main` without a new commit:
 
 ```sh
 gh workflow run publish-site.yaml --repo max-sixty/leaf --ref main
@@ -207,8 +213,10 @@ against the rate limits below.
 
 Revert the change on `main` and land the revert. The revert touches the same files, so
 its push runs `publish-site`, which deploys it as a new release through the same checks.
+A deploy reaches an open tab only once its visitor reloads or acts, and for its first five
+minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert moves the page
-protocol or the session store's format (`STORE_FORMAT`).
+protocol or the session store's format (`worker/src/store-format.json`).
 
 Do not use `wrangler rollback`. It reactivates an earlier Worker version without its
 Durable Object migrations, so a version from before a migration names a session class
@@ -354,6 +362,7 @@ The records to read first:
 | Record                                                                   | Says                                                                                                                                                                         |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `event_accepted`                                                         | The Worker accepted an event that needs a reply and is dispatching it; carries `eventId`                                                                                     |
+| `container_request_lost`                                                 | A request to the container got no answer, as when an upload stops it; `action` names it. After the first loss the Worker sends it again                                      |
 | `container_start_failed`                                                 | The turn could not be started; the Worker and the container each write one from their side                                                                                   |
 | `turn_start_acknowledged`                                                | App Server started the turn; carries Codex's `turnId`                                                                                                                        |
 | `turn_delivery_bound`                                                    | The Leaf turn opened for that Codex turn                                                                                                                                     |
@@ -392,7 +401,10 @@ a Codex release that sends one of the fields the handler refuses fails the deplo
 agent journey.
 
 Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
-allows twenty task starts and twenty prewarms a minute per source address, and
+allows twenty task starts a minute per source address, and
 `MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
 the `rate_limited` failure answer and an over-limit model call a `429`, and neither
-reaches OpenAI. There is no site-wide quota.
+reaches OpenAI. There is no site-wide quota. When the OpenAI account's own limit runs
+out, the Worker answers Codex with a `429` whose `retry-after` spreads the visitors out
+(`retrySeconds` in `worker/src/model-proxy.ts`), and each comment the turn holds says that its
+answer will take longer (`HostedTurn.observe`).

@@ -1,12 +1,10 @@
-/* lf-options: a question the user answers. The theme draws both of its forms and
- * this module makes them answerable — without it the markup still reads as a decision,
- * and nothing here is load-bearing on the look.
+/* lf-options: a question the user answers. The theme draws its options and this module
+ * makes them answerable — without it the markup still reads as a decision, and nothing
+ * here is load-bearing on the look (styles/options.css).
  *
- * Which form a group takes is a fact about its options, decided in CSS and never here:
- * an option with a `label` argues its own case and is a card on a row of its own, and a
- * group whose options are bare labels is a question *about* the page, drawn as
- * compact rows. A card's `label` is its name and nothing draws it: the card shows the
- * title its author writes in it, as a group shows the heading written in it.
+ * An option's `label` is its name where Leaf calls it something, such as On Me, and
+ * nothing draws it: the option shows the title its author writes in it, as a group shows
+ * the heading written in it. An option without one is named by its words.
  *
  * How it is drawn (single-tree Effect UI):
  * - The group draws its own `<lf-options>`, which holds the settled row, every authored
@@ -65,6 +63,7 @@ import {
   type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { readThreads } from "/runtime/threads.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -178,6 +177,7 @@ const optionValue = (option: SourceElement): string =>
 type GroupRef = Readonly<{ target: string; text: Inline }>;
 type GroupFacts = Readonly<{
   asking: boolean;
+  delivered: boolean;
   changes: number;
   refs: Readonly<Record<string, GroupRef>>;
   labels: Readonly<Record<string, Inline>>;
@@ -189,6 +189,26 @@ const askingAtom = Atom.family((id: string) =>
   Atom.make((get): boolean => {
     const record = readWork(get).byId.get(`widget:${id}`);
     return record !== undefined && record.state !== "ended";
+  }),
+);
+
+// Whether a turn of the agent's took in the answer that stands and didn't give it back.
+// A page task can still speak for an older update (`workflow`), and a thread's task for
+// messages too, so a pick in a thread is read from its own workflow.
+const deliveredAtom = Atom.family((id: string) =>
+  Atom.make((get): boolean => {
+    const { byId } = readWork(get);
+    const { answered, answer, thread } = byId.get(`widget:${id}`) ?? {};
+    const event = answered && answer?.event;
+    if (!event) return false;
+    const sent = thread
+      ? readThreads(get)
+          .threads.find((each) => each.id === thread)
+          ?.workflows.find(({ input }) => input === event.id)
+      : byId.get(event.id);
+    if (!sent) return true; // The agent is done with it, so Leaf keeps no work for it.
+    if ("workflow" in sent && sent.workflow !== sent.id) return false;
+    return "taken_in" in sent && !!sent.taken_in && sent.reason !== "handed_back";
   }),
 );
 
@@ -206,6 +226,7 @@ type FactsKey = Readonly<{
 const pageFactsOf = Atom.family((key: FactsKey) =>
   Atom.make((get): GroupFacts => {
     const asking = key.checkAsking && key.id ? get(askingAtom(key.id)) : false;
+    const delivered = key.id ? get(deliveredAtom(key.id)) : false;
     const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
     const refs: Record<string, GroupRef> = {};
     for (const target of key.targets) {
@@ -226,7 +247,7 @@ const pageFactsOf = Atom.family((key: FactsKey) =>
         if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
       }
     }
-    return { asking, changes, refs, labels };
+    return { asking, delivered, changes, refs, labels };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 
@@ -244,11 +265,14 @@ const OptionsModel = Schema.Struct({
   open: Schema.Boolean,
   // The user's own last pick in this tab, remembered beside an in-progress Add draft.
   chose: Schema.NullOr(Schema.Array(Schema.String)),
+  // The pick that one replaced, which a double-click on a word goes back to.
+  before: Schema.Array(Schema.String),
   numbered: Schema.Array(Schema.String),
 });
 
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
+  ReachedForWords: {},
   Walked: { binding: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
   ReachedAnother: {},
@@ -265,7 +289,6 @@ type GroupConfig = Readonly<{
   settled: boolean;
   choosable: boolean;
   offered: boolean;
-  card: boolean;
   authored: readonly SourceElement[];
   forTargets: readonly string[];
 }>;
@@ -287,7 +310,6 @@ const groupConfig = (props: OptionsProps): GroupConfig => {
     settled,
     choosable,
     offered: choosable && props.surface === "page" && !Object.hasOwn(attrs, "closed"),
-    card: authored.some((option) => Object.hasOwn(option.attrs, "label")),
     authored,
     forTargets,
   };
@@ -526,7 +548,7 @@ const groupKeys = (
               chosen: isAnswered(state),
               title: "Done",
               description: isAnswered(state)
-                ? "Take back Done and keep choosing"
+                ? "Undo Done and keep choosing"
                 : "Finish choosing options",
               when: doneAvailable(state),
               message: OptionsMessage.PressedDone(),
@@ -596,6 +618,7 @@ export const Options = Html.component({
   init: ($) => ({
     open: $.props.kept?.settledOpen === true,
     chose: null,
+    before: [],
     numbered: identitiesFor($.props),
   }),
   // Each option keeps the number it was first drawn with, so one the user adds after
@@ -630,8 +653,14 @@ export const Options = Html.component({
         : dropped
           ? `Dropped “${option.name}”`
           : `Chose “${option.name}”`;
-      return $.evolve({ chose: next }).run(choose(next, says));
+      return $.evolve({ chose: next, before: was }).run(choose(next, says));
     },
+    // The second click of a double-click selected a word, so the first was on its way to
+    // the word too, and the pick it made goes back.
+    ReachedForWords: ($) =>
+      $.evolve({ chose: $.model.before }).run(
+        TakeBack.make({ verb: "choose" }).pipe(Command.asNoop),
+      ),
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
     // `--choose`: the pick of the one option carrying `value`, or the empty pick. A
     // value two options carry doesn't say which the user picks, so it picks nothing.
@@ -676,8 +705,8 @@ export const Options = Html.component({
     const props = h.props;
     const config = groupConfig(props);
     const { state } = props;
-    const { id: groupId, multiple, settled, choosable, offered, card } = config;
-    const { changes } = h.reads.facts;
+    const { id: groupId, multiple, settled, choosable, offered } = config;
+    const { changes, delivered } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -689,7 +718,6 @@ export const Options = Html.component({
     const answered = isAnswered(state);
     const canChoose = available(state, "choose");
     const canAdd = available(state, "add");
-    const form = card ? "card" : "row";
     const drawnOptions: DrawnOption[] = options.map((option, index) => {
       const checked = picked.has(option.id);
       const word = checked ? SELECTED : OPEN[multiple ? "any" : "one"];
@@ -699,14 +727,13 @@ export const Options = Html.component({
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
+          delivered: checked && delivered,
           word,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,
           available: canChoose,
           ref: option.ref,
-          form,
-          settled,
         },
       };
     });
@@ -714,7 +741,7 @@ export const Options = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(OptionsRoot)
-        .onMount(ShowChoice({}))
+        .onMount(ShowChoice({ onPage: props.surface === "page" }))
         .children(
           OptionsReport(h, {
             key: "report",
@@ -755,7 +782,6 @@ export const Options = Html.component({
                     .ref(AnotherForm)
                     .attrs(offerAttributes("form", "lf-another"))
                     .attr("part", "cell another")
-                    .attr("data-lf-form", form)
                     .attr("data-lf-focus-face", "")
                     .attr("hidden", collapsed ? "" : undefined)
                     // The field's digit, ahead of its editor.
@@ -780,12 +806,6 @@ export const Options = Html.component({
                     .el("lf-options-done")
                     .attrs(offerAttributes("lf-options-done", "lf-options-done"))
                     .attr("part", "cell done")
-                    .attr("data-lf-form", form)
-                    .attr("data-lf-joined", "")
-                    .attr(
-                      "data-lf-focus-face",
-                      !settled && form !== "card" ? "" : undefined,
-                    )
                     .attr("hidden", collapsed ? "" : undefined)
                     .children(
                       actionPress(
@@ -798,13 +818,9 @@ export const Options = Html.component({
                           keys
                             .control(press, "option.done")
                             .attr(
-                              "data-lf-focus-face",
-                              !settled && form !== "card" ? "control" : undefined,
-                            )
-                            .attr(
                               "aria-label",
                               answered
-                                ? "Take back Done: reopen these options"
+                                ? "Undo Done: reopen these options"
                                 : "Done: these picks are complete",
                             )
                             .attr("aria-pressed", answered ? "true" : "false")
@@ -825,46 +841,63 @@ export const Options = Html.component({
 });
 
 /** What the group hears on its own `<lf-options>` that its view's handlers can't take. */
-const ShowChoice = Mount.makeStream("ShowChoice", {}, (host: HTMLElement) =>
-  listenEvents<OptionsMessage>((say, signal) => {
-    // A click aimed at an option's body or mark picks it, where the mark is a live
-    // checkbox, and is the group's: a press on an option card's marked words opens no
-    // thread (annotations/composing/box-acts.ts). Where the group takes no pick now, the
-    // click stays the page's, so those words still open theirs.
-    host.addEventListener(
-      "click",
-      (event) => {
-        const { target } = event;
-        const option = target instanceof Element ? target.closest("lf-option") : null;
-        if (!option || option.parentElement !== host) return;
-        const mark = markOf(option);
-        if (!mark || mark.ariaDisabled === "true") return;
-        const aimed = aimedAt(event, option);
-        if (aimed !== option && aimed !== mark) return;
-        event.preventDefault();
-        say(OptionsMessage.Picked({ id: option.id }));
-      },
-      { signal },
-    );
-    host.addEventListener(
-      "command",
-      (event) => {
-        const { command, source } = event as CommandEvent;
-        if (command === "--choose" && source instanceof HTMLButtonElement)
-          say(
-            OptionsMessage.Asked({
-              value: source.value,
-              words: source.textContent?.trim() ?? "",
-            }),
-          );
-      },
-      { signal },
-    );
-    host.addEventListener("beforematch", () => say(OptionsMessage.Revealed()), {
-      capture: true,
-      signal,
-    });
-  }),
+const ShowChoice = Mount.makeStream(
+  "ShowChoice",
+  { args: { onPage: Schema.Boolean } },
+  (host: HTMLElement, { onPage }) =>
+    listenEvents<OptionsMessage>((say, signal) => {
+      // A click aimed at an option's body or mark picks it, where the mark is a live
+      // checkbox, and is the group's: a press on an option card's marked words opens no
+      // thread (annotations/composing/box-acts.ts). Where the group takes no pick now, the
+      // click stays the page's, so those words still open theirs.
+      let picked: Element | null = null;
+      let words = false;
+      host.addEventListener(
+        "click",
+        (event) => {
+          const { target } = event;
+          const option = target instanceof Element ? target.closest("lf-option") : null;
+          const first = picked;
+          picked = null;
+          if (!option || option.parentElement !== host) return;
+          const mark = markOf(option);
+          if (!mark || mark.ariaDisabled === "true") return;
+          const aimed = aimedAt(event, option);
+          // A double-click's second click is for the word it selects, and so are the
+          // clicks that follow it at once, as a triple-click's third.
+          words = event.detail > 1 && (words || !aimed);
+          if (words && first === option) say(OptionsMessage.ReachedForWords());
+          if (words || (aimed !== option && aimed !== mark)) return;
+          if (event.detail && aimed === option && mark.matches(":focus")) return;
+          event.preventDefault();
+          if (aimed === option && onPage && !option.matches(":focus-within"))
+            focusDestination(option, "press");
+          picked = option;
+          // A double press on one option is one press; a later one can take the pick back.
+          if (event.detail > 1 && first === option) return;
+          say(OptionsMessage.Picked({ id: option.id }));
+        },
+        { signal },
+      );
+      host.addEventListener(
+        "command",
+        (event) => {
+          const { command, source } = event as CommandEvent;
+          if (command === "--choose" && source instanceof HTMLButtonElement)
+            say(
+              OptionsMessage.Asked({
+                value: source.value,
+                words: source.textContent?.trim() ?? "",
+              }),
+            );
+        },
+        { signal },
+      );
+      host.addEventListener("beforematch", () => say(OptionsMessage.Revealed()), {
+        capture: true,
+        signal,
+      });
+    }),
 );
 
 const isSourceElement = (value: unknown): value is SourceElement =>

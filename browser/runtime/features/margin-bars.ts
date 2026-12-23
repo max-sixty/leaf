@@ -20,7 +20,7 @@
    base, each a hunk of the block diff, and this owner draws each changed block as a bar
    in the change's muted ink beside the words it holds itself. Both kinds of bar stand in
    one lane, clear of the ring and reference contours Leaf draws round the block and
-   round the boxes about it (`barLeft`), so none of the user's marks there touches a bar;
+   round the boxes about it (`barLane`), so none of the user's marks there touches a bar;
    where the agent works on a block that has already changed, its bar covers the change's
    until the work ends, and the Change entry still names the change. The user chose the lane over bars nearer the block, which ran into the user's
    marks and read as one thick line beside them. A change that only took blocks out has
@@ -37,7 +37,7 @@
    describes its own.
 
    The change the user points at with its Change entry, under the pointer or focus
-   (margin-projection.js, `refreshHighlight`), wears the trace a comment's entry draws
+   (margin-projection.js, `trace`), wears the trace a comment's entry draws
    round its passage (`[data-lf-traced]`, element-marks.css), as 1.5px open brackets round
    all its blocks, or round its gap and clear of the words either side (`outlineChange`), which
    says how far the change reaches before the press. The user chose the trace over an
@@ -148,23 +148,26 @@ const standInId = (key: string) => `lf-change-gap-${encodeURIComponent(key)}`;
 // as the marks it draws round itself do, so the paint beside an item stands clear of
 // its marker; or `rect`, its placement's reading, where no part of it shows.
 const inked = (target: Element, rect: Box): Box => inkedBox(target) ?? rect;
-// Where a bar stands: `CLEAR` outside the marks round what the target draws and round
-// each box about it whose marks reach the lane (readings/mark-room.js, `markRoom`), on its start
-// edge, which is its right in right-to-left text, and outside its table's marks for a
-// cell, so the bar stands in the margin rather than in the cell before it. A target
-// with no room before it, such as a site header standing at the window's edge beside
-// `main`, keeps its bar inside the window, over its own edge.
-function barLeft(target: Element, rect: Box) {
+// The lane a target's bars stand in, which a pin's seat keeps clear of
+// (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
+// target draws and round each box about it whose marks reach the lane
+// (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
+// right-to-left text, and outside its table's marks for a cell, so the bar stands in the
+// margin rather than in the cell before it. A target with no room before it, such as a
+// site header standing at the window's edge beside `main`, keeps its bar inside the
+// window, over its own edge.
+export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
   const table = target.closest("table");
   const edge = (table && markedBox(table)) ?? { left: Infinity, right: -Infinity };
-  return target.matches(":dir(rtl)")
+  const left = target.matches(":dir(rtl)")
     ? Math.min(
         Math.max(box.right + room.right, edge.right) + CLEAR,
         document.documentElement.clientWidth - BAR,
       )
     : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, 0);
+  return { left, right: left + BAR };
 }
 // The gap a change that only took blocks out stands in: from the element it stands by to
 // the nearest box across the gap, the next shown sibling, else its parent's own edge
@@ -320,9 +323,8 @@ const bar = (
   },
   target,
   rect: ({ rect }) => {
-    const left = barLeft(target, rect);
     const { top, bottom } = words?.getBoundingClientRect() ?? rect;
-    return { left, right: left + BAR, top, bottom };
+    return { ...barLane(target, rect), top, bottom };
   },
   watches: [target],
 });
@@ -341,10 +343,8 @@ const gapBar = (change: Change): Item => ({
     const { top, bottom } = gapOf(change, rect);
     const tall = Math.min(Math.max(bottom - top, GAP_BAR.min), GAP_BAR.max);
     const middle = (top + bottom) / 2;
-    const left = barLeft(change.at, rect);
     return {
-      left,
-      right: left + BAR,
+      ...barLane(change.at, rect),
       top: middle - tall / 2,
       bottom: middle + tall / 2,
     };

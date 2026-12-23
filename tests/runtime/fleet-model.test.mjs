@@ -75,7 +75,7 @@ function livePage(overrides = {}) {
 
 test("parseRepoWorktree recognizes Codex, linked worktree, and workspace layouts", () => {
   assert.deepEqual(parseRepoWorktree(null), {
-    repo: "Persistent / unattached",
+    repo: "No repository",
     worktree: "",
   });
   assert.deepEqual(parseRepoWorktree("/Users/max/.codex/worktrees/ab12/leaf"), {
@@ -654,6 +654,12 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   assert.deepEqual(
     stops.map((stop) => sweepStopAnswered(stop, later)),
     [true, true, true, false],
+  );
+
+  // A page off the list, as while its server restarts, answers nothing.
+  assert.deepEqual(
+    stops.map((stop) => sweepStopAnswered(stop, [])),
+    [false, false, false, false],
   );
 
   // Stepping passes over the stops of a page parked since the Sweep began, and finds

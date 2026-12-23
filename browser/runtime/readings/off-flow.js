@@ -19,11 +19,13 @@
      the pointer found the control where it stands, so a click into a card's reply
      leaves the page, and the box under the pointer, still. The first word typed
      there is an edit, which brings the card back if the window doesn't show the box;
-   - a shrink of the layout viewport's height (`revealOnShrink`) that covers a focused
-     text box the window showed, as an on-screen keyboard does when it resizes the
-     layout viewport. A shrink moves only the window's foot, so it covers no box the
-     user had scrolled out of the window. Such a box stays where the user left it, as
-     when a phone turns on its side or the window is made shorter.
+   - a shrink of the room the window shows a page in (`revealOnShrink`) that covers a
+     focused text box the window showed, as an on-screen keyboard does whether it resizes
+     the layout viewport or stands over its foot. Under a finger, whose shrink is a
+     keyboard's, the words the box is about (`subject`) come back with it. A shrink moves
+     only the window's foot, so it covers no box the user had scrolled out of the window.
+     Such a box stays where the user left it, as when a phone turns on its side or the
+     window is made shorter.
 
    A surface that lays out more than it paints names the box the user sees of it
    (`box`), as the comment box lays out the frame of the card it grows into in
@@ -45,12 +47,16 @@
    in, and one that lands in it or edits in it brings it back by doing so. What does not
    act there, a scroll or a turn arriving, leaves the surface where the page put it. */
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { coarsePointer } from "../base/pointer.js";
 
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { seenRect } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { windowHeight } from "../lib/scroll-range.js";
 import { isElement, under } from "../lib/shadow-tree.js";
+import { alreadyShown, landTarget } from "./landing-scroll.js";
+
 
 
 
@@ -74,11 +80,16 @@ const unseen = (node         , surface         ) => {
 };
 
 function follow(
-  { surface, floats, standing, bringBack }                ,
+  { surface, floats, standing, subject, bringBack }                ,
   node         ,
+  withSubject = false,
 ) {
   const judge = () => {
-    if (floats() && unseen(node, surface)) bringBack();
+    if (!floats()) return;
+    const about = withSubject ? subject() : null;
+    if (about && !alreadyShown(about))
+      landTarget(about, { block: "nearest", sideways: false });
+    else if (unseen(node, surface)) bringBack();
   };
   const landing = floats() ? standing() : null;
   if (landing) void landing.then((stood) => stood && judge());
@@ -91,14 +102,16 @@ export function declareOffFlowSurface(
     floats = () => true,
     standing = () => null,
     box = () => surface,
+    subject = () => null,
     bringBack,
   }
 
 
 
+
    ,
 ) {
-  const reading = { surface, floats, standing, box, bringBack };
+  const reading = { surface, floats, standing, box, subject, bringBack };
   surfaces.set(surface, reading);
   const listening = new AbortController();
   surface.addEventListener(
@@ -137,43 +150,44 @@ export const offFlow = (node         ) => floatingBox(node) !== null;
 
 // Bring back the surface holding `node`, where the window does not show all of it; a
 // node in flow needs nothing.
-export function bringBackSurfaceOf(node         ) {
+export function bringBackSurfaceOf(node         , withSubject = false) {
   for (const reading of surfaces.values())
-    if (under(node, reading.surface)) follow(reading, node);
+    if (under(node, reading.surface)) follow(reading, node, withSubject);
 }
 
-/** Reveal the focused off-flow text box when the layout viewport shrinks (for example,
- *  an on-screen keyboard under `interactive-widget=resizes-content`) over it, leaving it
- *  outside the window or covered by the floating panel. */
+/** Reveal the focused off-flow text box when the window's room shrinks over it, as an
+ *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
+ *  the window or covered by the floating panel. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
     const signal = yield* Effect.abortSignal;
     const read           = (atom) => atoms.get(atom);
-    let lastHeight = globalThis.innerHeight;
+    let lastHeight = windowHeight();
     let frame = 0;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
-    addEventListener(
-      "resize",
-      () => {
-        const was = lastHeight;
-        lastHeight = globalThis.innerHeight;
-        if (lastHeight >= was) return;
-        const active = focused(read);
-        if (!active || !typesText(active)) return;
-        // A box beside its words stands where it stood before the shrink until a later
-        // frame places it again, so a text box outside the window the shrink started
-        // from is one the shrink didn't cover.
-        const { top, bottom } = active.getBoundingClientRect();
-        if (bottom <= 0 || top >= was) return;
-        cancelRender(frame);
-        frame = nextRender(() => {
-          frame = 0;
-          if (focused(read) === active && active.isConnected)
-            bringBackSurfaceOf(active);
-        });
-      },
-      { passive: true, signal },
-    );
+    for (const target of [window, window.visualViewport])
+      target?.addEventListener(
+        "resize",
+        () => {
+          const was = lastHeight;
+          lastHeight = windowHeight();
+          if (lastHeight >= was) return;
+          const active = focused(read);
+          if (!active || !typesText(active)) return;
+          // A box beside its words stands where it stood before the shrink until a later
+          // frame places it again, so a text box outside the window the shrink started
+          // from is one the shrink didn't cover.
+          const { top, bottom } = active.getBoundingClientRect();
+          if (bottom <= 0 || top >= was) return;
+          cancelRender(frame);
+          frame = nextRender(() => {
+            frame = 0;
+            if (focused(read) === active && active.isConnected)
+              bringBackSurfaceOf(active, coarsePointer.matches);
+          });
+        },
+        { passive: true, signal },
+      );
   }),
 );

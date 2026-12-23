@@ -4,8 +4,8 @@
  *
  * Block marks show which blocks changed; a change is a hunk of the block diff as
  * the page shows it, its run of changed blocks and the base blocks it took out
- * (`changeRuns`), which a reader counts and visits. A base is a stamped version,
- * the one a Compare names.
+ * (`changeRuns`), which a reader counts and visits. A base is the one a Compare names, a
+ * stamped version or the draft of the user's last visit.
  *
  * "Changes since vN": blocks whose text isn't present in the base version are marked,
  * each with a bar beside it, and a gap where blocks were taken out with a short one
@@ -69,14 +69,28 @@ import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
-import { getService } from "../base/document-context.js";
 
+
+
+/** A revision a comparison can start from: a stamped version, or a draft the user saw,
+ *  which `visit` names by when. */
+
+
+
+
+/** A comparison's base: the revision the page is compared with, its document's address,
+ *  and its name in what the comparison says. */
+export const revisionBase = ({ revision, version, url, visit }              ) =>
+  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
 
 
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
  * word for the reader (lib/element-word.js), and the id it had, which pairs it with the
  * block that kept that id. */
+// A block a change took out, with where it stood among the base version's blocks
+// (`stood`), so its card reads it in its place (`buildChangeRedline`).
+
 
 
 
@@ -98,10 +112,6 @@ import { getService } from "../base/document-context.js";
 
 
 
-
-// Where each block a change took out stood among the base version's blocks, so its card
-// reads it in its place (`buildChangeRedline`).
-const stoodAt = new WeakMap                 ();
 
 // Opaque: a widget whose upgrade renders its data body or its bound data, so the text on
 // screen is the module's and can't compare; and one whose slots a decision retires,
@@ -205,7 +215,7 @@ export class VersionLoadError extends Schema.TaggedError
 function baseReading(
   baseRevision        ,
   throughSeq        ,
-)                                                                     {
+)                                                                                   {
   const failed = (cause          ) =>
     new VersionLoadError({
       message: `revision r${baseRevision} not projected`,
@@ -221,7 +231,7 @@ function baseReading(
       catch: failed,
     });
     // The reading is another revision's, so only its server is held to this document's.
-    if (!getService(ServerClient).admitReading(res))
+    if (!(yield* ServerClient).admitReading(res))
       return yield* new LayerRefused({ message: "Leaf changed while comparing" });
     if (!res.ok) return yield* failed();
     return yield* Effect.tryPromise({
@@ -352,7 +362,7 @@ function liveElementsBySource(
 // (records/page-markdown.js, `markdownSource`), and its words as the key the comparison reads (`diffBlocks`).
 function paintBody(body         , words        ) {
   body.setAttribute("data-lf-source-words", words);
-  body.innerHTML = renderMarkdown(words, pageLinks, false);
+  body.innerHTML = renderMarkdown(words, pageLinks);
 }
 
 // Each element of a served copy declaring its data body Markdown (`content: markdown`)
@@ -739,8 +749,8 @@ function changeRuns(
 
 // What changed since a base, read from its document and the server's reading of it
 // (`loadBase`) without touching the page: the blocks a comparison marks, the earlier
-// readings its cards show, and its changes (`commitDiff` puts them on the page). A
-// count of the changes reads the same answer and marks nothing (`changesSince`).
+// readings its cards show, and its changes. A count of the changes reads the same
+// answer and marks nothing (`changesSince`).
 export function diffWith(
   doc          ,
   baseAuthored                                        ,
@@ -853,16 +863,15 @@ export function diffWith(
   }
   // What each base block a hunk took out said, read while its source is in hand.
   const takenOut = (blocks           ) =>
-    blocks.map((block) => {
-      const record = Object.freeze({
+    blocks.map((block) =>
+      Object.freeze({
         id: block.id,
         tag: block.localName,
         word: kindWord(block),
         words: block.matches(opaque) ? "" : ownWords(block, opaque),
-      });
-      stoodAt.set(record, order.get(block)          );
-      return record;
-    });
+        stood: order.get(block)          ,
+      }),
+    );
   const read = (gaps                                                ) =>
     new Map(
       [...gaps].map(([block, { at, gone }]) => [block, { at, gone: takenOut(gone) }]),
@@ -1002,7 +1011,7 @@ export function buildChangeRedline(
   if (!hasChangeWords(change, diffWordsOf)) return null;
   const placeOf = (record         ) =>
     change.blocks.findLastIndex(
-      (block) => (diffPaired.get(block) ?? Infinity) < (stoodAt.get(record)          ),
+      (block) => (diffPaired.get(block) ?? Infinity) < record.stood,
     ) + 1;
   const struck = (place        )                 =>
     change.removed

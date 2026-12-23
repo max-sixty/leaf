@@ -44,7 +44,7 @@
 /* The planet, its star, five ranges, how it was found, and Ask. The filters and the rows
    take their columns from here, so a value stands under its place on the bars. */
 lf-planet-explorer {
-  --plot: clamp(200px, 35dvh, 360px);
+  --plot: max(200px, 50dvh - 64px);
   --summary: 47px;
   display: grid;
   grid-template-columns:
@@ -98,6 +98,14 @@ lf-planet-explorer .star-3 {
 lf-planet-explorer .star-4 {
   --star: var(--star-4);
 }
+/* How a planet was found, in colors that differ for color-blind readers. */
+lf-planet-explorer :is(svg.by-how, .by-how .facet-how) {
+  --star-0: #74cae7;
+  --star-1: #e03ce0;
+  --star-2: #e0c24d;
+  --star-3: #1c9848;
+  --star-4: #fff;
+}
 
 /* ---- Chart --------------------------------------------------------------------------- */
 
@@ -112,6 +120,7 @@ lf-planet-explorer .plot {
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
+  -webkit-user-select: none;
 }
 lf-planet-explorer .plot svg {
   position: absolute;
@@ -127,8 +136,26 @@ lf-planet-explorer .plot path {
   vector-effect: non-scaling-stroke;
 }
 lf-planet-explorer .plot path.rest {
-  stroke: rgb(255 255 255 / 0.13);
+  /* Opaque, since WebKit adds up the dots of a translucent path where they overlap. */
+  stroke: color-mix(in srgb, white 13%, var(--sky));
   stroke-width: 3px;
+}
+lf-planet-explorer .plot path.ring {
+  stroke: #fff;
+  stroke-width: calc(var(--dot) + 4px);
+}
+lf-planet-explorer .plot path.leads {
+  stroke: rgb(255 255 255 / 0.5);
+  stroke-width: 1px;
+}
+/* The sky around a name keeps it clear of the dots and lines behind it. */
+lf-planet-explorer .plot text {
+  fill: #fff;
+  stroke: var(--sky);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  dominant-baseline: central;
 }
 lf-planet-explorer :is(.grid-x, .grid-y) {
   position: absolute;
@@ -252,15 +279,18 @@ lf-planet-explorer .summary {
   position: sticky;
   top: var(--lf-top, 0px);
   z-index: 4;
+  height: var(--summary);
+  background: var(--lf-paper);
+}
+lf-planet-explorer .showing {
   display: grid;
   grid-template-columns: auto minmax(0, max-content) auto 1fr;
   align-items: center;
   gap: 0 18px;
-  height: var(--summary);
-  background: var(--lf-paper);
+  height: 100%;
 }
 /* A link to a set of filters lands on its count, with the chart still in view above. */
-lf-planet-explorer .count span {
+lf-planet-explorer :is(.summary, .showing) {
   scroll-margin-top: calc(var(--plot) + 90px);
 }
 lf-planet-explorer .count {
@@ -397,6 +427,8 @@ lf-planet-explorer .name input {
   border: 1px solid var(--track);
   border-radius: 7px;
   background: var(--field);
+  /* 16px under a finger, or iOS zooms the page onto the field and leaves it zoomed. */
+  font-size: max(var(--lf-entry-floor), 1em);
 }
 lf-planet-explorer .value {
   position: relative;
@@ -445,6 +477,7 @@ lf-planet-explorer .bars {
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
+  -webkit-user-select: none;
 }
 lf-planet-explorer .bin {
   display: flex;
@@ -581,9 +614,11 @@ lf-planet-explorer .strip.end span {
   right: calc(100% * (1 - var(--at)) + 9px);
   left: auto;
 }
-/* A row reached by Tab stops below the filters that stick above it. */
-lf-planet-explorer .ask {
+/* A row reached by Tab or a link stops below the filters that stick above it. */
+lf-planet-explorer :is(.row, .ask) {
   scroll-margin-top: calc(var(--summary) + 172px);
+}
+lf-planet-explorer .ask {
   display: grid;
   place-items: center;
   width: 30px;
@@ -606,6 +641,7 @@ lf-planet-explorer .more {
   border-radius: 8px;
   color: var(--lf-ink);
   font-size: 14px;
+  white-space: nowrap;
 }
 lf-planet-explorer .nothing p {
   padding: 20px 0 10px;
@@ -674,13 +710,20 @@ lf-planet-explorer .change b {
     --summary: 88px;
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Too wide for either side, a planet's card slides along the chart to stay inside it. */
+  lf-planet-explorer .callout .card,
+  lf-planet-explorer .callout.left .card {
+    left: 0;
+    right: auto;
+    translate: calc(-100% * var(--x));
+  }
   lf-planet-explorer .summary {
+    border-bottom: 1px solid var(--line);
+  }
+  lf-planet-explorer .showing {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 46px 34px;
     gap: 0 12px;
-    /* Room for a comment's marker between the chart's scale and the count. */
-    margin-top: 20px;
-    border-bottom: 1px solid var(--line);
   }
   lf-planet-explorer .chips {
     grid-area: 2 / 1;
@@ -744,6 +787,9 @@ lf-planet-explorer .change b {
   lf-planet-explorer .filter.facet {
     min-height: 184px;
   }
+  lf-planet-explorer .by-how .facet-how {
+    order: -1;
+  }
   lf-planet-explorer .bars {
     height: 60px;
   }
@@ -755,7 +801,7 @@ lf-planet-explorer .change b {
   lf-planet-explorer .row {
     height: 38px;
   }
-  lf-planet-explorer .ask {
+  lf-planet-explorer :is(.row, .ask) {
     scroll-margin-top: calc(var(--summary) + 8px);
   }
   lf-planet-explorer .row.names {

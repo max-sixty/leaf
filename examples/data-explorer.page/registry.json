@@ -5,6 +5,25 @@
       "properties": {
         "source": {
           "type": "string"
+        },
+        "color": {
+          "description": "What the chart’s dots are colored by: `star`, the star’s color, which is the default, or `how`, the way the planet was found. The Star color list or the Found by list beside the chart then says what each color means.",
+          "enum": ["star", "how"]
+        },
+        "dots": {
+          "description": "How many times their usual size the chart’s dots are, from `0.1` to `9.9`, such as `2`.",
+          "type": "string",
+          "pattern": "^([1-9]([.][0-9]+)?|0[.][1-9][0-9]*)$"
+        },
+        "filters": {
+          "description": "The filters the page opens with, as conditions joined by `&amp;`, such as `distance=..50&amp;star=red,orange`. `size` and `light` (× Earth’s), `distance` (light-years), `orbit` (days) and `found` (the year) take `low..high`: from the low number up to the high one, which is itself left out, except that `found` takes in both years. Either number may be left out. `star` takes any of `red,orange,yellow,white,blue`, and `how` any of `dimmed,tugged,timed,pictured,other`. `name` takes part of a name and comes last. The reader can change these filters, and what they set stays until a revision changes this attribute.",
+          "type": "string",
+          "pattern": "^(?!&)(all|((^|&)(star=(red|orange|yellow|white|blue)(,(red|orange|yellow|white|blue))*|how=(dimmed|tugged|timed|pictured|other)(,(dimmed|tugged|timed|pictured|other))*|(size|light|distance|orbit|found)=([0-9]*[.]?[0-9]+)?[.][.]([0-9]*[.]?[0-9]+)?))*((^|&)name=[^&]+)?)$"
+        },
+        "labels": {
+          "description": "The planets to label with their names on the chart, spelled as in `filters`: `size=0.8..1.25&amp;light=0.25..1.6` names the twelve most like Earth, and `name=TRAPPIST-1` that star’s seven. A white ring marks each of them that the reader’s filters leave. Names go to the 40 nearest us, beside the dot or on a line from it, and a planet with no free space near it keeps only its ring.",
+          "type": "string",
+          "pattern": "^(?!&)(all|((^|&)(star=(red|orange|yellow|white|blue)(,(red|orange|yellow|white|blue))*|how=(dimmed|tugged|timed|pictured|other)(,(dimmed|tugged|timed|pictured|other))*|(size|light|distance|orbit|found)=([0-9]*[.]?[0-9]+)?[.][.]([0-9]*[.]?[0-9]+)?))*((^|&)name=[^&]+)?)$"
         }
       },
       "required": ["id", "source"]

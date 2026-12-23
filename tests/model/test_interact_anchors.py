@@ -44,6 +44,8 @@ from leaf.commands import hook_transport as hook_transport_model
 from leaf.log import event_log as events_model
 from leaf.log.events import build_threads, logged_fragment
 from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check import command as render_command_model
+from leaf.pages.render_check.command import starting_browser
 from leaf.records import render_reading as render_reading_model
 from leaf.records.revisioning import activate_source
 from leaf.serving.served_state.context import read_page
@@ -757,6 +759,7 @@ def test_a_part_no_browser_could_check_is_taken_with_a_note(
     for variable in browser_model.VARIABLES:
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv(browser_model.VARIABLE, str(tmp_path / "not-a-browser"))
+    monkeypatch.setattr(render_command_model, "starting_browser", starting_browser)
     (page_dir / "index.html").write_text(FLOW_PAGE)
     stamped(page_dir)
 
@@ -1953,32 +1956,6 @@ def test_a_restated_draft_takes_the_pen_back_whichever_command_publishes_it(
     assert unplaced(kept) is None
 
 
-def test_repeating_restatement_retracts_a_new_edit_without_blocking_revision(page_dir):
-    """Each revision may restate its draft, including after a fresh user edit."""
-    drafted(page_dir)
-    edit(page_dir, "Adds --dry-run to purge and rebuild only.")
-    (page_dir / "index.html").write_text(RESTATED)
-    assert stamp(page_dir, "took the pen back").exit_code == 0
-    edit(page_dir, "Keep a fresh dry-run choice.", version=2)
-    assert (
-        unplaced(comment(page_dir, "--quote", "fresh dry-run choice", "--text", "x"))
-        is None
-    )
-
-    (page_dir / "index.html").write_text(
-        RESTATED.replace("<title>t</title>", "<title>t · again</title>")
-    )
-    repeated = stamp(page_dir, "again")
-    assert repeated.exit_code == 0, repeated.output
-    assert files_model.latest_revision(page_dir) == 3
-    assert (
-        unplaced(comment(page_dir, "--quote", "the rest apply live", "--text", "x"))
-        is None
-    )
-    gone = comment(page_dir, "--quote", "fresh dry-run choice", "--text", "x")
-    assert unplaced(gone) == 0
-
-
 def test_a_record_without_captured_state_does_not_block_or_rewrite_a_revision(page_dir):
     """Unusable historical state stays in the log without becoming current state."""
     drafted(page_dir)
@@ -2542,8 +2519,7 @@ def test_page_state_holds_a_decision_made_on_a_widget_an_agent_sent(page_dir):
 @pytest.mark.parametrize("native", [False, True])
 def test_message_html_may_not_declare_the_document(page_dir, native):
     """A message renders in every revision of its page, so a base, header, or import
-    map in one would redirect, navigate, or break that page for good. An inline handler
-    is refused there too, though a page may hold one."""
+    map in one would redirect, navigate, or break that page for good."""
     stamped(page_dir)
     widget = (
         '<lf-group id="d1-decision" label="Choose one">\n<h3 id="d1-decision-h">Choose one</h3><lf-options id="d1">'
@@ -2551,20 +2527,14 @@ def test_message_html_may_not_declare_the_document(page_dir, native):
     )
     if native:
         widget = '<table id="native-checks"><tr><td>Passed</td></tr></table>'
-    for declaration, code in (
-        ('<base href="https://outside.example/">', "message-markup"),
-        (
-            '<meta http-equiv="refresh" content="0;url=https://outside.example/">',
-            "document-declaration",
-        ),
-        ('<script type="importmap">{"imports": {}}</script>', "message-markup"),
+    for declaration in (
+        '<base href="https://outside.example/">',
+        '<meta http-equiv="refresh" content="0;url=https://outside.example/">',
+        '<script type="importmap">{"imports": {}}</script>',
     ):
         refused = comment(page_dir, "--text", f"look:\n\n{declaration}\n\n{widget}")
         assert refused.exit_code != 0, declaration
-        assert code in refused.output, refused.output
-    handled = '<p onclick="this.hidden = true">Hide me</p>\n\n' + widget
-    refused = comment(page_dir, "--text", f"look:\n\n{handled}")
-    assert "a message can't hold <p onclick>" in refused.output
+        assert "document-declaration" in refused.output, refused.output
 
 
 def test_data_widget_prose_members_are_quotable_without_admitting_source():

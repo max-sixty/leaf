@@ -70,6 +70,11 @@ from leaf.source.revision_artifact import read_revision
 RevisionReader = Callable[[int], SourceReading]
 
 
+# Bound what an event says of a whole element it names or a thread stands on, so an agent
+# sees what a bare id points at without pulling a multi-KB element, such as a form.
+SECTION_EXCERPT_CHARS = 400
+
+
 def _nodes(content: list):
     for node in content:
         if not isinstance(node, str):
@@ -329,10 +334,12 @@ class ActionWords:
         (`_voice`). A child a user wrote says the words its creating action gave
         it, and its sender encloses it. An element that only encloses another named
         one is left out: its words repeat theirs, and a list would otherwise travel
-        whole with every row pressed in it."""
+        whole with every row pressed in it. A longer element, such as a form, says an
+        excerpt. An action that sets its widget's words (`rewrite`) says nothing: the
+        document holds the words it replaced, which would read as words that stand."""
         event, depends = self._voice(event)
         document = self._document(event)
-        if document is None:
+        if document is None or rewrite(event) is not None:
             return {}
         named = {
             identity: said
@@ -351,7 +358,7 @@ class ActionWords:
             enclosing.add(event["widget"])
         return {
             **{
-                identity: element.words
+                identity: fitted(element.words, SECTION_EXCERPT_CHARS)
                 for identity, element in named.items()
                 if element.words and identity not in enclosing
             },
@@ -417,15 +424,17 @@ class ActionWords:
         element = document.element(identity)
         return (
             element.name
-            or (element.said.words if element.said else "")
+            or fitted(element.said.words if element.said else "", SECTION_EXCERPT_CHARS)
             or self._created(event, identity)
             or identity
         )
 
 
-# Bound excerpts attached to threads on a whole element without a quote so an agent
-# sees what a bare element id points at without pulling a multi-KB element.
-SECTION_EXCERPT_CHARS = 400
+def rewrite(event: dict) -> str | None:
+    """The words an action sets as its widget's own, as saving a draft does, or None."""
+    state = (event.get("meaning") or {}).get("state") or {}
+    sets = (state.get("record") or {}).get("kind") == "body"
+    return event["detail"]["value"] if sets else None
 
 
 def _placing_message(thread: dict, element: str) -> dict | None:

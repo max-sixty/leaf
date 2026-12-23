@@ -17,8 +17,8 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.app_server import AppServerRequestRejected
-from leaf.agents.delivery import inline_context
-from leaf.agents.thread import post_reply
+from leaf.agents.delivery import answer_addresses, inline_context
+from leaf.agents.thread import post_answer, post_reply
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
 from leaf.records.event_contracts import hand_over
@@ -270,8 +270,8 @@ def test_notifications_before_start_response_reach_the_turn_follower(
     )
     monkeypatch.setattr(
         website_server,
-        "open_app_server_delivery",
-        lambda *args: "leaf-turn",
+        "record_taken",
+        lambda *args: [page_dir],
     )
     monkeypatch.setattr(
         website_server, "next_unaccepted_agent_event", lambda *args, **kwargs: None
@@ -460,6 +460,54 @@ def test_the_follower_records_each_item_of_its_turn_without_its_content(
     assert socket.closed
 
 
+def test_a_rate_limit_that_holds_a_turn_up_is_said_until_the_agent_speaks(page_dir):
+    """The first refusal says it on each comment the turn still owes, and later ones
+    leave that line standing. Once the agent's own line has replaced it, the next refusal
+    says it again. A refusal that ends the turn, or another fault Codex retries, says
+    nothing."""
+    _, waiting = [
+        append_event(page_dir, {"kind": "comment", "author": "user", "text": text})
+        for text in ("edit the page", "and the title")
+    ]
+    prepared = website_server.prepare_codex_delivery(
+        page_dir, website_server.website_harness("hosted-thread", os.getpid())
+    )
+    turn = hosted_follower(
+        website_server.WebsiteCodexHarness("codex"), page_dir, prepared
+    )
+    turn.begin()
+    [first, _] = answer_addresses(prepared.payload)
+    post_answer(first["ref"], "Edited.")
+
+    def refused(status=429, retried=True):
+        info = {"responseStreamDisconnected": {"httpStatusCode": status}}
+        error = {"message": "Reconnecting... 1/30", "codexErrorInfo": info}
+        return {"method": "error", "params": {"willRetry": retried, "error": error}}
+
+    message = {"id": "item-1", "type": "agentMessage", "phase": "commentary"}
+    spoken = {
+        "method": "item/completed",
+        "params": {
+            "completedAtMs": 1_000,
+            "item": message | {"text": "I'll shorten it."},
+        },
+    }
+
+    def said_after(*messages):
+        before = len(read_events(page_dir))
+        for message in messages:
+            turn.observe(message)
+        return [(e["parent"], e["text"]) for e in read_events(page_dir)[before:]]
+
+    line = (waiting["id"], website_server.CROWDED)
+    assert said_after(refused(status=None), refused(status=503)) == []
+    assert said_after(refused(retried=False)) == []
+    assert said_after(refused()) == [line]
+    assert said_after(refused()) == []
+    assert said_after(spoken) == [(waiting["id"], "I'll shorten it.")]
+    assert said_after(refused(), refused()) == [line]
+
+
 def test_a_stream_that_goes_silent_ends_its_turn_like_a_dropped_one(
     page_dir, monkeypatch
 ):
@@ -577,11 +625,11 @@ def test_an_invalid_source_still_releases_a_finished_website_turn(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    accept_in_turn("hosted-thread")
+    accept_in_turn(prepared, "hosted-thread")
     (page_dir / "index.html").write_text("<main>unfinished")
 
     with pytest.raises(ValueError):
@@ -639,11 +687,11 @@ def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    accept_in_turn("hosted-thread")
+    accept_in_turn(prepared, "hosted-thread")
     post_reply(
         page_dir,
         {"parent": comment["id"], "responds": comment["id"]},
@@ -673,15 +721,15 @@ def test_an_old_website_completion_does_not_close_the_new_leaf_turn(page_dir):
         {"kind": "comment", "author": "user", "text": "first"},
     )
     harness = website_server.website_harness("hosted-thread", os.getpid())
-    website_server.prepare_codex_delivery(page_dir, harness)
-    accept_in_turn("hosted-thread", "old-app-turn")
+    prepared = website_server.prepare_codex_delivery(page_dir, harness)
+    accept_in_turn(prepared, "hosted-thread", "old-app-turn")
     website_server.close_session_turn("hosted-thread")
     second = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "second"},
     )
-    website_server.prepare_codex_delivery(page_dir, harness)
-    accept_in_turn("hosted-thread", "new-app-turn")
+    prepared = website_server.prepare_codex_delivery(page_dir, harness)
+    accept_in_turn(prepared, "hosted-thread", "new-app-turn")
 
     website_server.WebsiteCodexHarness("codex")._finish_turn(
         page_dir,

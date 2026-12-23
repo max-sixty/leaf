@@ -27,6 +27,12 @@ import { effectUiAdaptations } from "../../build/vendor.mjs";
 import { served, typescriptSource } from "../served-paths.mjs";
 
 GlobalRegistrator.register({ url: "https://leaf.test/" });
+// happy-dom says a script drives it, and Leaf counts nothing such a browser shows as read
+// (transport/person-reading.js). A test drives the page as its user does.
+Object.defineProperty(window.Navigator.prototype, "webdriver", {
+  configurable: true,
+  get: () => false,
+});
 // happy-dom does not implement custom element states. These tests inspect DOM
 // ownership rather than :state() styling, so keep the native state's set semantics.
 HTMLElement.prototype.attachInternals ??= function () {
@@ -37,6 +43,16 @@ HTMLElement.prototype.attachInternals ??= function () {
 Element.prototype.setHTMLUnsafe ??= function (html) {
   this.innerHTML = html;
 };
+// happy-dom answers `nodeName` on each kind of node and "" on `Node` itself, whose
+// getter DOMPurify reads every node by.
+Object.defineProperty(Node.prototype, "nodeName", {
+  configurable: true,
+  get() {
+    let kind = Object.getPrototypeOf(this);
+    while (!Object.hasOwn(kind, "nodeName")) kind = Object.getPrototypeOf(kind);
+    return kind === Node.prototype ? "" : Reflect.get(kind, "nodeName", this);
+  },
+});
 // happy-dom assigns a host's children to its slots, by name or by `assign()`, but
 // answers no `assignedSlot`, so the runtime's climb through the rendered tree
 // (`renderedParent`) would pass every slot by. A node's slot is the one in its parent's
@@ -214,8 +230,8 @@ for (const [name, read] of Object.entries({
   offsetTop: () => 0,
   pageLeft: () => scrollX,
   pageTop: () => scrollY,
-  width: () => innerWidth,
-  height: () => innerHeight,
+  width: () => document.documentElement.clientWidth,
+  height: () => document.documentElement.clientHeight,
   scale: () => 1,
 }))
   Object.defineProperty(viewport, name, { configurable: true, get: read });

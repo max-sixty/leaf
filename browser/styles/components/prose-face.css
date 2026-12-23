@@ -16,8 +16,9 @@
 
 /* A table's columns hold what is in them, and the space between two of them is
  * one gutter wide. display:block shrink-wraps the grid inside a block box so a table
- * takes the measure only when its content asks for it, wraps its cells when the content
- * asks for more, and scrolls inside itself when even wrapping can't fit. */
+ * takes the measure only when its content asks for it, wraps its cells, all but a
+ * right-aligned figure's, when the content asks for more, and scrolls inside itself when
+ * even wrapping can't fit. */
 table {
   display: block;
   overflow: auto hidden;
@@ -63,6 +64,8 @@ caption {
   position: sticky;
   --lf-head-inset: 0px;
   inset-inline: 0;
+  box-sizing: border-box;
+  padding-inline-end: var(--lf-more-fade, 24px);
 }
 
 /* The marks of a row or a cell stand inside its own box so the scrolling table never
@@ -102,6 +105,10 @@ td {
 th:where(:not([align])),
 td:where(:not([align])) {
   text-align: start;
+}
+
+td[align="right"] {
+  white-space: nowrap;
 }
 
 /* #region editorial */
@@ -332,6 +339,11 @@ summary {
   cursor: pointer;
   font-weight: 600;
   font-size: var(--lf-t-5);
+}
+@media screen and (pointer: coarse) {
+  summary {
+    min-block-size: var(--lf-aim-floor);
+  }
 }
 
 dl {

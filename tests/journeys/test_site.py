@@ -32,6 +32,7 @@ from in_page import thread_reading
 # The suite's own page primitives, so a navigation here waits on what every other
 # navigation waits on. tests/AGENTS.md, "Waits".
 from interact_support import (
+    composed_sheet,
     running_http_server,
     stored_file,
     wait_for,
@@ -71,15 +72,15 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check import version as render_check_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
+from leaf.serving.http_assets import resource_response
 from leaf.source import data as data_model
 from leaf.source import file_bindings
-from leaf.source import layer as layer_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.layer import selected_layer
 from leaf.source.passages import enclosing_ids
 from leaf.source.registry.storage import layer_packages, layer_record
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.revision_artifact import read_artifact
+from leaf.source.revision_artifact import Resource, read_artifact
 from leaf.source.structure import SourceDocument
 from leaf_dev.browser import (
     PANEL_THREAD,
@@ -101,6 +102,7 @@ from leaf_dev.in_page import threads_in_panel
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import authored_markup, read_event_lines, source_packages
 from leaf_dev.website import asset_site
+from leaf_website import HOSTED_PACKAGE
 from leaf_website import server as website_server
 
 ROOT = Path(__file__).parents[2]
@@ -237,16 +239,16 @@ class ReleasedAssetEndpoint(website_server.WebsitePageEndpoint):
             ).resolve()
             if not file.is_relative_to(self.asset_tree) or not file.is_file():
                 return self.not_found()
-            ctype = schema_model.CONTENT_TYPES[file.suffix]
-            if ctype not in schema_model.BINARY_TYPES:
-                ctype += "; charset=utf-8"
-            response = self.content(200, ctype, file.read_bytes())
+            response = resource_response(
+                Resource(file.read_bytes(), schema_model.CONTENT_TYPES[file.suffix])
+            )
             layer = page["layer"]
             assert isinstance(layer, str)
             assert self.release is not None
             response.headers.update(
                 {
                     "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Headers": "*",
                     "Access-Control-Expose-Headers": "*",
                     "Leaf-Layer": layer,
                     "Leaf-Release": self.release,
@@ -318,7 +320,8 @@ def opened(page, url):
 
 
 def test_product_pages_select_the_sources_packages(site):
-    """Publication and local previews compose the product source's same layer."""
+    """A published page composes the layer its source selects, as a local preview does,
+    with the package that says how the site's agent answers."""
     for page in product_sources():
         target = site_build.product_page(site, page.name)
         source_markup = page.read_text()
@@ -328,7 +331,7 @@ def test_product_pages_select_the_sources_packages(site):
             value
             if re.fullmatch(schema_model.HTML_NAME, value)
             else f"./{schema_model.PACKAGES_DIR}/{Path(value).name}"
-            for value in source_packages(page)
+            for value in (*source_packages(page), HOSTED_PACKAGE)
         ], page.name
 
 
@@ -368,7 +371,7 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
     """A website example uses the authored example's layout layer."""
     monkeypatch.chdir(ROOT)  # resolve project-relative package selections
     package = DOCS / "package"
-    context_theme = layer_model.stylesheet(package / "overrides.css", package).rstrip()
+    context_theme = composed_sheet(package / "overrides.css", package).rstrip()
     for source in published_pages():
         record = layer_record(site / "examples" / source.stem)
         assert record is not None
@@ -520,7 +523,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     ]
     for name in gallery["revisions"]:
         assert (assets / "examples" / "feature-gallery" / "revisions" / name).is_dir()
-    assert manifest["protocol"] == kernel_protocol()
+    assert manifest["scope"].startswith(f"{kernel_protocol()}.")
     assert manifest["drafts_format"] == DRAFTS.format
     assert (
         gallery["state"]
@@ -679,6 +682,9 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
 
         for name in ("events.jsonl", schema_model.LAYER_FILE):
             assert (page_dir / name).is_file(), f"{source.name}: no {name}"
+        assert (layer_packages(page_dir) or [])[-1:] == [
+            f"./{schema_model.PACKAGES_DIR}/{Path(HOSTED_PACKAGE).name}"
+        ], source.name
         # The layer and runtime are the serving Leaf's, which the release publishes
         # beside each revision rather than the page holding them
         # (`runtime_selection`).
@@ -900,7 +906,7 @@ def test_a_document_on_a_dead_release_asks_for_one_replacement(served_example, b
     page.route(url, answer)
     page.route(url + "?*", answer)
     page.goto(url, wait_until="load")
-    banner = page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+    banner = page.get_by_text("Leaf couldn't start. This page reloads when it can.")
     expect(banner).to_be_visible()
     holding(page, rounds, 3, "three probe rounds from the replacement document")
     assert len(documents) == 2, documents
@@ -967,7 +973,7 @@ def test_a_page_that_starts_after_a_fault_takes_its_notice_back(
     page.add_init_script(COUNT_PROBES)
 
     page.goto(url, wait_until="load")
-    notice = page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+    notice = page.get_by_text("Leaf couldn't start. This page reloads when it can.")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     # The supervisor took the fault, so its probe has been asking.
     expect(page.locator("html")).to_have_attribute(
@@ -1038,7 +1044,7 @@ def test_a_probe_in_flight_leaves_a_page_that_started_alone(served_example, brow
     page.wait_for_function("() => window.__lfProbes.handled >= 1")
     assert len(documents) == 1, documents
     expect(
-        page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+        page.get_by_text("Leaf couldn't start. This page reloads when it can.")
     ).to_have_count(0)
     take_browser_errors(page)
 
@@ -1208,7 +1214,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
         wait_until_ready(page)
         assert page.evaluate("document.compatMode") == "CSS1Compat", name
         source = document.read_text(encoding="utf-8")
-        expected_title = SourceDocument(source).authoring.title.strip()
+        expected_title = SourceDocument(source).title
         assert expected_title
         assert page.title() == expected_title, name
         # The page's own heading, in its header: a Markdown preview on the page draws

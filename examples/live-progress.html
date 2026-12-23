@@ -8,6 +8,7 @@
     />
     <style>
       main {
+        overflow-wrap: break-word;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         gap: var(--lf-sp-4) var(--lf-sp-5);
@@ -72,6 +73,7 @@
 
       #lp-body {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: var(--lf-sp-4);
         align-content: start;
         container-type: inline-size;
@@ -116,17 +118,12 @@
         inline-size: 100%;
       }
 
-      #lp-checks-table td,
-      #lp-owners th[scope="row"] {
+      #lp-checks-table td {
         white-space: nowrap;
       }
 
       #lp-checks-table tr.check-fail {
         background: color-mix(in oklch, var(--lf-danger-tint) 45%, transparent);
-      }
-
-      #lp-checks-table tr.check-fail th[scope="row"] {
-        box-shadow: inset 3px 0 0 var(--lf-danger);
       }
 
       #lp-checks-table tr.check-fail th,
@@ -144,6 +141,7 @@
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
         gap: var(--lf-sp-4);
         align-items: start;
+        overflow-wrap: anywhere;
       }
 
       @container (width < 42rem) {
@@ -633,16 +631,20 @@
           </p>
           <lf-options id="lp-rollback">
             <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
-              <small class="lf-tag warn">immediate</small>
               <strong>Roll back to <code>checkout-v1</code></strong>
-              New checkouts go back to v1 within a minute. We fix the export and start
-              the release again tomorrow.
+              <small class="lf-tag warn">immediate</small>
+              <p>
+                New checkouts go back to v1 within a minute. We fix the export and start
+                the release again tomorrow.
+              </p>
             </lf-option>
             <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
-              <small class="lf-tag">about 7 minutes</small>
               <strong>Hold at 25% until 14:32</strong>
-              The ledger agent keeps tracing the order. If it hasn’t found the row by
-              then, I’ll roll back.
+              <small class="lf-tag">about 7 minutes</small>
+              <p>
+                The ledger agent keeps tracing the order. If it hasn’t found the row by
+                then, I’ll roll back.
+              </p>
             </lf-option>
           </lf-options>
         </lf-group>

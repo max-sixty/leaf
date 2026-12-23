@@ -299,7 +299,13 @@ test("a pin with no clear seat covers a drawing before any words", () => {
     false,
     false,
     { cover, controls: [], beside: () => false },
-    { size: 44, gap: 4, inset: 0, bounds: box(4, -Infinity, 386, Infinity) },
+    {
+      size: 44,
+      gap: 4,
+      inset: 0,
+      bounds: box(4, -Infinity, 386, Infinity),
+      lane: box(8, 0, 11, 0),
+    },
   );
   const row = (words) =>
     pin({
@@ -384,6 +390,7 @@ test("a seat beside its subject is offered only where no other block stands leve
       gap: 4,
       inset: 0,
       bounds,
+      lane: box(8, 0, 11, 0),
     });
   const corner = box(304, 600, 348, 644);
   const afterWord = box(274, 627, 318, 671);
@@ -411,7 +418,13 @@ test("a block's below seat is omitted when its bottom lies past floor", () => {
   const tall = [box(24, 100, 300, 900)];
   const home = box(256, 100, 300, 144);
   const room = { cover: [], controls: [], beside: () => false };
-  const space = { size: 44, gap: 4, inset: 0, bounds: box(0, 0, 400, 1000) };
+  const space = {
+    size: 44,
+    gap: 4,
+    inset: 0,
+    bounds: box(0, 0, 400, 1000),
+    lane: box(8, 0, 11, 0),
+  };
   assert.equal(
     seatsBy(tall, home, false, false, room, { ...space, floor: 500 }).after[1],
     null,
@@ -537,8 +550,8 @@ test("rail packing preserves already held pin footprints", () => {
 test("a pin read before a scroll and a move of its target moves every field that stands on the page", () => {
   // The layout seats a row from the pin an earlier pass prepared, carried by the scroll
   // since and by its target's move across the page (margin-layout.js, `seatings`): each
-  // field read off the page moves with both, its bounds, the window's and the page's
-  // edges, with the scroll alone, and every other field stays as it was.
+  // field read off the page moves with both, its bounds' sides, which keep it from
+  // widening the page, with the scroll alone, and every other field stays as it was.
   const at = (left, top) => box(left, top, left + 44, top + 44);
   const moved = (left, top) => at(left + 13, top - 250 + 40);
   const read = {
@@ -560,7 +573,7 @@ test("a pin read before a scroll and a move of its target moves every field that
       open: 140,
     },
     folded: true,
-    bounds: box(4, -Infinity, 386, Infinity),
+    bounds: box(4, 15, 386, 65),
   };
   assert.deepEqual(shiftedPin(read, { x: 13, y: -250 }, { x: 0, y: 40 }), {
     came: 3,
@@ -586,7 +599,7 @@ test("a pin read before a scroll and a move of its target moves every field that
       open: 140,
     },
     folded: true,
-    bounds: box(17, -Infinity, 399, Infinity),
+    bounds: box(17, -195, 399, -145),
   });
 });
 
@@ -621,6 +634,7 @@ test("a block's above seat slides left past a corner control while keeping its i
     gap: 4,
     inset: 0,
     bounds: box(4, -Infinity, 386, Infinity),
+    lane: box(8, 0, 11, 0),
   };
   const seats = seatsBy(
     target,
@@ -686,6 +700,50 @@ test("asideOf stays within the target span, while outsideLeft preserves a left g
   assert.deepEqual(seatOf(withGutter).get("card").rect, leftGutter);
 });
 
+test("a seat before its target stands clear of the bars' lane", () => {
+  // A 32px price, its pin 31px wide, with the lane 14px off its start edge.
+  const price = [box(340, 145, 372, 172)];
+  const home = box(338, 145, 369, 171);
+  const seats = (lane, { edge = 4, right = 800, passage = false, standing } = {}) =>
+    seatsBy(
+      price,
+      home,
+      false,
+      passage,
+      { cover: [], beside: (rect) => Boolean(standing && overlaps(standing, rect)) },
+      { size: 31, gap: 5, inset: 0, bounds: box(edge, 0, right, 400), lane },
+    );
+  const left = seats({ left: 323, right: 326 });
+  assert.deepEqual(left.outsideLeft, box(287, 145, 318, 171));
+  assert.deepEqual(left.before, [box(377, 145, 408, 171)]);
+  // A gutter with no room past the lane keeps the seat by its words.
+  assert.deepEqual(
+    seats({ left: 323, right: 326 }, { edge: 290 }).outsideLeft,
+    box(304, 145, 335, 171),
+  );
+  // In right-to-left text the lane stands past the right edge.
+  const right = seats({ left: 386, right: 389 });
+  assert.deepEqual(right.outsideLeft, box(304, 145, 335, 171));
+  assert.deepEqual(right.before, [box(394, 145, 425, 171)]);
+  // A passage deep in its line stands far from its block's lane, so its seat keeps by it.
+  const far = seats({ left: 10, right: 13 });
+  assert.deepEqual(far.outsideLeft, box(304, 145, 335, 171));
+  // A narrow first cell between a cell and its table's lane keeps its own side: a pin
+  // past it would read as that cell's.
+  const cellLeft = box(316, 145, 336, 172);
+  assert.equal(
+    seats({ left: 304, right: 307 }, { standing: cellLeft }).outsideLeft,
+    null,
+  );
+  const cellRight = box(376, 145, 396, 172);
+  assert.deepEqual(seats({ left: 405, right: 408 }, { standing: cellRight }).before, [
+    null,
+  ]);
+  // A passage's seat the window's edge would hold on the lane isn't offered.
+  const cut = seats({ left: 386, right: 389 }, { right: 410, passage: true });
+  assert.deepEqual(cut.before, [null]);
+});
+
 test("a pin sliding left past a corner control vertically aligns with that control", () => {
   // A tall home at y=100..144 beside a 22px corner control at y=106..128: the slid pin
   // centers on the control's midline (y=117 => 95..139, clamped inside span.top=100).
@@ -735,6 +793,7 @@ test("a block's above seat slides left past any cover, not only controls", () =>
     gap: 4,
     inset: 0,
     bounds: box(4, -Infinity, 386, Infinity),
+    lane: box(8, 0, 11, 0),
   };
   const seats = seatsBy(
     target,

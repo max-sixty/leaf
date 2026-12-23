@@ -10,11 +10,11 @@
    gesture, the press that matters most next, such as the next open thread after a
    Resolve or the undo that takes a gesture back (records/thread/folding.js, `nextStep`; records/undo.js,
    `offerUndo`), and with news, the press that shows what it reports, as Show changes
-   does for the changes since the version the user last saw (host/since-seen.js). The
+   does for the changes since the user last saw the page (host/since-seen.js). The
    floating panel's field says the press at its end, after the words, as "Resolved “One
    reconnect in about 40” … Next thread t". The press names a command (`command`),
    whose press it makes unless it brings its own `run`, as Show changes compares with
-   the version the user last saw under Compare's keys (host/since-seen.js). It names none
+   the revision they are counted from under Compare's keys (host/since-seen.js). It names none
    while no command would make its press, as Undo names ⌘Z only while ⌘Z would take
    the gesture its notice reports (records/undo.js, `offerUndo`). The field's end shows
    the press under the shared field-end rule (panel/field-readings.ts, `end`). The live
@@ -94,6 +94,9 @@ export type NoticePress = {
   action: string;
   command: string | null;
   run?: () => unknown;
+  // Whether the press acts the same wherever the user stands, as Open latest does, so
+  // it stands where none of its keys would make it, as its word alone.
+  anywhere?: boolean;
   tone?: "user" | "thread";
   stands: NoticePremise;
 };

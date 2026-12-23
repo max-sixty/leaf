@@ -64,9 +64,9 @@ def test_inline_sample_choices_use_parent_state_and_undo(browser, serve):
         ),
     )
     sample = page.locator("#working")
-    # A working sample wears no note; a quoted one says "quoted".
+    # A working sample is noted "sample", a quoted one "quoted".
     note = "sample => getComputedStyle(sample, '::before').content"
-    assert sample.evaluate(note) == "none"
+    assert sample.evaluate(note) == '"sample"'
     assert page.locator("#quoted").evaluate(note) == '"quoted"'
     expect(sample.locator("iframe")).to_have_count(0)
     expect(page.locator("#quoted").get_by_role("checkbox")).to_have_count(0)
@@ -95,13 +95,13 @@ def test_a_press_on_a_playground_control_takes_the_ring_off_its_sample(browser, 
 <h1>Ring playground</h1>
 <lf-group id="ring-ask" label="Which ring?">
 <h2 id="ring-ask-h">Which ring?</h2>
-<lf-playground id="ring-playground">
-  <aside>
+<lf-playground id="ring-playground" controls="top">
+  <form>
     <fieldset id="ring"><legend>Ring</legend>
       <label><input type="radio" name="ring" value="thin" checked> Thin</label>
       <label><input type="radio" name="ring" value="thick"> Thick</label>
     </fieldset>
-  </aside>
+  <button>Use these settings</button></form>
   <lf-sample id="ring-sample" label="ring sample">
     <template id="ring-page" data-sample>
       <button id="child-button" type="button">The current location</button>

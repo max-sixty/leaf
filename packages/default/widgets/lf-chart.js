@@ -7,13 +7,15 @@
  * sequenced step/dismiss requests so each pointer or key move completes in one pass.
  * A failed drawing shows its diagnostic over its source.
  *
- * Keys and focus name the point they reached to Leaf's aim and comments. A pointer
- * names the datum of a bar or cell it is inside, or else the point the tooltip reads
- * while the pointer is on what Plot drew for it, a dot or an area, filled or not, or
- * within its reach: a circle round its ring and a band along its line, as wide as
- * `--lf-aim-floor` (chart.css). A pointer on an axis, a legend entry or a text the
- * chart draws names that part (chart-drawing.js). Anywhere else in the chart the
- * pointer names the whole chart, and so does `c` after a click there. The tooltip
+ * Keys, focus and a tap name the point they reached to Leaf's aim and comments. A pointer
+ * names the datum of a bar or cell it is inside, or else the point nearest it by Plot's
+ * pointer rule, while the pointer is on what Plot drew for that point, a dot or an
+ * area, filled or not, or within its reach: a circle round it and a band along its
+ * line, as wide as `--lf-aim-floor` (chart.css). It is read from where the pointer is
+ * rather than from the ring, since the keys, or focus coming back from a comment, move
+ * the ring while the pointer rests on a dot. A pointer on an axis, a legend entry or a
+ * text the chart draws names that part (chart-drawing.js). Anywhere else in the chart
+ * the pointer names the whole chart, and so does `c` after a click there. The tooltip
  * reaches farther, by Plot's pointer rule, so the reader can read a value from
  * anywhere in its column. A comment target with that reach would name a point almost
  * everywhere in the plot, and, since the chart keeps its point while the pointer
@@ -49,6 +51,7 @@ import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   AXIS,
+  axisName,
   ChartDrawing,
   compile,
   LEGEND,
@@ -66,6 +69,7 @@ import {
 } from "./chart-points.js";
 
 
+
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
@@ -75,7 +79,6 @@ const sourceOf = (value                           ) =>
 const PlotInfo = Schema.Struct({
   axis: Schema.Literals(["x", "y"]),
   lengths: Schema.Array(Schema.Number),
-  height: Schema.Number,
 });
 // The arrows along the plotted axis step through a series' points, and the arrows
 // across it change series.
@@ -179,8 +182,8 @@ function walkPlace(drawing              , landed       , ring        ) {
   };
 }
 
-// What put the ring on its point: the pointer, a Tab onto the chart, a key's step, or
-// focus a command placed, which shows the ring and no tooltip.
+// Whether the ring follows the pointer, stays where a tap, a Tab or a key put it, or marks
+// where a command placed focus, which shows no tooltip.
 
 
 const ChartSurface = Mount.makeStream(
@@ -247,7 +250,7 @@ const ChartSurface = Mount.makeStream(
           if (nextAt !== at) clearWalk();
           at = nextAt;
           by = nextBy;
-          drawing?.present(at, away);
+          drawing?.present(at);
           send(Message.TipChanged({ said: saidOf(at, by) }));
         };
         const settle = () => {
@@ -257,15 +260,13 @@ const ChartSurface = Mount.makeStream(
         };
         const draw = () => Queue.offerUnsafe(redraw, undefined);
         const room = sizeObserver(([entry]) => {
-          const box = entry?.contentRect;
-          const next = Math.round(box?.width ?? 0);
-          if (!box || !next || next === width) return;
-          width = next;
+          const across = Math.round(entry?.contentRect.width ?? 0);
+          const down = Math.round(entry?.contentRect.height ?? 0) || 400;
+          if (!across || (across === width && down === height)) return;
+          width = across;
+          height = down;
           if (drawing) draw();
           else {
-            // The box holds the height the chart states, or 400px (chart.css).
-            height = box.height || 400;
-            // The first drawing releases the reserved height.
             cancelRender(frame);
             frame = nextRender(draw);
           }
@@ -294,11 +295,10 @@ const ChartSurface = Mount.makeStream(
           // A move to where it stood is the browser's, as what covered the chart goes.
           const still = stood?.x === event.clientX && stood.y === event.clientY;
           // The pointer names a legend beside the drawing too, but reads points only
-          // over the drawing, and a finger, which rests on nothing, reads none.
+          // over the drawing.
           pointer = stood = { x: event.clientX, y: event.clientY };
-          if (still) return;
+          if (still || event.pointerType === "touch") return;
           if (
-            event.pointerType === "touch" ||
             !drawing ||
             !(event.target instanceof Node) ||
             !drawing.nodes.svg.contains(event.target)
@@ -323,6 +323,21 @@ const ChartSurface = Mount.makeStream(
           { signal, passive: true },
         );
         node.addEventListener("pointerleave", leave, { signal });
+        const touched = (event              ) => {
+          if (event.pointerType !== "touch" || !drawing) return;
+          const on =
+            (event.type === "pointermove" || event.type === "pointerup") &&
+            event.target instanceof Node &&
+            drawing.nodes.svg.contains(event.target);
+          select(on ? drawing.hit(event.clientX, event.clientY) : null, "kept");
+        };
+        for (const type of [
+          "pointerover",
+          "pointermove",
+          "pointerup",
+          "pointercancel",
+        ]         )
+          node.addEventListener(type, touched, { signal, passive: true });
 
         const unlistenFocus = host
           ? onCurrentLocation((target, cause) => {
@@ -336,15 +351,18 @@ const ChartSurface = Mount.makeStream(
                   return;
                 const targetPoint =
                   at ?? place ?? drawing.reading.series[0]?.[0] ?? null;
-                select(targetPoint, cause === "step" ? "focus" : "placed");
+                select(targetPoint, cause === "step" ? "kept" : "placed");
               });
             })
           : undefined;
         host?.addEventListener(
           "blur",
           () => {
-            if (at && by !== "pointer") place = at;
-            select(over ? at : null, "pointer");
+            if (by === "pointer") return;
+            place = at ?? place;
+            // The ring goes back to the pointer, on the point it is by now.
+            const under = over && pointer ? drawing?.hit(pointer.x, pointer.y) : null;
+            select(under && under !== away ? under : null, "pointer");
           },
           { signal },
         );
@@ -361,16 +379,18 @@ const ChartSurface = Mount.makeStream(
             },
             at: (target) => {
               if (!drawing) return null;
-              const near = at ?? away;
               // Focus on the chart, whose element holds the drawing, takes the point
               // the keys reached, or what the pointer is on unless the reader let its
-              // point go; the pointer takes what it is on.
-              if (!target.contains(node) || !target.matches(":focus"))
-                return drawing.partUnder(target, pointer, near);
+              // point go; the pointer takes what it is on, wherever the ring is, and
+              // along a line whose points stand far apart, the ring's point.
+              if (!target.contains(node) || !target.matches(":focus")) {
+                const near = pointer && drawing.hit(pointer.x, pointer.y);
+                return drawing.partUnder(target, pointer, near ?? at);
+              }
               if (by !== "pointer") return at && drawing.partAt(at);
               const under =
                 pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
-              return under ? drawing.partUnder(under, pointer, near) : null;
+              return under ? drawing.partUnder(under, pointer, at) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -380,7 +400,7 @@ const ChartSurface = Mount.makeStream(
               id.startsWith(POINT)
                 ? datumWords(id.slice(POINT.length))
                 : id.startsWith(AXIS)
-                  ? `${id.slice(AXIS.length)} axis`
+                  ? axisName(id.slice(AXIS.length))
                   : id.startsWith(LEGEND)
                     ? `legend, ${unwritten(id.slice(LEGEND.length))}`
                     : id.startsWith(TEXT)
@@ -415,14 +435,14 @@ const ChartSurface = Mount.makeStream(
             clearWalk();
             at = null;
             by = "pointer";
-            plot.present(null, away);
+            plot.present(null);
             return;
           }
           const landed = stepPoint(plot.reading, at ?? place, action.key);
           at = landed;
-          by = "key";
+          by = "kept";
           place = null;
-          plot.present(at, away);
+          plot.present(at);
           if (landed) {
             const walk = walkPlace(plot, landed, shown.ring);
             walked = true;
@@ -467,12 +487,24 @@ const ChartSurface = Mount.makeStream(
               legendHeight = 0;
             }
             const before = drawing;
-            const next = new ChartDrawing(
-              bundle,
-              compiled.body,
-              width,
-              height - legendHeight,
-            );
+            const { body } = compiled;
+            const drawn = (margins          ) => {
+              const plot = new ChartDrawing(
+                bundle,
+                body,
+                width,
+                height - legendHeight,
+                margins,
+              );
+              node.replaceChildren(plot.nodes.built);
+              return plot;
+            };
+            let next = drawn();
+            for (let redraws = 2; redraws; redraws--) {
+              const wider = next.widerMargins();
+              if (!wider) break;
+              next = drawn(wider);
+            }
             const again = (point              ) =>
               point && next.datum(POINT + datumOf(point));
             at = again(at);
@@ -481,8 +513,7 @@ const ChartSurface = Mount.makeStream(
             drawing = next;
             clearWalk();
             next.nodes.dot.id = shown.ring;
-            next.present(at, away);
-            node.replaceChildren(next.nodes.built);
+            next.present(at);
             const { axis, series } = next.reading;
             legend.disconnect();
             const hasLegend = next.nodes.built !== next.nodes.svg;
@@ -495,7 +526,7 @@ const ChartSurface = Mount.makeStream(
             });
             send(
               Message.Drawn({
-                info: { axis, lengths: series.map((run) => run.length), height },
+                info: { axis, lengths: series.map((run) => run.length) },
                 said: saidOf(at, by),
               }),
             );
@@ -574,12 +605,10 @@ export const Chart = Html.component({
   view: (h, { waiting, info, said, action }) => {
     const ring = h.id("point");
     const source = sourceOf(h.props.value);
-    const authoredHeight = Number(h.props.attrs?.["data-height"]);
-    const blockHeight = info ? info.height : authoredHeight > 0 ? authoredHeight : null;
+    const stated = Number(h.props.attrs?.["data-height"]);
     const drawing = h.div
       .class("lf-chart-drawing")
       .attr("data-lf-gen", "1")
-      .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
       .onMount(ChartSurface({ source, ring, action }));
     const hold = waiting && Busy(h, {});
     const tip =
@@ -592,6 +621,7 @@ export const Chart = Html.component({
     // The keys stand on the chart's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>
       root
+        .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
         // A chart with points to step through takes a stop of its own.
         .attr("tabindex", info?.lengths.length ? "0" : undefined)
         .children(

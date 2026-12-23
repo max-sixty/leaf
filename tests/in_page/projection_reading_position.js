@@ -111,13 +111,11 @@ export function placeThroughGrowth(
   return Math.round(subject.getBoundingClientRect().top - before);
 }
 
-let later                = null;
+let handed = false;
 
-/** At the handover of the region `host` holds, as its shift is announced and before
- *  its deferred restoration, scroll the page to `top` by wheel, as a trackpad gesture
- *  does. `laterReading` says where that left the page. */
-export function scrollAtHandover(host        , top        )       {
-  later = null;
+/** Note when the region `host` holds is handed to another scroller, for `handedOver`. */
+export function awaitHandover(host        )       {
+  handed = false;
   const stop = watchReadingRegionTransitions((transition) => {
     if (
       transition.phase !== "shift" ||
@@ -125,15 +123,11 @@ export function scrollAtHandover(host        , top        )       {
     )
       return;
     stop();
-    document.body.dispatchEvent(
-      new WheelEvent("wheel", { deltaY: 500, bubbles: true }),
-    );
-    scrollTo({ top, behavior: "instant" });
-    later = scrollY;
+    handed = true;
   });
 }
 
-/** Where the scroll `scrollAtHandover` armed left the page, or null before it ran. */
-export function laterReading()                {
-  return later;
+/** Whether the region `awaitHandover` watches has been handed over. */
+export function handedOver()          {
+  return handed;
 }

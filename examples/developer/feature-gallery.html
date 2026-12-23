@@ -571,9 +571,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
           <section id="bg-user-workflows">
             <h2>
               <strong>User workflows</strong
-              ><span class="bg-feature-detail"
-                >: permission and interface comments</span
-              >
+              ><span class="bg-feature-detail">: permission and design comments</span>
             </h2>
 
             <section id="bg-signoff">
@@ -668,7 +666,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
             <section id="bg-design-comments">
               <h3>
                 <strong>Design mode</strong
-                ><span class="bg-feature-detail">: comment on the interface</span>
+                ><span class="bg-feature-detail">: comment on the design</span>
               </h3>
               <p id="bg-design-guide">
                 Press <kbd>l</kbd>, then click <strong>Street map</strong>. Leaf opens a
@@ -1690,13 +1688,15 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <kbd>V</kbd>) names that version last seen and opens on it, and
               <kbd>v</kbd> presses its Compare to mark those changes; once you have seen
               them all it opens on the newest older version's, and Compare beside any
-              earlier version marks what changed since that one. Each block changed
-              since then has a green bar beside it and a Change entry; <kbd>h</kbd> and
-              <kbd>Shift</kbd>+<kbd>h</kbd> step through them, <kbd>g</kbd>
-              <kbd>H</kbd> hides them with the other annotations, and <kbd>g</kbd>
-              <kbd>V</kbd> <kbd>v</kbd> again takes them off. A revision that lands
-              while you watch flashes. While the agent is On it for a comment, an accent
-              bar stands beside the comment's block until it answers.
+              earlier version marks what changed since that one. Before the page has a
+              version, the notice counts from your last visit, which Versions lists with
+              a Compare of its own. Each block changed since then has a green bar beside
+              it and a Change entry; <kbd>h</kbd> and <kbd>Shift</kbd>+<kbd>h</kbd> step
+              through them, <kbd>g</kbd> <kbd>H</kbd> hides them with the other
+              annotations, and <kbd>g</kbd> <kbd>V</kbd> <kbd>v</kbd> again takes them
+              off. A revision that lands while you watch flashes. While the agent is On
+              it for a comment, an accent bar stands beside the comment's block until it
+              answers.
             </p>
           </section>
 
@@ -2432,8 +2432,7 @@ ask.click();</code></pre>
 <span class="line">    data = read(path)</span>
 <span class="line">    return <mark>data</mark></span></code></pre>
               <lf-code id="bg-code" lines="40-43,58-59" hi="41-42">
-                <pre><code class="language-python">
-def route(weather):
+                <pre><code class="language-python">def route(weather):
     if weather == "rain":
         return "covered terrace"
     return "courtyard"
@@ -2736,9 +2735,9 @@ gallery/
                   to the corresponding views.
                 </li>
                 <li>
-                  Narrow the window until the gallery's own tab names overflow, then
-                  page them with the edge arrows. With reduced motion, the move is
-                  immediate.
+                  Narrow the window until the gallery's own tab names no longer fit one
+                  row: they wrap onto another, with every name in view, and the strip
+                  scrolls away with the page instead of staying at the window's top.
                 </li>
               </ul>
               <lf-tabs id="bg-tabs">
@@ -2808,21 +2807,20 @@ gallery/
               </lf-sample>
               <h4 id="bg-overflow-tabs-heading">A rollout review in a narrow column</h4>
               <p id="bg-overflow-tabs-guide">
-                This review keeps six sections in one compact row, with the native
-                scrollbar hidden.
+                This review has six sections, more than one row of its column holds.
               </p>
               <ul id="bg-overflow-tabs-steps">
                 <li>
-                  Use the edge arrows, or swipe the row on a touch screen: more names
-                  come into view. The arrows disappear at an edge with no more names.
+                  Read the names: they wrap onto a second row, and every one shows.
                 </li>
                 <li>
-                  Focus a tab and press Left or Right: the section switches. Home and
-                  End reach the first and last.
+                  Focus a tab and press Left or Right: the section switches, going on
+                  from the end of one row to the start of the next. Home and End reach
+                  the first and last.
                 </li>
                 <li>
-                  Narrow the window: the selected name stays visible and its section
-                  stays open.
+                  Narrow the window: the names take more rows and the section stays
+                  open.
                 </li>
               </ul>
               <lf-tabs id="bg-rollout-tabs">
@@ -3208,17 +3206,17 @@ gallery/
                 </audio>
               </section>
               <p id="bg-shot-guide">
-                Sample labels invented content. Slider starts the comparison; drag its
-                divider to compare the same location. Choose Pair to see both run lists
-                at the same scale, and click either image to open its original. Resize
-                the window to inspect the paired layout. Pixels shows the changed
-                pixels; the … menu holds its color key, the scale choices and Outline
-                changes, which marks regions in Pair and Slider. Compare Fit with 100%:
-                scrolling either image in Pair at 100% moves both to the same location.
-                In Slider, a fully hidden image's label loses its shading. An outline
-                preserves the image's colors inside each border. The controls stay in
-                place across views and scales. Tab reaches the chosen view and each
-                other control, and the arrow keys choose the next view.
+                Sample labels invented content. Pair starts the comparison, with both
+                run lists whole at the same scale; click either image to open its
+                original. Resize the window to inspect the paired layout. Choose Slider
+                and drag its divider to compare the same location. Pixels shows the
+                changed pixels; the … menu holds its color key, the scale choices and
+                Outline changes, which marks regions in Pair and Slider. Compare Fit
+                with 100%: scrolling either image in Pair at 100% moves both to the same
+                location. In Slider, a fully hidden image's label loses its shading. An
+                outline preserves the image's colors inside each border. The controls
+                stay in place across views and scales. Tab reaches the chosen view and
+                each other control, and the arrow keys choose the next view.
               </p>
               <lf-shot
                 id="bg-shot"
@@ -3227,16 +3225,16 @@ gallery/
                 after="/media/a99a1b63048502d0.png"
               ></lf-shot>
               <p id="bg-shot-pair-guide">
-                This pair opens in Pair, which its author chose with
-                <code>view="pair"</code>: the status column sits left of the middle,
-                where Slider's divider would show only the current frame until a click.
-                <code>before-label="Current"</code> and
+                This pair opens with its changes outlined, which its author chose with
+                <code>outlines</code>: amber where a picture changed, and the accent
+                color where content only moved. Outline changes in the … menu turns the
+                outlines off. <code>before-label="Current"</code> and
                 <code>after-label="Proposed"</code> name the two states over their
                 frames.
               </p>
               <lf-shot
                 id="bg-shot-pair"
-                view="pair"
+                outlines
                 before-label="Current"
                 after-label="Proposed"
                 alt="a sample run list with and without a status column"
@@ -3256,13 +3254,15 @@ gallery/
               ></lf-shot>
               <p id="bg-shot-focus-guide">
                 This pair opens on the run list's first columns at the size they had in
-                the browser, its divider where the Status column begins:
+                the browser, in Slider, which its author chose with
+                <code>view="slider"</code>, its divider where the Status column begins:
                 <code>density="2"</code> says the captures were taken at 2×, and
                 <code>focus="0 92 264 168"</code> gives the region in CSS pixels. Turn
                 on Full frame in the … menu to see the rest of the run list.
               </p>
               <lf-shot
                 id="bg-shot-focus"
+                view="slider"
                 alt="the sample run list's Status column, without and with it"
                 before="/media/051bee487bfb5d13.png"
                 after="/media/a99a1b63048502d0.png"

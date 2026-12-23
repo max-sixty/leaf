@@ -30,6 +30,8 @@
  * style pass sees one without the other: a pass that did would set off the slots'
  * padding transition (elements.css) on an undo. */
 import {
+  Atom,
+
   Command,
   Effect,
   Html,
@@ -59,7 +61,7 @@ import { readAtom,               } from "../runtime/base/state-atom.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
-import { named, textNodesUnder } from "../runtime/readings/passages.js";
+import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
 
 
 
@@ -291,7 +293,7 @@ const SuggestionMount = Mount.makeStream(
   "SuggestionMount",
   { args: SuggestionMountArgs.fields },
   (host             , initial, changes) =>
-    Stream.callback                   ((queue) =>
+    Stream.callback                                                     ((queue) =>
       Effect.gen(function* () {
         const send = (message                   ) => Queue.offerUnsafe(queue, message);
 
@@ -471,7 +473,13 @@ const SuggestionMount = Mount.makeStream(
         Reflect.set(host, "decide", (outcome         ) => triggerDecide(outcome));
 
         ensureOffer();
-        syncEmphasis();
+        const drawn = Atom.make((get) => {
+          followDrawn(get, host);
+          return {};
+        });
+        yield* Stream.runForEach(Atom.toStream(drawn), () =>
+          Effect.sync(syncEmphasis),
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -486,7 +494,6 @@ const SuggestionMount = Mount.makeStream(
 
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.sync(() => {
-            const prevChildren = current.children;
             // A newer ask of a key's, pressed once this draw has settled the user,
             // so the hold it sets waits for the decision's own draw.
             const asked =
@@ -532,8 +539,6 @@ const SuggestionMount = Mount.makeStream(
               } else {
                 syncEmphasis();
               }
-            } else if (next.children !== prevChildren) {
-              syncEmphasis();
             }
             margin?.update({ focus: held ? focusKey() : null });
             if (asked) margin?.activate(asked);

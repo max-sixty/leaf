@@ -28,7 +28,8 @@ from leaf.base import server, service
 from leaf.commands import cli as cli_model
 from leaf.log.observation_log import read_observations
 from leaf.serving.media import media_name
-from leaf.source.layer import selected_layer, stylesheet
+from leaf.source.layer import selected_layer
+from leaf.source.package import read_package
 from leaf.source.registry.storage import layer_packages, layer_record
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import load_registry
@@ -161,7 +162,7 @@ def test_product_previews_prepare_the_authored_layer_and_media(
     layer_2 = layer_record(page)
     assert layer_2 is not None
     assert (
-        stylesheet(package / "overrides.css", package).rstrip()
+        read_package(package).sheet("overrides.css").text.rstrip()
         in selected_layer(layer_2, page).files["/theme.css"].decode()
     )
     watched = preview.watch_paths(source, ROOT, [])
@@ -244,14 +245,14 @@ def test_a_preview_subscribes_to_a_root_over_every_input_it_follows():
     other half: its own writes are a user's feedback, and watching them would make
     every gesture a reload.
     """
-    from leaf.source.layer import layer_inputs
+    from leaf.source.layer import layer_roots
 
     source = named_source("heat-loss")
     packages = json.loads((ROOT / "examples" / "layer.json").read_text())
     watched = preview.watch_paths(
         source,
         ROOT,
-        layer_inputs(tuple(packages)),
+        layer_roots(tuple(packages)),
     )
 
     assert [

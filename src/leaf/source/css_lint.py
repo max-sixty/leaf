@@ -75,7 +75,7 @@ def layout_classes() -> frozenset[str]:
 
 @cache
 def layout_class_re() -> re.Pattern[str]:
-    """Matches any of `layout_classes` as a whole word, in CSS or JavaScript."""
+    """Matches any of `layout_classes` as a whole word."""
     names = "|".join(re.escape(name) for name in sorted(layout_classes()))
     return re.compile(rf"\b({names})\b")
 
@@ -891,7 +891,7 @@ def lint_css(
         # `--lf-msg-offered`, restyles everything under the subject when the match flips,
         # as a mark would. And when focus moves inside a box that hosts other `:has()`
         # rules, Chromium checks those rules again and restyles what they style: a Tab
-        # between the picks of a joined `lf-options` restyled 68 elements a move, against
+        # between the picks of an `lf-options` restyled 68 elements a move, against
         # 22 with the marks and 4 with no `:has()` reading focus inside the group.
         #
         # Before the subject, as `.a:has(:focus-visible) .b`, a `:has()` reading focus

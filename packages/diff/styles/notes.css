@@ -30,7 +30,7 @@ lf-diff-note {
   padding: 13px 22px 17px calc(var(--lf-diff-code-at) + 12px);
   color: var(--lf-ink);
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font: var(--lf-font-small);
   contain: inline-size;
 }
@@ -46,12 +46,12 @@ lf-diff-note::after {
 :not([data-lf-unmatched]) > lf-diff-note::before {
   content: "";
   position: absolute;
-  inset-block-start: 1px;
-  inset-inline-start: calc(var(--lf-diff-code-at) + 4px);
+  top: 1px;
+  left: calc(var(--lf-diff-code-at) + 4px);
   inline-size: 8px;
   block-size: 8px;
-  border-inline-start: 1px solid var(--lf-code-border);
-  border-block-start: 1px solid var(--lf-code-border);
+  border-left: 1px solid var(--lf-code-border);
+  border-top: 1px solid var(--lf-code-border);
   background: var(--lf-code-chrome);
   transform: rotate(45deg);
 }

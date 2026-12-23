@@ -3,6 +3,7 @@ asks for, the thread and widget context that makes a gesture readable, the bound
 that keeps its envelope small, and its id."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from interact_support import (
@@ -25,6 +26,7 @@ from interact_support import (
     printed,
     receive_through,
     record_pick_revision,
+    response_reference,
     served_thread,
     serving,
     stamp,
@@ -33,6 +35,7 @@ from interact_support import (
     thread_records,
     woken,
 )
+from model_folds import leaf_page
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
@@ -40,6 +43,7 @@ from leaf.base import schema as schema_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
+from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
@@ -162,6 +166,36 @@ def test_active_handling_survives_a_broken_page_declaration(page_dir, capsys):
     assert active and [batch["handling"][ref] for ref in shown["handling"]] == [
         c["text"] for c in active
     ]
+
+
+def test_a_packages_clause_reads_the_answer_as_its_delivery_carries_it(
+    tmp_path, monkeypatch
+):
+    """A clause's `when` may test any field the envelope declares, an owed answer's
+    `ref` among them."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "told").mkdir()
+    clause = {
+        "when": {
+            "required": ["answer"],
+            "properties": {"answer": {"required": ["ref"]}},
+        },
+        "text": "Keep the reference.",
+    }
+    (tmp_path / "told" / "registry.json").write_text(
+        json.dumps({"$events": {"handling": {"comment": [clause]}}})
+    )
+    page_dir = tmp_path / "asked"
+    vendoring_model.cmd_init(page_dir, ("./told",))
+    (page_dir / "index.html").write_text(leaf_page("Release", "<p>Ship it.</p>"))
+    stamp_version(page_dir)
+    comment = append_command(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Why?"}
+    )
+    [batch] = freeze_events(page_dir, [comment])["batches"]
+    [event] = batch["events"]
+    assert event["answer"]["ref"]
+    assert clause["text"] in [batch["handling"][ref] for ref in event["handling"]]
 
 
 def test_delivery_without_a_layer_has_no_handling(page_dir):
@@ -309,9 +343,11 @@ def test_delivery_distinguishes_composing_an_question_from_changing_input_in_han
         leaf("task", "create", page_dir, "draft", "--title", "Edit the draft").exit_code
         == 0
     )
-    assert action("draft", "edit", {"value": "Orange room."}, answered=True)[
-        "attention"
-    ]
+    edited = action("draft", "edit", {"value": "Orange room."}, answered=True)
+    assert edited["attention"]
+    # Being heard for the work it changes doesn't make an edit a pressed button.
+    [batch] = freeze_events(page_dir, [changed, edited])["batches"]
+    assert not any("pressed a button" in told for told in batch["handling"].values())
     selected = transaction_model.unacknowledged(
         events_model.read_events(page_dir), completed["seq"]
     )
@@ -364,9 +400,14 @@ def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, 
     assert work().questions["all"] == []
     assert owed_answers(page_dir) == []
     assert session_model.cmd_wait(page_dir) == 0
-    payload, _, events = printed(capsys.readouterr().out)
-    assert [event["id"] for event in events] == [first["id"]]
-    assert "answer" not in events[0]
+    payload, batch, events = printed(capsys.readouterr().out)
+    assert [event["id"] for event in events] == [quiet["id"], first["id"]]
+    assert not any("answer" in event for event in events)
+    # Only the verb that declares `attention` is a button the user looks under.
+    assert [
+        any("pressed a button" in batch["handling"][ref] for ref in event["handling"])
+        for event in events
+    ] == [False, True]
     delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
     assert page_state(page_dir)["user_unacknowledged"] == 0
 
@@ -784,6 +825,37 @@ def test_the_waking_line_quotes_a_long_message_whole(page_dir):
     )
 
 
+def test_the_waking_line_quotes_the_draft_a_question_was_answered_with(page_dir):
+    """Saving a draft the page asks for is the user's answer in their own words, so the
+    line holds those and not the author's words they replaced."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter" required><pre>Pay by 8 January.</pre></lf-draft>'
+            "</section>",
+        )
+    )
+    stamp_version(page_dir)
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": "Pay by 15 January."},
+            "answered": True,
+        },
+    )
+    assert (
+        delivery_model.quoted_input(
+            page_dir, events_model.read_events(page_dir), [saved]
+        )
+        == "The user wrote “Pay by 15 January.”"
+    )
+
+
 def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
     """A card moved between columns names the card, whose words would read to auto
     mode's classifier as a pick of them: moving "Merge the pull request" is no
@@ -860,7 +932,7 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, _, shown = delivered(capsys)
-    assert [e["id"] for e in shown] == [answered["id"]]
+    assert [e["id"] for e in shown] == [chose["id"], answered["id"]]
     assert chose["attention"] is False
     [chosen] = freeze_events(page_dir, [chose])["batches"][0]["events"]
     assert chosen["names"] == {"flag-first": "Flag first"}
@@ -874,9 +946,9 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     ]
     facts = ("subject", "threads", "says", "names")
     assert {key: in_force[key] for key in facts} == {key: chosen[key] for key in facts}
-    # Done wakes the agent alone, so it carries the answer it completes.
-    assert shown[0]["says"] == chosen["says"]
-    assert shown[0]["names"] == chosen["names"]
+    # Done says the answer it completes, whatever it goes with.
+    assert shown[1]["says"] == chosen["says"]
+    assert shown[1]["names"] == chosen["names"]
 
     receive_through(page_dir, last_deliverable_seq(page_dir))
     append_carried_log_record(
@@ -888,6 +960,53 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
         "flag-first": "effort: low risk: med Flag first Ship dark."
     }
     assert undone["names"] == {"flag-first": "Flag first"}
+
+
+def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_page):
+    """A form is named by its own words, which would bury what the user set in it: an
+    agent that cut the state short once read the settings they sent and missed the one
+    they had changed since."""
+    page_dir = initialized_page(tmp_path / "page", ("playground",))
+    about = "Every worktop is priced for this kitchen. " * 40
+    (page_dir / "index.html").write_text(
+        '<!doctype html><html lang="en"><head><title>t</title></head><body><main>'
+        '<lf-group id="kitchen-q" label="Which kitchen?">'
+        f'<lf-playground id="kitchen"><form><p>{about}</p><label id="top">Worktop '
+        '<input name="worktop" value="laminate" /></label><button>Build it</button></form>'
+        "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
+        "</lf-group></main></body></html>"
+    )
+    stamp_version(page_dir)
+    for verb, detail in (
+        (
+            "choose",
+            {
+                "values": {"worktop": "quartz"},
+                "changed": ["worktop"],
+                "instruction": "Build it.",
+            },
+        ),
+        ("tune", {"values": {"worktop": "laminate"}}),
+    ):
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "kitchen",
+                "verb": verb,
+                "detail": detail,
+                "answered": True,
+            },
+        )
+    read = leaf("page", "state", page_dir)
+    assert read.exit_code == 0, read.output
+    sent, tuned = json.loads(read.output)["state"]
+    assert tuned["detail"] == {"values": {"worktop": "laminate"}}
+    for entry in (sent, tuned):
+        assert entry["says"]["kitchen"].startswith("Every worktop is priced")
+        assert len(json.dumps(entry)) < 1500
 
 
 def test_done_on_an_empty_pick_says_nothing(page_dir, capsys):
@@ -1425,6 +1544,70 @@ def test_a_comment_on_a_decision_carries_the_decision_its_answer_returns(page_di
     assert "discussed" not in delivered("aside")[1]
 
 
+def test_each_update_in_a_thread_names_every_decision_its_answer_returns(page_dir):
+    """A thread on a page's decision can hold choices the agent sent there. The user's
+    reply, their rewrite of it and their pick on one of those choices each hold the
+    thread's open decisions off On Me until the agent answers, so each names them."""
+    source = PAGE.replace(
+        "</section>",
+        '</section><lf-group id="ship-ask"><h2>Ship on Friday?</h2>'
+        '<lf-options id="permit"><lf-option id="publish">Publish</lf-option>'
+        '<lf-option id="hold">Keep it private</lf-option></lf-options></lf-group>',
+    )
+    (page_dir / "index.html").write_text(source)
+    stamp_version(page_dir)
+    claim_page(page_dir)
+
+    def user(event):
+        return append_command(page_dir, {"author": "user", "revision": 1, **event})
+
+    def discussed(event):
+        [batch] = freeze_events(page_dir, [event])["batches"]
+        return [decision["id"] for decision in batch["events"][0]["discussed"]]
+
+    comment = user(
+        {"kind": "comment", "text": "To whom?", "anchor": {"element": "permit"}}
+    )
+    answered = leaf(
+        "thread",
+        "reply",
+        response_reference(page_dir, comment["id"]),
+        "--question",
+        "--text",
+        "That depends on two things.\n\n"
+        '<lf-group id="store-ask" label="Which store?"><lf-options id="store">'
+        '<lf-option id="own">Its own</lf-option>'
+        '<lf-option id="shared">The shared one</lf-option></lf-options></lf-group>'
+        '<lf-group id="queue-ask" label="Which queue?"><lf-options id="queue">'
+        '<lf-option id="fast">Fast</lf-option>'
+        '<lf-option id="slow">Slow</lf-option></lf-options></lf-group>',
+    )
+    assert answered.exit_code == 0, answered.output
+    held = ["widget:permit", "widget:store", "widget:queue"]
+    reply = user({"kind": "reply", "parent": comment["id"], "text": "Its own."})
+    assert discussed(reply) == held
+    edit = append_command(
+        page_dir,
+        {
+            "kind": "edit",
+            "author": "user",
+            "message": reply["id"],
+            "text": "Its own, I think.",
+        },
+    )
+    assert discussed(edit) == held
+    pick = user(
+        {
+            "kind": "action",
+            "widget": "store",
+            "verb": "choose",
+            "detail": {"value": ["own"]},
+            "answered": True,
+        }
+    )
+    assert discussed(pick) == ["widget:permit", "widget:queue"]
+
+
 def test_a_message_on_a_playground_carries_the_settings_it_showed(
     tmp_path, initialized_page
 ):
@@ -1441,9 +1624,9 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     def playground(ident, card):
         return (
             f'<lf-group id="{ident}-q" label="Which radius?">'
-            f'<lf-playground id="{ident}">'
-            f'<aside><label id="{ident}-radius">Radius <input type="range" name="radius" '
-            'value="8" max="20" /></label></aside>'
+            f'<lf-playground id="{ident}" controls="top">'
+            f'<form><label id="{ident}-radius">Radius <input type="range" name="radius" '
+            'value="8" max="20" /></label><button>Use these settings</button></form>'
             f'<p id="{card}">Deployed.</p>'
             "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
             "</lf-group>"
@@ -1476,8 +1659,12 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     round_ = tune("notify", 12)
     user({"kind": "undo", "undoes": tune("notify", 4)["id"], "answered": False})
     # The submission the agent got already is sent work, so it isn't carried again.
-    submit = {"values": {"radius": 12}, "instruction": "Build it."}
-    user(
+    submit = {
+        "values": {"radius": 12},
+        "changed": ["radius"],
+        "instruction": "Build it.",
+    }
+    sent = user(
         {
             "kind": "action",
             "widget": "notify",
@@ -1487,6 +1674,8 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         }
     )
     submitted["notify"] = True
+    [batch] = freeze_events(page_dir, [sent])["batches"]
+    assert batch["events"][0]["detail"] == submit
     comment = {"kind": "comment", "text": "Too round."}
     opened = user({**comment, "anchor": {"element": "card"}})
     sharper = tune("notify", 6)
@@ -1974,3 +2163,196 @@ def test_page_state_omits_settled_history_by_default(page_dir):
     refused = leaf("page", "state", page_dir, open_thread["id"], "--all")
     assert refused.exit_code != 0
     assert "--all" in refused.output
+
+
+CHANGED_PAGE = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>').replace(
+    "</section>",
+    '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft>'
+    '<lf-board id="moves"><lf-column id="todo" label="To do">'
+    + "".join(
+        f'<lf-card id="card-{n}" label="Card {n}">Card {n}</lf-card>' for n in range(6)
+    )
+    + '</lf-column><lf-column id="doing" label="Doing"></lf-column></lf-board>'
+    '<lf-sample id="shown" interactive>'
+    '<lf-draft id="shown-draft"><pre>Shown.</pre></lf-draft></lf-sample></section>',
+)
+
+
+@pytest.fixture
+def changed_page(page_dir):
+    """A page with a multiple choice, a draft, a board of six cards and a sample, whose
+    `save`, `move`, `tick`, `comment` and `undo` are the user's. `heard` hands the agent
+    what is deliverable and returns it."""
+    (page_dir / "index.html").write_text(CHANGED_PAGE)
+    stamp_version(page_dir)
+    claim_page(page_dir)
+
+    def post(event):
+        return append_command(page_dir, {"author": "user", **event})
+
+    def act(widget, verb, detail, **said):
+        return post(
+            {
+                "kind": "action",
+                "revision": 1,
+                "widget": widget,
+                "verb": verb,
+                "detail": detail,
+                **said,
+            }
+        )
+
+    def move(card, column, rank="m", board="moves"):
+        return act(board, "move", {"unit": card, "value": column, "rank": rank})
+
+    def deliverable():
+        with transaction_model.PageTransaction(page_dir) as page:
+            return delivery_model.deliverable(page)
+
+    def frozen(batch):
+        with transaction_model.PageTransaction(page_dir) as page:
+            return delivery_model.freeze_delivery(
+                [delivery_model.batch_data(page_dir, page, batch)]
+            )
+
+    def heard():
+        batch = deliverable()
+        delivery_ack_model.receive_delivery(frozen(batch))
+        return [event["id"] for event in batch]
+
+    return SimpleNamespace(
+        dir=page_dir,
+        act=act,
+        save=lambda words, draft="letter": act(
+            draft, "edit", {"value": words}, answered=True
+        ),
+        move=move,
+        comment=lambda: post(
+            {"kind": "comment", "revision": 1, "text": "Thanks, please send it."}
+        ),
+        undo=lambda event, **said: post(
+            {"kind": "undo", "undoes": event["id"], **said}
+        ),
+        deliverable=deliverable,
+        frozen=frozen,
+        heard=heard,
+    )
+
+
+def ids(*events) -> list[str]:
+    return [event["id"] for event in events]
+
+
+def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_page):
+    """A saved draft or a moved card wakes nobody, and an agent asked to send the letter
+    needs the letter as it now reads. So the changes go with whatever reaches the agent
+    next, once, each part of the page as it then stands however many steps it took."""
+    p = changed_page
+    p.save("Pay by 13 January.")
+    moves = [
+        p.move(f"card-{card}", column, rank=str(step + 1))
+        for step, column in enumerate(["doing", "todo", "doing"])
+        for card in range(6)
+    ]
+    p.undo(p.move("card-0", "todo"))
+    saved = p.save("Pay by 15 January.")
+    p.save("Tried.", "shown-draft")
+    # A version stamped since leaves the edit standing and the agent unaware of it.
+    (p.dir / "index.html").write_text(CHANGED_PAGE.replace("Ship dark.", "Ship it."))
+    stamp_version(p.dir)
+    assert p.deliverable() == []
+
+    asked = p.comment()
+    batch = p.deliverable()
+    assert ids(*batch) == ids(*moves[-6:], saved, asked)
+    [handed] = p.frozen(batch)["batches"]
+    edit = handed["events"][-2]
+    assert edit["detail"] == {"value": "Pay by 15 January."}
+    # The words the save replaced go nowhere: beside the new ones, an agent took the
+    # letter the page's author wrote for the one to send.
+    assert "says" not in edit and "names" not in edit
+    assert "8 January" not in json.dumps(edit)
+    assert "answer" not in edit
+    assert "This action owes no answer of its own." in [
+        handed["handling"][clause] for clause in edit["handling"]
+    ]
+    p.heard()
+
+    again = p.comment()
+    assert p.heard() == ids(again)
+
+
+def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
+    p = changed_page
+    first, second = p.save("Pay by 13 January."), p.save("Pay by 15 January.")
+    asked = p.comment()
+    assert p.heard() == ids(second, asked)
+
+    # The letter reads as the first save left it, which the agent never heard of.
+    back = p.undo(second, answered=True)
+    p.undo(p.move("card-0", "doing"))
+    asked = p.comment()
+    [handed] = p.frozen(p.deliverable())["batches"]
+    assert "8 January" not in json.dumps(handed["events"])
+    assert p.heard() == ids(first, back, asked)
+
+
+def test_a_change_not_sent_goes_once_it_is(changed_page):
+    p = changed_page
+    ticked = p.act("choice", "choose", {"value": ["flag-first"]}, answered=False)
+    asked = p.comment()
+    assert p.heard() == ids(asked)
+    done = p.act("choice", "answer", {}, answered=True)
+    assert p.heard() == ids(ticked, done)
+
+    # A verb that declares `unsent` keeps its input for the message about its widget.
+    declare_on_page(
+        p.dir,
+        lambda registry: registry["lf-board"]["verbs"]["move"].update(unsent=True),
+    )
+    stamp_version(p.dir)
+    p.move("card-0", "doing")
+    asked = p.comment()
+    assert p.heard() == ids(asked)
+
+
+def test_a_change_a_revision_took_back_is_not_delivered(changed_page):
+    p = changed_page
+    p.save("Pay by 13 January.")
+    kept = p.move("card-0", "doing")
+    (p.dir / "index.html").write_text(
+        CHANGED_PAGE.replace('id="letter"', 'id="letter" restated')
+    )
+    stamp_version(p.dir)
+    asked = p.comment()
+    assert p.heard() == ids(kept, asked)
+
+
+def test_a_change_made_while_a_delivery_is_read_goes_with_the_next(changed_page):
+    p = changed_page
+    p.comment()
+    read = p.frozen(p.deliverable())
+    saved = p.save("Pay by 13 January.")
+    delivery_ack_model.receive_delivery(read)
+    asked = p.comment()
+    assert p.heard() == ids(saved, asked)
+
+
+def test_a_change_in_a_message_goes_to_a_page_s_new_owner(changed_page, monkeypatch):
+    """Whoever holds the page hears of a change nobody was told of, wherever its widget
+    stands."""
+    p = changed_page
+    append_command(
+        p.dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": 'Sent this:\n\n<lf-draft id="note"><pre>Thanks.</pre></lf-draft>',
+        },
+    )
+    saved = p.save("Many thanks.", "note")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "new-owner")
+    claim_page(p.dir)
+    asked = p.comment()
+    assert p.heard() == ids(saved, asked)

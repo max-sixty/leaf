@@ -1,10 +1,9 @@
-/* A draft's preview (annotations/composing/field-editor-preview.js) draws what its sent message will, and a
-   field editing a Markdown body in place draws what the body shows, each from the
-   reading of the renderer that draws it. A rule the renderer enables whose tokens the
-   preview doesn't draw leaves its construct as source in the field while the message
-   or body renders it. This holds every rule either reading's parser enables
-   (lib/markdown.js, `makeMarkdown`) to the token types the preview draws (`DRAWN`), or to
-   an exception that says why its source stays as typed. */
+/* A field's preview (annotations/composing/field-editor-preview.js) draws what its sent
+   message or its body will, from the reading of the renderer that draws them. A rule the
+   renderer enables whose tokens the preview doesn't draw leaves its construct as source
+   in the field while the message or body renders it. This holds every rule the parser
+   enables (lib/markdown.js, `makeMarkdown`) to the token types the preview draws
+   (`DRAWN`), or to an exception that says why its source stays as typed. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -26,28 +25,28 @@ const EMITS = {
   text_join: [],
   blank_lines: [],
   fence_words: ["fence"],
-  // A file's formula is the code span it is typed as, its dollars the span's markers.
-  file_formulas: ["code_inline"],
+  // A formula is the code span it is typed as, its dollars the span's markers.
+  inline_formulas: ["code_inline"],
   safe_links: [],
   // block
   line_start: ["paragraph_open"],
-  code: ["code_block"],
   fence: ["fence"],
   blockquote: ["blockquote_open"],
   hr: ["hr"],
   table: ["table_open", "tr_open"],
   list: ["bullet_list_open", "ordered_list_open", "list_item_open"],
   heading: ["heading_open"],
-  lheading: ["heading_open"],
   paragraph: ["paragraph_open"],
   // inline, both passes
   text: ["text"],
-  // A soft break is the source's own line break.
-  newline: ["hardbreak"],
+  // A break is the source's own line break.
+  newline: [],
+  line_backslash: ["text"],
   // An escape's text_special is joined into the text around it.
-  escape: ["text", "hardbreak"],
+  escape: ["text"],
   backticks: ["code_inline"],
   strikethrough: ["s_open"],
+  underscores: ["text"],
   emphasis: ["em_open", "strong_open"],
   link: ["link_open"],
   image: ["image"],
@@ -69,32 +68,28 @@ const AS_TYPED = {
 test("the field draws each construct its message or body renders, or keeps one listed as typed", async () => {
   const gaps = [];
   const listed = new Set();
-  for (const message of [true, false]) {
-    const markdown = makeMarkdown(message);
-    // The exceptions for markup and typography rest on these.
-    assert.equal(markdown.options.html, false);
-    assert.equal(markdown.options.typographer, false);
-    const enabled = [
-      markdown.core.ruler,
-      markdown.block.ruler,
-      markdown.inline.ruler,
-      markdown.inline.ruler2,
-    ].flatMap((ruler) =>
-      ruler.__rules__.filter((rule) => rule.enabled).map((rule) => rule.name),
-    );
-    const reading = message ? "message" : "file";
-    for (const name of enabled) {
-      listed.add(name);
-      if (name in AS_TYPED) continue;
-      if (!(name in EMITS))
-        gaps.push(`${reading} ${name}: enabled, but neither drawn nor listed`);
-      else
-        for (const type of EMITS[name])
-          if (!DRAWN.has(type))
-            gaps.push(`${reading} ${name}: the field leaves its ${type} as source`);
-    }
+  const markdown = makeMarkdown();
+  // The exceptions for markup and typography rest on these.
+  assert.equal(markdown.options.html, false);
+  assert.equal(markdown.options.typographer, false);
+  const enabled = [
+    markdown.core.ruler,
+    markdown.block.ruler,
+    markdown.inline.ruler,
+    markdown.inline.ruler2,
+  ].flatMap((ruler) =>
+    ruler.__rules__.filter((rule) => rule.enabled).map((rule) => rule.name),
+  );
+  for (const name of enabled) {
+    listed.add(name);
+    if (name in AS_TYPED) continue;
+    if (!(name in EMITS)) gaps.push(`${name}: enabled, but neither drawn nor listed`);
+    else
+      for (const type of EMITS[name])
+        if (!DRAWN.has(type))
+          gaps.push(`${name}: the field leaves its ${type} as source`);
   }
-  // A rule neither reading enables leaves its entry claiming what nothing emits.
+  // A rule the parser doesn't enable leaves its entry claiming what nothing emits.
   for (const name of [...Object.keys(EMITS), ...Object.keys(AS_TYPED)])
     if (!listed.has(name)) gaps.push(`${name}: listed, but not enabled`);
   assert.deepEqual(gaps, []);

@@ -47,6 +47,7 @@
    moved up or down as far as a free seat lies, which slides a crowded column's chips
    rows past their targets. Where each member stands belongs to its caller; where the
    chrome stands, every map reads alike (dom/geometry.js, `coverBoxes`). */
+import { counted } from "../../lib/words.js";
 import {
   QuickShortcuts,
   bindingEnabled,
@@ -1377,7 +1378,7 @@ export function createHintSession                            (
     walkAt.set(-1);
     const complete = hinted().find(({ code }) => code === next);
     if (complete) return take(complete, say);
-    say.announce(`${hinted().length} targets remain.`);
+    say.announce(`${counted(hinted().length, "target")} left.`);
   }
 
   function walk(direction      , say     ) {

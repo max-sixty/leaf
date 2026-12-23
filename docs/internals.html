@@ -561,9 +561,8 @@ leaf server start ./review</code></pre>
                 <p id="practice-caption">
                   Choose a policy, then open <strong>Show activity</strong> below it to
                   see the recorded choice. Open the Leaf menu and choose
-                  <strong>Undo</strong>; press <strong>Activity changed</strong> in the
-                  feed to see the choice marked withdrawn. This example uses the page’s
-                  activity log and Undo; its queue policy is fictional.
+                  <strong>Undo</strong>; press <strong>Refresh activity</strong> in the
+                  feed to see the choice marked withdrawn.
                 </p>
                 <lf-sample
                   id="queue-example"
@@ -733,9 +732,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     <code>$events.answering</code>. Leaf combines the applicable clauses
                     in the batch's <code>handling</code> object. The agent follows those
                     clauses and reads current state before answering: a newer update may
-                    already have settled the response the captured batch requested. The
-                    excerpt below is illustrative, with the batch's other fields
-                    omitted.
+                    already have settled the response the captured batch requested.
                   </p>
                   <lf-sample
                     id="handling-example"
@@ -1240,8 +1237,9 @@ flowchart TD
                   turn, which the page shows as <em>Delivered</em>. An ack says that the
                   agent’s side has it; without one, Leaf delivers the update again after
                   the turn ends. In Pi and Antigravity the hook records both as it hands
-                  a delivery over inline. In Claude Code it records the pickup, and a
-                  later hook records the ack once the transcript shows the delivery.
+                  a delivery over inline. In Claude Code and Codex it records the
+                  pickup, and a later hook, or Codex’s adapter, records the ack once the
+                  transcript shows the delivery.
                 </li>
                 <li>
                   <strong>Use a pointer when the whole delivery cannot fit.</strong>
@@ -1295,14 +1293,8 @@ flowchart TD
                     <th scope="row">Codex</th>
                     <td>Hooks + adapter queue / desktop tool output</td>
                     <td>
-                      Queued or desktop turn begins
-                      <lf-gloss class="note-cue"
-                        >Mid-turn<span popover
-                          >Automatic on desktop tool output and on the final part of
-                          <code>leaf delivery read</code>; Codex inline hooks confirm
-                          with <code>leaf delivery ack</code>.</span
-                        ></lf-gloss
-                      >
+                      Hook injects inline and transcript shows it, or a queued or
+                      desktop turn reads it
                     </td>
                   </tr>
                   <tr>
@@ -1328,10 +1320,9 @@ flowchart TD
               <p id="route-instructions">
                 Reading a pointer’s last part with
                 <code>leaf delivery read</code> confirms the delivery.
-                <code>leaf wait</code> and Codex’s hook output put
-                <code>leaf delivery ack</code> in the <code>acknowledge</code> field
-                instead. On every route the agent answers a comment with
-                <code>leaf thread reply &lt;answer.ref&gt;</code>.
+                <code>leaf wait</code> puts <code>leaf delivery ack</code> in the
+                <code>acknowledge</code> field instead. On every route the agent answers
+                a comment with <code>leaf thread reply &lt;answer.ref&gt;</code>.
               </p>
               <details id="claude-integration">
                 <summary>Claude Code integration</summary>
@@ -1643,14 +1634,7 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
-                      <lf-gloss
-                        ><span class="m-partial">Desktop</span
-                        ><span popover
-                          >Automatic on desktop tool output and the final part of
-                          <code>leaf delivery read</code>; inline hooks use
-                          <code>leaf delivery ack</code>.</span
-                        ></lf-gloss
-                      >
+                      <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
@@ -2005,7 +1989,7 @@ flowchart TD
                     <strong>Claude Code:</strong> hooks module renders a live status
                     band above the prompt (held pages, On Me count and first item with
                     <code>more</code>/<code>less</code>, agent status, unread threads,
-                    <code>open</code>/<code>copy link</code>, reached by
+                    <code>open page</code>/<code>copy link</code>, reached by
                     <kbd>Ctrl+X</kbd> <kbd>Tab</kbd> then <kbd>Enter</kbd>), hides
                     routine watch wakes, and dims nudges. A plugin option, off by
                     default, also puts the On Me count in the session’s name. In the
@@ -2050,7 +2034,7 @@ flowchart TD
                   <code>$.model.complete</code> on Claude Code,
                   <code>ctx.modelRegistry.streamSimple</code> on Pi (on the active
                   model), an ephemeral App Server thread on Codex, and
-                  <code>agy -p --json-schema</code> on Antigravity.
+                  <code>agy</code> on Antigravity.
                 </p>
                 <p id="harness-forks-summary">
                   <strong>Conversation forks</strong> depend on Claude Code’s in-process
@@ -2827,8 +2811,7 @@ flowchart TD
                 verbs and the question it asks.
               </p>
               <lf-code id="options-verbs">
-                <pre><code class="language-json">
-"verbs": {
+                <pre><code class="language-json">"verbs": {
   "choose": {
     "record": {"kind": "attribute", "attr": "selected"}
   },
@@ -2844,7 +2827,8 @@ flowchart TD
 },
 "awaits": {
   "value": "choose",
-  "when": {"settled": [false]}
+  "when": {"settled": [false]},
+  "receipt": true
 }
 </code></pre>
                 <lf-note at="2"
@@ -2888,6 +2872,10 @@ flowchart TD
                   >The widget asks only while its markup lacks <code>settled</code>, the
                   attribute the agent adds once it has carried the decision
                   out.</lf-note
+                >
+                <lf-note at="18"
+                  >The widget shows on the pick whether the agent has it, with one tick
+                  or two, so the margin adds no Queued or Delivered mark.</lf-note
                 >
               </lf-code>
               <p id="coordinate">
@@ -2989,8 +2977,7 @@ flowchart TD
                to paste here, when the door would store anything different:
                tests/model/test_product_page.py::test_the_event_log_page_shows_the_records_the_door_writes -->
                 <lf-code id="captured-log">
-                  <pre><code class="language-json">
-{"kind": "action", "revision": 1, "widget": "ship", "verb": "add",
+                  <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "add",
  "detail": {"option": "ship-option-1f82bf7ba6828718a418aa6076e29c63",
    "text": "After the canary is healthy"},
  "answered": false, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
@@ -3110,10 +3097,11 @@ flowchart TD
                   >: the agent adds this attribute to an element whose meaning a
                   revision changed, and the event that makes the revision live records
                   it, whether or not the revision is stamped. An earlier pick loses a
-                  marked option and keeps the rest; any other decision resting on a
-                  marked element stops applying; and the widget asks its question again.
-                  The agent leaves the attribute out of later revisions, since one that
-                  keeps it asks again.
+                  marked option and keeps the rest; an option the user added stays; any
+                  other decision resting on a marked element stops applying; and the
+                  widget asks its question again. The attribute counts only in the
+                  revision that adds it, so one left on later revisions takes back
+                  nothing more.
                 </li>
               </ul>
               <p id="taking-back-markup">
@@ -3217,8 +3205,10 @@ flowchart TD
               The Versions list (<kbd>g</kbd> <kbd>V</kbd>) holds each stamped version.
               Each version older than the one shown offers Compare, which marks what
               changed since that version in Changes mode. Once the page has changed, the
-              version the user last saw is labelled <em>last seen</em>. Versions opens
-              with that version selected, or else the newest before the one shown, and
+              version the user last saw is labelled <em>last seen</em>. Where no version
+              is that old, the list holds the draft they left as
+              <em>Your last visit</em>, with Compare. Versions opens with that row
+              selected, or else the newest version before the one shown, and
               <kbd>v</kbd> presses the selected version's Compare, so <kbd>g</kbd>
               <kbd>V</kbd> <kbd>v</kbd> marks what changed since the user last looked.
               <kbd>Escape</kbd>, the panel's exit button, Hide, or <kbd>g</kbd>
@@ -3466,7 +3456,9 @@ flowchart TD
                 A label beside each comment or widget update records its delivery and
                 handling from recorded evidence alone.
                 <strong>On it</strong> relays the agent’s own word, with the age of the
-                line that said it; italic labels are Leaf’s observations.
+                line that said it; italic labels are Leaf’s observations. A pick in
+                <code>lf-options</code> shows one tick in place of
+                <em>Queued for Claude</em> and two in place of <em>Delivered</em>.
               </p>
               <table id="stages-table" class="site-compact gist">
                 <thead>
@@ -3535,10 +3527,20 @@ flowchart TD
                     <td>Still queued two minutes after the user sent it.</td>
                   </tr>
                   <tr id="stages-unheld">
-                    <th scope="row"><em>No session holding page</em></th>
+                    <th scope="row"><em>No agent; saved</em></th>
                     <td>
                       No session holds the page, so no agent picks the update up until a
-                      session claims it. The update stays saved.
+                      session claims it. Until the page’s log has the update, the label
+                      reads <em>No agent</em>.
+                    </td>
+                  </tr>
+                  <tr id="stages-unsent">
+                    <th scope="row">
+                      <em>Not sent yet</em>
+                    </th>
+                    <td>
+                      The tab can’t reach the page’s server. The tab keeps the update
+                      and sends it once the server answers.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -3564,7 +3566,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="stages-terminal">
-                    <th scope="row"><em>Waiting in the terminal</em></th>
+                    <th scope="row"><em>Waiting for you in the terminal</em></th>
                     <td>
                       Claude Code has paused the turn on an approval or question in the
                       terminal.
@@ -3609,11 +3611,11 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page is not on this page right now, active work is working, a silent turn is last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
-  Owner["No live session&lt;br/&gt;Status: Not on this page right now"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent and its answers are saved, active work is working, a silent turn is last checked in, available input is awaits, stalled input is not answering, otherwise the agent is away.
+  Owner["No live session&lt;br/&gt;Status: No agent; answers saved"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
   Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Last checked in"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
-  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Nudge in the terminal"]
+  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Not answering"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
 </pre>
                 </lf-diagram>
@@ -3684,7 +3686,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-steps">
-                    <th scope="row">Waiting in the terminal</th>
+                    <th scope="row">Waiting for you in the terminal</th>
                     <td>
                       The harness is paused on an approval or input dialog in its own
                       window.
@@ -3723,25 +3725,30 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-nudge">
-                    <th scope="row">Not answering — nudge the terminal</th>
+                    <th scope="row">
+                      Not answering — comment again or ask in the terminal
+                    </th>
                     <td>
-                      Nothing will carry the next update to the agent, and one has
-                      stalled.
+                      An update has stalled, and nothing takes input now. The next one
+                      may wake the agent.
                     </td>
                   </tr>
                   <tr id="updates-reading-unheld">
-                    <th scope="row">Not on this page right now</th>
+                    <th scope="row">No agent; answers saved</th>
                     <td>
                       No session holds the page (its session ended, closed the page, or
                       never connected); another session can claim it. Its status turns
-                      amber once an update waits for an answer.
+                      amber once an update waits for an answer, and reads
+                      <em>No agent</em> while the tab is still sending one.
                     </td>
                   </tr>
                   <tr id="updates-reading-offline">
-                    <th scope="row">Lost the connection — reconnecting</th>
+                    <th scope="row">Page offline — ask Claude for it</th>
                     <td>
-                      The tab can’t reach the page’s server. The tab keeps its changes
-                      and sends them once the server answers.
+                      The tab can’t reach the page’s server, because the session ended
+                      or the network dropped. The tab keeps its changes and sends them
+                      once the server answers. On leaf.page it reads
+                      <em>Lost the connection — reconnecting</em>.
                     </td>
                   </tr>
                 </tbody>
@@ -3879,7 +3886,7 @@ flowchart TD
                   </tr>
                   <tr>
                     <th scope="row">New revision</th>
-                    <td>Live page update (<em>Updated to Draft after v3</em>)</td>
+                    <td>Live page update (<em>Page updated</em>)</td>
                     <td>Saving <code>index.html</code></td>
                   </tr>
                   <tr>
@@ -4701,11 +4708,11 @@ EOF</code></pre>
                 <p id="titles-model">
                   <strong>Backends:</strong> Haiku via Claude Code’s live session
                   client, the active model via Pi’s extension, an ephemeral App Server
-                  request in Codex, or <code>agy -p</code> on Helium in Antigravity.
-                  While a title is on its way, the thread reads “Generating thread
-                  name…”. If the request fails, the thread takes its opening words, or
-                  the words it quotes, as its title. Without a session to title it,
-                  lists show its opening words and its card reads “Untitled”.
+                  request in Codex, or <code>agy</code> on Helium in Antigravity. While
+                  a title is on its way, the thread reads “Naming thread…”. If the
+                  request fails, the thread takes its opening words, or the words it
+                  quotes, as its title. Without a session to title it, lists show its
+                  opening words and its card reads “Untitled”.
                 </p>
                 <p id="title-prompt-values">
                   In Claude Code, Leaf’s hooks module asks Haiku with the system prompt
@@ -5639,10 +5646,10 @@ sequenceDiagram
                 if one does, and the id of a question it asks again, if any, such as a
                 step the user took that didn't work. It also gives notes, from which a
                 second model call, the <dfn>writer</dfn>, writes the ask's thread: the
-                question, each answer and what choosing it does, the agent's advice or
-                that it gave none, and the material the decision rests on, quoted. Where
-                the agent proposed words it hadn't yet written, the notes draft those
-                words in full.
+                question, each answer and what choosing it does, the agent's advice if
+                it gave any, and whatever else the decision rests on that the passage
+                doesn't show, quoted. Where the agent proposed words it hadn't yet
+                written, the notes draft those words in full.
               </p>
               <p id="fork-writer">
                 The writer writes each ask's title and message. It sees each ask's
@@ -5667,7 +5674,7 @@ sequenceDiagram
                   Leaf asks Opus, whatever model the session runs. The system prompt is
                   Leaf's instruction followed by the agent's paragraphs. The one message
                   holds each ask's working title, passage and notes, and the reply's
-                  JSON form. The ask here is illustrative.
+                  form. The ask here is illustrative.
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-writer-system"
@@ -6207,13 +6214,11 @@ sequenceDiagram
           <section id="navigation-resolution">
             <h2>Resolving and replying</h2>
             <p id="navigation-resolve-rule">
-              <kbd>r</kbd> resolves the focused open thread. A thread opened from
-              Threads moves on to the open thread listed after it, or the one before at
-              the end, which opens where every thread opens; with none left, it returns
-              to the list. One opened in the panel from elsewhere goes back to where it
-              was opened from. A margin card moves on to the next thread at its passage,
-              or the one before, and closes with none left there. An embedded thread
-              folds in place.
+              <kbd>r</kbd> resolves the focused open thread. A thread in the panel moves
+              on to the next open thread <kbd>t</kbd> would come to, which opens where
+              every thread opens; with none left, it goes back as its ‹ does. A margin
+              card moves on to the next thread at its passage, or the one before, and
+              closes with none left there. An embedded thread folds in place.
             </p>
             <details id="navigation-resolution-cases">
               <summary>Search, replies, and undo</summary>
@@ -6229,16 +6234,16 @@ sequenceDiagram
                     <td>Resolve the only shown thread</td>
                     <td>
                       The next destination comes from all open threads, independently of
-                      a search. When no open threads remain, the panel returns to
-                      Threads.
+                      a search. When no open threads remain, the panel goes back as the
+                      thread’s ‹ does.
                     </td>
                   </tr>
                   <tr>
                     <td>Resolve a thread found by search</td>
                     <td>
                       The search can show both open and resolved threads. Resolving a
-                      thread opened from that list still advances through open threads
-                      in the order Threads lists them.
+                      thread opened from that list still moves on to the open thread
+                      <kbd>t</kbd> would come to.
                     </td>
                   </tr>
                   <tr>
@@ -6899,10 +6904,17 @@ flowchart LR
                 content or write to it from its scripts.
               </li>
               <li id="access-accounts">
-                <strong>Another account</strong> on the machine can’t open the pages or
-                read the key. A page’s server refuses a request without the key, and
-                only the user’s account can open Leaf’s state folder, where pages
-                usually live, or the key file in it.
+                <strong>Another account</strong> on the machine can’t open Leaf’s files:
+                only the user’s account can open the state folder, where pages usually
+                live, or the key file in it. A page’s server refuses a request without
+                the key.
+              </li>
+              <li id="access-ports">
+                <strong>Another program</strong> that serves web pages at the same
+                address, on any port, gets the key when the user opens one of its pages,
+                since browsers send a cookie to every port of its host. It can then read
+                every Leaf page on the machine and act as the user, whichever account
+                runs it.
               </li>
               <li id="access-scripts">
                 <strong>A script on the page</strong> acts as the user there, whoever
@@ -7171,8 +7183,8 @@ flowchart LR
                   href="https://github.com/max-sixty/leaf/tree/main/docs/verdict"
                   ><code>docs/verdict/</code></a
                 >: <code>registry.json</code>, <code>widgets/lf-verdict.js</code>, and
-                <code>defaults.css</code>). Try it live below, then open any file to
-                read its line-by-line notes.
+                <code>defaults.css</code>). Open any file to read its line-by-line
+                notes.
               </p>
               <lf-sample
                 id="verdict-sample"
@@ -7212,8 +7224,7 @@ flowchart LR
                   module, so every attribute, verb, and question rule lives here.
                 </p>
                 <lf-code id="verdict-declaration">
-                  <pre><code class="language-json">
-{
+                  <pre><code class="language-json">{
   "lf-verdict": {
     "description": "A ship-or-hold decision. Put it in an `lf-group` whose heading asks the question.",
     "attributes": {
@@ -7289,8 +7300,7 @@ flowchart LR
                   component issues <code>RecordAction</code>.
                 </p>
                 <lf-code id="verdict-module">
-                  <pre><code class="language-js">
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+                  <pre><code class="language-js">import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawRoot,
@@ -7453,8 +7463,7 @@ export default defineWidget("lf-verdict", Verdict);
                   tokens.
                 </p>
                 <lf-code id="verdict-stylesheet">
-                  <pre><code class="language-css">
-lf-verdict {
+                  <pre><code class="language-css">lf-verdict {
   display: flex;
   flex-wrap: wrap;
   gap: var(--lf-sp-2);

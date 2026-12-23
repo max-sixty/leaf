@@ -2,8 +2,8 @@
 
 The public gallery shows a real first viewport for each example, and the README and
 site card show the demo scene, while the site build deliberately needs no browser.
-The catalog JPEGs live under `examples/` and the demo GIF, README stills, and site
-card live under `demo/` in max-sixty/leaf-assets (`leaf_dev.leaf_assets`). This
+The catalog JPEGs live under `examples/` and the demo GIF and site card
+live under `demo/` in max-sixty/leaf-assets (`leaf_dev.leaf_assets`). This
 command captures both in isolation, builds the site from the draft assets, then
 publishes one asset commit and moves Leaf's exact pin. Host pages are not part of
 the captured scene.
@@ -38,11 +38,7 @@ from leaf_website import server as website_server
 WINDOW = Window((1120, 700))
 # docs/index.html and docs/examples.html reserve this 8:5 box before a preview loads.
 OUTPUT_SIZE = (896, 560)
-REQUIRED_FONTS = {
-    # The floating panel's field, whose empty placeholder says the page's status.
-    ".lf-fp-field .lf-compose-placeholder": ".SF NS",
-    ".lf-lede": "Charter",
-}
+REQUIRED_FONTS = {"Charter": "Charter", "system-ui": ".SF NS"}
 
 
 @contextmanager
@@ -68,34 +64,29 @@ def serve_examples(site: Path) -> Generator[str]:
 
 def require_capture_fonts(page: Page) -> None:
     """Refuse a host whose fallbacks would redefine the checked-in image corpus."""
+    page.set_content(
+        "".join(f'<p style="font-family: {name}">a</p>' for name in REQUIRED_FONTS)
+    )
     session = page.context.new_cdp_session(page)
     try:
         session.send("DOM.enable")
         session.send("CSS.enable")
         document = session.send("DOM.getDocument")["root"]["nodeId"]
-        missing = {}
-        for selector, required in REQUIRED_FONTS.items():
-            # Chrome reports the fonts of a node's own text, and the words may stand
-            # in an element inside the one the selector names.
-            nodes = session.send(
-                "DOM.querySelectorAll",
-                {"nodeId": document, "selector": f"{selector}, {selector} *"},
-            )["nodeIds"]
-            actual = {
-                font["familyName"]
-                for node in nodes
-                for font in session.send(
-                    "CSS.getPlatformFontsForNode", {"nodeId": node}
-                )["fonts"]
-            }
-            if required not in actual:
-                missing[selector] = {"required": required, "actual": sorted(actual)}
+        nodes = session.send(
+            "DOM.querySelectorAll", {"nodeId": document, "selector": "p"}
+        )["nodeIds"]
+        drawn = [
+            session.send("CSS.getPlatformFontsForNode", {"nodeId": node})["fonts"][0][
+                "familyName"
+            ]
+            for node in nodes
+        ]
     finally:
         session.detach()
-    if missing:
+    if drawn != [*REQUIRED_FONTS.values()]:
         raise RuntimeError(
             "catalog previews require the macOS Charter and San Francisco fonts; "
-            f"rendered fonts were {missing}"
+            f"rendered fonts were {drawn}"
         )
 
 
@@ -121,6 +112,8 @@ def refresh_previews() -> None:
         tempfile.TemporaryDirectory(prefix="leaf-preview-site-") as raw_site,
         headless_shell() as browser,
     ):
+        with tab(browser, WINDOW) as page:
+            require_capture_fonts(page)
         staging = Path(raw_site)
         assets = bootstrap_assets(staging / "assets")
         site = staging / "site"
@@ -135,8 +128,6 @@ def refresh_previews() -> None:
             for source in catalog_sources():
                 errors.clear()
                 load(page, f"{origin}/examples/{source.stem}/")
-                if not captures:
-                    require_capture_fonts(page)
                 png = screenshot(page)
                 image = Image.open(io.BytesIO(png)).convert("RGB")
                 image = image.resize(OUTPUT_SIZE, Image.Resampling.LANCZOS)

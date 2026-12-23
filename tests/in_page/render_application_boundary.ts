@@ -17,7 +17,6 @@ import {
 import { readThreads } from "/runtime/threads.js";
 import { readWork, scrollerFor } from "/runtime/widget-api.js";
 import { beforeLandingFrame } from "./landing.js";
-import { offerMessages } from "./package_reader.js";
 import { threadRow } from "./thread_reading.js";
 
 let requestedAt: number | null = null;
@@ -232,21 +231,6 @@ export function readsWithin(editor: Element, region: string): boolean {
     scrollerFor(editor) === reader &&
     readingRegionFor(editor)?.body === reader
   );
-}
-
-/** On each of the next presses of `key`, offer the threads' messages as parts in
- *  `outlet` (package_reader.ts, `offerMessages`): the first press emptying `outlet`
- *  and offering them in order, the second reversing them. */
-export function offerMessagesOnPress(outlet: Element, key: string): void {
-  let presses = 0;
-  const offer = (event: KeyboardEvent) => {
-    if (event.key !== key) return;
-    presses += 1;
-    if (presses === 1) outlet.replaceChildren();
-    else document.removeEventListener("keydown", offer);
-    void offerMessages(outlet, presses > 1);
-  };
-  document.addEventListener("keydown", offer);
 }
 
 let created: string | null = null;

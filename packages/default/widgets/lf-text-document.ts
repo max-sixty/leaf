@@ -1382,7 +1382,7 @@ const PreviewEditMount = Mount.makeStream(
             aimedAt(event, preview) !== preview
           )
             return null;
-          const caret = document.caretPositionFromPoint(event.clientX, event.clientY);
+          const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY);
           return caret?.offsetNode instanceof Text
             ? {
                 key: value.key,

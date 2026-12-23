@@ -38,8 +38,8 @@ To try a landed change in Codex, run the update command that `docs/how-it-works.
 gives (`#machine-update`), start Codex again and trust Leaf's hooks, which it asks about
 once after each update. After a change to
 `hooks/codex.json` it asks again at the start after that, unless you run
-`codex app-server daemon restart` after updating. Run no `leaf` from the clone at
-`~/.codex/leaf`, since Codex would copy the `.venv` it makes.
+`codex app-server daemon restart` after updating. Run no `leaf` from `~/.codex/leaf`,
+since Codex would copy the `.venv` it makes.
 
 To benchmark replies, run each harness's journey a few times, with and without
 `--case working`, and tabulate the samples with `leaf-dev journey chart --replies`;

@@ -26,7 +26,6 @@ import { registry } from "/runtime/state/registry.js";
 import {
   blockAt,
   elementReading,
-  findEach,
   findQuote,
   named,
   pageText,
@@ -38,6 +37,7 @@ import {
   segmentsIn,
   settledAway,
 } from "/runtime/readings/passages.js";
+import { eachPlace } from "/runtime/readings/quote-search.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 import { pointAt } from "/runtime/readings/segment-text.js";
@@ -58,7 +58,7 @@ test("no node means no passage location, rather than a runtime error", () => {
 
 test("a quote across a title's end reads by the phrasing rule", () => {
   // Where a title meets the next words inside an element a line runs through, a quote
-  // across the edge reads with a space or without (`scan`); where the next words stand
+  // across the edge reads with a space or without; where the next words stand
   // in an element outside phrasing, the edge is a gap a quote must keep.
   document.body.innerHTML =
     '<main><p id="inline"><strong>Title</strong><span>words follow</span></p>' +
@@ -815,20 +815,17 @@ test("telling a quote's copies apart reads only around them", () => {
   assert.ok(read < 10_000, `${read} characters read to tell two copies apart`);
 });
 
-// The index of quotes carries each quote's copies from one reading to the next through
-// the span the two differ in, and searches only there. Whatever a change does — writes
-// words into a copy or puts them back, writes a second copy, makes or removes a fence
-// inside one, replaces a node with the same words, or writes into a shadow stage a
-// passage runs into — a carried quote answers as a pass over the page afresh does, which
-// a quote the index doesn't keep is found by (a key with a space before it names the
-// same words). And the quotes it says changed are those whose answer did, and only
-// those a change came near.
+// The walk names the quotes a change can have moved, and no other is asked again.
+// Whatever a change does — writes words into a copy or puts them back, writes a second
+// copy, makes or removes a fence inside one, replaces a node with the same words, or
+// writes into a shadow stage a passage runs into — the quotes it names are those whose
+// answer changed, and only those the change came near.
 test("a kept quote answers each change as a fresh pass over the page does", () => {
   Object.assign(registry, {
     "lf-staged": {
       shadow: true,
     },
-    $layer: { identity: "quote-index" },
+    $layer: { identity: "kept-quotes" },
   });
   document.body.innerHTML =
     '<main><p id="a">Alpha beta gamma.</p><p id="b">Delta <span id="s">epsilon ' +
@@ -898,6 +895,9 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
       ["mu nu xi"],
     ],
   ];
+  // The new vocabulary names every quote.
+  quotes.map(answer);
+  told.take();
   for (const [change, step, near] of steps) {
     const before = quotes.map(answer);
     step();
@@ -918,83 +918,14 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
   trackQuotes([]);
 });
 
-// The margin keys each passage by how many copies of its words stand before it, and finds
-// every copy of every passage's words in a block by one pass over it: overlapping copies
-// included, and strings that start alike for longer than their first hash told apart.
-test("one pass over a text finds every place each string starts", () => {
-  const long = "Row of the table that starts alike: ";
-  const text = `aaaa ab aab ${long}one; ${long}two; 😀a😀a`;
-  const found = findEach(text, [
-    "aa",
-    "ab",
-    `${long}two`,
-    `${long}one`,
-    "😀a",
-    "zz",
-    "",
-  ]);
-  const expected = (/** @type {string} */ string) => {
-    const places = [];
-    for (
-      let at = string ? text.indexOf(string) : -1;
-      at !== -1;
-      at = text.indexOf(string, at + 1)
-    )
-      places.push(at);
-    return places;
-  };
-  for (const [string, places] of found)
-    assert.deepEqual(places, expected(string), string);
-  assert.deepEqual(found.get("aa"), [0, 1, 2, 8]);
-});
-
-// Strings that share a long start, as quotes of a list's rows do, whether they share a
-// length or come in as many lengths as there are strings, are found by one pass over the
-// text whose work grows with the text and the strings' total length, not with how many
-// strings start alike: each step of the pass is a lookup or two of the automaton's
-// transitions, counted here.
-test("strings sharing a long start cost the text and their own length", () => {
-  const shared = "Row of a long list that every quote here starts with alike, ".repeat(
-    5,
-  );
-  const shapes = {
-    "one length": Array.from(
-      { length: 400 },
-      (_, n) => `${shared}${String(n).padStart(3, "0")}`,
-    ),
-    "a length each": Array.from(
-      { length: 400 },
-      (_, n) => `${"x".repeat(16 + n)}${String(n).padStart(4, "0")}!`,
-    ),
-  };
-  const get = Map.prototype.get;
-  for (const [shape, strings] of Object.entries(shapes)) {
-    const text = strings.join(" ");
-    let lookups = 0;
-    Map.prototype.get = function (key) {
-      lookups += 1;
-      return get.call(this, key);
-    };
-    /** @type {Map<string, number[]>} */
-    let found;
-    try {
-      found = findEach(text, strings);
-    } finally {
-      Map.prototype.get = get;
-    }
-    assert.deepEqual(
-      strings.map((string) => found.get(string)),
-      strings.map((string) => [text.indexOf(string)]),
-      shape,
-    );
-    const letters = strings.reduce((sum, string) => sum + string.length, 0);
-    assert.ok(lookups <= 4 * (text.length + letters), `${shape}: ${lookups} lookups`);
-  }
+// The margin tells passages of the same words apart by how many copies stand before each.
+test("every place a string starts in a text is found, overlapping copies included", () => {
+  assert.deepEqual([...eachPlace("aaaa ab aab", "aa")], [0, 1, 2, 8]);
+  assert.deepEqual([...eachPlace("aaaa", "")], []);
 });
 
 // A repeated quote's copies are told apart by the words beside them, so a change there is
-// a change to the quote even where no copy moved: the words its resolution read are kept
-// with the copy, and a change among them says the quote changed.
+// a change to the quote even where no copy moved.
 test("a change beside a kept quote's copy, where it was told apart, changes the quote", () => {
   document.body.innerHTML =
     '<main><p id="x">one MARK two</p><p id="y">three MARK four</p></main>';
@@ -1011,10 +942,9 @@ test("a change beside a kept quote's copy, where it was told apart, changes the 
 });
 
 // A selection's capture asks for its quote before anchor placement keeps it, as the
-// draft's. The quote joins the index the first time it is asked after, however its
-// answer was kept, so a paragraph drawn again with the same words is heard as a change
-// to the quote, whose copy now stands in other text nodes.
-test("a quote first answered before the index kept it is heard when its words are redrawn", () => {
+// draft's. Asked again once it is kept, a paragraph drawn again with the same words is
+// heard as a change to the quote, whose copy now stands in other text nodes.
+test("a quote first answered before placement kept it is heard when its words are redrawn", () => {
   document.body.innerHTML = '<main><p id="x">alpha beta gamma</p><p>delta</p></main>';
   assert.equal(findQuote(pageText(), "beta", {}).length, 1);
   trackQuotes(["beta"]);

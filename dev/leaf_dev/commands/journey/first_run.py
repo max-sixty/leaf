@@ -156,9 +156,9 @@ def first_run() -> None:
         }
 
         refusal = machine.run("Leaf without uv", "leaf page list", exits=127)
-        remedy = re.search(r"Install it with: (.+)", refusal)
+        remedy = re.search(r"curl .+", refusal)
         assert remedy, "Leaf names no command that installs uv"
-        machine.run("The command it names", remedy[1])
+        machine.run("The command it names", remedy[0])
 
         machine.run("Leaf's first command", "leaf page init first-page")
         machine.run("The page's source", "cat >first-page/index.html", PAGE)

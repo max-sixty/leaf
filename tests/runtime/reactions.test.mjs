@@ -72,7 +72,7 @@ test("a raise the margin can't show leaves no reactions, and one it shows stands
 test("reactions the page took out from under them go with no way back, and those a close marked go as it said", async (t) => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { MarginReactions } = await import("/runtime/annotations/reactions.js");
-  const { mountChrome } = await import("/runtime/readings/effect-root.js");
+  const { mountChrome } = await import("./chrome-root.mjs");
   // Their target has left the page, so the reading the chrome draws them from says
   // they are leaving as the view first draws.
   const target = document.createElement("p");

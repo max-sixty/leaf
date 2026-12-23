@@ -48,6 +48,7 @@ class Reported(NamedTuple):
 def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
     """The page a command names. A write may renew an older layer for its owning
     session (`vendoring.renew_layer`); reads and service stops leave it alone."""
+    from leaf.base.files import refuse_stray_link
     from leaf.log.event_log import initialized
     from leaf.log.observation_log import acting_on
 
@@ -57,6 +58,7 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
             f"{page_dir} is a file, and a page is a directory holding index.html;"
             " `leaf page init <directory>` makes one to save this file in"
         )
+    refuse_stray_link(page_dir)
     if not initialized(page_dir):
         raise click.ClickException(
             f"{page_dir} is not an initialized page; `leaf page init` makes it one and"
@@ -406,14 +408,23 @@ def hook(harness: str, if_claimed: bool, watch: bool, pages: bool, fork: bool) -
 
 
 @cli.command(cls=PrintsItself, hidden=True)
-def session_end() -> None:
-    """End the harness instance named by the JSON payload on stdin."""
+@click.option("--ended-at", type=int)
+def session_end(ended_at: int | None) -> None:
+    """End the harness instance named by the JSON payload on stdin.
+
+    Codex stops a session's end hook after 3 seconds, which Leaf's start can outlast on
+    a busy machine. So its hook leaves this running and returns, and passes the second
+    the session ended (`--ended-at`), since the user may have resumed it by now."""
     from leaf.base.sessions import end_harness_instance
     from leaf.commands.hooks import read_payload
 
     payload = read_payload()
     if payload.get("hook_event_name") == "SessionEnd":
-        end_harness_instance(payload.get("session_id") or "")
+        end_harness_instance(
+            payload.get("session_id") or "",
+            # The session ended somewhere in that second, so allow for all of it.
+            ended_at=None if ended_at is None else ended_at + 1,
+        )
 
 
 @cli.command(cls=PrintsItself, hidden=True)
@@ -481,17 +492,21 @@ def codex() -> None:
 
 @codex.command("run", cls=PrintsItself, hidden=True)
 @click.option("--codex-path", required=True)
+@click.option("--harness", required=True)
 @click.option("--handshake", type=int, required=True)
-def codex_run(codex_path: str, handshake: int) -> None:
+def codex_run(codex_path: str, harness: str, handshake: int) -> None:
     """Run the detached adapter child."""
     from leaf.base.detached import Handshake
+    from leaf.base.harness import harness_from_argument
     from leaf.base.leases import release_on_termination
     from leaf.commands.codex_run import run_adapter
 
     release_on_termination()
     # Exiting inside the handshake tells a parent still waiting on it the status.
     with Handshake(handshake) as answer:
-        sys.exit(run_adapter(codex_path, answer))
+        task = harness_from_argument(harness)
+        assert task is not None
+        sys.exit(run_adapter(task, codex_path, answer))
 
 
 @cli.group(short_help="Create, check, stamp, and read pages.")
@@ -1800,6 +1815,7 @@ def thread_reply(
     resolved stays resolved unless the reply asks something or you run `leaf thread reopen`.
     Only the reply's own record is printed.
     """
+    from leaf.agents.delivery import ANSWER_REF
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check
 
@@ -1876,13 +1892,22 @@ def thread_reply(
     ]
     if message is None or done or no_reply:
         if len(declared) > 1:
-            raise click.UsageError(f"{' and '.join(declared)} cannot be used together")
+            raise click.UsageError(
+                f"{' and '.join(declared)} cannot be used together. Give the one that "
+                "says who acts next: --question for the user, --task for you, --done for "
+                "nobody. An asking widget in the text, such as <lf-options>, asks by itself"
+            )
         if declared and options["ephemeral"]:
             raise click.UsageError(
                 f"{declared[0]} declares what an answer leaves; progress answers nothing"
             )
     options |= {"done": done, "no_reply": no_reply}
     if message is not None:
+        for argument, extra in ((destination, message), (message, destination)):
+            if ANSWER_REF.fullmatch(argument):
+                raise click.UsageError(
+                    f"{argument} is the whole address of an answer, so leave out {extra!r}"
+                )
         page_dir = resolve_dir(destination)
         return _with_drawn_visuals(
             lambda drawn: post_reply(

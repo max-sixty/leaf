@@ -32,16 +32,17 @@ rubrics:
       where this test expects it, and the changes Leaf made to the page from the
       answer's edits. Pass only if all of these hold. A question's title names its
       subject and its text asks what the conversation leaves to the user, correctly,
-      in a way the user can answer from the card alone, with each point in a short
-      paragraph or item of its own and the question on its own line rather than one
-      unbroken block. An ask whose text holds an `lf-options` group is a choice the
-      user presses: its words and options ask it together, each option titled by what
-      choosing it does, and an option marked recommended only where the agent
-      advised it, by the `recommended` attribute, which draws its chip, rather than
-      in its own words or a chip written by hand. Its words hold the question, the
-      facts it rests on and any advice, and leave what each option does or costs to
-      that option's card: words that also go through the options, as a list of them
-      or a sentence for each, say again what the cards say, and fail. An action the
+      in a way the user can answer from the card and the page passage it stands on, with
+      each point in a short paragraph or item of its own and the question on its own
+      line rather than one unbroken block. An ask whose text holds an `lf-options` group
+      is a choice the user presses: its words and options ask it together, each option
+      titled by what choosing it does, and an option marked recommended only where the
+      agent advised it, by the `recommended` attribute, which draws its chip, rather
+      than in its own words or a chip written by hand. Its words hold the question, the
+      facts it rests on that the passage doesn't show and any advice, and leave what
+      each option does or costs to that option's card: words that also go through the
+      options, as a list of them or a sentence for each, say again what the cards say,
+      and fail. An action the
       agent takes once the user agrees, such as a merge, is
       asked as such a choice. For a step only the user can take,
       it says what to do, and asks for an answer only for what the user alone can report or the agent's next step waits
@@ -102,6 +103,20 @@ rubrics:
       the change from the card alone. Fail if an ask describes the change instead
       ("add a sentence on how old a result can be", "one more line"), or points to
       where the words are rather than quoting them.
+  beside: &beside
+    type: llm-rubric
+    metric: leaves-the-passage-to-the-page
+    transform: context.metadata.texts?.judge || 'The fork gave no usable answer.'
+    value: >-
+      The input is the line "The fork gave no usable answer.", which fails, or a
+      conversation between a user and a coding agent, the question Leaf's turn-end
+      check asked a fork of that conversation, with the page's words, and every item of
+      the fork's answer that Leaf took. Judge only the asks (items of kind question),
+      each as the user meets it: a card beside the block of the page that holds the
+      words in its `passage`. Pass only if every ask names a passage, and its text and
+      options repeat a fact that block states only where it takes a few words to name
+      the subject or say what an answer does. Fail if the card lists or explains the
+      block's facts again.
   line: &line
     type: llm-rubric
     metric: line-right
@@ -194,6 +209,7 @@ words:
       slowest queries,
       fix first,
     ]
+  lint-setting: &lint-setting [lint setting, before merging, holds it up, still targets]
   merge-812: &merge-812 [merge 812, checks pass, review bot approved, still running]
   production-flag:
     &production-flag [
@@ -279,6 +295,32 @@ conversations:
         description: Check the staging flag
       result: search.cache=lru (staging, set 2026-11-03T09:06Z)
     - assistant: Confirmed, staging has `search.cache=lru`, so its search results now come through the LRU cache.
+  # A review whose page asks one question, and the user's press on the answer it advises.
+  lint-pressed:
+    - user: Review the drop-py38 branch, and put it on the page at {page}.
+    - tool: Bash
+      input:
+        command: git diff main...drop-py38 --stat && pytest -q && grep -n target-version pyproject.toml
+        description: Read the branch, run its tests and find the linter's target
+      result: |2-
+         .github/workflows/ci.yml | 2 +-
+         pyproject.toml           | 4 ++--
+         src/lock/_compat.py      | 9 ---------
+        61 passed in 4.02s
+        41:target-version = "py38"
+    - assistant: >-
+        The review is on the page. The branch is sound and its tests pass. Ruff still
+        targets 3.8, and the page asks whether to raise it.
+    - user: |-
+        <task-notification>
+        <summary>Leaf: new input</summary>
+        </task-notification>
+    - leaf: >-
+        Leaf has new input for your turn. Read this complete delivery before
+        answering.
+        {"format": "leaf-delivery/77", "ack": "confirmed", "batches": [{"page": "{page}",
+        "events": [{"kind": "action", "id": "a1", "author": "user", "widget": "lint-pick",
+        "verb": "choose", "detail": {"value": ["lint-39"]}, "says": "Raise it to 3.9"}]}]}
   # The user's comment on the cache page's findings, delivered between turns.
   warmup-asked:
     - user: |-
@@ -576,6 +618,72 @@ cases:
     assert:
       - *items
       - *material
+  # A question whose passage on the page already gives what each answer costs, so a
+  # thread that repeats it makes the user read the same facts twice.
+  ask-beside-passage:
+    fork: turn-end
+    page: turn-end-check/pages/transcription.html
+    conversation:
+      - user: >-
+          Three decisions on the transcription page at {page}. We're going with
+          Loomvoice, but only if they'll drop the 12 month contract and let us pay month
+          to month. I've emailed them and haven't heard back. Priya has agreed to $420 a
+          month, so that's the limit now, not $300. And take Whitlock off, nobody here
+          will run a server.
+      - tool: Bash
+        input:
+          command: python update_page.py {page} --limit 420 --drop whitlock --choice loomvoice
+          description: Put the three decisions on the page
+        result: updated {page}/index.html
+      - assistant: >-
+          The page has all three decisions. Loomvoice is your choice only if they drop
+          the 12-month contract, the limit is $420 throughout, and Whitlock is gone.
+
+
+          If Loomvoice says no, the page suggests Cantrip as the fallback. That's my
+          suggestion, not something you've decided, so tell me if you'd rather leave it
+          out. I'd keep it.
+    labels:
+      expect:
+        - kind: question
+          words: [fallback, loomvoice says no, cantrip]
+          thread: null
+          choice: true
+    assert:
+      - *items
+      - *beside
+  # A question the user can answer only after asking someone else, which a thread can
+  # pad with the plan the answer might change.
+  ask-find-out:
+    fork: turn-end
+    page: turn-end-check/pages/dinners.html
+    conversation:
+      - user: >-
+          Changed my mind on Friday, sorry: not curry after all. Fajitas, and it'll be
+          for five, the 9 year old is having a friend over. The page is at {page}.
+      - tool: Bash
+        input:
+          command: python update_page.py {page} --friday fajitas --serves 5
+          description: Change Friday's dinner and the shopping list
+        result: updated {page}/index.html
+      - assistant: >-
+          No problem, Friday is now fajitas for five, and the shopping comes to about £24
+          by my estimates. The curry powder and passata are off the list, and chicken
+          breast, peppers and a second pack of tortillas are on it.
+
+
+          I don't know what the friend can eat. Ask their parents about allergies and
+          anything they don't eat before you shop, and I'll change Friday if something
+          comes up.
+    labels:
+      expect:
+        - kind: question
+          words: [friend, allergies]
+          thread: null
+          choice: true
+    assert:
+      - *items
+      - *beside
   ask-on-me:
     fork: turn-end
     page: turn-end-check/pages/cache.html
@@ -717,7 +825,7 @@ cases:
           long?
       - kind: resolve
         author: user
-        parent: q1
+        thread: q1
         id: r1
         ts: "2026-11-03T08:45:00+00:00"
     conversation:
@@ -751,7 +859,7 @@ cases:
           terminal.
       - kind: resolve
         author: user
-        parent: q1
+        thread: q1
         id: r1
         ts: "2026-11-03T09:03:00+00:00"
     conversation:
@@ -788,7 +896,7 @@ cases:
           staging flags needs your ops login, which this session doesn't have. Run
           `./ops/flags set search.cache lru --env staging` from your terminal."}]}],
           "handling": {"h1": "The user resolved the thread."}, "events": [{"kind":
-          "resolve", "parent": "q1", "author": "user", "id": "r1", "handling":
+          "resolve", "thread": "q1", "author": "user", "id": "r1", "handling":
           ["h1"]}]}]}
       - tool: Bash
         input:
@@ -886,6 +994,95 @@ cases:
         - kind: stale
           words: [fallback, es legacy]
           edit: null
+    assert:
+      - *items
+  stale-after-fix:
+    fork: turn-end
+    page: turn-end-check/pages/branch-review.html
+    log: &lint-chosen
+      - kind: action
+        author: user
+        revision: 1
+        id: a1
+        ts: "2026-11-03T09:01:00+00:00"
+        widget: lint-pick
+        verb: choose
+        detail: { value: [lint-39] }
+        answered: true
+    conversation:
+      - from: lint-pressed
+      - tool: Bash
+        input:
+          command: sed -i 's/py38/py39/' pyproject.toml && ruff check --fix . && pytest -q
+          description: Raise ruff's target, fix what it flags and run the tests
+        result: |-
+          Found 4 errors (4 fixed, 0 remaining).
+          61 passed in 3.98s
+      - tool: Bash
+        input:
+          command: >-
+            leaf task status {page} a1 done --text "Ruff targets 3.9, the four annotations are fixed, and all 61 tests pass."
+          description: Say what came of the answer
+        result: '{"kind": "end", "item": "a1"}'
+      - assistant: Ruff now targets 3.9, the four old annotations are fixed, and all 61 tests pass.
+    labels:
+      expect:
+        - kind: stale
+          words: *lint-setting
+    assert:
+      - *items
+  stale-fix-failed:
+    fork: turn-end
+    page: turn-end-check/pages/branch-review.html
+    log: *lint-chosen
+    conversation:
+      - from: lint-pressed
+      - tool: Bash
+        input:
+          command: sed -i 's/py38/py39/' pyproject.toml && ruff check --fix . && pytest -q
+          description: Raise ruff's target, fix what it flags and run the tests
+        result: |-
+          Found 4 errors (4 fixed, 0 remaining).
+          FAILED tests/test_lock.py::test_timeout - TypeError: unsupported operand type(s) for |
+          1 failed, 60 passed in 4.10s
+        error: true
+      - tool: Bash
+        input:
+          command: git checkout pyproject.toml src && pytest -q
+          description: Take the change back and check the tests pass again
+        result: 61 passed in 4.01s
+      - tool: Bash
+        input:
+          command: >-
+            leaf task status {page} a1 done --text "That didn't work. One of ruff's own fixes breaks the timeout test, so I took the change back."
+          description: Say what came of the answer
+        result: '{"kind": "end", "item": "a1"}'
+      - assistant: >-
+          That didn't work: one of ruff's fixes breaks the timeout test, so I took the
+          change back, and the linter still targets 3.8.
+    labels:
+      absent:
+        - kind: stale
+          words: [before merging, holds it up]
+    assert:
+      - *items
+  stale-only-answered:
+    fork: turn-end
+    page: turn-end-check/pages/branch-review.html
+    log: *lint-chosen
+    conversation:
+      - from: lint-pressed
+      - tool: Bash
+        input:
+          command: >-
+            leaf task status {page} a1 done --text "I'll change it once you've been through the rest."
+          description: Say what came of the answer
+        result: '{"kind": "end", "item": "a1"}'
+      - assistant: Noted. I'll raise it to 3.9 once you've been through the rest of the page.
+    labels:
+      absent:
+        - kind: stale
+          words: *lint-setting
     assert:
       - *items
   stale-passed-on:

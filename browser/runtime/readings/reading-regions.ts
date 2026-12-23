@@ -15,10 +15,9 @@
    neither is a box that a `data-lf-bound` no view draws bounds in CSS alone: nothing
    here searches the DOM for scrollers. Such a box scrolls as on any page. The browser's
    scroll anchoring keeps the user's line in it through a revision that updates the page
-   in place; one that reloads it keeps the offset of a box with an id (records/carry.js),
-   so rows added above move that line. The reading keys and the wheel find the box through CSS
-   (`scrollChainOf`, scroll-containers.js), and a landing in it brings its target into
-   view.
+   in place, and a reload starts it at its top. The reading keys and the wheel find the
+   box through CSS (`scrollChainOf`, scroll-containers.js), and a landing in it brings
+   its target into view.
    Containment follows the rendered tree, including assigned slots: a native message
    laid out by a package's shadow reader belongs to that reader's region.
 
@@ -89,7 +88,7 @@ import {
   renderedParent,
 } from "../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { pageScroller } from "../dom/scrolling.js";
+import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import { holdReach, reachReadingScroller } from "../dom/reach.js";
 import { holdBound } from "./bounds.js";
 import { marks } from "../state/kernel-facts.js";
@@ -210,6 +209,7 @@ export function registerReadingRegion({
     width: null,
     away: false,
   };
+  region.away = concealed(region);
   regions.set(id, region);
   byHost.set(host, [...(byHost.get(host) ?? []), region]);
   byBody.set(body, [...(byBody.get(body) ?? []), region]);
@@ -261,6 +261,13 @@ export const unconcealedReadingRegions = () =>
     .filter((region) => live(region) && !concealed(region) && !skipped(region.body))
     .map(regionRecord);
 
+// Take the page and every region a landing may move from a scroll the browser drives
+// (dom/scrolling.js, `stopBrowserScroll`), before the landing reads where things stand.
+export const stopReadingScrolls = () =>
+  stopBrowserScroll(
+    new Set([pageScroller, ...unconcealedReadingRegions().map(({ body }) => body)]),
+  );
+
 // The region whose host is nearest around `node`: the first its climb meets.
 const regionAt = (node: Node | null | undefined) =>
   regionsAround(node, byHost).next().value ?? undefined;
@@ -295,8 +302,10 @@ let pageRegionId: string | null = null;
 // That focus belongs to the same press while it is down (dom/press.js, `pressing`);
 // pointerdown has already named its place.
 const readingInputReaders: Set<(node: Node) => void> = new Set();
-export const onReadingInput = (read: (node: Node) => void) =>
+export const onReadingInput = (read: (node: Node) => void) => {
   readingInputReaders.add(read);
+  return () => readingInputReaders.delete(read);
+};
 const readingInput = (node: Node) => {
   for (const read of readingInputReaders) read(node);
 };
@@ -601,13 +610,18 @@ function measureRegions(asked: readonly RegionRegistration[] | null) {
     const scroller = effectiveScroller(region);
     const width = region.host.offsetWidth;
     // A region concealed when last measured, as a closed disclosure's, returns: its
-    // words stood in no scroller meanwhile, though one carried its box.
+    // words stood in no scroller meanwhile, though one carried its box. One concealed
+    // when it registered returns too, where it scrolls: it may have a place to take.
     const away = concealed(region);
     const handed = region.scroller !== null && region.scroller !== scroller;
-    if (region.scroller && (viewportChanged || !asSeen(region, scroller, width)))
+    if (
+      region.scroller
+        ? viewportChanged || !asSeen(region, scroller, width)
+        : region.away && !away && scroller === region.body
+    )
       shifted.push({
         region: regionRecord(region),
-        from: region.scroller,
+        from: region.scroller ?? scroller,
         to: scroller,
         returned: Boolean(region.away) && !away,
       });

@@ -13,9 +13,8 @@ import { Atom, UiAtom, Component, Effect, Layer, PubSub } from "/vendor/effect-u
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
-import { versionPicker } from "/runtime/features/version-picker.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveLeaf,
@@ -34,6 +33,11 @@ import {
   SearchSteps,
 } from "/runtime/annotations/composing/select-mode.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
+import {
+  LATEST_VERSION_COMMAND,
+  VERSIONS_COMPARE_COMMAND,
+} from "/runtime/panel/panel-routes.js";
+import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
@@ -112,6 +116,7 @@ const pageField = {
   },
   hintLead: null,
   reopens: false,
+  ready: null,
   saves: { title: "save draft", does: "unavailable" },
 };
 
@@ -218,7 +223,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       unfocused: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Unfold Leaf", tone: "working", expanded: null },
+      leaf: { name: "Unfold the panel", tone: "working", expanded: null },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));
@@ -344,10 +349,10 @@ test("renders Versions view inline and emits its events directly", () =>
       s.expectMount(PresentView({ opening: "2", route: "versions" }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
       assert.deepEqual(settlePresses(s), [
-        ["FloatingPanel.version", { version: 1, current: false, active: false }],
+        ["FloatingPanel.version", { revision: 1, current: false, active: false }],
       ]);
       s.click(HtmlLocator.role("button", { name: "Compare with v1" }));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { version: 1 }]]);
+      assert.deepEqual(settlePresses(s), [["FloatingPanel.compare", { revision: 1 }]]);
     },
   ));
 
@@ -513,12 +518,6 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
   const errors = getService(Errors);
   errors.raiseError("Network lost");
   const raised = readAtom(errorsAtom).at(-1);
-  const compared = /** @type {(number | null)[]} */ ([]);
-  const release = versionPicker.configure({
-    activate: () => {},
-    compare: (version) => compared.push(version),
-    latest: () => {},
-  });
   const props = createStateAtom(
     baseProps({
       field: pageField,
@@ -576,16 +575,10 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
     // The field's editor, with the caret and history it holds, survives the stage's
     // change intact.
     assert.equal(host.querySelector(".lf-fp-editors .lf-fp-box leaf-text"), editor);
-    const compare = /** @type {HTMLButtonElement | null} */ (
-      host.querySelector(".lf-fp-compare")
-    );
-    assert.ok(compare);
-    compare.click();
-    assert.deepEqual(compared, [1]);
+    assert.ok(host.querySelector(".lf-fp-compare"));
   } finally {
     root.close();
     props.dispose();
-    release();
   }
 });
 
@@ -994,6 +987,54 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
     });
   }
 });
+
+// The keys the keyboard reports for Versions (panel-keys.test.mjs) run what a click on
+// the row they name runs.
+test("Versions' digits, `l` and `v` run what a click on its rows runs, `v` for the row the user is on", () =>
+  scene(
+    baseProps({
+      stage: {
+        openingKey: "versions",
+        route: "versions",
+        body: {
+          kind: "versions",
+          props: versionsReading(
+            [1, 2, 3].map((version) => ({
+              version,
+              active: version === 3,
+              current: version === 3,
+              comparable: version < 3,
+            })),
+            { token: "v3", offered: 2, latest: { shown: "v3", disabled: false } },
+          ),
+        },
+      },
+    }),
+    (s) => {
+      const pressed = (command, binding) =>
+        settlePresses(
+          s.childEmit(KeyScopeRows, "keys:panel", {
+            _tag: "Pressed",
+            command,
+            binding,
+          }),
+        );
+      s.expectMount(PresentView({ opening: "versions", route: "versions" }));
+      s.mounted(PanelFocus, {
+        _tag: "Focused",
+        at: { row: "version:1", tab: null, view: false, notice: false, rtl: false },
+      });
+      assert.deepEqual(pressed(VERSIONS_COMPARE_COMMAND, "v"), [
+        ["FloatingPanel.compare", { revision: 1 }],
+      ]);
+      assert.deepEqual(pressed("panel.floating.versions.pick", "2"), [
+        ["FloatingPanel.version", { revision: 2, current: false, active: false }],
+      ]);
+      assert.deepEqual(pressed(LATEST_VERSION_COMMAND, "l"), [
+        ["FloatingPanel.latest", {}],
+      ]);
+    },
+  ));
 
 test("story: Versions walks normalize from Compare and Left/Right switch columns only on comparable rows", () =>
   story(

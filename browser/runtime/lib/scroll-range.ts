@@ -17,6 +17,20 @@
    (dom/reach.js, `readStyles`) and the render probes read, and a box holding more than it
    shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js), or down it
    (`userScrollsDown`), which the reading keys and the wheel move. */
+// The height of the window a page is laid out in, less an on-screen keyboard drawn over its
+// foot, as Safari draws one before iOS 27.3 (browser-support.md). That shrinks the visible
+// viewport at an unchanged scale, where pinch zoom changes the scale.
+export const windowHeight = () => {
+  const { clientHeight } = document.documentElement;
+  const { height, scale } = window.visualViewport ?? { height: clientHeight, scale: 1 };
+  return Math.abs(scale - 1) < 0.01 && height < clientHeight - 1
+    ? height
+    : clientHeight;
+};
+// The height `box` shows its content in: the page's stops above an on-screen keyboard, so
+// the page scrolls until its foot stands there.
+export const portHeight = (box: Element) =>
+  box === document.scrollingElement ? windowHeight() : box.clientHeight;
 // The positions a box's scroll takes on each axis, as the browser clamps a write: from
 // zero to the side where the box's content flows from, the negative one where that is
 // the bottom or right edge (`scrollsBack`). Off zero, where the box stands says which;
@@ -26,7 +40,7 @@ export function scrollRange(box: Element): {
   left: [number, number];
 } {
   const { scrollTop: top, scrollLeft: left } = box;
-  const down = Math.max(box.scrollHeight - box.clientHeight, 0);
+  const down = Math.max(box.scrollHeight - portHeight(box), 0);
   const across = Math.max(box.scrollWidth - box.clientWidth, 0);
   const back =
     (top === 0 && down) || (left === 0 && across)

@@ -11,10 +11,13 @@ from render_cases_layout import solid_png
 from render_harness import (
     LONG_PAGE,
     clocked,
+    hide_and_show,
     leaf_page,
     open_page,
     panel_settled,
     panel_view,
+    prefer_rest,
+    preferred_rest,
     sending,
     told,
     write,
@@ -78,8 +81,7 @@ def test_leaf_icon_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(browser, 
     icon wears the grey draft dot and opens Threads, whose field holds the words."""
     url = serve(RAIL_PAGE_WITH_TOGGLE)
     page = open_page(browser, url)
-    page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"row\"')")
-    page.reload()
+    prefer_rest(page, "row")
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator("#icon-seat")
@@ -178,7 +180,7 @@ def test_leaf_icon_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(browser, 
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     # Opening/closing never overwrote the shared `lf-chrome-rest` preference.
-    assert page.evaluate("() => localStorage.getItem('lf-chrome-rest')") == '"row"'
+    assert preferred_rest(page) == "row"
 
 
 def test_leaf_icon_flips_below_wrapped_header_and_clamps_height(browser, serve):
@@ -336,8 +338,7 @@ def test_leaf_icon_falls_back_on_hide_and_scroll_and_keeps_editor(browser, serve
     following it."""
     url = serve(RAIL_PAGE_WITH_TOGGLE)
     page = open_page(browser, url)
-    page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
-    page.reload()
+    prefer_rest(page, "mark")
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
     card = page.locator(".lf-fp-card")
@@ -384,8 +385,7 @@ def test_leaf_icon_falls_back_on_hide_and_scroll_and_keeps_editor(browser, serve
 
     # Opening `c` while unanchored, then scrolling back to the seat, keeps the editor open
     # and focused instead of folding it away.
-    scroll_page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
-    scroll_page.reload()
+    prefer_rest(scroll_page, "mark")
     expect(s_panel).to_have_attribute("data-lf-anchored", "")
     scroll_page.mouse.move(400, 300)
     scroll_page.mouse.wheel(0, 1000)
@@ -406,8 +406,7 @@ def test_leaf_icon_falls_back_on_hide_and_scroll_and_keeps_editor(browser, serve
     # visible draft back onto the seat instead of hiding it when scrolling back.
     scroll_page.keyboard.press("Escape")
     expect(s_panel).to_have_attribute("data-lf-rest", "mark")
-    scroll_page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
-    scroll_page.reload()
+    prefer_rest(scroll_page, "mark")
     expect(s_panel).to_have_attribute("data-lf-anchored", "")
     scroll_page.mouse.move(400, 300)
     scroll_page.mouse.wheel(0, 1000)
@@ -481,16 +480,16 @@ def test_leaf_icon_ignores_one_rendered_in_a_reply(browser, serve):
 
 def test_ordinary_pages_keep_cross_tab_fold_sync(browser, serve):
     """Pages without `<lf-leaf-icon>` never shadow the shared `lf-chrome-rest`
-    preference: unfolding in tab A and folding in tab B still folds tab A."""
+    preference: unfolding in tab A and folding in tab B still folds tab A once the
+    reader comes back to it."""
     url = serve(LONG_PAGE)
-    # Cross-tab `storage` events fold the sibling tab without a trusted input event in
-    # that tab, which `shift_watch.js` treats as an uncredited move in headless Chromium.
+    # Coming back to a tab folds it without a trusted input event in that tab, which
+    # `shift_watch.js` treats as an uncredited move in headless Chromium.
     context = browser.unwatched.new_context()
     tab_a = context.new_page()
     tab_a.goto(url, wait_until="load")
     wait_until_ready(tab_a, fixed_server=True)
-    tab_a.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"mark\"')")
-    tab_a.reload()
+    prefer_rest(tab_a, "mark")
     wait_until_ready(tab_a, fixed_server=True)
     tab_b = context.new_page()
     tab_b.goto(url, wait_until="load")
@@ -503,11 +502,14 @@ def test_ordinary_pages_keep_cross_tab_fold_sync(browser, serve):
     tab_a.bring_to_front()
     tab_a.keyboard.press(".")
     expect(panel_a).to_have_attribute("data-lf-rest", "row")
+    tab_b.bring_to_front()
+    hide_and_show(tab_b)
     expect(panel_b).to_have_attribute("data-lf-rest", "row")
 
-    tab_b.bring_to_front()
     tab_b.keyboard.press(".")
     expect(panel_b).to_have_attribute("data-lf-rest", "mark")
+    tab_a.bring_to_front()
+    hide_and_show(tab_a)
     expect(panel_a).to_have_attribute("data-lf-rest", "mark")
 
 
@@ -687,7 +689,7 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         rendered(page)
 
     select_intro()
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf\b"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel\b"))
     leaf.tap() if touch else leaf.click()
 
     expect(panel).to_have_attribute("data-lf-rest", "row")
@@ -708,6 +710,34 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         expect(field).to_be_visible()
 
 
+def test_words_a_finger_selects_unfold_the_row_at_a_seated_leaf_icon(browser, serve):
+    """Words a finger selects clear of a seated Leaf icon unfold the row to offer them,
+    and pressing the Leaf icon folds it and leaves them selected."""
+    context = browser.new_context(
+        has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+    )
+    page = open_page(browser, serve(MIDDLE_PAGE), context=context)
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    # A finger's hold selects no words under emulation, so the tap's click does.
+    title = page.locator("#title")
+    title.evaluate(
+        "node => node.addEventListener('click', () => getSelection().selectAllChildren(node))"
+    )
+    title.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
+
+    words = page.evaluate("() => getSelection().toString()")
+    assert words
+    leaf.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert page.evaluate("() => getSelection().toString()") == words
+
+
 def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):
     """While `<lf-leaf-icon>` seats the panel, closing Menu already folds back to the
     seat, so `Fold to the Leaf icon` stays out of Menu and Menu search; hiding the seat
@@ -716,8 +746,7 @@ def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):
     # Keep `lf-chrome-rest` at `"row"` so hiding the seat falls back straight to the open
     # bar and a single press of the Leaf icon opens Menu without an intervening unfold
     # focus move.
-    page.evaluate("() => localStorage.setItem('lf-chrome-rest', '\"row\"')")
-    page.reload()
+    prefer_rest(page, "row")
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator("#icon-seat")

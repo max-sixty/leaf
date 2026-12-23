@@ -12,6 +12,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { byUser } from "./user-event.mjs";
 
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { recentPlaceInput } from "/runtime/dom/focus.js";
@@ -282,7 +283,8 @@ test("a place the change left still keeps its scroller", () => {
 
 test("the keep yields to a scroll or the user's own act, and typing leaves it kept", () => {
   /** @param {string} type @param {Element} at */
-  const key = (type, at) => at.dispatchEvent(new Event(type, { bubbles: true }));
+  const key = (type, at) =>
+    at.dispatchEvent(byUser(new Event(type, { bubbles: true })));
   for (const [act, typed, kept] of [
     [
       "a scroll under way",

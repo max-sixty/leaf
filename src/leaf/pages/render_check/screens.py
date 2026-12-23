@@ -34,7 +34,7 @@ other engines open a fresh desktop context). A page that declares one scheme or
 none omits that screen, since it draws the same either way.
 
 The package check draws a screen of each widget its worked examples show, in each
-Layout it reads them in (`save_example_screens`). It has no reader to follow, so it
+Layout of `widget_quality.WRAPPERS` (`save_example_screens`). It has no reader to follow, so it
 draws them at the fixed window preferring light, and only in light: the examples'
 page composes Leaf's own layer and the package, which declare no dark scheme unless
 the package's theme does. A widget whose screen would repeat the one before it, as on
@@ -69,6 +69,8 @@ from leaf.pages.render_check.scheme import (
     stand_in_other_pages,
     unready_finding,
 )
+from leaf.source.layer import LayerComposition
+from leaf.source.package import Package
 from leaf.source.render_probes import (
     RENDER_VIEWPORT,
     PageNotReady,
@@ -144,7 +146,9 @@ def _open(
                 )
             ]
         ) from error
-    errors = [error for error in errors if not says_again(error, known)]
+    errors = [
+        error for error in errors if error not in known and not says_again(error, known)
+    ]
     if errors:
         context.close()
         raise ScreenFailed(
@@ -298,6 +302,17 @@ def save_opening(page, page_dir: Path) -> tuple[Path, list[tuple[Path, str]]]:
     return final, [(final / shot.name, label) for shot, label in saved]
 
 
+def out_of_reach_on_a_phone(page) -> list[Finding]:
+    """What the loaded page, narrowed to a phone's width, cuts off or sets past the
+    window."""
+    width = PHONE["width"]
+    settle_at(page, width, page.viewport_size["height"])
+    return [
+        Finding.read(found, widths=(width, width))
+        for found in evaluate_probe(page, "outOfReach")
+    ]
+
+
 def save_screens(
     browser,
     url: str,
@@ -336,7 +351,7 @@ def save_screens(
             # resizing. Firefox WebDriver BiDi rejects
             # `emulation.setMediaFeaturesOverride` on pages holding an iframe
             # ("is not top-level"), so non-Chromium engines open a fresh desktop
-            # context below instead (`readings._unreduced_motion`).
+            # context below instead.
             if both_schemes and browser.browser_type.name == "chromium":
                 page.emulate_media(color_scheme=other)
                 rendered(page)
@@ -409,7 +424,7 @@ def save_screens(
 
 
 def save_example_screens(
-    browser, package: Path
+    browser, package: Package, composition: LayerComposition
 ) -> tuple[Path, list[tuple[Path, str]]] | None:
     """Save a screen of each of `package`'s own widgets at the first one its worked
     examples draw, in each Layout a page of examples takes
@@ -419,11 +434,10 @@ def save_example_screens(
     screen (`_open`)."""
     from leaf.pages.render_check.widget_quality import served_examples, worked_examples
 
-    package = package.resolve()
-    tags, pages = worked_examples(package)
+    tags, pages = worked_examples(package, composition)
     if not pages:
         return None
-    final = page_files("screens", package)
+    final = page_files("screens", package.root)
     saved = []
     taken = set()
     with _fresh_screens(final) as into:

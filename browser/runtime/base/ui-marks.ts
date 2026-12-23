@@ -84,8 +84,8 @@ export const inChrome = (node: Node | null) =>
 // mark would be a press again, and only lf-options' own guard on the card would stand
 // between that and clearing the pick.
 //
-// A module writes these markers on its own nodes (extending-leaf.md, "Connection and Effect lifetimes"), and the runtime marks a box whose contents it writes with
-// `generatedElement` (base/element-markers.js). Words a module writes unmarked are the
+// A module writes these markers on its own nodes (extending-leaf.md, "Connection and Effect lifetimes"), and the runtime's views mark a box whose contents they write with
+// `data-lf-gen`. Words a module writes unmarked are the
 // page's: the version comparison reads sources (`features/version.js`), so they never read as
 // a change, but `wrote` keeps them and a quote can run across them. One of the
 // runtime's writers writes `data-lf-gen` itself: records/page-markdown.js serializes

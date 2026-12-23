@@ -65,7 +65,7 @@ const WorkPlanReading = UiAtom.share(
           source.kind === "message"
             ? "Reply"
             : source.kind === "update"
-              ? "Review"
+              ? "Send it again"
               : "Answer";
       } else if (held) {
         status = `Waiting on ${agent}`;
@@ -180,7 +180,7 @@ const WorkPlan = Html.component({
           .class("lf-work-empty")
           .children(
             phase === "offline"
-              ? "Work is unavailable offline"
+              ? "Work couldn't be loaded"
               : phase === "ready"
                 ? "No work on this page"
                 : "Loading work…",
@@ -202,7 +202,7 @@ const WorkPlan = Html.component({
                           .children(),
                       ),
                   ),
-                progressText(step),
+                h.bdi.children(progressText(step)),
               )
             : null,
         );
@@ -216,7 +216,7 @@ const WorkPlan = Html.component({
             ? h.span
                 .class("lf-plan-detail")
                 .children(
-                  progress,
+                  progress && h.bdi.children(progress),
                   progress && detail ? " · " : null,
                   drawInline(h, detail),
                 )

@@ -26,7 +26,7 @@
      under its own scopes (`PanelThread`). An answer to the user's last turn shows at
      once there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
-     in a box of the reader's.
+     where the reader's view draws its part.
 
    The card's Mount measures each reading as it comes against what the card draws, since
    only the drawn transcript says whether the news would move what the reader sees: the
@@ -60,7 +60,7 @@ import {
 import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
-import { contents, strictRef } from "../../lib/effect-helpers.js";
+import { contents, registered, strictRef } from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen } from "../../dom/geometry.js";
@@ -187,13 +187,14 @@ export const cardsDrawnAtom = invalidation();
 /** What a card that floats over the page, as a margin card does, reads of the surface
  *  that places it: whether growth at the thread's end moves nothing the user is on,
  *  which the edge the surface keeps still says (margin-card.ts, `endNewsMoves`), and
- *  each time the surface stands the card at its size (`placements`), whether or not
- *  the card's box changed. */
+ *  the surface's placement of the card, a value of its own each time it stands the card
+ *  at its size, whether or not the card's box changed, and null while it stands none
+ *  (`placement`). */
 export class FloatingThread extends Context.Service<
   FloatingThread,
   Readonly<{
     endNewsMoves: () => boolean;
-    placements: Stream.Stream<void>;
+    placement: Atom.Atom<object | null>;
   }>
 >()("leaf/FloatingThread") {}
 
@@ -381,7 +382,7 @@ const boxed = (args: { readonly region: string | null; readonly surface: string 
      (`showHeld`), and the card tells the thread's places as it ends (`Left`);
    - where a box scrolls its transcript (`boxed`), it places the answer to the user's
      turn (answers.ts) each time the surface has stood the card at its size: the margin
-     as it says (`FloatingThread`, `placements`), where the card also keeps the reader at
+     as it says (`FloatingThread`, `placement`), where the card also keeps the reader at
      the transcript's end as it grows and asks once, as the first placement stands,
      whether this opening offers Next unread; the panel's view once the card has drawn a
      reading and the view has landed it (`PanelThread`, `drawn`). A floating card reads
@@ -696,11 +697,14 @@ const CardWork = Mount.makeStream(
               ),
               (stop) => Effect.sync(stop),
             );
-            // Heard from the card's start, so no placement lands unheard.
+            // Heard from the card's start, so no placement lands unheard, and in the task
+            // it lands in.
             if (floating && surface)
-              yield* Stream.runForEach(surface.placements, () =>
-                Effect.sync(settle),
-              ).pipe(Effect.forkScoped({ startImmediately: true }));
+              yield* registered(() =>
+                registry.subscribe(surface.placement, (placed) => {
+                  if (placed) settle();
+                }),
+              );
             // Each reading as it comes, before the draw that shows it, against what the
             // card draws now. A reading that comes before the card has drawn the places'
             // last decision is measured against a drawing they no longer show, so they

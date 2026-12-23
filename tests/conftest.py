@@ -580,19 +580,21 @@ def full_trace():
 
 @pytest.fixture(autouse=True)
 def fast_checks_open_no_browser(request, monkeypatch):
-    """In `model/` and `process/`, an in-process check's browser finds nothing and saves
-    no screens. `page check` draws every page, which costs more seconds than a test there
-    has, and those tests are about what the markup says. A test of the browser's part
-    puts the real `browser_check` back, or its own in place of this one, or stands in a
-    later tier. Both callers read the name as they call it, so nothing keeps this one."""
+    """In `model/` and `process/`, an in-process check starts no browser, finds nothing
+    and saves no screens. `page check` draws every page, which costs more seconds than a
+    test there has, and those tests are about what the markup says. A test of the
+    browser's part puts the real `browser_check` back, or its own in place of this one,
+    or stands in a later tier. Both callers read the name as they call it, so nothing
+    keeps this one."""
     if any(request.path.is_relative_to(TESTS / fast) for fast in ("model", "process")):
         from leaf.pages.render_check import command
 
-        def drawn(page_dir, snapshot, *, render, screens=True):
+        def drawn(page_dir, snapshot, run, *, render, screens=True):
             window = command.Desktop(1280, 720, "none, in the fast tests")
             return command.BrowserCheck(["page code"], window, "none")
 
         monkeypatch.setattr(command, "browser_check", drawn)
+        monkeypatch.setattr(command, "starting_browser", contextlib.nullcontext)
 
 
 @pytest.fixture(autouse=True)

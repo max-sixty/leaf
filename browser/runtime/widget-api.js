@@ -6,9 +6,10 @@
    over HTTP from the served page, as `/runtime/widget-api.js`. What only the render
    check's probes read belongs in check-api.js instead.
 
-   Every export is supported for independent and bundled packages alike; the
-   references/extending-leaf.md files document each one. Kernel widgets import private
-   capabilities from their owners rather than lending them through this surface.
+   Every export is supported for independent and bundled packages alike, and
+   references/extending-leaf.md sends their authors here: the comment beside an export,
+   or its owner's, says what it does. Kernel widgets import private capabilities from
+   their owners rather than lending them through this surface.
 
    Shared web code that reaches none of Leaf's is no part of this surface: it is the
    library's (lib/; browser/runtime/AGENTS.md, "The library of shared web code").

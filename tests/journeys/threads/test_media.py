@@ -141,7 +141,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
         if not offline and width == 1440:
             page.keyboard.press("?")
             help_dialog = page.get_by_role(
-                "dialog", name="Command reference", exact=True
+                "dialog", name="Keyboard shortcuts", exact=True
             )
             expect(help_dialog).to_be_visible()
             search = help_dialog.get_by_role("combobox", name="Search commands")

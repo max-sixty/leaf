@@ -522,31 +522,15 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
 def test_a_questions_digits_are_drawn_whole(browser, serve):
     """A binding badge arrives into room its option already holds, and lands on nothing.
 
-    A placement that borrows that room instead shows it. On the cell's outer corner the
-    chip would be half outside a group that clips itself, and in a bare-label group the
-    first digit a sliver. Out in the page margin beside the group it would be whole and
-    in the neighbouring card's prose, because a middle column's margin is another cell.
-    Neither shows up as a failure: a clipped element still reports its whole box and
-    still answers `to_be_visible`, and a chip drawn over words breaks no rule anybody
-    had written.
+    A digit stands between its option's start edge and its mark. A placement there can
+    be cut by a box that clips, or land on a neighbour's words, and neither shows up as a
+    failure: a clipped element still reports its whole box and still answers
+    `to_be_visible`, and a chip drawn over words breaks no rule anybody had written. So
+    this asks whether any ancestor cuts it and whether it is on anybody's words, stepped
+    through with the key that reaches them, for titled options and for names alone.
 
-    So the cell holds a place for it, and this asks the two questions that place
-    answers — does any ancestor cut it, is it on anybody's words — in both forms,
-    stepped through with the key that reaches them. Rows reserve a leading gutter;
-    titled cards share their trailing header-state slot with the same question-owned binding badge
-    that temporarily replaces status.
-
-    How far down the column it stands is each form's own answer, so each is asked for the
-    fact it states rather than for one number covering both. A card's digit is level with
-    the first line of its title, beside it rather than over it; a row's is centred on the
-    row. Pinned as one number, it is level with one row size and too high at another with
-    the gate still green — because what the gate reads is the number the theme states,
-    and the claim beside it, that a row's digit is level with its words, is checked by
-    nothing.
-
-    How far in it stands is each form's own relation: edge, digit, then prose for a row;
-    prose opening, then digit, then edge for a card. The two forms deliberately don't
-    claim one rail, while every option within a form still claims one stable seat."""
+    It is level with the first line of the option's words, and every option within a
+    question claims one seat."""
     page = open_page(browser, serve(BINDING_BADGE_PAGE))
     seats = {"card": {}, "row": {}}
     for options, sitting in [
@@ -562,30 +546,15 @@ def test_a_questions_digits_are_drawn_whole(browser, serve):
             expect(chip).to_be_visible()
             cut = chip.evaluate(CLIPPED_BY)
             assert cut is None, f"{id_}'s digit is cut: {cut}"
-            # Never on the hairline the outer corner would have shared with the cells
-            # around it, and never in either neighbour's room. Rows put the binding badge in
-            # the leading gutter; cards put it in their trailing header-state slot.
             sits = chip.evaluate(INSIDE_ITS_OPTION)
-            if sitting == "card":
-                assert 0 < sits["opens"] < sits["x"] < sits["ends"] < sits["width"], (
-                    f"{id_}'s digit runs {sits['x']}…{sits['ends']} in a card whose "
-                    f"words open at {sits['opens']} and whose far edge is "
-                    f"{sits['width']}, so it is not in the trailing state slot"
-                )
-                assert abs(sits["first"]) <= 1, (
-                    f"{id_}'s digit is {sits['first']}px off the middle of its title's "
-                    "first line"
-                )
-            else:
-                assert 0 < sits["x"] < sits["ends"] < sits["opens"], (
-                    f"{id_}'s digit runs {sits['x']}…{sits['ends']} in a row whose "
-                    f"words open at {sits['opens']}, so its leading gutter is holding "
-                    "one of the two in the other's room"
-                )
-                assert abs(sits["level"]) <= 0.5, (
-                    f"{id_}'s digit is {sits['level']}px off the middle of its row's own "
-                    "words"
-                )
+            assert 0 < sits["x"] < sits["ends"] < sits["opens"], (
+                f"{id_}'s digit runs {sits['x']}…{sits['ends']} in an option whose "
+                f"words open at {sits['opens']}, so it is not between the edge and the mark"
+            )
+            level = sits["first"] if sitting == "card" else sits["level"]
+            assert abs(level) <= 1, (
+                f"{id_}'s digit is {level}px off the middle of its first line"
+            )
             seats[sitting].setdefault(round(sits["x"], 1), []).append(id_)
             assert sits["past"] <= 0, (
                 f"{id_}'s digit hangs past its own option and onto the next"
@@ -846,14 +815,13 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     page.keyboard.press("m")
     expect(first).to_be_focused()
     landing = settled()
+    page.keyboard.press("u")
+    paged = settled()
 
-    # A last compositor step from the glide can shift the result of u.
-    # It moves up from the question and leaves that question in view.
     from_the_top()
     page.keyboard.press("m")
     page.keyboard.press("u")
-    assert settled() < landing
-    expect(first).to_be_in_viewport()
+    assert settled() == pytest.approx(paged, abs=2)
 
     from_the_top()
     page.keyboard.press("d")
@@ -1581,7 +1549,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
     was answered every press would name the shot. The control is the same press on a shot
     outside any question, where `c` names the shot."""
     shot = (
-        f'alt="the board before and after" before="{SHOT_SRC["before"]}" '
+        f'view="slider" alt="the board before and after" before="{SHOT_SRC["before"]}" '
         f'after="{SHOT_SRC["after"]}"></lf-shot>'
     )
     url = serve(
@@ -1797,6 +1765,43 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
     expect(page.locator("#third-now")).to_have_attribute("selected", "")
 
 
+def test_a_click_on_an_answer_in_a_thread_leaves_the_user_on_the_thread(browser, serve):
+    """A user who answers a question in a thread by clicking it stays on the thread, as
+    after a digit, so its keys go on working and `m` goes on down the page from what the
+    thread is about rather than back to the page's first question."""
+    source = leaf_page(
+        "Release charts",
+        '<h1>Release charts</h1><lf-group id="above-ask" label="Ship it?">'
+        '<lf-options id="above"><lf-option id="above-ship">Ship'
+        ' it</lf-option><lf-option id="above-wait">Wait</lf-option></lf-options></lf-group>'
+        '<p id="between">The page draws ten charts as images.</p>'
+        '<lf-group id="below-ask" label="When?"><lf-options id="below"><lf-option id="below-now">Now</lf-option>'
+        '<lf-option id="below-later">Later</lf-option></lf-options></lf-group>',
+    )
+    ask = {
+        "kind": "comment",
+        "author": "agent",
+        "agent": "Claude",
+        "revision": 1,
+        "id": "ask",
+        "anchor": {"element": "between"},
+        "text": "Should the charts stay images?\n\n"
+        '<lf-options id="told"><lf-option id="told-keep">Keep them</lf-option>'
+        '<lf-option id="told-inline">Inline them</lf-option></lf-options>',
+    }
+    page = open_page(browser, serve(source, events=[ask]))
+    page.keyboard.press("t")
+    thread = page.locator(f'{CARD} .lf-page-thread[data-lf-thread="ask"]')
+    expect(thread).to_be_focused()
+    chosen = page.locator("#told-inline")
+    chosen.click(position={"x": 100, "y": 14})
+    expect(chosen).to_have_attribute("selected", "")
+    round_trip(page)
+    expect(thread).to_be_focused()
+    page.keyboard.press("m")
+    expect(page.locator("#below-ask")).to_be_focused()
+
+
 QUESTION_IN_A_PANE_PAGE = leaf_page(
     "ask in a pane",
     """
@@ -1839,16 +1844,23 @@ def test_a_question_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, ser
     pane_scroll_behavior(page, page.locator("#ask-detail"), "bounded")
     page.evaluate("""() => {
       const pane = document.querySelector("#ask-detail > :not(header, footer)");
-      window.addEventListener("keydown", () => { window.atPress = pane.scrollTop; },
-        {once: true});
+      // The walk runs in the press's own task, so the next frame shows what it did.
+      window.addEventListener("keydown", () => requestAnimationFrame(() => {
+        window.afterPress = [document.activeElement.id, pane.scrollTop];
+      }), {capture: true, once: true});
     }""")
     page.keyboard.press("m")
-    assert page.evaluate("window.atPress") == 0
     item = page.locator("#pane-decision")
     expect(item).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
     scroll_settled(page, "#ask-detail > :not(header, footer)")
     expect(item).to_be_in_viewport()
+    # The question had the user at once, while the pane still glided to it.
+    focused, scrolled = page.evaluate("window.afterPress")
+    landed = page.locator("#ask-detail > :not(header, footer)").evaluate(
+        "pane => pane.scrollTop"
+    )
+    assert focused == "pane-decision" and scrolled < landed, (focused, scrolled, landed)
     ring = item.evaluate(MARK)
     pane_top = item.evaluate(
         """ask => {

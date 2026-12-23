@@ -24,10 +24,11 @@ compare-and-swap revision. `end_session` and `end_harness_instance` retire runti
 observations alongside lifecycle transitions, and `note_pointed` validates against
 the current lifecycle record under that shared lock.
 
-The session lock also serializes Codex transport reservation, making its
-revision a compare-and-swap token for observations. Lock order is page then
+A record's revision is a compare-and-swap token for observations: a hook or Codex's
+adapter that read the session acts only while the record still stands as it read it.
+Lock order is page then
 session. Session transitions never acquire page locks; only short state
-publications, reservations, and the commit's `claim_is_active` check
+publications and the commit's `claim_is_active` check
 (`transaction.PageTransaction.publishing_claim`) run under the session lock.
 """
 
@@ -90,7 +91,8 @@ SESSION = Record(
                     "When the session ended, or null while it lives.", _TIME_OR_NONE
                 ),
                 "turn": described(
-                    "The id of the session's latest turn, or null before its first.",
+                    "The id of the session's latest turn, or null before its first "
+                    "and after a resume (`take_up_session`).",
                     {"type": ["string", "null"]},
                 ),
                 "turn_opened": described(
@@ -100,9 +102,10 @@ SESSION = Record(
                     "When the turn closed, or null while it is open.", _TIME_OR_NONE
                 ),
                 "began": described(
-                    "When this generation began. A start the session wrote holds "
-                    "only from then on (`activity.start_holds`), so a generation that "
-                    "takes up an ended session's id revives none of its starts.",
+                    "When this generation began or was last taken up again "
+                    "(`take_up_session`). A start the session wrote holds only from "
+                    "then on (`activity.start_holds`), so what it had started before "
+                    "it ended stays put down.",
                     TIME,
                 ),
                 "revision": described(
@@ -195,9 +198,14 @@ SESSION_RUNTIME = Record(
                         }
                     ),
                 ),
+                "last_wake": described(
+                    "When a watch or a nudge last woke the session, and the ending of "
+                    "its turn that it answered (`presence.turn_ending`).",
+                    object_schema({"at": TIME, "ending": STRING}),
+                ),
                 "woken": described(
-                    "By page, the newest event of the input a watch last woke the "
-                    "session for, and how many times it has (`count_input_wake`).",
+                    "By page, the newest event of the input a watch or a nudge last "
+                    "woke the session for, and how many times (`count_input_wake`).",
                     {
                         "type": "object",
                         "additionalProperties": object_schema(
@@ -213,7 +221,7 @@ SESSION_RUNTIME = Record(
             },
         ),
     ),
-    since=73,
+    since=74,
 )
 
 
@@ -332,15 +340,42 @@ def take_status_check(session_id: str, *, deadline: float | None = None) -> bool
     )
 
 
+def last_wake(session_id: str) -> dict | None:
+    return (session_runtime(session_id) or {}).get("last_wake")
+
+
+def set_last_wake_locked(session_id: str, wake: dict | None) -> None:
+    """Record `wake` as the session's last, or None where it failed. The caller holds
+    `session_lock_path`."""
+    record = {**(session_runtime(session_id) or {}), "last_wake": wake}
+    if wake is None:
+        del record["last_wake"]
+    SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), record)
+
+
+def unanswered_wake(claim: dict, live: dict | None) -> str | None:
+    """When the session holding `claim` was last woken, where no turn of Leaf's has
+    opened since and its harness's record (`Harness.live_turn`) says that it has gone
+    idle again. Until then the wake may still be on its way, however long that takes."""
+    wake = last_wake(claim["id"])
+    if not wake or not live or live["state"] != "idle":
+        return None
+    at, opened = datetime.fromisoformat(wake["at"]), claim["turn_opened"]
+    if opened and datetime.fromisoformat(opened) > at:
+        return None
+    return wake["at"] if datetime.fromisoformat(live["since"]) > at else None
+
+
 def input_wakes(session_id: str, page: str, newest: str) -> int:
-    """How often a watch has woken the session for input of `page` whose newest event is
-    `newest`. Newer input starts a count of its own."""
+    """How often a watch or a nudge has woken the session for input of `page` whose
+    newest event is `newest`. Newer input starts a count of its own."""
     woken = ((session_runtime(session_id) or {}).get("woken") or {}).get(page)
     return woken["wakes"] if woken and woken["newest"] == newest else 0
 
 
 def count_input_wake(session_id: str, page: str, newest: str) -> None:
-    """Count a wake for that input, as a watch gives it (`session.MAX_INPUT_WAKES`)."""
+    """Count a wake for that input, as a watch (`session.MAX_INPUT_WAKES`) or a nudge
+    (`wake.wake_page`) gives it."""
     counted = {"newest": newest, "wakes": input_wakes(session_id, page, newest) + 1}
     _update_runtime(
         session_id,
@@ -366,12 +401,12 @@ def note_pointed(
     pages: dict[str, int],
     *,
     deadline: float,
-) -> None:
+) -> bool:
     """Note that the session's turn `turn`, which opened at `opened`, was pointed
     at each page's input through the log position `pages` gives it, unless that turn
-    has since ended or opened again (`session_record`). A session lock still held at
-    `deadline` leaves the note unwritten, since a hook that waited on it could
-    outlive its timeout and lose the pointer itself."""
+    has since ended or opened again (`session_record`), and return whether it was noted.
+    A session lock still held at `deadline` leaves the note unwritten, since a hook that
+    waited on it could outlive its timeout and lose the pointer itself."""
 
     def add_pages(cur: dict) -> dict | None:
         lifecycle = session_record(session_id)
@@ -398,7 +433,7 @@ def note_pointed(
             },
         }
 
-    _update_runtime(session_id, add_pages, deadline=deadline)
+    return _update_runtime(session_id, add_pages, deadline=deadline)
 
 
 def note_dialog(session_id: str, shown: bool) -> None:
@@ -510,10 +545,51 @@ def ensure_session(session_id: str, owner: dict) -> dict:
         return write_session(next_record)
 
 
+def take_up_session(over: dict, owner: dict) -> None:
+    """Take up again, under `owner`, the generation of `over`, a lifecycle whose
+    session has ended, unless the record has moved since it was read, as where the
+    resumed session's prompt came first.
+
+    The generation's claims count again, so the session holds its pages before it
+    has a turn. The record names no turn and `began` moves, so what the session had
+    started before it ended stays put down (`activity.start_holds`)."""
+    with flocked(session_lock_path(over["id"])):
+        if session_record(over["id"]) == over:
+            write_session(
+                {
+                    **over,
+                    "owner": owner,
+                    "ended": None,
+                    "turn": None,
+                    "turn_closed": now_iso(),
+                    "began": now_iso(),
+                }
+            )
+
+
 def renew_turn(record: dict) -> dict:
     """Renew the open turn of `record`, a trusted prompt or tool observation, under
     the caller's session lock: `turn_opened` dates its last renewal."""
     return write_session({**record, "turn_opened": now_iso()})
+
+
+def step_turn(record: dict) -> dict:
+    """Renew the open turn of `record` at one of its tool steps, under the caller's
+    session lock. The pages a hook pointed the turn at stay pointed at
+    (`pointed_pages`), which a prompt that opens the turn again gives up."""
+    renewed = renew_turn(record)
+    runtime = session_runtime(record["id"]) or {}
+    pointed = runtime.get("pointed")
+    if (
+        pointed is not None
+        and pointed["turn"] == record["turn"]
+        and pointed["opened"] == record["turn_opened"]
+    ):
+        SESSION_RUNTIME.write(
+            session_file(record["id"], RUNTIME_SUFFIX),
+            {**runtime, "pointed": {**pointed, "opened": renewed["turn_opened"]}},
+        )
+    return renewed
 
 
 def advance_turn(
@@ -626,18 +702,18 @@ def close_session_turn(
             or (expected is not ... and record != expected)
             or (
                 ended_at is not None
-                and (
-                    turn_closed(record)
-                    or (
-                        record["turn_opened"] is not None
-                        and datetime.fromisoformat(record["turn_opened"]).timestamp()
-                        > ended_at
-                    )
-                )
+                and (turn_closed(record) or _opened_since(record, ended_at))
             )
         ):
             return False
         return advance_turn(session_id, turn_id, running=False) is not None
+
+
+def _opened_since(record: dict, at: float) -> bool:
+    """Whether the record's latest turn opened or was last renewed after `at`, in POSIX
+    seconds."""
+    opened = record["turn_opened"]
+    return opened is not None and datetime.fromisoformat(opened).timestamp() > at
 
 
 def acting_turn(session: str | None) -> str | None:
@@ -652,8 +728,9 @@ def acting_turn(session: str | None) -> str | None:
 def end_session(session_id: str) -> None:
     """End one generation with no page discovery or page-lock acquisition.
 
-    Claims referencing it become inactive by this one atomic write. A later
-    synchronous prompt or claim creates a new generation and cannot revive them,
+    Claims referencing it become inactive by this one atomic write, until a resume
+    takes the generation up again (`take_up_session`). A later synchronous prompt or
+    claim creates a new generation and cannot revive them,
     though while that generation runs the session may still record on such a page
     what its task took or answered there (`service.claim_names_session`).
     Capability files are observations, not lifecycle authority, and retire here.
@@ -722,8 +799,7 @@ def _retire(session_id: str) -> None:
     (`leases.take_lease`), so none starts on a file removed under it, and a
     taker of the session lock held here does the same (`flocked`). A failed
     takeover that restores a claim naming the session after this finds it ended
-    either way. Directories, such as a Codex task's delivery records, are their
-    owner's to retire."""
+    either way. Directories are their owner's to retire."""
     if held_claims(session_id):
         SESSION_RUNTIME.remove(session_file(session_id, RUNTIME_SUFFIX))
         return
@@ -749,7 +825,7 @@ def _unlink_unheld(path: Path) -> None:
         os.close(held)
 
 
-def end_harness_instance(session_id: str) -> None:
+def end_harness_instance(session_id: str, *, ended_at: float | None = None) -> None:
     """End a process-backed session, or suspend an instance its owner outlives.
 
     Desktop unloads an idle Codex instance while its chat remains available to
@@ -761,11 +837,17 @@ def end_harness_instance(session_id: str) -> None:
     opens the session. Each owner but a pid outlives such an instance, so its
     claims keep their generation while that owner lives (`harness.owner_lives`);
     the instance's end closes only turn and hook observations.
+
+    `ended_at` is when the harness ended the instance, in POSIX seconds, for an end that
+    reaches here later: where the session has had a turn since, the user has resumed it,
+    and the end changes nothing.
     """
     if not session_id or not _session_paths(session_id):
         return
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
+        if record and ended_at is not None and _opened_since(record, ended_at):
+            return
         if record and record["owner"] and "pid" not in record["owner"]:
             if not turn_closed(record):
                 advance_turn(session_id, record["turn"], running=False)

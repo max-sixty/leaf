@@ -6,8 +6,10 @@ import shutil
 import pytest
 
 from leaf.base.refusals import Refused
+from leaf.base.schema import KERNEL_FILES
 from leaf.source import layer as layer_model
 from leaf.source import runtime_selection
+from leaf.source.package import read_package
 from leaf.source.revision_artifact import Resource
 from leaf_dev.commands.site._distribution import bundle_runtime
 
@@ -19,12 +21,11 @@ def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monke
     assets, kernel = tmp_path / "assets", tmp_path / "kernel"
     shutil.copytree(layer_model.ASSETS, assets)
     bundle_runtime(assets, kernel)
-    monkeypatch.setattr(runtime_selection, "ASSETS", assets)
-    monkeypatch.setattr(runtime_selection, "KERNEL", kernel)
+    monkeypatch.setattr(layer_model, "ASSETS", assets)
+    for module in (layer_model, runtime_selection):
+        monkeypatch.setattr(module, "KERNEL", kernel)
 
-    composition = layer_model.compose_layer(
-        layer_model.checked_layer_inputs(layer_model.layer_inputs())
-    )
+    composition = layer_model.compose_layer(layer_model.layer_inputs())
     assert "/leaf.js" not in composition.files
 
     runtime = runtime_selection.read_runtime()
@@ -94,9 +95,7 @@ def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monke
         "state.css",
     ],
 )
-def test_runtime_identity_names_every_composed_core_stylesheet(
-    tmp_path, monkeypatch, sheet
-):
+def test_runtime_identity_names_every_composed_core_stylesheet(tmp_path, sheet):
     """A CSS-only restart cannot reuse the identity of the old rendered page."""
     assets = tmp_path / "browser"
     (assets / "styles").mkdir(parents=True)
@@ -110,26 +109,24 @@ def test_runtime_identity_names_every_composed_core_stylesheet(
         "state.css",
     ):
         (assets / name).write_text(".before { color: black; }\n")
-    monkeypatch.setattr(runtime_selection, "ASSETS", assets)
-    monkeypatch.setattr(runtime_selection, "PLUGIN_ROOT", tmp_path)
 
     def identity():
-        return runtime_selection.ServingRuntime({}, None, frozenset(), {}).identity
+        kernel = read_package(assets, KERNEL_FILES, ("widgets",))
+        return runtime_selection.ServingRuntime(
+            {}, None, frozenset(), {}, (kernel,)
+        ).identity
 
     before = identity()
     (assets / sheet).write_text(".after { color: red; }\n")
     assert identity() != before
 
 
-def test_runtime_identity_follows_package_browser_contributions(tmp_path, monkeypatch):
+def test_runtime_identity_follows_package_browser_contributions(tmp_path):
     """Running a package's Python tool or editing a render probe cannot make
     an unchanged page reload, while an imported stylesheet or widget change still
     selects a new runtime."""
     import py_compile
 
-    assets = tmp_path / "browser"
-    assets.mkdir()
-    (assets / "base.css").write_text(":root { color: black; }\n")
     package = tmp_path / "packages" / "sample"
     for directory in (
         "styles",
@@ -150,12 +147,10 @@ def test_runtime_identity_follows_package_browser_contributions(tmp_path, monkey
     helper.write_text("export const value = 1;\n")
     asset = package / "vendor/data.json"
     asset.write_text("{}\n")
-    monkeypatch.setattr(runtime_selection, "ASSETS", assets)
-    monkeypatch.setattr(runtime_selection, "PLUGIN_ROOT", tmp_path)
 
     def identity(probes=None):
         return runtime_selection.ServingRuntime(
-            {}, None, frozenset(), probes or {}
+            {}, None, frozenset(), probes or {}, (read_package(package),)
         ).identity
 
     before = identity()
@@ -181,7 +176,7 @@ def test_runtime_identity_follows_package_browser_contributions(tmp_path, monkey
 @pytest.mark.parametrize("suffix", [".js", ".mjs"])
 def test_package_private_imports_are_refused(directory, suffix, tmp_path):
     """Every package browser directory shares the public kernel boundary."""
-    from leaf.source.layer import compose_layer, layer_inputs
+    from leaf.source.layer import compose_layer, package_layer
 
     custom = tmp_path / "custom"
     (custom / directory).mkdir(parents=True)
@@ -189,4 +184,4 @@ def test_package_private_imports_are_refused(directory, suffix, tmp_path):
         'export { runtime } from "/runtime/state/context.js";\n'
     )
     with pytest.raises(Refused, match="imports private kernel module"):
-        compose_layer([*layer_inputs(), custom])
+        compose_layer(package_layer(read_package(custom)))

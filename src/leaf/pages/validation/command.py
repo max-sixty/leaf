@@ -71,7 +71,16 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
     the digest of the revision it read and the version of the data it read it with
     (`data.data_version`), with what the browser read
     (`render_check.command.BrowserCheck`), else None. Freezes the checked source and data
-    before running slow, read-only browser work."""
+    before running slow, read-only browser work. The browser starts while the source is
+    checked."""
+    from leaf.pages.render_check.command import starting_browser, user_engine
+
+    with starting_browser(user_engine(page_dir)) as run:
+        return _check_page(page_dir, render, screens, run)
+
+
+def _check_page(page_dir: Path, render: bool, screens: bool, run):
+    """`check_page`, reading the page in the browser that `run` reads in."""
 
     def reported(status, findings, browser=None):
         return {
@@ -125,6 +134,7 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
     browser = browser_check(
         page_dir,
         snapshot,
+        run,
         render=render,
         screens=screens,
     )

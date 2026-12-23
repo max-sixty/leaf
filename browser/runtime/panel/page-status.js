@@ -1,11 +1,12 @@
 /* Compiled from page-status.ts by build/typescript.mjs; edit that file. */ /* The page status, drawn by the chrome (document-root.js, `PageStatus`) and read by the
  * floating panel's parts through `panelStatus`.
  *
- * The status says how the server answered the page's latest read (`reach`) and what the
- * reading it adopted says, in the words state/activity-words.js gives it (`statusEntryAtom`). It
- * paints the tab's icon in its tone and announces a change after the first status
- * reading. Provisional interface readiness gives a status without establishing that
- * announcement baseline; saved state or a failed read does.
+ * The status says that the page failed to start (`startupFailedAtom`), or how the server
+ * answered its latest read (`reach`) and what the reading it adopted says, in the words
+ * state/activity-words.js gives it (`statusEntryAtom`). It paints the tab's icon in its
+ * tone and announces a change after the first status reading. Provisional interface
+ * readiness gives a status without establishing that announcement baseline; saved state
+ * or a failed read does.
  *
  * `PageStatus`, which the chrome draws on a live page (document-root.js), keeps what the
  * status has told the user in its Model and tells each change through a Command; it
@@ -32,8 +33,8 @@ import { keeps } from "../lib/keeps.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import {               } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
-import { agentAtom, reachAtom } from "../state/semantic-state.js";
-import { upgradedAtom } from "../readings/presentation.js";
+import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
+import { startupFailedAtom, upgradedAtom } from "../readings/presentation.js";
 import { onListsAtom } from "../state/on-list-api.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -57,12 +58,12 @@ const LOADING = Object.freeze({
 // and follows the same inputs, including `upgraded` when the page opens, and the clock
 // only as far as the ages it says.
 function computeStatus(get          ) {
-  const answer = get(reachAtom);
+  const answer = get(startupFailedAtom) ? { reach: "broken"          } : get(reachAtom);
   if (answer.reach === "waiting" && !get(upgradedAtom)) return null;
   const status =
     answer.reach === "waiting"
       ? LOADING
-      : pageStatus(get, get(runtimeAtoms.state), answer);
+      : pageStatus(get, get(runtimeAtoms.state), answer, get(sendingAtom).length > 0);
   return { status, model: statusModel(status, get(onListsAtom), get(agentAtom)) };
 }
 
@@ -163,8 +164,7 @@ class TellStatus extends Command.Service            ()("PageStatus.tell", {
  *  reading the page could not apply, is an error the user should see wherever they are
  *  (transport/errors.js), held while the status says it, since it asks the user to act.
  *  An unreachable server is not: the page reconnects on its own, so the status reports
- *  it in its own face, and a change the user sends meanwhile holds its own error
- *  (host/delivery.js). The status announces a change of kind in its own words already. */
+ *  it in its own face, and a change the user sends meanwhile says when it goes. The status announces a change of kind in its own words already. */
 export const tellStatusLayer = TellStatus.toLayer(
   Effect.gen(function* () {
     const hold = (yield* Errors).holdingError({ announce: false });

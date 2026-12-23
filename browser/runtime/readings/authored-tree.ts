@@ -121,7 +121,10 @@ const isExecutableScriptAttrs = (attrs: Readonly<Record<string, string>>): boole
 };
 
 const elementAttrs = (element: Element): Record<string, string> => {
-  const attrs: Record<string, string> = {};
+  // `loading` comes first: WebKit fetches a lazy picture at once where a script writes
+  // its `src` before its `loading`.
+  const loading = element.getAttribute("loading");
+  const attrs: Record<string, string> = loading === null ? {} : { loading };
   // Works around Effect: Effect UI writes no attribute in a namespace.
   // It sets `xlink:href` as a plain attribute, which SVG ignores, and SVG reads `href`
   // as `xlink:href`, so an authored `xlink:href` draws as `href` unless an explicit

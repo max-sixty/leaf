@@ -52,9 +52,11 @@
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
  * (`data-lf-control`). On every surface, a press stands only while one of its keys would
  * run from where focus sits right now (`pressesOf`, as the dispatcher reads it), and
- * otherwise the end clears: a caret in a text box, a type-ahead widget, or a modal clears
- * the field end (`records/comment-field.js`, `enters`), and Send or Escape returning
- * focus restores it (`records/thread/landing.ts`). Key caps paint only when the surface
+ * otherwise the end clears (`stands`): a caret in a text box, a type-ahead widget, or a
+ * modal clears the field end, and Send or Escape returning
+ * focus restores it (`records/thread/landing.ts`). A press that acts the same wherever
+ * the user stands (`anywhere`) stands even so, as its word alone: Open latest, which a
+ * newer revision held out by the words in a box waits on. Key caps paint only when the surface
  * advertises keys (`advertisesKeys`), so on touchscreens and unfocused windows the framed
  * control stays clickable without a key cap while focus sits between actions, and stays
  * hidden across window blur while the caret sits in a box. Self-entry strings
@@ -82,9 +84,11 @@
  * Every reading is said by the agent or by Leaf, each in its face (base/voice.js). The field carries the agent's words, so nothing in it is nobody's: Leaf
  * says a mode's name, where the user stands and the words quoted, since the
  * interface's upright face would read as the agent's (the user's choice). A draft hides
- * whatever the field says, and the live region still hears what passes. */
+ * whatever the field says, and the live region still hears what passes. A newer page that
+ * waits for the user is said outside the field meanwhile (field.ts, `covered`). */
 import {
   leafSays,
+  saidBy,
   wordsText,
   COMMENT_HINT,
 
@@ -97,6 +101,7 @@ import { noticeWords } from "../transport/notifications.js";
  *  thread's Reopen, which the panel's view presses itself as its head line's
  *  (`reopens`), whether it is a quiet shortcut hint (duplicate mode exit `Close [esc]`),
  *  and an optional tone. */
+
 
 
 
@@ -172,11 +177,13 @@ const FIELD_READINGS                          = Object.freeze([
   // (transport/notifications.js, `showNotice`), is newer, so while it stands with the caret
   // elsewhere the error waits in the menu's Errors, as one the field has passed does,
   // and the field says it again once the notice has gone or the caret comes back, since
-  // the field says nothing that passes under the caret.
+  // the field says nothing that passes under the caret. It waits for selected words too,
+  // which a finger can comment on only through the field.
   {
     says: "error",
     claims: (f) =>
-      f.error && !(f.notice?.owned && !f.notice.news && !f.writing)
+      f.error &&
+      (f.writing || (f.selected === null && !(f.notice?.owned && !f.notice.news)))
         ? leafSays(f.error.message)
         : null,
     press: (f) => f.error?.press ?? null,
@@ -277,8 +284,9 @@ export function readField(f            ) {
     const said = reading.claims(f);
     if (said === null) continue;
     const leads = typeof reading.lead === "function" ? reading.lead(f) : reading.lead;
-    const lead = leads === "standing" ? f.standing() : [];
-    const words = [...lead, ...[said].flat()];
+    const after = [said].flat();
+    const lead = leads === "standing" ? separated(f.standing(), after.length > 0) : [];
+    const words = [...lead, ...after];
     const end = endOf(reading, f, words);
     return {
       says: reading.says,
@@ -293,6 +301,18 @@ export function readField(f            ) {
   throw new Error("No reading claimed the field");
 }
 
+// The standing words with a separator after each that something follows, in its own
+// speaker's face; the last ends bare where nothing follows, as while a newer version
+// waits and the status with it (panel/field.ts, `pageWaits`).
+const separated = (parts                            , more         ) =>
+  parts.map((part, at) =>
+    at === parts.length - 1 && !more
+      ? part
+      : typeof part === "string"
+        ? `${part} · `
+        : saidBy(part.voice, `${part.text} · `),
+  );
+
 /** What the field's end offers, by the header's order (`end`). */
 function endOf(
   reading              ,
@@ -300,16 +320,24 @@ function endOf(
   words                     ,
 )                           {
   const own = reading.press?.(f);
-  if (own) return own;
+  if (own) return stands(own);
   const kind = typeof reading.end === "function" ? reading.end(f) : reading.end;
   if (kind === "none") return null;
   if (kind === "comment") return COMMENT_HINT;
   if (kind === "moment" && !f.thread) {
-    const walk = f.walkPress();
+    const walk = stands(f.walkPress());
     if (walk) return walk;
   }
-  if (f.still) return f.close();
+  if (f.still) return stands(f.close());
   if (kind === "key") return "";
-  if (f.thread) return f.threadPress?.() ?? wordsText(f.destination());
-  return f.pagePress() ?? (wordsText(words) ? COMMENT_HINT : "");
+  if (f.thread) {
+    const reopen = f.threadPress?.();
+    return reopen ? stands(reopen) : wordsText(f.destination());
+  }
+  return stands(f.pagePress()) ?? (wordsText(words) ? COMMENT_HINT : "");
 }
+
+/** A press that stands at the field's end (the header): one a key of its would make from
+ *  where focus sits now, or one that acts the same from anywhere; else nothing. */
+const stands = (press                             ) =>
+  press && (press.keys.length > 0 || press.anywhere) ? press : null;

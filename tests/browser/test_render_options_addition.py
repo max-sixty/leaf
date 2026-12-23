@@ -92,7 +92,10 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
              return range.getBoundingClientRect().x;
            }"""
     )
-    assert abs(field.bounding_box()["x"] - option_text_x) < 0.5
+    words_open = """el => el.getBoundingClientRect().x
+      + parseFloat(getComputedStyle(el).paddingInlineStart)
+      + parseFloat(getComputedStyle(el).borderInlineStartWidth)"""
+    assert abs(field.evaluate(words_open) - option_text_x) < 0.5
     inner_height = """el => { const s = getComputedStyle(el);
                                return el.getBoundingClientRect().height
                                  - parseFloat(s.borderTopWidth)
@@ -102,7 +105,7 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     card_words = page.locator("#br-steel strong")
     card_field = page.locator("#bracket .lf-another leaf-text")
     assert same_face(card_field.evaluate(typography), card_words.evaluate(typography))
-    assert abs(card_field.bounding_box()["x"] - card_words.bounding_box()["x"]) < 0.5
+    assert abs(card_field.evaluate(words_open) - card_words.bounding_box()["x"]) < 0.5
 
     expect(add).to_have_text("")
     expect(add.locator('svg[data-lf-icon="add"]')).to_have_count(1)
@@ -116,7 +119,6 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     aim_floor = page.locator("html").evaluate(
         "el => parseFloat(getComputedStyle(el).getPropertyValue('--lf-aim-floor'))"
     )
-    form_box = form.bounding_box()
     field_box = field.bounding_box()
     assert field_box == empty_field_box
     add_box = add.bounding_box()
@@ -126,20 +128,14 @@ def test_the_add_field_previews_the_option_it_will_make(browser, serve):
     assert add_box["y"] + add_box["height"] / 2 == pytest.approx(
         field_box["y"] + field_box["height"] / 2, abs=0.5
     )
-    assert 0 < form_box["y"] + form_box["height"] - add_box["y"] - add_box["height"] < 8
     write(field, "First line\nSecond line\nThird line")
     expect(field).to_have_js_property("value", "First line Second line Third line")
     pasted_form_box = form.bounding_box()
     pasted_field_box = field.bounding_box()
     pasted_add_box = add.bounding_box()
     assert pasted_field_box["height"] == field_box["height"]
-    assert (
-        0
-        < pasted_form_box["y"]
-        + pasted_form_box["height"]
-        - pasted_add_box["y"]
-        - pasted_add_box["height"]
-        < 8
+    assert pasted_add_box["y"] + pasted_add_box["height"] / 2 == pytest.approx(
+        pasted_form_box["y"] + pasted_form_box["height"] / 2, abs=0.5
     )
     face = glyph_action_face(add)
     circle_radius = page.locator("#br-steel .lf-pick").evaluate(

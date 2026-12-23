@@ -20,14 +20,16 @@ them."""
 from __future__ import annotations
 
 import sys
+import traceback
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.claims import CLAIM, claim_path, claims_lock, remove_claim
-from leaf.base.files import unfinished_activations
+from leaf.base.files import list_revisions, unfinished_activations
 from leaf.base.leases import serving_locked
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.service import (
     claim_is_active,
     claim_names_session,
@@ -245,13 +247,69 @@ def restore_page_claim(page_dir: Path, transition: ClaimTransition | None) -> No
 def held_pages(session_id: str | None) -> list:
     """Active pages one session holds, or every session when id is None. A
     reader that must keep running for the rest, as a hook or a watch must, reads
-    each inside `refusals.reading_page()` and skips one it can't read."""
+    each inside `reading_page` and skips one it can't read."""
     pages = {
         Path(claim["page"])
         for claim in claim_records(session_id)
         if claim_is_active(claim) and initialized(Path(claim["page"]))
     }
     return sorted(pages, key=str)
+
+
+@contextmanager
+def reading_page(page_dir: Path) -> Generator[None]:
+    """Refuse the page a reader of all the session's pages reads in this block as
+    unreadable (`refusals.PageUnreadable`) where the reading fails, whichever of its
+    readings fails. Any other refusal, or a page whose files went while it was read,
+    passes as it came.
+
+    A package broken since `page init` refuses the reading, or merges and fails
+    whatever reads the damage, since a reader takes the registry unvalidated
+    (`layer.compose_vocabulary`). So a reading that failed any other way has the
+    registries its revisions select validated, to tell a broken package from an
+    unreadable log or a fault of Leaf's. A broken sheet or module fails no reading,
+    since only composing the layer judges those."""
+    try:
+        yield
+    except (FileNotFoundError, PageUnreadable):
+        raise
+    except Exception as error:
+        from leaf.source.registry.contract import RegistryError
+        from leaf.source.registry.storage import IncompatibleLayer
+
+        if isinstance(error, RegistryError) and not isinstance(
+            error, IncompatibleLayer
+        ):
+            raise PageUnreadable(str(error), page_dir, damaged=True) from error
+        if isinstance(error, Refused):
+            raise
+        if refused := _refused_registry(page_dir):
+            raise PageUnreadable(str(refused), page_dir, damaged=True) from error
+        frames = traceback.extract_tb(error.__traceback__)
+        at = (
+            f" ({Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
+        )
+        raise PageUnreadable(
+            f"{type(error).__name__}: {error}{at}", page_dir
+        ) from error
+
+
+def _refused_registry(page_dir: Path) -> Refused | None:
+    """Why the registry one of the page's revisions selects is refused, or None where
+    none is. A validation that fails without refusing says nothing of the packages."""
+    from leaf.source.layer import selected_registry
+    from leaf.source.revision_artifact import read_revision
+
+    for revision in list_revisions(page_dir):
+        try:
+            selected_registry(
+                read_revision(page_dir, revision).manifest["layer"], page_dir
+            )
+        except Refused as refused:
+            return refused
+        except Exception:
+            continue
+    return None
 
 
 def acknowledged(events: list) -> int:

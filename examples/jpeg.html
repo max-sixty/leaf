@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>What JPEG throws away</title>
+    <meta
+      name="description"
+      content="Drag JPEG quality on chelsea.png and inspect any 8 by 8 block."
+    />
+    <link rel="stylesheet" href="/page/jpeg.css" />
+    <script type="module" src="/page/jpeg-page.js"></script>
+  </head>
+  <body>
+    <main class="layout-workspace">
+      <header>
+        <h1>What JPEG throws away</h1>
+        <p id="jpeg-asked" class="asked">
+          Claude was asked: “Use Leaf to show me what JPEG throws away. Let me drag the
+          quality on chelsea.png, and ask you about any single block.” This page is its
+          answer.
+        </p>
+        <label class="quality" id="quality-control"
+          >Quality
+          <input type="range" id="quality" min="1" max="100" value="11" />
+          <output id="quality-value" for="quality">11</output>
+        </label>
+        <p id="totals" class="totals"></p>
+      </header>
+      <div class="bench" id="bench">
+        <div id="pictures">
+          <lf-blocks
+            id="blocks"
+            role="group"
+            tabindex="0"
+            aria-label="Picture blocks. Arrow keys move the selected block."
+          >
+            <figure>
+              <figcaption>
+                <strong>Decoded JPEG</strong>
+                <label class="peek"
+                  ><input type="checkbox" id="peek" /> Show original</label
+                >
+              </figcaption>
+              <div class="picture" data-picture="out"></div>
+            </figure>
+          </lf-blocks>
+          <lf-blocks
+            id="lost-blocks"
+            role="group"
+            tabindex="-1"
+            aria-label="Blocks of what was thrown away. Arrow keys move the selected block."
+          >
+            <figure>
+              <figcaption>
+                <strong>Thrown away</strong>
+                <span class="quiet">error × 4, including halved colour detail</span>
+              </figcaption>
+              <div class="picture" data-picture="lost"></div>
+            </figure>
+          </lf-blocks>
+        </div>
+        <input type="hidden" id="chosen" value="33,18" />
+        <section id="inspector" aria-labelledby="block-name">
+          <div class="block-head">
+            <h2 id="block-name">Block</h2>
+            <p id="block-facts"></p>
+            <p class="ask">
+              <span class="by-mouse"
+                >Click a block, then press <kbd>C</kbd> to ask about it.</span
+              >
+              <span class="by-touch"
+                >To ask about a block, tap the leaf twice, then Menu, Annotations and
+                Select mode, then the block.</span
+              >
+            </p>
+          </div>
+          <div class="block-body">
+            <div class="tiles" id="tiles"></div>
+            <div class="grids" id="grids"></div>
+          </div>
+        </section>
+        <section id="lettering" aria-labelledby="lettering-title">
+          <h2 id="lettering-title">Quality 80: dirt around lettering, clean sky</h2>
+          <p>
+            80 is a setting on a dial, not a percentage of the picture kept. It sets how
+            coarsely each small square is rounded off.
+          </p>
+          <div class="samples">
+            <figure id="sample-letters">
+              <div class="pair">
+                <img
+                  src="/media/6f610c6ec41726e9.png"
+                  width="512"
+                  height="384"
+                  alt="Enlarged red letters with crisp edges on clean blue sky"
+                /><img
+                  src="/media/c1bf4012e2b1158d.png"
+                  width="512"
+                  height="384"
+                  alt="The same letters at quality 80, with pink and blue specks around them and dark, blotchy edges"
+                />
+              </div>
+              <figcaption>
+                <strong>Lettering: before, then saved at 80.</strong> A hard edge takes
+                many fine patterns to draw. Rounding spoils some, and the mistakes spill
+                onto the sky beside the letter.
+              </figcaption>
+            </figure>
+            <figure id="sample-sky">
+              <div class="pair">
+                <img
+                  src="/media/4ebf999db3a3dc5f.png"
+                  width="512"
+                  height="384"
+                  alt="Enlarged smooth blue sky"
+                /><img
+                  src="/media/87e28dcabef655e8.png"
+                  width="512"
+                  height="384"
+                  alt="The same sky at quality 80, looking identical"
+                />
+              </div>
+              <figcaption>
+                <strong>Sky from the same picture: before, then saved at 80.</strong> A
+                smooth fade needs only one or two broad patterns, so there is almost
+                nothing to spoil.
+              </figcaption>
+            </figure>
+          </div>
+          <details id="lettering-source">
+            <summary>The whole picture, and how it was made</summary>
+            <img
+              src="/media/a9fcc654f034c852.png"
+              width="480"
+              height="160"
+              alt="Banner reading Winter Sale in red on a blue sky, at quality 80"
+            />
+            <p>
+              I drew this banner as an example; it isn’t one of your newsletter
+              pictures. It was saved by a real JPEG encoder (libjpeg) at quality 80 with
+              its usual halved colour detail. The close-ups are enlarged 8 times and not
+              otherwise altered.
+            </p>
+          </details>
+        </section>
+        <p id="credit" class="quiet">
+          Photo: <a id="photo" href="/media/596aa1e7cb875eb7.png">chelsea.png</a> by
+          Stefan van der Walt, CC0.
+        </p>
+      </div>
+    </main>
+  </body>
+</html>

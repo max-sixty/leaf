@@ -2,8 +2,8 @@
 
 A command that runs Leaf at two versions, such as `stills`, `probe` or `bench`, runs
 `head`, a copy of this working tree as it stands when the command starts, uncommitted
-and untracked files included, and with `--base`, `base`, the merge base with the local
-`main` unless `--base REF` names another commit (`choose_arms`, `base_option`). Each arm
+and untracked files included, and with `--base`, `base`, the merge base (`merge_base`)
+unless `--base REF` names another commit (`choose_arms`, `base_option`). Each arm
 is a whole tree of its own, built one way (`new_arm`), so it serves pages and runs the
 preview worker as a checkout does, and an edit made after the head is copied reaches
 neither arm's Leaf. The pages they serve are built by this checkout's tooling from
@@ -336,10 +336,11 @@ def arm_python(arm: Path, *, dev: Path | None = None) -> list[str]:
 
 
 def merge_base() -> str:
-    """The commit `HEAD` branched from the local `main`: the base a command compares
-    this working tree with unless it is handed another."""
+    """The merge base of `HEAD` and `origin/main`, which a command compares this working
+    tree with unless it is handed another. The local `main` can be behind the commit the
+    branch started from."""
     return subprocess.run(
-        ["git", "-C", ROOT, "merge-base", "HEAD", "main"],
+        ["git", "-C", ROOT, "merge-base", "HEAD", "origin/main"],
         capture_output=True,
         text=True,
         check=True,
@@ -374,7 +375,8 @@ def copy_working(paths: Iterable[str], dest: Path) -> None:
 
 
 def copy_committed(paths: Iterable[str], dest: Path, ref: str) -> None:
-    """Extract the requested paths present at `ref` into an existing destination."""
+    """Extract the requested paths present at `ref` into an existing destination, the
+    ones `.gitattributes` leaves out of an install included."""
     present = subprocess.run(
         ["git", "-C", ROOT, "ls-tree", "--name-only", ref, *paths],
         capture_output=True,
@@ -382,7 +384,9 @@ def copy_committed(paths: Iterable[str], dest: Path, ref: str) -> None:
         check=True,
     ).stdout.split()
     archive = subprocess.run(
-        ["git", "-C", ROOT, "archive", ref, *present],
+        ["git", f"--git-dir={ROOT / '.git'}", "archive", "--worktree-attributes"]
+        + [ref, *present],
+        cwd=dest,
         capture_output=True,
         check=True,
     ).stdout
@@ -469,10 +473,10 @@ def base_option(*, paired: bool = False):
         default="" if paired else None,
         metavar="[REF]",
         callback=named_commit,
-        help="Compare with REF instead of the merge base with main."
+        help="Compare with REF instead of the merge base with origin/main."
         if paired
-        else "Also run the merge base with main, or REF. Without REF, put it after "
-        "any arguments.",
+        else "Also run the merge base with origin/main, or REF. Without REF, put "
+        "it after any arguments.",
     )
 
 
@@ -521,8 +525,8 @@ def choose_arms(
     arm is a copy of the plugin payload alone, so a child can't read its way to the
     other arm."""
     paths = PAYLOAD if payload else (".",)
-    # Both commits are fixed before either tree is built, so a HEAD or main that
-    # moves during the head's build doesn't move the base.
+    # Both commits are fixed before either tree is built, so a HEAD or origin/main
+    # that moves during the head's build doesn't move the base.
     ref = None if base is None else arm_commit(base or merge_base())
     head = new_arm(None, scratch, paths)
     try:

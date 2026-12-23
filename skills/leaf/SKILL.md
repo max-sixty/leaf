@@ -2,9 +2,51 @@
 name: leaf
 description: Builds a live page for the user to inspect, explore and act on the work. Use for findings, options or reviews instead of a chat write-up, for live progress or interactive tools, and for input from a Leaf page.
 allowed-tools:
-  - Bash(leaf:*)
+  - Bash(leaf --help)
+  - Bash(leaf --root)
+  - Bash(leaf --version)
+  - Bash(leaf connection --help)
+  - Bash(leaf connection bind --help)
+  - Bash(leaf connection unbind:*)
+  - Bash(leaf data:*)
+  - Bash(leaf delivery:*)
+  - Bash(leaf file --help)
+  - Bash(leaf file bind --help)
+  - Bash(leaf file unbind:*)
+  - Bash(leaf package --help)
+  - Bash(leaf package check:*)
+  - Bash(leaf package init --help)
+  - Bash(leaf package install --help)
+  - Bash(leaf package list:*)
+  - Bash(leaf package run --help)
+  - Bash(leaf page --help)
+  - Bash(leaf page check:*)
+  - Bash(leaf page claim:*)
+  - Bash(leaf page close:*)
+  - Bash(leaf page events:*)
+  - Bash(leaf page export --help)
+  - Bash(leaf page init:*)
+  - Bash(leaf page inspect:*)
+  - Bash(leaf page list:*)
+  - Bash(leaf page media:*)
+  - Bash(leaf page observations:*)
+  - Bash(leaf page picture:*)
+  - Bash(leaf page reference:*)
+  - Bash(leaf page release:*)
+  - Bash(leaf page report:*)
+  - Bash(leaf page stamp:*)
+  - Bash(leaf page state:*)
+  - Bash(leaf server --help)
+  - Bash(leaf server run:*)
+  - Bash(leaf server start:*)
+  - Bash(leaf server stop:*)
+  - Bash(leaf task:*)
+  - Bash(leaf thread:*)
+  - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
+  - Read(~/.local/state/leaf/screens/**)
+  - Read(/${CLAUDE_SKILL_DIR}/**)
 ---
 
 Develop the work with the user on a live web page.
@@ -39,8 +81,9 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   package if later pages would use it.
 - **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
   arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
-  page script"). Leaf records what the user enters in an ordinary field, as in a form
-  or a quiz, only inside a widget such as `lf-playground`.
+  page script"). A form or quiz of your own sends you nothing and keeps nothing for the
+  user until it stands inside a widget, such as `lf-playground`, even where they ask for a
+  page that needs no server.
 
 Choose the level for each part by what it gives the user and what it takes to build. Look
 first for a widget that does the job. Where none fits the design, your own HTML is better
@@ -69,15 +112,14 @@ Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git dele
 hidden files without a warning when it removes a worktree or runs `clean -x`, so first
 export or copy anything that must outlive the page's directory.
 
-Packages add themes and widgets. `leaf package list` prints each one this machine can
+Packages add widgets and themes. `leaf package list` prints each one this machine can
 select, bundled or installed by the user, with what it adds. Select the ones that serve
-the page, its theme first, as in
-`leaf page init --package ui --package diagram <page>`. Select `ui` for operational pages
-(dashboards, queues, tools) and technical reviews led by benchmarks, comparisons, or
-diagrams; select `reading` for prose-led narratives, essays, and editorial reports; or
-omit a theme when the page carries its own design (`references/page-authoring.md`, "Style
-the page"). Running `page init` again with `--package` replaces the page's packages, so
-name every one it keeps. When the user sets `instructions` in Leaf's config,
+the page, as in `leaf page init --package diagram <page>`. Select the `reading` theme,
+ahead of any other package, for prose-led narratives, essays, and editorial reports.
+Give any other page its own type, colours and spacing (`references/page-authoring.md`,
+"Style the page"), and select another theme only where the user installed one or asks for
+it. Running `page init` again with `--package` replaces the page's packages, so name
+every one it keeps. When the user sets `instructions` in Leaf's config,
 `leaf page init`, `leaf page claim`, and `leaf server start` return it as
 `user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
 load any skill it names before continuing (tell the user if that skill is not installed
@@ -94,8 +136,8 @@ page is for and what it has to hold, and leave its design to the author. Keep th
 page with you and integrate the returned files.
 
 Follow `references/authoring-revisions.md` when changing an existing page, then
-write `<page>/index.html`. Each valid save that changes the page becomes a live
-immutable revision. An invalid save leaves the last valid one live and reports the
+write `<page>/index.html`. Each valid save of it, or of a file under `page/`, becomes a
+live immutable revision. An invalid save leaves the last valid one live and reports the
 error in page state and the browser.
 You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
 Widget actions and resolutions can be undone; sent words stay in the log.
@@ -104,19 +146,20 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 
 Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
 picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
-they would notice there, such as an empty chart or a decision pushed out of view. A
-revision answering a user's message goes straight to the reply, which checks the saved
-source and refuses errors, since a separate check delays the answer the user is waiting
-for.
+they would notice there, such as an empty chart or a decision pushed out of view. After a
+fix to wording or spacing, serve the page rather than check it again: `leaf server start`
+checks the saved source and prints an error in it as `source_error`. A revision answering
+a user's message gets no check, which would delay the answer they are waiting for: go
+straight to the reply, which checks the saved source, or for a message in chat read
+`source.error` in `leaf page state <page>`.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
 layouts, but take minutes. They are worth those minutes in proportion to how long the user
 will rely on the page as it stands, within this conversation as much as after it, how much
 it holds and how much of its layout is your own, weighed against how urgently the user is
-waiting. So review an important page before its first handoff and, after replying, at
-later checkpoints such as an approved plan or a settled stage of work. A quick page the
-user reacts to once and then revises or drops needs no browser review.
+waiting. So review an important page once, before its first handoff. A quick page the user
+reacts to once and then revises or drops needs no browser review.
 
 A record is a page used beyond this conversation, so it is always important.
 After each review of a record, run
@@ -133,12 +176,16 @@ most updates, so begin with what they ask and open a reference when its conditio
 **Continue after input** arises. Continue the existing page; it needs no new
 initialization or handoff.
 
+An answer the user gives in chat or another thread leaves the page asking its question,
+so settle that before you start the work (`references/authoring-revisions.md`, "Honor
+user state").
+
 Whenever the user returns, the page should be the one you would write today for the
-work as it now stands. Each time the work moves on, as when the user redirects it,
-work lands, a decision is acted on or your understanding changes, reread the whole
+work as it now stands. Each time the work moves on, as when the user redirects it
+or is done with a question, work lands or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
-decisions you have acted on become settled records, and finished work shrinks to
+answered questions become settled records, and finished work shrinks to
 its outcome out of the way.
 Keep open only the material a reader arriving now needs for the work as it now
 stands, however true the rest remains, and show each result on something that still
@@ -218,6 +265,8 @@ summary from before a compaction, doesn't carry its rules.
 - `references/authoring-evidence.md`: for work updates or reviews, before drawing
   a figure, or using measured facts, diagrams, charts, source files or text edits,
   images, recordings, or before/after captures.
+- `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
+  parts the user may want to point at.
 
 ### Serving and handoff
 

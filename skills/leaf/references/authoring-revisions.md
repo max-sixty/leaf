@@ -14,7 +14,7 @@ action still in force, and where the two differ the page shows the user's action
 
 Read the author instructions for the page's packages and the widgets you are revising
 (`page-authoring.md`, "Read the page reference"). They own how each widget keeps the
-user's answer and presents it after you have acted on it.
+user's answer and presents it once the question is settled.
 
 ## Stamp several authored files together
 
@@ -39,11 +39,24 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 ## Honor user state
 
 The event log is the only store of the user's choices, added options, edits, moves and
-suggestion outcomes, so leave them out of the markup. Once you have acted on one, update
-the page as the widget's instructions describe, such as marking a decided `lf-options`
-`settled` or folding a decided suggestion into prose. Keep the ids of the content you
-retain, and the meaning of what the user decided. To ask again about a decision, follow
-the registry's `$restated`.
+suggestion outcomes, so leave them out of the markup.
+
+Change what the user asked for, however they asked, and leave everything else where it
+was, including the options they could still pick. Where the change has to move something
+else, say what you moved.
+
+Show an answer as soon as the user gives it, and add what came of it when the work lands.
+Their own press on a widget shows it at once. Where they answered in words, as in chat or
+another thread, the page goes on asking until a revision settles the widget as its
+instructions describe. If work follows, save that revision by itself before you start,
+and say beside the answer that the work is still to come.
+
+Once you have acted on an answer, say beside it what you did. Where it has led to finished
+work outside the page, such as a fix, bring the rest of the page up to date with that at
+once, a patch it shows included, and keep the options so they can pick again. Once the
+user is done or moves on, settle a widget they pressed or fold a decided suggestion into
+prose. Keep the ids of the content you retain, and the meaning of what the user decided.
+To ask again about a decision, follow the registry's `$restated`.
 
 ## Make changes easy to find
 
@@ -83,20 +96,18 @@ rather than adding the latest change to it, and remove what no longer holds. The
 learns what changed from your reply and the marks beside the change ("Make changes
 easy to find"), so a summary need not carry the news.
 
-A decision the user answered and you have acted on becomes a record. Present it as
-the widget's instructions describe, and say beside it what you did about the choice.
-Anything the choice sets in motion that hasn't happened yet reads as decided, not
-under way. Keep the result and its evidence
-in the current reading flow while the reader still needs them (`page-authoring.md`,
-"Reading cost"); retire the superseded interaction as finished work. Pose anything
-still worth asking as a new decision with new ids. Use `$restated` to ask about the
-decision again.
+Anything a decision sets in motion that hasn't happened yet reads as decided, not under
+way. Keep the decision's result and its evidence in the current reading flow while the
+reader still needs them (`page-authoring.md`, "Reading cost"); retire the superseded
+interaction as finished work. Pose anything still worth asking as a new decision with
+new ids. Use `$restated` to ask about the decision again.
 Keep a section open while the user is still commenting there.
 
 The user reads threads to find out how their input was addressed. When a revision
 resolves the question or completes the work discussed in an open thread, reply there
 with the result and where the page shows it, so the thread is not left looking
-unanswered.
+unanswered. An edit you make right after the answer that promised it needs no second reply:
+end the answer's task.
 
 Before handing the page back, check that its status, open tasks and outstanding work
 agree with what you tell the user.

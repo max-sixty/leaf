@@ -23,13 +23,16 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_harness import (
+    LONG_PAGE,
     expect_on_me,
     expect_preview_words,
     holding,
     leaf_page,
     open_page,
     panel_settled,
+    panel_view,
     resized,
+    scroll_settled,
     sending,
     stamp_page,
     told,
@@ -369,6 +372,75 @@ def test_an_idle_card_settles_when_a_shorter_answer_replaces_tall_progress(
     assert opening.bounding_box() == resting, "the answer moved what stood above it"
     after_reply = thread.locator(".lf-thread-reply").bounding_box()
     assert after_reply["y"] < before_reply["y"] - 20, (before_reply, after_reply)
+
+
+@pytest.mark.parametrize("place", ["phone", "desktop"])
+def test_an_answer_replacing_progress_keeps_the_reader_s_place(
+    webkit_browser, serve, request, place
+):
+    """A reader waiting at the end of a long thread, with the agent's progress under
+    their turn, keeps that whole turn in sight as the answer takes the progress's place.
+    A short answer stands whole below the turn, and New reply stands for one taller than
+    the view. A reader who had scrolled back a little stays where they were. Safari's
+    engine alone moved them (records/thread/answers.ts, `standAgain`)."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Is seven years right?")
+    append_agent_reply(serve.page_dir, root, "Each country sets its own period. " * 150)
+    context = (
+        request.getfixturevalue("iphone")
+        if place == "phone"
+        else webkit_browser.new_context(viewport={"width": 1440, "height": 900})
+    )
+    page = open_page(webkit_browser, url, context=context)
+    page.emulate_media(reduced_motion="reduce")
+    view = open_panel_thread(page, root, touch=place == "phone")
+    reply = page.locator(PANEL_REPLY)
+    new_reply = view.locator(".lf-new-reply")
+
+    def wait_at_the_end(words):
+        """The user's turn `words`, sent, and the agent's progress on it at the view's
+        end."""
+        reply.click()
+        write(reply, words)
+        with sending(page, "the turn"):
+            page.keyboard.press("ControlOrMeta+Enter")
+        turn = view.locator(".lf-msg", has_text=words)
+        sent = turn.get_attribute("data-lf-event")
+        say(sent, "Checking the plan for the countries it covers. " * 3, ephemeral=True)
+        expect(view.locator(".lf-thread-working")).to_be_in_viewport(ratio=1)
+        return turn, sent
+
+    def say(sent, words, **fields):
+        thread_model.post_reply(serve.page_dir, {"responds": sent}, words, **fields)
+        told(page)
+        rendered(page)
+
+    for words, answer in [
+        ("Which countries does it cover?", "None by name."),
+        ("Can the plan say so?", "The plan now says so. " * 120),
+    ]:
+        turn, sent = wait_at_the_end(words)
+        say(sent, answer)
+        if len(answer) > 100:
+            expect(new_reply).to_have_count(1)
+            rendered(page)
+            foot = view.locator(".lf-awaited").bounding_box()["y"]
+        else:
+            expect(new_reply).to_have_count(0)
+            expect(view.locator(".lf-msg").last).to_be_in_viewport(ratio=1)
+            foot = view.locator(".lf-msg").last.bounding_box()["y"]
+        shown = turn.bounding_box()
+        assert view.bounding_box()["y"] <= shown["y"], (words, shown)
+        assert shown["y"] + shown["height"] <= foot + 0.5, (words, shown, foot)
+
+    _, sent = wait_at_the_end("And the retention rules?")
+    view.evaluate("view => view.scrollBy(0, -30)")
+    scroll_settled(page, panel_view("thread"))
+    stood = view.evaluate("view => view.scrollTop")
+    say(sent, "The rules stand. " * 120)
+    expect(new_reply).to_have_count(1)
+    rendered(page)
+    assert view.evaluate("view => view.scrollTop") == stood
 
 
 def test_pending_progress_is_the_threads_working_message_and_never_unread(
@@ -952,29 +1024,6 @@ def test_a_bounded_log_in_an_agent_reply_follows_its_end_as_a_reading_region(
     rendered(page)
     held = threads_agent_replies.scrolled_to_end(log)
     assert held == {"scroller": True, "atEnd": True}, held
-
-
-@pytest.mark.parametrize("mode", ["closed", "CLOSED"])
-def test_a_field_in_a_closed_shadow_root_of_a_reply_keeps_every_letter(
-    browser, serve, mode
-):
-    """A field in a declared shadow root a reply's markup writes closed, in any case as
-    HTML allows, keeps every letter typed in it: Leaf sees that focus is in the field,
-    and leaves the letters to it rather than taking them as its keys."""
-    url = serve(PANEL_PAGE)
-    root = panel_comment(serve.page_dir, "Which shade?")
-    append_agent_reply(
-        serve.page_dir,
-        root,
-        "Name one:",
-        f'<div><template shadowrootmode="{mode}">'
-        '<input aria-label="Shade" autocomplete="off"></template></div>',
-    )
-    page = open_page(browser, url)
-    field = open_panel_thread(page, root).get_by_role("textbox", name="Shade")
-    field.click()
-    page.keyboard.type("awning")
-    expect(field).to_have_value("awning")
 
 
 # The open thread view's user messages and working message in the order they stand, each

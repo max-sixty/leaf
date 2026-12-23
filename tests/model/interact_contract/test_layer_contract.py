@@ -595,6 +595,11 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             **owes("status"),
         },
         "pick before Done": {"kind": "action", "meaning": on_page},
+        "Done pressed with rows left": {
+            "kind": "action",
+            "meaning": on_page,
+            "command": True,
+        },
         "pick a thread's open question is about": {
             "kind": "action",
             "meaning": on_page,
@@ -880,22 +885,17 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
-    # The adapter's queue route: collect the batch, then offer its pointer.
+    # The adapter's queue route: the delivery its pointer names.
     with transaction_model.PageTransaction(page_dir) as transaction:
-        append_batch_result = codex_model.append_batch(
-            "codex-queue-task",
-            page_dir,
-            transaction,
-            transaction_model.unacknowledged(transaction.events, transaction.cursor),
+        queued = delivery_model.freeze_delivery(
+            [
+                delivery_model.batch_data(
+                    page_dir, transaction, delivery_model.deliverable(transaction)
+                )
+            ]
         )
-        assert append_batch_result is not None
-        path, _, _ = append_batch_result
-    record_2 = codex_model.read_record(path)
-    assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
-    queued = codex_model.offer_delivery(path, record_2)
     read = json.dumps(
-        delivery_model.delivery_reading(queued.payload, confirm=True),
-        ensure_ascii=False,
+        delivery_model.delivery_reading(queued, confirm=True), ensure_ascii=False
     )
 
     thread = "codex-thread"
@@ -937,7 +937,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         logged["id"]: "1946b466",
         logged["ts"]: "2026-09-21T20:12:30-07:00",
         json.loads(waited)["id"]: "11111111",
-        queued.payload["id"]: "22222222",
+        queued["id"]: "22222222",
         prepared.payload["id"]: "33333333",
         hooked["id"]: "44444444",
         session: "claude-session",
@@ -985,7 +985,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
                 },
                 "Codex queue": {
                     "codex queue --message": Prose(
-                        pin(delivery_model.delivery_pointer_xml(queued.payload["id"]))
+                        pin(delivery_model.delivery_pointer_xml(queued["id"]))
                     ),
                     "leaf delivery read 22222222": readable(read),
                 },
@@ -1069,14 +1069,14 @@ def test_the_key_docs_hold_to_the_keys_their_schema_admits(fact, admitted):
 def test_the_kernel_facts_are_not_a_layer_extension(page_dir, tmp_path, fact):
     """Python reads the running Leaf's kernel facts and the browser a copy generated
     from them, so a layer's change to one, even taking a member out, would reach
-    neither runtime; `page init` keeps the kernel's and says so."""
+    neither runtime, and `page init` keeps the kernel's."""
     overlay = tmp_path / ".leaf"
     overlay.mkdir(parents=True)
     shipped = vocabulary_model.load_registry(page_dir)[fact]
     member = next(key for key in shipped if key != "description")
     (overlay / "registry.json").write_text(json.dumps({fact: {member: None}}))
 
-    assert found(init_notes(page_dir), "fixed-kernel-fact", name=fact)
+    init_notes(page_dir)
     assert vocabulary_model.load_registry(page_dir)[fact] == shipped
 
 

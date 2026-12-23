@@ -33,7 +33,7 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     draws, while opening it is still the reader's latest act. A message that draws
     after the reader has scrolled to another card leaves that card where it stood
     rather than scrolling the list back to the Done card: the Done card's own, which
-    finishes late as one whose diff waits on its syntax grammar does, or a question
+    finishes late as one whose diff waits on its renderer does, or a question
     arriving above the screen."""
     url = serve(WALKED_PAGE)
     page = open_page(browser, url)
@@ -67,19 +67,19 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # A fresh document loads the diff's syntax grammar when the Done card opens and
+    # A fresh document loads the diff's renderer when the Done card opens and
     # mounts its message, held until the reader has moved on so it draws late.
-    grammar = []
-    page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
+    renderer = []
+    page.route("**/vendor/pierre-diffs.esm.js", lambda route: renderer.append(route))
     page.reload(wait_until="load")
     wait_until_ready(page)
     view = open_on_me(page)
     show_done(page)
     done.locator(".lf-fp-on-line").click()
     expect(done).to_have_attribute("data-lf-open", "")
-    holding(page, grammar, 1, "the markdown grammar")
+    holding(page, renderer, 1, "the renderer")
     if late == "arrival":
-        grammar[0].continue_()
+        renderer[0].continue_()
         wait_until_ready(page)
         rendered(page)
 
@@ -96,7 +96,7 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     )
     before = read.bounding_box()
     if late == "drawing":
-        grammar[0].continue_()
+        renderer[0].continue_()
     else:
         ask_in_thread(serve.page_dir, "title", "Can you check the title?")
         told(page)

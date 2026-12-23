@@ -13,11 +13,18 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from interact_support import STATED_TIMEOUT, Prose, yaml_document
+from interact_support import (
+    PLUGIN_ROOT,
+    STATED_TIMEOUT,
+    Prose,
+    package_path,
+    yaml_document,
+)
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents import delivery as delivery_model
 from leaf.base.machine import pid_alive
+from leaf_website import HOSTED_PACKAGE
 from leaf_website import server as website_server
 from process.website_server import (
     write_manifest,
@@ -25,13 +32,17 @@ from process.website_server import (
 
 
 def test_hosted_agent_receives_the_response_instructions_and_delivery(
-    page_dir, monkeypatch, snapshot
+    tmp_path, initialized_page, monkeypatch, snapshot
 ):
     """Capture real instructions and deliveries at the App Server wire boundary.
 
     Only the external App Server connection is replaced. Event admission, delivery
     preparation, answer addressing, and both request builders run normally.
     """
+    monkeypatch.chdir(tmp_path)
+    page_dir = initialized_page(
+        tmp_path / "page", (package_path(PLUGIN_ROOT / HOSTED_PACKAGE),)
+    )
     event = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "Use backfill first."}
     )
@@ -71,8 +82,8 @@ def test_hosted_agent_receives_the_response_instructions_and_delivery(
     for actual, stable in replacements.items():
         serialized = serialized.replace(actual, stable)
     recorded = json.loads(serialized)
-    recorded["thread/start"]["developerInstructions"] = Prose(
-        recorded["thread/start"]["developerInstructions"]
+    recorded["thread/start"]["baseInstructions"] = Prose(
+        recorded["thread/start"]["baseInstructions"]
     )
     recorded["turn/start"]["toolOutput"]["output"] = Prose(
         recorded["turn/start"]["toolOutput"]["output"]
@@ -115,7 +126,7 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 payload={
                     "id": "delivery-1",
                     "acknowledge": None,
-                    "batches": [{"events": [], "threads": []}],
+                    "batches": [{"events": [], "handling": {}, "threads": []}],
                 }
             )
         ),
@@ -131,7 +142,7 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 "cwd": str(page_dir),
                 "approvalPolicy": "never",
                 "sandbox": "danger-full-access",
-                "developerInstructions": website_server.CODEX_INSTRUCTIONS,
+                "baseInstructions": website_server.CODEX_INSTRUCTIONS,
                 "config": {"bypass_hook_trust": True, "model_reasoning_effort": "low"},
             },
         )
@@ -152,7 +163,9 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                             {
                                 "id": "delivery-1",
                                 "acknowledge": None,
-                                "batches": [{"events": [], "threads": []}],
+                                "batches": [
+                                    {"events": [], "handling": {}, "threads": []}
+                                ],
                             }
                         )
                     ),

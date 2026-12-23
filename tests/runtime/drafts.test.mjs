@@ -62,6 +62,7 @@ const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { errorsAtom } = await import("/runtime/transport/errors.js");
 const {
   Drafts,
   PAGE_DRAFT,
@@ -71,6 +72,7 @@ const {
   draftsWaiting,
   holdReply,
   isSavedPageDraft,
+  keepWritingPlace,
   latestSavedPageDraft,
   loadDraft,
   anchoredCommentBoxCtx,
@@ -299,6 +301,19 @@ test("leaving asks first while words wait that no write carries", async () => {
     "Words typed while the server was away, and after.",
   );
   assert.equal(draftsWaiting(), waiting);
+  assert.equal(leave(), true);
+});
+
+// A pick or a sent comment lives in this document alone until the log answers for it.
+test("leaving asks first while a gesture has no answer", async () => {
+  await writesSettled();
+  assert.equal(leave(), true);
+  applicationState.enqueue(
+    { kind: "comment", text: "Sent as the connection died.", attempt: "unanswered" },
+    "2026-12-01T00:00:00Z",
+  );
+  assert.equal(leave(), false);
+  applicationState.refuse("unanswered");
   assert.equal(leave(), true);
 });
 
@@ -581,6 +596,13 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     assert.equal(loadDraft(PAGE_DRAFT)?.text.includes("Orphaned words."), true);
     await writesSettled();
     assert.equal(loadDraft("prefix:gone"), null);
+
+    // A writing place whose words are gone says so and goes, rather than promise them.
+    const said = () => readAtom(errorsAtom).map(({ message }) => message);
+    keepWritingPlace({ context: "prefix:lost", selection: null, generation: "lost" });
+    await resume.resumeDraft("prefix:lost");
+    assert.equal(said().at(-1), "No draft here");
+    assert.notEqual(currentWritingPlace()?.context, "prefix:lost");
 
     // Input events on both static and dynamic editors update writing place.
     staticField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));

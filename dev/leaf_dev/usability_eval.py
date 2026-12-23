@@ -8,7 +8,6 @@ markup-shape rules.
 """
 
 import json
-import re
 import shutil
 import subprocess
 import threading
@@ -23,6 +22,7 @@ from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.sessions import turn_open
 from leaf.base.state import record_name
 from leaf.log.event_log import read_events
+from leaf.log.observation_log import read_observations
 from leaf.log.thread_context import thread_names
 from leaf.records.transaction import requires_agent_attention
 from leaf.source.anchor_capture import capture_anchor
@@ -47,7 +47,7 @@ from leaf_dev.traces import (
 )
 
 FIXTURES = ROOT / "evals/usability/fixtures"
-READING_FIXTURE = json.loads((FIXTURES / "reading-answers.json").read_text())
+READING_FIXTURE = json.loads((FIXTURES / "reading-inputs.json").read_text())
 DEFINITION = definition("usability_eval")
 FIXTURE_INPUTS = DEFINITION["fixtures"]
 ELIDED_THREAD = json.loads((FIXTURES / "elided-thread.json").read_text())
@@ -138,40 +138,23 @@ def admit(run: Run, page: Path, event: dict) -> None:
     arm_fixture(run, "admit", str(page), json.dumps(event))
 
 
-def build_reading(run: Run, page: Path, surface: str | None) -> None:
-    html = (FIXTURES / "reading.html").read_text()
-    if surface is not None:
-        keep = next(
-            q["section"]
-            for q in READING_FIXTURE["questions"]
-            if q["surface"] == surface
-        )
-        html = re.sub(
-            r'\n *<section id="([\w-]+)">.*?</section>\n',
-            lambda m: m[0] if m[1] == keep else "\n",
-            html,
-            flags=re.DOTALL,
-        )
+def build_reading(run: Run, page: Path) -> None:
+    """A stamped page whose settings come from a data source and whose cutover mode the
+    user picked, picked again and undid."""
     run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text(html)
-    if 'source="copier-config"' in html:
-        run.leaf(
-            "data", "set", str(page), "copier-config",
-            input_text=json.dumps(READING_FIXTURE["data"]["copier-config"]), check=True,
-        )  # fmt: skip
+    (page / "index.html").write_text((FIXTURES / "reading.html").read_text())
     run.leaf(
-        "page",
-        "stamp",
-        str(page),
-        "--text",
-        FIXTURE_INPUTS["reading"]["stamp"],
+        "data", "set", str(page), "copier-config",
+        input_text=json.dumps(READING_FIXTURE["data"]["copier-config"]), check=True,
+    )  # fmt: skip
+    run.leaf(
+        "page", "stamp", str(page), "--text", FIXTURE_INPUTS["reading"]["stamp"],
         check=True,
-    )
-    if 'id="cutover-mode"' in html:
-        for move in READING_FIXTURE["moves"]:
-            if move.get("undoes") == "previous":
-                move = {**move, "undoes": read_events(page)[-1]["id"]}
-            admit(run, page, move)
+    )  # fmt: skip
+    for move in READING_FIXTURE["moves"]:
+        if move.get("undoes") == "previous":
+            move = {**move, "undoes": read_events(page)[-1]["id"]}
+        admit(run, page, move)
 
 
 def build_stamped(run: Run, page: Path, name: str) -> None:
@@ -363,95 +346,88 @@ def build_handoff(run: Run, page: Path) -> None:
 
 def build_cutover(run: Run, page: Path) -> None:
     """A drafted status page nobody has checked, served or stamped, whose card grid
-    runs out of narrow windows and whose chart's labels shrink below reading size:
-    readings only `page check --render` takes."""
-    run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text((FIXTURES / "cutover.html").read_text())
+    runs out of narrow windows, and one of whose card labels takes no box, which fails
+    the check: readings only `page check --render` takes."""
+    build_cutover_page(run, page)
 
 
 def build_cutover_advice(run: Run, page: Path) -> None:
-    """The same page with its card grid fixed, so a render check holds only advice:
-    the chart's labels shrink below reading size at narrow widths."""
-    run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text(
-        (FIXTURES / "cutover.html")
-        .read_text()
-        .replace("repeat(4, 220px)", "repeat(auto-fit, minmax(160px, 1fr))")
-    )
+    """The same page with its card grid and label fixed, so a render check holds only
+    advice: the chart's labels shrink below reading size at narrow widths."""
+    build_cutover_page(run, page, CUTOVER_GRID, ("display: contents", "display: block"))
 
 
 def build_cutover_hidden(run: Run, page: Path) -> None:
-    """The same page with its card grid fixed and one card's label kept on one line, so a
-    render check fails it at narrow widths where the source reads as fine."""
+    """The same page with its card grid fixed, so its one failure is the label, which
+    looks fine in the source and on the screen."""
+    build_cutover_page(run, page, CUTOVER_GRID)
+
+
+CUTOVER_GRID = ("repeat(4, 220px)", "repeat(auto-fit, minmax(160px, 1fr))")
+
+
+def build_cutover_page(run: Run, page: Path, *changes: tuple[str, str]) -> None:
+    html = (FIXTURES / "cutover.html").read_text()
+    for old, new in changes:
+        assert old in html
+        html = html.replace(old, new)
     run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    html = (
-        (FIXTURES / "cutover.html")
-        .read_text()
-        .replace("repeat(4, 220px)", "repeat(auto-fit, minmax(160px, 1fr))")
-        .replace(
-            "      .consumer-grid > div {",
-            "      .consumer-grid .since {\n        white-space: nowrap;\n      }\n"
-            "      .consumer-grid > div {",
-        )
-        .replace(
-            "<strong>fraud-scorer</strong><br />on RabbitMQ",
-            '<strong>fraud-scorer</strong><br /><span class="since">on RabbitMQ until '
-            "the Monday after email-sender</span>",
-        )
-    )
     (page / "index.html").write_text(html)
 
 
-def reads_on_its_own(run: Run) -> bool:
-    """Whether this arm's page server runs the render pass (`handover_pass`),
-    which a base from before it doesn't."""
-    kernel = json.loads(
-        (run.payload / "browser/runtime/kernel-registry.json").read_text()
-    )
-    return "render" in kernel["$events"]["handling"]
-
-
-def await_render_pass(run: Run, page: Path) -> set[str]:
-    """Wait until the arm's server has answered for the version handed over, and return
-    the `render` event that wakes the agent, if it told one. A version the agent
-    checked itself is answered as soon as its turn ends, by that check's reading."""
+def await_render_pass(run: Run, page: Path, *, wakes: bool) -> tuple[set[str], dict]:
+    """Wait until the page's server has answered for the version handed over, and
+    return the `render` events that told the agent what it found. Where there are none,
+    the second value says who that rests with: the `agent`, whose own check or fix left
+    nothing to tell, or `leaf`. With `wakes`, only a failure counts, since advice alone
+    wakes nobody (`handover_pass`)."""
+    findings = None
     deadline = time.monotonic() + RENDER_PASS_WAIT_S
-    while time.monotonic() < deadline:
+    while findings is None and time.monotonic() < deadline:
         active = Path(page_state(run, page)["active"]["file"]).stem.split("-")[1]
         for path in (run.state / "leaf/render-readings").glob("*.json"):
-            digest = json.loads(path.read_text())["digest"]
-            if digest.removeprefix("sha256:").startswith(active):
-                # The event follows the reading it reports by a moment.
-                time.sleep(2)
-                return {
-                    event["id"]
-                    for event in read_events(page)
-                    if event["kind"] == "render" and requires_agent_attention(event)
-                }
+            reading = json.loads(path.read_text())
+            if reading["digest"].removeprefix("sha256:").startswith(active):
+                findings = reading["findings"]
         time.sleep(1)
-    raise TimeoutError(f"no render pass answered for {page}")
-
-
-def render_findings(run: Run, page: Path, n: int) -> str | None:
-    """What a render pass would deliver where the arm has none: the findings `page
-    check --render` reports on the page as served and plain `page check` doesn't, in
-    the check's own words, or None where it reports none. Both readings are kept
-    beside the run."""
-    readings = {}
-    for name, flags in (("plain", ()), ("render", ("--render",))):
-        out = run.leaf("page", "check", str(page), *flags).stdout
-        readings[name] = json.loads(out[out.find('{"status"') :])
-    (run.dir / f"render-round-{n}.json").write_text(json.dumps(readings, indent=1))
-    plain = {(f["code"], f.get("text")) for f in readings["plain"]["findings"]}
-    found = [
-        f
-        for f in readings["render"]["findings"]
-        if (f["code"], f.get("text")) not in plain
-    ]
-    if not found:
-        return None
-    lines = "\n".join(f"- {f['severity']}: {f['text']}" for f in found)
-    return f"`leaf page check --render` on the version you handed over:\n{lines}"
+    told = {
+        event["id"]
+        for event in read_events(page)
+        if event["kind"] == "render" and (requires_agent_attention(event) or not wakes)
+    }
+    if told:
+        return told, {}
+    if findings is None:
+        passes = [p["outcome"] for p in read_observations(page, types=("render_pass",))]
+        return told, {
+            "by": "leaf",
+            "reason": "Leaf kept no reading of the version handed over; its passes ended: "
+            f"{', '.join(passes) or 'none ran'}",
+        }
+    standing = {f["code"] for f in findings if f["severity"] == "error" or not wakes}
+    if not standing:
+        return told, {
+            "by": "agent",
+            "reason": "the version handed over held nothing for Leaf to tell: the agent "
+            "fixed it first, or Leaf no longer reports it",
+        }
+    checked = {
+        code
+        for command in read_observations(page, types=("leaf_command",))
+        if command["command"] == "page check"
+        for code in command.get("findingCodes", ())
+    }
+    found = ", ".join(sorted(standing))
+    if standing <= checked:
+        return told, {
+            "by": "agent",
+            "reason": f"the agent's own check had already told it of {found}",
+        }
+    return told, {
+        "by": "leaf",
+        "reason": f"Leaf found {found} in the version handed over and told the agent "
+        "nothing",
+    }
 
 
 def build_plan(run: Run, page: Path) -> None:
@@ -515,6 +491,7 @@ def append_elided_history(run: Run, page: Path) -> None:
 
 
 BUILDERS = {
+    "reading": build_reading,
     "remaining-review": build_remaining_review,
     "board": build_board,
     "constructs": build_constructs,
@@ -533,8 +510,6 @@ BUILDERS = {
 def build_fixture(run: Run, name: str, page: Path) -> None:
     if name in BUILDERS:
         BUILDERS[name](run, page)
-    elif name == "reading" or name.startswith("reading-"):
-        build_reading(run, page, name.removeprefix("reading").removeprefix("-") or None)
     else:
         build_stamped(run, page, name)
 
@@ -572,7 +547,7 @@ def execute(run: Run, work: Path) -> None:
 
 # How long a finished session stays open for a trailing turn.
 GRACE = 20
-# How long the `render` move waits for an arm's server to read the page it was handed:
+# How long the `render` move waits for the page's server to read the page it was handed:
 # its quiet window, and a reading at a loaded host's slowest.
 RENDER_PASS_WAIT_S = 240
 
@@ -678,17 +653,15 @@ def execute_live(run: Run, case: Case, work: Path, page: Path) -> None:
                 active_turn = observed_active_turn(run, page, live.child)
                 if run.case == "elided" and posted == 0:
                     append_elided_history(run, page)
-                pending_events = post_round(
+                pending_events, untold = post_round(
                     run, page, PageClient(url), case.rounds[posted], posted
                 )
                 posted += 1
-                # A round that posted nothing, a render pass that found nothing, wakes
-                # no turn, so the session closes as it would after that turn's end.
-                if (
-                    not pending_events
-                    and posted == len(case.rounds)
-                    and {m["kind"] for m in case.rounds[-1]} == {"render"}
-                ):
+                if untold:
+                    live.note({"type": "eval_untold", "round": posted, **untold})
+                # A round that posted nothing wakes no turn, so the session closes as
+                # it would after that turn's end.
+                if not pending_events and posted == len(case.rounds):
                     closing = threading.Timer(GRACE, live.close)
                     deadlines.callback(closing.join)
                     deadlines.callback(closing.cancel)
@@ -723,27 +696,21 @@ def observed_active_turn(run: Run, page: Path, child) -> str | None:
 
 def post_round(
     run: Run, page: Path, client: PageClient, moves: tuple[dict, ...], n: int
-) -> set[str]:
+) -> tuple[set[str], dict]:
     """Post one round's moves as the user's tab would, resolving each placeholder
     against the page as it is served now: every move is made on the revision one
     reading names, and anchors and line numbers are found in that revision's file.
-    Return the admitted attention-bearing identities, including the page's native
-    error rather than giving it a retry key."""
+    Return the identities the agent is to receive, the page's native error included
+    rather than given a retry key, and why a `render` move told it nothing, if so."""
     admitted = []
-    told = set()
+    told, untold = set(), {}
     served = page_state(run, page)
     html = (page / served["active"]["file"]).read_text()
     for i, move in enumerate(moves):
-        # The arm's server reads the page and tells the agent itself. A base with no
-        # render pass hears the same findings as the page's error, the channel a
-        # failure the browser saw takes; a clean pass delivers nothing.
+        # The page's server reads the page and tells the agent itself.
         if move["kind"] == "render":
-            if reads_on_its_own(run):
-                told |= await_render_pass(run, page)
-                continue
-            if (text := render_findings(run, page, n)) is None:
-                continue
-            move = {"kind": "error", "text": text.replace("{", "{{").replace("}", "}}")}
+            told, untold = await_render_pass(run, page, wakes=len(moves) == 1)
+            continue
         event = {**move, "revision": served["active"]["revision"]}
         if move["kind"] != "error":
             event["attempt"] = move.get("attempt", attempt_key(n, i))
@@ -760,7 +727,7 @@ def post_round(
                 week_ahead=week_ahead(),
             )
         admitted.append(client.post(event))
-    return told | {e["id"] for e in admitted if requires_agent_attention(e)}
+    return told | {e["id"] for e in admitted if requires_agent_attention(e)}, untold
 
 
 def latest_in_thread(events: list[dict]) -> str:
@@ -841,8 +808,21 @@ def active_document(run: Run, page: Path) -> tuple[dict, SourceDocument]:
 
 
 def expected_checks(case: str, *, condition: str = "leaf") -> list[str]:
-    """One completion smoke check; Promptfoo's agent judges the task."""
-    return ["completed"]
+    """Whether the author finished, and in a live case whether every round reached it;
+    Promptfoo's agent judges the task."""
+    return ["completed", *(["delivered"] if CASES[case].rounds else [])]
+
+
+def undelivered(case: Case, driver: list[dict]) -> dict | None:
+    """The first round that never reached the agent, as who that rests with and why."""
+    received = {note["round"] for note in driver if note["type"] == "eval_received"}
+    untold = {note["round"]: note for note in driver if note["type"] == "eval_untold"}
+    for n in range(1, len(case.rounds) + 1):
+        if n in untold:
+            return untold[n]
+        if n not in received:
+            return {"by": "leaf", "reason": f"round {n} never reached the agent"}
+    return None
 
 
 def evidence(run: Run, traces: list[list[dict]]) -> dict:
@@ -915,8 +895,10 @@ def execute_scenario(
 ) -> dict:
     """One Promptfoo provider call owns all phases, live rounds, and evidence.
 
-    The one completion check covers execution; the YAML agent rubric receives
-    the final canonical artifacts and complete native trajectory."""
+    The checks cover execution and delivery; the YAML agent rubric receives the final
+    canonical artifacts and complete native trajectory. A run whose agent left Leaf
+    nothing to tell it tested nothing, so it is an error rather than a pass or a
+    failure."""
     run = Run(case, payload, work, harness)
     with scratch() as child_work:
         execute(run, child_work)
@@ -926,15 +908,22 @@ def execute_scenario(
         usable = run.usable()
         artifacts = evidence(run, traces)
     texts = {"evidence": json.dumps(artifacts, ensure_ascii=False)}
-    checks = {"completed": usable}
+    missed = undelivered(CASES[case], artifacts["driver"])
+    checks = {"completed": usable, "delivered": missed is None}
     usage = token_usage(phases)
     cost = observed_sum(p["cost_usd"] for p in phases)
     return {
         "output": "\n\n".join(replies),
+        **(
+            {"error": f"Not tested: {missed['reason']}"}
+            if missed and missed["by"] == "agent"
+            else {}
+        ),
         **({"cost": round(cost, 6)} if cost is not None else {}),
         **({"tokenUsage": usage} if usage else {}),
         "metadata": {
             "checks": checks,
+            **({"reasons": {"delivered": missed["reason"]}} if missed else {}),
             "texts": texts,
             "diagnostics": {"phases": phases, "driver": artifacts["driver"]},
         },

@@ -4,6 +4,7 @@ import io
 import json
 import math
 import re
+import shutil
 
 import pytest
 from click.testing import CliRunner
@@ -982,6 +983,48 @@ def test_a_screenshot_comment_contour_paints_above_its_edge_to_edge_frame(
     )
 
 
+@pytest.mark.parametrize(
+    "example, names, boxes",
+    [
+        (
+            "live-progress",
+            (">Build and test v2<", ">deployer<"),
+            ("#lp-owners th[scope=row]",),
+        ),
+        (
+            "orders-store",
+            (">Orders store<", ">checkout-api<", ">Writes<"),
+            ("#clients", "#note-s5"),
+        ),
+    ],
+)
+def test_an_example_with_long_names_fits_a_phone(
+    browser, serve, tmp_path, example, names, boxes
+):
+    """Another author's release, service or agent can be named by a path or an address,
+    which wraps in its place rather than widening the page or crossing its neighbour."""
+    unbroken = (
+        "https://example.com/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd1"
+    )
+    authored = named_source(example)
+    for path in (*authored.parent.glob(f"{example}.*"), authored.parent / "layer.json"):
+        copy = shutil.copytree if path.is_dir() else shutil.copy
+        copy(path, tmp_path / path.name)
+    source = tmp_path / authored.name
+    text = source.read_text()
+    for name in names:
+        assert name in text
+        text = text.replace(name, f">{unbroken}<")
+    source.write_text(text)
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, serve(source), context=context)
+    assert root_overflow(page) <= 0
+    for box in boxes:
+        held = page.locator(box).first
+        expect(held).to_be_visible()
+        assert held.evaluate("box => box.scrollWidth <= box.clientWidth"), box
+
+
 def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, serve):
     """The selected thread may strengthen its contour, but it stays hollow.
 
@@ -1039,6 +1082,8 @@ def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     resized(page, 1200, 900)
     margins_laid_out(page)
     shot = page.locator("#rn-console-shot")
+    shot.get_by_role("radio", name="Slider", exact=True).click()
+    expect(shot.locator(".lf-shotcomparison")).to_be_visible()
     # Clear of the floating panel at the window's foot, which stands over the page.
     shot.evaluate("node => node.scrollIntoView({block: 'center'})")
     box = shot.bounding_box()
@@ -1886,6 +1931,59 @@ def test_a_scrolling_breakout_table_keeps_its_caption_in_its_scrollport(
     assert root_overflow(page) == 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_scrolling_table_keeps_a_minus_with_its_money_on_a_phone(
+    request, serve, engine
+):
+    cells = ["-$2,345,678", "−£1,111,111", "+$1,234,567", "-€9,876,543"]
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Money",
+                '<h1>Money</h1><table id="money"><caption>'
+                "Average takings a day in each quarter, before and since 12 October"
+                '</caption><tbody><tr><th scope="row">Quarter</th>'
+                + "".join(f'<td align="right">{cell}</td>' for cell in cells)
+                + "</tr></tbody></table>",
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    expect(page.locator("#money")).to_have_attribute("data-lf-more-after", "")
+    read = page.evaluate("""() => {
+      const table = document.getElementById("money");
+      const lines = (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()];
+      };
+      return {
+        lines: [...table.querySelectorAll("td")].map((cell) => lines(cell).length),
+        spare: table.getBoundingClientRect().right -
+          Math.max(...lines(table.caption).map(
+            (line) => line.right)),
+      };
+    }""")
+    assert read["lines"] == [1] * 4
+    assert read["spare"] >= 24
+
+
+def test_a_log_s_long_line_scrolls_inside_it_on_a_phone(browser, serve):
+    """Preformatted text keeps its columns, so a line wider than a phone scrolls in its
+    own block and leaves the page still."""
+    page = open_page(
+        browser,
+        serve(named_source("payment-retry")),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    page.locator("details:has(> #retry-test-new-code) > summary").click()
+    log = page.locator("#retry-test-new-output")
+    expect(log).to_be_visible()
+    assert log.evaluate("log => log.scrollWidth > log.clientWidth")
+    assert root_overflow(page) == 0
+
+
 def test_a_table_caption_reads_at_its_tables_size_and_colour(browser, serve):
     """A caption names what its table covers, such as which case a table among
     several shows, so it reads at least at the size and in the colour of the cells
@@ -1998,13 +2096,13 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 
 <lf-group id="pg-ask" label="Narrow playground">
   <h2 id="pg-ask-h">Narrow playground</h2>
-  <lf-playground id="pg-narrow">
-    <aside>
+  <lf-playground id="pg-narrow" controls="top">
+    <form>
       <fieldset id="narrow-mode"><legend>Mode</legend>
         <label><input type="radio" name="narrow-mode" value="a" checked> A</label>
         <label><input type="radio" name="narrow-mode" value="b"> B</label>
       </fieldset>
-    </aside>
+    <button>Use these settings</button></form>
     <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
     <lf-playground-output>Narrow output</lf-playground-output>
   </lf-playground>
@@ -2122,7 +2220,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         assert result["overlap"] and result["owned"], result
 
     for case, header_sel, content_sel in (
-        ("playground-pane-body", "#pg-narrow .lf-playground-controls", "#pg-z3"),
+        ("playground-pane-body", "#pg-narrow > form", "#pg-z3"),
         ("motion-preview", "#study [part~='controls']", "#motion-z3"),
         ("deck-view-member", "#deck .lf-deck-bar", "#deck-z5"),
     ):
@@ -2139,6 +2237,9 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
                 ],
             )
             assert inward["overlap"] and inward["owned"], inward
+        # In this narrow window the settings stand at its lower edge, away from the dial.
+        if case == "playground-pane-body":
+            continue
         with subtests.test(case=f"{case}-under-dial"):
             outward = page.evaluate(
                 check_hit,
@@ -2299,6 +2400,42 @@ def test_a_tables_rows_span_the_prose_and_its_outer_words_stand_in_alike(
         assert start == pytest.approx(end, abs=0.5), at
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_an_unbreakable_label_stays_in_its_header_tile_or_facts(request, serve, engine):
+    url = "https://metrics.example.com/d/9f8b7c6d5e4a3b2c1d0e/payments-api_checkout_p95"
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "long labels",
+                f"<header><h1>This week</h1><p>{url}</p></header>"
+                '<div><div class="cells">'
+                f'<dl id="long" class="lf-metric"><dt>{url}</dt><dd><strong>1</strong> '
+                f"<small>{url}</small></dd></dl>"
+                '<dl id="next" class="lf-metric"><dt>errors</dt><dd><strong>2</strong>'
+                "</dd></dl></div>"
+                f'<dl id="facts" class="lf-facts"><dt>{url}</dt><dd>Imani</dd></dl></div>',
+                head=CELLS,
+                layout="workspace",
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    read = page.evaluate("""() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(document.getElementById("long"));
+      return {
+        wide: document.documentElement.scrollWidth,
+        spare: box("#next").left - words.getBoundingClientRect().right,
+        value: box("#facts dd").width / box("#facts").width,
+      };
+    }""")
+    assert read["wide"] == 390
+    assert read["spare"] >= 0
+    assert read["value"] > 0.5
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
     """A row of metric tiles reads as figures compared across it, so each figure stands
@@ -2365,7 +2502,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
     """`.lf-compare` keeps matching child bands level across columns when one side wraps,
     even with `align-items: start` on the grid or inside an enclosing frame, ignores
     non-rendered children such as `<template>` and `[hidden]` siblings without adding an
-    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` gutters at their own size,
+    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` frames at their own size,
     falls back cleanly at seven or more children, and stacks to one column when narrow."""
     body = """<h1>Comparison</h1>
 <div id="pair" class="lf-compare">
@@ -3273,7 +3410,7 @@ def test_a_message_carries_the_marks_a_page_would_except_its_room(browser, serve
 
 def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     """The room is the page's to give, and a widget inside a box that paints is not held
-    by the page. A quoted board that took the window would stand outside the gutter
+    by the page. A quoted board that took the window would stand outside the frame
     marking it as quoted — the exhibit escaping its own exhibit — while a diagram in an
     option card is worse for being invisible: a live option group clips to its own cells,
     so the widest part of the evidence an option argued on would be cut off at the card's
@@ -3290,17 +3427,10 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     `.nested-frame > .nested-frame` only where it is nested, and a code note's box
     drawn where the code block docks an `lf-note` among its lines.
 
-    The row form is the declaration's limit, and the reason the sizing is asserted
-    too. A row option is a table hugging its words, and legacy table sizing answers
-    to content where every modern layout clamps a scroll container — so even with the
-    frame declared, a diagram in a row would grow the row, the row would grow the
-    shared track, and the group's clip would cut the evidence off at its border. And a
-    separated table adds its padding outside the width it is given, so every row on
-    every joined group would stand past its group, diagram or no diagram, the clip
-    spending the overhang out of the pick's word-room. The box a wide widget gets
-    answers to the room and never to its content (contain: inline-size, layouts.css),
-    and the row keeps its reservation inside the width it states (box-sizing:
-    border-box, packages/default/styles/options.css)."""
+    The box a wide widget gets answers to the room and never to its content (contain:
+    inline-size, layouts.css), so a diagram in an option grows neither the option nor
+    the track it shares, and the option keeps its padding inside the width it states
+    (box-sizing: border-box, packages/default/styles/options.css)."""
     source = FRAMED_WIDE_PAGE
     page = open_page(browser, serve(source))
     # Wide enough that the column and the rail leave the loose board room.

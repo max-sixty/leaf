@@ -222,7 +222,7 @@ export const reactionStrip = <Msg>(
                   h.div
                     .ref(ListRef.at(palette))
                     .class("lf-react-palette lf-popover")
-                    .attr("aria-label", "Reactions for this reply"),
+                    .attr("aria-label", "Reactions for this message"),
                 )
                 .children(
                   reactions.choices.map((choice) => reaction(h, choice, picked)),

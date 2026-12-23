@@ -88,29 +88,24 @@ test("left of the words when only that side holds the card", () => {
   assert.equal(side(block(400, 880, 300, 500)), "left");
 });
 
-test("under or over by the room the page can make, not the room it shows", () => {
-  // More shows over the paragraph than under it, but the page can scroll further down.
+test("under or over by the room it shows, not the room the page can scroll to make", () => {
+  // More shows over the paragraph than under it, though the page could scroll further
+  // down.
   const low = block(40, 1240, 500, 700);
-  assert.equal(side(low, { scrolled: 100 }), "bottom");
-  // The same paragraph near the document's foot: only over it can the page make room.
-  assert.equal(side(low, { scrolled: 2150 }), "top");
+  assert.equal(side(low, { scrolled: 100 }), "top");
 });
 
-test("the side is the same wherever the page is scrolled", () => {
-  // A scroll moves the paragraph by as much as it moves the travel left each way, so
-  // under, where the document ends 300px past the paragraph, stays the smaller room.
-  const at = (scrolled) =>
-    side(block(40, 1240, 1400 - scrolled, 1600 - scrolled), {
-      scrolled,
-      document: 1900,
-    });
-  assert.deepEqual([700, 800, 900, 1000].map(at), ["top", "top", "top", "top"]);
+test("where neither side shows a surface, by the room the page can make", () => {
+  // A paragraph filling the window leaves under and over it less than LEAST_HEIGHT,
+  // so opening scrolls to make the room, on the side the page can scroll toward.
+  const tall = block(40, 1240, 100, 800);
+  assert.equal(side(tall, { scrolled: 10 }), "bottom");
+  assert.equal(side(tall, { scrolled: 2150 }), "top");
 });
 
-test("where both sides can make the whole room, the one that shows more takes it", () => {
-  const at = (scrolled) =>
-    side(block(40, 1240, 1400 - scrolled, 1600 - scrolled), { scrolled });
-  assert.deepEqual([900, 1300].map(at), ["top", "bottom"]);
+test("where the page can make the same room on both sides, the one that shows more takes it", () => {
+  assert.equal(side(block(40, 1240, 100, 800)), "top");
+  assert.equal(side(block(40, 1240, 90, 790)), "bottom");
 });
 
 test("a touch screen takes under wherever the page can make a surface's least room", () => {
@@ -702,7 +697,7 @@ test("a surface stands by the edge facing its subject, or the end of its place n
   ]);
   // Under or over, its place is the measure's 592px from the quoted words, or from
   // 700, where the measure meets the room's right edge at 1292.
-  const wide = block(40, 1240, 500, 700);
+  const wide = block(40, 1240, 300, 500);
   assert.deepEqual(await stands(wide, 100), ["bottom", "left", 100]);
   // Words 200px into that place are nearer its start, so it stands there and still
   // reaches them.

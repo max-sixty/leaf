@@ -771,11 +771,11 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
     the submission and while the agent works on it, recording the settings asks for no
     attention and leaves the submission the agent's one input on the widget."""
     page = ModelPage(
-        '<lf-group id="ask" label="Which tone?"><h2 id="ask-h">Which tone?</h2><lf-playground id="tone-playground">'
-        '<aside><fieldset id="tone"><legend>Tone</legend>'
+        '<lf-group id="ask" label="Which tone?"><h2 id="ask-h">Which tone?</h2><lf-playground id="tone-playground" controls="top">'
+        '<form><fieldset id="tone"><legend>Tone</legend>'
         '<label id="tone-calm"><input type="radio" name="tone" value="calm" checked /> Calm</label>'
         '<label id="tone-urgent"><input type="radio" name="tone" value="urgent" /> Urgent</label>'
-        "</fieldset></aside>"
+        "</fieldset><button>Use these settings</button></form>"
         "<p>Deployed.</p>"
         "<lf-playground-output>Build it.</lf-playground-output>"
         "</lf-playground></lf-group>",
@@ -813,7 +813,11 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
         {
             **action,
             "verb": "choose",
-            "detail": {"values": {"tone": "urgent"}, "instruction": "Build it."},
+            "detail": {
+                "values": {"tone": "urgent"},
+                "changed": ["tone"],
+                "instruction": "Build it.",
+            },
             "answered": True,
         }
     )

@@ -6,7 +6,7 @@
   "$ref": "#/$defs/Reading",
   "properties": {
     "layer": {
-      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity the tab speaks, and the serving Leaf that composes it, its producer (`served_state.service.PageStateService.page_state`).",
+      "description": "The layer the shown revision runs under, or the page's before a revision exists (`layer-registry.md`): its selection, the identity a tab compares with each answer's, and the serving Leaf that composes it, its producer (`served_state.service.PageStateService.page_state`).",
       "type": "object",
       "properties": {
         "identity": { "type": "string" },
@@ -75,6 +75,10 @@
           "description": "The newest revision a tab showed the user while they were there, posted as they left (`read_state.seen_revision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
+        "last_visit": {
+          "description": "The newest revision older than the live one that the user saw, from which the browser counts what changed where no version is stamped at or before it (host/since-seen.js). Null where there is none, and on a hosted copy.",
+          "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
+        },
         "source_error": {
           "description": "Why activating the page's authored source failed once handed over (`activity.source_handed_over`), or null while valid or before a live claimant hands the save over.",
           "type": ["string", "null"]
@@ -135,6 +139,10 @@
         "listening": {
           "description": "Whether a wait lease on the page is held: the active claimant session's, or the page's own where no session claims it.",
           "type": "boolean"
+        },
+        "unanswered_wake": {
+          "description": "When the claimant's session was last woken, where it has gone idle again with no turn of Leaf's opened since (`sessions.unanswered_wake`), or null.",
+          "type": ["string", "null"]
         },
         "session_alive": {
           "description": "Whether the claimant's lifetime stands, or null where nothing claimed the page.",
@@ -283,11 +291,13 @@
         "versions",
         "revision_labels",
         "seen",
+        "last_visit",
         "source_error",
         "data",
         "files",
         "handover",
         "listening",
+        "unanswered_wake",
         "session_alive",
         "live_turn",
         "cursor",
@@ -1947,13 +1957,6 @@
       "type": "object",
       "properties": { "error": { "type": "string" } },
       "required": ["error"],
-      "additionalProperties": false
-    },
-    "LayerResponse": {
-      "description": "A write held because the tab speaks another layer (`http_routes.layer_gate`): the layer identity it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
-      "type": "object",
-      "properties": { "layer": { "type": "string" } },
-      "required": ["layer"],
       "additionalProperties": false
     }
   }

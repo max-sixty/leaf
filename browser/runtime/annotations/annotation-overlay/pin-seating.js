@@ -44,6 +44,7 @@ import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
 import { overlaps, shifted, union } from "../../lib/rect.js";
 import { createStateAtom } from "../../base/state-atom.js";
+import { barLane } from "../../features/margin-bars.js";
 
 
 
@@ -338,6 +339,18 @@ function stillBox(target         ) {
   return null;
 }
 
+// Where the shown top would stand against `target` once a sticky box around it sticks,
+// which is the same at every scroll.
+function stickyTop(target         ) {
+  for (let at                 = target; at; at = renderedParent(at)) {
+    const style = getComputedStyle(at);
+    const inset = Number.parseFloat(style.top);
+    if (style.position === "sticky" && !Number.isNaN(inset))
+      return at.getBoundingClientRect().top - inset;
+  }
+  return null;
+}
+
 // `standing` is where the block controls stand (`blockControlBoxes`); `children` is the
 // pass's index of what each parent holds.
 function coverIn(
@@ -602,7 +615,8 @@ function standFolded(row         , on         ) {
 // walk crosses the target's own shadow tree and those of the hosts holding it, so their
 // words and controls bound its seat just as the document's do.
 //
-// A pin's seats, in the order it takes them, all touch its target (`seatRow`): just
+// A pin's seats, in the order it takes them, all touch its target or the lane its bars
+// stand in (`seatRow`): just
 // outside the target's top-right corner; for a run of text or a quoted passage, whose
 // corner is its own words' rather than the block's, just after its last word, where a
 // reader finishes it (each of these two only where no other block stands level with
@@ -802,18 +816,23 @@ export function pinSeating(
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
     const clipped = clippedRect(EVERYWHERE, target, bands, stop);
+    const shownTop = still ? shown.top : stickyTop(target);
     const edgeGap = Math.max(0, pinInset - inset);
     const bounds = {
       left: Math.max(within.left ?? 0, clipped?.left ?? 0) + edgeGap,
       right: Math.min(within.right ?? shell, clipped?.right ?? shell) - edgeGap,
-      top: Math.max(within.top + headCut, clipped?.top ?? -Infinity),
+      top: Math.max(
+        shownTop === null ? within.top + headCut : shownTop + ringRoom,
+        clipped?.top ?? -Infinity,
+      ),
       bottom: Math.min(
         (within.bottom ?? Infinity) - footCut,
         clipped?.bottom ?? Infinity,
       ),
     };
+    const lane = barLane(target, read.extent);
     const seatsAt = (size        ) => {
-      const space = { size, gap, inset, bounds };
+      const space = { size, gap, inset, bounds, lane };
       const seats = seatsBy(parts, home, inline, Boolean(words), room, {
         ...space,
         floor,

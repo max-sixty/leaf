@@ -169,7 +169,7 @@ export { scopedMediaUrl } from "./records/media.js";
 export { pendingRestoration, reloadAt } from "./records/history.js";
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
-export type { CapturedView } from "./features/version-continuity.js";
+export type { CapturedView } from "./records/history.js";
 // The hold of the user's place, over a reading region the suite stands itself.
 export { holdUserPlace } from "./readings/user-place.js";
 export { registerReadingRegion } from "./readings/reading-regions.js";
@@ -224,8 +224,7 @@ export {
   watchReadingContinuity,
 } from "./base/reading-continuity.js";
 
-export { servedElements } from "./features/version.js";
-export { versionPicker } from "./features/version-picker.js";
+export { servedElements, showLatest } from "./features/version.js";
 
 export { pageRange } from "./dom/native-selection.js";
 // The mounted application's Effect services, with every option they take: the render
@@ -233,6 +232,7 @@ export { pageRange } from "./dom/native-selection.js";
 export { leafServices } from "./host/leaf-services.js";
 export { CommandDispatch, PageNavigation } from "./host/app-services.js";
 export { ThreadActions } from "./records/thread/actions.js";
+export { heldThreadsAtom } from "./records/thread/primary-reader.js";
 // The errors service whole, for an error a tool raises and then passes (`passErrors`).
 export { Errors } from "./transport/errors.js";
 export { getService, provideDocumentLayer } from "./base/document-context.js";

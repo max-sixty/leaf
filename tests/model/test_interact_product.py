@@ -64,6 +64,7 @@ from leaf.records.markup_checks.instances import question_errors
 from leaf.source import layer as layer_model
 from leaf.source import question_sources as question_sources_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.package import read_package
 from leaf.source.registry.contract import element_declarations
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.structure import SourceDocument
@@ -434,7 +435,7 @@ def test_every_widget_in_the_vocabulary_stands_in_a_corpus_source():
     seen — a gap that reads as coverage, since the widget's own tests are green.
     examples/AGENTS.md carries the rest, including the shapes this floor doesn't
     reach."""
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
     # The corpus is generated from the others, so it can only repeat their coverage.
     authored = set().union(
         *(
@@ -504,7 +505,7 @@ def test_the_feature_gallery_eyebrows_index_literal_code_names():
 
 
 def test_shipped_widget_purposes_live_in_their_descriptions():
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
     titled = [
         tag
         for tag, entry in registry.items()
@@ -518,7 +519,7 @@ def test_a_widget_takes_the_attributes_any_element_takes():
     on a widget as on any element; Leaf's own `data-lf-` namespace, `hidden` and
     `inert` still meet its schema, as an attribute HTML doesn't give every element
     does."""
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
 
     def refused(attributes):
         # What the widget's attribute schema says; `data-lf-` names are the runtime's
@@ -565,8 +566,8 @@ def test_a_message_refuses_a_playground_preset_without_an_id(
 
     def playground(preset):
         return (
-            '<lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2><lf-playground id="a">'
-            '<aside><input type="range" name="size" max="4" value="2" /></aside>'
+            '<lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2><lf-playground id="a" controls="top">'
+            '<form><input type="range" name="size" max="4" value="2" /><button>Use these settings</button></form>'
             f"{preset}"
             "<lf-playground-output>Use it.</lf-playground-output>"
             "</lf-playground></lf-group>"
@@ -1241,7 +1242,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     [batch] = delivered["batches"]
     [event] = batch["events"]
     assert (event["text"], event["was"]) == ("Chart 2025.", "Chart 2024.")
-    assert any("rewrote" in batch["handling"][ref] for ref in event["handling"])
+    assert any("user rewrote" in batch["handling"][ref] for ref in event["handling"])
     [thread] = batch["threads"]
     assert [m["text"] for m in thread["messages"]] == ["Chart 2025.", "Charted 2024."]
 
@@ -1307,10 +1308,15 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     assert (event["text"], event["was"]) == ("", "Chart both!")
     told = [batch["handling"][ref] for ref in event["handling"]]
     assert any("deleted" in clause for clause in told), told
-    assert not any("rewrote" in clause for clause in told), told
+    assert not any("user rewrote" in clause for clause in told), told
     [thread] = batch["threads"]
     assert thread["messages"][0]["id"] == asked["id"]
     assert thread["messages"][0]["text"] == ""
+    quiet = leaf(
+        "thread", "reply", response_reference(page_dir, gone["id"]), "--no-reply"
+    )
+    assert quiet.exit_code == 0, quiet.output
+    assert owed_answers() == []
 
     reaction = append_command(
         page_dir,
@@ -1569,7 +1575,7 @@ def test_a_rewrite_lands_only_on_the_words_it_was_written_over(page_dir):
     south = rewrite("South.", said["id"])
     with pytest.raises(events_model.EventRefused) as stale:
         rewrite("East.", said["id"])
-    assert stale.value.user == "The message changed while I edited it; edit it again."
+    assert stale.value.user == "The message changed while I edited it; edit it again"
     west = rewrite("West.", south["id"])
     with pytest.raises(events_model.EventRefused):
         rewrite("West.", west["id"])
@@ -1733,7 +1739,7 @@ def test_example_layer_selects_existing_packages(tmp_path, monkeypatch):
         assert not ({"ui", "reading"} <= set(packages)), manifest
         resolved = layer_model.resolve_packages(tuple(packages), Path.cwd())
         assert resolved == [schema_model.BUNDLED_PACKAGES / name for name in packages]
-        assert layer_model.checked_inputs(resolved) == resolved
+        assert all(read_package(root).files for root in resolved)
         covered.update(packages)
     # Together the example manifests must cover every optional bundled package so
     # corpus checks exercise them all.

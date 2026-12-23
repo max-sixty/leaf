@@ -1,6 +1,8 @@
 """Document geometry the Layouts give natively, complete before runtime modules
 activate."""
 
+from urllib.parse import urlsplit
+
 import pytest
 from in_page import native_document_layout
 from playwright.sync_api import expect
@@ -9,6 +11,7 @@ from render_harness import (
     displayed,
     leaf_page,
     open_page,
+    rendered,
     resized,
     wait_until_ready,
 )
@@ -264,6 +267,32 @@ def test_a_framed_image_keeps_its_height_as_it_loads(request, serve, engine):
     assert [size[:2] for size in sizes()] == [size[:2] for size in before]
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_lazy_image_far_down_the_page_waits_for_the_reader(request, serve, engine):
+    """The page draws every image in one task, so once the near one has arrived a far
+    one that was asked for with it would have been asked for too."""
+    near, far = SHOT_SRC["before"], SHOT_SRC["after"]
+    source = leaf_page(
+        "Pictures",
+        f"""<h1>Pictures</h1><p><img id="near" src="{near}" alt="Near"></p>
+<div style="height: 20000px"></div>
+<p><img id="far" src="{far}" loading="lazy" alt="Far"></p>""",
+    )
+    context = request.getfixturevalue(engine).new_context()
+    asked = []
+    context.on("request", lambda sent: asked.append(urlsplit(sent.url).path))
+    page = open_page(
+        context.browser,
+        serve(source, media={near: SHOTS["before"], far: SHOTS["after"]}),
+        context=context,
+    )
+    drawn = "id => document.getElementById(id).naturalWidth > 0"
+    page.wait_for_function(drawn, arg="near")
+    assert near in asked and far not in asked
+    page.locator("#far").scroll_into_view_if_needed()
+    page.wait_for_function(drawn, arg="far")
+
+
 def test_lf_scroll_uncaps_direct_media_but_keeps_table_images_fitted(browser, serve):
     """`.lf-scroll` lets direct-child media keep its drawn width and scroll sideways,
     while images nested inside a scrolling table keep `max-width: 100%` and fit their
@@ -388,3 +417,45 @@ def test_column_centres_its_wide_band_with_start_floor_and_isolates_nested_and_p
     printed = page.evaluate(read)
     assert printed["prose"]["left"] == 1728 - printed["prose"]["right"], printed
     assert printed["wide"] == printed["prose"], printed
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_box_hidden_until_found_takes_no_room_until_opened(request, serve, engine):
+    """An author's box that is `hidden="until-found"` takes no more room than a plain
+    `hidden` one, whatever size, border and spacing the page gives it. A link into it, a
+    link to its words and paper each bring it back as the page drew it, and hiding it
+    above the user leaves what they read in place."""
+    browser = request.getfixturevalue(engine)
+    listed = '<div class="list" id="{}"><p>One.</p><div class="card" {}</div><p>Two.</p></div>'
+    folded = 'id="folded" hidden="until-found"><p id="inside">A quokka.</p>'
+    url = serve(
+        leaf_page(
+            "Folded",
+            '<h1>Report</h1><p><a href="#inside">Box</a> <a href="#:~:text=quokka">Words'
+            f"</a></p>{listed.format('until-found', folded)}"
+            f"{listed.format('plain', 'hidden>')}<p id='end'>End.</p>",
+            head="<style>p { margin: 0; } #end { margin-block: 2000px; } .card { display: grid;"
+            " box-sizing: content-box; block-size: 240px; min-block-size: 170px;"
+            " margin: 30px; padding: 16px; border: 4px solid; }</style>",
+        )
+    )
+
+    def height(page, id):
+        return page.locator(f"#{id}").evaluate("el => el.offsetHeight")
+
+    page = open_page(browser, url)
+    assert height(page, "until-found") == height(page, "plain")
+    page.emulate_media(media="print")
+    assert height(page, "folded") == 280
+    for link in ("Box", "Words"):
+        page = open_page(browser, url)
+        page.get_by_role("link", name=link).click()
+        expect(page.locator("#folded")).to_be_visible()
+        assert height(page, "folded") == 280
+    end = page.locator("#end")
+    end.scroll_into_view_if_needed()
+    read = end.bounding_box()
+    page.locator("#folded").evaluate("el => { el.hidden = 'until-found'; }")
+    rendered(page)
+    assert height(page, "folded") == 0
+    assert end.bounding_box() == read

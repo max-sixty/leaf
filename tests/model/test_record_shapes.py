@@ -13,6 +13,8 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     claim_page,
+    fixture_service,
+    inlined,
     record_claim,
     serving,
     vendored_at_another_protocol,
@@ -30,6 +32,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import DRAFTS_FILE, FILE_BINDINGS_FILE
+from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.commands.cli import cli
 from leaf.pages import hosting as hosting_model
@@ -48,6 +51,25 @@ def another_shapes(record, path, value):
     other.parent.mkdir(parents=True, exist_ok=True)
     other.write_text(json.dumps({"format": f"leaf-{record.kind}/999", **value}))
     return other
+
+
+def claim_at_another_shape(page_dir, monkeypatch, session="s1"):
+    """Record `session`'s claim on the page as a Leaf at another shape of `CLAIM`
+    does."""
+    with monkeypatch.context() as other_leaf:
+        other_leaf.setattr(claims_model.CLAIM, "since", 999)
+        record_claim(page_dir, id=session)
+
+
+def run_hook(monkeypatch, event):
+    """Run Leaf's Claude Code hook for `event` as `s1`'s registration does."""
+    monkeypatch.setattr(
+        hooks_model, "read_payload", lambda: {"hook_event_name": event, **HOOKED}
+    )
+    hooks_model.main("claude-code", if_claimed=True)
+
+
+HOOKED = {"session_id": "s1", "prompt_id": "p1", "cwd": "/work"}
 
 
 def test_grants_another_shape_recorded_grant_nothing_and_go_with_a_withdrawal(
@@ -124,6 +146,101 @@ def test_a_page_a_session_holds_at_another_shape_stays_held(claimed, monkeypatch
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
     with pytest.raises(Refused, match="leaf page claim"):
         vendoring_model.cmd_init(claimed, ())
+
+
+@pytest.mark.parametrize("protocol", ["same", "older"])
+def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
+    claimed, monkeypatch, capsys, protocol
+):
+    """The next prompt of a session whose claim an update left at another shape takes
+    the page back and hands over what the user wrote since. Where the update moved the
+    page protocol too, the prompt names the one command that does both."""
+    serving(claimed, 1)
+    asked = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
+    )
+    claim_at_another_shape(claimed, monkeypatch)
+    if protocol == "older":
+        vendored_at_another_protocol(claimed)
+
+    run_hook(monkeypatch, "UserPromptSubmit")
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    if protocol == "older":
+        assert f"`leaf page claim {claimed}`" in context["additionalContext"]
+        return
+    [batch] = inlined(context["additionalContext"])["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"]]
+    assert transaction_model.held_pages("s1") == [claimed]
+    assert claims_model.CLAIM.others(claims_model.claim_path(claimed)) == []
+
+
+def test_a_stop_closes_the_turn_of_a_session_whose_claim_changed_shape(
+    claimed, monkeypatch
+):
+    """The older copy's watch wakes the session for what the user wrote during a turn
+    only once the turn has closed, which the new copy's Stop hook says."""
+    claim_at_another_shape(claimed, monkeypatch)
+    sessions_model.prompt_turn("s1", HOOKED["prompt_id"])
+
+    run_hook(monkeypatch, "Stop")
+    assert sessions_model.turn_closed(sessions_model.session_record("s1"))
+
+
+@pytest.mark.parametrize("shape", ["this", "another"])
+def test_a_page_taken_while_a_prompt_starts_it_stays_taken(
+    claimed, monkeypatch, capsys, shape
+):
+    """A session that takes the page once another's prompt has set out to serve it
+    again, and before that start has the page's lock, keeps it."""
+    fixture_service(claimed, 1, "session")
+    if shape == "another":
+        claim_at_another_shape(claimed, monkeypatch)
+    renew = vendoring_model.renew_for_serve
+
+    def taken_after(page_dir, *args, **kwargs):
+        renew(page_dir, *args, **kwargs)
+        record_claim(page_dir, id="other")
+        serving(page_dir, 1)
+
+    monkeypatch.setattr(vendoring_model, "renew_for_serve", taken_after)
+    run_hook(monkeypatch, "UserPromptSubmit")
+    assert "another session has taken the page" in capsys.readouterr().out
+    assert service_model.held_elsewhere(claimed, None) == "session other"
+
+
+@pytest.mark.parametrize(
+    "moved", ["taken-here", "taken-there", "released", "crashed", "preview"]
+)
+def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, moved):
+    """A prompt takes back only a page the session's claim of another shape still
+    holds: none that another session took under either Leaf, took and released, or was
+    taking when it crashed, or that a developer preview's own command serves."""
+    serving(claimed, 1)
+    claim_at_another_shape(claimed, monkeypatch)
+    payload = claims_model.claim_path(claimed)
+    if moved == "taken-here":
+        record_claim(claimed, id="other")
+    elif moved == "taken-there":
+        # Under this Leaf the takeover removes s1's payload; a claim the other Leaf
+        # writes next has the name s1's locator kept.
+        record_claim(claimed, id="other")
+        claim_at_another_shape(claimed, monkeypatch, "other")
+    elif moved == "released":
+        record_claim(claimed, id="other")
+        claims_model.remove_claim(payload)
+    elif moved == "crashed":
+        # A third shape's claim, published with s1's not yet removed.
+        payload.with_name(f"{payload.stem}@998.json").write_text("{}")
+    else:
+        service_model.PREVIEW.file(claimed / schema_model.PREVIEW_FILE).write_text("{}")
+
+    def claims():
+        return {p: p.read_bytes() for p in claims_model.claims_home().glob("*.json")}
+
+    before = claims()
+    run_hook(monkeypatch, "UserPromptSubmit")
+    assert claims() == before
+    assert transaction_model.held_pages("s1") == []
 
 
 def test_taking_over_a_page_held_at_another_shape_leaves_one_owner(

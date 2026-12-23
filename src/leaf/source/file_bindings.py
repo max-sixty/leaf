@@ -8,10 +8,15 @@ The comparison plus atomic replacement is not an OS compare-and-swap: an unrelat
 writer which ignores this lock can still race the final comparison and replacement.
 Symlinks introduced after binding are refused rather than followed to another file.
 
-A file inside the page's own directory is granted by its path from there, so the
-grant moves with the page: a copied page edits its own copy, and a published page's
-files resolve wherever its directory is restored. Every other file is granted by its
-canonical absolute path.
+The page's `files.json` names the file of every binding: one inside the page's own
+directory by its path from there, so the grant moves with the page, a copied page edits
+its own copy, and a published page's files resolve wherever its directory is restored;
+and every other file by its canonical absolute path. Anyone who writes the page can
+write that record, so it grants a file outside the directory only where this machine's
+own record says the page was given it. That one is under the state home, keyed by the
+page as its connections are (`http_connections.py`), so copying a page grants its copy
+none of these, and `leaf page state` says which file the copy still names
+(`granted_files`).
 
 A binding the page lacks, as in a copied page or the unbound worked example, is a
 designed state rather than a fault: a read answers it as no file, so the browser's
@@ -35,6 +40,7 @@ names the binding that moved to an editor that reads the file itself.
 import hashlib
 import os
 import re
+import shlex
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
@@ -45,17 +51,27 @@ from leaf.base.leases import page_locked
 from leaf.base.locations import canonical_path, path_lock
 from leaf.base.refusals import Refused
 from leaf.base.schema import FILE_BINDINGS_FILE, HTML_NAME
-from leaf.base.state import STRING, Record, described, object_schema, replace_bytes
+from leaf.base.state import (
+    STRING,
+    Record,
+    described,
+    object_schema,
+    page_key,
+    replace_bytes,
+    state_home,
+)
 
 BINDINGS = Record(
     "file-bindings",
     described(
-        "The local text files a page may edit, in the page directory's `files.json`.",
+        "The local text files a page may edit, in its `files.json`, and which of "
+        "those outside its directory this machine gave it, in the state home's "
+        "`file-bindings/`.",
         object_schema(
             {
                 "bindings": described(
-                    "Each binding id's file: its path from the page directory when "
-                    "it lies inside it, and otherwise its canonical absolute path.",
+                    "Each binding id's file: its path from the page directory where it "
+                    "lies inside it, and its canonical absolute path otherwise.",
                     {"type": "object", "additionalProperties": STRING},
                 )
             }
@@ -101,10 +117,34 @@ def _access(page_dir: Path):
         yield
 
 
-def _grants(page_dir: Path) -> dict[str, str]:
-    """The grants as `files.json` records them."""
-    record = BINDINGS.read(page_dir / FILE_BINDINGS_FILE)
-    return record["bindings"] if record else {}
+def _host_record(page_dir: Path) -> Path:
+    """Where this machine keeps the page's grants of files outside its directory."""
+    return state_home() / "file-bindings" / f"{page_key(page_dir)}.json"
+
+
+def _grants(record: Path) -> dict[str, str]:
+    """The grants `record` holds, the page's own or this machine's."""
+    stored = BINDINGS.read(record)
+    return stored["bindings"] if stored else {}
+
+
+def _regrant(page_dir: Path, binding: str, path: Path | None) -> None:
+    """Record `binding` as naming the file at `path`, or no file, and this machine's
+    word for a file outside the page's directory."""
+    root = canonical_path(page_dir)
+    inside = path is not None and path.is_relative_to(root)
+    host = _host_record(page_dir)
+    host.parent.mkdir(mode=0o700, exist_ok=True)
+    for record, kept in (
+        (host, None if inside else path),
+        (page_dir / FILE_BINDINGS_FILE, path.relative_to(root) if inside else path),
+    ):
+        grants = _grants(record)
+        if kept is None:
+            grants.pop(binding, None)
+        else:
+            grants[binding] = str(kept)
+        BINDINGS.write(record, {"bindings": grants})
 
 
 def _validate_binding(binding: str) -> None:
@@ -114,20 +154,32 @@ def _validate_binding(binding: str) -> None:
         )
 
 
+def _named(page_dir: Path) -> dict[str, tuple[Path, bool]]:
+    """The file the page's record names for each binding, and whether the page may have
+    it: any in its directory, and another only where this machine gave it that one."""
+    own = _grants(page_dir / FILE_BINDINGS_FILE)
+    if not own:
+        return {}
+    given = _grants(_host_record(page_dir))
+    # A path from the page directory resolves against where the directory is now.
+    root = canonical_path(page_dir)
+    named = {
+        binding: Path(os.path.normpath(root / raw))
+        for binding, raw in sorted(own.items())
+    }
+    return {
+        binding: (path, path.is_relative_to(root) or given.get(binding) == str(path))
+        for binding, path in named.items()
+    }
+
+
 def bound_paths(page_dir: Path) -> dict[str, Path]:
     """Each binding's granted path, by binding.
 
     Read without the page lock, by the page's reading and its watchers. The trusted
     CLI writes canonical paths atomically; an unreadable grants record fails its
     read rather than disabling freshness tracking."""
-    grants = sorted(_grants(page_dir).items())
-    # A path from the page directory resolves against where the directory is now.
-    root = (
-        canonical_path(page_dir)
-        if any(not Path(raw).is_absolute() for _, raw in grants)
-        else page_dir
-    )
-    return {binding: root / raw for binding, raw in grants}
+    return {binding: path for binding, (path, may) in _named(page_dir).items() if may}
 
 
 def labels(paths: dict[str, Path]) -> dict[str, str]:
@@ -172,13 +224,23 @@ def bound_files(page_dir: Path) -> dict[str, dict[str, str]]:
 def granted_files(page_dir: Path) -> dict[str, dict[str, str]]:
     """Each binding's label, the name the page shows for it (`labels`), and the path
     it grants, for the agent: `leaf page state` reports them under the served state's
-    name, `files`, with the path the browser never gets."""
-    paths = bound_paths(page_dir)
-    named = labels(paths)
-    return {
-        binding: {"label": named[binding], "path": str(path)}
-        for binding, path in paths.items()
-    }
+    name, `files`, with the path the browser never gets. A file the page names and
+    hasn't been given, as a copied page's is, has an `error` that says how to give it."""
+    named = _named(page_dir)
+    shown = labels({binding: path for binding, (path, may) in named.items() if may})
+    files = {}
+    for binding, (path, may) in named.items():
+        files[binding] = {"path": str(path)}
+        if may:
+            files[binding]["label"] = shown[binding]
+        else:
+            give = shlex.join(
+                ["leaf", "file", "bind", str(page_dir), binding, str(path)]
+            )
+            files[binding]["error"] = (
+                f"this page hasn't been given this file; `{give}` gives it"
+            )
+    return files
 
 
 def _target(page_dir: Path, binding: str) -> tuple[Path, str] | None:
@@ -258,12 +320,7 @@ def bind_file(page_dir: Path, binding: str, file: Path) -> dict:
             raise FileBindingError(str(error)) from error
         # Refuse a file the editor could not hold before granting it.
         _snapshot(page_dir, path, raw, path.name)
-        root = canonical_path(page_dir)
-        grants = _grants(page_dir)
-        grants[binding] = str(
-            path.relative_to(root) if path.is_relative_to(root) else path
-        )
-        BINDINGS.write(page_dir / FILE_BINDINGS_FILE, {"bindings": grants})
+        _regrant(page_dir, binding, path)
         label = labels(bound_paths(page_dir))[binding]
     return {"binding": binding, "path": str(path), "label": label, "bytes": len(raw)}
 
@@ -274,12 +331,16 @@ def unbind_file(page_dir: Path, binding: str) -> dict:
     go whole, since this Leaf can't read which grants they hold (`state.Record`)."""
     _validate_binding(binding)
     with page_locked(page_dir):
-        grants = _grants(page_dir)
-        grants.pop(binding, None)
-        BINDINGS.write(page_dir / FILE_BINDINGS_FILE, {"bindings": grants})
-        for other in BINDINGS.others(page_dir / FILE_BINDINGS_FILE):
-            other.unlink(missing_ok=True)
+        _regrant(page_dir, binding, None)
+        for record in (page_dir / FILE_BINDINGS_FILE, _host_record(page_dir)):
+            for other in BINDINGS.others(record):
+                other.unlink(missing_ok=True)
     return {"binding": binding, "bound": False}
+
+
+def clear_bindings(page_dir: Path) -> None:
+    """Remove every grant this machine keeps for `page_dir`, across record shapes."""
+    BINDINGS.remove_all(_host_record(page_dir))
 
 
 def observed(path: Path) -> tuple:
@@ -329,7 +390,9 @@ def save_file(page_dir: Path, binding: str, posted: dict) -> dict:
     with _access(page_dir):
         target = _target(page_dir, binding)
         if target is None:
-            raise FileBindingError(f"No file is bound as {binding!r}.")
+            raise FileBindingError(
+                f"No file is bound as {binding!r}. Run `leaf file bind` to choose one."
+            )
         path, label = target
         with path_lock(path):
             before = _read(path)

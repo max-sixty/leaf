@@ -81,6 +81,13 @@ def read_served_page(
             if not publication and (seen := seen_revision(context.events)) is not None
             else None
         ),
+        "last_visit": (
+            context.descriptor(left)
+            if not publication
+            and active
+            and (left := seen_revision(context.events, active["revision"])) is not None
+            else None
+        ),
         "source_error": source_error,
         "data": context.data,
         "files": context.bound_files(),

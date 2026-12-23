@@ -50,13 +50,13 @@ import {
   dataOwner,
   DATUM,
   elementByIdWith,
-  findEach,
   followFiling,
   inlineOfSegments,
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
 import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
+import { eachPlace } from "../readings/quote-search.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
 import {
@@ -97,6 +97,7 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
+import { declarationFor } from "../state/registry.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
 import { hasSource, isTask } from "../state/work/source.js";
 import { readAtom,               } from "../base/state-atom.js";
@@ -405,9 +406,8 @@ export function createAnnotationInventory({
   // and builds the row again, as a shifted path does an id-less target's.
   //
   // Every passage threads quote in a target is keyed from one reading of it: where each
-  // passage starts among the target's words, heard as they are read, and every place each
-  // passage's words stand in them, found by one pass for all of them. So a paragraph
-  // holding many quoted passages costs its words and its passages, not their product.
+  // passage starts among the target's words, heard as they are read, and every place its
+  // words stand in them before that.
   function passageRows(
     target         ,
     quoted                                               ,
@@ -425,15 +425,13 @@ export function createAnnotationInventory({
     });
     const before = ({ node, start }         ) =>
       starts.get(node)?.get(start) ?? text.length;
-    const words = quoted.map((passage) => quoteFrom(passage));
-    const places = findEach(text, words);
-    return quoted.map(([first], at) => {
-      const said = words[at]          ;
-      const ahead = before(first);
+    return quoted.map((passage) => {
+      const said = quoteFrom(passage);
+      const ahead = before(passage[0]);
       // No words split a reading between every character.
       let count = said ? 0 : ahead - 1;
       let end = 0;
-      for (const place of said ? (places.get(said) ?? []) : []) {
+      for (const place of eachPlace(text, said)) {
         if (place < end) continue;
         if (place + said.length > ahead) break;
         count += 1;
@@ -799,9 +797,17 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
+      const answer = reading.work.byId.get(`widget:${entry.e.widget}`)?.answer;
+      // Shown on what the answer picked, so one that picks nothing keeps its marker.
+      const drawn =
+        ["sent", "pickup"].includes(face.kind) &&
+        !receipt.unheld &&
+        [answer?.value ?? []].flat().length > 0 &&
+        declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,
+        ...(drawn && { marker: false }),
         text: labelWords(`${face.word.text} · ${account}`),
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],
@@ -890,7 +896,7 @@ export function createAnnotationInventory({
         // always was, and the change's card answering null is what says so
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the
         // press, and to the reference. Hovering or focusing the entry outlines the
-        // whole change (margin-projection.js, `refreshHighlight`).
+        // whole change (margin-projection.js, `trace`).
         act: { kind: "change", index, account },
       });
     });

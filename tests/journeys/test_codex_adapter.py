@@ -1,7 +1,5 @@
-"""The Codex adapter and the delivery records it shares with Codex's hooks:
-capturing a page's input, offering it through `codex queue` or a tool or Stop hook,
-acknowledging it on each page, recovering after a restart, and the adapter process's
-lifetime."""
+"""The Codex adapter as a process: offering a page's input through `codex queue`, what
+its turns then read and answer, and the adapter's own lifetime."""
 
 import json
 import os
@@ -10,9 +8,7 @@ import shutil
 import socket
 import subprocess
 import sys
-import threading
 from pathlib import Path
-from types import SimpleNamespace
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
@@ -24,14 +20,13 @@ from interact_support import (
     PAGE,
     PLUGIN_ROOT,
     STATED_TIMEOUT,
-    acknowledge_through,
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
     available_loopback_port,
-    codex_records,
     drop_claim,
     fetch,
+    fixture_service,
     owed_answers,
     page_state,
     read_record,
@@ -46,26 +41,27 @@ from interact_support import (
     write_record,
 )
 from model.test_codex_adapter import (
+    CODEX_TASK,
     adapter_log,
     claim_command,
     codex_start_announcement,
-    current_codex_record,
     fake_codex_cli,
     spawn_codex_adapter,
 )
 
 from leaf.agents import codex as codex_model
 from leaf.agents import codex_adapter as codex_adapter_model
-from leaf.agents import codex_state as codex_state_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents.presence import read_work
 from leaf.base import files as files_model
+from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import codex as codex_harness_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import codex_run as codex_run_model
@@ -74,6 +70,16 @@ from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
+
+
+def queued_inputs(page: Path) -> set[str]:
+    """The inputs the page says Codex's queue took."""
+    return {
+        event_id
+        for event in events_model.read_events(page)
+        if event["kind"] == "pickup" and event["phase"] == "queued"
+        for event_id in event["events"]
+    }
 
 
 def _queued_pointer(prompt: str) -> ElementTree.Element:
@@ -152,37 +158,36 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         )
         comments = [events_model.read_events(page)[-1]]
         wait_for(
-            lambda: acknowledged_through(page),
-            lambda cursor: cursor == comments[0]["seq"],
+            lambda: queued_inputs(page),
+            lambda queued: comments[0]["id"] in queued,
             failure=lambda: (
-                "the adapter did not acknowledge its batch: "
-                f"deliveries={codex_records('codex-thread')!r}; "
+                "the page never said the queue took its comment: "
                 f"log={adapter_log('codex-thread')!r}"
             ),
         )
 
-        hooks_model.cmd_hook(
-            "codex", {"hook_event_name": "Stop", "session_id": "codex-thread"}
-        )
-        assert capsys.readouterr().out == ""
-
-        hooks_model.cmd_hook(
-            "codex",
-            {"hook_event_name": "UserPromptSubmit", "session_id": "codex-thread"},
-        )
-        assert capsys.readouterr().out == ""
-        # The queue's turn opens on the pointer, which the prompt hook leaves
-        # unnamed: until the turn acknowledges it, the update reads as queued,
-        # not seen, and holds no turn.
-        assert [(item["state"], item["taken_in"]) for item in owed_answers(page)] == [
-            ("waiting", False)
-        ]
+        sessions_model.close_session_turn("codex-thread")
         queued_pointer = next(
             json.loads(line)
             for line in log.read_text().splitlines()
             if "--thread" in line
         )
         prompt = queued_pointer[queued_pointer.index("--message") + 1]
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": "codex-thread",
+                "prompt": prompt,
+            },
+        )
+        assert capsys.readouterr().out == ""
+        # The queue's turn opens on the pointer, which the prompt hook leaves
+        # unnamed: until the turn reads it, the update reads as queued,
+        # not seen, and holds no turn.
+        assert [(item["state"], item["taken_in"]) for item in owed_answers(page)] == [
+            ("waiting", False)
+        ]
         with pytest.MonkeyPatch.context() as within_task:
             for name in CLAUDE_IDENTITY:
                 within_task.delenv(name, raising=False)
@@ -227,55 +232,36 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             )
             comments.append(events_model.read_events(page)[-1])
         wait_for(
-            lambda: acknowledged_through(page),
-            lambda cursor: cursor == comments[-1]["seq"],
-            failure="the cursor did not reach the later delivery",
+            lambda: queued_inputs(page),
+            lambda queued: {comment["id"] for comment in comments} <= queued,
+            failure="the page never said the queue took the later comments",
         )
 
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         assert calls[0] == ["queue", "--help"]
         queued = [call for call in calls if "--thread" in call]
         prompts = [call[call.index("--message") + 1] for call in queued]
-        # The first pointer goes twice, since its first queue call failed after
+        # The first comment goes twice, since its first queue call failed after
         # Codex may have taken it; the later comments follow in one delivery or
-        # two, as the adapter's passes found them.
-        assert prompts[0] == prompts[1]
-        unique_prompts = list(dict.fromkeys(prompts))
-        assert len(prompts) == len(unique_prompts) + 1
-        payloads = []
-        for prompt in unique_prompts:
-            payload = delivery_model.read_delivery(_queued_pointer(prompt).attrib["id"])
+        # two, as the adapter's passes found them, and the last carries both.
+        payloads = [
+            delivery_model.read_delivery(_queued_pointer(prompt).attrib["id"])
+            for prompt in prompts
+        ]
+        for payload in payloads:
             assert payload["format"] == delivery_model.DELIVERY.format
             assert all(
                 set(batch)
                 == {"page", "claim", "through_seq", "threads", "handling", "events"}
                 for batch in payload["batches"]
             )
-            queue_history = codex_model.RECORD.file(
-                codex_state_model.delivery_dir("codex-thread")
-                / "history"
-                / f"{payload['id']}.json"
-            )
-            # The page cursor is durable before the adapter records that ack and
-            # archives its queue. Wait for that second boundary instead of treating the
-            # cursor's visibility as proof that the history move is already complete.
-            queue = wait_for(
-                lambda queue_history=queue_history: files_model.read_json(
-                    queue_history
-                ),
-                lambda reading: reading is not None,
-                failure=f"the delivery did not reach history at {queue_history}",
-            )
-            assert queue["state"] == "queued"
-            assert queue["pending"] == []
-            payloads.append(payload)
-        assert [
-            event["id"]
+        carried = [
+            [event["id"] for batch in payload["batches"] for event in batch["events"]]
             for payload in payloads
-            for batch in payload["batches"]
-            for event in batch["events"]
-        ] == [comment["id"] for comment in comments]
-        assert acknowledged_through(page) == comments[-1]["seq"]
+        ]
+        asked, *later = (comment["id"] for comment in comments)
+        assert carried[:2] == [[asked], [asked]]
+        assert carried[2:] in ([later], [later[:1], later])
         assert codex_adapter_model.adapter_is_live("codex-thread")
 
         for comment in comments[1:]:
@@ -288,6 +274,34 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         lambda: codex_adapter_model.adapter_is_live("codex-thread"),
         lambda live: not live,
         failure="the Codex adapter stayed live after finishing its deliveries",
+    )
+
+
+def test_a_resumed_codex_session_has_its_page_back_at_its_next_prompt(
+    page_dir, monkeypatch, capsys, sessionless, codex_queue
+):
+    """Codex names the session in a hook's payload and never in its environment, so
+    the delivery process the prompt starts can't take it from there."""
+    record_claim(page_dir, "codex", id="codex-thread")
+    fixture_service(page_dir, available_loopback_port(), "session")
+    sessions_model.end_harness_instance("codex-thread")
+    monkeypatch.setattr(
+        codex_harness_model.CodexHarness, "process_pid", lambda _: os.getpid()
+    )
+    for name, value in codex_queue.items():
+        monkeypatch.setenv(name, value)
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "codex-thread"}
+    try:
+        hooks_model.cmd_hook("codex", prompt)
+        assert capsys.readouterr().out == ""
+        assert server_model.running_server(page_dir) is not None
+        assert codex_adapter_model.adapter_is_live("codex-thread")
+    finally:
+        sessions_model.end_session("codex-thread")
+    wait_for(
+        lambda: codex_adapter_model.adapter_is_live("codex-thread"),
+        lambda live: not live,
+        failure="the delivery process outlived the resumed session",
     )
 
 
@@ -308,23 +322,22 @@ def test_adding_a_page_cannot_race_the_codex_adapter_exit(
     reading = tmp_path / "adapter-reading"
     marker = tmp_path / "adapter-final-recheck"
     probe = """\
-from leaf.agents import codex_state as codex_state_model
+from leaf.base.harness import session_harness
 from leaf.commands import codex_run as codex_run_model
 
-native_read_watch_pass = codex_run_model.read_watch_pass
+native_pass = codex_run_model.adapter_pass
 native_flocked = codex_run_model.flocked
 finishing = False
 
-def observed_read_watch_pass(*args, **kwargs):
+def observed_pass(*args, **kwargs):
     global finishing
     reading = Path(os.environ["READING"])
     if not reading.exists():
         reading.write_text("reading", encoding="utf-8")
         with open(os.environ["READ_GATE"], "rb") as gate:
             gate.read(1)
-    reading = native_read_watch_pass(*args, **kwargs)
-    finishing = reading.outcome is not None or not reading.live
-    return reading
+        finishing = True
+    return native_pass(*args, **kwargs)
 
 @contextlib.contextmanager
 def observed_flocked(path, **kwargs):
@@ -333,9 +346,11 @@ def observed_flocked(path, **kwargs):
     with native_flocked(path, **kwargs) as stream:
         yield stream
 
-codex_run_model.read_watch_pass = observed_read_watch_pass
+codex_run_model.adapter_pass = observed_pass
 codex_run_model.flocked = observed_flocked
-raise SystemExit(codex_run_model.run_adapter(os.environ["CODEX_PATH"]))
+raise SystemExit(
+    codex_run_model.run_adapter(session_harness(), os.environ["CODEX_PATH"])
+)
 """
     adapter = spawn_probe(
         spawn,
@@ -450,96 +465,23 @@ print(json.dumps(cmd_claim(Path(sys.argv[1]))), flush=True)
     assert adapter.returncode == 0, f"{out}{err}"
 
 
-def test_codex_retires_an_ack_on_a_page_its_leaf_cannot_write(codex_claimed_page):
-    """A Codex ack on a page vendored at another protocol retires its batch, as
-    one whose page went or changed hands does, rather than failing every retry: the
-    input stays unpicked on the page, so a Leaf that can write it delivers it again
+def test_codex_taking_input_from_a_page_its_leaf_cannot_write_records_nothing(
+    codex_claimed_page,
+):
+    """A page vendored at another protocol while Codex took its input records nothing: the
+    input stays unread there, so a Leaf that can write the page delivers it again
     once `leaf page init` re-vendors the page."""
     page = codex_claimed_page
     append_carried_log_record(
         page, {"kind": "comment", "id": "asked", "author": "user", "text": "Why?"}
     )
-    (event,) = events_model.read_events(page)[-1:]
-    with transaction_model.PageTransaction(page) as transaction:
-        batch = delivery_model.batch_data(page, transaction, [event])
-    delivery_model.freeze_delivery([batch], delivery_id="bbbbbbbbbbbbbbbb")
-    directory = codex_state_model.delivery_dir("codex-thread")
-    directory.mkdir(parents=True)
-    codex_model.RECORD.write(
-        directory / "bbbbbbbbbbbbbbbb.json",
-        {
-            "state": "queued",
-            "created_at": 1,
-            "pending": [0],
-            "batches": [
-                {
-                    "page": str(page),
-                    "session": "codex-thread",
-                    "threads": [],
-                    "events": [event],
-                }
-            ],
-        },
-    )
+    payload = codex_model.waiting_delivery("codex-thread")
+    assert payload is not None
+    before = events_model.read_events(page)
     vendored_at_another_protocol(page)
 
-    assert codex_model.recover_codex_acks("codex-thread")
-    assert not codex_model.recover_codex_acks("codex-thread")
-    assert not [
-        recorded
-        for recorded in events_model.read_events(page)
-        if recorded["kind"] == "pickup"
-    ]
-    assert acknowledged_through(page) < event["seq"]
-
-
-def test_codex_recovers_page_acks_in_sequence_order(codex_claimed_page):
-    page = codex_claimed_page
-    for event_id in ("first", "second"):
-        append_carried_log_record(
-            page,
-            {"kind": "comment", "id": event_id, "author": "user", "text": event_id},
-        )
-    first, second = events_model.read_events(page)[-2:]
-    directory = codex_state_model.delivery_dir("codex-thread")
-    directory.mkdir(parents=True)
-
-    def epoch(event, *, created_at):
-        return {
-            "state": "queued",
-            "created_at": created_at,
-            "pending": [0],
-            "batches": [
-                {
-                    "page": str(page),
-                    "session": "codex-thread",
-                    "threads": [],
-                    "events": [event],
-                }
-            ],
-        }
-
-    # Filename order is deliberately opposite to event order. The cursor is
-    # monotonic, so taking the ack for the second batch first would hide the
-    # first batch before its pickup record is written.
-    for identity, event in (("ffffffffffffffff", first), ("aaaaaaaaaaaaaaaa", second)):
-        with transaction_model.PageTransaction(page) as transaction:
-            batch = delivery_model.batch_data(page, transaction, [event])
-        delivery_model.freeze_delivery([batch], delivery_id=identity)
-    codex_model.RECORD.write(
-        directory / "ffffffffffffffff.json", epoch(first, created_at=1)
-    )
-    codex_model.RECORD.write(
-        directory / "aaaaaaaaaaaaaaaa.json", epoch(second, created_at=2)
-    )
-
-    acknowledge_through(page, second["seq"])
-    assert codex_model.recover_codex_acks("codex-thread")
-    assert codex_model.recover_codex_acks("codex-thread")
-    pickups = [
-        event for event in events_model.read_events(page) if event["kind"] == "pickup"
-    ]
-    assert [pickup["events"] for pickup in pickups] == [["first"], ["second"]]
+    assert codex_model.record_taken(payload, "codex-thread", None) == []
+    assert events_model.read_events(page) == before
 
 
 def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypatch):
@@ -553,23 +495,23 @@ def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypat
     class Unforeseen(Exception):
         """A failure of no class the loop could have named."""
 
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     attempts = []
 
-    def recover_acks(session_id):
-        attempts.append(session_id)
+    def failing_pass(watch, _offers):
+        attempts.append(watch.session_id)
         if len(attempts) == 1:
             raise Unforeseen("the pass failed")
-        return False
+        return True
 
-    monkeypatch.setattr(codex_model, "recover_codex_acks", recover_acks)
-    monkeypatch.setattr(codex_run_model, "held_pages", lambda _session: [])
+    def owned(_session):
+        return [] if len(attempts) >= 2 else [codex_claimed_page]
+
+    monkeypatch.setattr(codex_run_model, "adapter_pass", failing_pass)
+    monkeypatch.setattr(codex_run_model, "held_pages", owned)
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
 
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     assert attempts == ["codex-thread", "codex-thread"]
 
 
@@ -578,102 +520,33 @@ def test_a_clean_delivery_pass_starts_the_retry_ladder_again(
 ):
     """A failure after a pass that raised nothing waits as a first failure does.
 
-    An ordinary idle pass recovers and offers nothing; it still ends a run of
-    failures, so errors spread over a long session each retry after a second
+    A pass that offers something ends a run of
+    failures, as an idle one does, so errors spread over a long session each retry after a second
     (`retry_delay`) rather than climbing toward its half-minute ceiling.
     """
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     attempts = []
     delays = []
 
-    def recover_acks(_session_id):
+    def failing_pass(_watch, _offers):
         attempts.append(len(attempts))
         if len(attempts) in (1, 3):
             raise Refused("Codex queue command timed out")
-        return False
+        return True
 
     def owned(_session):
         return [] if len(attempts) >= 4 else [codex_claimed_page]
 
-    monkeypatch.setattr(codex_model, "recover_codex_acks", recover_acks)
+    monkeypatch.setattr(codex_run_model, "adapter_pass", failing_pass)
     monkeypatch.setattr(codex_run_model, "held_pages", owned)
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
-    monkeypatch.setattr(codex_run_model, "offer_queued_delivery", lambda *_args: False)
-    monkeypatch.setattr(
-        codex_run_model,
-        "read_watch_pass",
-        lambda *_args, **_kwargs: SimpleNamespace(delivered=True),
-    )
     monkeypatch.setattr(
         codex_run_model,
         "retry_delay",
         lambda failures: delays.append(failures) or 0,
     )
 
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     assert delays == [1, 1]
-
-
-def test_codex_restart_finishes_an_accepted_batch_without_queueing_again(
-    codex_claimed_page, under_codex, codex_env, tmp_path
-):
-    page = codex_claimed_page
-    program, log = fake_codex_cli(tmp_path)
-    append_carried_log_record(
-        page,
-        {"kind": "comment", "id": "accepted", "author": "user", "text": "hi"},
-    )
-    delivered = events_model.read_events(page)[-1]
-    hosting_model.handoff_page(page)
-    with transaction_model.PageTransaction(page) as transaction:
-        assert codex_adapter_model.capture_batch(
-            "codex-thread", transaction, [delivered]
-        )
-    record_path, queue = current_codex_record("codex-thread")
-    record_7 = codex_model.read_record(record_path)
-    assert isinstance(record_7, (codex_model.Collecting, codex_model.Offering))
-    codex_model.offer_delivery(record_path, record_7)
-    queue = codex_model.RECORD.read(record_path)
-    assert queue is not None
-    queue.update(state="queued", pending=list(range(len(queue["batches"]))))
-    codex_model.RECORD.write(record_path, queue)
-    finished = tmp_path / "codex-start-finished"
-    started = under_codex(
-        shlex.join(claim_command(page, program)),
-        codex_env
-        | {
-            "CODEX_THREAD_ID": "codex-thread",
-            "FAKE_CODEX_LOG": str(log),
-        },
-        finished=finished,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    release_codex_command(page, started, finished)
-    out, err = started.communicate(timeout=STATED_TIMEOUT)
-    assert started.returncode == 0, f"{out}{err}"
-
-    try:
-        wait_for(
-            lambda: acknowledged_through(page),
-            lambda cursor: cursor == delivered["seq"],
-            failure="the accepted delivery cursor was not recovered",
-        )
-
-        assert [json.loads(line) for line in log.read_text().splitlines()] == [
-            ["queue", "--help"]
-        ]
-    finally:
-        drop_claim(page)
-        sessions_model.end_session("codex-thread")
-    wait_for(
-        lambda: codex_adapter_model.adapter_is_live("codex-thread"),
-        lambda live: not live,
-        failure="the Codex adapter stayed live after releasing its page",
-    )
 
 
 def test_codex_adapter_follows_ownership_across_idle_and_server_stop(
@@ -691,9 +564,10 @@ def test_codex_adapter_follows_ownership_across_idle_and_server_stop(
         """\
 from leaf.commands import codex_run as adapter
 from leaf.base.files import read_json
+from leaf.base.harness import session_harness
 from leaf.base.server import SERVICE
 from leaf.base.state import write_json
-native_read = adapter.read_watch_pass
+native_read = adapter.adapter_pass
 passes = 0
 def completed_read(*args, **kwargs):
     global passes
@@ -705,8 +579,8 @@ def completed_read(*args, **kwargs):
         "passes": passes, "enabled": enabled,
     })
     return result
-adapter.read_watch_pass = completed_read
-raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
+adapter.adapter_pass = completed_read
+raise SystemExit(adapter.run_adapter(session_harness(), os.environ["CODEX_PATH"]))
 """,
         **codex_env,
         CLAUDE_CODE_SESSION_ID="",
@@ -917,8 +791,8 @@ start_server(live, harness=session_harness())
         comment = json.loads(body)["event"]
 
         wait_for(
-            lambda: acknowledged_through(live),
-            lambda cursor: cursor == comment["seq"],
+            lambda: queued_inputs(live),
+            lambda queued: comment["id"] in queued,
             failure=lambda: (
                 "the browser comment did not reach the Codex queue: "
                 f"adapter_log={adapter_log('codex-thread')!r}"
@@ -952,7 +826,6 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
         program,
         env=codex_env
         | {
-            "CODEX_THREAD_ID": "codex-thread",
             "FAKE_CODEX_LOG": str(log),
             "FAKE_CODEX_QUEUE_FAILURE_ONCE": str(tmp_path / "failed-queue"),
         },
@@ -971,15 +844,8 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
             page, {"kind": "comment", "author": "user", "text": "hello adapter"}
         )
         wait_for(
-            lambda: (
-                codex_records("codex-thread"),
-                log.read_text().splitlines() if log.exists() else [],
-            ),
-            lambda reading: (
-                reading[0]
-                and reading[0][0][1]["state"] == "offering"
-                and len(reading[1]) > 1
-            ),
+            lambda: log.read_text().splitlines() if log.exists() else [],
+            lambda calls: len(calls) > 1,
             failure="the adapter did not reach its delivery retry",
         )
 
@@ -992,7 +858,6 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
             failure="the Codex adapter outlived its page claim",
         )
         assert adapter.wait(timeout=STATED_TIMEOUT) == 0
-        assert codex_records("codex-thread")[0][1]["state"] == "offering"
         assert acknowledged_through(page) == 0
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         assert len(calls) == 2
@@ -1017,10 +882,12 @@ def test_a_codex_adapter_whose_start_was_never_committed_exits(
             "run",
             "--codex-path",
             str(program),
+            "--harness",
+            harness_model.harness_argument(CODEX_TASK),
             "--handshake",
             str(end.fileno()),
         ],
-        env=codex_env | {"CODEX_THREAD_ID": "codex-thread", "FAKE_CODEX_LOG": str(log)},
+        env=codex_env | {"FAKE_CODEX_LOG": str(log)},
         pass_fds=(end.fileno(),),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -1046,9 +913,7 @@ def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
     task leaves waiting until someone reopens it — and the adapter never reopens one.
 
     So the stamp the Stop hook left is still true after acceptance, and clearing it
-    would put "Codex is working" over a task nobody has read the delivery in. The
-    cursor advancing and the accepted delivery are what says the delivery went through:
-    the assertion is that a completed queue delivery moved everything except this."""
+    would put "Codex is working" over a task nobody has read the delivery in."""
     page = codex_claimed_page
     program, log = fake_codex_cli(tmp_path)
     working(page, "answering the last comment")
@@ -1093,9 +958,9 @@ def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
             page, {"kind": "comment", "author": "user", "text": "hello adapter"}
         )
         wait_for(
-            lambda: acknowledged_through(page),
-            lambda cursor: cursor == hello["seq"],
-            failure="the queued delivery cursor did not advance",
+            lambda: queued_inputs(page),
+            lambda queued: hello["id"] in queued,
+            failure="the page never said the queue took the comment",
         )
 
         claim_record_11 = service_model.page_claim(page)
@@ -1108,87 +973,6 @@ def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
         drop_claim(page)
     finally:
         sessions_model.end_session("codex-thread")
-
-
-def test_codex_serializes_later_input_behind_the_offered_delivery(
-    codex_claimed_page, monkeypatch
-):
-    page = codex_claimed_page
-    append_carried_log_record(
-        page, {"kind": "comment", "id": "first", "author": "user", "text": "one"}
-    )
-    first = events_model.read_events(page)[-1]
-    with transaction_model.PageTransaction(page) as transaction:
-        assert codex_adapter_model.capture_batch("codex-thread", transaction, [first])
-    first_path, _ = current_codex_record("codex-thread")
-
-    queue_started = threading.Event()
-    release_queue = threading.Event()
-
-    def queue_delivery(_codex, _session, _prompt):
-        queue_started.set()
-        assert release_queue.wait(timeout=STATED_TIMEOUT)
-
-    monkeypatch.setattr(codex_adapter_model, "queue_delivery", queue_delivery)
-    offering = threading.Thread(
-        target=lambda: codex_adapter_model.offer_queued_delivery(
-            "codex", "codex-thread"
-        )
-    )
-    offering.start()
-    assert queue_started.wait(timeout=STATED_TIMEOUT), (
-        "the offer never reached the Codex queue"
-    )
-    assert (
-        files_model.read_json(codex_model.RECORD.file(first_path))["state"]
-        == "offering"
-    )
-
-    # A parallel step hook leaves the in-flight queue offer to its owner and
-    # cannot capture its still-unacknowledged events into a second record.
-    sessions_model.record_hook_seen("codex-thread")
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    prompt, _ = codex_model.offer_hook_delivery(
-        "codex-thread", sessions_model.session_record("codex-thread")
-    )
-    assert prompt is None
-    assert len(codex_records("codex-thread")) == 1
-
-    append_carried_log_record(
-        page, {"kind": "comment", "id": "second", "author": "user", "text": "two"}
-    )
-    release_queue.set()
-    offering.join(timeout=STATED_TIMEOUT)
-    assert not offering.is_alive()
-    first_delivery = files_model.read_json(
-        codex_model.RECORD.file(first_path.parent / "history" / first_path.name)
-    )
-    assert first_delivery["state"] == "queued"
-    payload = files_model.read_json(
-        delivery_model.DELIVERY.file(delivery_model.delivery_path(first_path.stem))
-    )
-    assert [
-        event["id"] for batch in payload["batches"] for event in batch["events"]
-    ] == ["first"]
-
-    assert not codex_model.recover_codex_acks("codex-thread")
-    with transaction_model.PageTransaction(page) as transaction:
-        assert codex_adapter_model.capture_batch(
-            "codex-thread",
-            transaction,
-            transaction_model.unacknowledged(transaction.events, transaction.cursor),
-        )
-    second_path, second_delivery = current_codex_record("codex-thread")
-    assert second_path != first_path
-    assert second_delivery["state"] == "collecting"
-    assert [
-        event["id"]
-        for batch in files_model.read_json(codex_model.RECORD.file(second_path))[
-            "batches"
-        ]
-        for event in batch["events"]
-    ] == ["second"]
 
 
 def test_serving_preserves_a_direct_codex_wait(

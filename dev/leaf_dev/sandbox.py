@@ -79,12 +79,12 @@ def kill_process_group(proc: subprocess.Popen) -> None:
         pass
 
 
-def terminate_process_group(proc: subprocess.Popen, *, timeout: float = 5) -> None:
-    """Terminate `proc`, escalating to `kill_process_group` after `timeout` s."""
+def terminate_process_group(proc: subprocess.Popen) -> None:
+    """Terminate `proc`, escalating to `kill_process_group` after 5 s."""
     if proc.poll() is None:
         proc.terminate()
         try:
-            proc.wait(timeout=timeout)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             kill_process_group(proc)
             proc.wait()

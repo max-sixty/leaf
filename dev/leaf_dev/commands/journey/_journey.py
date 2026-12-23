@@ -115,7 +115,7 @@ from leaf.source.render_probes import open_render_context, open_render_page
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, state_home
 from leaf_dev.arms import PAYLOAD, arm_commit, extract_payload, run_directory, run_leaf
-from leaf_dev.browser import WINDOWS, unfold_row
+from leaf_dev.browser import WINDOWS, stand_for_person, unfold_row
 from leaf_dev.page_fixtures import copy_page_logs, record_run_context
 from leaf_dev.review_scenario import (
     COMMENTS,
@@ -1630,6 +1630,7 @@ def local_session(browser, url: str) -> Session:
     its keyed `url`."""
     width, height = WINDOWS["macbook"].size
     context = open_render_context(browser, viewport={"width": width, "height": height})
+    stand_for_person(context)
     page = open_render_page(context)
     failures, _ = load_presented(page, url)
     state_url = PageClient(url).state_url

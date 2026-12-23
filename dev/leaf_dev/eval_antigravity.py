@@ -203,7 +203,6 @@ def _prepare_runtime(
     *,
     dirs: Iterable[Path] = (),
     env: dict[str, str] | None = None,
-    sandbox: bool = True,
     output: IO[str] | None = None,
 ) -> tuple[Path, dict[str, str]]:
     """Build the isolated Antigravity home, launcher, and env (plus rules and
@@ -220,7 +219,7 @@ def _prepare_runtime(
         )
     )
     executable = antigravity_program()
-    isolated = private_program(executable, home, cwd, *dirs) if sandbox else executable
+    isolated = private_program(executable, home, cwd, *dirs)
     if options is None:
         return isolated, child_env
     rules_file = home / ".gemini" / "config" / "rules" / "eval-context.md"
@@ -278,7 +277,6 @@ def run_antigravity_stream(
     limit: float,
     options: dict[str, str] | None = None,
     env: dict[str, str] | None = None,
-    sandbox: bool = True,
 ) -> StreamResult:
     """Run one isolated `agy --input-format stream-json --output-format stream-json` turn.
 
@@ -299,7 +297,6 @@ def run_antigravity_stream(
             options,
             dirs=dirs_list,
             env=env,
-            sandbox=sandbox,
             output=stderr_file,
         )
         command = [
@@ -392,7 +389,6 @@ def run_antigravity_turn(
     env: dict[str, str] | None = None,
     model: str | None = None,
     limit: float,
-    sandbox: bool = True,
 ) -> None:
     """Run one isolated Antigravity turn via `agy --input-format stream-json`."""
     options = parse_eval_options(args, harness="Antigravity")
@@ -412,7 +408,6 @@ def run_antigravity_turn(
         limit=limit,
         options=options,
         env=env,
-        sandbox=sandbox,
     )
     if turn.timed_out:
         out.with_suffix(".timed-out").touch()
@@ -442,14 +437,12 @@ class AntigravityChild:
         dirs: Iterable[Path] = (),
         env: dict[str, str] | None = None,
         model: str | None = None,
-        sandbox: bool = True,
     ) -> None:
         self.cwd, self.prompt = cwd, prompt
         self.stderr, self.timed_out = stderr, timed_out
         self.dirs = list(dirs)
         self.extra_env = env
         self.model = model or MODELS[AntigravityHarness.name]
-        self.sandbox = sandbox
         self.options = parse_eval_options(args, harness="Antigravity")
         self.queue: deque[dict] = deque()
         self.outbox: deque[str] = deque()
@@ -725,7 +718,6 @@ class AntigravityChild:
                 self.options,
                 dirs=self.dirs,
                 env=self.extra_env,
-                sandbox=self.sandbox,
                 output=self.stderr_stream,
             )
             command = [

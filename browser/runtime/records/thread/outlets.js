@@ -38,12 +38,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import {
-  createStateAtom,
-  followKeys,
-  invalidateKeys,
-
-} from "../../base/state-atom.js";
+import { followKeys, invalidateKeys,               } from "../../base/state-atom.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
 import { outletOf, threadOutlet } from "../../state/thread/model.js";
@@ -62,10 +57,10 @@ export const SeatOffer = Schema.Struct({
   hold: Schema.NullOr(Schema.String),
 });
 
-/** What a primary reader's outlet offers (primary-reader.js): the id its element wears,
- *  and the part of a thread, by the thread's key, Leaf draws in it: the whole thread, one
- *  message of it, by the message's key, or its reply box. */
-export const PartOffer = Schema.Struct({
+/** What a primary reader's part offers (threads.js, `ThreadPart`; primary-reader.js):
+ *  an id of its own, and the part of a thread, by the thread's key, it draws: the whole
+ *  thread, one message of it, by the message's key, or its reply box. */
+const PartOffer = Schema.Struct({
   outlet: Schema.String,
   part: Schema.Literals(["thread", "message", "reply"]),
   thread: Schema.String,
@@ -151,7 +146,7 @@ const markAtom = Atom.family((widget        ) =>
  *  each by its datum, null for the widget's own, read through `get`. */
 export const outletsOf = (get          , widget        ) => get(byDatumAtom(widget));
 /** The outlets of parts of threads the page widget with id `widget` draws now, read
- *  through `get`, which its primary reader draws in. */
+ *  through `get`, which say what its primary reader draws. */
 export const partsOf = (get          , widget        ) => get(partsAtom(widget));
 /** The `<ThreadMark />` outlet the page widget with id `widget` offers now, or null. */
 export const markOf = (get          , widget        ) => get(markAtom(widget));
@@ -368,9 +363,3 @@ export const RegisterMark = Mount.make(
     );
   },
 );
-
-// The `<ThreadMark />` outlet whose floating thread card currently stands open
-// (`aria-expanded`), updated by the margin projection as the card opens or moves.
-const openMarkOutlet = createStateAtom               (null);
-export const openMarkOutletAtom = openMarkOutlet.atom;
-export const setOpenMarkOutlet = (outlet               ) => openMarkOutlet.set(outlet);

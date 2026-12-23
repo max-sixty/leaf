@@ -8,8 +8,8 @@ path, built fresh and served by a copy of this working tree taken as the probe
 starts, uncommitted edits included, so an edit made after it doesn't reach the Leaf
 the probe reads. A URL is opened as it is, with no copy. `--state NAME` opens a state
 of `leaf_dev.states` instead: its page, in its window, brought there by its input
-before any `--do` step. `--base` adds the same page on an arm at the merge base with
-`main`, or at the ref it names (`leaf_dev.arms.choose_arms`).
+before any `--do` step. `--base` adds the same page on an arm at the merge base,
+or at the ref it names (`leaf_dev.arms.choose_arms`).
 
 Each arm runs through `leaf_dev.visits`, the loop `leaf-dev stills` runs too. An arm
 that fails prints the stage and error, with its traceback under `.tmp/probe/`, and
@@ -183,17 +183,6 @@ def source_path(value: str | None) -> Path | str | None:
     type=click.Path(file_okay=False, path_type=Path),
     help="Write a Playwright trace and video to DIR/ARM, including failures.",
 )
-@click.option("--gif", is_flag=True, help="Also encode a GIF (short recordings only).")
-@click.option(
-    "--checkpoint-images",
-    is_flag=True,
-    help="Add native PNG images at trace checkpoints; adds capture work and briefly hides the caret.",
-)
-@click.option(
-    "--actions",
-    is_flag=True,
-    help="Decorate inputs for a demo; adds Playwright's 500 ms wait per annotation.",
-)
 @click.option(
     "--motion",
     type=click.Choice(["reduce", "no-preference"]),
@@ -221,9 +210,6 @@ def probe(
     shot,
     journey,
     record_dir,
-    gif,
-    checkpoint_images,
-    actions,
     motion,
     viewport,
     scheme,
@@ -311,12 +297,12 @@ def probe(
 
     --journey loads a Python file with run(page), using the full Playwright API
     for clicks, typing, scrolling and assertions. --record DIR saves trace.zip
-    and video.webm under DIR/head (and DIR/base with --base); --gif adds
-    recording.gif. Recording starts after the page is ready when the run has steps
-    (--do, --journey, a state's input, --frames or --animations) so both arms align
-    at the first input (a load failure then leaves no recording; rerun without them
-    to record startup), and before navigation when none is given. View the
-    action timeline, filmstrip, DOM, console and network:
+    and video.webm under DIR/head (and DIR/base with --base). Recording starts
+    after the page is ready when the run has steps (--do, --journey, a state's
+    input, --frames or --animations) so both arms align at the first input (a load
+    failure then leaves no recording; rerun without them to record startup), and
+    before navigation when none is given. View the action timeline, filmstrip, DOM,
+    console and network:
 
     \b
       uv run leaf-dev trace-server DIR/head/trace.zip
@@ -324,14 +310,10 @@ def probe(
     The server prints its viewer URL and opens no browser window.
 
     Recordings add observation overhead; they are behavior evidence, not timing
-    benchmarks. Plain recording inserts no pauses. --actions adds visible input
-    annotations and Playwright's 500 ms wait before each annotated input; use it
-    for a demo video, not timing-sensitive reproductions. A trace shown in lf-trace
-    needs none: lf-trace marks each recorded input itself, and the annotations
-    would draw a second cursor and pointer into every frame. --motion reproduces either
+    benchmarks. Recording inserts no pauses. --motion reproduces either
     motion preference. Native video holds the final frame for at least one second.
     A journey must keep its page and context open for video finalization; if it
-    closes its page, the live context can still save the trace and GIF frames.
+    closes its page, the live context can still save the trace.
 
     --browser ios runs in an iOS simulator's Safari (`leaf_dev.ios_safari`), for a
     difference only iPhones show. The iPhone sets the viewport, touch and motion, and
@@ -343,10 +325,6 @@ def probe(
     """
     if (source is None) == (state_name is None):
         raise click.UsageError("give either SOURCE or --state NAME")
-    if (gif or actions or checkpoint_images) and record_dir is None:
-        raise click.UsageError(
-            "--gif, --actions and --checkpoint-images require --record DIR"
-        )
     if expression and journey:
         raise click.UsageError(
             "--js and --journey both set `result`; have the journey return the value"
@@ -427,13 +405,7 @@ def probe(
     def record(page: Page, arm: str) -> AbstractContextManager:
         assert record_dir
         recorded.add(arm)
-        return recording(
-            page,
-            record_dir.resolve() / arm,
-            gif=gif,
-            checkpoint_images=checkpoint_images,
-            actions=actions,
-        )
+        return recording(page, record_dir.resolve() / arm)
 
     with (
         tempfile.TemporaryDirectory(dir=OUT) as built,

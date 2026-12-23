@@ -15,6 +15,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    root_overflow,
     select_words,
     sending,
     write,
@@ -506,6 +507,33 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             ["tbody", "[+Boston+] [+310+]"],
             ["tfoot", "[-Total-] [-360-]"],
         ]
+
+
+def test_a_long_file_name_wraps_beside_the_control_that_opens_the_folds(browser, serve):
+    """On a phone a name with nowhere to break is read whole inside the diff's head, with
+    the folds' control beside it, and never widens the page."""
+    name = f"services/{'settlement_ledger_exporter_' * 4}/runbook.md"
+    url = serve(
+        leaf_page(
+            "Prose diff with a long name",
+            '<lf-prose-diff id="diff" before="before" after="after"></lf-prose-diff>',
+        )
+    )
+    for source, text in [("before", BEFORE_MD), ("after", AFTER_MD)]:
+        page_data_model.cmd_data_set(
+            serve.page_dir, source, {"name": name, "text": text}
+        )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    head = page.locator("#diff .lf-prose-diff-head")
+    expect(head.locator(".lf-prose-diff-name")).to_have_text(name)
+    assert root_overflow(page) == 0
+    title, control, frame = (
+        head.locator(selector).bounding_box()
+        for selector in (".lf-prose-diff-title", ".lf-prose-diff-toggle", ":scope")
+    )
+    assert title["x"] + title["width"] <= control["x"]
+    assert control["x"] + control["width"] <= frame["x"] + frame["width"]
 
 
 def test_a_diff_on_a_card_draws_and_leaves_the_card_whole(browser, serve):

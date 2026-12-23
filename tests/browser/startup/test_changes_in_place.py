@@ -23,6 +23,7 @@ from render_harness import (
     open_page,
     panel_field,
     resized,
+    scroll_settled,
     select_words,
     show_changes,
     stamp_page,
@@ -109,7 +110,10 @@ def wait_for_seen(page_dir, revisions, failure):
 
 
 def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
-    source = PAGE.replace('id="c"', 'id="c" style="min-height: 150vh"')
+    # The change stands far past where PageDown stops, and short of the page's end.
+    source = PAGE.replace('id="c"', 'id="c" style="min-height: 300vh"').replace(
+        'id="d"', 'id="d" style="min-height: 300vh"'
+    )
     url = live_url(serve(source))
     revise(serve.page_dir, DELTA)
     page = open_page(browser, url)
@@ -120,6 +124,18 @@ def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
     page.keyboard.press("h")
     expect(delta).to_be_focused()
     expect(delta).to_be_in_viewport()
+    rendered(page)
+    landing = page.evaluate("scrollY")
+
+    # Pressed while PageDown scrolls the page, `h` lands where it lands alone.
+    page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
+    rendered(page)
+    page.keyboard.press("PageDown")
+    page.wait_for_function("scrollY > 0")
+    page.keyboard.press("h")
+    expect(delta).to_be_focused()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(landing, abs=2)
 
 
 def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, serve):

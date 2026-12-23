@@ -14,10 +14,12 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     claim_page,
+    clock_moves_on,
     consume_pending_input,
     declare_work,
     delivered,
     end_work,
+    harness_says,
     heard_next,
     inlined,
     owed,
@@ -36,6 +38,7 @@ from interact_support import declare as declare_status
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
+from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -211,23 +214,6 @@ def _activity_at(page, minutes=0):
     return activity_reading(page, now.isoformat())
 
 
-def _harness_says(status, *, pid=None, ago=0):
-    """Write session `s1`'s record in Claude Code's own registry, as Claude Code does
-    when its status moves to `status`, `ago` seconds before now."""
-    pid = pid or os.getpid()
-    registry = claude_code_model.claude_code_sessions()
-    registry.mkdir(parents=True, exist_ok=True)
-    cleanup_model.write_json(
-        registry / f"{pid}.json",
-        {
-            "pid": pid,
-            "sessionId": "s1",
-            "status": status,
-            "statusUpdatedAt": int((time.time() - ago) * 1000),
-        },
-    )
-
-
 def _standing(item: dict) -> tuple:
     return item["state"], item["reason"]
 
@@ -239,6 +225,20 @@ def _overdue(activity: dict) -> int:
         item["state"] == "stalled" and item["reason"] in standing_model.STRANDED
         for item in activity["answers"]
     )
+
+
+def test_a_registry_record_rewritten_in_place_is_read_again():
+    """Claude Code rewrites a session's status in place, and `busy` is as long as
+    `idle`, so a record is read again even where its size and modification time stay."""
+    registry = claude_code_model.claude_code_sessions()
+    registry.mkdir(parents=True, exist_ok=True)
+    record = registry / "1.json"
+    record.write_text(json.dumps({"sessionId": "s1", "status": "busy"}))
+    before = record.stat()
+    assert [r["status"] for r in claude_code_model.claude_code_registry()] == ["busy"]
+    record.write_text(json.dumps({"sessionId": "s1", "status": "idle"}))
+    os.utime(record, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert [r["status"] for r in claude_code_model.claude_code_registry()] == ["idle"]
 
 
 def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pid):
@@ -267,15 +267,15 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     # The stamps answer, and nothing renews this turn past the grace; `busy` keeps
     # the page working but holds no move in the turn, and a record whose process
     # is gone changes nothing.
-    _harness_says("busy")
-    _harness_says("waiting", pid=dead_pid)
+    harness_says("busy")
+    harness_says("waiting", pid=dead_pid)
     assert _activity_at(claimed)["state"] == "running"
     unrenewed = _activity_at(claimed, 16)
     assert _standing(unrenewed["answers"][0]) == ("stalled", "quiet")
 
     # A dialog in the terminal is observed work the page announces, and holds the
     # turn on the user's answer there.
-    _harness_says("waiting")
+    harness_says("waiting")
     waiting = _activity_at(claimed)
     assert (
         waiting["state"],
@@ -288,7 +288,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     # Escape: the turn ended with no Stop hook, and the move it held reads Turn
     # ended at once, whether or not a command the turn ran goes on.
     for idle in ("shell", "idle"):
-        _harness_says(idle)
+        harness_says(idle)
         claim_record = service_model.page_claim(claimed)
         assert claim_record is not None
         assert claim_record["turn_closed"] is None
@@ -299,7 +299,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
 
     # The next prompt renews the turn the interrupt left open, and the move it
     # holds is handled in it again.
-    _harness_says("busy")
+    harness_says("busy")
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
@@ -313,18 +313,18 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     # A start the agent writes after that renews the turn, and the move it starts
     # stands through the next interrupt: the agent's word stands until it says
     # otherwise.
-    _harness_says("idle", ago=5)
+    harness_says("idle", ago=5)
     assert _start(claimed, comment["id"], "Cutting the lede").exit_code == 0
     assert _activity_at(claimed)["counts"]["running"] == 1
 
     # A dialog over work the turn has started holds that work, too, on the user's
     # answer in the terminal.
-    _harness_says("waiting")
+    harness_says("waiting")
     assert _standing(_activity_at(claimed)["answers"][0]) == (
         "running",
         "terminal",
     )
-    _harness_says("idle")
+    harness_says("idle")
     ended = _activity_at(claimed)
     assert (
         ended["presence"],
@@ -335,7 +335,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     assert _standing(ended["answers"][0]) == ("running", None)
 
     # A status the harness has no word on is no reading at all.
-    _harness_says("compacting")
+    harness_says("compacting")
     assert claude_code_model.ClaudeCodeHarness("s1", "Claude").live_turn() is None
 
 
@@ -368,7 +368,7 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     consume_pending_input("s1")
-    _harness_says("busy")
+    harness_says("busy")
     assert (
         _start(claimed, comment["id"], "Workers are comparing layouts").exit_code == 0
     )
@@ -405,7 +405,7 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
 
     # The workers end and a command the turn left runs on: the start's line
     # stands, with nothing observed beside it.
-    _harness_says("shell")
+    harness_says("shell")
     command = _activity_at(claimed, 10)
     assert (command["state"], command["detail"], command["observed"]) == (
         "running",
@@ -414,11 +414,11 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     )
 
     # The command's report opens a turn, which closes with nothing left running.
-    _harness_says("busy")
+    harness_says("busy")
     hooks_model.cmd_hook("claude-code", prompt)
     hooks_model.cmd_hook("claude-code", {**stop, "background_tasks": []})
     capsys.readouterr()
-    _harness_says("idle")
+    harness_says("idle")
     ended = _activity_at(claimed, 10)
     assert (
         ended["presence"],
@@ -432,7 +432,7 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
     hooks_model.cmd_hook("claude-code", prompt)
     said = capsys.readouterr().out
     assert "user update with no answer" in said and follow_up["id"] in said
-    _harness_says("busy")
+    harness_says("busy")
     [owed] = _activity_at(claimed, 10)["answers"]
     assert (owed["state"], owed["reason"]) == ("waiting", None)
 
@@ -447,7 +447,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)
     sessions_model.open_session_turn("s1")
-    _harness_says("busy")
+    harness_says("busy")
     opened = CliRunner().invoke(
         cli_model.cli, ["task", "create", str(claimed), "page", "--title", "Fit S"]
     )
@@ -467,7 +467,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
             ) == ("running", "", "working", [None])
 
         sessions_model.close_session_turn("s1")
-        _harness_says("idle")
+        harness_says("idle")
         awaiting = _activity_at(claimed)
         assert (awaiting["presence"], awaiting["state"]) == ("here", "waiting")
     finally:
@@ -487,7 +487,7 @@ def test_a_woken_session_reads_working_from_its_waking(claimed):
         turn_opened=(now - timedelta(minutes=50)).isoformat(),
         turn_closed=(now - timedelta(minutes=46)).isoformat(),
     )
-    _harness_says("busy", ago=2)
+    harness_says("busy", ago=2)
     woken = _activity_at(claimed)
     assert (woken["state"], woken["observed_kind"], woken["observed"]) == (
         "running",
@@ -634,6 +634,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     present = {
         "handover": {"ts": old},
         "listening": True,
+        "unanswered_wake": None,
         "session_alive": True,
         "live_turn": {"state": "terminal", "since": old},
         "claim_session": "session-1",
@@ -981,6 +982,57 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     assert bare.exit_code == 0, bare.output
     bare_body = json.loads(bare.stdout)
     assert "on_user" not in bare_body and "findings" not in bare_body
+
+
+def test_a_comment_a_finished_wake_did_not_bring_reads_as_unanswered(claimed):
+    """Leaf wakes Claude Code for a comment, and Claude goes idle again without the
+    comment, as while Leaf's hooks fail. The page doesn't say that Claude awaits, though
+    a watch runs, and an error the page logs afterward changes nothing. While the wake
+    is on its way, once Claude takes the comment in, and as soon as a turn of Leaf's
+    opens, it does."""
+    serving(claimed, 1)
+    revisioning_model.activate_source(claimed)
+    claim = service_model.page_claim(claimed)
+    assert claim is not None
+    lease_path = leases_model.waiter_lease_path(claimed, claim["id"])
+    assert lease_path is not None
+    lease = leases_model.take_wait_lease(lease_path)
+    assert lease
+    try:
+        harness_says("idle")
+        comment = append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "Shorten this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        append_carried_log_record(
+            claimed, {"kind": "error", "author": "page", "text": "a widget threw"}
+        )
+        assert activity_reading(claimed)["presence"] == "away"
+        assert _activity_at(claimed, 3)["intervention"] == "nudge"
+
+        with transaction_model.PageTransaction(claimed) as page:
+            delivery_model.record_pickup(page, [comment], phase="opened")
+        assert activity_reading(claimed)["presence"] == "here"
+
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "And this"}
+        )
+        clock_moves_on()
+        wake_model.note_woken("s1")
+        clock_moves_on()
+        harness_says("idle")
+        assert activity_reading(claimed)["presence"] == "away"
+        clock_moves_on()
+        sessions_model.prompt_turn("s1")
+        assert activity_reading(claimed)["presence"] == "here"
+    finally:
+        leases_model.release_lease(lease)
 
 
 def test_state_reports_whether_the_owning_session_still_exists(claimed, dead_pid):

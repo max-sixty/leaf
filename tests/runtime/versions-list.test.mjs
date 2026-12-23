@@ -8,12 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, Effect, Html, Schema } from "/vendor/effect-ui.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import {
-  bindComparisonSelection,
-  versionsAtom,
-} from "/runtime/features/version-picker.js";
+import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { versionsListView } from "/runtime/panel/versions-list.js";
 import { versionsReading } from "./panel-fixtures.mjs";
@@ -67,9 +62,9 @@ test("Compare offers each comparable version, Hide the one the page compares wit
 test("a press tells the panel which version to show or compare with", () =>
   scene(props, (s) => {
     s.click(HtmlLocator.role("button", { name: "v2 Tightened the summary" }));
-    s.emitted({ _tag: "PressedVersion", version: 2, current: false, active: false });
+    s.emitted({ _tag: "PressedVersion", revision: 2, current: false, active: false });
     s.click(HtmlLocator.role("button", { name: "Compare with v2" }));
-    s.emitted({ _tag: "PressedCompare", version: 2 });
+    s.emitted({ _tag: "PressedCompare", revision: 2 });
   }));
 
 test("a failed save says what its check found, and no versions say the one shown", () =>
@@ -93,23 +88,3 @@ test("a failed save says what its check found, and no versions say the one shown
       s.expect(Locator.text("Showing Draft")).toExist();
     },
   ));
-
-test("versionsAtom tracks bound comparison selection updates in documentRuntime", (t) => {
-  assert.equal(Atom.isWritable(versionsAtom), false);
-  const selection = Atom.make({ base: null, on: false }).pipe(Atom.keepAlive);
-  const seen = [];
-  const stop = documentRuntime.registry.subscribe(versionsAtom, (model) => {
-    seen.push([model.selection.on, model.selection.base]);
-  });
-  t.after(() => {
-    stop();
-    bindComparisonSelection(Atom.make({ base: null, on: false }));
-  });
-
-  bindComparisonSelection(selection);
-  documentRuntime.registry.set(selection, {
-    base: { revision: 2, url: "/versions/v2.html", name: "v2" },
-    on: true,
-  });
-  assert.deepEqual(seen.at(-1), [true, 2]);
-});

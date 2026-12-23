@@ -165,7 +165,7 @@ const openBox = (get: AtomRead) => {
     hint: suggest
       ? "Replacement text"
       : about
-        ? "Comment on the interface…"
+        ? "Comment on the design…"
         : COMMENT_HINT,
     alternate: suggest || drawing ? null : (get(commentSeatAtom)?.hold ?? null),
   };
@@ -211,7 +211,7 @@ const DrawingShelf = UiAtom.share(
 const BoxEvents = UiSchema.TaggedEnum({
   PressedRest: {},
   Edited: { draft: Schema.String, value: Schema.String },
-  Sending: { raw: Schema.String, alternate: Schema.Boolean },
+  Sending: { raw: Schema.String, alternate: Schema.Boolean, lands: Schema.Boolean },
   UndidStroke: {},
   RemovedDrawing: {},
   PressedTrigger: { method: Schema.Literals(["keyboard", "mouse", "touch", "pen"]) },
@@ -235,7 +235,8 @@ const acts: {
     if (target) commentOnTarget(target);
   },
   Edited: ({ draft, value }) => saveWords(draft, value),
-  Sending: ({ raw, alternate }, threads) => void send(raw, alternate, threads),
+  Sending: ({ raw, alternate, lands }, threads) =>
+    void send(raw, { alternate, lands }, threads),
   // Taking the last stroke off returns the user to the words.
   UndidStroke: () => {
     undoStroke(draftNow()?.anchor);
@@ -525,7 +526,8 @@ const field = (
     },
     onEmit: {
       Edited: ({ value }) => did(BoxEvents.Edited({ draft: open.draft, value })),
-      RequestedSend: ({ raw, alternate }) => did(BoxEvents.Sending({ raw, alternate })),
+      RequestedSend: ({ raw, alternate, lands }) =>
+        did(BoxEvents.Sending({ raw, alternate, lands })),
       PressedKey: () => undefined,
       PressedRest: () => undefined,
       PressedStop: () => undefined,

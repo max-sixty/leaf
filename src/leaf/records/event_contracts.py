@@ -24,6 +24,9 @@ from leaf.log.event_log import (
 )
 from leaf.log.events import (
     build_threads,
+    restated_reading,
+    restated_under,
+    retractions,
     spoken_messages,
     undo_error,
     unshown,
@@ -145,12 +148,7 @@ def declared_event_error(event: dict, rec: dict, registry: dict):
     names a verb the event's own writer does not write."""
     kind = event["kind"]
     tag = rec["tag"]
-    entry = registry.get(tag)
-    if entry is None:
-        return Finding(
-            "undeclared-tag",
-            values={"kind": kind, "tag": tag, "widget": event["widget"]},
-        )
+    entry = registry.get(tag, {})
     named = {"kind": kind, "tag": tag, "verb": event["verb"]}
     spec = event_spec(entry, event)
     if spec is None:
@@ -221,18 +219,10 @@ def position_record_error(
     unit_id = event["detail"]["unit"]
     target_id = event["detail"]["value"]
     named = {"unit": unit_id, "destination": target_id}
-    unit = by_id.get(unit_id)
-    if unit is None:
-        return Finding("unknown-unit", values=named)
-
+    within = record["within"]
     target = by_id.get(target_id)
-    if target is None:
-        return Finding("unknown-destination", values=named)
-    named["found"] = target["tag"]
-    if target["tag"] != record["within"]:
-        return Finding(
-            "foreign-destination", values={**named, "within": record["within"]}
-        )
+    if target is None or target["tag"] != within:
+        return Finding("foreign-destination", values={**named, "within": within})
 
     def holder(node: dict):
         return projected_holders.get(node["attrs"].get("id"), node.get("holder"))
@@ -253,6 +243,7 @@ def position_record_error(
         != owner
     ):
         return Finding("foreign-unit", values=named)
+    unit = by_id[unit_id]
     if inside(target, unit):
         return Finding("nested-unit", values=named)
     # A part record repositions something inside its owning widget, so its
@@ -263,8 +254,11 @@ def position_record_error(
         != owner
     ):
         return Finding("outside-destination", values=named)
-    if target["tag"] not in (registry.get(unit["tag"]) or {}).get("owners", []):
-        return Finding("unowned-placement", values={**named, "unit_tag": unit["tag"]})
+    if within not in (registry.get(unit["tag"]) or {}).get("owners", []):
+        return Finding(
+            "unowned-placement",
+            values={**named, "within": within, "unit_tag": unit["tag"]},
+        )
     affected = (node for node in by_id.values() if inside(node, unit))
     if collisions := attribute_slot_errors(
         affected, by_id, registry, holders={**projected_holders, unit_id: target}
@@ -325,7 +319,7 @@ def datum_anchor_error(view, event: dict, page_by_id: dict, registry: dict):
     current revision that holds an error rather than a value is refused, since no
     widget drew it. A revision digests the value alone, so a reading under another
     contract than the seat's may still name a value the seat drew under its own, and
-    that is left to `page check` (`data.bound_file_conflicts`).
+    that is left to the runtime, which reports it.
     """
     anchor = event.get("anchor") or {}
     source = anchor.get("source")
@@ -333,9 +327,7 @@ def datum_anchor_error(view, event: dict, page_by_id: dict, registry: dict):
         return None
     element = anchor["element"]
     named = {"source": source, "element": element}
-    rec = page_by_id.get(element)
-    if rec is None:
-        return Finding("datum-unknown-element", values=named)
+    rec = page_by_id.get(element, {"tag": None, "attrs": {}})
     entry = registry.get(rec["tag"]) or {}
     bindings = [
         spec
@@ -498,6 +490,27 @@ def stale_move_error(view, event: dict, spec: dict, events: list):
     )
 
 
+def stale_decision_error(view, event: dict, events: list) -> Finding | None:
+    """Why an action made on an older revision would never stand: a revision since
+    marked what it rests on `restated`, which takes the action back whole. A refusal
+    gives the user back what they did, their words included."""
+    if event["kind"] != "action":
+        return None
+    restated = restated_under(event, retractions(events), view.within)
+    if not restated or restated_reading(event, set(restated)) is not None:
+        return None
+    return Finding(
+        "stale-decision",
+        values={
+            "kind": event["kind"],
+            "verb": event["verb"],
+            "widget": event["widget"],
+            "revision": event["revision"],
+            "restated": restated,
+        },
+    )
+
+
 def declared_report_error(event: dict, page, registry: dict):
     """Why a report violates its declaration or names a non-page widget.
 
@@ -536,10 +549,7 @@ def admitting_registry(view, event: dict) -> dict:
     named = type(revision) is int and revision in set(revisions)
     if not named:
         revision = revisions[-1] if revisions else None
-    registry = view.registry(revision)
-    if registry is None:
-        raise EventRefused(Finding("no-registry"), event)
-    return registry
+    return view.registry(revision)
 
 
 def opens_on_newest(event: dict) -> bool:
@@ -780,7 +790,6 @@ def admission_error(
         or _named_question_error(event, events)
         or _edit_error(event, events)
         or _thread_error(view, event, events)
-        or _reanchor_error(view, event, events)
         or read_contract_error(event, events)
         or _withdrawal_error(event, events, readings)
         or task_error(event, readings)
@@ -805,23 +814,6 @@ def _activation_error(view, event: dict) -> Finding | None:
         or event["activation"] != view.activation
     ):
         return Finding("activation-owner", values=activation)
-    return None
-
-
-def _reanchor_error(view, event: dict, events: list) -> Finding | None:
-    """A revision falls back to a thread's surviving element, or detaches it."""
-    if event["kind"] != "reanchor":
-        return None
-    named = {"thread": event["thread"]}
-    thread = build_threads(events, view.within).get(event["thread"])
-    if thread is None or thread["resolved"] or not thread["anchor"]:
-        return Finding("reanchor-thread", values=named)
-    element = thread["anchor"].get("element")
-    if event["anchor"] is not None and (
-        event["anchor"] != {"element": element}
-        or element not in view.document(event["revision"]).ids
-    ):
-        return Finding("reanchor-element", values={**named, "element": element})
     return None
 
 
@@ -882,6 +874,8 @@ def admitted_event(view, events: list, event: dict) -> dict:
         raise EventRefused(error, event)
     if kind in verb_writers():
         event = admit_widget_event(view.document(event["revision"]), event, readings)
+        if error := stale_decision_error(view, event, events):
+            raise EventRefused(error, event)
     if kind in ("comment", "reply"):
         event = placed_element(view, event, registry)
     if opens_on_newest(event):

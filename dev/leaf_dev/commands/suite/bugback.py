@@ -8,7 +8,7 @@ again with the branch's change reverted, and reports each as `caught` (its call 
 reverted) or `blind` (it passed reverted); any other reading is the test's outcome
 (`_runs`) with its message, such as `error` where the revert broke its setup
 or its module's import, which is red but not by its own assertion. The revert
-restores, from the merge base with `main`, every path but the tests, the tooling they
+restores, from the merge base, every path but the tests, the tooling they
 import, and the environment's manifests and locks (`KEPT`). Compiled bundles are
 committed, so they revert with their sources.
 
@@ -56,8 +56,8 @@ def bugback(selection: tuple[str, ...]) -> None:
     """Prove tests go red with the branch's change reverted.
 
     Runs SELECTION, pytest node ids, on the working tree, uncommitted edits included,
-    and again with every non-test path since the merge base with main reverted, and
-    reports per test whether it was caught. Exits 1 unless every test is caught.
+    and again with every non-test path since the merge base with origin/main reverted,
+    and reports per test whether it was caught. Exits 1 unless every test is caught.
     """
     base = merge_base()
     kept = [f":(exclude){path}" for path in KEPT]
@@ -70,6 +70,7 @@ def bugback(selection: tuple[str, ...]) -> None:
             f"the working tree changes nothing outside {', '.join(KEPT)} "
             f"since {base[:12]}"
         )
+    click.echo(f"base {base[:10]}\n")
     out = run_directory(OUT)
     with tempfile.TemporaryDirectory(dir=out) as directory:
         candidate, tree = Path(directory) / "snapshot", Path(directory) / "checkout"

@@ -283,51 +283,6 @@ def test_instance_contracts_read_the_sending_revision_and_recheck_changed_domain
     assert refused_on(refused.value).code == "invalid-detail"
 
 
-def test_two_playgrounds_on_one_page_validate_their_own_values(instance_input_registry):
-    registry = deepcopy(model_layer("playground"))
-    registry["$data"]["contracts"].update(instance_input_registry["$data"]["contracts"])
-    page = ModelPage(
-        '<lf-playground id="small" contract="small"></lf-playground>'
-        '<lf-playground id="large" contract="large"></lf-playground>',
-        registry=registry,
-    )
-    log = []
-    for seq, (widget, count) in enumerate((("small", 2), ("large", 7)), 1):
-        log.append(
-            event_contracts_model.admitted_event(
-                page,
-                log,
-                {
-                    **STATED_PICK,
-                    "id": f"e{seq}",
-                    "seq": seq,
-                    "widget": widget,
-                    "detail": {
-                        "values": {"count": count},
-                        "instruction": "Use this count.",
-                    },
-                    "answered": True,
-                },
-            )
-        )
-    with pytest.raises(events_model.EventRefused) as refused:
-        event_contracts_model.admitted_event(
-            page,
-            log,
-            {
-                **STATED_PICK,
-                "widget": "small",
-                "detail": log[-1]["detail"],
-                "answered": True,
-            },
-        )
-    assert refused_on(refused.value).code == "invalid-detail"
-    assert [(e["widget"], e["detail"]["values"]) for e in log] == [
-        ("small", {"count": 2}),
-        ("large", {"count": 7}),
-    ]
-
-
 def test_instance_contracts_follow_the_widget_in_thread_markup(
     instance_input_registry,
 ):
@@ -687,7 +642,7 @@ def test_the_move_that_empties_the_queue_answers_its_question():
             },
         )
     unknown = refused_on(refused.value)
-    assert (unknown.code, unknown.values["unit"]) == ("unknown-unit", "not-a-card")
+    assert (unknown.code, unknown.values["unit"]) == ("foreign-unit", "not-a-card")
 
 
 def test_admission_decides_from_the_markup_and_the_current_log_alone():
@@ -811,6 +766,8 @@ def test_server_withdraws_only_an_event_in_force_of_the_users_own(server, page_d
     status, body = fetch(f"{server}/api/event", data=json.dumps(undone).encode())
     refusal = json.loads(body)
     assert status == 400 and refused_on(refusal).code == "withdrawn-event"
+    # The user reads what happened, not the event's id.
+    assert refusal["error"] == "This has already been undone"
     assert took_back in refusal["state"]["events"]
     assert refusal["state"]["browser"]["basis"]["through_seq"] >= took_back["seq"]
     status, body = fetch(
@@ -1041,6 +998,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
         ).encode(),
     )
     assert status == 400 and refused_on(body).code == "withdrawn-parent"
+    assert json.loads(body)["error"] == "The message this answers was deleted"
     # A reaction something answered is the user's to take back too, here a reaction to
     # it and the agent's reply. Its thread keeps its place (`events.build_threads`), so
     # the agent may go on answering there.

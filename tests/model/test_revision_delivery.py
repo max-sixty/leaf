@@ -10,7 +10,7 @@ import tinycss2
 from interact_support import PAGE, leaf, package_path, page_packages
 
 from leaf.base.files import list_revisions, revision_path
-from leaf.base.schema import ASSETS
+from leaf.base.schema import ASSETS, KERNEL_FILES
 from leaf.pages.exporting import AssetInliner, ReadableAssets
 from leaf.records import revisioning as revisioning_model
 from leaf.serving.revision_delivery import (
@@ -20,10 +20,13 @@ from leaf.serving.revision_delivery import (
     deliver_resource,
     delivered_resource,
     json_script,
+    rebase_css,
     rebase_document,
     wrap_source_template,
 )
 from leaf.source.capture_refusals import ArtifactError
+from leaf.source.layer import composed_sheets
+from leaf.source.package import read_package
 from leaf.source.revision_artifact import (
     Resource,
     capture_artifact,
@@ -33,7 +36,7 @@ from leaf.source.revision_artifact import (
 )
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument
-from leaf.source.styles import rewrite_css
+from leaf.source.styles import css_drops, read_css, rewrite_css
 from leaf_dev.page_fixtures import package_selection_args
 
 PAGE_ROOT = "/p/user"
@@ -263,6 +266,7 @@ def test_stylesheets_rebase_nested_imports_urls_and_preserve_inert_values():
         r"p { background: image\-set('img.png' 1x) }",
         r"@\69mport 'img.png.css';",
         "p { background: url(' img.png') }",
+        "p { background: url('img.png' cross-origin(anonymous)) }",
     ],
 )
 def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet):
@@ -270,50 +274,104 @@ def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet
     URL, then loads the file, so delivery re-addresses each, and export finds the same
     file to embed."""
     asked = []
-    rewritten = rewrite_css(sheet, lambda url: asked.append(url) or "/v1/a.png")
+    rewritten = rewrite_css(
+        read_css(sheet), lambda url: asked.append(url) or "/v1/a.png"
+    )
 
     assert [url.strip() for url in asked] in (["img.png"], ["img.png.css"])
     assert "/v1/a.png" in rewritten
+
+
+@pytest.mark.parametrize(
+    "sheet",
+    [
+        "@supports (background: url(x.png)) { main { color: red } }",
+        "@layer foo(x) { main { mask: url(x.png); color: red } }",
+    ],
+)
+def test_a_sheet_the_capture_accepts_is_delivered_without_an_unavailable_url(sheet):
+    """An unavailable URL in no declaration, and a layer whose name a browser ignores,
+    leave the sheet deliverable."""
+    assert read_css(sheet).references == ("x.png",)
+    assert "color: red" in rewrite_css(read_css(sheet), lambda url: None)
 
 
 def test_an_unavailable_url_drops_its_declaration_beside_one_the_browser_drops():
     """A sheet the capture accepts may hold a declaration the browser ignores; omitting
     an unavailable URL beside it keeps the rest of the rule instead of failing."""
     rewritten = rewrite_css(
-        'main { broken; background: url("x.png"); color: red }', lambda url: None
+        read_css('main { broken; background: url("x.png"); color: red }'),
+        lambda url: None,
     )
 
     assert "color: red" in rewritten
     assert "x.png" not in rewritten
 
 
-def test_css_syntax_check_reuses_cached_parse_and_rewrite_keeps_comments(monkeypatch):
-    """Reading a stylesheet's syntax errors reuses `css_stylesheet`'s cached parse
-    without a second `tinycss2.parse_stylesheet` call, and rewriting a URL preserves
-    comments without mutating the cached syntax tree."""
-    import tinycss2
+@pytest.fixture
+def parsed(monkeypatch):
+    """The text of each stylesheet `tinycss2` parses."""
+    texts = []
+    parse = tinycss2.parse_stylesheet
 
-    from leaf.source.styles import css_stylesheet, css_syntax_errors
+    def recording(css, *args, **kwargs):
+        texts.append(css)
+        return parse(css, *args, **kwargs)
 
+    monkeypatch.setattr(tinycss2, "parse_stylesheet", recording)
+    return texts
+
+
+def test_one_parse_checks_a_page_sheet_and_re_addresses_it(parsed):
+    """The files a page's stylesheet loads and its text at any address come from one
+    parse, and the text keeps the author's comments."""
     sheet = "/* keep-comment-unique-9317 */ main { background: url(./a-9317.png); }"
-    parses = 0
-    real_parse = tinycss2.parse_stylesheet
+    assert read_css(sheet).references == ("./a-9317.png",)
+    for name in ("one", "two"):
+        rewritten = rewrite_css(read_css(sheet), lambda url, name=name: f"/{name}.png")
+        assert rewritten == sheet.replace("url(./a-9317.png)", f'url("/{name}.png")')
+    assert parsed == [sheet]
 
-    def counting_parse(*args, **kwargs):
-        nonlocal parses
-        parses += 1
-        return real_parse(*args, **kwargs)
 
-    monkeypatch.setattr(tinycss2, "parse_stylesheet", counting_parse)
-    rules = css_stylesheet(sheet)
-    before = tinycss2.serialize(rules)
-    assert css_syntax_errors(sheet, "sheet.css") == []
-    assert parses == 1
+def test_a_layer_is_composed_and_delivered_from_one_parse_of_each_sheet(
+    tmp_path, parsed
+):
+    """A package's sheet can stand in several of the layer's, in the files it imports
+    too. Leaf parses each file once, and re-addresses every URL wherever its rule lands
+    without parsing what it composed."""
+    kernel, package = tmp_path / "kernel", tmp_path / "package"
+    sheets = {
+        kernel / "base.css": "html { color: blue; }",
+        package / "defaults.css": (
+            '@import "./styles/part.css" layer(part);\n'
+            ".a { background: url(/vendor/a.png) }"
+        ),
+        package / "styles/part.css": (
+            "@media print { .b { mask: image-set('/vendor/b.png' 1x, url(\"/vendor/c.png\") 2x) "
+            "/* url(/vendor/no.png) */; content: 'url(/vendor/no.png)' } }"
+        ),
+    }
+    for path, css in sheets.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(css)
 
-    rewritten = rewrite_css(sheet, lambda url: "/v1/a-9317.png")
-    assert "/* keep-comment-unique-9317 */" in rewritten
-    assert 'url("/v1/a-9317.png")' in rewritten
-    assert tinycss2.serialize(rules) == before
+    composed = composed_sheets(
+        [read_package(kernel, KERNEL_FILES, ()), read_package(package)]
+    )
+    for name in ("theme.css", "shadow.css"):
+        delivered = rebase_css(composed[name], f"/{name}", ADDRESS)
+        for url in ("a", "b", "c"):
+            assert f'"{ROOT}/vendor/{url}.png"' in delivered
+        assert '"url(/vendor/no.png)"' in delivered
+    assert sorted(filter(None, parsed)) == sorted(sheets.values())
+
+
+def test_a_finding_names_the_rule_a_comment_follows():
+    """A rule the sheet's end cuts short is named at its own line, whatever comment
+    stands after it."""
+    sheet = "a { color: red }\nmain\n\n/* a comment */"
+    [finding] = css_drops(sheet, "sheet.css")
+    assert finding.values["row"] == 2
 
 
 def test_capture_delivery_and_export_read_one_set_of_stylesheet_urls(tmp_path):
@@ -355,7 +413,7 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
         read.append(url)
         return artifact.resources[url]
 
-    AssetInliner(reader).css(sheet, "/page/style.css")
+    AssetInliner(reader).css(read_css(sheet), "/page/style.css")
     assert set(read) == expected
 
 
@@ -748,7 +806,7 @@ def test_a_host_marks_the_delivered_document_where_it_asks(explicit_html):
     assert find_result_7 is not None
     assert "data-lf-contained" in find_result_7.attrs
     assert "inert" in find_result_7.attrs
-    assert served.authoring.title == "T" and "<p>Text.</p>" in delivered
+    assert served.title == "T" and "<p>Text.</p>" in delivered
 
 
 def test_stylesheet_cors_mark_preserves_an_unquoted_trailing_slash():

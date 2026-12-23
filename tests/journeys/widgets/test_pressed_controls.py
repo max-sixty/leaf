@@ -11,7 +11,7 @@ swallowed. So this presses every control in every bundled package's worked examp
 import pytest
 from in_page import widgets_pressed_controls
 from interact_support import BUNDLED_PACKAGE_ROOTS
-from render_harness import round_trip
+from render_harness import past_a_double_press, round_trip
 
 from leaf.pages.render_check.scheme import served
 from leaf.pages.render_check.widget_quality import (
@@ -20,7 +20,8 @@ from leaf.pages.render_check.widget_quality import (
     own_tags,
     served_examples,
 )
-from leaf.source.layer import checked_layer_inputs, compose_layer, package_layer_inputs
+from leaf.source.layer import compose_layer, package_layer
+from leaf.source.package import read_package
 from leaf.source.render_probes import (
     RENDER_VIEWPORT,
     rendered,
@@ -118,7 +119,7 @@ REACHED = {"lf-playground", "lf-options", "lf-suggestion"}
 
 
 def _example_pages(package):
-    composition = compose_layer(checked_layer_inputs(package_layer_inputs(package)))
+    composition = compose_layer(package_layer(package))
     tags = own_tags(package)
     pages = [
         (layout, SourceDocument(html))
@@ -212,10 +213,12 @@ def press_each_control(page, within, restore=None):
             if travelling != face:
                 changed = True
             # A control the press replaced, as Undo takes Accept's seat, is another
-            # control, whose press may rightly send nothing.
-            elif not all(unsent for *_, unsent in new) and page.evaluate(
+            # control, whose press may rightly send nothing. Nor does Leaf take a gesture
+            # back while another that the same press sent is travelling.
+            elif [unsent for *_, unsent in new] == [False] and page.evaluate(
                 UNDER_POINTER, [*point, index]
             ):
+                past_a_double_press(page)
                 page.mouse.click(*point)
                 rendered(page)
                 if widgets_pressed_controls.unresolved_gestures(page) == pressed:
@@ -249,6 +252,7 @@ def test_a_pressed_control_keeps_its_face_and_takes_the_next_press(browser, pack
     where the same control stands there, a second press does what it then says rather
     than being swallowed. A control whose press sends nothing, such as one opening a
     menu, makes no claim."""
+    package = read_package(package)
     tags, pages = _example_pages(package)
     failures, pressed, reached = [], set(), set()
     for _, url, _ in served_examples(package, pages):

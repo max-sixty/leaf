@@ -2,9 +2,9 @@
    scripts make: words written, taken out and put back, a second copy written, a fence
    made or taken away, words taken out of the reading or put back with their nodes
    left standing, ids swapped and renamed, text wrapped in a section of its own,
-   moved to another or replaced by the same words, and a declared shadow stage replaced
-   by another holding the same ids, filled in place or before it is put there. After
-   each change, in the task that made it as well as after the walk tells it, on
+   moved to another or replaced by the same words, an element emptied and made chrome,
+   and a declared shadow stage replaced by another holding the same ids, filled in place
+   or before it is put there. After each change, in the task that made it as well as after the walk tells it, on
    pages with threads and on pages holding only a draft, every thread's placement, the
    draft's and a saved draft's, stands
    where a resolution of its anchor read afresh puts it: placement hears each change as
@@ -12,8 +12,7 @@
    (records/thread/anchor-placement.js, `hear`), and a reading that follows placement
    through `get` reads it again after the script that placed it again.
    A fresh resolution names the quote
-   with a space before it, which the page's index of quotes doesn't keep, so it reads
-   the page by a pass of its own (readings/quote-search.js, `copiesOf`). */
+   with a space before it, so the walk doesn't take it for a quote placement keeps. */
 // Stages watched as the page's are, which the page's walk hears inside.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -44,7 +43,7 @@ const PAGE =
   "</lf-staged></main>";
 // The same page with a paragraph of words no quote holds opening and closing each
 // section, so a change there or in the middle of a long block is judged by the words
-// around it alone (readings/quote-search.js, `lands`), where on the page above nearly
+// around it alone (readings/quote-search.js, `moved`), where on the page above nearly
 // every change reads the whole page.
 const FILLER =
   "<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod " +
@@ -209,6 +208,12 @@ test("placement stands where a fresh resolution does, after every change", async
       hide() {
         const element = pick([...document.querySelectorAll("p, span")]);
         element.toggleAttribute("popover");
+      },
+      // An element emptied and made Leaf's own in one task, or given back to the page.
+      empty() {
+        const element = pick([...document.querySelectorAll("p, span")]);
+        element.textContent = "";
+        element.classList.toggle("lf-ui");
       },
       swap() {
         const [a, b] = [pick(elements()), pick(elements())];
@@ -713,8 +718,8 @@ test("placing many threads on one widget reads its data and a datum's words once
   }
 });
 
-// The index of quotes keeps a datum's reading only while a thread quotes it, so once the
-// last thread on a document goes, placing the rest reads none of its words.
+// A datum's words are read only while a thread quotes them, so once the last thread on a
+// document goes, placing the rest reads none of its words.
 test("a datum no thread quotes any longer is read by no later placement", () => {
   Object.assign(registry, {
     "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
@@ -777,10 +782,10 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
   document.body.replaceChildren();
 });
 
-// A change to the page's words costs what it touches (readings/quote-search.js, `told`):
-// one that lands away from every quote reads the words beside it, carries no piece of
-// the index and places nothing; and one that moves a quote's copy carries the piece
-// holding it alone and places again only the threads filed under that quote.
+// A change to the page's words costs what it touches (readings/quote-search.js, `moved`):
+// one that lands away from every quote reads the words beside it and places nothing; and
+// one that moves a quote's copy reads again the words that copy is looked for in, and
+// places again only the threads filed under that quote.
 test("a change places again only the threads under the quote it moved, and reads around it alone", async () => {
   const { drainReading } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
@@ -888,7 +893,7 @@ test("a change places again only the threads under the quote it moved, and reads
     assert.deepEqual(after.slice(1), [q2, q3, onDoc]);
     told.length = 0;
 
-    // A quoted line of the datum rewritten carries the datum's piece alone.
+    // A quoted line of the datum rewritten reads the datum's words alone.
     const line = /** @type {Text} */ (doc.lastElementChild?.firstChild);
     const inDoc = await reads(() => (line.data = "Line two rewritten"), doc);
     assert.equal(inDoc.elsewhere, 0, `${inDoc.elsewhere} reads outside the datum`);
@@ -903,7 +908,7 @@ test("a change places again only the threads under the quote it moved, and reads
 });
 
 // A change that touches a copy of a quote only by where it lands, with none of the
-// copy's words of its own, still moves it (readings/quote-search.js, `told`): words put
+// copy's words of its own, still moves it (readings/quote-search.js, `moved`): words put
 // between a quote's words, words put into the context that tells two copies apart, a
 // block emptied between a quote's halves, and words that make a second copy. Each is
 // heard as the walk tells it, with no placement asked for after it.
@@ -941,6 +946,32 @@ for (const [what, markup, anchoring, change] of [
   [
     "a block emptied between a quote's halves",
     '<div id="a"><p>start alpha</p><p id="gap">middle</p><p>beta end</p></div>',
+    { element: "a", quote: "alpha beta" },
+    () => document.getElementById("gap")?.replaceChildren(),
+  ],
+  [
+    "a datum put between a quote's halves",
+    '<lf-w id="w"><p>start alpha</p><p id="gap"></p><p>beta end</p></lf-w>',
+    { element: "w", quote: "alpha beta" },
+    () => {
+      const datum = document.createElement("p");
+      datum.setAttribute("data-lf-projection", "");
+      datum.dataset.lfDatum = "d";
+      datum.append("middle");
+      document.getElementById("gap")?.replaceWith(datum);
+    },
+  ],
+  [
+    "a generated box's own words coming, past the box's far edge",
+    '<div id="a"><div data-lf-gen="1"><i id="gap"></i><div data-lf-authored="">start ' +
+      "alpha</div></div><p>beta end</p></div>",
+    { element: "a", quote: "alpha beta" },
+    () => document.getElementById("gap")?.append("label"),
+  ],
+  [
+    "a generated box's own words going, past the box's far edge",
+    '<div id="a"><div data-lf-gen="1"><i id="gap">label</i><div data-lf-authored="">' +
+      "start alpha</div></div><p>beta end</p></div>",
     { element: "a", quote: "alpha beta" },
     () => document.getElementById("gap")?.replaceChildren(),
   ],
@@ -1063,14 +1094,82 @@ test("a change away from every quote reads as much of the page whatever its size
   }
 });
 
+// A widget that rewrites or sorts its rows in one task changes many places side by side,
+// and reading beside them costs the rows once, not once for each.
+test("a batch of changes side by side reads as many words for each change whatever their number", async () => {
+  let owner = Text.prototype;
+  while (!Object.getOwnPropertyDescriptor(owner, "data"))
+    owner = Object.getPrototypeOf(owner);
+  const data = /** @type {PropertyDescriptor} */ (
+    Object.getOwnPropertyDescriptor(owner, "data")
+  );
+  /** @param {number} n @param {(rows: Element[]) => void} change */
+  const readsFor = (n, change) => {
+    const rows = Array.from({ length: n }, (_, i) => `<li><b>${i}</b></li>`).join("");
+    document.body.innerHTML = `<main><p id="a">Unique phrase here</p><ul>${rows}</ul></main>`;
+    pageScriptsRan.set(true);
+    const { placement, close } = placementOver();
+    const anchor = { element: "a", quote: "Unique phrase here" };
+    placement.read({
+      threads: [{ id: "t", key: "t", anchor, msgs: [], resolved: false, root: {} }],
+      pending: null,
+      saved: [],
+    });
+    change([...document.querySelectorAll("li")]);
+    let reads = 0;
+    Object.defineProperty(owner, "data", {
+      ...data,
+      get() {
+        reads += 1;
+        return data.get?.call(this);
+      },
+    });
+    try {
+      drainReading();
+    } finally {
+      Object.defineProperty(owner, "data", data);
+      close();
+      document.body.replaceChildren();
+    }
+    return reads / n;
+  };
+  /** @type {Record<string, (rows: Element[]) => void>} */
+  const changes = {
+    rewritten: (rows) => {
+      for (const row of rows) row.firstChild?.replaceChildren("new");
+    },
+    "emptied and refilled": (rows) => {
+      for (const { firstChild } of rows) {
+        firstChild?.firstChild?.remove();
+        firstChild?.appendChild(document.createTextNode("new"));
+      }
+    },
+    sorted: (rows) => {
+      for (const row of rows.toReversed()) row.parentElement?.append(row);
+    },
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const [few, many] = [50, 400].map((n) => readsFor(n, change));
+    assert.ok(many <= few * 1.5, `${what}: ${few} then ${many} reads a row`);
+  }
+});
+
 // Words a declared shadow tree shows through a slot stand in the reading where the slot
 // does: taken out of the host, or sent to another slot, they leave that place, and a
-// quote whose halves stood either side of them now stands there.
+// quote whose halves stood either side of them now stands there. A slot drawn or taken
+// out moves them with nothing changed in the host.
 for (const [what, change] of [
   ["taken out of the host", (/** @type {Element} */ span) => span.remove()],
   [
     "sent to another slot",
     (/** @type {Element} */ span) => span.setAttribute("slot", "a"),
+  ],
+  [
+    "left without their slot",
+    (/** @type {Element} */ span) => {
+      const stage = /** @type {ShadowRoot} */ (span.parentElement?.shadowRoot);
+      stage.querySelector('slot[name="b"]')?.remove();
+    },
   ],
 ])
   test(`placement follows words a slot showed ${what}`, async () => {

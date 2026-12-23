@@ -6,10 +6,9 @@ root (`/icon.svg`, `/runtime/…`). The resources are the revision's capture wit
 delivering Leaf's runtime beside it (`runtime_selection.executing`), which every
 caller here is handed. Every host delivers the same bytes under an address of its
 own — an HTTP server beneath a revision's URL, a published site beneath
-a release, an offline export through document-lifetime object URLs — so each host
-passes one
-`address` function, from a logical path to the URL it serves that path at, and the
-walks below apply it. HTML source spans preserve prose and unrelated attributes,
+a release, an offline export through object URLs or from memory (`exporting`) — so
+each host passes one `address` function, from a logical path to the URL it serves that
+path at, and the walks below apply it. HTML source spans preserve prose and unrelated attributes,
 JavaScript rewriting names only parsed imports, and CSS rewriting names only the URLs
 `rewrite_css` reads. Nothing reads a document or a resource as text.
 
@@ -59,7 +58,7 @@ from leaf.source.structure import (
     source_index,
     splice,
 )
-from leaf.source.styles import rewrite_css
+from leaf.source.styles import CssReading, read_css, rewrite_css
 
 # From a page-local URL (path and suffix) to its delivery URL, or None if unavailable.
 Address = Callable[[str], str | None]
@@ -165,19 +164,9 @@ def _rebase(reference: str, base: str, address: Address) -> str | None:
     return address(quote(path, safe="/") + suffix)
 
 
-def rebase_css(
-    source: str, base: str, address: Address, *, declarations: bool = False
-) -> str:
-    """Re-address every URL a stylesheet at `base` loads, the rest byte-for-byte.
-
-    Cheap for a sheet read before at any address: `rewrite_css` keeps each sheet's
-    parse by its text.
-    """
-    return rewrite_css(
-        source,
-        lambda reference: _rebase(reference, base, address),
-        declarations=declarations,
-    )
+def rebase_css(sheet: CssReading, base: str, address: Address) -> str:
+    """Re-address every URL a stylesheet at `base` loads, the rest byte-for-byte."""
+    return rewrite_css(sheet, lambda reference: _rebase(reference, base, address))
 
 
 def rebase_module(data: bytes, base: str, address: Address) -> bytes:
@@ -300,7 +289,7 @@ def rebase_document(
             continue
         for name, value in attrs.items():
             if name == "style":
-                delivered = rebase_css(value, "/index.html", address, declarations=True)
+                delivered = rebase_css(read_css(value, True), "/index.html", address)
             elif tag == "script" and name == "src":
                 delivered = rebase(value)
             elif tag == "template" and name == "shadowrootmode":
@@ -323,7 +312,7 @@ def rebase_document(
             end = index(location.end_tag.start_line, location.end_tag.start_col)
             body = source[start:end]
             if tag == "style":
-                delivered = rebase_css(body, "/index.html", address)
+                delivered = rebase_css(read_css(body), "/index.html", address)
             elif script_kind(attrs) in {"module", "classic"} and not attrs.get("src"):
                 delivered = rebase_module(
                     body.encode("utf-8"), "/index.html", address
@@ -463,9 +452,7 @@ def deliver_resource(
         )
     if resource.mime == "text/css":
         return Resource(
-            rebase_css(resource.data.decode("utf-8"), logical_path, address).encode(
-                "utf-8"
-            ),
+            rebase_css(resource.css, logical_path, address).encode("utf-8"),
             resource.mime,
         )
     return resource
@@ -548,7 +535,7 @@ def delivery_sheets(
     """
 
     def text(path, address=address):
-        return rebase_css(resources[path].data.decode("utf-8"), path, address)
+        return rebase_css(resources[path].css, path, address)
 
     def inline(path):
         resource = resources[unquote(path)]
@@ -631,6 +618,9 @@ class Delivery:
     # version, and each immutable revision all serve it, and the page root stands for
     # them. Relative to the delivery, which has no origin to know.
     page_root: str | None = None
+    # Keeps the previous page on screen until the runtime entry runs, in browsers that
+    # support `blocking="render"`.
+    holds_previous_page: bool = False
     html_attributes: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -689,7 +679,7 @@ def compose_document(
         annotation_theme = rebase_css(
             resources[
                 "/runtime/annotations/annotation-overlay/annotation-theme.css"
-            ].data.decode("utf-8"),
+            ].css,
             "/runtime/annotations/annotation-overlay/annotation-theme.css",
             delivery.address,
         )
@@ -733,7 +723,14 @@ def compose_document(
         )
         + delivery.head
         + (
-            runtime_element("script", {"type": "module", "src": entry})
+            runtime_element(
+                "script",
+                {
+                    "type": "module",
+                    "src": entry,
+                    "blocking": "render" if delivery.holds_previous_page else None,
+                },
+            )
             if (entry := delivery.address("/leaf.js")) is not None
             else ""
         )

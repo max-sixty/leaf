@@ -46,19 +46,17 @@
   color: var(--lf-muted);
   cursor: pointer;
   user-select: none;
-  padding-block: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
-  padding-inline: var(--lf-control-pad);
   white-space: inherit;
   background-color: #0000;
   border: 1px solid #0000;
   justify-content: center;
   align-items: center;
+  padding-block-start: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-block-end: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-inline-start: var(--lf-control-pad);
+  padding-inline-end: var(--lf-control-pad);
   text-decoration: none;
   display: inline-block;
-}
-
-:where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"])) {
-  text-align: start;
 }
 
 :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]) {
@@ -179,10 +177,12 @@
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
   float: inline-start;
-  margin-block: max(0px, (1lh - var(--lf-choice-mark)) / 2);
-  margin-inline: 0 var(--lf-choice-gap);
   font-size: inherit;
   line-height: inherit;
+  margin-block-start: max(0px, (1lh - var(--lf-choice-mark)) / 2);
+  margin-block-end: max(0px, (1lh - var(--lf-choice-mark)) / 2);
+  margin-inline-start: 0;
+  margin-inline-end: var(--lf-choice-gap);
 }
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"]):disabled) {
@@ -282,7 +282,8 @@
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
   padding: var(--lf-sp-1) 0;
-  margin-block: var(--lf-sp-1);
+  margin-block-start: var(--lf-sp-1);
+  margin-block-end: var(--lf-sp-1);
 }
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) :where(option) {
@@ -365,6 +366,8 @@ kbd {
   padding: var(--lf-code-inline-pad);
   font-size: var(--lf-code-inline-size);
   font-family: var(--lf-mono);
+  direction: ltr;
+  unicode-bidi: isolate;
   box-decoration-break: slice;
 }
 
@@ -394,6 +397,10 @@ pre:has( > code) {
   color: var(--lf-code-ink);
   font-variant-ligatures: none;
   overflow: auto hidden;
+}
+
+pre:has( > code):where(:not([dir])) {
+  direction: ltr;
 }
 
 @media screen {
@@ -447,8 +454,9 @@ a {
 
 /* A table's columns hold what is in them, and the space between two of them is
  * one gutter wide. display:block shrink-wraps the grid inside a block box so a table
- * takes the measure only when its content asks for it, wraps its cells when the content
- * asks for more, and scrolls inside itself when even wrapping can't fit. */
+ * takes the measure only when its content asks for it, wraps its cells, all but a
+ * right-aligned figure's, when the content asks for more, and scrolls inside itself when
+ * even wrapping can't fit. */
 table {
   display: block;
   overflow: auto hidden;
@@ -486,6 +494,8 @@ caption {
   position: sticky;
   --lf-head-inset: 0px;
   inset-inline: 0;
+  box-sizing: border-box;
+  padding-inline-end: var(--lf-more-fade, 24px);
 }
 
 /* The marks of a row or a cell stand inside its own box so the scrolling table never
@@ -525,6 +535,10 @@ td {
 th:where(:not([align])),
 td:where(:not([align])) {
   text-align: start;
+}
+
+td[align="right"] {
+  white-space: nowrap;
 }
 
 
@@ -713,6 +727,11 @@ summary {
   font-weight: 600;
   font-size: var(--lf-t-5);
 }
+@media screen and (pointer: coarse) {
+  summary {
+    min-block-size: var(--lf-aim-floor);
+  }
+}
 
 dl {
   margin: 10px 0;
@@ -810,7 +829,8 @@ td {
 @media screen and (width <= 40rem) {
   th,
   td {
-    padding-inline: var(--lf-sp-2);
+    padding-inline-start: var(--lf-sp-2);
+    padding-inline-end: var(--lf-sp-2);
   }
 }
 
@@ -859,6 +879,10 @@ pre {
   font-family: var(--lf-mono);
   color: var(--lf-code-ink);
   font-variant-ligatures: none;
+}
+
+pre:where(:not([dir])) {
+  direction: ltr;
 }
 
 /* A code block keeps room under its content for an overlay scrollbar's track. */

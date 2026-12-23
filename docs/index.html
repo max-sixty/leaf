@@ -127,8 +127,9 @@
           </p>
           <p id="try-data">
             You usually lose your copy when you quit the browser, or sooner if Leaf is
-            updated. leaf.page still stores it, with no end date, and logs what you do
-            here for up to seven days. The demo agent uses OpenAI’s models.
+            updated. leaf.page still stores it, with no end date, and keeps a record of
+            what you do here for up to three months. The demo agent uses OpenAI’s
+            models.
           </p>
         </div>
       </section>
@@ -136,6 +137,32 @@
       <section id="range">
         <h2>Example pages</h2>
         <ul class="home-examples" id="example-pages">
+          <li id="example-review-a-plan">
+            <a href="/examples/review-a-plan/">
+              <img
+                alt="An agent’s plan for letting people delete their own account, step by step."
+                loading="lazy"
+              />
+              <strong>Review a plan</strong>
+              <span
+                >Comment on any step of a coding plan, and the agent rewrites it while
+                you read.</span
+              >
+            </a>
+          </li>
+          <li id="example-pr-walkthrough">
+            <a href="/examples/pr-walkthrough/">
+              <img
+                alt="A pull request with its findings above and the decision to approve it below."
+                loading="lazy"
+              />
+              <strong>Review code</strong>
+              <span
+                >Read the findings on a 46-file pull request, comment on its diff, and
+                approve it.</span
+              >
+            </a>
+          </li>
           <li id="example-data-explorer">
             <a href="/examples/data-explorer/">
               <img
@@ -159,32 +186,6 @@
               <span
                 >Move the sliders on two notification designs, then send the agent your
                 settings.</span
-              >
-            </a>
-          </li>
-          <li id="example-live-progress">
-            <a href="/examples/live-progress/">
-              <img
-                alt="A release paused at 25% of traffic, with its checks, steps and the decision to roll back or hold."
-                loading="lazy"
-              />
-              <strong>Follow a release</strong>
-              <span
-                >See which checks pass while a rollout is paused at 25%, then roll back
-                or hold.</span
-              >
-            </a>
-          </li>
-          <li id="example-pr-walkthrough">
-            <a href="/examples/pr-walkthrough/">
-              <img
-                alt="A pull request with its findings above and the decision to approve it below."
-                loading="lazy"
-              />
-              <strong>Review code</strong>
-              <span
-                >Read the findings on a 46-file pull request, comment on its diff, and
-                approve it.</span
               >
             </a>
           </li>
@@ -226,11 +227,12 @@
             <h3>Codex</h3>
             <pre
               id="codex-install"
-            ><code class="language-bash">git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
-codex plugin marketplace add ~/.codex/leaf
+            ><code class="language-bash">mkdir -p ~/.codex/leaf &amp;&amp; curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf leaf-main &amp;&amp;
+codex plugin marketplace add ~/.codex/leaf &amp;&amp;
 codex plugin add leaf@leaf</code></pre>
             <p id="codex-trust">
-              When Codex next starts, choose “Trust all and continue”.
+              When Codex next starts, choose “Trust all and continue”, so that Leaf’s
+              hooks can pass your comments to the agent while it works.
             </p>
           </div>
           <div>
@@ -242,10 +244,16 @@ codex plugin add leaf@leaf</code></pre>
         </div>
         <p id="first-invocation">
           Then ask your agent: “Use Leaf to suggest three improvements to this project,
-          and let me pick one.” It writes a page and gives you the link, served from
+          and do the one I pick.” It writes a page and gives you the link, served from
           your machine. See
           <a href="/how-it-works/#harnesses"
             >how Claude Code, Codex and Antigravity differ</a
+          >.
+        </p>
+        <p id="before">
+          Before you install, see
+          <a href="/how-it-works/#before"
+            >when your agent opens a page, what a page costs and who can see it</a
           >.
         </p>
       </section>

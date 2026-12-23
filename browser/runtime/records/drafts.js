@@ -32,7 +32,8 @@
    didn't land, as while the server is out of reach, stay in the tab and go again
    whenever the page's news arrives and at each tick of its clock (`catchUp`,
    host/state-feed.js), and leaving the page before they land asks first
-   (`beforeunload`), as it does over a comment's drawing. The server's store names itself, and within
+   (`beforeunload`), as it does over a comment's drawing, and over a gesture the log has
+   yet to answer for. The server's store names itself, and within
    one store nothing this document heard goes back (`drafts.py`). A store that
    replaced the one this document heard from, as a new leaf.page release starts one,
    gets this document's words: alone where it holds nothing for their draft, and
@@ -95,9 +96,8 @@
    words were sent.
 
    The anchored comment box keys drafts by anchor, not by one global slot. Its
-   record carries the anchor, mode, drawing and last-touch time. Startup reopens
-   the most recently touched draft. Different passages may therefore hold independent
-   unfinished comments.
+   record carries the anchor, mode, drawing and last-touch time. Different passages may
+   therefore hold independent unfinished comments.
 
    An `lf-draft` editor is a live gesture. Its words are the editor's and this store's,
    never the widget's reading: remote edits and refusal correction draw the saved body
@@ -139,6 +139,7 @@ import { tabValue, writingEntry } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
+import { sendingAtom } from "../state/semantic-state.js";
 import { readNavigationKind } from "./document-arrival.js";
 import {
   createStateAtom,
@@ -554,7 +555,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         Effect.gen(function* () {
           const payload = yield* executeHttp(
             config.pageUrl("api/drafts"),
-            { headers: serverClient.layerHeaders() },
+            { headers: serverClient.documentHeaders() },
             (response) =>
               Effect.gen(function* () {
                 if (!serverClient.admitResponse(response)) {
@@ -571,7 +572,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
                   response.json(),
                 ))                 ;
               }),
-          );
+          ).pipe(serverClient.whileAnswering);
           yield* Effect.sync(() => hearReading(payload, flushWaiting));
         }).pipe(
           Effect.repeat({
@@ -594,7 +595,9 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
           config.pageUrl("api/draft"),
           {
             method: "POST",
-            headers: serverClient.layerHeaders({ "Content-Type": "application/json" }),
+            headers: serverClient.documentHeaders({
+              "Content-Type": "application/json",
+            }),
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),
@@ -618,7 +621,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
                 response.json(),
               ))                      ;
             }),
-        );
+        ).pipe(serverClient.whileAnswering);
 
       // The writes of each draft go to the server one at a time: words typed while one is
       // out wait behind it, the latest in place of any that waited before them, so a
@@ -679,18 +682,20 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         if (news && news.version !== 0 && behind(news)) readDraftsInLayer();
       };
 
-      // Leaving asks over words that no write will land. A write still out may land
-      // them, but not once the page is reloading onto its server's new delivery, since
+      // Leaving asks while the log has yet to answer for a gesture, which only this
+      // document holds, and over words that no write will land. A write still out may
+      // land them, but not once the page is reloading onto its server's new delivery, since
       // the page then refuses every answer, including that write's
       // (transport/server-client.js, `admitted`).
       const onBeforeUnload = (event                   ) => {
         if (serverClient.takeLeafUnload()) return;
+        if (registry.get(sendingAtom).length) return event.preventDefault();
         const reloading = serverClient.deliveryReloading();
         const stranded = [...draftCache].some(
           ([ctx, { pending }]) =>
             pending &&
             (reloading || !FiberMap.hasUnsafe(writeMap, ctx)) &&
-            holdsWork(unsettledDraftRecord(ctx)),
+            draftHoldsWork(ctx),
         );
         if (stranded) event.preventDefault();
       };
@@ -886,7 +891,7 @@ export const widgetDraft = (widget        , verb        ) => `widget:${verb}:${w
 // keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
 // passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
 // now. DRAFT_FORMAT identifies the record's complete current shape, which
-// `anchoredCommentBoxRecord` checks before restoring its box.
+// `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor                      ) =>
   commentContext(anchorKey(anchor));
 export const anchoredCommentBoxPayload = (
@@ -1106,7 +1111,6 @@ export function moveDraft(from        , to        , text        )               
   return activeDraftRecord(to)?.text ?? text;
 }
 export const loadDraft = (ctx        ) => activeDraftRecord(ctx);
-export const draftContexts = () => [...draftCache.keys()];
 
 
 
@@ -1143,6 +1147,7 @@ const field = (payload                          , key        ) =>
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record                    ) =>
   Boolean(record?.text.trim() || draftDrawing(record?.payload));
+export const draftHoldsWork = (ctx        ) => holdsWork(unsettledDraftRecord(ctx));
 const listsAlike = (was                          , now                          ) =>
   LISTED.every((key) => alike(field(was, key), field(now, key)));
 function listDraft(ctx        ) {
@@ -1312,7 +1317,7 @@ export const keepWritingPlace = (place                               ) => {
 };
 // Remove `ctx` from the writing-place stack (when `attempt` is given, only an entry
 // bound to that attempt), falling back to the latest earlier place whose draft still
-// holds the user's work (`holdsWork`).
+// holds the user's work (`draftHoldsWork`).
 export function dropWritingPlace(ctx        , attempt         ) {
   const places = writingPlaces.peek();
   const matches = (place              ) =>
@@ -1320,9 +1325,7 @@ export function dropWritingPlace(ctx        , attempt         ) {
   const kept = places.filter((place) => !matches(place));
   if (kept.length === places.length) return;
   if (places[0] && matches(places[0])) {
-    const fallback = kept.findIndex(({ context }) =>
-      holdsWork(unsettledDraftRecord(context)),
-    );
+    const fallback = kept.findIndex(({ context }) => draftHoldsWork(context));
     writingPlaces.set(fallback === -1 ? [] : kept.slice(fallback));
     return;
   }

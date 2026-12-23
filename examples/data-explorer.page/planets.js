@@ -126,6 +126,19 @@ const binOf = ({ edges }, value) => {
   return at;
 };
 
+// Where a value stands along its field's bins, and the value at such a place: a whole
+// number is an edge, and a fraction is that far from one edge to the next. A value past
+// either end carries on the end bin's scale.
+const placeOf = ({ edges }, value) => {
+  const at = binOf({ edges }, value);
+  return at + Math.log(value / edges[at]) / Math.log(edges[at + 1] / edges[at]);
+};
+const valueAt = ({ edges }, place) => {
+  const at = Math.min(edges.length - 2, Math.max(0, Math.floor(place)));
+  const value = edges[at] * (edges[at + 1] / edges[at]) ** (place - at);
+  return Number(value.toPrecision(4));
+};
+
 /** Each row with its bin in every range and its value in every facet. */
 export const prepare = (rows) =>
   rows.map((row) => ({
@@ -137,7 +150,8 @@ export const prepare = (rows) =>
   }));
 
 /** No filter on: a run of bins `[first, last]` or null for each range, the chosen values
- *  of each facet, and words a name holds. */
+ *  of each facet, and words a name holds. An end that falls within a bin is a fraction,
+ *  and a first of 0 or a last of the last bin takes in every value past it. */
 export const NONE = {
   ranges: RANGES.map(() => null),
   facets: FACETS.map(() => []),
@@ -148,8 +162,12 @@ export const NONE = {
 const testsOf = (filters) => {
   const tests = new Map();
   filters.ranges.forEach((run, at) => {
-    if (run)
-      tests.set(RANGES[at].key, ({ bins }) => bins[at] >= run[0] && bins[at] <= run[1]);
+    if (!run) return;
+    const { key, column, edges } = RANGES[at];
+    const low = run[0] ? valueAt(RANGES[at], run[0]) : -Infinity;
+    const high =
+      run[1] === edges.length - 2 ? Infinity : valueAt(RANGES[at], run[1] + 1);
+    tests.set(key, ({ row }) => row[column] >= low && row[column] < high);
   });
   filters.facets.forEach((chosen, at) => {
     if (chosen.length)
@@ -202,15 +220,13 @@ export function read(planets, filters) {
 }
 
 /** A run of bins in the reader's words, such as `0.8–1.25`, `up to 100` or `2020–2026`. */
-export function runWords({ edges, whole }, [first, last]) {
-  if (whole)
-    return first === last
-      ? String(edges[first])
-      : `${edges[first]}–${edges[last + 1] - 1}`;
-  if (first === 0 && last === edges.length - 2) return "any";
-  if (first === 0) return `up to ${grouped(edges[last + 1])}`;
-  if (last === edges.length - 2) return `over ${grouped(edges[first])}`;
-  return `${grouped(edges[first])}–${grouped(edges[last + 1])}`;
+export function runWords(range, [first, last]) {
+  const low = valueAt(range, first);
+  const high = valueAt(range, last + 1);
+  if (range.whole) return low === high - 1 ? String(low) : `${low}–${high - 1}`;
+  const open = last === range.edges.length - 2;
+  if (first === 0) return open ? "any" : `up to ${grouped(high)}`;
+  return open ? `over ${grouped(low)}` : `${grouped(low)}–${grouped(high)}`;
 }
 
 /** Each filter that is on, in the order the fields stand: its key and its words. */
@@ -296,7 +312,7 @@ export function nearest(filters, { counts, without }) {
     const above = bars.findIndex((n, bin) => n && bin > run[1]);
     if (below < 0 && above < 0) return;
     const down = above < 0 || (below >= 0 && run[0] - below < above - run[1]);
-    const wider = down ? [below, run[1]] : [run[0], above];
+    const wider = down ? [below, Math.ceil(run[1])] : [Math.floor(run[0]), above];
     const next = withRun(filters, at, wider);
     const range = RANGES[at];
     changes.push({
@@ -326,21 +342,18 @@ export function spell(filters) {
   filters.ranges.forEach((run, at) => {
     if (!run) return;
     const { key, edges, whole } = RANGES[at];
-    const low = run[0] === 0 ? "" : edges[run[0]];
+    const low = run[0] === 0 ? "" : valueAt(RANGES[at], run[0]);
     const high =
       run[1] === edges.length - 2
         ? ""
-        : whole
-          ? edges[run[1] + 1] - 1
-          : edges[run[1] + 1];
+        : valueAt(RANGES[at], run[1] + 1) - (whole ? 1 : 0);
     parts.push(`${key}=${low}..${high}`);
   });
   if (filters.name.trim()) parts.push(`name=${filters.name.trim()}`);
   return parts.join("&") || ALL;
 }
 
-/** The filters a spelling names, or null where it names none. A bound between two edges
- *  takes the nearest. */
+/** The filters a spelling names, or null where it names none. */
 export function parse(spelling) {
   if (spelling === ALL) return NONE;
   // The name runs from its key to the end.
@@ -360,23 +373,16 @@ export function parse(spelling) {
       if (chosen.includes(-1)) return null;
       filters = { ...filters, facets: filters.facets.with(FACET.get(key), chosen) };
     } else if (RANGE.has(key)) {
-      const { edges, whole } = RANGES[RANGE.get(key)];
-      const [low, high, more] = value.split("..");
-      if (high === undefined || more !== undefined) return null;
-      const nearest = (bound) => {
-        const scale = whole ? Number : Math.log;
-        const off = (edge) => Math.abs(scale(edge) - scale(Number(bound)));
-        return edges.reduce(
-          (best, edge, i) => (off(edge) < off(edges[best]) ? i : best),
-          0,
-        );
-      };
-      const first = low === "" ? 0 : nearest(low);
-      const last =
-        high === "" ? edges.length - 2 : nearest(whole ? Number(high) + 1 : high) - 1;
-      if (Number.isNaN(Number(low)) || Number.isNaN(Number(high)) || last < first)
-        return null;
-      filters = withRun(filters, RANGE.get(key), [first, last]);
+      const range = RANGES[RANGE.get(key)];
+      const ends = value.split("..");
+      if (ends.length !== 2) return null;
+      const [low, high] =
+        !ends.includes("") && Number(ends[0]) > Number(ends[1]) ? ends.reverse() : ends;
+      const past = Number(high) + (range.whole ? 1 : 0);
+      if (!(high === "" || Number(low) < past)) return null;
+      const first = low === "" ? 0 : placeOf(range, Number(low));
+      const end = high === "" ? range.edges.length - 1 : placeOf(range, past);
+      filters = withRun(filters, RANGE.get(key), [first, end - 1]);
     } else return null;
   }
   return filters;

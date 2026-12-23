@@ -67,7 +67,8 @@ main :is(h1, h2, h3) {
 }
 #lab input[type="range"] {
   width: 100%;
-  margin-block: var(--lf-sp-1) 0;
+  min-height: 2rem;
+  margin-block: 0;
   accent-color: var(--extreme);
 }
 #lab fieldset label {
@@ -252,4 +253,15 @@ main :is(h1, h2, h3) {
   background: var(--lf-card);
   color: var(--lf-ink);
   font: var(--lf-t-4) / 1.5 var(--lf-serif);
+}
+
+#quiz form > button {
+  margin-block-start: var(--lf-sp-2);
+  border: 1px solid var(--lf-accent);
+  background: var(--lf-accent);
+  color: var(--lf-card);
+}
+#quiz form > button[data-lf-playground-submit="chosen"] {
+  background: transparent;
+  color: var(--lf-accent);
 }

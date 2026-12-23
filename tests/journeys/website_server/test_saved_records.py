@@ -102,6 +102,15 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
                 "text": "Retain this reply",
             },
         )
+        append_command(
+            private,
+            {
+                "kind": "task_status",
+                "author": "agent",
+                "item": chosen["id"],
+                "state": "done",
+            },
+        )
         with (
             PageTransaction(private) as page,
             receive_batch(page, {"events": [chosen, comment, reply]}, session_id=None),
@@ -133,12 +142,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
             request = urllib.request.Request(
                 f"http://127.0.0.1:{httpd.server_address[1]}/example/api/media",
                 data=media,
-                headers={
-                    "Content-Type": "image/png",
-                    "Leaf-Layer": page_layer(private, latest_revision(private))[
-                        "identity"
-                    ],
-                },
+                headers={"Content-Type": "image/png"},
             )
             with urllib.request.urlopen(request) as response:
                 media_answer = json.load(response)
@@ -283,6 +287,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
         entry = manifest["pages"]["/example"]
         entry["assets"] = f"/_leaf-release/{release}/example"
         entry["revisions"] = [revision_path(page, 1).stem]
+        entry["layer"] = page_layer(page, 1)["identity"]
         manifest_path.write_text(json.dumps(manifest))
         return site, entry
 
@@ -383,7 +388,10 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
     write_manifest(site, {"/example": ("page", "example")})
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
-    manifest["pages"]["/example"]["revisions"] = [revision_path(private, 1).stem]
+    manifest["pages"]["/example"].update(
+        revisions=[revision_path(private, 1).stem],
+        layer=page_layer(private, 1)["identity"],
+    )
     manifest_path.write_text(json.dumps(manifest))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)

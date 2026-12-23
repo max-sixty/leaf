@@ -10,18 +10,20 @@
  * A fresh-document install is a reload, and every reload, the user's own or one Leaf
  * asks for (transport/server-client.js, `reloadDocument`) for an update, a revision it
  * can't patch in place or startup recovery, lands from the one checkpoint the entry
- * keeps (records/history.js, `beginArrival`): the page's place, the thread view and
- * where they were in it, which reader the margin's rule opens it in where its passage
- * is gone (records/thread/address.js, `claim`), the panel's list, focus with its caret,
- * the selection, and the values typed into authored controls and their disclosures,
- * but for a control the user has changed since the document started. What the
- * checkpoint doesn't hold, a reload loses whoever asked for it: a reading region's
- * own place, an open popover, the comparison, the pointer's place and a resolved
- * thread's reply session (the maintainer's pick).
+ * keeps (records/history.js, `beginArrival`): the view an in-place patch restores
+ * (`captureView`), the thread view and where they were in it, which reader the margin's
+ * rule opens it in where its passage is gone (records/thread/address.js, `claim`), the
+ * panel's list, focus with its caret, the selection, and the values typed into authored
+ * controls and their disclosures, but for a control the user has changed since the
+ * document started. What the checkpoint doesn't hold, a reload loses whoever asked for
+ * it: an open popover, the comparison, the pointer's place and a resolved thread's
+ * reply session (the maintainer's pick).
  *
- * An in-place patch is no navigation, so it restores the page's
- * place, the margin's and the panel's thread location, focus, and the selected
- * question by id itself; it gives an unnamed replaced control no guessed focus.
+ * An in-place patch is no navigation, so it restores the page's place, focus, and the
+ * selected question by id itself; it gives an unnamed replaced control no guessed focus.
+ * The open thread, and the user's place and reply in it, are the thread opening's,
+ * which outlives the patch (records/thread/destination.js; features/thread-routes.js,
+ * passive moves).
  *
  * `captureView` records a place (readings/reading-place.js) for the page and each
  * reading region, and the decision landmark. `restoreView` returns the user to them.
@@ -37,7 +39,6 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonLoad`).
  */
-import { UserInputs } from "../dom/user-inputs.js";
 import {
   afterSettling,
   observePreparations,
@@ -112,7 +113,7 @@ import {
 
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { keepTyped, restoreCarry } from "../records/carry.js";
+import { fieldFor, keepTyped, restoreCarry } from "../records/carry.js";
 
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
@@ -125,37 +126,35 @@ import {
 } from "../records/draft-editors.js";
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 
-import { heldThread, replyDestination } from "../records/thread/focus.js";
-import { placeAgain } from "../records/thread/anchor-placement.js";
-import { readAtom, stateOf } from "../base/state-atom.js";
-import { drawnThreadId } from "../records/thread/selectors.js";
+import {                readAtom, stateOf } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
+import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
-import { ServerClient } from "../transport/server-client.js";
-import { EditorSessions } from "../records/editor-sessions.js";
-import { getService } from "../base/document-context.js";
+
+
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
 
 
 
-
-
-
-
-
-
-
 export function createVersionContinuity({
-  openThread,
-  captureQuestionCurrentLocation,
-  restoreQuestionCurrentLocation,
+  host: { captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
+  serverClient,
+  edited,
+  signal,
 }
 
 
 
+
+
+
  ) {
+  // A watcher continuity starts stands until its scope closes (`signal`).
+  const whileOpen = (remove               ) =>
+    signal.addEventListener("abort", remove, { once: true });
+
   // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
   const savedViews = stateOf(tabValue("lf-view"));
 
@@ -165,15 +164,14 @@ export function createVersionContinuity({
   let departing = (held          )           => held;
 
   // Patch against the authored baselines. Retained nodes keep their live state;
-  // replacement nodes recover eligible state through carry and question restoration.
+  // replacement nodes recover eligible state through carry and question restoration. A
+  // thread's reply is the thread opening's: the opening outlives the revision, and a
+  // user writing in a box the revision took away goes on where the thread is drawn now
+  // (features/thread-routes.js, passive moves).
   function captureEditingContinuity() {
     const draftEditing = captureDraftEditing();
     return {
-      draftEditing,
-      replyThread: draftEditing?.mirrored ? drawnThreadId(heldThread(readAtom)) : null,
-      // A replaced reply box takes focus back either way, but is brought into view only
-      // where it was where the user is (readings/user-place.js, `focusPlace`).
-      replyInView: focusPlace() !== null,
+      draftEditing: draftEditing?.mirrored ? null : draftEditing,
       // Question location is the fallback for unnamed controls. An exact editor already
       // has a replacement identity, so its parent question does not also own focus.
       questionCurrentLocation: draftEditing ? null : captureQuestionCurrentLocation(),
@@ -187,7 +185,7 @@ export function createVersionContinuity({
     try {
       await land();
     } catch (error) {
-      getService(ServerClient).reportPageError(error, `Revision continuity failed`);
+      serverClient.reportPageError(error, `Revision continuity failed`);
     }
   }
 
@@ -196,8 +194,7 @@ export function createVersionContinuity({
     currentIntent            ,
   ) {
     if (!currentIntent()) return;
-    const { draftEditing, replyThread, replyInView, questionCurrentLocation } =
-      continuity;
+    const { draftEditing, questionCurrentLocation } = continuity;
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),
     );
@@ -207,41 +204,9 @@ export function createVersionContinuity({
     );
     if (!mayRestore()) return;
     if (restoreDraftEditing(draftEditing, focused(readAtom))) return;
-    const input = replyThread
-      ? await continueReply(draftEditing.context, async () => {
-          // Mechanical recovery changes which settled discussion currently stands.
-          // Placement places that writing before its route reads where the thread
-          // stands (records/thread/anchor-placement.js, `placeAgain`).
-          placeAgain();
-          return mayRestore()
-            ? replyDestination(replyThread, openThread, mayRestore, {
-                scroll: replyInView,
-              })
-            : null;
-        })
-      : draftEditingDestination(draftEditing, mayRestore.handoff);
-    if (!replyThread && input)
-      mayRestore.handoff(() => focusDestination(input, "return"));
+    const input = draftEditingDestination(draftEditing, mayRestore.handoff);
+    if (input) mayRestore.handoff(() => focusDestination(input, "return"));
     if (mayRestore()) restoreDraftEditing(draftEditing, input);
-  }
-
-  // A revision carries the reply the user was writing: their writing there stands
-  // through the route's awaited landing (records/editor-sessions.js, `engage`), then
-  // goes on where a box presents the reply, and ends where none does.
-  async function continueReply(context        , land                               ) {
-    const sessions = getService(EditorSessions);
-    const begunHere = !sessions.engaged(context);
-    if (begunHere) sessions.engage(context);
-    try {
-      return await land();
-    } finally {
-      if (
-        begunHere &&
-        sessions.engaged(context) &&
-        !sessions.field(context)?.isConnected
-      )
-        sessions.end(context);
-    }
   }
 
   // ---------- reading continuity across a replacement ----------
@@ -253,24 +218,22 @@ export function createVersionContinuity({
   function captureView()               {
     dropGonePlaces();
     const active = activeReadingRegion(readingRegions());
-    const view               = {
-      page: capturePlace(null),
-      revision: runtime.currentRevision,
-      activeRegion: active?.id,
-      regions: Object.fromEntries(
-        [...places].flatMap(([id, { reading }]) =>
-          id === PAGE ? [] : [[id, reading]],
-        ),
-      ),
-    };
+    const regions                               = Object.fromEntries(
+      [...places].flatMap(([id, { reading }]) => (id === PAGE ? [] : [[id, reading]])),
+    );
     for (const region of readingRegions()) {
       if (!shownRegionBounds(region)) continue;
       if (regionScrollBehavior(region) !== "bounded" && region.id !== active?.id)
         continue;
       const reading = capturePlace(region);
-      if (reading) view.regions[region.id] = reading;
+      if (reading) regions[region.id] = reading;
     }
-    return view;
+    return {
+      page: capturePlace(null),
+      revision: runtime.currentRevision,
+      activeRegion: active?.id,
+      regions,
+    };
   }
 
   function restoreView(view              , currentIntent            ) {
@@ -287,7 +250,7 @@ export function createVersionContinuity({
     const activePlace = active
       ? {
           region: active,
-          reading: view.regions[active.id],
+          reading: view.regions?.[active.id],
           box: effectiveScroller(active),
         }
       : null;
@@ -318,7 +281,17 @@ export function createVersionContinuity({
     }
     for (const [id, reading] of Object.entries(view.regions ?? {})) {
       const region = regions.get(id);
-      if (!region || !shownRegionBounds(region)) continue;
+      if (!region) continue;
+      if (!shownRegionBounds(region)) {
+        if (!places.get(id)?.at)
+          places.set(id, {
+            reading,
+            at: 0,
+            choices: scrollChoices(),
+            inputs: inputCount(),
+          });
+        continue;
+      }
       const box = effectiveScroller(region);
       if (restored.has(box)) continue;
       if (!hasLandmark(reading) && !rawOffsetFits(reading, box)) continue;
@@ -668,16 +641,17 @@ export function createVersionContinuity({
   const SETTLING = 12;
   const SETTLING_MS = 1000;
   let closeWindow = () => {};
-  // Heard from the controller's start, since a preparation reports its end only to
+  // Heard from the service's start, since a preparation reports its end only to
   // those who heard it begin, and one a width change sets going can begin before the
   // shift that opens the window is announced.
   let preparation                                    = () => {};
-  observePreparations((phase) => preparation(phase));
+  whileOpen(observePreparations((phase) => preparation(phase)));
   const stopReapplying = () => {
     reapply?.disconnect();
     reapply = null;
     closeWindow();
   };
+  whileOpen(stopReapplying);
   const releaseHolds = () => {
     holds.clear();
     stopReapplying();
@@ -885,11 +859,8 @@ export function createVersionContinuity({
         : null;
   }
 
-  let readingContinuityInstalled = false;
   function installReadingContinuity() {
-    if (readingContinuityInstalled) return;
-    readingContinuityInstalled = true;
-    watchReadingRegionTransitions(readingRegionTransition);
+    whileOpen(watchReadingRegionTransitions(readingRegionTransition));
     // A scroll is recorded on the first frame no scroll event reached: a long page is
     // read once a gesture rather than each frame. `scrollend` would say the same, but
     // Chrome holds it for a wheel until its gesture times out, past a resize that soon.
@@ -913,21 +884,28 @@ export function createVersionContinuity({
       resting = true;
       rest(scrolls);
     };
-    document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+    document.addEventListener("scroll", scrolled, {
+      capture: true,
+      passive: true,
+      signal,
+    });
     // A scroll's end is the reader's choice (dom/scrolling.js), and a place taken before it
     // would read as older than that choice. WebKit, and Chromium for touch, end a scroll
     // frames after its last scroll event, so the end takes a place of its own. Like the
     // scroll listener above, it reads the document's own scrollers.
-    watchScrollEnds((box) => {
-      if (box.getRootNode() !== document) return;
-      const written = writing.get(box);
-      if (written !== undefined) {
-        if (!inputSince(box, written)) ownEnd.set(box, scrollChoices());
-        writing.delete(box);
-      }
-      nextRender(() => recordPlaces([box]));
-    });
-    for (const type of ["popstate", "hashchange"]) addEventListener(type, releaseHolds);
+    whileOpen(
+      watchScrollEnds((box) => {
+        if (box.getRootNode() !== document) return;
+        const written = writing.get(box);
+        if (written !== undefined) {
+          if (!inputSince(box, written)) ownEnd.set(box, scrollChoices());
+          writing.delete(box);
+        }
+        nextRender(() => recordPlaces([box]));
+      }),
+    );
+    for (const type of ["popstate", "hashchange"])
+      addEventListener(type, releaseHolds, { signal });
     // Arriving or editing changes the place even when no scroller moves. It is recorded
     // once a frame for each box, after any seat or layout commits, in the latest record's
     // turn: a key and the arrival it makes, or a key and its input, are read there once,
@@ -950,21 +928,24 @@ export function createVersionContinuity({
         }),
       );
     };
-    onCurrentLocation(recordCurrentLocation);
-    onReadingInput(recordCurrentLocation);
+    whileOpen(onCurrentLocation(recordCurrentLocation));
+    whileOpen(onReadingInput(recordCurrentLocation));
     // Caret and selection keys are work in the same focused destination even
     // when they change no text and produce no input or focus event.
-    onUserInput((event) => {
-      if (event.type === "keydown" || event.type === "input") recordCurrentLocation();
-      if (!["wheel", "touchstart", "keydown", "pointerdown"].includes(event.type))
-        return;
-      const at = event.type === "keydown" ? focused(readAtom) : event.composedPath()[0];
-      const element =
-        at instanceof Element ? at : at instanceof Node ? at.parentElement : null;
-      const box = inputScroller(element, event);
-      touched.set(box, inputCount());
-      held(box);
-    });
+    whileOpen(
+      onUserInput((event) => {
+        if (event.type === "keydown" || event.type === "input") recordCurrentLocation();
+        if (!["wheel", "touchstart", "keydown", "pointerdown"].includes(event.type))
+          return;
+        const at =
+          event.type === "keydown" ? focused(readAtom) : event.composedPath()[0];
+        const element =
+          at instanceof Element ? at : at instanceof Node ? at.parentElement : null;
+        const box = inputScroller(element, event);
+        touched.set(box, inputCount());
+        held(box);
+      }),
+    );
     nextRender(() =>
       recordPlaces([
         pageScroller,
@@ -984,7 +965,7 @@ export function createVersionContinuity({
     threadId,
     landAutofocus,
     releaseInitialFocus,
-    wasDraftOpened,
+    get,
   }
 
 
@@ -1087,11 +1068,7 @@ export function createVersionContinuity({
     const landDefaultFocus = () => {
       if (
         !intent() ||
-        !arrival.landsAutofocus(
-          Boolean(aimedAt),
-          runtime.currentRevision,
-          wasDraftOpened?.() ?? false,
-        )
+        !arrival.landsAutofocus(Boolean(aimedAt), runtime.currentRevision)
       )
         return;
       landAutofocus?.();
@@ -1111,18 +1088,19 @@ export function createVersionContinuity({
     // unaddressed page whose native `[autofocus]` already took focus before boot.
     // Decide from the same `arrival.landsAutofocus` rule used at landing time.
     const keepNativeAutofocus =
-      arrival.landsAutofocus(
-        Boolean(fragmentTarget(url.hash)),
-        currentRevision,
-        false,
-      ) && Boolean(focused(readAtom)?.matches("[autofocus]"));
+      arrival.landsAutofocus(Boolean(fragmentTarget(url.hash)), currentRevision) &&
+      Boolean(focused(get)?.matches("[autofocus]"));
     if (!keepNativeAutofocus) releaseInitialFocus?.();
 
     installReadingContinuity();
-    addEventListener("pagehide", () => {
-      if (anchoringIsReady() && !pendingRestoration()?.owes())
-        savedViews.set(captureView());
-    });
+    addEventListener(
+      "pagehide",
+      () => {
+        if (anchoringIsReady() && !pendingRestoration()?.owes())
+          savedViews.set(captureView());
+      },
+      { signal },
+    );
     // The values typed into the page's form and its disclosures come back as the
     // document arrives, under the arrival's one intent (records/history.js,
     // `beginArrival`), from the checkpoint the entry kept. A control the user has
@@ -1136,20 +1114,17 @@ export function createVersionContinuity({
     // A record is older than what the user has typed since the document arrived into the
     // control it names, or into the one that stood for it then, as before a page's own
     // script drew the control anew, so it goes back into neither.
+    const control = (record                          ) =>
+      "words" in record
+        ? fieldFor(get(applicationState.atom), record)
+        : elementById(record.id, pageDocument());
     const first = new Map(
-      (initialCarry ?? []).map((record) => [
-        record,
-        "id" in record ? elementById(record.id, pageDocument()) : null,
-      ]),
+      (initialCarry ?? []).map((record) => [record, control(record)]),
     );
-    const { edited } = getService(UserInputs);
     const unchanged = (records                                       ) =>
       records.filter(
         (record) =>
-          !("id" in record) ||
-          ![first.get(record), elementById(record.id, pageDocument())].some(
-            (node) => node && edited(node),
-          ),
+          ![first.get(record), control(record)].some((node) => node && edited(node)),
       );
     const restoreArrived = () => {
       if (initialCarry)
@@ -1178,26 +1153,24 @@ export function createVersionContinuity({
     };
     // The arrival in order, returning to the entry's record where it calls for it
     // (`returnToRecord`, records/history.js `arrive`).
-    const landArrival = (returnToRecord                     ) =>
+    const landArrival = (returnToRecord                                         ) =>
       landContinuity(async () => {
         // Words the user typed that no control holds now, as where their field's id names
         // none that can hold them, join the page's own draft, unless the user has typed
         // there since (records/carry.js, the header). They go first, so a later step that
         // fails, or a reload during one, leaves them in the draft.
+        const root = get(applicationState.atom);
         keepOnPage(
+          root,
           unchanged(initialCarry ?? []).filter(
             (record)                       =>
-              "words" in record &&
-              !keepTyped(
-                record.words,
-                record.id === undefined ? null : elementById(record.id, pageDocument()),
-              ),
+              "words" in record && !keepTyped(record.words, fieldFor(root, record)),
           ),
         );
         owesWords = false;
         delivered();
         if (!currentIntent()) return;
-        await returnToRecord();
+        await returnToRecord(restoreView);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&

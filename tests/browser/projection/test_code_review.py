@@ -315,7 +315,7 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
     page = open_page(browser, url)
     widget = page.locator("#calls")
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "2 changed roots · 2 added · 2 removed · 6 items"
+        "2 call trees · 2 added · 2 removed · 6 items"
     )
     paths = [entry["tree"]["file"] for entry in capture["trees"]]
     assert page.locator("#patch .lf-diff-head .lf-diff-base").all_inner_texts() == [
@@ -357,6 +357,74 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
             expect(page.locator(".lf-live")).to_have_text(
                 f"Opened {path}:{number} in the exact patch"
             )
+
+
+def test_a_long_call_name_and_its_paths_are_read_whole_on_a_phone(browser, serve):
+    """A root's name and each call's path wrap where they have nowhere to break, so a
+    phone shows every character without a sideways scroll."""
+    word = "settlement_ledger_snapshot_exporter_for_every_region"
+    path = f"services/{word}/adapters/{word}.py"
+    call = {"key": "call", "label": f"{word}()", "status": "added", "children": []}
+    root = {"key": "root", "label": f"{word}(ledger)", "status": "same"}
+    url = serve(
+        leaf_page(
+            "long calls",
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
+            '<lf-diff id="patch" source="patch-data"></lf-diff>',
+        ),
+        packages=("diff",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "calls-data",
+        {
+            "mode": "diff",
+            "from": "main",
+            "to": "head",
+            "trees": [
+                {
+                    "entry": root["label"],
+                    "tree": {
+                        **root,
+                        "file": path,
+                        "line": 7,
+                        "children": [{**call, "file": path, "line": 1234567}],
+                    },
+                }
+            ],
+        },
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "patch-data", {"files": []})
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    calls = open_page(browser, url, context=context).locator("#calls")
+    expect(calls.locator(".lf-call-group-summary .lf-call-body")).to_have_text(
+        root["label"]
+    )
+    expect(calls.locator(".lf-call-location")).to_have_text(
+        [f"{path}:7", f"{path}:1234567"]
+    )
+    cut = calls.locator(
+        ".lf-call-group-summary .lf-call-body, .lf-call-location, .lf-call-group-body"
+    ).evaluate_all("els => els.map(el => el.scrollWidth - el.clientWidth)")
+    assert cut == [0, 0, 0, 0]
+    # Each row of a wrapped name but the last ends where one of its parts does.
+    rows = calls.locator(".lf-call-body, .lf-call-location").evaluate_all(
+        """els => els.map(el => {
+          const at = new Range();
+          const rows = new Map();
+          const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let text = texts.nextNode(); text; text = texts.nextNode())
+            for (let i = 0; i < text.data.length; i++) {
+              at.setStart(text, i);
+              at.setEnd(text, i + 1);
+              const top = Math.round(at.getBoundingClientRect().top);
+              rows.set(top, (rows.get(top) ?? '') + text.data[i]);
+            }
+          return [...rows.values()];
+        })"""
+    )
+    ends = [row.rstrip()[-1] for name in rows for row in name[:-1]]
+    assert ends and set(ends) <= set("_(/"), rows
 
 
 @pytest.mark.parametrize("touch", [False, True])

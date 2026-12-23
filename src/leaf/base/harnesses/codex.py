@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import html
 import json
 import os
+import re
 from datetime import datetime
 from glob import escape
 from pathlib import Path
 
 from leaf.base.codex_transcript import sync_transcript_turn
-from leaf.base.harnesses.base import EnvironmentHarness
+from leaf.base.harnesses.base import EnvironmentHarness, lines_holding
 from leaf.base.leases import adapter_is_live
 from leaf.base.machine import ancestry, process_argv
 from leaf.base.page_memory import Slot
@@ -37,7 +39,8 @@ class CodexHarness(EnvironmentHarness):
     default_agent = "Codex"
     session_variables = ("LEAF_SESSION_ID", "CODEX_THREAD_ID")
     identity_variables = session_variables
-    delivery_ack = "record"
+    delivery_ack = "transcript"
+    adapter = True
     # Codex 0.160.0 spills hook context above 2,500 approximate tokens, counted as
     # ceil(UTF-8 bytes / 4), Stop continuations included, and the preview it
     # shows instead is incomplete JSON.
@@ -81,15 +84,21 @@ class CodexHarness(EnvironmentHarness):
         return {"state": "terminal", "since": since}
 
     def owner(self) -> dict:
-        """CLI sessions live with their nearest Codex ancestor, not the shell
-        running a tool command, which can exit before the session does.
+        """A terminal's session lives with its nearest Codex ancestor, not the shell
+        running a tool command, which can exit before the session does. That is the
+        terminal's own process, or the daemon that terminals share, which reports
+        each session's end through SessionEnd.
 
         Desktop chats share an App Server process and its writer locks, so neither
         identifies one chat's owner. Its validated native transcript survives
         idle instance unloading. Archive moves that file and delete removes it.
         A claim can discover the live transcript before the first Leaf hook runs."""
         if (pid := self.process_pid()) is not None:
-            if "app-server" in (process_argv(pid) or []):
+            argv = process_argv(pid) or []
+            # The daemon listens at `unix://`. So does the server the desktop app starts
+            # over SSH, so such a chat's page stops once the chat has been idle for a
+            # minute, and its next message brings the page back.
+            if "app-server" in argv and "unix://" not in argv:
                 record = session_record(self.session)
                 if not chat_exists(record) and (
                     source := _native_transcript(self.session)
@@ -112,6 +121,10 @@ class CodexHarness(EnvironmentHarness):
             "LEAF_SESSION_ID names a Codex session but no codex process runs "
             f"above this one ({chain}); leaf takes the session's owner from it"
         )
+
+    def entered_context(self, payload: dict, marker: str) -> list[str]:
+        path = payload.get("transcript_path")
+        return codex_entered(Path(path), marker) if path else []
 
     def watcher_live(self, *, listening: bool) -> bool:
         """The detached adapter holds both the wait lease and its own adapter
@@ -167,6 +180,40 @@ def chat_exists(record: dict | None) -> bool:
     """
     source = record.get("transcript_path") if record else None
     return source is not None and Path(source).is_file()
+
+
+# A Stop hook's reason, as Codex hands it to the model.
+HOOK_PROMPT = re.compile(r"<hook_prompt\b[^>]*>(.*?)</hook_prompt>", re.DOTALL)
+
+
+def codex_entered(transcript: Path, marker: str) -> list[str]:
+    """The contexts Leaf handed a Codex task that its transcript shows entered the
+    model's context, of the records holding `marker`. Codex records a prompt or tool
+    hook's context as a message once it joins the conversation, a Stop hook's reason as a
+    message holding a `hook_prompt` element, XML-escaped (measured at 0.177.4), and the
+    delivery a turn starts with as a completed `leaf_delivery` tool output
+    (`codex.app_server_turn_start_params`; `notes/codex-integration.md`, "Delivery
+    without user messages", holds one and how to capture another)."""
+    entered = []
+    for line in lines_holding(transcript, marker):
+        try:
+            payload = json.loads(line)["payload"]
+            if payload["type"] == "message":
+                texts = [part.get("text") or "" for part in payload["content"]]
+            elif payload["type"] == "item_completed" and (
+                payload["item"].get("name") == "leaf_delivery"
+            ):
+                texts = [payload["item"]["output"]]
+            else:
+                continue
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # A line still being written, or a record of a shape this Leaf doesn't know.
+            continue
+        entered += [
+            HOOK_PROMPT.sub(lambda prompt: html.unescape(prompt[1]), text)
+            for text in texts
+        ]
+    return entered
 
 
 def codex_home() -> Path:

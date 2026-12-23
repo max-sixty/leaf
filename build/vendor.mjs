@@ -238,7 +238,7 @@ const codemirrorAdaptations = (fullViewport = false) => [
       // across hidden Markdown syntax and entities (`[sparkjoy](…),`, `~~stray~~,`,
       // `y\,`, `&ldquo;A&rdquo;`), shifting words by 1–4 px on edit-mode entry and
       // introducing spurious line-break opportunities. Interactive/replaced widgets
-      // and unrevealed soft-break joints keep their buffers.
+      // keep their buffers.
       // CodeMirror 6.44.2.
       if (fullViewport)
         edited = seam(
@@ -375,6 +375,16 @@ const bundles = {
   //   which `paint` and `render` truncate) stays for the session and keeps settled nodes
   //   alive after a revision removes them. `settle` truncates `born` as `paint` does.
   //   Removed by Effect's `settle` truncating `born` (not filed).
+  //
+  // Works around Effect: a dropped row lands away from its marked place.
+  //   `sortableDrag.js`: `Sortable` reads the slot under the pointer only as the pointer
+  //   moves or lets go, so a scroll leaves the marked place behind. The seams read it on
+  //   each scroll, and drop at the marked place unless the pointer moved. Reading it
+  //   every frame loses wheel ticks in WebKit. Removed by Effect doing both (not filed).
+  //
+  // Works around Effect: a drag past a scroller's edge stops scrolling it.
+  //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside. The
+  //   seams read a pointer past an edge as on it. Removed by Effect doing so (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -555,6 +565,39 @@ const bundles = {
               "Effect UI settle stack",
             ),
           ),
+      },
+      {
+        file: /effect\/dist\/ui\/kit\/internal\/sortableDrag\.js$/,
+        edit: (source) =>
+          [
+            [
+              'document.addEventListener("selectionchange", unselect, signal);',
+              'document.addEventListener("selectionchange", unselect, signal);\n' +
+                '      document.addEventListener("scroll", () => {\n' +
+                '        if (self.phase === "dragging") follow();\n' +
+                "      }, { ...signal, capture: true });",
+              "Effect UI drag under a still pointer",
+            ],
+            [
+              '      if (self.phase === "dragging") {\n        x = up.clientX;',
+              '      if (self.phase === "dragging" && (x !== up.clientX || y !== up.clientY)) {\n        x = up.clientX;',
+              "Effect UI drop at the marked place",
+            ],
+            [
+              "    if (!inside(rect, x, y)) continue;\n" +
+                "    const dx = toward(rect.left, rect.right, x);\n" +
+                "    const dy = toward(rect.top, rect.bottom, y);",
+              "    const within = (low, high, at) => Math.min(Math.max(at, low), high);\n" +
+                "    const dx = toward(rect.left, rect.right, within(rect.left, rect.right, x));\n" +
+                "    const dy = toward(rect.top, rect.bottom, within(rect.top, rect.bottom, y));",
+              "Effect UI scroll past an edge",
+            ],
+            [
+              "scrollNear(under ?? row, x, y)",
+              "scrollNear(listAt(node, under) === undefined ? node : under, x, y)",
+              "Effect UI scroll from outside every list",
+            ],
+          ].reduce((text, args) => seam(text, ...args), source),
       },
       patches("effect-ui-atom-batch.patch"),
     ],
@@ -869,9 +912,9 @@ const bundles = {
     ],
   }),
 
-  // DOMPurify takes the script out of the HTML a Markdown file's preview draws
-  // (`markdownFileFragment` in the default package's widgets/markdown-file.js), which
-  // only the widgets that read a file load.
+  // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js) and
+  // the HTML a Markdown file's preview draws (`markdownFileFragment` in the default
+  // package's widgets/markdown-file.js).
   dompurify: () => ({
     out: `${assets}/vendor/purify.esm.js`,
     entryPoints: [input("entries/dompurify/entry.mjs")],
@@ -903,12 +946,6 @@ const bundles = {
     banner: {
       js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
     },
-  }),
-
-  // DBSCAN groups screenshot fragments by their original neighborhoods.
-  "density-clustering": () => ({
-    out: `${packageVendor("default")}/density-clustering.esm.js`,
-    entryPoints: [input("entries/density-clustering/entry.mjs")],
   }),
 
   // Observable Plot, which lf-chart hands a page's author. Nothing published is
@@ -947,49 +984,56 @@ const bundles = {
       {
         file: /@observablehq\/plot\/dist\/plot\.js$/,
         edit: (source) =>
-          seam(
-            seam(
-              seam(
-                seam(
-                  source,
-                  "\nfunction getSourceChannels(channels, scales) {",
-                  "\nexport function getSourceChannels(channels, scales) {",
-                  "Plot tip sources",
-                ),
-                "\nfunction* formatChannels(i, index, channels, scales, values) {",
-                "\nexport function* formatChannels(i, index, channels, scales, values) {",
-                "Plot tip rows",
-              ),
-              // Categorical color scales up to `$series.steps` default to Leaf's theme
-              // series tokens; larger domains keep Plot's 10-color palette so categories
-              // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and
-              // continuous scales keep Plot's own defaults.
+          [
+            [
+              '  const valueType = typeof value;\n  return valueType === "string"',
+              `  const valueType = typeof value;
+  const has = (row) => typeof row !== "object" || row === null || Array.isArray(row) || value in row || value in Object(row.properties);
+  if (valueType === "string" && Array.isArray(data) && data.length && !data.some(has))
+    throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
+  return valueType === "string"`,
+              "Plot column no row has",
+            ],
+            [
+              'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
+              'labelAnchor ?? "top"',
+              "Plot vertical axis title default",
+            ],
+            [
+              "\nfunction getSourceChannels(channels, scales) {",
+              "\nexport function getSourceChannels(channels, scales) {",
+              "Plot tip sources",
+            ],
+            [
+              "\nfunction* formatChannels(i, index, channels, scales, values) {",
+              "\nexport function* formatChannels(i, index, channels, scales, values) {",
+              "Plot tip rows",
+            ],
+            // Categorical color scales up to `$series.steps` default to Leaf's theme
+            // series tokens; larger domains keep Plot's 10-color palette so categories
+            // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and
+            // continuous scales keep Plot's own defaults.
+            [
               '    if (scheme === undefined && range === undefined) {\n      scheme = type === "ordinal" ? "turbo" : "observable10";\n    }',
               `    if (scheme === undefined && range === undefined) {\n      if (type === "ordinal") scheme = "turbo";\n      else {\n        const leafSeries = ${JSON.stringify(seriesColors())};\n        range = (d) => d.length <= leafSeries.length ? leafSeries : ordinalScheme("observable10");\n      }\n    }`,
               "Plot categorical color default",
-            ),
-            // Plot's 30px default horizontal-axis margin puts the tick baseline 16.1px
-            // and the axis-label baseline 27px from the frame (10.9px apart). That is
-            // shorter than 10px `system-ui`'s font box (12px in Chromium, 13px in
-            // Firefox), crowding descenders and exceeding `coveredWords`'s 2px slack in
-            // Firefox. Give `x` and `fx` axes 40px when no margin is specified unless
-            // `label: null` (matching Plot's label-mark guard, since `axisKx` runs
-            // before inferred labels resolve). `label: null` stays at 30px; explicit
-            // margins and `labelOffset` values are kept.
-            "    margin,\n" +
-              '    marginTop = margin === undefined ? (anchor === "top" ? 30 : 0) : margin,\n' +
-              "    marginRight = margin === undefined ? 20 : margin,\n" +
-              '    marginBottom = margin === undefined ? (anchor === "bottom" ? 30 : 0) : margin,\n' +
-              "    marginLeft = margin === undefined ? 20 : margin,\n" +
-              "    label,",
-            "    label,\n" +
+            ],
+            [
               "    margin,\n" +
-              '    marginTop = margin === undefined ? (anchor === "top" ? (label === null ? 30 : 40) : 0) : margin,\n' +
-              "    marginRight = margin === undefined ? 20 : margin,\n" +
-              '    marginBottom = margin === undefined ? (anchor === "bottom" ? (label === null ? 30 : 40) : 0) : margin,\n' +
-              "    marginLeft = margin === undefined ? 20 : margin,",
-            "Plot horizontal axis margin default",
-          ),
+                '    marginTop = margin === undefined ? (anchor === "top" ? 30 : 0) : margin,\n' +
+                "    marginRight = margin === undefined ? 20 : margin,\n" +
+                '    marginBottom = margin === undefined ? (anchor === "bottom" ? 30 : 0) : margin,\n' +
+                "    marginLeft = margin === undefined ? 20 : margin,\n" +
+                "    label,",
+              "    label,\n" +
+                "    margin,\n" +
+                '    marginTop = margin === undefined ? (anchor === "top" ? (label === null ? 30 : 44) : 0) : margin,\n' +
+                "    marginRight = margin === undefined ? 20 : margin,\n" +
+                '    marginBottom = margin === undefined ? (anchor === "bottom" ? (label === null ? 30 : 44) : 0) : margin,\n' +
+                "    marginLeft = margin === undefined ? 20 : margin,",
+              "Plot horizontal axis margin default",
+            ],
+          ].reduce((text, edit) => seam(text, ...edit), source),
       },
     ],
     banner: {
@@ -1150,14 +1194,23 @@ const bundles = {
         // field breaks the tree's role for assistive technology. The role moves to
         // the scroller, which holds only the rows; the root keeps the keys and the
         // layout, which `style.js`'s seam below moves with it.
+        //
+        // A press elsewhere on the page blurs the search, which closes. Trees still
+        // counts itself the focus's owner then, so its next draw takes the focus back to
+        // a row: the page scrolls to the tree and the press lands on nothing.
         edit: (source) =>
           seam(
             seam(
               seam(
-                source,
-                "if (scrollElement.scrollTop > maxScrollTop) scrollElement.scrollTop = maxScrollTop;",
-                "if (scrollElement.scrollTop - maxScrollTop >= 1) scrollElement.scrollTop = maxScrollTop;",
-                "Trees viewport clamp",
+                seam(
+                  source,
+                  "if (scrollElement.scrollTop > maxScrollTop) scrollElement.scrollTop = maxScrollTop;",
+                  "if (scrollElement.scrollTop - maxScrollTop >= 1) scrollElement.scrollTop = maxScrollTop;",
+                  "Trees viewport clamp",
+                ),
+                'onBlur: () => {\n\t\t\t\t\t\tif (searchBlurBehavior === "keep" || searchBlurBehavior === "retain" && !searchInputUserInteractedRef.current) return;\n',
+                'onBlur: (event) => {\n\t\t\t\t\t\tif (searchBlurBehavior === "keep" || searchBlurBehavior === "retain" && !searchInputUserInteractedRef.current) return;\n\t\t\t\t\t\tif (!rootRef.current?.contains(event.relatedTarget)) domFocusOwnerRef.current = false;\n',
+                "Trees search blur",
               ),
               '\t\trole: "tree",\n\t\ttabIndex: -1,',
               "\t\ttabIndex: -1,",

@@ -98,7 +98,7 @@ import {
   sayAlreadyResolved,
 } from "../records/thread/landing.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
-import { actionSvg, iconSvg } from "../lib/icon-paths.js";
+import { actionName, actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
@@ -124,6 +124,7 @@ import { StandPageBox } from "./field.js";
 import { PANEL_EVENTS, PanelAct, PanelActs, TabId } from "./panel-events.js";
 import {
   Arrange,
+  AskAgent,
   ClosePanel,
   CommentOnItem,
   CompareVersion,
@@ -159,6 +160,7 @@ import {
   ShowNews,
   ShowThreadOnPage,
   ShowVersion,
+  TakeLatest,
   ToggleExpand,
   ToggleFind,
   ToggleGroup,
@@ -169,7 +171,7 @@ import {
 import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
 import { CommentSeat } from "../annotations/composing/box.js";
 import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
-import { CommentField } from "../records/comment-field.js";
+import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
 import type { PartCommands } from "../records/thread/message-part.js";
@@ -480,7 +482,8 @@ const fieldBox = (
             },
             onEmit: {
               Edited: ({ value }) => FloatingPanelMessage.PageEdited({ value }),
-              RequestedSend: ({ raw }) => FloatingPanelMessage.PageSent({ raw }),
+              RequestedSend: ({ raw, lands }) =>
+                FloatingPanelMessage.PageSent({ raw, lands }),
               PressedKey: () => FloatingPanelMessage.PressedSave(),
               PressedRest,
               PressedStop,
@@ -511,6 +514,35 @@ const fieldBox = (
             : null,
         );
 };
+// The newer page that waits for the user while the field can't say it (field.ts,
+// `covered`), in the field's own words and with its press beside them: among an open
+// thread's facts on its head line, and with no view open on a line over the words, away
+// from Send. Neither moves a word the user reads or writes. Rejected: the line over the
+// words with a view open too, whose room came out of the view, so the messages being
+// read jumped by its height as the news came. A list has no room for it in its lines, and
+// says nothing until it closes.
+const readyLine = (h: H, ready: string) =>
+  h.span
+    .key("ready")
+    .class("lf-fp-ready")
+    .children(
+      h.span.attr("data-lf-voice", "leaf").children(ready),
+      actionPress(
+        h,
+        "inline",
+        "lf-compose-press",
+        undefined,
+        { key: "latest" },
+        (press) =>
+          press
+            .attr("data-lf-control", "")
+            .attr("tabindex", "-1")
+            .on("mousedown", () => undefined, keepsFocus)
+            .on("click", FloatingPanelMessage.PressedReady())
+            .onMount(StandsWhereTheUserIs({}))
+            .children(actionName("open-latest")),
+      ),
+    );
 // Enter on the thread lands the user in its reply as a card's does
 // (records/thread/landing.ts).
 const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
@@ -635,7 +667,7 @@ const panelScope = (
             },
             {
               command: LATEST_VERSION_COMMAND,
-              title: "latest version",
+              title: "open latest",
               keys: ["l"],
               does: there(latestOffered(versions)),
             },
@@ -695,7 +727,7 @@ const panelPressed =
       case VERSIONS_COMPARE_COMMAND: {
         const row = versions && comparedRow(versions, focus);
         return row?.comparable
-          ? FloatingPanelMessage.PressedCompare({ version: row.version })
+          ? FloatingPanelMessage.PressedCompare({ revision: row.revision })
           : undefined;
       }
       case VERSIONS_PICK: {
@@ -985,6 +1017,7 @@ const headView = (
   thread: OpenThread,
   expanded: boolean,
   closes: boolean,
+  ready: string | null,
 ) => {
   const { onPage = null, controls = null } = thread ?? {};
   return [
@@ -1016,6 +1049,7 @@ const headView = (
                       key: `news:${thread.key}`,
                     })
                   : null,
+                ready ? readyLine(h, ready) : null,
               )
           : null,
       ),
@@ -2011,13 +2045,14 @@ export const FloatingPanelView = (
       Copied: ($) => $.run(CopyDone.make()),
       CopyRefused: ($) => $.run(RefuseCopy.make()),
       PressedFindCommands: ($, { query }) => $.run(FindCommands.make({ query })),
+      PressedAskAgent: ($, { words }) => $.run(AskAgent.make({ words })),
       PressedThread: ($, { key }) => $.run(OpenThreadRow.make({ key })),
       PressedDraft: ($, { context }) => $.run(ResumeDraft.make({ context })),
       ToggledGroup: ($, { key }) => $.run(ToggleGroup.make({ key })),
-      PressedVersion: ($, { version, current, active }) =>
-        $.run(ShowVersion.make({ version, current, active })),
+      PressedVersion: ($, { revision, current, active }) =>
+        $.run(ShowVersion.make({ revision, current, active })),
       PressedLatest: ($) => $.run(ShowLatest.make()),
-      PressedCompare: ($, { version }) => $.run(CompareVersion.make({ version })),
+      PressedCompare: ($, { revision }) => $.run(CompareVersion.make({ revision })),
       PressedError: ($, { id }) => $.run(PressError.make({ id })),
       DismissedError: ($, { id }) => $.run(DismissError.make({ id })),
       ToggledItem: ($, { key }) => $.run(ToggleItem.make({ key })),
@@ -2027,9 +2062,10 @@ export const FloatingPanelView = (
       PressedUndo: ($, { key }) => $.run(UndoAnswer.make({ key })),
       PressedChoice: ($, { key, choiceKey }) => $.run(Choose.make({ key, choiceKey })),
       PageEdited: ($, { value }) => $.run(SavePageWords.make({ value })),
-      PageSent: ($, { raw }) => $.run(SendPage.make({ raw })),
+      PageSent: ($, { raw, lands }) => $.run(SendPage.make({ raw, lands })),
       PressedSave: ($) => $.run(SavePage.make()),
       PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
+      PressedReady: ($) => $.run(TakeLatest.make()),
       PressedWalkStop: ($, { destination }) => $.run(JumpToStop.make({ destination })),
       ReplySent: ($, { thread }) => $.run(LandOnReply.make({ thread })),
       ReplyEditLast: ($, { id }) => $.run(EditLastReply.make({ id })),
@@ -2224,6 +2260,7 @@ export const FloatingPanelView = (
                                   props.thread,
                                   expanded,
                                   controls === null,
+                                  boxes?.ready ?? null,
                                 )
                               : [],
                             props.joinedNotice
@@ -2251,6 +2288,7 @@ export const FloatingPanelView = (
                     .key("row")
                     .class("lf-fp-row")
                     .children(
+                      boxes?.ready && !stage ? readyLine(h, boxes.ready) : null,
                       h.div
                         .key("field")
                         .class("lf-fp-field")
@@ -2271,7 +2309,12 @@ export const FloatingPanelView = (
                               "aria-label",
                               mode?.kind === "search" ? searchLabel : undefined,
                             )
-                            .attr("title", props.modePreview ?? undefined)
+                            .attr(
+                              "title",
+                              mode?.kind === "search"
+                                ? searchLabel
+                                : (props.modePreview ?? undefined),
+                            )
                             .children(modeContent(h, mode)),
                           h.div
                             .class("lf-fp-actions")

@@ -20,8 +20,9 @@ import {
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
-import { currentLocationIn, focused } from "../../dom/focus.js";
+import { currentLocationIn, focused, heldByLabel } from "../../dom/focus.js";
 import { takesLetters } from "../../dom/focus-targets.js";
+import { placeBox } from "../../dom/geometry.js";
 import {
   clearSelection,
   pageRange,
@@ -77,10 +78,19 @@ export const selectedWords = (get: AtomRead = readAtom) => {
   const anchor = selection ? selectionAnchor(selection) : null;
   return hasQuote(anchor) ? anchor : null;
 };
-const offered = createStateAtom<Quoted | null>(null);
+const offered = createStateAtom<Quoted | null>(null, { equals: sameAnchor });
 /** The words selected on the page that a press on the floating panel's field comments on
- *  (panel/field.js), or null. */
+ *  (panel/field.js), or null. They stay one object while the same words stay selected. */
 export const offeredWords: StateReading<Quoted | null> = offered;
+/** Whether the panel's field offers words to a finger, which has no other way to comment
+ *  on them. */
+export const offersToFinger = (get: AtomRead) =>
+  get(offeredWords.atom) !== null && coarsePointer.matches;
+/** Where the words selected on the page stand in the window, or null while none are. */
+export const selectedBox = () => {
+  const selection = pageSelection();
+  return selection && placeBox(pageRange(selection));
+};
 /** Comments on the selected words, read again where they still stand, and otherwise on
  *  the passage read when they last settled, since a field taking focus, or a tap on iOS,
  *  can drop the page's selection before the press ends. */
@@ -110,9 +120,16 @@ export const barePassage = (get: AtomRead) => {
 // or a mouse's compatibility mouseup. The press belongs to the content it began on, and a
 // newer input supersedes it, since a bounded reading region can take native focus after
 // pointerdown and the previous focus is not its owner. The words are the press's until it
-// completes, so no box or offer stands for them meanwhile.
+// completes, so no box or offer stands for them meanwhile. Not under a finger, whose
+// offer follows the selection: Safari on iOS 27 holds back the release of a finger that
+// dragged a selection's handle until the next one lands.
+// A press on a label holds the user where they were until its click (dom/focus.js,
+// `heldByLabel`), so focus still there doesn't end the press's intent.
 const selecting = createStateAtom<UserIntent | null>(null);
-export const pressSelecting = (get: AtomRead) => Boolean(get(selecting.atom)?.());
+const selectFrom = (source: Node | null) =>
+  selecting.set(retainUserIntent({ source, fallback: heldByLabel() }));
+export const pressSelecting = (get: AtomRead) =>
+  !coarsePointer.matches && Boolean(get(selecting.atom)?.());
 
 // The panel's field offers the selected words while no box stands for them.
 const offerWords = () => {
@@ -160,8 +177,7 @@ export function dismissSelection() {
 // press under way queues its own step on its own release, so standing down drops no work.
 // A box that has taken the user since keeps them.
 let queued: { ticket: ReturnType<typeof nextRender>; intent: UserIntent } | null = null;
-const queue = (raise: () => unknown) => {
-  const intent = retainUserIntent();
+const queue = (raise: () => unknown, intent: UserIntent) => {
   if (queued) cancelRender(queued.ticket);
   const ticket = nextRender(() => {
     queued = null;
@@ -170,8 +186,8 @@ const queue = (raise: () => unknown) => {
   queued = { ticket, intent };
 };
 // Keep this gesture's pending snap, but replace work a newer gesture retired.
-const queueRaise = () => {
-  if (!queued?.intent()) queue(raiseSelection);
+const queueRaise = (intent: UserIntent) => {
+  if (!queued?.intent()) queue(raiseSelection, intent);
 };
 
 // What the press under way began with and has done, kept against the press
@@ -191,7 +207,7 @@ type PagePress = {
   // Whether a widget turned the press into a different gesture after pointerdown:
   // `preventDefault` on its bubbling pointermove is the shared claim boundary.
   claimed: boolean;
-  // The page's own words the press began with (`pageClick`).
+  // The page's own words the press began with.
   words: string;
   // A press on the box's own controls, or on chrome while a passage is offered, which
   // holds selectionchange out until the press is over.
@@ -237,7 +253,8 @@ function pressed(ev: PointerEvent) {
       ),
   });
   if (presses.kept() !== press) return;
-  selecting.set(selects ? retainUserIntent({ source: target }) : null);
+  if (selects) selectFrom(target);
+  else selecting.set(null);
   if (selects && words && target && pageRange(words).intersectsNode(target))
     rememberRange(press);
 }
@@ -265,7 +282,7 @@ function released(ev: PointerEvent) {
   selecting.set(null);
   if (offered || !intent() || press.claimed) return;
   rememberPassage();
-  queueRaise();
+  queueRaise(intent);
 }
 // Where the pointer stopped is not the question; where the selection is, is. A mouseup
 // inside the runtime's layer can't re-decide the box out from under an open draft, while a
@@ -311,7 +328,7 @@ function mouseReleased(ev: MouseEvent) {
     if (ev.button === 0) snapSelection();
     if (byGesture) rememberPassage();
     raiseSelection();
-  });
+  }, intent);
 }
 // Touch handles and browser selection commands owe the page no mouseup or keyup. During a
 // drag the completed gesture snaps and places the passage, and a press on the box's
@@ -343,7 +360,7 @@ function keyReleased(ev: KeyboardEvent) {
   if (!pageWords(target) && !pageSelection()) return;
   if ((ev.shiftKey && CARET_KEYS.includes(ev.key)) || selectsAll(ev)) {
     rememberPassage();
-    queueRaise();
+    queueRaise(retainUserIntent());
   } else offerWords();
 }
 
@@ -417,8 +434,7 @@ export const selectionLayer = Layer.effectDiscard(
     document.addEventListener(
       "touchstart",
       (ev) => {
-        if (selecting.peek())
-          selecting.set(retainUserIntent({ source: eventSource(ev) }));
+        if (selecting.peek()) selectFrom(eventSource(ev));
       },
       { signal },
     );

@@ -22,6 +22,7 @@ import {
   type AtomRead,
   createStateAtom,
   readAtom,
+  stateOf,
   type StateReading,
 } from "../../base/state-atom.js";
 import { focused } from "../../dom/focus.js";
@@ -113,9 +114,8 @@ export const turnedAway = (outlet: string) => {
   if (on)
     standing.set({ on: { ...on, refused: [...on.refused, outlet] }, leaving: null });
 };
-/** The box goes, and Other responses with it. */
+/** The box goes. */
 export const shut = (leaving: Leaving | null) => {
-  closeOptions();
   standing.set({ on: null, leaving });
 };
 
@@ -295,16 +295,7 @@ export type OptionsOpen = {
   readonly focus: "first" | "reaction";
   readonly method: "keyboard" | "mouse" | "touch" | "pen";
 };
-const options = createStateAtom<OptionsOpen | null>(null);
-/** Other responses open on the box as `opening` says, where it has any to show. */
-export const openOptions = (opening: OptionsOpen) => {
-  if (responseOffer(readAtom).opens) options.set(opening);
-};
-export const closeOptions = () => options.set(null);
-/** Other responses on the open box, read through `get`: Suggest, for a comment on quoted
- *  words that carries no drawing and isn't about the interface; whether any stands,
- *  Suggest or a reaction on a live page; and how they stand open, or null. */
-export const responseOffer = (get: AtomRead) => {
+const offerNow = (get: AtomRead) => {
   const draft = get(boxDraftAtom);
   const suggest = Boolean(
     draft?.anchor?.quote &&
@@ -313,9 +304,31 @@ export const responseOffer = (get: AtomRead) => {
     !pageModeStands(get, "design"),
   );
   const stands = suggest || (!offlineInteractive && reactionEmoji().length > 0);
-  const opens = stands && draft !== null;
-  return { suggest, stands, opens, open: opens ? get(options.atom) : null };
+  return { suggest, stands, opens: stands && draft !== null };
 };
+const offers = Atom.make((get) => offerNow(get).opens);
+// Closed again whenever the offer begins or ends.
+const options = stateOf(
+  Atom.writable<OptionsOpen | null, OptionsOpen | null>(
+    (get) => {
+      get(offers);
+      return null;
+    },
+    (ctx, next) => ctx.setSelf(next),
+  ),
+);
+/** Other responses open on the box as `opening` says, where it has any to show. */
+export const openOptions = (opening: OptionsOpen) => {
+  if (readAtom(offers)) options.set(opening);
+};
+export const closeOptions = () => options.set(null);
+/** Other responses on the open box, read through `get`: Suggest, for a comment on quoted
+ *  words that carries no drawing and isn't about the interface; whether any stands,
+ *  Suggest or a reaction on a live page; and how they stand open, or null. */
+export const responseOffer = (get: AtomRead) => ({
+  ...offerNow(get),
+  open: get(options.atom),
+});
 /** The keys that make `c`'s press now, each spelled as a chip spells it, read through
  *  `get`: none where the page shows no keys, as on a touchscreen. */
 export const commentKeys = (get: AtomRead) => {

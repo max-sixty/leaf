@@ -15,7 +15,8 @@
         the axis ticks fall on round times of day and the step list and the position
         line read as clock times, such as 15:46, rather than time elapsed. Step to the
         user's message to check that the position line reads 15:46, and to the agent's
-        revision to check that it reads 14:22:40.
+        revision to check that it reads 14:22:40. The agent checks figures while it
+        writes, so its lane draws those two spans on a line each.
       </p>
       <lf-timeline
         id="session"
@@ -36,6 +37,12 @@
             at="60000"
             end="5200000"
             label="Writes the draft"
+          ></lf-event>
+          <lf-event
+            id="session-check"
+            at="1800000"
+            end="4500000"
+            label="Checks the figures"
           ></lf-event>
           <lf-event
             id="session-revise"

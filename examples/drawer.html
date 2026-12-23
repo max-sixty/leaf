@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Drawer feel</title>
+    <meta
+      name="description"
+      content="The basket drawer as it now opens, beside how it opened before."
+    />
+    <link rel="stylesheet" href="/page/drawer-page.css" />
+    <script type="module" src="/page/drawer.js"></script>
+  </head>
+  <body>
+    <main class="layout-workspace">
+      <header>
+        <h1>The basket drawer’s new feel</h1>
+        <p>
+          Move a slider, or tap <b>Basket</b> in either phone. Order ignores taps for
+          the first half second.
+        </p>
+        <p id="drawer-asked">
+          Claude was asked: “The drawer on this page feels stiff. Use Leaf to let me
+          play with how it opens until it feels right, then put it in drawer.css.” This
+          page is its answer.
+        </p>
+      </header>
+      <lf-playground id="feel" controls="rail">
+        <form>
+          <fieldset id="presets">
+            <legend>Presets</legend>
+            <lf-playground-preset id="preset-chosen" label="As chosen">
+              <lf-playground-setting for="time" value="450"></lf-playground-setting>
+              <lf-playground-setting for="launch" value="85"></lf-playground-setting>
+              <lf-playground-setting for="overshoot" value="25"></lf-playground-setting>
+              <lf-playground-setting for="scrim" value="sooner"></lf-playground-setting>
+              <lf-playground-setting for="close" value="300"></lf-playground-setting>
+            </lf-playground-preset>
+            <lf-playground-preset id="preset-smooth" label="Smooth">
+              <lf-playground-setting for="time" value="450"></lf-playground-setting>
+              <lf-playground-setting for="launch" value="70"></lf-playground-setting>
+              <lf-playground-setting for="overshoot" value="0"></lf-playground-setting>
+            </lf-playground-preset>
+            <lf-playground-preset id="preset-quick" label="Quick">
+              <lf-playground-setting for="time" value="260"></lf-playground-setting>
+              <lf-playground-setting for="launch" value="90"></lf-playground-setting>
+              <lf-playground-setting for="overshoot" value="0"></lf-playground-setting>
+            </lf-playground-preset>
+            <lf-playground-preset id="preset-bouncy" label="Bouncy">
+              <lf-playground-setting for="time" value="480"></lf-playground-setting>
+              <lf-playground-setting for="launch" value="60"></lf-playground-setting>
+              <lf-playground-setting for="overshoot" value="40"></lf-playground-setting>
+            </lf-playground-preset>
+            <lf-playground-preset id="preset-existing" label="As before">
+              <lf-playground-setting for="time" value="300"></lf-playground-setting>
+              <lf-playground-setting for="launch" value="0"></lf-playground-setting>
+              <lf-playground-setting for="overshoot" value="0"></lf-playground-setting>
+              <lf-playground-setting for="scrim" value="with"></lf-playground-setting>
+              <lf-playground-setting for="close" value="300"></lf-playground-setting>
+            </lf-playground-preset>
+          </fieldset>
+          <div class="dial" id="dial-time">
+            <label for="f-time">Opening time</label
+            ><span class="value"><output for="time"></output> ms</span>
+            <input
+              id="f-time"
+              type="range"
+              name="time"
+              min="150"
+              max="900"
+              step="10"
+              value="450"
+            />
+          </div>
+          <div class="dial" id="dial-launch">
+            <label for="f-launch">Launch</label
+            ><span class="value"><output for="launch"></output></span>
+            <input
+              id="f-launch"
+              type="range"
+              name="launch"
+              min="0"
+              max="100"
+              step="5"
+              value="85"
+            />
+            <small>Higher leaves the edge faster and lands softer.</small>
+          </div>
+          <div class="dial" id="dial-overshoot">
+            <label for="f-overshoot">Overshoot</label
+            ><span class="value"><output for="overshoot"></output></span>
+            <input
+              id="f-overshoot"
+              type="range"
+              name="overshoot"
+              min="0"
+              max="80"
+              step="5"
+              value="25"
+            />
+          </div>
+          <fieldset id="scrim-timing">
+            <legend>Background darkens</legend>
+            <label id="scrim-with"
+              ><input type="radio" name="scrim" value="with" /> With drawer</label
+            >
+            <label id="scrim-sooner"
+              ><input type="radio" name="scrim" value="sooner" checked /> Sooner</label
+            >
+          </fieldset>
+          <div class="dial" id="dial-close">
+            <label for="f-close">Closing time</label
+            ><span class="value"><output for="close"></output> ms</span>
+            <input
+              id="f-close"
+              type="range"
+              name="close"
+              min="100"
+              max="600"
+              step="10"
+              value="300"
+            />
+          </div>
+        </form>
+        <form>
+          <fieldset id="scene-speed">
+            <legend>Playback</legend>
+            <label id="speed-full"
+              ><input type="radio" name="speed" value="full" checked /> Full
+              speed</label
+            >
+            <label id="speed-quarter"
+              ><input type="radio" name="speed" value="quarter" /> Quarter speed</label
+            >
+          </fieldset>
+          <button type="button" class="play-both" id="play-both">
+            Open both together
+          </button>
+        </form>
+        <div id="feel-stage">
+          <figure class="phone" id="phone-existing">
+            <figcaption>
+              Before <small class="order-note">Order pressed</small>
+            </figcaption>
+            <iframe
+              id="frame-existing"
+              src="/page/before.html"
+              title="The page with the drawer as it was"
+            ></iframe>
+          </figure>
+          <figure class="phone" id="phone-proposed">
+            <figcaption>Now <small class="order-note">Order pressed</small></figcaption>
+            <iframe
+              id="frame-proposed"
+              src="/page/drawer.html"
+              title="The page with the drawer as it is now, following the sliders"
+            ></iframe>
+          </figure>
+          <figure id="curve">
+            <svg
+              viewBox="0 0 240 104"
+              role="img"
+              aria-label="Drawer height over 900 milliseconds, before and now"
+            >
+              <line class="rest" x1="0" x2="240" y1="24" y2="24"></line>
+              <line class="rest" x1="0" x2="240" y1="100" y2="100"></line>
+              <path class="was"></path>
+              <path class="now"></path>
+            </svg>
+            <figcaption>
+              Height over 0.9 s: <span class="key-was">before</span>,
+              <span class="key-now">now</span>
+            </figcaption>
+          </figure>
+        </div>
+      </lf-playground>
+    </main>
+  </body>
+</html>

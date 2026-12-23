@@ -376,6 +376,44 @@ def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
     assert sent["anchor"]["element"] == "how-cap"
 
 
+def test_e_with_a_picture_alone_selected_reacts_on_the_focused_item(browser, serve):
+    """A drag across a picture selects no words to react on, so `e` still raises the
+    reactions on the item the user has gone on to."""
+    picture = (
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
+        "width='200' height='120'%3E%3Crect width='200' height='120' "
+        "fill='teal'/%3E%3C/svg%3E"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A picture alone",
+                '<h1>A picture alone</h1><p id="before">Words before it.</p>'
+                f'<p id="picture"><img src="{picture}" alt="A teal field" '
+                'draggable="false"></p>'
+                '<p id="after">Words after it, with <a href="#before">a link</a>.</p>',
+            )
+        ),
+    )
+    box = page.locator("#picture img").bounding_box()
+    middle = box["y"] + box["height"] / 2
+    select(page, (box["x"] + box["width"] + 40, middle), (box["x"] + 4, middle))
+    page.keyboard.press("Tab")
+    expect(page.locator("#after a")).to_be_focused()
+    selected = page.evaluate(
+        "() => { const range = getSelection().getRangeAt(0);"
+        " return [range.collapsed, range.cloneContents().textContent.trim()]; }"
+    )
+    assert selected == [False, ""], "the picture alone stands selected"
+    page.keyboard.press("e")
+    expect(page.locator(f"{MARGIN_RESPONSES}:visible").first).to_be_visible()
+    with sending(page, "the reaction 2 chose"):
+        page.keyboard.press("2")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["emoji"], sent["anchor"]["element"]) == ("❌", "after")
+
+
 def test_comment_reaction_digits_stop_at_nine_for_a_larger_vocabulary(browser, serve):
     """Every declared reaction remains visible, but only real single-digit keys bind."""
     registry = json.loads((ROOT / "packages/default/registry.json").read_text())

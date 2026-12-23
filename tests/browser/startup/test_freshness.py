@@ -46,7 +46,7 @@ from leaf.source import render_probes as render_probes_model
 pytestmark = pytest.mark.shifts_unsurveyed
 
 # The status the panel's empty field says while the server does not answer.
-OFFLINE = re.compile(r"^Lost the connection")
+OFFLINE = re.compile(r"^(Lost the connection|Page offline)")
 
 
 # Counts, in the page, each news stream and each state read it asks, keeps a record of
@@ -368,32 +368,34 @@ def test_a_state_read_timing_out_during_its_body_is_offline(browser, serve):
     expect(panel_field(page)).to_have_attribute("placeholder", OFFLINE)
 
 
-# Takes every bound the page sets on a request into the test's hands, so none ends a
-# request on its own, and keeps the bound each state read was given: the page sets a
-# read's bound just before it asks. `__lfOutlast(ms)` ends, as the browser ends an
-# expired one, each state read's bound that a read lasting `ms` would have passed, and
-# returns those bounds.
+# Keeps the bound the page gives each state read, the timer it starts in the task that
+# asks. `__lfOutlast(ms)` ends each read whose bound a read lasting `ms` would have
+# passed, and returns those bounds.
 HELD_BOUNDS = """
-window.__lfBounds = {last: null, reads: []};
-Object.defineProperty(AbortSignal, 'timeout', {
-  value: (ms) => {
-    const controller = new AbortController();
-    window.__lfBounds.last = {ms, controller};
-    return controller.signal;
-  },
-});
+window.__lfBounds = [];
+let asking = false;
+const asked = new MessageChannel();
+asked.port1.onmessage = () => { asking = false; };
+const startTimer = window.setTimeout.bind(window);
+window.setTimeout = (act, ms, ...args) => {
+  if (asking) window.__lfBounds.push({ms, act});
+  return startTimer(act, ms, ...args);
+};
 const boundedFetch = window.fetch.bind(window);
 window.fetch = (...args) => {
   const url = String(args[0] instanceof Request ? args[0].url : args[0]);
-  if (url.includes("api/state")) window.__lfBounds.reads.push(window.__lfBounds.last);
+  if (url.includes("api/state")) {
+    asking = true;
+    asked.port2.postMessage(null);
+  }
   return boundedFetch(...args);
 };
-window.__lfOutlast = (ms) => window.__lfBounds.reads
-  .filter((bound) => bound.ms <= ms && !bound.controller.signal.aborted)
-  .map((bound) => {
-    bound.controller.abort(new DOMException("signal timed out", "TimeoutError"));
-    return bound.ms;
-  });
+window.__lfOutlast = (ms) => {
+  if (!window.__lfBounds.length) throw new Error("no state read was given a bound");
+  const passed = window.__lfBounds.filter((bound) => bound.ms <= ms);
+  for (const bound of passed) bound.act();
+  return passed.map((bound) => bound.ms);
+};
 """
 
 
@@ -704,7 +706,7 @@ def test_a_page_whose_module_failed_to_load_asks_its_server_once_more(
         assert len(failed) == 1, failed
     else:
         expect(
-            page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+            page.get_by_text("Leaf couldn't start. This page reloads when it can.")
         ).to_be_visible()
         holding(page, rounds, 3, "three probe rounds from the replacement document")
     assert len(documents) == 2, documents
@@ -755,15 +757,16 @@ def test_a_failing_clock_selector_on_calibration_does_not_abort_state_applicatio
         body["now"] = "2030-01-01T00:00:00Z"
         route.fulfill(response=response, json=body)
 
-    page.route("**/api/state*", shift_now)
-    before = page.locator("body").get_attribute("data-lf-reading")
-    nudge(serve.page_dir)
-    # The same state response still finishes application, stamps the new reading, and
-    # never drops the page offline.
-    page.wait_for_function(
-        "prev => document.body.getAttribute('data-lf-reading') !== prev", arg=before
-    )
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(panel_field(page)).not_to_have_attribute("placeholder", OFFLINE)
-    page.unroute("**/api/state*", shift_now)
+    with hold_routes(page):
+        page.route("**/api/state*", shift_now)
+        before = page.locator("body").get_attribute("data-lf-reading")
+        nudge(serve.page_dir)
+        # The same state response still finishes application, stamps the new reading,
+        # and never drops the page offline.
+        page.wait_for_function(
+            "prev => document.body.getAttribute('data-lf-reading') !== prev",
+            arg=before,
+        )
+        expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
+        expect(panel_field(page)).not_to_have_attribute("placeholder", OFFLINE)
     consume_browser_errors(page, "clock selector threw on calibration")

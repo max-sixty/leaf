@@ -23,12 +23,13 @@
  * - Selection, search filter, overlay drawer, popover target, Sweep, rail order, and
  *   what the reader saw on entering the sidebar (`held`, `model.ts` "Rail order") live
  *   in component `Model`. The address names the shown page (`stage.ts`), and arrival
- *   starts `selectedKey` at the key the address names, which the first listing that
- *   holds the page completes (`addressedPage`).
+ *   shows the page it names (`addressed`), else the rail's first. From then on
+ *   `selectedKey` changes only as the user moves: a page leaves the list while its
+ *   server restarts, and the user may be writing in it.
  * - Rows hold their places while the reader's pointer or focus is in the sidebar, and
- *   move once both leave it or the reader looks away from the rail with the pointer
- *   still on it: stepping into the framed page or leaving the window, which glide the
- *   rows there (`GlideRows`), or hiding the tab.
+ *   move once both leave it, or once the reader leaves the window, which glides the rows
+ *   there (`GlideRows`), or hides the tab. A press on a row moves focus into the framed
+ *   page, and the rows go on holding while the pointer stays on the sidebar.
  *
  * A Sweep (`s`) steps through every open question on the user and every question waiting
  * in an agent's terminal across unparked pages (`sweepStops`, taken as it starts),
@@ -70,10 +71,15 @@
  * (`fleet-answers` data, `scripts/answer.py`), and the row then opens that thread. The
  * verb's state keeps each request apart, by the id it carries.
  *
- * Keys beyond the rail's `j`/`k` steps (which open the page): ArrowDown/ArrowUp on a
- * row move focus without opening it, ArrowUp from the first row returns to a filter
- * holding words, and ArrowRight on the shown row enters the framed page. In the filter,
- * Enter opens the first match and ArrowDown/ArrowUp jump to the first or last row. */
+ * A page the user picks opens with focus in it: a press on its row or on a question or
+ * thread its `···` menu lists, or Enter in the filter, which opens the first match. The
+ * rail's `j`/`k` open the next or previous page and leave focus on its row, so the next
+ * press steps on down the list. Fleet's keys don't reach into the framed page, and
+ * Escape there returns the user to Fleet once nothing in the page holds focus
+ * (`runtime/base/embed-host.ts`). On a row, ArrowDown/ArrowUp move focus without
+ * opening its page, ArrowUp from the first row returns to a filter holding words, and
+ * ArrowRight on the shown row enters the framed page. In the filter, ArrowDown/ArrowUp
+ * jump to the first or last row. */
 import {
   Atom,
   Command,
@@ -90,6 +96,7 @@ import {
   Renderer,
   Schema,
   Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -117,6 +124,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import {
@@ -259,6 +267,9 @@ const SweepSchema = Schema.Struct({
 });
 
 const FleetModel = Schema.Struct({
+  // The start of the key the address named on arrival (`addressedPage`).
+  addressed: Schema.NullOr(Schema.String),
+  // The page shown, listed or not; null until a listing holds one to show.
   selectedKey: Schema.NullOr(Schema.String),
   target: Schema.NullOr(Schema.String),
   thread: Schema.NullOr(Schema.String),
@@ -313,7 +324,6 @@ const FleetMessage = UiSchema.TaggedEnum({
     pageKey: Schema.String,
     target: Schema.NullOr(Schema.String),
     thread: Schema.NullOr(Schema.String),
-    focusIfSelected: Schema.Boolean,
   },
   StepPage: { delta: Schema.Number },
   StepRowFocus: { delta: Schema.Number },
@@ -600,6 +610,18 @@ const RevealRequest = Mount.make("Fleet.revealRequest", {}, (row             ) =
   }),
 );
 
+// The reader leaving the window. Focus moving into the framed page, as a press on a row
+// moves it with the pointer still on the rail, blurs the window too but leaves the
+// document focused.
+const LeftWindow = Subscription.make("Fleet.leftWindow", null, () =>
+  listenEvents              ((send, signal) => {
+    const left = () => {
+      if (!document.hasFocus()) send(FleetMessage.Settle({ glide: true }));
+    };
+    window.addEventListener("blur", left, { signal });
+  }),
+);
+
 const StageMount = makeStageMount              ({
   onReturn: () => FleetMessage.ReturnedFromPage(),
   onFocus: (surface              ) => FleetMessage.FocusChanged({ surface }),
@@ -657,12 +679,14 @@ function resurfacedWords(pages                      )                {
     : `${pages.length} parked pages changed — resurfaced`;
 }
 
-function resolveSelected(
+function resolveSelectedKey(
   pages                      ,
   visible                      ,
   model            ,
-)                   {
-  return addressedPage(pages, model.selectedKey) ?? visible[0] ?? pages[0] ?? null;
+)                {
+  if (model.selectedKey !== null) return model.selectedKey;
+  const arrival = addressedPage(pages, model.addressed) ?? visible[0] ?? pages[0];
+  return arrival?.page_key ?? null;
 }
 
 /** The rail as the reader sees it: each unparked row's slot (`syncRailOrder`, held
@@ -707,7 +731,7 @@ function railOf(
     ranks,
     sections,
     visible,
-    selected: resolveSelected(pages, visible, model),
+    selectedKey: resolveSelectedKey(pages, visible, model),
   };
 }
 
@@ -752,32 +776,27 @@ function railPresence(
   };
 }
 
-/** The Model's fields once `pageKey` is shown: a deep link, or a press on the page
- *  already shown, moves focus into it. */
+/** The Model's fields once `pageKey` is shown. Focus moves into the page where the user
+ *  picked it (`focus`) or a deep link names a place on it. */
 function showing(
-  pages                      ,
-  props            ,
   model            ,
   pageKey        ,
   {
     target = null,
     thread = null,
-    focusIfSelected = false,
+    focus = false,
   }
 
 
 
     = {},
 ) {
-  const { selected } = railOf(pages, props, model);
-  const samePage = selected?.page_key === pageKey && target === null && thread === null;
-  const shouldFocus =
-    (focusIfSelected && samePage) || target !== null || thread !== null;
+  const entering = focus || target !== null || thread !== null;
   return {
     selectedKey: pageKey,
     target,
     thread,
-    focusSeq: shouldFocus ? model.focusSeq + 1 : model.focusSeq,
+    focusSeq: entering ? model.focusSeq + 1 : model.focusSeq,
     railOverlayOpen: false,
     popoverKey: null,
     popoverSection: null,
@@ -788,7 +807,6 @@ function showing(
  *  page is still listed. */
 function sweepStopFields(
   pages                      ,
-  props            ,
   model            ,
   stops                      ,
   index        ,
@@ -797,7 +815,7 @@ function sweepStopFields(
   const listed = stop && pages.some((page) => page.page_key === stop.pageKey);
   return {
     ...(listed
-      ? showing(pages, props, model, stop.pageKey, {
+      ? showing(model, stop.pageKey, {
           target: stop.target,
           thread: stop.thread,
         })
@@ -827,9 +845,9 @@ function parking(
     sweep && atStop
       ? nextSweepStop(sweep.stops, sweep.index, 1, pages, nextParked)
       : null;
-  const shown = railOf(pages, props, model).selected;
+  const shown = railOf(pages, props, model).selectedKey;
   const next =
-    nowParked && stop === null && shown?.page_key === page.page_key
+    nowParked && stop === null && shown === page.page_key
       ? pageAfterPark(pages, nextParked, page.page_key)
       : null;
   const synced = railOf(pages, props, model, { parked: nextParked });
@@ -837,9 +855,9 @@ function parking(
     railOrder: () => synced.order,
     railSeq: synced.seq,
     ...(sweep && stop !== null
-      ? sweepStopFields(pages, props, model, sweep.stops, stop)
+      ? sweepStopFields(pages, model, sweep.stops, stop)
       : next
-        ? showing(pages, props, model, next.page_key)
+        ? showing(model, next.page_key)
         : {}),
     ...(atStop && stop === null ? { sweep: null } : {}),
     popoverKey: null,
@@ -970,12 +988,7 @@ function renderRow(
     .attr("disabled", exhibit ? "" : undefined)
     .on(
       "click",
-      FleetMessage.SelectPage({
-        pageKey: page.page_key,
-        target: null,
-        thread: null,
-        focusIfSelected: true,
-      }),
+      FleetMessage.SelectPage({ pageKey: page.page_key, target: null, thread: null }),
     )
     .children(
       rowLines(h, {
@@ -1157,7 +1170,6 @@ function renderPopoverContent(
                       pageKey: page.page_key,
                       target: null,
                       thread: null,
-                      focusIfSelected: true,
                     }),
                   )
                   .children(
@@ -1178,7 +1190,7 @@ function renderPopoverContent(
                 item.kind === "message"
                   ? "Reply"
                   : item.kind === "update"
-                    ? "Update"
+                    ? "Send it again"
                     : "Question";
               return h.button
                 .key(`onme:${item.id}`)
@@ -1191,7 +1203,6 @@ function renderPopoverContent(
                     pageKey: page.page_key,
                     target: item.target,
                     thread: item.thread,
-                    focusIfSelected: false,
                   }),
                 )
                 .children(
@@ -1228,7 +1239,6 @@ function renderPopoverContent(
                     pageKey: page.page_key,
                     target: null,
                     thread: thread.id,
-                    focusIfSelected: false,
                   }),
                 )
                 .children(
@@ -1494,21 +1504,24 @@ function renderComposer(h                      , model            , widget      
             .attr("id", h.id("composer-title"))
             .attr("data-lf-said", "")
             .children("New session"),
-          WidgetField(h, {
-            key: "prompt",
-            props: {
-              widget,
-              verb: "launch",
-              name: "prompt",
-              label: "Prompt",
-              hint: "What should the session do…",
-              sends: "start session",
-            },
-            onEmit: {
-              Edited: ({ value }) => FleetMessage.PromptEdited({ value }),
-              RequestedSend: () => FleetMessage.SendLaunch(),
-            },
-          }),
+          // Closing the dialog puts the prompt's box away, and with it a Send still
+          // waiting for a picture.
+          model.composerOpen &&
+            WidgetField(h, {
+              key: "prompt",
+              props: {
+                widget,
+                verb: "launch",
+                name: "prompt",
+                label: "Prompt",
+                hint: "What should the session do…",
+                sends: "start session",
+              },
+              onEmit: {
+                Edited: ({ value }) => FleetMessage.PromptEdited({ value }),
+                RequestedSend: () => FleetMessage.SendLaunch(),
+              },
+            }),
           h.div
             .class("lf-fleet-composer-fields")
             .onMount(LaunchFieldsMount({ widget }))
@@ -1556,7 +1569,8 @@ const Fleet = Html.component({
   },
 }).make({
   init: ({ props })             => ({
-    selectedKey: new URL(location.href).searchParams.get(PAGE_PARAM),
+    addressed: new URL(location.href).searchParams.get(PAGE_PARAM),
+    selectedKey: null,
     target: null,
     thread: null,
     focusSeq: 0,
@@ -1586,7 +1600,7 @@ const Fleet = Html.component({
     PagesChanged: ($) => {
       const pages = $.reads.pages ?? NO_PAGES;
       const parked = readParked($.props.state);
-      const { order, seq, sections, selected } = railOf(pages, $.props, $.model, {
+      const { order, seq, sections, selectedKey } = railOf(pages, $.props, $.model, {
         parked,
       });
       // Clear popover tracking if the row moved sections or left the tree, since
@@ -1607,33 +1621,26 @@ const Fleet = Html.component({
         railSeq: seq,
         popoverKey: keepPopover ? $.model.popoverKey : null,
         popoverSection: keepPopover ? $.model.popoverSection : null,
-        // Until a listing holds it, the shown page stays the one the address named.
-        selectedKey: selected ? selected.page_key : $.model.selectedKey,
+        selectedKey,
         parkedKeys: () =>
           pages.filter((page) => isParked(page, parked)).map((page) => page.page_key),
       });
       const words = resurfacedWords(resurfaced);
       return words ? step.run(Announce.make({ words, shown: true })) : step;
     },
-    SelectPage: ($, { pageKey, target, thread, focusIfSelected }) => {
+    SelectPage: ($, { pageKey, target, thread }) => {
       const pages = $.reads.pages ?? NO_PAGES;
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
-      return $.evolve(
-        showing(pages, $.props, $.model, pageKey, {
-          target,
-          thread,
-          focusIfSelected,
-        }),
-      );
+      return $.evolve(showing($.model, pageKey, { target, thread, focus: true }));
     },
     StepPage: ($, { delta }) => {
       const pages = $.reads.pages ?? NO_PAGES;
-      const { visible, selected } = railOf(pages, $.props, $.model);
-      const at = visible.findIndex((page) => page.page_key === selected?.page_key);
+      const { visible, selectedKey } = railOf(pages, $.props, $.model);
+      const at = visible.findIndex((page) => page.page_key === selectedKey);
       const next =
         visible[ListNavigation.step(at, visible.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
-      return $.evolve(showing(pages, $.props, $.model, next.page_key)).run(
+      return $.evolve(showing($.model, next.page_key)).run(
         FocusRowCmd.make({ key: next.page_key }),
       );
     },
@@ -1665,9 +1672,7 @@ const Fleet = Html.component({
       const thread = requests.find(({ id }) => id === first)?.thread;
       return thread
         ? $.run(OpenThread.make({ thread }))
-        : $.evolve(showing(pages, $.props, $.model, first)).run(
-            FocusRowCmd.make({ key: first }),
-          );
+        : $.evolve(showing($.model, first, { focus: true }));
     },
     SetGroup: ($, { group }) => {
       const step = $.evolve({
@@ -1801,15 +1806,8 @@ const Fleet = Html.component({
       if ($.model.sweep) return $.evolve({ sweep: null });
       const pages = $.reads.pages ?? NO_PAGES;
       const stops = sweepStops(pages, readParked($.props.state));
-      const [first] = stops;
-      if (!first) return $.model;
-      return $.evolve({
-        ...showing(pages, $.props, $.model, first.pageKey, {
-          target: first.target,
-          thread: first.thread,
-        }),
-        sweep: () => ({ stops, index: 0 }),
-      });
+      if (stops.length === 0) return $.model;
+      return $.evolve(sweepStopFields(pages, $.model, stops, 0));
     },
     StepSweep: ($, { delta }) => {
       const { sweep } = $.model;
@@ -1825,16 +1823,14 @@ const Fleet = Html.component({
       return $.evolve(
         index === null
           ? { sweep: null }
-          : sweepStopFields(pages, $.props, $.model, sweep.stops, index),
+          : sweepStopFields(pages, $.model, sweep.stops, index),
       );
     },
     FocusPage: ($) => {
       const pages = $.reads.pages ?? NO_PAGES;
-      const { selected } = railOf(pages, $.props, $.model);
-      if (!selected) return $.model;
-      return $.evolve(
-        showing(pages, $.props, $.model, selected.page_key, { focusIfSelected: true }),
-      );
+      const { selectedKey } = railOf(pages, $.props, $.model);
+      if (selectedKey === null) return $.model;
+      return $.evolve(showing($.model, selectedKey, { focus: true }));
     },
     FocusHub: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
@@ -1930,11 +1926,10 @@ const Fleet = Html.component({
       return $.model;
     },
   },
-  // Leaving the window, or stepping into the framed page, or hiding the tab is the
-  // reader looking away from the rail even with the pointer on it, so the rows held
-  // there move; a hidden tab draws no glide.
+  // Leaving the window or hiding the tab is the reader looking away from the rail even
+  // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
   subscriptions: () => [
-    HtmlSubscription.onWindow("blur", FleetMessage.Settle({ glide: true })),
+    LeftWindow,
     HtmlSubscription.onVisibility((visible) =>
       visible ? undefined : FleetMessage.Settle({ glide: false }),
     ),
@@ -1946,12 +1941,13 @@ const Fleet = Html.component({
     const pages = listed ?? NO_PAGES;
     const parked = readParked(h.props.state);
     const requests = requestsOf(h.props, h.reads.threads);
-    const { order, ranks, sections, visible, selected } = railOf(
+    const { order, ranks, sections, visible, selectedKey } = railOf(
       pages,
       h.props,
       model,
       { parked, requests },
     );
+    const selected = pages.find((page) => page.page_key === selectedKey);
     const rows = railRows(sections);
     const searching = model.search.trim().length > 0;
     const activePopoverKey =
@@ -2019,7 +2015,7 @@ const Fleet = Html.component({
           title: "Focus framed page",
           keys: ["Enter"],
           itself: true,
-          when: selected !== null && model.focusSurface === "hub" && !popoverOpen,
+          when: selectedKey !== null && model.focusSurface === "hub" && !popoverOpen,
           message: FleetMessage.FocusPage(),
         },
         {
@@ -2040,8 +2036,8 @@ const Fleet = Html.component({
       ],
     };
 
-    // On a row, ArrowDown and ArrowUp move focus along the rail without opening a page,
-    // as `j` and `k` do, and ArrowRight on the shown page's row steps into the page.
+    // On a row, ArrowDown and ArrowUp move focus along the rail as `j` and `k` do, but
+    // open no page, and ArrowRight on the shown page's row steps into the page.
     const listKeys                          = {
       title: "In Fleet's list",
       rows: [
@@ -2161,8 +2157,7 @@ const Fleet = Html.component({
                   }),
                 ),
                 section.pages.map((page) => {
-                  const active =
-                    selected !== null && page.page_key === selected.page_key;
+                  const active = page.page_key === selectedKey;
                   const pageParked = isParked(page, parked);
                   return renderRow(h, page, {
                     active,
@@ -2423,7 +2418,7 @@ const Fleet = Html.component({
                           .attr(
                             "title",
                             onMe.stranded
-                              ? `${onMe.count} On Me (not on this page)`
+                              ? `${onMe.count} On Me (no agent)`
                               : `${onMe.count} On Me`,
                           )
                           .children(String(onMe.count))
@@ -2467,18 +2462,16 @@ const Fleet = Html.component({
                       ? null
                       : h.div.class("lf-fleet-stage").onMount(
                           StageMount({
-                            pageKey: selected ? selected.page_key : null,
-                            title: selected ? selected.title : "",
-                            url: selected ? selected.url : "",
+                            pageKey: selectedKey,
+                            title: selected?.title ?? "",
+                            url: selected?.url ?? "",
                             target: model.target,
                             thread: model.thread,
-                            isGone: selected
-                              ? selected.activity.presence === "gone"
-                              : false,
+                            isGone: selected?.activity.presence === "gone",
                             focusSeq: model.focusSeq,
                           }),
                         ),
-                    selected === null && !loading
+                    selectedKey === null && !loading
                       ? h.div
                           .class("lf-fleet-stage-empty")
                           .children(

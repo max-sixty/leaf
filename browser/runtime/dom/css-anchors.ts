@@ -144,7 +144,7 @@ export function anchorReading(el: Anchor, name?: string): AnchorReading {
   holdName(name, el);
   if (el.getRootNode() !== document)
     return partNamed(el) ? { el, name } : { el, name, write: name, part: true };
-  const written = inlineStyle(el).anchorName;
+  const written = inlineStyle(el).anchorName ?? "";
   if (written.split(",").some((part) => part.trim() === name)) return { el, name };
   // What the author's stylesheet names this box, read only where this pass has not already
   // written: a revision patch that rewrote the style attribute has taken the name away.

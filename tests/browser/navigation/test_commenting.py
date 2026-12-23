@@ -510,9 +510,8 @@ def test_submit_shortcuts_activate_the_controls_that_promise_the_action(browser,
     write(editor, "Save through the visible control.")
     page.keyboard.press("Shift+Enter")
     page.keyboard.type("Keep the second line.")
-    # Shift+Enter at a paragraph's end writes a two-space hard break.
     expect(editor).to_have_js_property(
-        "value", "Save through the visible control.  \nKeep the second line."
+        "value", "Save through the visible control.\nKeep the second line."
     )
     expect(editor).to_have_attribute(
         "aria-keyshortcuts", "Meta+s Control+s Meta+Enter Control+Enter Escape"
@@ -553,7 +552,7 @@ def test_touch_return_keeps_newlines_until_the_user_taps_submit(browser, serve):
     write(editor, "First paragraph")
     editor.press("Enter")
     editor.type("Second paragraph")
-    expect(editor).to_have_js_property("value", "First paragraph\n\nSecond paragraph")
+    expect(editor).to_have_js_property("value", "First paragraph\nSecond paragraph")
     expect(editor).to_have_attribute(
         "aria-keyshortcuts", "Meta+s Control+s Meta+Enter Control+Enter Escape"
     )
@@ -819,7 +818,7 @@ def test_a_comment_box_s_ring_stands_over_an_error_about_it(browser, serve):
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
-    raised_errors.raise_about(field, "That writing place is unavailable")
+    raised_errors.raise_about(field, "Draft kept; can't be edited here")
     expect(page.locator(".lf-anchored-comment-box .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)
@@ -934,7 +933,8 @@ def test_the_box_beside_a_tall_target_waits_at_the_window_s_top_through_a_scroll
     _, frames, back = gesture_writes(
         page, -400, gesture=navigation_commenting.box_beside_route_foot
     )
-    returned = [sample["read"] for sample in back if sample["read"]["foot"] > 0]
+    # A foot in by less than half a pixel shows nothing yet, so it isn't the crossing.
+    returned = [sample["read"] for sample in back if sample["read"]["foot"] > 0.5]
     assert len(returned) >= frames // 3, back
     beside = [
         read for read in returned[1:] if read["shown"] and read["box"] < read["foot"]

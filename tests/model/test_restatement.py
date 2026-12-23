@@ -228,6 +228,30 @@ def test_restating_a_group_asks_again_with_every_pick_kept():
     )
 
 
+def test_restating_a_group_keeps_the_option_the_user_wrote():
+    """The user writes an option of their own and picks it, and a version restates the
+    group: their option stays on the page, still picked."""
+    documents = {1: group(), 2: group(restated=("choice",))}
+    added = {
+        "kind": "action",
+        "widget": "choice",
+        "verb": "add",
+        "detail": {"option": "choice-own", "text": "Ask the neighbours"},
+        "answered": False,
+    }
+    state = model.reading(
+        documents, [added, picked("choice-own", answered=True), rewrote("choice")]
+    )
+    assert standing(state, CHOOSE) == ["choice-own"]
+    added_option = ("choice", "choice-own", "add")
+    assert added_option in {
+        tuple(entry["coordinate"])
+        for entry in model.projected(state, 2)["entries"]
+        if entry["in_force"]
+    }
+    assert asks(state)
+
+
 def test_the_last_of_two_crossing_gestures_says_whether_the_question_is_answered():
     """Tab B picks a and presses Done; tab A, which has seen neither, picks a too, and
     its pick lands last saying the question is open. Its word stands: the question

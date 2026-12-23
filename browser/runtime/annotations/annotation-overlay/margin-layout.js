@@ -1519,9 +1519,15 @@ function writeLayout(
     };
   });
   for (const { entry, row, rect, read, push, left, top } of seated) {
-    const carried = Boolean(entry.kept?.moved);
-    if (carried && !outsideWindow(top, rect.bottom + push))
-      afterScript(layoutMarginRows);
+    const { kept, dy = 0 } = entry;
+    if (kept?.moved) {
+      // The pass this asks for reads the row afresh, since it finds the row's record
+      // standing by the window (`keptSeating`). So each pass it asks for carries fewer
+      // rows, and the asking ends.
+      kept.seatTop = top - dy;
+      kept.seatBottom = rect.bottom + push - dy;
+      if (!outsideWindow(top, rect.bottom + push)) afterScript(layoutMarginRows);
+    }
     pushes.set(row, push);
     recordSeating(entry, top, rect.bottom + push);
     if (read.carrierPaint) {

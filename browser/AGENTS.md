@@ -61,8 +61,7 @@ they are in and the secondary controls named below.
   stand the card clear of its target.
 - **A widget grows with its content.** It scrolls inside itself in two cases: for a live
   stream, and where the user's task needs an area to stay in view while its contents
-  move. In both it declares `--lf-holds-height: 1`, which tells the widget quality check
-  that the fixed height is meant.
+  move. In both it declares `--lf-holds-height: 1`, which says the fixed height is meant.
 
 ### Typed words survive
 
@@ -86,7 +85,9 @@ they are in and the secondary controls named below.
   two cases: for a state the user must come back to, such as a failure, and as a quiet
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
-  shown as busy, and a second press does what the control then says, such as Undo.
+  shown as busy, and a second press does what the control then says, such as Undo. A
+  Send that waits for the user's own picture to upload has sent nothing yet, so it does
+  show as busy.
 - **A refused or withdrawn gesture gives back what it took**: its words return to their
   box, a refusal says why, and undoing a gesture that moved the user takes them back to
   where they were.
@@ -95,6 +96,9 @@ they are in and the secondary controls named below.
 
 - **A control takes only its own room.** It joins a line already there or a corner the
   surface's content leaves free, and never gets a strip, a row or padding of its own.
+  The one exception is news the user has to act on while the words they are writing cover
+  its place: with no view open it takes a line for as long as it waits, on the side that
+  moves none of them (`runtime/panel/panel-view.ts`, `readyLine`).
   What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
   in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
@@ -114,6 +118,8 @@ through the page), an arrow key or a closing dialog, since the user asked to be 
 rather than what the control does. Touch has no hover, so what a task needs is on the
 page and never in a tooltip alone.
 
+- **No line explains a thing ahead of it.** Say it where the user points or presses: a
+  prefatory explanation is visual noise.
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
   drawing gets its name from `aria-label`, since the browser shows a `title` as a
   tooltip.
@@ -123,6 +129,12 @@ page and never in a tooltip alone.
 - Every border, tint, line and colour marks hierarchy or state. Leave out cards,
   gradients and shadows that mark neither, and keep a dashed line for a distinct state,
   such as a drag placeholder.
+- **No block wears a coloured rule down its left side.** The stripe reads as decoration
+  and leaves the reader to guess what it marks. A block that has to stand apart uses its
+  frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
+  alone. A line that draws structure stays, such as a quotation's rule, a tree's
+  branches, a patch's gutter, a divider between columns, the current row's mark in a menu
+  or the tick that stands a label at its time on an axis.
 - **A box inside a frame either meets its edge or stands clear of it.** One that meets
   the edge takes the frame's rounding at the corners they share and is square at the
   others. One that stands clear does so by `--lf-clear` or more.
@@ -159,8 +171,8 @@ over a drawing goes on scrolling the page.
 ## Styles and layouts
 
 `wt lint` refuses raw values for colours, radii and durations, viewport width queries, a
-sheet or script that names a Layout's class outside `layouts.css`, a control built
-without its role, and selectors that make the browser restyle elements they don't match.
+sheet that names a Layout's class outside `layouts.css`, a control built without its
+role, and selectors that make the browser restyle elements they don't match.
 Each message says what to write. The rest is yours to weigh:
 
 - A rule that several packages need belongs in the kernel's sheets, never in one

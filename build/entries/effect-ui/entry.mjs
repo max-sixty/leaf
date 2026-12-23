@@ -14,6 +14,7 @@ export * as FiberMap from "effect/FiberMap";
 export * as FiberSet from "effect/FiberSet";
 export * as HashSet from "effect/HashSet";
 export * as KeyValueStore from "./key-value-store.mjs";
+export * as Latch from "effect/Latch";
 export * as Layer from "effect/Layer";
 export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";
@@ -56,6 +57,7 @@ export {
   PreviewCardTrigger,
   RadioGroup,
   Slider,
+  Sortable,
   Tooltip,
 } from "effect/ui/kit";
 // Importing `MessageLog` registers Effect UI's recorder so `DevTools.layer()` in

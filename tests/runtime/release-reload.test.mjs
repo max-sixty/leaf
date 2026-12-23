@@ -1,9 +1,12 @@
 /* A leaf.page document reloads on the first answer from another release
    (`admitResponse`, transport/server-client.js), whatever layer that answer names: only the edge
    names a release, so the edge has moved on and has a newer document to give. A
-   revision asset the browser cached under the previous release is no such answer. */
+   revision asset the browser cached under the previous release is no such answer. A page
+   whose package was installed anew hears what became of a send or a pasted image from
+   the answer that names the new layer, and reloads onto it. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { servedState } from "../served.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -34,8 +37,14 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
-provideDocumentLayer(document, coreServicesLayer);
-const serverClient = getService(ServerClient);
+let serverClient;
+test.beforeEach((t) => {
+  t.after(provideDocumentLayer(document, coreServicesLayer));
+  serverClient = getService(ServerClient);
+  serverClient.revealLayer();
+});
+
+const NEW_LAYER = { "Leaf-Release": "release-1", "Leaf-Layer": "layer-2" };
 
 // The registry's path is named by its bytes, so after a deploy that leaves them alone
 // the browser answers it from its cache, with the headers the previous release sent.
@@ -71,4 +80,31 @@ test("an answer from a new release with a new layer reloads the page", (t) => {
   });
   assert.equal(serverClient.admitResponse(answer), false);
   assert.equal(reload.mock.callCount(), 1);
+});
+
+test("a refusal that names another layer reloads the page and its state goes unread", async (t) => {
+  const reloaded = Promise.withResolvers();
+  t.mock.method(location, "reload", () => reloaded.resolve());
+  const state = servedState({ taken: 1, reading: "r-1" });
+  const refused = { ok: false, error: "Not now", final: true, state };
+  t.mock.method(globalThis, "fetch", async (url) =>
+    String(url).endsWith("/api/event")
+      ? Response.json(refused, { status: 400, headers: NEW_LAYER })
+      : Response.json({}, { headers: NEW_LAYER }),
+  );
+  const event = { kind: "comment", text: "kept", attempt: "attempt-older" };
+  assert.deepEqual(await serverClient.postEvent(event), {
+    answer: refused,
+    state: null,
+  });
+  await reloaded.promise;
+});
+
+test("an answer that names another layer still gives a pasted image's path", async (t) => {
+  t.mock.method(location, "reload", () => {});
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ path: "/media/a.png" }, { headers: NEW_LAYER }),
+  );
+  const image = new window.Blob(["pixels"], { type: "image/png" });
+  assert.equal(await serverClient.uploadMedia(image), "/media/a.png");
 });

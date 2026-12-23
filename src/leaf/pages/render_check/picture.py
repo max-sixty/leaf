@@ -91,7 +91,8 @@ def cmd_picture(page_dir: Path, message: str) -> dict:
     comment = next(
         (event for event in read_events(page_dir) if event["id"] == message), None
     )
-    if comment is None:
+    # The picture takes the message's id for its name, so an id that is a path has none.
+    if comment is None or Path(message).name != message:
         raise Refused(f"{page_dir} has no message {message}")
     if "drawing" not in comment:
         raise Refused(f"message {message} carries no drawing")

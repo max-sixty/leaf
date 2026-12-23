@@ -34,6 +34,7 @@ import {
   ThreadPart,
 } from "/runtime/threads.js";
 import { settled } from "./keyboard-host.mjs";
+import { said, serveThreads } from "./seated-threads.mjs";
 
 let tagCount = 0;
 const nextTag = () => `lf-threads-test-${++tagCount}`;
@@ -290,120 +291,6 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
   });
 });
 
-test("PrimaryReader waits for the widget's commit, and its view's ThreadParts offer their outlets", async () => {
-  const tag = nextTag();
-  let registeredSpec = null;
-  const updates = [];
-  const Msg = UiSchema.TaggedEnum({
-    GotEvent: { event: Schema.Any },
-    BumpRelease: {},
-  });
-  const Comp = Html.component({
-    name: "ReaderHost",
-    props: Schema.Struct(widgetProps),
-    model: Schema.Struct({
-      ready: Schema.Number,
-      release: Schema.Number,
-      selected: Schema.NullOr(Schema.String),
-      threads: Schema.Array(Schema.String),
-    }),
-    message: Msg,
-  }).make({
-    init: () => ({ ready: 0, release: 0, selected: null, threads: [] }),
-    update: {
-      GotEvent: ($, { event }) =>
-        event._tag === "Open"
-          ? $.evolve({
-              selected: event.thread,
-              ready: Math.max($.model.ready, event.token),
-            })
-          : $.evolve({
-              threads: event.threads.map((t) => t.key),
-              selected: $.model.selected ?? event.threads[0]?.key ?? null,
-              ready: Math.max($.model.ready, event.token),
-            }),
-      BumpRelease: ($) => $.evolve({ release: $.model.release + 1 }),
-    },
-    view: (h, model) =>
-      drawRoot(h, (root) =>
-        root.children(
-          h.section
-            .onMount(
-              PrimaryReader({ ready: model.ready, release: model.release }).pipe(
-                Mount.map((event) => Msg.GotEvent({ event })),
-              ),
-            )
-            .children(
-              h.button.attr("data-bump", "").on("click", Msg.BumpRelease()),
-              model.threads
-                .filter((key) => key === model.selected)
-                .map((key) =>
-                  ThreadPart(h, { key, props: { kind: "thread", thread: key } }),
-                ),
-            ),
-        ),
-      ),
-  });
-
-  await withMounted(
-    {
-      registerThreadPresentation: (_owner, spec) => {
-        registeredSpec = spec;
-        return {
-          primary: true,
-          update: (opts) => void updates.push(opts ?? {}),
-          read: () => null,
-          paint: () => Promise.resolve(),
-          unregister: () => {},
-        };
-      },
-    },
-    async () => {
-      const { el, close } = mountWidget(tag, "reader-widget", Comp);
-      try {
-        await settled();
-        assert.ok(registeredSpec);
-
-        // The threads the reader holds reach the widget, whose view draws the part it
-        // shows, which offers its outlet.
-        const offered = () =>
-          registeredSpec
-            .parts(readAtom)
-            .map(({ outlet, part, thread }) => [
-              part,
-              thread,
-              el().contains(document.getElementById(outlet)),
-            ]);
-        registeredSpec.held({
-          phase: "ready",
-          threads: [
-            { key: "t1", resolved: null, turns: [{ key: "m1" }] },
-            { key: "t2", resolved: null, turns: [{ key: "m2" }] },
-          ],
-        });
-        await settled();
-        assert.deepEqual(offered(), [["thread", "t1", true]]);
-
-        // Reveal switches selection and returns once the widget has drawn its part.
-        await registeredSpec.reveal("t2", {
-          part: "thread",
-          message: null,
-          signal: new AbortController().signal,
-        });
-        assert.deepEqual(offered(), [["thread", "t2", true]]);
-
-        // Advancing release explicitly asks presentation to release held thread news.
-        updates.length = 0;
-        /** @type {HTMLElement} */ (el().querySelector("[data-bump]")).click();
-        await settled();
-        assert.ok(updates.some((u) => u.release === true));
-      } finally {
-        close();
-      }
-    },
-  );
-});
-
 test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in Scene tests", () =>
   Effect.gen(function* () {
     const Msg = UiSchema.TaggedEnum({
@@ -525,39 +412,43 @@ test("ThreadMark draws a Comment button when commentable, routes mark presses th
   );
 });
 
-test("PrimaryReader waits for ready token and emits edited threads", async () => {
-  const tag = nextTag();
-  let registeredSpec = null;
-  const seenEvents = [];
-  const Msg = UiSchema.TaggedEnum({
-    GotEvent: { event: Schema.Any },
-    Ack: {},
-  });
-  const Comp = Html.component({
-    name: "ReadyReaderHost",
+// A package's reader view: its `PrimaryReader`, which hands it the threads and the
+// opens Leaf asks for, and a whole thread's `ThreadPart` for the thread it shows. It
+// echoes each token at once, or once its Ack is pressed where it `holds` its acks.
+const ReaderMsg = UiSchema.TaggedEnum({
+  GotEvent: { event: Schema.Any },
+  Ack: {},
+});
+const readerView = (seen, { holds = false } = {}) =>
+  Html.component({
+    name: "ReaderHost",
     props: Schema.Struct(widgetProps),
     model: Schema.Struct({
       ready: Schema.Number,
-      holdAck: Schema.Boolean,
-      pendingToken: Schema.Number,
+      owed: Schema.Number,
+      holding: Schema.Boolean,
+      selected: Schema.NullOr(Schema.String),
+      threads: Schema.Array(Schema.String),
     }),
-    message: Msg,
+    message: ReaderMsg,
   }).make({
-    init: () => ({ ready: 0, holdAck: true, pendingToken: 0 }),
+    init: () => ({ ready: 0, owed: 0, holding: holds, selected: null, threads: [] }),
     update: {
       GotEvent: ($, { event }) => {
-        seenEvents.push(event);
-        return $.model.holdAck
-          ? $.evolve({
-              pendingToken: Math.max($.model.pendingToken, event.token),
-            })
-          : $.evolve({ ready: Math.max($.model.ready, event.token) });
+        seen.push(event);
+        const echo = $.model.holding
+          ? { owed: Math.max($.model.owed, event.token) }
+          : { ready: Math.max($.model.ready, event.token) };
+        return event._tag === "Open"
+          ? $.evolve({ ...echo, selected: event.thread })
+          : $.evolve({
+              ...echo,
+              threads: event.threads.map((thread) => thread.key),
+              selected: $.model.selected ?? event.threads[0]?.key ?? null,
+            });
       },
       Ack: ($) =>
-        $.evolve({
-          holdAck: false,
-          ready: Math.max($.model.ready, $.model.pendingToken),
-        }),
+        $.evolve({ holding: false, ready: Math.max($.model.ready, $.model.owed) }),
     },
     view: (h, model) =>
       drawRoot(h, (root) =>
@@ -566,100 +457,111 @@ test("PrimaryReader waits for ready token and emits edited threads", async () =>
             .key("reader")
             .onMount(
               PrimaryReader({ ready: model.ready }).pipe(
-                Mount.map((event) => Msg.GotEvent({ event })),
+                Mount.map((event) => ReaderMsg.GotEvent({ event })),
               ),
             )
             .children(
-              h.button.attr("data-ack", "").on("click", Msg.Ack()),
-              ThreadPart(h, {
-                key: "ab-msg",
-                props: { kind: "message", thread: "a:b", message: "m1" },
-              }),
-              ThreadPart(h, {
-                key: "a-thread",
-                props: { kind: "thread", thread: "a" },
-              }),
+              h.button.attr("data-ack", "").on("click", ReaderMsg.Ack()),
+              model.threads
+                .filter((key) => key === model.selected)
+                .map((key) =>
+                  ThreadPart(h, { key, props: { kind: "thread", thread: key } }),
+                ),
             ),
         ),
       ),
   });
+// The acts the reader's thread cards take, standing still.
+const cardCommands = {
+  read: {
+    observeMessage: () => () => {},
+    observeFeedback: () => () => {},
+    observeSummary: () => () => {},
+  },
+  reply: {},
+  reaction: {},
+  placedAt: () => null,
+  invalidate() {},
+  reveal() {},
+};
+// The reader's registration, as the page's thread presenter takes it.
+const readerApplication = (registered) => ({
+  commands: cardCommands,
+  registerThreadPresentation: (_owner, spec) => {
+    registered.push(spec);
+    return () => {};
+  },
+});
+const reveal = (spec, thread) =>
+  spec.reveal(thread, {
+    part: "thread",
+    message: null,
+    signal: new AbortController().signal,
+  });
 
-  await withMounted(
-    {
-      registerThreadPresentation: (_owner, spec) => {
-        registeredSpec = spec;
-        return {
-          update: () => {},
-          read: () => null,
-          paint: () => Promise.resolve(),
-          unregister: () => {},
-        };
-      },
-    },
-    async () => {
-      const { el, close } = mountWidget(tag, "ready-reader", Comp);
-      try {
-        await settled();
-        assert.ok(registeredSpec);
+test("PrimaryReader tells its view each thread, and an open lands once the view has drawn its part", async () => {
+  serveThreads("reader-notes", [
+    { messages: [said("rp1", "reader-notes", { text: "First thread" })] },
+    { messages: [said("rp2", "reader-notes", { text: "Second thread" })] },
+  ]);
+  const seen = [];
+  const registered = [];
+  await withMounted(readerApplication(registered), async () => {
+    const { el, close } = mountWidget(nextTag(), "parts-reader", readerView(seen));
+    try {
+      await settled();
+      assert.equal(registered.length, 1);
+      const told = seen.findLast(({ _tag }) => _tag === "Threads");
+      assert.deepEqual(
+        told.threads.map(({ id }) => id),
+        ["rp1", "rp2"],
+      );
+      const card = (id) =>
+        el().querySelector(`.lf-page-thread[data-lf-thread="${id}"]`);
+      assert.ok(card("rp1"), "the view's ThreadPart draws the thread's card");
+      // The open resolves once the view has laid out the thread it asked for, in the
+      // flush that drew its card.
+      await reveal(registered[0], told.threads[1].key);
+      assert.ok(card("rp2"));
+      assert.equal(card("rp1"), null);
+    } finally {
+      close();
+    }
+  });
+});
 
-        // Reveal stays pending until `ready` echoes its token (even across deferred commits).
-        let revealDone = false;
-        const abort = new AbortController();
-        const revealPromise = Promise.resolve(
-          registeredSpec.reveal("a", {
-            part: "thread",
-            message: null,
-            signal: abort.signal,
-          }),
-        ).then(() => {
-          revealDone = true;
-        });
-        await settled();
-        assert.equal(revealDone, false);
-        assert.equal(seenEvents.at(-1)._tag, "Open");
-
-        // Echoing the token resolves the reveal even when no ThreadParts changed.
-        /** @type {HTMLElement} */ (el().querySelector("[data-ack]")).click();
-        await revealPromise;
-        assert.equal(revealDone, true);
-
-        const tAB1 = {
-          key: "a:b",
-          resolved: false,
-          turns: [{ key: "m1", text: "first" }],
-        };
-        const tA = {
-          key: "a",
-          resolved: false,
-          turns: [{ key: "m0", text: "root" }],
-        };
-        registeredSpec.held({ phase: "live", threads: [tAB1, tA] });
-        await settled();
-        assert.deepEqual(
-          registeredSpec
-            .parts(readAtom)
-            .map(({ part, thread, message }) => [part, thread, message]),
-          [
-            ["message", "a:b", "m1"],
-            ["thread", "a", null],
-          ],
-        );
-
-        // Editing message text under the SAME message key emits a fresh Threads event.
-        const beforeCount = seenEvents.filter((e) => e._tag === "Threads").length;
-        const tAB2 = {
-          key: "a:b",
-          resolved: false,
-          turns: [{ key: "m1", text: "edited words" }],
-        };
-        registeredSpec.held({ phase: "live", threads: [tAB2, tA] });
-        await settled();
-        const afterEvents = seenEvents.filter((e) => e._tag === "Threads");
-        assert.equal(afterEvents.length, beforeCount + 1);
-        assert.equal(afterEvents.at(-1).threads[0].turns[0].text, "edited words");
-      } finally {
-        close();
-      }
-    },
-  );
+test("PrimaryReader holds an open until the view echoes its token, and tells it of edited words", async () => {
+  const [thread] = serveThreads("held-notes", [
+    { messages: [said("rh1", "held-notes", { text: "first" })] },
+  ]);
+  const seen = [];
+  const registered = [];
+  await withMounted(readerApplication(registered), async () => {
+    const view = readerView(seen, { holds: true });
+    const { el, close } = mountWidget(nextTag(), "ready-reader", view);
+    try {
+      await settled();
+      let opened = false;
+      const open = reveal(registered[0], thread.key).then(() => {
+        opened = true;
+      });
+      await settled();
+      assert.equal(opened, false, "the open waits for the view's layout");
+      assert.equal(seen.at(-1)._tag, "Open");
+      // Echoing the token resolves the open even where no ThreadPart changed.
+      /** @type {HTMLElement} */ (el().querySelector("[data-ack]")).click();
+      await open;
+      // Words edited under the same message key come to the view as threads anew.
+      const before = seen.filter(({ _tag }) => _tag === "Threads").length;
+      serveThreads("held-notes", [
+        { messages: [said("rh1", "held-notes", { text: "edited words" })] },
+      ]);
+      await settled();
+      const told = seen.filter(({ _tag }) => _tag === "Threads");
+      assert.equal(told.length, before + 1);
+      assert.equal(told.at(-1).threads[0].turns[0].text, "edited words");
+    } finally {
+      close();
+    }
+  });
 });

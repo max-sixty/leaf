@@ -196,7 +196,7 @@ def test_user_overrides_identify_state_that_differs_from_authored_inputs(
 def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     """A poll may finish while the user drags a card. The board holds only its own
     placement for the gesture; another widget draws the foreign edit at once, even one
-    above the board that grows, and the card still lands where it is dropped."""
+    above the board that grows, and the card lands under the pointer as it moves on."""
     draft = JOURNEY_V1.index('<lf-draft id="draft-ops">')
     draft_end = JOURNEY_V1.index("</lf-draft>", draft) + len("</lf-draft>")
     board = JOURNEY_V1.index('<lf-board id="board">')
@@ -241,6 +241,9 @@ def test_foreign_state_draws_beside_a_live_drag(browser, serve):
     assert page.locator("#draft-ops").bounding_box()["height"] > before + 50, (
         "the draft above the board did not grow, so nothing moved under the drag"
     )
+    done = page.locator("#col-done").bounding_box()
+    page.mouse.move(done["x"] + done["width"] / 2, done["y"] + done["height"] / 2)
+    expect(page.locator("#col-done.lf-lands-in")).to_have_count(1)
 
     with sending(page, "the card's move"):
         page.mouse.up()

@@ -129,7 +129,7 @@ const AgentWork = Html.component({
       };
       const empty =
         phase === "offline"
-          ? `On ${agent} is unavailable offline`
+          ? `On ${agent} couldn't be loaded`
           : phase === "waiting"
             ? `Loading On ${agent}…`
             : `Nothing waiting on ${agent}`;

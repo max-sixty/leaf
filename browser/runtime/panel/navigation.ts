@@ -97,12 +97,15 @@ import { threadTurn } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
 import type { Box } from "../base/box.js";
 import type { Anchor } from "../../types/domain.js";
-import type { createThreadDestinations } from "../records/thread/destination.js";
+import type {
+  createThreadDestinations,
+  OpenThread,
+} from "../records/thread/destination.js";
 
 type ThreadDestinations = Pick<
   ReturnType<typeof createThreadDestinations>,
-  "openPageThread" | "threadAtCurrentLocation"
->;
+  "threadAtCurrentLocation"
+> & { openPageThread: OpenThread };
 type ShowDraft = ReturnType<typeof createWritingResume>["showDraft"];
 type Stops = {
   keys: string[];
@@ -201,6 +204,18 @@ function currentStop(
   return key != null && keys.includes(key) ? key : null;
 }
 
+/** The open thread `t` comes to next from the thread `key`, past any comment draft or
+ *  resolved thread between, or null with no other thread open. */
+export function nextOpenThread(key: string) {
+  const { keys, state } = walkStops();
+  const open = keys.filter((stop) => {
+    const thread = threadNamed(stop, state);
+    return stop === key || (thread && !thread.resolved);
+  });
+  const next = open[ListNavigation.step(open.indexOf(key), open.length - 1, 1)];
+  return next === undefined || next === key ? null : next;
+}
+
 // What a position names its list: by its stops' noun where they are all of one kind,
 // "Thread 2 of 5" or "Draft 1 of 2", and by both kinds where it holds threads and
 // drafts, "2 of 5 threads and drafts" (records/walk-position.js, `beginWalk`).
@@ -247,8 +262,8 @@ export const NEXT_THREAD = Object.freeze({
 // user's current location, or a stop whose place holds where they are, is where they
 // are without being on it, so the press arrives there, unless what the window shows
 // puts them at a stop ahead of it. A general thread has no place and stands after
-// every placed stop. With no stop at all, the press says so, or that the threads can't
-// be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar"). On the
+// every placed stop. With no stop at all, the press says so, or that the threads
+// couldn't be loaded (dom/keyboard/AGENTS.md, "Page grammar"). On the
 // only stop, the walk stays and says `1 of 1`. A press while the last press is still
 // arriving steps on from that stop (`stepWalk`, records/current-target.js).
 function stepThread(
@@ -332,11 +347,6 @@ function stepThread(
   });
 }
 
-// Put the comment the user is on against one edge of its list. This is
-// placement inside the panel, not travel to the passage the comment is about, so it
-// moves only the thread scroller and keeps the card's focus. Native scroll placement
-// reads the list's declared scroll-padding, its focus-ring room, from the same authority
-// the t/T walk uses.
 export function placeThreadEdge(thread: Element | null, edge: ScrollLogicalPosition) {
   scrollIntoView(thread, { block: edge });
 }

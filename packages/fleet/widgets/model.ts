@@ -28,7 +28,7 @@
  * The standing words are Fleet Hub's, which match the floating panel's status
  * (`runtime/state/activity-words.ts`) for a silence ("Last checked in", "Stopped"),
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
- * band of unheld pages keeps the glossary's "not on this page" and stays folded until
+ * band of unheld pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
  * nothing needs attention).
  *
@@ -189,7 +189,7 @@ export type SweepStop = Readonly<{
 
 export type OnMeTotal = Readonly<{ count: number; stranded: boolean }>;
 
-const UNATTACHED_REPO = "Persistent / unattached";
+const UNATTACHED_REPO = "No repository";
 
 const BAND_PRIORITY: Readonly<Record<RailBand, number>> = {
   needs_attention: 0,
@@ -324,7 +324,7 @@ export function describeStanding(page: ServedLivePage): Standing {
     dated: false,
   });
 
-  if (act.presence === "gone") return said("detached", "Not on this page right now");
+  if (act.presence === "gone") return said("detached", "No agent on the page");
   if (isTerminalBlocked(page)) {
     return said("terminal", "Question waiting in the terminal");
   }
@@ -623,7 +623,7 @@ export function buildRailSections(
       count: attention.count + urgent.length,
     });
     add("working", "Running", banded("working"));
-    add("stranded", "Open · not on this page", {
+    add("stranded", "Open · no agent", {
       ...banded("stranded"),
       toggleId: "stranded",
       open: searching || options.strandedOpen,
@@ -795,7 +795,7 @@ export function priorityCounter(page: FleetPage): PriorityCounter | null {
     return {
       kind: stranded ? "stranded" : "onme",
       text: String(onUser),
-      title: stranded ? `${onUser} On Me (not on this page)` : `${onUser} On Me`,
+      title: stranded ? `${onUser} On Me (no agent)` : `${onUser} On Me`,
     };
   }
   return null;
@@ -917,13 +917,13 @@ export function sweepStops(
 }
 
 /** Whether the user has answered a Sweep's stop since the Sweep began: its question
- *  left the page's On Me, its terminal stopped waiting, or its page left the list. */
+ *  left the page's On Me, or its terminal stopped waiting. */
 export function sweepStopAnswered(
   stop: SweepStop,
   pages: readonly FleetPage[],
 ): boolean {
   const page = pages.find((entry) => entry.page_key === stop.pageKey);
-  if (!page) return true;
+  if (!page) return false;
   if (stop.item === null) return !isTerminalBlocked(page);
   return !page.on_user_items.some((item) => item.id === stop.item);
 }

@@ -3,7 +3,7 @@ revision's, the page declarations its capture kept, composed by this Leaf over t
 of the package selection it kept (`revision_artifact.revision_vocabulary`), or the
 candidate's, the page's own declarations over the layer its record selects
 (`read_page_registry`). `page_layer` names the layer a document runs under, with the
-identity a tab speaks to its server. `cmd_reference` adds the layer's shared package
+identity a tab compares with each answer's. `cmd_reference` adds the layer's shared package
 instructions under `$instructions` for `leaf page reference`."""
 
 from pathlib import Path

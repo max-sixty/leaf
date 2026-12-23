@@ -40,9 +40,9 @@
    these rules.
    Paragraphs keep the editor's whitespace, and a Markdown message's blocks the blank
    lines between them (below), through send, replies and reopening. A field editing a
-   Markdown body in place (`file`) keeps the theme's insets, as the body does. */
+   Markdown body in place (`body`) keeps the theme's insets, as the body does. */
 .lf-msg-body,
-leaf-text:not([file]) {
+leaf-text:not([body]) {
   --lf-quote-inset: 10px;
   --lf-pre-inset: 10px;
 }
@@ -81,7 +81,8 @@ leaf-text.lf-response-control,
 }
 .lf-msg-text {
   display: block;
-  padding-block: var(--lf-thread-text-pad-block, 0px);
+  padding-block-start: var(--lf-thread-text-pad-block, 0px);
+  padding-block-end: var(--lf-thread-text-pad-block, 0px);
   padding-inline-end: var(--lf-msg-text-end, 0px);
 }
 .lf-msg-media {
@@ -172,8 +173,8 @@ leaf-text.lf-response-control,
     no-repeat;
 }
 .lf-msg-body pre {
-  padding-block: var(--lf-code-line)
-    calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
+  padding-block-start: var(--lf-code-line);
+  padding-block-end: calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
 }
 /* A message written in Markdown stands its blocks as the draft it was typed in showed
    them: a line apart for each blank line the source left before one, up to three, and
@@ -190,8 +191,18 @@ leaf-text.lf-response-control,
   --lf-msg-line: 1lh;
 }
 .lf-msg-text [data-lf-gap] {
-  margin-block: calc(min(attr(data-lf-gap type(<integer>), 0), 3) * var(--lf-msg-line))
-    0;
+  --lf-gap: 3;
+  margin-block-start: calc(var(--lf-gap) * var(--lf-msg-line));
+  margin-block-end: 0;
+}
+.lf-msg-text [data-lf-gap="0"] {
+  --lf-gap: 0;
+}
+.lf-msg-text [data-lf-gap="1"] {
+  --lf-gap: 1;
+}
+.lf-msg-text [data-lf-gap="2"] {
+  --lf-gap: 2;
 }
 .lf-msg-text blockquote[data-lf-gap] {
   padding-block: 0;
@@ -209,7 +220,8 @@ leaf-text.lf-response-control,
   margin-block-start: var(--lf-msg-line);
 }
 
-/* Non-verbatim data widgets start as readable source: the loading view (inert and busy)
+/* Non-verbatim data widgets start as readable source: the loading view (inert and busy,
+ * or busy with the authored source still standing)
  * and the failure view (fixed against typing and failed) show the authored body as code,
  * by marks each of those views draws on `<tag>` itself, so a finished drawing an author
  * made inert or that shows a failure beside it keeps its own typography. The registry's
@@ -223,6 +235,7 @@ leaf-text.lf-response-control,
 :where(
   [data-lf-content="data"]:not([data-lf-verbatim]):is(
       [inert][aria-busy],
+      [aria-busy]:has(> pre:not([data-lf-gen])),
       [contenteditable="false"][data-lf-failed]
     )
 ) {
@@ -236,6 +249,7 @@ leaf-text.lf-response-control,
 :where(
     [data-lf-content="data"]:not([data-lf-verbatim]):is(
         [inert][aria-busy],
+        [aria-busy]:has(> pre:not([data-lf-gen])),
         [contenteditable="false"][data-lf-failed]
       )
   )

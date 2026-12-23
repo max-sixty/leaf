@@ -142,26 +142,6 @@ def served_lifetime(page_dir: Path) -> str:
     return service["lifetime"] if service else "session"
 
 
-def loopback_only(page_dir: Path) -> bool:
-    """Whether the URL just printed stays on this machine, said before it is handed
-    over rather than after the user reports a dead link.
-
-    A derived address is loopback whenever SSH_CONNECTION is absent, and that is
-    not only a session sitting with its user: a scheduler, a daemon, or a
-    detached background job is remote from the user without having arrived over
-    SSH, and takes the same branch. Neither the URL nor the lifetime says
-    the address is machine-local, so the one user who cannot report it is the
-    one who receives it.
-
-    Read from the recorded bind rather than from SSH_CONNECTION, because the
-    record is what the server bound: a restart re-serving a loopback record says
-    the same thing in an environment that would derive something else. A stated
-    host beyond this machine binds the wildcard, which is not loopback, and says
-    nothing."""
-    service = read_service(page_dir)
-    return service is not None and is_loopback(service["bind"])
-
-
 def is_loopback(host: str) -> bool:
     """Whether `host` is an address only this machine reaches; a name is not one."""
     try:

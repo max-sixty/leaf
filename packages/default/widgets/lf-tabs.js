@@ -15,11 +15,14 @@
  *   per-panel version comparison change counts, and per-panel question state
  *   (`readWork(get, panelSource)`, with `answerWords` on vertical lists) purely
  *   over `Source` without mutating host attributes or classes.
- * - `OpenPanel`, `ShowTab`, `FocusDrawer`, `HideDrawer`, and `PageStrip` handle runtime
- *   focus, scrolling, `viewsOf(host).show(open, previous)`, and reveal highlights on the
+ * - `OpenPanel`, `ShowTab`, `FocusDrawer`, and `HideDrawer` handle runtime focus,
+ *   scrolling, `viewsOf(host).show(open, previous)`, and reveal highlights on the
  *   committed DOM. `FollowStrip` on `.lf-tabstrip` follows `viewsOf(host).reveals`, reads
- *   inherited `:dir(rtl)`, and watches horizontal strip width changes; a side list's bar
- *   is watched while its thin-width drawer is open.
+ *   inherited `:dir(rtl)`, and tells whether a horizontal strip's names wrap; a side
+ *   list's bar is watched while its thin-width drawer is open.
+ *   It measures the wrap because no selector or container query can tell that a flex line
+ *   wrapped, and whether the strip sticks, and so its panel's `--lf-top`, follow it: six
+ *   names that fit one row of a laptop's window take two of a phone's.
  * - `TabViews` owns the strip, keys, and view synchronization; `Tabs` wraps it for
  *   authored `<lf-tabs>` widgets and `inlineTabs` wraps it for embedded tab views inside
  *   other widgets (such as `lf-text-document`).
@@ -148,6 +151,8 @@ const TabsModel = Schema.Struct({
   rtl: Schema.Boolean,
   // Whether a thin side list or page-of-parts vertical overlay popover drawer is open.
   drawerOpen: Schema.Boolean,
+  // Whether a horizontal strip's names take more than one row.
+  wrapped: Schema.Boolean,
   // The panel a key's step last opened, while the reader stands on its tab, and the
   // count of steps that names each (`WalkStop`).
   walked: Schema.NullOr(Schema.Struct({ id: Schema.String, step: Schema.Number })),
@@ -162,10 +167,9 @@ export const TabsMessage = UiSchema.TaggedEnum({
   LeftDrawer: {},
   RevealedPanel: { id: Schema.String },
   SyncedOpen: { id: Schema.String },
-  PressedStripEdge: { to: Schema.Literals(["start", "end"]) },
   Revised: {},
   DirectionRead: { rtl: Schema.Boolean },
-  ResizedStrip: {},
+  StripSized: { wrapped: Schema.Boolean },
   DrawerWidened: {},
 });
 
@@ -308,8 +312,8 @@ export const TabFacts = UiAtom.family(
 // What an act does: the Commands, on the drawn strip and committed panels
 // ---------------------------------------------------------------------------
 
-// A tab the row runs past is scrolled into the strip, and only the strip: a page strip
-// sticks, and scrolling the page to it would move the view being read.
+// A tab its list runs past is scrolled into the list, and only the list: scrolling the
+// page to it would move the view being read.
 function showTab(tab             , within                ) {
   const run = tab.parentElement;
   if (!run) return;
@@ -386,7 +390,7 @@ export const OpenPanel = Command.make(
     }),
 );
 
-/** Bring the open tab into the strip, as the strip's width changes. */
+/** Bring the open tab into the side list's column, as its drawer widens into one. */
 export const ShowTab = Command.make(
   "ShowTab",
   { args: { id: Schema.String } },
@@ -429,28 +433,6 @@ export const HideDrawer = Command.make("HideDrawer", {}, () =>
     if (strip?.matches(":popover-open")) strip.hidePopover();
     return Component.noop;
   }),
-);
-
-/** A press at the strip's edge pages the names that run past it, four fifths of the
- *  strip's width at a time. */
-export const PageStrip = Command.make(
-  "PageStrip",
-  { args: { to: Schema.Literals(["start", "end"]) } },
-  ({ to }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const strip = Option.getOrNull(yield* refs.lookup(StripRef));
-      if (strip) {
-        const ahead = strip.matches(":dir(rtl)") ? -1 : 1;
-        strip.scrollBy({
-          left: ahead * (to === "start" ? -0.8 : 0.8) * strip.clientWidth,
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-        });
-      }
-      return Component.noop;
-    }),
 );
 
 function opened(
@@ -509,7 +491,7 @@ export function rowFacts(
   const { changes } = panel;
   const description = [
     group && `${group} group`,
-    summarized ? "" : panel.summary,
+    summarized && !answer ? "" : panel.summary,
     changes ? counted(changes, "change") : "",
     matches && !changes ? counted(matches, "match", "matches") : "",
     panel.onMe && !onUser ? "To answer" : "",
@@ -641,20 +623,6 @@ function tabKeys(
 const Icon = (h                     , action        , className        ) =>
   actionSvg(h, action, className);
 
-const Edge = (h                     , to                 ) =>
-  h.span
-    .key(`edge:${to}`)
-    .class("lf-tabstrip-scroll")
-    .attr("data-lf-to", to)
-    .attr("aria-hidden", "true")
-    .children(
-      h.span
-        .on("click", () => TabsMessage.PressedStripEdge({ to }))
-        .children(
-          Icon(h, to === "start" ? "previous" : "next", "lf-tabstrip-scroll-icon"),
-        ),
-    );
-
 const Tab = (
   h                     ,
   panel           ,
@@ -678,10 +646,21 @@ const Tab = (
         : selectableAttributes("tab", "lf-tab-btn"),
     )
     .attr("id", tabId(panel.id))
+    .attr("data-lf-carry", panel.id)
     .attr("aria-controls", panel.id)
     .attr("aria-label", panel.face === null ? undefined : panel.label)
     .attr("aria-selected", open ? "true" : "false")
     .attr("aria-description", description || undefined)
+    .attr(
+      "data-lf-tab-mark",
+      panel.changes
+        ? "changed"
+        : activeMatch
+          ? "active"
+          : matches
+            ? "match"
+            : undefined,
+    )
     .attr("tabindex", open ? "0" : "-1")
     .on("click", () => TabsMessage.PressedTab({ id: panel.id }))
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
@@ -698,34 +677,18 @@ const Tab = (
       summarized
         ? h.span
             .class("lf-tab-summary")
+            // An answer stands in the summary's place, whose room the row keeps.
+            .style({ visibility: answer ? "hidden" : undefined })
             .attr("data-lf-gen", "1")
             .attr("data-lf-said", "")
             .children(panel.summary ?? "")
         : null,
-      panel.asked?.total === 1
+      answer
         ? h.span
             .class("lf-tab-answer")
             .onMount(TitleWhereCut({}))
             .children(drawInline(h, answer))
         : null,
-      h.span
-        .class("lf-tabdiff lf-chip")
-        .children(panel.changes ? `Δ${panel.changes}` : ""),
-      h.span
-        .class("lf-tab-matches lf-chip")
-        .attr("aria-hidden", "true")
-        .attr(
-          "data-lf-tab-matches",
-          matches && !panel.changes ? String(matches) : undefined,
-        )
-        .attr(
-          "data-lf-tone",
-          matches && !panel.changes ? (activeMatch ? "ok" : "warn") : undefined,
-        )
-        .attr(
-          "data-lf-tab-match",
-          matches && !panel.changes ? (activeMatch ? "active" : "match") : undefined,
-        ),
       icon
         ? h.span
             .class("lf-tab-status")
@@ -741,13 +704,13 @@ const Tab = (
 // ---------------------------------------------------------------------------
 
 // Mounted on `.lf-tabstrip` (whose parent is `<lf-tabs>`): reads inherited `:dir(rtl)`
-// once on mount, follows Leaf's reveals for `<lf-tabs>`, and watches inline width
-// changes on horizontal strips so the open tab stays in view.
+// once on mount, follows Leaf's reveals for `<lf-tabs>`, and tells whether a horizontal
+// strip's names wrap, since only a strip of one row sticks (tabs.css).
 // A side list's bar is watched only while its thin-width drawer is open so widening past
 // 41.5rem closes it.
 export const FollowStrip = Mount.makeStream(
   "FollowTabStrip",
-  { args: { watchWidth: Schema.Boolean } },
+  { args: { watchRows: Schema.Boolean } },
   (strip             , _initial, changes) =>
     Stream.callback             ((queue) =>
       Effect.gen(function* () {
@@ -764,19 +727,25 @@ export const FollowStrip = Mount.makeStream(
             ),
           ),
         );
+        const top = (tab                ) => (tab                      )?.offsetTop;
         const sizes = sizeObserver(() =>
-          Queue.offerUnsafe(queue, TabsMessage.ResizedStrip()),
+          Queue.offerUnsafe(
+            queue,
+            TabsMessage.StripSized({
+              wrapped: top(strip.firstElementChild) !== top(strip.lastElementChild),
+            }),
+          ),
         );
         let observing = false;
-        const setWatching = (watchWidth         ) => {
-          if (watchWidth === observing) return;
-          observing = watchWidth;
-          if (watchWidth) sizes.observe(strip);
+        const setWatching = (watchRows         ) => {
+          if (watchRows === observing) return;
+          observing = watchRows;
+          if (watchRows) sizes.observe(strip);
           else sizes.disconnect();
         };
         yield* Effect.addFinalizer(() => Effect.sync(() => sizes.disconnect()));
-        yield* Stream.runForEach(changes, ({ watchWidth }) =>
-          Effect.sync(() => setWatching(watchWidth)),
+        yield* Stream.runForEach(changes, ({ watchRows }) =>
+          Effect.sync(() => setWatching(watchRows)),
         );
       }),
     ),
@@ -887,6 +856,7 @@ export const TabViews = Html.component({
       focused: null,
       rtl: false,
       drawerOpen: false,
+      wrapped: false,
       walked: null,
     }).run(
       OpenPanel.make({
@@ -927,10 +897,9 @@ export const TabViews = Html.component({
       const stands = $.props.panels.some((panel) => panel.id === walked?.id);
       return walked && !stands ? $.evolve({ walked: null }) : $.model;
     },
-    PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
     DirectionRead: ($, { rtl }) => (rtl === $.model.rtl ? $.model : $.evolve({ rtl })),
-    ResizedStrip: ($) =>
-      $.model.open !== null ? $.run(ShowTab.make({ id: $.model.open })) : $.model,
+    StripSized: ($, { wrapped }) =>
+      wrapped === $.model.wrapped ? $.model : $.evolve({ wrapped }),
     DrawerWidened: ($) =>
       $.run(
         HideDrawer.make(),
@@ -1124,13 +1093,10 @@ export const TabViews = Html.component({
         .attr("aria-label", label || undefined)
         .attr("aria-orientation", side ? "vertical" : undefined)
         .attr("data-lf-page-views", root ? "" : undefined)
-        .attr("data-lf-root-header", flow && !side ? "" : undefined)
-        .onMount(FollowStrip({ watchWidth: !side }))
-        .children(
-          side ? null : Edge(h, "start"),
-          tabsWith(keys),
-          side ? null : Edge(h, "end"),
-        );
+        .attr("data-lf-root-header", flow && !side && !model.wrapped ? "" : undefined)
+        .attr("data-lf-wrapped", model.wrapped ? "" : undefined)
+        .onMount(FollowStrip({ watchRows: !side }))
+        .children(tabsWith(keys));
 
       return side
         ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))

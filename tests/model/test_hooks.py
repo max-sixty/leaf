@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 from interact_support import (
+    COMMAND_HUB_PACKAGE,
     PAGE,
     PAGE_GROUP,
     STATED_TIMEOUT,
@@ -24,6 +25,7 @@ from interact_support import (
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
+    append_command,
     claim_page,
     continued,
     declare_work,
@@ -32,13 +34,16 @@ from interact_support import (
     drop_claim,
     entered_contexts,
     freeze_events,
+    fresh_process,
     handed_over,
     heard_next,
     held_by_pi,
     hooks_ran_another_leaf,
     inlined,
     last_deliverable_seq,
+    leaf,
     owed_answers,
+    package_path,
     page_state,
     receive_through,
     record_claim,
@@ -51,8 +56,10 @@ from interact_support import (
     yaml_document,
 )
 from interact_support import declare as declare_status
+from model_folds import leaf_page
 
 from leaf.agents import agent_queue as agent_queue_model
+from leaf.agents import codex as codex_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
@@ -79,9 +86,11 @@ from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
+from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
+from leaf.records import work_state as work_state_model
 from leaf.serving import page_listing_publisher as publisher_model
 from leaf.source.registry.storage import LAYER, layer_record, write_layer
 
@@ -1078,6 +1087,122 @@ def test_claude_codes_turn_confirms_what_its_hooks_hand_over(claimed, capsys):
     assert page_state(claimed)["user_unacknowledged"] == 0
 
 
+def save_letter(page_dir: Path, words: str) -> dict:
+    """The user's edit of a draft that asks nothing, on a page given one."""
+    source = page_dir / "index.html"
+    if "lf-draft" not in source.read_text():
+        source.write_text(
+            PAGE.replace(
+                "</section>",
+                '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+            )
+        )
+        stamp_version(page_dir)
+    return append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": words},
+            "answered": True,
+        },
+    )
+
+
+def test_the_transcript_confirms_a_change_that_went_after_the_last_comment(
+    claimed, capsys, monkeypatch
+):
+    """The user comments and then saves the letter while a tool runs, and its boundary
+    hands over both, which the letter's mark then says was delivered. Once the
+    transcript shows them, the ack passes the edit as well as the comment, so the agent
+    hears of it once, and hears if the user takes it back."""
+    contexts = []
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "entered_context",
+        lambda harness, payload, marker: contexts,
+    )
+
+    def boundary() -> list[str]:
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": "PostToolBatch", "session_id": "s1"}
+        )
+        context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+            "additionalContext"
+        ]
+        contexts.append(context)
+        [batch] = inlined(context)["batches"]
+        return [event["id"] for event in batch["events"]]
+
+    def comment(text: str) -> dict:
+        return append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": text}
+        )
+
+    def mark() -> tuple[str, str, bool]:
+        [letter] = [
+            workflow
+            for workflow in page_state(claimed)["workflows"]
+            if workflow["subject"] == {"kind": "widget", "id": "letter"}
+        ]
+        return letter["input"], letter["state"], letter["taken_in"]
+
+    first = save_letter(claimed, "Pay by 13 January.")
+    asked = comment("Thanks, please send it.")
+    second = save_letter(claimed, "Pay by 15 January.")
+    assert mark() == (second["id"], "waiting", False)
+    assert boundary() == [asked["id"], second["id"]]
+    assert mark() == (second["id"], "waiting", True)
+    again = comment("Is it sent?")
+    assert boundary() == [again["id"]]
+    assert acknowledged_through(claimed) == second["seq"]
+
+    undo = append_command(
+        claimed,
+        {"kind": "undo", "author": "user", "undoes": second["id"], "answered": True},
+    )
+    last = comment("I put the date back.")
+    assert mark() == (first["id"], "waiting", False)
+    assert boundary() == [first["id"], undo["id"], last["id"]]
+    assert mark() == (first["id"], "waiting", True)
+
+
+def test_a_saved_draft_alone_wakes_no_claude_code_session(
+    claimed, interactive, monkeypatch, capsys
+):
+    """Nothing asks for the agent, so no hook hands the edit over, no Stop holds the
+    turn, the watch after it ends without a wake, and the server sends no nudge."""
+    serving(claimed, 1)
+    save_letter(claimed, "Pay by 13 January.")
+    for event in ("PostToolBatch", "Stop"):
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": event, "session_id": "s1"}
+        )
+        assert capsys.readouterr().out == ""
+    nudged = []
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "nudge",
+        lambda harness, line, **_kw: nudged.append(line()) or True,
+    )
+    runs = iter([True])
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "process_runs",
+        lambda harness: next(runs, False),
+    )
+    monkeypatch.setattr(
+        session_model.Watch, "await_news", lambda watch, mark, timeout=0: False
+    )
+    stop = {"hook_event_name": "Stop", "session_id": "s1"}
+    assert hooks_model.cmd_watch("claude-code", stop) is None
+    wake_model.wake_pending_page(claimed)
+    assert nudged == []
+
+
 def prompt_watch(
     prompt_id: str, monkeypatch
 ) -> tuple[threading.Thread, list, threading.Event]:
@@ -1113,8 +1238,9 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     """Escape while another plugin's prompt hook still runs drops the whole prompt,
     Leaf's context with it, after Leaf's hook has handed its delivery over, and the
     transcript shows none of it. Claude Code's record then reads idle, so the turn
-    reads ended and what it was handed is input again, both an update that owes a
-    reply and one that owes none.
+    reads ended and what it was handed is input again: an update that owes a reply,
+    one that owes none, and the draft the user had saved before them, which only goes
+    along with input.
 
     Claude Code submits a queued prompt, such as a watch's wake, again under a prompt
     id of its own (46 ms after the Escape at 2.1.316). That prompt's hook hands the
@@ -1125,6 +1251,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     to the composer, where nothing submits it, so that watch wakes the session once
     no successor has come within the hooks' time, and the woken prompt is handed the
     input again. Once the transcript shows it, the next hook confirms."""
+    saved = save_letter(claimed, "Pay by 13 January.")
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
@@ -1173,7 +1300,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
             },
         )
 
-    updates = [asked["id"], withdrawn["id"], resolve["id"]]
+    updates = [saved["id"], asked["id"], withdrawn["id"], resolve["id"]]
     context_record.dropped = {"p1"}
     assert handed_over("p1") == updates
     # While the turn runs, its prompt's watch wakes nobody.
@@ -1406,7 +1533,7 @@ def test_an_ack_never_passes_a_handover_the_transcript_does_not_show(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "entered_context",
-        lambda harness, payload, marker: entered_contexts(shown),
+        lambda harness, payload, marker: entered_contexts(harness, shown),
     )
 
     def hook(event: str) -> str:
@@ -3025,26 +3152,161 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
     assert str(claimed) not in capsys.readouterr().out
 
 
+VERDICT = COMMAND_HUB_PACKAGE.parent / "verdict"
+
+
+def verdict_asks_by_no_verb_it_has(copy: Path) -> None:
+    """Leave a registry that merges, and fails whatever reads the widget's question."""
+    path = copy / "registry.json"
+    declared = json.loads(path.read_text())
+    declared["lf-verdict"]["awaits"] = {"value": "nope"}
+    path.write_text(json.dumps(declared))
+
+
+def verdict_clause_malformed(copy: Path) -> None:
+    """Leave a registry that merges, and fails only the reading of a comment's
+    handling."""
+    path = copy / "registry.json"
+    declared = json.loads(path.read_text())
+    declared["$events"] = {"handling": {"comment": 3}}
+    path.write_text(json.dumps(declared))
+
+
+def ask_verdict(page_dir: Path, verdict: str) -> dict:
+    """A held page that asks the `verdict` package's question, and what the user said
+    there."""
+    vendoring_model.cmd_init(page_dir, ("reading", verdict))
+    asks = (
+        '<lf-group id="g" label="Ship?"><lf-verdict id="call"></lf-verdict></lf-group>'
+    )
+    (page_dir / "index.html").write_text(leaf_page("Release", asks))
+    stamp_version(page_dir)
+    claim_page(page_dir)
+    comment = {"author": "user", "revision": 1, "kind": "comment", "text": "Why?"}
+    return append_command(page_dir, comment)
+
+
+def prompted(capsys) -> str:
+    """What the prompt hook, in a process of its own, adds to the turn it opens."""
+    with fresh_process():
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        )
+    output = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    return output["additionalContext"]
+
+
+@pytest.mark.parametrize(
+    ("damage", "installed", "named"),
+    [
+        (shutil.rmtree, False, "verdict' is not a directory"),
+        (verdict_asks_by_no_verb_it_has, False, "<lf-verdict>"),
+        (verdict_clause_malformed, False, "handling"),
+        (shutil.rmtree, True, "installed package 'verdict' has lost"),
+    ],
+)
+def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
+    claimed, tmp_path, capsys, damage, installed, named
+):
+    """A package a page selects can go missing or break after `page init` checked it.
+    The prompt then says which page it broke and how to repair it, and hands over what
+    the user said on the session's other pages. Repaired as that says, the page's own
+    messages arrive at the next prompt."""
+    broken = tmp_path / "broken"
+    if installed:
+        packages_model.cmd_package_install(VERDICT)
+        copy = (machine_model.package_store() / "names" / "verdict").resolve()
+        sent = ask_verdict(broken, "verdict")
+    else:
+        copy = broken / schema_model.PACKAGES_DIR / "verdict"
+        sent = ask_verdict(broken, package_path(VERDICT))
+    elsewhere = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "And this one?"}
+    )
+    damage(copy)
+
+    context = prompted(capsys)
+    [line] = [line for line in context.splitlines() if f"- {broken}: " in line]
+    assert "Leaf can't read the page" in line
+    assert named in line
+    assert "leaf page init --package" in line and "leaf package install" in line
+    assert handed(claimed, elsewhere["id"])
+    assert not handed(broken, sent["id"])
+
+    if installed:
+        packages_model.cmd_package_install(VERDICT)
+    else:
+        with fresh_process():
+            vendoring_model.cmd_init(broken, ("reading", package_path(VERDICT)))
+    assert "Leaf can't read the page" not in prompted(capsys)
+    assert handed(broken, sent["id"])
+
+
+def test_a_fault_in_leaf_reads_as_one_on_a_page_whose_packages_hold(
+    claimed, tmp_path, capsys, monkeypatch
+):
+    """A reading that fails for a reason of Leaf's own is named as that, rather than
+    sending the agent to repair a package. A broken sheet there fails no reading."""
+    page = tmp_path / "sound"
+    ask_verdict(page, package_path(VERDICT))
+    (page / schema_model.PACKAGES_DIR / "verdict" / "theme.css").write_text("p }")
+
+    def faulty(*_args):
+        raise ValueError("a fault of Leaf's")
+
+    monkeypatch.setattr(work_state_model, "work_state", faulty)
+    context = prompted(capsys)
+    assert f"{page}: Leaf can't read the page: ValueError: a fault of Leaf's" in context
+    assert "leaf page init --package" not in context
+
+
+def renewed_over_an_older_log(page_dir: Path) -> None:
+    logged_under_an_older_protocol(page_dir)
+    vendoring_model.renew_layer(page_dir, harness_model.session_harness())
+
+
+def left_without_its_package(page_dir: Path) -> None:
+    ask_verdict(page_dir, package_path(VERDICT))
+    shutil.rmtree(page_dir / schema_model.PACKAGES_DIR / "verdict")
+
+
+def left_with_a_malformed_clause(page_dir: Path) -> None:
+    ask_verdict(page_dir, package_path(VERDICT))
+    verdict_clause_malformed(page_dir / schema_model.PACKAGES_DIR / "verdict")
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [renewed_over_an_older_log, left_without_its_package, left_with_a_malformed_clause],
+)
 def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
-    claimed, tmp_path, monkeypatch, capsys
+    claimed, tmp_path, monkeypatch, capsys, broken
 ):
     """The watch between turns and the pages follower read every page the session
     holds too, so a page this Leaf can't read leaves them running for the rest: the
     watch delivers the other page's input."""
-    logged_under_an_older_protocol(claimed)
-    vendoring_model.renew_layer(claimed, harness_model.session_harness())
+    broken(claimed)
+    with fresh_process():
+        assert codex_model.waiting_delivery("s1") is None
     sibling, waiting = holding_a_readable_sibling(tmp_path)
 
     delivered = []
     watch = session_model.Watch(harness_model.session_harness())
     try:
         assert watch.acquire()
-        ticks = list(watch.tick())
-        session_model.read_watch_pass(watch, None, delivered.append)
+        with fresh_process():
+            session_model.read_watch_pass(
+                watch,
+                None,
+                lambda tick: delivered.append(
+                    session_model.delivery_record(tick, watch.harness)
+                ),
+            )
     finally:
         watch.release()
-    assert [tick.page_dir for tick in ticks] == [sibling]
-    assert [event["id"] for event in ticks[0].batch] == [waiting["id"]]
+    [batch] = delivered[0]["batches"]
+    assert batch["page"] == str(sibling)
+    assert [event["id"] for event in batch["events"]] == [waiting["id"]]
 
     def release(_marks, _timeout):
         sessions_model.end_session("s1")
@@ -3052,6 +3314,33 @@ def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
     monkeypatch.setattr(file_changes_model, "wait", release)
     hooks_model.cmd_pages({"session_id": "s1"})
     capsys.readouterr()
+
+
+@pytest.mark.parametrize(
+    "broken", [left_without_its_package, left_with_a_malformed_clause]
+)
+def test_a_wait_says_what_repairs_the_page_it_was_to_watch(claimed, tmp_path, broken):
+    """A wait refuses a page it is given and can't read, whatever waits on the session's
+    other pages. One given no page refuses once it has no other left to watch."""
+    page = tmp_path / "waited"
+    broken(page)
+    serving(page, 1)
+    comment = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "And this one?"}
+    )
+
+    def refusal(*named) -> str:
+        with fresh_process():
+            refused = leaf("wait", *named)
+        assert refused.exit_code == 1, refused.output
+        return json.loads(refused.stdout)["error"]
+
+    assert "leaf page init --package" in refusal(page)
+    waited = leaf("wait")
+    [batch] = json.loads(waited.stdout)["batches"]
+    assert [event["id"] for event in batch["events"]] == [comment["id"]]
+    drop_claim(claimed)
+    assert "leaf page init --package" in refusal()
 
 
 @pytest.mark.parametrize(
@@ -3532,6 +3821,44 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         transaction_model.PageTransaction(sibling, deadline=clock.monotonic()),
     ):
         pass
+
+
+@held_by_pi
+def test_a_hook_records_no_reminder_past_its_deadline(
+    claimed, tmp_path, monkeypatch, capsys
+):
+    """A Stop that has recorded a comment as handed over still has to print it. Another
+    process holds the lock of a page it also reminds the agent about, so the reminder
+    goes out unrecorded and may come again, rather than keep the hook from printing."""
+    sibling = tmp_path / "sibling"
+    vendoring_model.cmd_init(sibling)
+    claim_page(sibling)
+    owed = append_carried_log_record(
+        sibling, {"kind": "comment", "author": "user", "text": "Still owed"}
+    )
+    receive_through(sibling, owed["seq"])
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Please answer"}
+    )
+    before = events_model.read_events(sibling)
+    receive = hook_transport_model.receive_held
+    held = contextlib.ExitStack()
+
+    def receive_then_lock_sibling(*args, **kwargs):
+        recorded = receive(*args, **kwargs)
+        held.enter_context(transaction_model.PageTransaction(sibling))
+        monkeypatch.setattr(cleanup_model, "time", past)
+        return recorded
+
+    past = SimpleNamespace(
+        monotonic=lambda: time.monotonic() + STATED_TIMEOUT, sleep=time.sleep
+    )
+    monkeypatch.setattr(hook_transport_model, "receive_held", receive_then_lock_sibling)
+    with held:
+        hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
+        output = continued(capsys.readouterr().out)
+    assert "Please answer" in output and str(sibling) in output
+    assert events_model.read_events(sibling) == before
 
 
 def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(claimed, monkeypatch, capsys):

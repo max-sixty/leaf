@@ -5,7 +5,7 @@ import json
 import pytest
 from browser.test_public_api import output_package, output_proof
 from in_page import public_api
-from interact_support import WIDGET_FIXTURES, add_test_widget
+from interact_support import WIDGET_FIXTURES, add_test_widget, checked_package
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import open_page, resized, scroll_settled
@@ -50,7 +50,7 @@ def test_render_check_keeps_departed_samples_invalid_outputs(
             for frame in page.frames[1:]:
                 frame.goto("about:blank")
 
-    findings, _, complete = _render_page(
+    findings, complete = _render_page(
         browser.unwatched,
         url,
         RENDER_VIEWPORT,
@@ -75,7 +75,9 @@ def test_package_render_checks_every_exercised_output_before_withdrawal(
     package = tmp_path / "output-package"
     output_package(package, value)
     failures = [
-        f for f in widget_findings(browser.unwatched, package) if f.severity == "error"
+        f
+        for f in widget_findings(browser.unwatched, *checked_package(package))
+        if f.severity == "error"
     ]
     if isinstance(value["count"], int):
         assert failures == []

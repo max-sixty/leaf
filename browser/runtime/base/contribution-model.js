@@ -170,7 +170,7 @@ const kinds = {
     indication: true,
   },
   reported: {
-    label: "Reported state",
+    label: "Agent's change",
     icon: "activity",
     priority: 4,
     indication: true,
@@ -194,6 +194,7 @@ for (const face of Object.values(kinds)) Object.freeze(face);
 const COUNT_WORDS = new Map                  ([
   [kinds["on-me"], "On Me"],
   [kinds.user, "of my changes"],
+  [kinds.reported, "of the agent's changes"],
 ]);
 export const pluralKind = (face          ) => face.plural ?? `${face.label}s`;
 export function countedKind(face          , count        ) {

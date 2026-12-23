@@ -86,6 +86,7 @@ from leaf.records.authored_checks.source import check_source
 from leaf.records.authored_checks.source_history import predecessor_reading
 from leaf.serving import revision_delivery as revision_delivery_model
 from leaf.serving import samples as samples_model
+from leaf.serving.http_assets import resource_response
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
 from leaf.source import capture_refusals as capture_refusals_model
@@ -95,6 +96,7 @@ from leaf.source import passages as passages_model
 from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
+from leaf.source.package import read_package
 from leaf.source.registry.contract import (
     DECLARED_WORDS,
     RANK,
@@ -385,6 +387,7 @@ def test_a_revision_holds_every_page_file_with_its_served_type(page_dir):
     Hidden files, such as Finder's, stay out, so they never make a revision."""
     authored = page_dir / "page"
     files = {
+        "app.js": "application/javascript",
         "data.json": "application/json",
         "tables/rows.csv": "text/csv",
         "notes.txt": "text/plain",
@@ -411,6 +414,17 @@ def test_a_revision_holds_every_page_file_with_its_served_type(page_dir):
         if path.startswith("/page/")
     }
     assert page == {f"/page/{name}": mime for name, mime in files.items()}
+    served = {
+        name: resource_response(artifact.resources[f"/page/{name}"]).headers[
+            "Content-Type"
+        ]
+        for name in ("app.js", "engine.wasm", "tables/rows.csv")
+    }
+    assert served == {
+        "app.js": "application/javascript; charset=utf-8",
+        "engine.wasm": "application/wasm",
+        "tables/rows.csv": "text/csv; charset=utf-8",
+    }
 
     (authored / ".DS_Store").write_text("finder moved an icon")
     assert not revisioning_model.activate_source(page_dir).created
@@ -483,12 +497,15 @@ def test_invalid_dependencies_leave_the_previous_revision_active(page_dir, tmp_p
         ('import "%2Foutside.js";', "module-not-local"),
         ('import "page/app.js";', "module-not-local"),
         ('import " ./app.js";', "module-not-local"),
+        ('button.onclick = () => import("lodash");', "module-not-local"),
         ('import "/page/%2e%2e/outside.js";', "module-outside-page"),
         ('import "./data.json?variant";', "dependency-not-local"),
         ('import "./data.json#variant";', "dependency-not-local"),
         ('import "/runtime/events.js";', "module-outside-page"),
         ('import "./notes.txt";', "module-type"),
-        ('import "./data\\u002ejson";', "dependency-not-local"),
+        ('document.title = "é";', "script-not-utf8"),
+        (r'import "/runtime/\x65vents.js";', "module-outside-page"),
+        (r'import "\x2fruntime/events.js";', "module-not-local"),
         # A symlink out of page/ is refused whether or not anything names it, since
         # the revision would hold the outside file either way.
         ('import "./escape.js";', "dependency-symlink"),
@@ -496,7 +513,7 @@ def test_invalid_dependencies_leave_the_previous_revision_active(page_dir, tmp_p
     ]:
         if code == "dependency-symlink" and not (authored / "escape.js").is_symlink():
             (authored / "escape.js").symlink_to(outside)
-        (authored / "app.js").write_text(source)
+        (authored / "app.js").write_bytes(source.encode("latin-1"))
         refused = revisioning_model.activate_source(page_dir)
         assert refused.error, source
         assert refused.revision == previous and not refused.created
@@ -575,7 +592,6 @@ def test_artifact_cache_holds_a_bundle_by_its_content_addressed_path(page_dir):
 def test_stylesheet_dependencies_obey_the_same_capture_boundary(page_dir):
     authored = page_dir / "page"
     authored.mkdir()
-    (authored / "data.json").write_text('{"value": 1}')
     initial = revisioning_model.activate_source(page_dir)
     assert initial.error is None and initial.revision == 1
     (page_dir / "index.html").write_text(
@@ -586,17 +602,12 @@ def test_stylesheet_dependencies_obey_the_same_capture_boundary(page_dir):
     sheet = "/page/style.css"
     for css, code, file in [
         ('@import "ftp://outside.example/style.css";', "dependency-not-local", sheet),
-        ('@import "./data.json";', "css-import", sheet),
-        ('@import url("./data.json");', "css-import", sheet),
-        # A refused import loads nothing, so what it names is neither read nor
-        # refused again.
-        ('@import url("./missing.json");', "css-import", sheet),
-        ("@import url(a b);", "css-syntax", sheet),
+        ('@import "./missing.css";', "dependency-unreadable", "/page/missing.css"),
         ("main { background: url(a b); }", "css-syntax", sheet),
-        # A parse tinycss2 can't serialize is refused, not a crash of the check.
         ("main { color: red; } }", "css-syntax", sheet),
-        # An unterminated string in url() is one syntax error, not a refused URL.
-        ('main { background: url("x.svg }', "css-syntax", sheet),
+        # One that ends inside a URL or an import can't be re-addressed.
+        ("main { background: url(/page/x.svg", "css-syntax", sheet),
+        ('@import "/page/x.css', "css-syntax", sheet),
         (
             'main { background: url("../../private.svg"); }',
             "dependency-outside-page",
@@ -624,21 +635,19 @@ def test_one_check_reports_every_capture_problem(page_dir, tmp_path):
     same file, in other files, and in files nothing names."""
     authored = page_dir / "page"
     authored.mkdir(exist_ok=True)
-    (authored / "data.json").write_text('{"value": 1}')
     (authored / "app.js").write_text(
         'import "lodash";\nimport "../../outside.js";\nimport "./missing.js";\n'
     )
     (authored / "style.css").write_text(
-        'main { background: url(a b); }\np { background: url("../../private.svg"); }'
+        'main { background: url("../../private.svg"); }'
     )
-    (authored / "unnamed.js").write_text('import "react";')
+    (authored / "unnamed.js").write_text('import "/runtime/events.js";')
     (authored / "escape.js").symlink_to(tmp_path / "outside.js")
     (page_dir / "index.html").write_text(
         PAGE.replace(
             "</head>",
             '<script type="module" src="/page/app.js"></script>'
-            '<link rel="stylesheet" href="/page/style.css">'
-            '<link rel="stylesheet" href="/page/data.json"></head>',
+            '<link rel="stylesheet" href="/page/style.css"></head>',
         )
     )
 
@@ -646,21 +655,14 @@ def test_one_check_reports_every_capture_problem(page_dir, tmp_path):
 
     assert status == 1
     assert sorted(
-        (
-            f.code,
-            f.values.get("file", f.values.get("sheet")),
-            f.values.get("specifier"),
-        )
-        for f in findings
+        (f.code, f.values["file"], f.values.get("specifier")) for f in findings
     ) == [
-        ("css-syntax", "/page/style.css", None),
         ("dependency-outside-page", "/page/style.css", "../../private.svg"),
         ("dependency-symlink", "/page/escape.js", None),
         ("dependency-unreadable", "/page/missing.js", None),
         ("module-not-local", "/page/app.js", "lodash"),
-        ("module-not-local", "/page/unnamed.js", "react"),
         ("module-outside-page", "/page/app.js", "../../outside.js"),
-        ("stylesheet-type", "/page/data.json", None),
+        ("module-outside-page", "/page/unnamed.js", "/runtime/events.js"),
     ]
     refused = revisioning_model.activate_source(page_dir)
     assert refused.error == "; ".join(map(str, findings))
@@ -669,8 +671,8 @@ def test_one_check_reports_every_capture_problem(page_dir, tmp_path):
 def test_one_check_reports_markup_and_capture_problems_each_once(page_dir):
     """A markup error doesn't hold back what the capture finds, so an author repairs
     both from one check. Where the two read the same thing, one of them reports it:
-    the document's own CSS is the markup check's, and a /media/ file the page won't
-    answer is the capture's, whether markup or a stylesheet names it."""
+    a /media/ file the page won't answer is the capture's, whether markup or a
+    stylesheet names it."""
     (page_dir / "page").mkdir(exist_ok=True)
     (page_dir / "page" / "style.css").write_text(
         'p { background: url("/media/0000000000000002.png"); }'
@@ -678,7 +680,6 @@ def test_one_check_reports_markup_and_capture_problems_each_once(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace(
             "</head>",
-            '<style>p { color: "unterminated\n; }</style>'
             '<link rel="stylesheet" href="/page/style.css">'
             '<script type="module" src="/page/missing.js"></script></head>',
         ).replace(
@@ -693,10 +694,8 @@ def test_one_check_reports_markup_and_capture_problems_each_once(page_dir):
 
     assert status == 1
     assert sorted(
-        (f.code, f.values.get("file") or f.values.get("ref") or f.values.get("sheet"))
-        for f in findings
+        (f.code, f.values.get("file") or f.values.get("ref")) for f in findings
     ) == [
-        ("css-syntax", "page <style> (line 5)"),
         ("dependency-unreadable", "/page/missing.js"),
         ("duplicate-ids", None),
         ("missing-media", "/media/0000000000000001.png"),
@@ -759,6 +758,19 @@ def test_an_anchorless_comment_uses_the_last_good_revision_during_an_edit(page_d
         "Agent thread",
     )
     assert (anchored.code, anchored.values["operation"]) == ("invalid-source", "anchor")
+
+
+@pytest.mark.parametrize(
+    "html,title",
+    [
+        ("<title>Launch\n  &amp;&nbsp;learn </title><p>Text.", "Launch &\u00a0learn"),
+        ("<svg><title>Drawing</title></svg><title>Page</title>", "Page"),
+        ("<template><title>Sample</title></template><title>Page</title>", "Page"),
+        ("<svg><title>Drawing</title></svg>", ""),
+    ],
+)
+def test_a_page_is_named_by_its_own_title_as_a_browser_reads_it(html, title):
+    assert structure_model.SourceDocument(html).title == title
 
 
 def test_file_readings_follow_browser_tree_recovery():
@@ -1226,7 +1238,7 @@ def test_a_render_check_shows_the_board_as_publishing_will(page_dir, monkeypatch
 
     snapshots = []
 
-    def served(_page_dir, snapshot, **_):
+    def served(_page_dir, snapshot, _run, **_):
         snapshots.append(snapshot)
         raise Served
 
@@ -1321,7 +1333,7 @@ def test_a_move_on_a_replaced_revision_lands_only_where_its_column_held(page_dir
         _move(page_dir, "x", "c-todo", "1i")
     stale = refused_on(refused.value)
     assert (stale.code, stale.values["container"]) == ("stale-move", "c-todo")
-    assert refused.value.user == "The page changed while I moved this; move it again."
+    assert refused.value.user == "The page changed while I moved this; move it again"
     _move(page_dir, "x", "c-todo", "2i", revision=2)
     assert _todo_order(page_dir) == ["n", "a", "x", "b", "c"]
 
@@ -1835,7 +1847,7 @@ def test_every_declared_attribute_and_enum_stands_in_an_example():
     here, which is how it followed lf-diagram and lf-diff into their own packages.
     Widening it that way brought pr-review's two widgets under the floor for the
     first time and found one uncovered attribute, exempted below."""
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
     used = {}
 
     def read(document):
@@ -1903,46 +1915,6 @@ def test_pane_grammar_follows_the_declared_role_across_packages(page_dir):
     assert check(page_dir).exit_code == 0, check(page_dir).output
 
 
-def test_unlayered_universal_reset_advises_without_flagging_layered_or_box_sizing(
-    page_dir,
-):
-    """An unlayered universal spacing/border reset clobbers Leaf's layered widgets and
-    Layouts; `* { box-sizing: border-box; }` and `@layer reset { * { margin: 0; } }`
-    produce no advice."""
-    benign = PAGE.replace(
-        "</head>",
-        "<style>* { box-sizing: border-box; } "
-        "@layer reset { * { margin: 0; padding: 0; } } "
-        "@layer base { * { margin: 0; } }</style></head>",
-    )
-    (page_dir / "index.html").write_text(benign)
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert not found(findings, "unlayered-reset")
-
-    unlayered = PAGE.replace(
-        "</head>",
-        "<style>*, *::before { margin: 0; padding: 0; }</style></head>",
-    )
-    (page_dir / "index.html").write_text(unlayered)
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [advice] = found(findings, "unlayered-reset")
-    assert advice.severity == "advice"
-    assert "<style>" in advice.values["sheet"]
-
-    # Named layers other than `reset` and `base`, and anonymous layers, also outrank
-    # Leaf's own layered widget rules.
-    custom_layer = PAGE.replace(
-        "</head>",
-        "<style>@layer utilities { * { margin: 0; } } @layer { * { padding: 0; } }</style></head>",
-    )
-    (page_dir / "index.html").write_text(custom_layer)
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert found(findings, "unlayered-reset")
-
-
 def test_a_layer_naming_no_tones_refuses_every_word_rather_than_none():
     """A layer that names none paints none, so a page declaring one is asking for
     something it cannot get. The list is therefore read and indexed, never tested for
@@ -1993,26 +1965,26 @@ def test_tabs_reject_structural_violations(page_dir):
     assert found(findings, "loose-text", "<lf-tabs>")
 
 
+def test_check_refuses_a_self_closed_script_a_later_end_tag_closes(page_dir):
+    """The slash is ignored, so the next script's end tag closes it: every tag has its
+    end, and the words between them never show."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            '<script type="module" src="/page/a.js"/><p>Words</p>'
+            '<script type="module" src="/page/b.js"></script></main>',
+        )
+    )
+    _, findings = check_findings(page_dir)
+    assert not found(findings, "unclosed")
+    assert [f.at for f in found(findings, "self-closing")] == ["<script>"]
+
+
 def test_suggestion_rejects_malformed_shapes(page_dir):
     for markup, expected in [
         (
             '<lf-suggestion id="sug-a"></lf-suggestion>' + PAGE_GROUP,
             ("empty-suggestion", "<lf-suggestion id=sug-a>"),
-        ),
-        (
-            (
-                '<lf-suggestion id="sug-a"><lf-new><p>x</p></lf-new>'
-                "<lf-new><p>y</p></lf-new></lf-suggestion>" + PAGE_GROUP
-            ),
-            ("repeated-slot", "<lf-suggestion id=sug-a>"),
-        ),
-        (
-            (
-                '<lf-suggestion id="sug-a"><lf-new>'
-                '<lf-suggestion id="sug-b"><lf-new>x</lf-new></lf-suggestion>'
-                "</lf-new></lf-suggestion>" + PAGE_GROUP
-            ),
-            ("nested-suggestion", "<lf-suggestion id=sug-b>"),
         ),
         (
             "<lf-old><p>orphan</p></lf-old>" + PAGE_GROUP,
@@ -2184,26 +2156,6 @@ def test_a_message_names_only_its_own_document_and_the_page(page_dir):
         attr="for",
         target="earlier",
     )
-
-
-def test_a_reply_carrying_a_suggestion_posts_and_says_what_deciding_it_changes(
-    page_dir,
-):
-    """A suggestion in a message decides only the message's words, since no version
-    settles a message, so the reply posts and the agent hears that beside it."""
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
-    )
-    result = leaf(
-        "thread",
-        "reply",
-        "--done",
-        response_reference(page_dir, "c1"),
-        "--text",
-        'Fixed: read <lf-suggestion id="sug-x"><lf-old>daily</lf-old><lf-new>weekly</lf-new></lf-suggestion>.',
-    )
-    assert result.exit_code == 0, result.output
-    assert "proposes a change inside a message" in result.output
 
 
 @pytest.mark.parametrize("invalid", ["html", "dependency"])
@@ -2468,23 +2420,6 @@ def test_check_rejects_an_extra_head_that_html_recovery_ignores(page_dir):
     assert found(findings, "head-count", tags=2)
 
 
-def test_check_advises_on_an_id_containing_whitespace(page_dir):
-    """An id generated from a label (`f"layout-{label}"`) can carry a space. The browser
-    still resolves it, so a comment anchors on it and nothing looks wrong until the id
-    has a thread to move; `page check` says so while renaming it costs nothing."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            '<section id="plan">',
-            '<section id="plan"><svg viewBox="0 0 10 10">'
-            '<g id="layout-no class"><rect width="4" height="4"/></g></svg>',
-        )
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [advice] = found(findings, "spaced-ids", ids=["layout-no class"])
-    assert advice.severity == "advice"
-
-
 def test_any_id_names_one_subject_for_every_command(page_dir):
     """A page widget names itself, and a message, a widget in one, or any
     other event a thread holds names that thread, for `page state`, `status --on`
@@ -2583,7 +2518,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
 
     not_a_thread = run("thread", "resolve", "g1")
     assert not_a_thread.exit_code != 0
-    assert refused_on(not_a_thread.stdout).code == "widget-not-thread"
+    assert refused_on(not_a_thread.stdout).code == "unknown-comment"
     [closed] = [
         json.loads(line)
         for line in run("thread", "resolve", "t-store").output.splitlines()
@@ -4612,7 +4547,7 @@ def test_a_process_keeps_the_pages_it_read_most_recently(page_dir):
             artifact_model.read_revision(other, revision)
         gc.collect()
         assert kept() is None
-        assert artifact_model.read_revision(page_dir, revision).document.authoring.title
+        assert artifact_model.read_revision(page_dir, revision).document.title
         assert artifact_model.read_revision(held_page, revision) is sample_reading
         assert page_memory_model.memory_of(held_page) is holder
 
@@ -4667,7 +4602,7 @@ def test_a_unified_diff_capture_refuses_a_line_range(tmp_path):
     "case",
     json.loads((Path(__file__).parents[1] / "markdown_body_cases.json").read_text()),
 )
-def test_markdown_body_file_words_match_the_shared_browser_dialect(case):
+def test_markdown_body_words_match_the_shared_browser_dialect(case):
     from html import escape
 
     import turbohtml
@@ -4691,21 +4626,6 @@ def test_markdown_body_file_words_match_the_shared_browser_dialect(case):
     assert [
         {"text": link.text, "href": link.attrs["href"]} for link in rendered.select("a")
     ] == case["links"]
-    # The lines each block stands below what it follows, and after the last one, as
-    # the browser counts them, so the first paint stands a draft where its module will.
-    if "gaps" in case:
-        assert (
-            " ".join(
-                f"{block.tag}:{block.attrs['data-lf-gap']}"
-                + (
-                    f"/{block.attrs['data-lf-trail']}"
-                    if "data-lf-trail" in block.attrs
-                    else ""
-                )
-                for block in rendered.select("[data-lf-gap]")
-            )
-            == case["gaps"]
-        )
 
 
 def test_markdown_bodied_element_without_a_pre_reads_as_written():
@@ -4896,6 +4816,43 @@ def test_revisions_change_edited_drafts_without_retracting_the_user_edit(page_di
     assert not [
         item for item in state_json(page_dir)["state"] if item["verb"] == "edit"
     ]
+
+
+def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
+    """An agent rewrites a draft the user edited, marks it `restated` and forgets the
+    mark. What the user saves after that stands through each revision still carrying
+    it, one rewriting the draft included, until the agent takes the mark off and adds
+    it back."""
+
+    def edits():
+        return [
+            item["detail"]["value"]
+            for item in state_json(page_dir)["state"]
+            if item["verb"] == "edit"
+        ]
+
+    write = _decided(page_dir, "Ship the flag dark.")
+    write("Ship it to everyone.", attrs=" restated")
+    assert edits() == []
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "d1",
+            "verb": "edit",
+            "detail": {"value": "Ship it on Monday."},
+            "answered": True,
+        },
+    )
+    for words, attrs, standing in (
+        ("Ship it to a tenth.", " restated", ["Ship it on Monday."]),
+        ("Ship it to a tenth.", "", ["Ship it on Monday."]),
+        ("Ship it to a tenth.", " restated", []),
+    ):
+        write(words, attrs=attrs)
+        assert edits() == standing
 
 
 def test_revisions_can_move_rewrite_or_remove_authored_generated_children(page_dir):

@@ -21,12 +21,12 @@
      button, leaving no duplicate thread pin in the margin.
    - `PrimaryReader`: declarative streaming Mount registering this widget as the page's
      primary conversation reader, emitting `Open` requests and held `Threads` readings.
-   - `ThreadPart`: an outlet in the widget's view for a `"thread"`, `"message"`, or
-     `"reply"` part its `PrimaryReader` draws.
+   - `ThreadPart`: a `"thread"`, `"message"`, or `"reply"` part of a thread, which Leaf
+     draws where the reader's view draws it, as an ordinary child of the view.
 
    Leaf's margin stays in core. These names are public because packages draw their own
    markers beside threads and questions as the margin does, as `lf-toc`'s marks do
-   (`packages/default/widgets/toc-marks.ts`): here, `readThreads(get, document.body)`
+   (`packages/default/widgets/lf-toc.ts`): here, `readThreads(get, document.body)`
    (each thread's `id`, `title`, `resolved`, `unread` and `leading.next_actor`, and
    `places`) and `OpenThread`; in widget-api.js, `readWork(get, document.body)` (`user`
    and `places`) and `frameFor`; in effect-widget.js, `Navigate` to a question. Leaf
@@ -36,23 +36,20 @@
 import {
   Atom,
   AtomRegistry,
-  Cause,
   Component,
   Effect,
-  FiberSet,
   Html,
   Layer,
   Mount,
   Queue,
   Renderer,
-  Scheduler,
   Schema,
 
   Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { invalidate, invalidation,               } from "./base/state-atom.js";
+import {               } from "./base/state-atom.js";
 import { countedKind, KINDS } from "./base/contribution-model.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
@@ -69,14 +66,13 @@ import {
 } from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
 import {
-  openMarkOutletAtom,
   OutletReport,
-  partsOf,
   RegisterMark,
   THREAD_CARD,
   ThreadOutlets,
 } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { openMarkOutlet } from "./records/thread/destination.js";
 import { AnchoredCommentBox } from "./annotations/composing/box-view.js";
 import { CommentSeat } from "./annotations/composing/box.js";
 import { annotationInventory } from "./features/annotation-inventory.js";
@@ -93,15 +89,17 @@ import { actionPress } from "./lib/controls.js";
 import { contributionEntry } from "./base/contribution-model.js";
 import { entryFace } from "./features/contribution-controls.js";
 import { contents } from "./lib/effect-helpers.js";
-import { documentRuntime, syncScheduler } from "./base/effect-runtime.js";
-import { sameFields } from "./base/snapshot.js";
-import { asksToPlaceAgain } from "./records/thread/anchor-placement.js";
-import { holdUserPlace } from "./readings/user-place.js";
-import { applicationState } from "./state/semantic-state.js";
+import { documentRuntime } from "./base/effect-runtime.js";
 import { presentationClaims } from "./host/presentation-claims.js";
-import { LAYOUT } from "./lib/widget-events.js";
+import { measuringParts } from "./records/thread/message-part.js";
+import {
+  heldThreadsAtom,
+  ReaderPart,
+  readerPartsAtom,
+  showReaderHeld,
+  standLaidOut,
 
-
+} from "./records/thread/primary-reader.js";
 
 
 export { ComposeThread, OpenThread, ThreadAction };
@@ -247,7 +245,9 @@ const WidgetCommentable = UiAtom.family(
   { name: "ThreadMark.commentable" },
 );
 const MarkedOutlets = UiAtom.share(markedOutletsAtom, { name: "ThreadMark.marks" });
-const OpenMarkOutlet = UiAtom.share(openMarkOutletAtom, { name: "ThreadMark.open" });
+const OpenMarkOutlet = UiAtom.share(Atom.make(openMarkOutlet), {
+  name: "ThreadMark.open",
+});
 const MarkMessage = UiSchema.TaggedEnum({ Pressed: {} });
 
 const ThreadMarkControl = Html.component({
@@ -372,13 +372,16 @@ export const ThreadMark = Component.provide(
   Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
 );
 
-/** An outlet in a primary reader's view where Leaf draws one part of a thread:
+/** A part of a thread in a primary reader's view, which Leaf draws there:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
- *  message?, class? } })`. Drawing it offers the outlet (records/thread/outlets.js), so a
- *  reader draws one where it shows the part now: a whole thread as the thread's card
- *  (records/thread/card.js), a message or the thread's reply box as a part of its own.
- *  `message` names the turn's `key` where `kind` is `"message"`. */
-export const ThreadPart = Html.component({
+ *  message?, class? } })`, in an element of its own wearing `class`. `thread` names the
+ *  thread by its key, and `message` the turn's `key` where `kind` is `"message"`. A whole
+ *  thread draws as the thread's card (records/thread/card.js), and a message or the
+ *  thread's reply box as a part of its own (records/thread/primary-reader.js,
+ *  `ReaderPart`). Drawing it offers the part (records/thread/outlets.js), so a reader
+ *  draws one where it shows the part now; a part of a thread it also draws whole draws
+ *  nothing. */
+const ThreadPartNoDeps = Html.component({
   name: "leaf/ThreadPart",
   props: Schema.Struct({
     kind: Schema.Literals(["thread", "message", "reply"]),
@@ -388,21 +391,47 @@ export const ThreadPart = Html.component({
   }),
   model: Schema.Null,
   message: Schema.Never,
+  reads: {
+    widget: {
+      provider: ThreadOutlets,
+      optional: true,
+      report: (_model, { kind, thread, message }, id) => ({
+        outlet: id("outlet"),
+        part: kind,
+        thread,
+        message: message ?? null,
+      }),
+    },
+  },
 }).make({
   init: () => null,
   update: {},
   view: (h) => {
     const { kind, thread, message } = h.props;
-    const outlet = h.id("outlet");
-    return contents(h, [
-      h.div.key("outlet").attr("id", outlet).attr("class", h.props.class),
-      OutletReport(h, {
-        key: "report",
-        props: { outlet, part: kind, thread, message: message ?? null },
-      }),
-    ]);
+    const widget = h.reads.widget;
+    return h.div
+      .key("outlet")
+      .attr("class", h.props.class)
+      .children(
+        widget
+          ? ReaderPart(h, {
+              key: "part",
+              props: {
+                widget,
+                outlet: h.id("outlet"),
+                kind,
+                thread,
+                message: message ?? null,
+              },
+            })
+          : null,
+      );
   },
 });
+export const ThreadPart = Component.provide(
+  ThreadPartNoDeps,
+  Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+);
 
 
 
@@ -419,23 +448,17 @@ export const ThreadPart = Html.component({
 
 
 
-const sameCollection = (previous                          , next                   ) =>
-  previous !== null &&
-  previous.phase === next.phase &&
-  previous.threads.length === next.threads.length &&
-  previous.threads.every((thread, index) => thread === next.threads[index]);
-
-// The reader's paint (records/thread/presentation.js), which this Mount owns: it paints
-// the reader from its reading after the task that changed it, and in the outlets the
-// view draws after the flush that drew them, where the view has drawn the layout its
-// last `Threads` asked for (`ready`). Its region of the page's presentation stands
-// unfinished from the publication that changes its reading, as that publication's
-// task, until its paint of the reading has drawn and its widgets have presented, so
-// the page isn't presented before the reader's parts are. Around a paint of a reading
-// from outside the tab it keeps the user's place (readings/user-place.js,
-// `holdUserPlace`), since its parts draw in roots of their own, outside the document
-// root's hold (`ReadingPlace`). A paint that fails is reported here, and the reader
-// gives its place back to the floating panel's (presentation.js, `fallBack`).
+// The reader the widget drawing it is, for as long as it stands connected: the page's
+// primary reader (records/thread/presentation.js) while it stands, which tells the view
+// each thread as the reader shows it (`Threads`, records/thread/primary-reader.js,
+// `heldThreadsAtom`) and asks it to show one (`Open`). A token numbers each, which the
+// view echoes in `ready` once it has committed the layout that answers it; a route Leaf
+// opens lands once the flush that commits its token has drawn the parts. Its region of
+// the page's presentation stands unfinished from a `Threads` until the view has laid
+// it out, so the page isn't presented before the parts it lays out for it are, whose
+// widgets hold their own. It measures the news of the threads the view draws parts of
+// (message-part.js, `measuringParts`), and advancing `release` shows what the reader's
+// places hold (`showReaderHeld`).
 const PrimaryReaderMount = Mount.makeStream(
   "PrimaryReader",
   {
@@ -459,242 +482,108 @@ const PrimaryReaderMount = Mount.makeStream(
       Effect.gen(function* () {
         const owner = drawingWidget(node);
         if (!owner) return;
+        const widget = owner.id;
         const threads = getService(ThreadActions, owner.ownerDocument);
         const registry = yield* AtomRegistry.AtomRegistry;
-        const claims = yield* presentationClaims(`reader:${owner.id}`);
-        // Where a failed paint is reported, in the Mount's scope, through the document's
-        // logger (base/effect-runtime.js).
-        const report = yield* FiberSet.makeRuntime                    ();
-        let presentation                                      ;
-        let emittedCollection                           = null;
-        let lastRelease = args.release;
-        let latestReady = args.ready;
-        let paintedReady = args.ready;
-        let nextToken = 0;
-        // The token of the threads the view was last given (`held`), which it has laid
-        // out once it echoes it in `ready`.
-        let toldToken = 0;
-        const laidOut = () => latestReady >= toldToken;
-        const commitWaiters = new Set                                        ();
-
-        // The reader's reading, which the view's outlets are part of, read anew for a
-        // paint something besides its reading asks for (`paintAgain`).
-        const asked = invalidation();
-        const reading = Atom.make((get) => {
-          get(asked);
-          return presentation?.read(get) ?? null;
-        }).pipe(Atom.withEquality(sameFields));
-        // A paint the reader owes: its claims on the region, and the place held where a
-        // reading from outside the tab owes it, one the page hadn't drawn by its last
-        // flush (`authoritative`), which the paint keeps once its parts have drawn. A
-        // paint drawn before the view had laid out the threads it gave it hands its
-        // claims, and a hold taken anew, to the paint after it has (`carried`), as its
-        // parts of those threads draw only then.
-
-
-
-
-        let owed              = null;
-        let carried              = null;
-        const readingNow = () => registry.get(applicationState.atom).authoritative;
-        let authoritative = readingNow();
-        const owe = (fromReading = false) => {
-          owed ??= { ends: [claims.hold({ region: true })], keep: null };
-          if (fromReading && readingNow() !== authoritative)
-            owed.keep ??= holdUserPlace();
-        };
-        const settleOwed = ({ ends, keep }      ) => {
-          keep?.();
-          for (const end of ends) end("settle");
-        };
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            for (const left of [owed, carried]) if (left) settleOwed(left);
-          }),
-        );
-        // Two owed paints as one: the place held longest is the one to keep, and a newer
-        // hold taken before anything drew lets go where it stands.
-        const merged = (older             , newer      )       => {
-          if (!older) return newer;
-          if (older.keep && newer.keep) newer.keep();
-          return {
-            ends: [...older.ends, ...newer.ends],
-            keep: older.keep ?? newer.keep,
-          };
-        };
-        let painted                = Promise.resolve();
-        const paint = () => {
-          if (!owed) return painted;
-          const run = merged(carried, owed);
-          owed = null;
-          carried = null;
-          // Whether the paint drew before the view had laid out the threads it gave it,
-          // and so handed its claims on to the paint after it has, as it drew.
-          let handed = false;
-          const drawn = () => {
-            const held = run.keep !== null;
-            run.keep?.();
-            run.keep = null;
-            if (laidOut() || !presentation?.primary) return;
-            handed = true;
-            carried = merged(carried, {
-              ends: run.ends,
-              keep: held ? holdUserPlace() : null,
-            });
-          };
-          const now = registry.get(reading);
-          painted = (
-            (now && presentation?.paint(now, drawn)) ??
-            Promise.resolve()
-          ).then(
-            () => {
-              if (!handed) settleOwed(run);
-            },
-            (error         ) => {
-              if (!handed) settleOwed(run);
-              throw error;
-            },
-          );
-          void painted.catch((error         ) =>
-            report(Effect.logError("Presentation failed", Cause.die(error))),
-          );
-          return painted;
-        };
-        const paintAgain = () => {
-          invalidate(asked);
-          owe();
-          return paint();
-        };
-
-        const settleReadyWaiters = (ready        ) => {
-          for (const waiter of commitWaiters) {
-            if (waiter.token <= ready) waiter.resolve();
-          }
-        };
-        // After the flush that committed the layout the view's last `Threads` asked for,
-        // the reader paints in the outlets it now draws, and a route waiting for that
-        // layout lands once the reader has drawn in it.
+        const claims = yield* presentationClaims(`reader:${widget}`);
+        let tokens = 0;
+        // The layout the view last committed, and the threads it was last told of.
+        let ready = args.ready;
+        let told = 0;
+        let release = args.release;
+        // The claim a `Threads` the view has yet to lay out holds.
+        let owed                                        = null;
+        // The opens waiting on the layout that answers them.
+        const waiting = new Set                                     ();
         yield* Renderer.onFlush({
           after: () => {
-            authoritative = readingNow();
-            const ready = latestReady;
-            if (ready > paintedReady) {
-              paintedReady = ready;
-              owe();
-            }
-            const settle = () => settleReadyWaiters(ready);
-            void paint().then(settle, settle);
+            for (const open of waiting) if (open.token <= ready) open.done();
+            if (ready < told) return;
+            standLaidOut(widget, true);
+            owed?.("settle");
+            owed = null;
           },
         });
-
-        const awaitCommit = (token        , signal              )                => {
-          if (signal?.aborted || latestReady >= token) return Promise.resolve();
-          return new Promise((resolve) => {
-            let settled = false;
-            const done = () => {
-              if (settled) return;
-              settled = true;
-              commitWaiters.delete(waiter);
-              signal?.removeEventListener("abort", done);
-              resolve();
-            };
-            const waiter = { token, resolve: done };
-            commitWaiters.add(waiter);
-            signal?.addEventListener("abort", done, { once: true });
-          });
-        };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            for (const waiter of [...commitWaiters]) waiter.resolve();
-            commitWaiters.clear();
+            for (const open of [...waiting]) open.done();
+            owed?.("settle");
+            standLaidOut(widget, true);
           }),
         );
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            registry.subscribe(
+              heldThreadsAtom(widget),
+              ({ phase, threads }) => {
+                told = ++tokens;
+                owed ??= claims.hold({ region: true });
+                standLaidOut(widget, false);
+                Queue.offerUnsafe(queue, {
+                  _tag: "Threads",
+                  token: told,
+                  phase,
+                  threads,
+                });
+              },
+              { immediate: true },
+            ),
+          ),
+          (stop) => Effect.sync(stop),
+        );
+        const reveal = (
+          key        ,
+          request
 
-        const spec = {
-          // The parts the widget's view draws (`ThreadPart`), which its seat holds under
-          // its id (records/thread/outlets.js).
-          parts: (get          ) => partsOf(get, owner.id),
-          reveal(
-            key        ,
-            request
 
 
-
-             ,
-          ) {
-            const token = ++nextToken;
-            Queue.offerUnsafe(queue, {
-              _tag: "Open",
+           ,
+        ) => {
+          const token = ++tokens;
+          Queue.offerUnsafe(queue, {
+            _tag: "Open",
+            token,
+            thread: key,
+            part: request.part,
+            message: request.message,
+          });
+          return new Promise      ((resolve) => {
+            const open = {
               token,
-              thread: key,
-              part: request.part,
-              message: request.message,
-            });
-            return awaitCommit(token, request.signal);
-          },
-          // The threads the reader holds, which the widget's view draws parts of.
-          held(collection                   ) {
-            if (sameCollection(emittedCollection, collection)) return;
-            emittedCollection = collection;
-            toldToken = ++nextToken;
-            Queue.offerUnsafe(queue, {
-              _tag: "Threads",
-              token: toldToken,
-              phase: collection.phase,
-              threads: collection.threads,
-            });
-          },
-          laidOut,
-          paint: paintAgain,
+              done: () => {
+                waiting.delete(open);
+                request.signal.removeEventListener("abort", open.done);
+                resolve();
+              },
+            };
+            if (request.signal.aborted) return open.done();
+            waiting.add(open);
+            request.signal.addEventListener("abort", open.done, { once: true });
+          });
         };
-
         // Own `whileConnected` so a replaced primary reader releases in the connection
         // batch before the new one registers, and retiring the Mount stops the watch.
         yield* Effect.acquireRelease(
           Effect.sync(() =>
-            whileConnected(owner, () => {
-              emittedCollection = null;
-              const registration = threads.registerThreadPresentation(owner, spec);
-              presentation = registration;
-              void paintAgain().catch(() => {});
-              return () => {
-                presentation = undefined;
-                registration.unregister();
-              };
-            }),
+            whileConnected(owner, () =>
+              threads.registerThreadPresentation(owner, { reveal }),
+            ),
           ),
           (stop) => Effect.sync(stop),
         );
-        // The region stands from the publication that changes the reading, in its task.
-        yield* Effect.acquireRelease(
-          Effect.sync(() => registry.subscribe(reading, () => owe(true))),
-          (stop) => Effect.sync(stop),
-        );
-        // The reader paints its reading once the task that changed it ends.
-        yield* Stream.runForEach(Atom.toStream(reading), () =>
-          Effect.sync(() => void paint()),
-        ).pipe(
-          Effect.forkScoped({ startImmediately: true }),
-          Effect.provideService(Scheduler.Scheduler, syncScheduler),
-        );
-        // Authored content that says its layout changed can move or replace the outlets
-        // the view draws without a publication (anchor-placement.js, `asksToPlaceAgain`).
-        const layoutChanged = (event       ) => {
-          if (asksToPlaceAgain(event)) void paintAgain().catch(() => {});
-        };
-        yield* Effect.acquireRelease(
-          Effect.sync(() => document.addEventListener(LAYOUT, layoutChanged)),
-          () => Effect.sync(() => document.removeEventListener(LAYOUT, layoutChanged)),
-        );
-
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ release, ready }) =>
+        yield* measuringParts(
+          owner,
+          Stream.map(Atom.toStream(readerPartsAtom(widget)), ({ parted }) =>
+            [...parted].map(([thread, messages]) => ({ thread, messages })),
+          ),
+          { shows: false },
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.sync(() => {
-            if (ready > latestReady) latestReady = ready;
-            if (release !== lastRelease) {
-              lastRelease = release;
-              presentation?.update({ release: true });
-              void paintAgain().catch(() => {});
-            }
+            ready = Math.max(ready, next.ready);
+            if (next.release === release) return;
+            release = next.release;
+            showReaderHeld(registry.get(readerPartsAtom(widget)));
           }),
         );
       }),
@@ -703,10 +592,10 @@ const PrimaryReaderMount = Mount.makeStream(
 
 /** Register this widget as the page's primary conversation reader:
  *  `h.section.onMount(PrimaryReader({ release: model.layout, ready: model.token }).pipe(Mount.map(...)))`.
- *  Emits `Open` when Leaf asks to reveal a thread and `Threads` when the held collection
- *  updates; Leaf draws each part in the `ThreadPart` the widget's view draws for it.
- *  Echoing `token` in `ready` acknowledges the exact committed layout (even across
- *  deferred view transitions or empty/unchanged layouts), which Leaf draws the parts in
- *  before it counts the page as presented or a route lands. Advancing `release`
- *  explicitly releases held thread news. */
+ *  Emits `Open` when Leaf asks to show a thread and `Threads` with each thread as the
+ *  reader shows it, held news and all; the view draws a `ThreadPart` for each part it
+ *  shows. Echoing each event's `token` in `ready` acknowledges the exact committed layout
+ *  (even across deferred view transitions or empty/unchanged layouts), which Leaf waits
+ *  for before it counts the page as presented or a route lands. Advancing `release`
+ *  explicitly releases held thread news. The widget needs an `id`. */
 export const PrimaryReader = PrimaryReaderMount;

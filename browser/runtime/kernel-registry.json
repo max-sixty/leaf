@@ -1,6 +1,6 @@
 {
   "$public-modules": {
-    "description": "The module paths a page or package may import. Admission, linting and bundling read `paths` together with every `.js` module directly under each directory in `prefixes`. extending-leaf.md describes the capabilities of Leaf's own modules. `/runtime/lib/` is the library of shared web code, each module described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
+    "description": "The module paths a page or package may import. Admission, linting and bundling read `paths` together with every `.js` module directly under each directory in `prefixes`. extending-leaf.md names the source that describes each of Leaf's own modules. `/runtime/lib/` is the library of shared web code, each module described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
     "paths": [
       "/vendor/effect-ui.js",
       "/runtime/widget-api.js",
@@ -64,6 +64,7 @@
       "--lf-font-choice",
       "--lf-font-code",
       "--lf-font-compact",
+      "--lf-font-file",
       "--lf-font-fine",
       "--lf-font-heading",
       "--lf-font-message",
@@ -72,6 +73,7 @@
       "--lf-font-title",
       "--lf-font-ui",
       "--lf-font-widget",
+      "--lf-foot-room",
       "--lf-full-height",
       "--lf-ground",
       "--lf-head-inset",
@@ -82,7 +84,6 @@
       "--lf-icon-action-hit",
       "--lf-ink",
       "--lf-ink-2",
-      "--lf-joined-r",
       "--lf-key-badge-size",
       "--lf-landing-room",
       "--lf-line",
@@ -199,7 +200,7 @@
     "widget": "lf-[a-z0-9]+(?:-[a-z0-9]+)*"
   },
   "$marks": {
-    "description": "The declarations a stylesheet reads, each named by its fact (`$keys`) and painted on the element as the attribute `attribute` names, because neither a stylesheet nor the prepaint, which runs before the registry has loaded (`runtime/prepaint.js`), can read the registry: the room it takes (`space`), whether its blocks stand in the page's flow (`flow`), whether it sets inline among words (`inline`), quotes what it holds (`exhibit`), holds its own height (`bound`), the reading structure it supplies (`reading-role`), and whether it shows one member at a time (`views`). The room is only ever past the measure: a widget read as lines of text keeps to the measure in its own stylesheet (`max-inline-size: var(--lf-measure)`), so `space` names a breakout and nothing else. `authored` is the attribute an occurrence writes to override its tag's declaration. The override means something only on a block inside `body` other than `main`, since the room and the bound size a block in the page's flow and on `main` or `body` would size the page itself, so elsewhere it is inert. `message` says whether the mark holds in a thread's message too: each is the element's own fact wherever it renders, except the room and whether blocks share it (`space`, `flow`), which are the document's to hand out; a message renders in the panel, whose width bounds it and which has no margin. `presence` paints only whether a declaration exists, without serializing its rules. `role` maps each of the fact's values to an ARIA role, painted as `role` beside the mark with the element's resolved name (`element_name` / `addressableName`) as `aria-label`, each unless the element writes it itself: a stylesheet reads the role too (`element-marks.css`), and a widget that draws nothing needs no module to tell assistive technology what it is. A declaration that holds only for some occurrences, `{when: {attribute: [values]}}` where its fact admits that form, is painted only on an occurrence whose attributes match. The runtime paints a page's document from this table (`readings/declared-marks.ts`), and also paints `flow` on each `section`, `article` and `details` that carries no Layout and no `data-width`, so a stylesheet selects every flow by its attribute alone. Beside these it paints structural facts an element's children or page position decide rather than any declaration: a flow's reach (`data-lf-reach`), which of a box's children are panes (`data-lf-panes`), the page's Layout boxes (`data-lf-layout-box`), each Layout-free shell that holds them (`data-lf-layout-shell`: `\"views\"` on `main` when a direct view holder's members hold Layouts, and `\"\"` on `main` for direct Layout children and on each Layout-holding view member), and Layout reading regions (`data-lf-scroll=\"layout\"` on non-pane workspace body children). A layer that declares a different table is told it has no effect (`registry.layer.kernel_fact_advice`), so every composed vocabulary carries the kernel's table, from which the runtime paints a message it renders and tells the paint from the author's attributes (`isPagePaint`). Those attribute names are also the theme's contract: runtime modules import them from `runtime/state/kernel-facts.js`, which reads this table, and `build/registry.test.mjs` holds every stylesheet, the prepaint and every package module that spells one out to this table.",
+    "description": "The declarations a stylesheet reads, each named by its fact (`$keys`) and painted on the element as the attribute `attribute` names, because neither a stylesheet nor the prepaint, which runs before the registry has loaded (`runtime/prepaint.js`), can read the registry: the room it takes (`space`), whether its blocks stand in the page's flow (`flow`), whether it sets inline among words (`inline`), quotes what it holds (`exhibit`), holds its own height (`bound`), the reading structure it supplies (`reading-role`), and whether it shows one member at a time (`views`). The room is only ever past the measure: a widget read as lines of text keeps to the measure in its own stylesheet (`max-inline-size: var(--lf-measure)`), so `space` names a breakout and nothing else. `authored` is the attribute an occurrence writes to override its tag's declaration. The override means something only on a block inside `body` other than `main`, since the room and the bound size a block in the page's flow and on `main` or `body` would size the page itself, so elsewhere it is inert. `message` says whether the mark holds in a thread's message too: each is the element's own fact wherever it renders, except the room and whether blocks share it (`space`, `flow`), which are the document's to hand out; a message renders in the panel, whose width bounds it and which has no margin. `presence` paints only whether a declaration exists, without serializing its rules. `role` maps each of the fact's values to an ARIA role, painted as `role` beside the mark with the element's resolved name (`element_name` / `addressableName`) as `aria-label`, each unless the element writes it itself: a stylesheet reads the role too (`element-marks.css`), and a widget that draws nothing needs no module to tell assistive technology what it is. A declaration that holds only for some occurrences, `{when: {attribute: [values]}}` where its fact admits that form, is painted only on an occurrence whose attributes match. The runtime paints a page's document from this table (`readings/declared-marks.ts`), and also paints `flow` on each `section`, `article` and `details` that carries no Layout and no `data-width`, so a stylesheet selects every flow by its attribute alone. Beside these it paints structural facts an element's children or page position decide rather than any declaration: a flow's reach (`data-lf-reach`), which of a box's children are panes (`data-lf-panes`), the page's Layout boxes (`data-lf-layout-box`), each Layout-free shell that holds them (`data-lf-layout-shell`: `\"views\"` on `main` when a direct view holder's members hold Layouts, and `\"\"` on `main` for direct Layout children and on each Layout-holding view member), and Layout reading regions (`data-lf-scroll=\"layout\"` on non-pane workspace body children). A layer that declares a different table changes nothing (`registry.layer.merge_layer_declarations`), so every composed vocabulary carries the kernel's table, from which the runtime paints a message it renders and tells the paint from the author's attributes (`isPagePaint`). Those attribute names are also the theme's contract: runtime modules import them from `runtime/state/kernel-facts.js`, which reads this table, and `build/registry.test.mjs` holds every stylesheet, the prepaint and every package module that spells one out to this table.",
     "content": { "attribute": "data-lf-content", "message": true },
     "verbatim": { "attribute": "data-lf-verbatim", "message": true },
     "space": {
@@ -486,7 +487,7 @@
         },
         {
           "when": { "properties": { "text": { "maxLength": 0 } } },
-          "text": "The user deleted their message `message`: `was` is what it said, and the thread now shows it as deleted. Treat what it said as withdrawn. If your earlier answer or work depended on it, say what that changes and undo or redo the work; if nothing did, acknowledge the deletion in a line."
+          "text": "The user deleted their message `message`: `was` is what it said, and the thread now shows it as deleted. Treat what it said as withdrawn. If your earlier answer or work depended on it, say what that changes and undo or redo the work; if nothing did, settle it with `leaf thread reply <answer.ref> --no-reply`, adding `--resolve` where the thread holds nothing else."
         },
         {
           "when": {
@@ -595,10 +596,30 @@
         {
           "when": {
             "not": {
-              "required": ["answer"]
+              "anyOf": [{ "required": ["answer"] }, { "required": ["command"] }]
             }
           },
           "text": "This action owes no answer of its own."
+        },
+        {
+          "when": {
+            "required": ["command"],
+            "not": {
+              "anyOf": [
+                { "required": ["answer"] },
+                {
+                  "required": ["meaning"],
+                  "properties": {
+                    "meaning": {
+                      "required": ["scope"],
+                      "properties": { "scope": { "const": "thread" } }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "text": "The user pressed a button, such as Done with rows left, and looks there for what comes of it. Unless the widget’s package says where that goes, save what you found or changed right under the widget before your turn ends. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing."
         },
         {
           "when": {
@@ -631,14 +652,14 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. First do any work outside the page, such as code and its tests, and read the result. A change to a plan or a proposal is the page's alone: say what you would try first rather than building it, since the user reads it before anything is built. Read every waiting event, then answer each in words as soon as you have settled it, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough): what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. Anything else a change needs comes after the reply too, such as trying a control it added, or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
         },
         {
           "when": { "required": ["discussed"] },
           "text": "The user's decisions in `discussed` are what their message is about, so they left On Me when the user wrote and return there once you answer, unless an open task names them in `gates`. Where your answer is a `--task` that one of them waits on, such as what the user asked to see before deciding or carrying out an answer they gave in words, add `--gates <id>` for it: the decision then stays off On Me until the task ends. Leave out one the user can decide now."
         },
         {
-          "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
+          "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`). Say in the reply anything else you noticed that they would want to know, such as a wrong figure elsewhere on the page. They may never look at the terminal."
         },
         {
           "when": {
@@ -663,7 +684,7 @@
       ],
       "status": [
         {
-          "text": "It answers a question on the page and opens a task on you, which waits until you end it with `leaf task status <page> <event-id> done`. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it. Update the page with what came of it (`references/authoring-revisions.md`, \"Keep the current page current\"), such as marking a decided `lf-options` `settled` while leaving the pick in the log, and end it with `leaf task status <page> <event-id> done` (pass `--text \"<line>\"` to note where the result is)."
+          "text": "It answers a page question and opens a task on you. The user is usually still reading and may choose again: rewriting the page around the answer moves their place and can show a choice they dropped. So the answer alone changes nothing else there, and what came of it goes where they pressed before your turn ends, as the last line of the option they picked or right under the form: what you found or changed and what is still open, but not what they picked or sent, which the page already shows. Once it has led to finished work outside the page, such as a fix, have the question’s heading say the outcome, and correct every part that still asks for that work or shows things as they were, your advice, the page’s title and opening and any patch included. Work that failed or is half done still reads as open. Keep the options and the evidence until they say they are done or move on, and say whether picking another would replace what you did or add to it. If they choose again, put the question back in its heading before you start. Before work it unblocks, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
         },
         {
           "when": { "required": ["on_hold"] },

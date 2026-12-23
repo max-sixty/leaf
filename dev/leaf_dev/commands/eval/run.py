@@ -272,6 +272,14 @@ def _agent_judge(
     return provider
 
 
+# Whether one of a sample's `checks` holds, and any reason it gives for failing.
+CHECK = """
+const { checks, reasons } = context.providerResponse.metadata ?? {};
+const pass = checks?.[NAME] === true;
+return { pass, score: Number(pass), reason: reasons?.[NAME] ?? `${NAME}: ${pass}` };
+""".strip()
+
+
 def grading(
     test: dict,
     condition: str,
@@ -301,7 +309,7 @@ def grading(
         *(
             {
                 "type": "javascript",
-                "value": f"context.providerResponse.metadata?.checks?.[{json.dumps(check)}] === true",
+                "value": CHECK.replace("NAME", json.dumps(check)),
                 "metric": check,
             }
             for check in checks

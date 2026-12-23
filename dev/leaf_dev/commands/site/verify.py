@@ -70,8 +70,8 @@ def verify_page(
     url = urljoin(f"{origin}/", path.lstrip("/"))
     failures, _ = load_presented(page, url)
 
-    identity = page.evaluate("window.__leafVerifier.identity")
-    check(identity["release"] == release, f"{url} served release {identity['release']}")
+    served = page.evaluate("window.__leafVerifier.release")
+    check(served == release, f"{url} served release {served}")
     prefix = f"/_leaf-release/{release}/"
     resources = page.evaluate("window.__leafStartup.resourceNames")
     code = [
@@ -143,7 +143,7 @@ def verify_page(
     state_response = read_state(
         context.request,
         state_url,
-        headers={"Leaf-Layer": identity["layer"], "Leaf-Release": release},
+        headers={"Leaf-Release": release},
     )
     check(
         state_response.headers.get("leaf-session") == "active",
@@ -339,7 +339,6 @@ def verify_saved_state(browser, worker: LocalWorker) -> dict[str, dict]:
             ),
             headers={
                 "Content-Type": "image/png",
-                "Leaf-Layer": state["layer"]["identity"],
                 "Leaf-Release": worker.release,
             },
         ),
@@ -413,6 +412,8 @@ revision = latest_revision(page)
 with PageTransaction(page) as transaction:
     choice, _ = append_admitted(transaction, {"kind": "action", "author": "user", "revision": revision, "widget": "heat-first", "verb": "choose", "detail": {"value": ["heat-opt-window"]}, "answered": True})
     comment, _ = append_admitted(transaction, {"kind": "comment", "author": "user", "revision": revision, "text": "Saved before the container stopped."})
+    append_admitted(transaction, {"kind": "reply", "author": "agent", "revision": revision, "parent": comment["id"], "responds": comment["id"], "text": "Answered before the container stopped."})
+    append_admitted(transaction, {"kind": "task_status", "author": "agent", "item": choice["id"], "state": "done"})
 print(json.dumps({"revision": revision, "revision_name": revision_path(page, revision).name, "comment": comment["id"], "choice": choice["id"], "stylesheet": stylesheet}))
 """
 )

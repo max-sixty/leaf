@@ -17,7 +17,8 @@ the millisecond, so one made in the millisecond of the save counts as after it. 
 inside a turn coalesce into the one reading at its handover, and `QUIET_S` coalesces
 saves that keep landing after it, such as a build the agent left running. The server
 makes a save live only once a reading is due, so on a page with no tab open the saves
-inside a turn make no revisions. A page nobody holds has nobody to tell. The reading
+inside a turn make no revisions. A page nobody holds has nobody to tell, so its revision
+waits for the session that takes it up. The reading
 outlives the server, so a page served again reads only a revision no reading has read:
 an older page, its first time served by this Leaf, is read once. A reading runs in a process of its own at low priority, away from the server that
 answers the user's updates, and a server waits for its reading before it looks again.
@@ -30,15 +31,16 @@ leaves its reading. A reading that runs past `DEADLINE_S` is ended by its own al
 Only a page whose own script never stops gets there, so its server tells the agent, as
 a failure, that the revision couldn't be read, and keeps that as the revision's
 reading, so the page costs the deadline once. Until the alarm, its server reads no
-later revision of the page. A handover right after the last save waits 10 to 15 s for
-the revision to stand and the next look, then for the reading.
+later revision of the page. A handover right after the last save waits `QUIET_S` for
+the revision to stand, then for the reading.
 
 **What it costs.** A reading costs a little less than `page check --render`, which also
 saves the screens, and more on larger pages; on a page that fails plain check it stops
-at the markup check, as the check does. Under load a reading takes as long at this
-niceness as at 0. A look that finds nothing new,
-every `LOOK_S`, costs about 0.16 ms of CPU. A session saving 100 times in one turn pays
-one reading.
+at the markup check, as the check does, its browser started and unread. Under load a
+reading takes as long at this niceness as at 0. A session saving 100 times in one turn
+pays one reading. A page that nothing moves costs nothing, since its server looks only
+once its listing publisher finds that the page or its session moved
+(`PageListingPublisher.moved`) and once a save handed over has stood.
 
 **What it tells.** The findings the page's latest reading didn't hold, as a `render`
 event (`events.md`) whose handling clause tells failures from advice. A reading is kept
@@ -67,6 +69,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -87,9 +90,6 @@ from leaf.source.revision_artifact import read_revision, revision_written
 
 # Set to `off` by a caller whose pages must hold only what it wrote: the suite.
 VARIABLE = "LEAF_RENDER_PASS"
-# How often a server looks. A look that finds nothing new compares the page's file
-# stamps (`source_readings`).
-LOOK_S = 5
 # How long a revision stands before anyone reads it.
 QUIET_S = 10
 # The whole reading, which only a page whose own script never stops should reach: 47
@@ -271,15 +271,16 @@ class HandoverPass:
         self.page_dir = page_dir
         self.settled: str | None = None
 
-    def run(self) -> None:
-        """Look for this server's lifetime. A reading that fails is the page's loss of
-        an early reading and not of its server, so a failure here ends only this."""
+    def run(self, moved: threading.Event) -> None:
+        """Look for this server's lifetime, each time `moved` is set. A reading that
+        fails is the page's loss of an early reading and not of its server, so a failure
+        here ends only this."""
         if os.environ.get(VARIABLE) == "off":
             return
         try:
             while True:
-                time.sleep(LOOK_S)
-                self.look()
+                moved.clear()
+                moved.wait(self.look())
         except Exception as error:
             print(
                 f"leaf server: {self.page_dir}: render pass stopped: {error}",
@@ -287,25 +288,25 @@ class HandoverPass:
                 flush=True,
             )
 
-    def look(self) -> None:
+    def look(self) -> float | None:
         """Start a reading if one is due ("What starts a reading"), and wait for it.
         The source's own time decides whether one is due, so nothing is made live
-        before then."""
+        before then. Returns the seconds until a save handed over will have stood, where
+        that is all a reading waits for."""
         page_dir = self.page_dir
         source = source_readings(page_dir)[0]
         if source == self.settled:
-            return
+            return None
         present, turn = claimant_reading(page_dir, read_events(page_dir))
-        if present["session_alive"]:
-            saved = revision_written(page_dir)
-            if (
-                not source_handed_over(present, turn, saved)
-                or time.time() - saved / 1e9 < QUIET_S
-            ):
-                return
-            if (digest := _unread(page_dir)) is not None:
-                self._read(digest)
+        saved = revision_written(page_dir)
+        if not present["session_alive"] or not source_handed_over(present, turn, saved):
+            return None
+        if (left := saved / 1e9 + QUIET_S - time.time()) > 0:
+            return left
+        if (digest := _unread(page_dir)) is not None:
+            self._read(digest)
         self.settled = source
+        return None
 
     def _read(self, digest: str) -> None:
         """Read the revision `digest` in a child that speaks for no harness session, so

@@ -1,6 +1,7 @@
 """What a comment or reply send leaves behind: a held send yielding to later gestures
 and drafts, a refusal or an undo returning the words, and the spoken acknowledgement."""
 
+import itertools
 import json
 import re
 from datetime import UTC, datetime, timedelta
@@ -13,6 +14,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
     SEATED_QUESTION_PAGE,
+    live_url,
     open_seat_box,
     panel_comment,
 )
@@ -32,6 +34,7 @@ from render_harness import (
     expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
+    hold_routes,
     holding,
     http_error_console,
     open_page,
@@ -42,6 +45,7 @@ from render_harness import (
     panel_settled,
     panel_view,
     press_draft_control,
+    restarting,
     round_trip,
     select_words,
     sending,
@@ -60,6 +64,7 @@ from browser.threads import (
     seed_panel_threads,
 )
 from leaf.log import event_log as events_model
+from leaf.pages import packages as packages_model
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -222,6 +227,77 @@ def test_a_held_general_send_preserves_a_newer_exact_draft(browser, serve):
         if event["kind"] == "comment"
     ]
     assert [event["text"] for event in roots] == [old]
+
+
+def test_a_comment_sent_across_a_package_install_lands_once(
+    browser, serve, tmp_path, subtests
+):
+    """`leaf package install` replaces a package an open page uses, as the user writes a
+    comment or once they have pressed Send. The log takes the comment once, with a
+    picture pasted after the install. The page reloads onto the new package when the user
+    is out of the box, and shows the comment in its thread, with the box empty."""
+    package = tmp_path / "ui"
+    package.mkdir()
+    installs = itertools.count(1)
+
+    def install():
+        (package / "overrides.css").write_text(f"/* install {next(installs)} */\n")
+        packages_model.cmd_package_install(package)
+
+    def is_comment(request):
+        return request.url.endswith("/api/event") and (
+            request.post_data_json["kind"] == "comment"
+        )
+
+    install()
+    page = open_page(browser, live_url(serve(LONG_PAGE, packages=("ui",))))
+    picture = (example_media() / "051bee487bfb5d13.png").read_bytes()
+    cases = itertools.product(
+        ("the panel", "a passage"), ("as the user writes", "after Send")
+    )
+    for number, (place, installed) in enumerate(cases, 1):
+
+        def open_box(place=place, passage=f"#p{number}"):
+            if place == "the panel":
+                return page_comment(page)
+            compose(page, passage)
+            return page.locator(".lf-response-control")
+
+        with subtests.test(place=place, installed=installed):
+            words = f"Written in {place}, with the install {installed}."
+            birth = page.evaluate("performance.timeOrigin")
+            with restarting(page):
+                box = open_box()
+                write(box, words)
+                stored_drafts(page)
+                with page.expect_response(lambda answer: is_comment(answer.request)):
+                    if installed == "as the user writes":
+                        install()
+                        paste_image(box, picture)
+                        page.keyboard.press("ControlOrMeta+Enter")
+                    else:
+                        with hold_routes(
+                            page, "**/api/event", when=lambda r: is_comment(r.request)
+                        ) as held:
+                            page.keyboard.press("ControlOrMeta+Enter")
+                            holding(page, held, 1, "the comment")
+                            install()
+                page.locator("h1").click()
+                page.wait_for_function(
+                    "birth => performance.timeOrigin !== birth", arg=birth
+                )
+            [comment] = [
+                event
+                for event in events_model.read_events(serve.page_dir)
+                if event["kind"] == "comment" and words in event["text"]
+            ]
+            pasted = "/media/" in comment["text"]
+            assert pasted == (installed == "as the user writes")
+            thread = open_panel_thread(page, comment["id"])
+            expect(thread.locator(".lf-msg")).to_have_count(1)
+            expect(thread.locator(".lf-msg")).to_contain_text(words)
+            expect(open_box()).to_have_js_property("value", "")
+            assert stored_drafts(page) == {}
 
 
 def test_a_refused_selection_comment_leaves_the_words_on_their_passage(
@@ -1457,6 +1533,27 @@ def test_a_held_selection_comment_preserves_a_newer_exact_draft(held_events, ser
     assert comments[0]["attempt"]
 
 
+def test_a_comment_logged_under_an_empty_box_on_its_passage_leaves_the_box(
+    held_events, serve
+):
+    """The box opened again on a passage before its last comment is logged holds none of
+    that comment's words, so logging it leaves the box, and the next key lands there."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    compose(page, "#p3", "The first comment.")
+    page.keyboard.press("ControlOrMeta+Enter")
+    holding(page, held, 1, "the first comment")
+    compose(page, "#p3")
+
+    held.pop(0).continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    page.keyboard.type("Next")
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "Next")
+
+
 def test_taking_back_a_message_puts_its_words_back_in_its_box(browser, serve):
     """Undo takes a sent message back to draft rather than discarding it. A reply's
     words go back to its thread's reply box, and those of the comment that opened the
@@ -1623,7 +1720,7 @@ def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
     words = "Words the user wrote, then took back."
     write(box, words)
     with sending(page, "the note"):
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("button", name="Save", exact=True).click()
     expect(page.locator("#note .note-saved")).to_have_text(words)
     expect(box).to_have_js_property("value", "")
     undo(page)

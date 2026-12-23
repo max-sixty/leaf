@@ -1,7 +1,26 @@
 /* The shot owns its allocation and paired image viewports. Its source-coordinate planes
  * share the frame scale and crop translation; neither package consumers nor the
  * pixel/outline renderers reinterpret that geometry. Shared Leaf controls own
- * button faces, targets, focus, disabled and pressed states. */
+ * button faces, targets, focus, disabled and pressed states.
+ *
+ * The module states the captures' sizes and this sheet fits them, so the browser settles
+ * a shot in the same layout as the scrollbar of the box it stands in. A script that set
+ * a height from the room it measured would chase that scrollbar on every frame, since a
+ * shot narrowed by it is shorter and may no longer need it. */
+
+/* How wide Fit draws a capture. */
+@property --lf-shot-fit {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+/* How much larger Pair draws the captures one above the other than side by side, cut to
+ * 1px: anything over 0 stacks them, and names each on its own frame. */
+@property --lf-shot-stacked {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 lf-shot {
   display: flex;
   flex-direction: column;
@@ -14,15 +33,68 @@ lf-shot {
   --lf-shot-toolbar-pad: max(var(--lf-sp-1), var(--lf-reach-room));
   /* Keep the shared image frame's shadow inside the stage's scrollport. */
   --lf-shot-frame-room: calc(var(--lf-raise-1-drop) + var(--lf-raise-1-blur));
+  /* The height the shot and its toolbar fit: the screen's, or the shot's own where it
+     holds one (below). */
+  --lf-shot-height-room: 100svh;
+}
+/* What each arrangement gives a capture's width, inside the 2px its frame's ring takes.
+   Fit never draws a capture past the size it was captured at. */
+.lf-shot-toolbar,
+.lf-shotstage {
+  /* Its tallest control, the views or the Comment button. */
+  --lf-shot-controls-height: max(var(--lf-chooser), var(--lf-margin-entry));
+  --lf-shot-toolbar-height: calc(
+    var(--lf-shot-controls-height) + 2 * var(--lf-shot-toolbar-pad)
+  );
+  --lf-shot-across: calc(100cqi - 2 * var(--lf-shot-frame-room));
+  --lf-shot-down: calc(
+    var(--lf-shot-height-room) - var(--lf-shot-toolbar-height) - 2 *
+      var(--lf-shot-frame-room)
+  );
+  --lf-shot-ratio: calc(var(--lf-shot-width) / var(--lf-shot-height));
+  --lf-shot-actual: calc(var(--lf-shot-width) * 1px);
+  /* The window a capture has to itself, and its share of a row and of a stack. */
+  --lf-shot-whole-width: calc(var(--lf-shot-across) - 2px);
+  --lf-shot-whole-height: calc(var(--lf-shot-down) - 2px);
+  --lf-shot-row-width: calc((var(--lf-shot-across) - var(--lf-shot-gap)) / 2 - 2px);
+  --lf-shot-stack-height: calc(
+    (var(--lf-shot-down) - var(--lf-shot-gap)) / 2 - var(--lf-shot-label-height) -
+      var(--lf-shot-gap) - 2px
+  );
+  /* Pair takes whichever arrangement draws the captures larger, so short wide captures
+     stack and tall narrow ones sit side by side. Frames side by side share rows, so in
+     flow the page's scrolling keeps them aligned; a single frame and stacked frames must
+     fit the room. */
+  --lf-shot-beside: min(var(--lf-shot-actual), var(--lf-shot-row-width));
+  --lf-shot-above: min(
+    var(--lf-shot-actual),
+    var(--lf-shot-whole-width),
+    var(--lf-shot-stack-height) * var(--lf-shot-ratio)
+  );
+  --lf-shot-stacked: clamp(0px, var(--lf-shot-above) - var(--lf-shot-beside), 1px);
+  --lf-shot-fit: max(
+    0px,
+    min(
+      var(--lf-shot-actual),
+      var(--lf-shot-whole-width),
+      var(--lf-shot-whole-height) * var(--lf-shot-ratio)
+    )
+  );
+  /* An image's scale and its window are different dimensions: at 100% each window takes
+     its share of the room, and Pair scrolls the capture inside it. */
+  --lf-shot-frame-width: var(--lf-shot-fit);
+  --lf-shot-viewport-width: min(var(--lf-shot-frame-width), var(--lf-shot-row-width));
+  --lf-shot-viewport-height: calc(var(--lf-shot-fit) / var(--lf-shot-ratio));
   --lf-shot-canvas-width: calc(var(--lf-shot-frame-width) + 2px);
 }
-.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="side"] {
+.lf-shotview[data-lf-shot-mode="pair"] > :is(.lf-shot-toolbar, .lf-shotstage) {
+  --lf-shot-fit: max(0px, var(--lf-shot-beside), var(--lf-shot-above));
   --lf-shot-canvas-width: calc(
     2 * (var(--lf-shot-viewport-width) + 2px) + var(--lf-shot-gap)
   );
 }
-.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"] {
-  --lf-shot-canvas-width: calc(var(--lf-shot-viewport-width) + 2px);
+.lf-shotview[data-lf-shot-scale="actual"] > :is(.lf-shot-toolbar, .lf-shotstage) {
+  --lf-shot-frame-width: var(--lf-shot-actual);
 }
 .lf-shot-toolbar {
   display: grid;
@@ -133,13 +205,20 @@ lf-shot {
 /* The source blocks and controls fit one row down to this width, including
    touch targets. Reserve a second row only below that combined width. */
 @container lf-shot (width <= 30.25rem) {
+  .lf-shot-toolbar,
+  .lf-shotstage {
+    --lf-shot-toolbar-height: calc(
+      var(--lf-shot-controls-height) + var(--lf-sp-1) + var(--lf-shot-label-height) +
+        2 * var(--lf-shot-toolbar-pad)
+    );
+  }
   .lf-shot-toolbar {
     inline-size: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas: "actions actions" "before after";
     /* A stacked pair moves the words above its frames, without collapsing their
-       toolbar row or moving the image viewport beneath the reader's pointer. */
-    grid-template-rows: auto var(--lf-shot-label-height);
+       toolbar row, so one-line names leave the image viewport where it stood. */
+    grid-template-rows: auto minmax(var(--lf-shot-label-height), auto);
   }
   /* Where the views and tools cannot share a row, the tools take the next one, two
      reaches below, so no press lands on the row above. */
@@ -163,6 +242,11 @@ lf-shot {
   .lf-shot-tools {
     gap: 0;
   }
+  .lf-shotcanvas .lf-shotcap,
+  .lf-shot-toolbar > .lf-shotcap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 /* The drawing is the widget's own and not chrome, so it
    states the border-box sizing every frame width here is reckoned in, which `.lf-ui`
@@ -182,15 +266,12 @@ lf-shot {
   /* The stage scrolls only on an axis its drawing can outgrow (reading regions, in
      skills/leaf/references/extending-leaf.md): at 100%, sideways, and down
      too where the shot holds its height (below); in Pair each capture's window
-     scrolls instead. Fit shows every capture whole, so there it clips, and the stable
-     gutter keeps its width the same at both scales. The gutter takes both edges, so a
-     classic scrollbar's leaves the frames centred under the toolbar's labels. */
+     scrolls instead. Fit shows every capture whole, so there it clips. */
   overflow: hidden;
   /* Native chaining belongs to ordinary document evidence. A bounded parent or
      modal decides its own outer scrolling boundary. */
   overscroll-behavior: auto;
   --lf-top: 0px;
-  scrollbar-gutter: stable both-edges;
 }
 /* Each view is the screen's: paper prints every source whole (print, below). */
 @media screen {
@@ -231,6 +312,7 @@ lf-shot {
 @media screen {
   .lf-shotview[data-lf-shot-mode="pair"] .lf-shotviewport {
     --lf-holds-height: 1;
+    --lf-ring-at: var(--lf-focus-ring-gap);
     inline-size: var(--lf-shot-viewport-width);
     block-size: var(--lf-shot-viewport-height);
     aspect-ratio: auto;
@@ -253,24 +335,8 @@ lf-shot {
   box-sizing: border-box;
   display: none;
   align-items: flex-end;
-  block-size: calc(var(--lf-shot-label-height) + var(--lf-shot-gap));
+  min-block-size: calc(var(--lf-shot-label-height) + var(--lf-shot-gap));
   padding-block-end: var(--lf-sp-1);
-}
-.lf-shotview[data-lf-shot-mode="pair"]:is(
-    [data-lf-shot-layout="stack"],
-    [data-lf-shot-layout="own"]
-  )
-  .lf-shot-frame-label {
-  display: flex;
-}
-/* These frames carry their own labels; the toolbar only holds controls. */
-.lf-shotview[data-lf-shot-mode="pair"]:is(
-    [data-lf-shot-layout="stack"],
-    [data-lf-shot-layout="own"]
-  )
-  .lf-shot-toolbar
-  > .lf-shotcap {
-  display: none;
 }
 /* A frame's name may carry author-written labels (`before-label` / `after-label`), so
    it uses the UI heading font without `.lf-label`'s uppercase, keeping CSS units and
@@ -312,10 +378,10 @@ lf-shot {
 }
 .lf-shotplane {
   position: absolute;
-  inline-size: var(--lf-shot-source-width, 100%);
-  block-size: var(--lf-shot-source-height, 100%);
-  left: calc(-1 * var(--lf-shot-crop-x, 0%));
-  top: calc(-1 * var(--lf-shot-crop-y, 0%));
+  inline-size: calc(100% * var(--lf-shot-source-width) / var(--lf-shot-width));
+  block-size: calc(100% * var(--lf-shot-source-height) / var(--lf-shot-height));
+  left: calc(-100% * var(--lf-shot-crop-x) / var(--lf-shot-width));
+  top: calc(-100% * var(--lf-shot-crop-y) / var(--lf-shot-height));
 }
 .lf-shotplane > img {
   display: block;
@@ -328,11 +394,29 @@ lf-shot {
   padding: 0;
   margin: 0;
 }
-.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="side"] .lf-shotcanvas {
+.lf-shotview[data-lf-shot-mode="pair"] .lf-shotcanvas {
   grid-template-columns: repeat(2, calc(var(--lf-shot-viewport-width) + 2px));
 }
-.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"] .lf-shotcanvas {
-  grid-template-columns: calc(var(--lf-shot-viewport-width) + 2px);
+/* Stacked frames each take the whole room and carry their own names, so the toolbar only
+   holds controls. */
+@container not style(--lf-shot-stacked: 0px) {
+  .lf-shotcanvas {
+    --lf-shot-viewport-width: min(
+      var(--lf-shot-frame-width),
+      var(--lf-shot-whole-width)
+    );
+  }
+  .lf-shotview[data-lf-shot-mode="pair"] {
+    .lf-shotcanvas {
+      grid-template-columns: calc(var(--lf-shot-viewport-width) + 2px);
+    }
+    .lf-shot-frame-label {
+      display: flex;
+    }
+    .lf-shot-toolbar > .lf-shotcap {
+      display: none;
+    }
+  }
 }
 .lf-shotview:not([data-lf-shot-mode="pair"]) .lf-shotcanvas {
   grid-template-columns: calc(var(--lf-shot-frame-width) + 2px);
@@ -478,17 +562,15 @@ lf-shot {
 .lf-shotdiff > span[data-lf-shot-mark="moved"] {
   border-color: var(--lf-accent);
 }
-.lf-shotview[data-lf-shot-focus="true"][data-lf-shot-crop="false"]
-  .lf-shotframe
-  .lf-shotplane::after {
+.lf-shotview[data-lf-shot-focus] .lf-shotframe .lf-shotplane::after {
   content: "";
   position: absolute;
   box-sizing: border-box;
   pointer-events: none;
-  left: var(--lf-shot-focus-x);
-  top: var(--lf-shot-focus-y);
-  width: var(--lf-shot-focus-width);
-  height: var(--lf-shot-focus-height);
+  left: calc(100% * var(--lf-shot-focus-x) / var(--lf-shot-source-width));
+  top: calc(100% * var(--lf-shot-focus-y) / var(--lf-shot-source-height));
+  width: calc(100% * var(--lf-shot-focus-width) / var(--lf-shot-source-width));
+  height: calc(100% * var(--lf-shot-focus-height) / var(--lf-shot-source-height));
   border: 2px solid var(--lf-accent);
 }
 .lf-shotpixels {
@@ -524,7 +606,13 @@ lf-shot {
    large as half the row and the screen's height allow, and never past the size it was
    captured at. */
 .lf-shotview[data-lf-shot-layout="own"] {
-  --lf-shot-canvas-width: 100%;
+  > :is(.lf-shot-toolbar, .lf-shotstage) {
+    --lf-shot-stacked: 1px;
+    --lf-shot-toolbar-height: calc(
+      var(--lf-margin-entry) + 2 * var(--lf-shot-toolbar-pad)
+    );
+    --lf-shot-canvas-width: 100%;
+  }
   /* Nothing here switches a name between the header and its frame, so a narrow header
      holds no row for one. */
   .lf-shot-toolbar {
@@ -558,7 +646,7 @@ lf-shot {
       inline-size: auto;
       max-inline-size: 100%;
       max-block-size: calc(
-        var(--lf-shot-room) - var(--lf-shot-label-height) - var(--lf-shot-gap)
+        var(--lf-shot-down) - var(--lf-shot-label-height) - var(--lf-shot-gap)
       );
     }
   }
@@ -568,6 +656,8 @@ lf-shot {
     /* Claims the height a question's group has left (layouts.css). */
     --lf-full-height: inherit;
     --lf-holds-height: 1;
+    container-type: size;
+    --lf-shot-height-room: 100cqb;
     block-size: 100%;
     margin-block: 0;
     overflow: clip;
@@ -580,15 +670,40 @@ lf-shot {
   lf-shot .lf-shotstage {
     --lf-holds-height: 1;
   }
+  .lf-shot-toolbar,
+  .lf-shotstage {
+    --lf-shot-beside: min(
+      var(--lf-shot-actual),
+      var(--lf-shot-row-width),
+      var(--lf-shot-whole-height) * var(--lf-shot-ratio)
+    );
+    /* At 100% a window takes the height the shot holds, where that is more than Fit's. */
+    --lf-shot-viewport-height: min(
+      var(--lf-shot-frame-width) / var(--lf-shot-ratio),
+      var(--lf-shot-whole-height)
+    );
+  }
+  @container not style(--lf-shot-stacked: 0px) {
+    .lf-shotcanvas {
+      --lf-shot-viewport-height: min(
+        var(--lf-shot-frame-width) / var(--lf-shot-ratio),
+        var(--lf-shot-stack-height)
+      );
+    }
+  }
   @media screen {
     .lf-shotview[data-lf-shot-scale="actual"]:not([data-lf-shot-mode="pair"])
       .lf-shotstage {
       overflow-y: auto;
+      /* Both edges, so a classic scrollbar leaves the frames centred under the toolbar's
+         labels. */
+      scrollbar-gutter: stable both-edges;
     }
   }
 }
 @media print {
   lf-shot {
+    container-type: inline-size;
     block-size: auto;
     overflow: visible;
   }

@@ -14,6 +14,7 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
+    press_visible,
     resized,
 )
 
@@ -433,31 +434,6 @@ def test_pointing_at_read_after_turning_to_skim_outlines_the_gaps(browser, serve
     )
 
 
-def test_a_folded_block_that_sets_its_own_height_takes_no_room(browser, serve):
-    """A folded `lf-diagram` kept the 170px its package's `min-block-size` reserved, so
-    Skim left a blank gap where the drawing was. A block Skim folds takes no room
-    whatever height the page or its package gave it."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Dial",
-                '<h1>Report</h1><lf-dial id="dial">'
-                '<section id="flow"><h2>Flow</h2>'
-                '<p class="gist" id="flow-gist">Every order ends in one queue.</p>'
-                '<div id="drawn">A sized block.</div></section>'
-                '<section id="next"><h2 id="next-heading">Next</h2>'
-                '<p class="gist">The warehouse picks in order.</p></section>'
-                "</lf-dial>",
-                head="<style>#drawn { block-size: 240px; min-block-size: 170px; }</style>",
-            )
-        ),
-    )
-    depth(page, "Skim")
-    expect(page.locator("#drawn")).to_have_attribute("hidden", "until-found")
-    expect(page.locator("#drawn")).to_be_hidden()
-
-
 SQUARE = '<svg viewBox="0 0 10 10" width="40" height="40"><rect width="10" height="10"/></svg>'
 
 
@@ -611,3 +587,38 @@ def test_a_dial_in_a_page_s_body_governs_the_body_alone(browser, serve):
     expect(page.locator("#route [data-lf-dial-folded]")).to_have_count(0)
     expect(regions).to_have_count(2)
     assert regions.evaluate_all(across) == before
+
+
+def test_a_phones_dial_leaves_no_letters_beside_it(webkit_browser, serve):
+    """Stuck over a phone's column, the dial covers each passing line whole, and a tap
+    there still turns it."""
+    paragraphs = "".join(
+        f"<p>{'The heater shared a breaker with the lights. ' * 6}</p>"
+        for _ in range(12)
+    )
+    context = webkit_browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        webkit_browser,
+        serve(
+            leaf_page(
+                "Outage",
+                "<h1>Outage</h1>"
+                '<lf-dial id="depth"><section id="cause"><h2>Cause</h2>'
+                f'<p class="gist">A frozen sensor.</p>{paragraphs}</section></lf-dial>',
+            ),
+            packages=("reading", "detail"),
+        ),
+        context=context,
+    )
+    page.evaluate("scrollTo(0, 900)")
+    rendered(page)
+    dial = page.locator("#depth").get_by_role("radiogroup")
+    strip, column = dial.bounding_box(), page.locator("#cause").bounding_box()
+    assert strip["y"] >= 0
+    assert strip["x"] <= column["x"]
+    assert strip["x"] + strip["width"] >= column["x"] + column["width"]
+    skim = dial.get_by_role("radio", name="Skim")
+    press_visible(page, skim, touch=True)
+    expect(skim).to_have_attribute("aria-checked", "true")

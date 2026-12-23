@@ -7,6 +7,12 @@ and `leaf thread reply` checks the page again when it writes, so a stale
 `answer` settles nothing. Each batch lists each distinct handling clause once, under an id
 its events refer to; the ids mean nothing outside that batch.
 
+A batch exists only where the page holds input that needs the agent
+(`transaction.unacknowledged`, `unreferenced`). What else the user has changed there, such
+as a saved draft or a moved card, wakes nobody and owes nothing, and goes along with that
+input as it then stands (`changes_since`), so an agent asked to send a letter has the
+letter as the user left it.
+
 The ack (`receive_batch`) checks, under the page transaction, that the receiver
 still owns the page and the events are the ones captured, then advances the page's
 acknowledgement cursor with an `ack` event (`record_ack`). The pickup it
@@ -14,29 +20,29 @@ records (`record_pickup`) says a harness accepted the delivery or a turn opened 
 and answers nothing. The two are separate events because neither implies the other:
 a failed or queued pickup acks nothing, an ack whose inputs were already
 picked up, or that the harness gave up on, records no opened pickup, and an opened
-pickup a Claude Code hook handed over is not yet an ack. Each presented delivery
+pickup a Claude Code or Codex hook handed over is not yet an ack. Each presented delivery
 carries `ack` stating whether Leaf records the ack itself (`confirmed`), more
 parts remain (`pending_parts`, on paged CLI output), or the reader must run
-`acknowledge` (`required`): inline hooks on Claude Code, Pi, and Antigravity, App
+`acknowledge` (`required`): inline hooks, App
 Server `leaf_delivery`, and the single or final part of `leaf delivery read` (for
 pointer deliveries without `--no-ack`) present `confirmed` with `acknowledge: null`,
-while `leaf wait`, Codex inline hooks, and `leaf delivery read --no-ack` present
+while `leaf wait` and `leaf delivery read --no-ack` present
 `required` with `acknowledge` naming `leaf delivery ack`. Hooks hand over an inline delivery
 (`inline_context`) or a pointer (`pointer_context`). The Codex queue shows only the
 pointer's XML block. `inline_delivery` reads an inline delivery back from a
 harness's record of the model's context.
 
 A Pi hook's context is in the session once the hook returns, so the hook records
-the ack as it hands the delivery over. Claude Code reads a hook's output only
-once the hook exits, and drops it if Escape lands first, so its hook records only
-the opened pickup, which the page shows as Delivered at once. The ack follows
-once Claude Code's own record, its transcript, shows the handover in the model's
+the ack as it hands the delivery over. Claude Code and Codex read a hook's output only
+once the hook exits, and can drop it if the user interrupts first, so their hooks record
+only the opened pickup, which the page shows as Delivered at once. The ack follows
+once the harness's own record, its transcript, shows the handover in the model's
 context (`confirm_entered`, `Harness.delivery_ack == "transcript"`), which every later
-hook checks first. Until then the input is not
-deliverable while its turn runs; once that turn reads ended, or a dropped prompt
-is submitted again as a new turn, what the transcript does not show is input
-again (`deliverable`), and that prompt, a waking watch or the server's nudge
-brings it back.
+hook checks first, and Codex's adapter and the website's host once the turn has ended.
+Until then the input is not deliverable while its turn runs; once that turn reads ended,
+or a dropped prompt is submitted again as a new turn, what the transcript does not show
+is input again (`deliverable`), and that prompt, a waking watch, the server's nudge, the
+adapter or the website's host brings it back.
 
 `freeze_delivery` gives each owed answer an `answer.ref` naming its delivery, batch
 and input, and only the envelope holds what a ref points to. The ack copies each
@@ -51,8 +57,8 @@ working, even after that session releases or ends; a restart of the owning
 session's process keeps it working. An update still owed then reaches the new
 owner in its next delivery, with a ref of its own (`deliverable`).
 
-Admission messages a session no watch follows for input nothing else will carry,
-once per ending of its turn (`wake.wake_page`). That message, and the line a watch
+Admission messages a session no watch follows for input nothing else will carry
+(`wake.wake_page`). That message, and the line a watch
 wakes its session with, quote what the user said or chose in the input
 (`quoted_input`). Claude Code's auto mode judges each gated tool call from the
 session's user turns and tool calls, which hold those lines but not the delivery a
@@ -71,9 +77,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from xml.etree import ElementTree
 
+from leaf.base.claims import held_claims
 from leaf.base.findings import Finding
+from leaf.base.harness import claim_harness
 from leaf.base.json_block import json_block, read_json_block
-from leaf.base.refusals import Refused, reading_page
+from leaf.base.refusals import Refused
 from leaf.base.service import may_receive
 from leaf.base.sessions import session_lock_path, session_record, turn_closed
 from leaf.base.state import (
@@ -90,7 +98,7 @@ from leaf.log.event_log import jsonl_line
 from leaf.log.observation_log import acting_on
 from leaf.records.transaction import (
     PageTransaction,
-    held_pages,
+    reading_page,
     requires_agent_attention,
     unacknowledged,
 )
@@ -300,7 +308,9 @@ _DELIVERED_EVENT = {
         {
             "says": described(
                 "The words of each element the event names, by id, as the page "
-                "it was made on wrote them.",
+                "it was made on wrote them, cut short with `…` where they are long. "
+                "An element whose words the event sets, such as a draft the user "
+                "saved, is left out.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "names": described(
@@ -346,10 +356,10 @@ _DELIVERED_EVENT = {
             "discussed": described(
                 "On the user's words owed an answer in a thread, the widget "
                 "decisions the thread's unanswered turn holds off On Me: those it is "
-                "about and those its own widgets ask. Each returns to On Me once the "
-                "agent answers unless an open task names it in `gates` "
-                "(`questions.discussed_in_thread`). Each is the question's `id` "
-                "and the `text` that asked it.",
+                "about (`questions.thread_topics`) and those its own widgets ask "
+                "(`questions.waiting_in_thread`). Each returns to On Me once the agent "
+                "answers unless an open task names it in `gates`. Each is the "
+                "question's `id` and the `text` that asked it.",
                 {
                     "type": "array",
                     "items": object_schema(
@@ -433,9 +443,10 @@ DELIVERY = Record(
     "delivery",
     described(
         "The immutable envelope `leaf delivery read` prints, in the state home's "
-        "`deliveries/<id>.json`: the updates that need the agent's attention, one batch per page. Registry "
-        "`when` clauses read its events, with an event's thread digest as `thread` "
-        "and its batch's `on_hold` as `on_hold` (`registry.contract.event_clauses`).",
+        "`deliveries/<id>.json`: what is new for the agent, one batch per page. Registry "
+        "`when` clauses read its events, with an event's thread digest as `thread`, "
+        "its batch's `on_hold` as `on_hold` and `command` where its verb declares "
+        "`attention` (`registry.contract.event_clauses`).",
         object_schema(
             {
                 "id": described(
@@ -462,10 +473,7 @@ DELIVERY = Record(
     since=82,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
-
-
-class DeliveryIdConflict(RuntimeError):
-    """A delivery identity already belongs to different immutable input."""
+ANSWER_REF = re.compile(rf"{DELIVERY_ID.pattern}:\d+:.+")
 
 
 def new_delivery_id() -> str:
@@ -482,6 +490,13 @@ def delivery_pointer_xml(delivery_id: str) -> str:
     )
     pointer = ElementTree.tostring(delivery, encoding="unicode")
     return f"```xml\n{pointer}\n```"
+
+
+def pointed_delivery(text: str) -> dict | None:
+    """The delivery whose pointer block (`delivery_pointer_xml`) `text` holds, or None
+    where it holds none this Leaf reads."""
+    pointer = re.search(rf'<leaf-delivery id="({DELIVERY_ID.pattern})"', text)
+    return stored_delivery(pointer[1]) if pointer else None
 
 
 def delivery_read_command(delivery_id: str) -> str:
@@ -521,9 +536,10 @@ def inline_context(delivery: dict) -> str:
 def inline_delivery(context: str) -> tuple[dict, str] | None:
     """The delivery a context handed over inline (`inline_context`) and the
     lines after its block, or None where it handed none over: a pointer, a reminder,
-    or a context cut short."""
-    opening, _, rest = context.partition("\n\n")
-    if opening != INLINE_OPENING:
+    or a context cut short. Another plugin's text may come first, where a harness joins
+    several hooks' output."""
+    _, opening, rest = context.partition(f"{INLINE_OPENING}\n\n")
+    if not opening:
         return None
     try:
         return read_json_block(rest)
@@ -579,10 +595,11 @@ def batch_data(
     work: "WorkState | None" = None,
     whole: bool = False,
 ) -> dict:
-    """Capture one complete ordered page batch, less what `freeze_delivery` writes
-    for its transport: the address of a thread reply, and the `handling` that follows
-    from it, by the page's work (`presence.read_work`), `work` where the caller has
-    already read it. `whole` carries each thread whole
+    """Capture one complete ordered page batch, each answer it owes with a blank `ref`
+    that `freeze_delivery` fills in, by the page's work (`presence.read_work`),
+    `work` where the caller has already read it. Everything a delivery reads of the
+    page is read here, in the guard its caller holds around that page
+    (`transaction.reading_page`). `whole` carries each thread whole
     (`thread_context.batch_threads`). The batch lists the page's tasks that wait
     on something (`on_hold`) whatever its input, since Leaf reads nothing from a wait's
     words and so can't tell which input ends one."""
@@ -590,29 +607,31 @@ def batch_data(
     from leaf.base.leases import lane_up
     from leaf.log.action_words import anchor_context
     from leaf.log.questions import (
-        discussed_in_thread,
         settled_by_message,
+        thread_topics,
         waiting_about,
         waiting_in_thread,
     )
     from leaf.log.thread_context import batch_threads
     from leaf.records.event_facts import EventFacts
+    from leaf.source.registry.contract import event_spec
+    from leaf.source.vocabulary import active_registry
 
     events = transaction.events
     if work is None:
         work = read_work(page_dir, events)
     durable = work.durable
+    registry = durable.registry or active_registry(page_dir)
     facts = EventFacts(page_dir, durable)(batch)
     answers = work.answer_by_input
-    replies = any(_users_reply_in_a_thread(event) for event in batch)
     questions = durable.questions["all"]
-    settled = settled_by_message(questions) if replies else {}
+    settled = settled_by_message(questions)
     about = (
         waiting_about(questions, durable.threads, durable.within)
         if any(event["kind"] == "action" for event in batch)
         else None
     )
-    in_thread = waiting_in_thread(questions, durable.threads) if replies else None
+    in_thread = waiting_in_thread(questions, durable.threads)
     # The user's words owed an answer in a thread about a page decision hold it off
     # On Me until that answer, which the agent declares as it writes.
     speaking = {
@@ -622,13 +641,18 @@ def batch_data(
         and (owed := answers.get(event["id"])) is not None
         and owed["kind"] == "reply"
     }
-    in_discussion = (
-        discussed_in_thread(questions, durable.threads, durable.within)
-        if speaking
-        else None
+    topics = thread_topics(
+        {
+            thread: durable.threads[thread]
+            for event in speaking
+            for thread in facts[event]["threads"]
+        },
+        [question for question in questions if question["thread"] is None],
+        durable.within,
     )
 
     captured = []
+    commands = set()
     for event in batch:
         known = facts[event["id"]]
         entry = {**event, **known}
@@ -642,35 +666,39 @@ def batch_data(
         # `record`, `creates`, `decides`, `detail`) for log projection; delivery
         # handling clauses and agents never read it.
         if (meaning := event.get("meaning")) is not None and "state" in meaning:
+            declaration = (registry or {}).get(meaning["state"]["origin"], {})
+            if (event_spec(declaration, event) or {}).get("attention"):
+                commands.add(event["id"])
             entry["meaning"] = {
                 key: value for key, value in meaning.items() if key != "state"
             }
         if (answer := answers.get(event["id"])) is not None:
-            entry["answer"] = answer
+            entry["answer"] = {**answer, "ref": ""}
+        asked = [
+            question
+            for thread in known["threads"]
+            for question in in_thread(thread, event["seq"])
+        ]
         if (
             waiting := about(event["widget"])
             if about is not None and event["kind"] == "action"
-            else [
-                question
-                for thread in known["threads"]
-                for question in in_thread(thread, event["seq"])
-            ]
-            if in_thread is not None and _users_reply_in_a_thread(event)
+            else asked
+            if _users_reply_in_a_thread(event)
             else None
         ):
             entry["waiting"] = waiting
         if _users_reply_in_a_thread(event) and event["id"] in settled:
             entry["settled"] = settled[event["id"]]
-        if (
-            in_discussion is not None
-            and event["id"] in speaking
-            and (
-                discussed := [
-                    decision
+        if event["id"] in speaking and (
+            discussed := [
+                *(
+                    {"id": question["id"], "text": question["prompt"]["text"]}
                     for thread in known["threads"]
-                    for decision in in_discussion(thread)
-                ]
-            )
+                    for question in topics[thread]
+                    if question["next_actor"] == "agent"
+                ),
+                *asked,
+            ]
         ):
             entry["discussed"] = discussed
         captured.append(entry)
@@ -695,14 +723,18 @@ def batch_data(
     for digest in digests:
         if about := anchor_context(durable.threads[digest["id"]]):
             digest["about"] = about
-    return {
-        "page": str(page_dir),
-        "claim": transaction.delivery_owner,
-        "through_seq": max(event["seq"] for event in batch),
-        **({"on_hold": on_hold} if on_hold else {}),
-        "threads": digests,
-        "events": captured,
-    }
+    return handled(
+        {
+            "page": str(page_dir),
+            "claim": transaction.delivery_owner,
+            "through_seq": max(event["seq"] for event in batch),
+            **({"on_hold": on_hold} if on_hold else {}),
+            "threads": digests,
+            "events": captured,
+        },
+        registry,
+        commands,
+    )
 
 
 def answer_addresses(payload: dict) -> Iterator[dict]:
@@ -751,18 +783,14 @@ def answer_address(reference: str) -> dict:
     raise Refused(f"unknown answer reference {reference!r}")
 
 
-def handled(
-    batch: dict,
-    registry: dict | None,
-    delivery_id: str,
-    batch_index: int,
-) -> dict:
-    """One captured batch with exact references and handling, the clauses its
-    page's `registry` declares.
+def handled(batch: dict, registry: dict | None, commands: set[str]) -> dict:
+    """One captured batch with its handling, the clauses its page's `registry`
+    declares.
 
-    A clause's `when` reads the event, the answer it owes, its thread's digest
-    and the batch's `on_hold`, so each event is told only its own case and the answer
-    it owes."""
+    A clause's `when` reads the event, the answer it owes, its thread's digest,
+    the batch's `on_hold` and, as `command`, whether `commands` holds the event's id:
+    those whose verb declares `attention`. So each event is told only its own case and
+    the answer it owes."""
     from leaf.source.registry.contract import event_clauses
 
     # A clause asking the agent to act on a thread (name it, summarize it) rides the
@@ -773,26 +801,11 @@ def handled(
     clause_ids: dict[str, str] = {}
     events = []
     for event in batch["events"]:
-        entry = {
-            key: value
-            for key, value in event.items()
-            if key not in {"handling", "answer"}
-        }
-        owed = (
-            {
-                "answer": {
-                    **event["answer"],
-                    "ref": f"{delivery_id}:{batch_index}:{event['id']}",
-                }
-            }
-            if "answer" in event
-            else {}
-        )
         digest = next((digests[c] for c in event["threads"] if c in digests), None)
         read = {
-            **entry,
-            **owed,
+            **event,
             **({"on_hold": batch["on_hold"]} if "on_hold" in batch else {}),
+            **({"command": True} if event["id"] in commands else {}),
         }
         if digest is not None:
             read["thread"] = digest
@@ -801,7 +814,7 @@ def handled(
             clause_ids.setdefault(clause["text"], f"h{len(clause_ids) + 1}")
             for clause in clauses
         ]
-        events.append({**entry, **({"handling": refs} if refs else {}), **owed})
+        events.append({**event, **({"handling": refs} if refs else {})})
     return {
         **batch,
         "handling": {identity: text for text, identity in clause_ids.items()},
@@ -816,15 +829,24 @@ def envelope(
     *,
     acknowledge: str | None = None,
 ) -> dict:
-    """The envelope `freeze_delivery` stores, around `batches` as `handled` left
-    them, each kept to the fields a delivered batch declares."""
+    """The envelope `freeze_delivery` stores, around `batches` as `handled` left them,
+    each kept to the fields a delivered batch declares, with the exact reference of
+    each answer it owes."""
+
+    def addressed(index: int, event: dict) -> dict:
+        if "answer" not in event:
+            return event
+        ref = f"{delivery_id}:{index}:{event['id']}"
+        return {**event, "answer": {**event["answer"], "ref": ref}}
+
     return {
         "id": delivery_id,
         "created_at": created_at,
         "acknowledge": acknowledge,
         "batches": [
             {field: batch[field] for field in _BATCH["properties"] if field in batch}
-            for batch in batches
+            | {"events": [addressed(index, event) for event in batch["events"]]}
+            for index, batch in enumerate(batches)
         ],
     }
 
@@ -833,42 +855,23 @@ def freeze_delivery(
     batches: Iterable[dict],
     *,
     acknowledge: Callable[[str], str] | None = None,
-    delivery_id: str | None = None,
-    created_at: float | None = None,
 ) -> dict:
     """Persist and return one immutable delivery envelope, as its transport hands
     it over.
 
     `acknowledge` supplies the delivery-specific instruction for reader
     confirmation after the complete envelope reaches context. When the harness
-    records the ack directly, omit it and the envelope records `null`. A caller that supplies `delivery_id`, as a Codex
-    task's record does, may freeze it again with the same input, and serializes
-    its own freezes."""
-    supplied = delivery_id is not None
-    delivery_id = delivery_id if delivery_id is not None else new_delivery_id()
+    records the ack directly, omit it and the envelope records `null`."""
+    delivery_id = new_delivery_id()
     path = delivery_path(delivery_id)
     payload = envelope(
         delivery_id,
-        created_at if created_at is not None else time.time(),
-        [
-            handled(
-                batch,
-                _registry(Path(batch["page"])),
-                delivery_id,
-                index,
-            )
-            for index, batch in enumerate(batches)
-        ],
+        time.time(),
+        list(batches),
         acknowledge=acknowledge(delivery_id) if acknowledge else None,
     )
-    if supplied and DELIVERY.file(path).exists():
-        if DELIVERY.read(path) != payload:
-            raise DeliveryIdConflict(
-                f"delivery {delivery_id!r} already exists with other data"
-            )
-    else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        DELIVERY.write(path, payload)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    DELIVERY.write(path, payload)
     return DELIVERY.stored(payload)
 
 
@@ -1002,13 +1005,13 @@ def delivery_reading(
     }
 
 
-def earlier_pickup(payload: dict, session_id: str):
+def earlier_pickup(payload: dict, session_id: str, pages: list[Path]):
     """The note saying that an earlier turn of `session_id` already picked up the
-    delivery `payload`, or None where none did.
+    delivery `payload` on any of `pages`, or None where none did.
 
     `codex queue` takes no message id, so a failure after it returns and before
-    Leaf records the acceptance queues the same pointer again, and Codex runs a
-    turn for each (`codex_adapter.offer_queued_delivery`). The page log's opened
+    Leaf records that it took the input queues the input again, and Codex runs a
+    turn for each (`codex_adapter.Offers`). The page log's opened
     pickups name the turns that took the delivery, and the note names them with
     the answers its updates still owe, read from the page rather than the
     agent's memory, so the turn acknowledging it again repeats no work and still
@@ -1022,7 +1025,11 @@ def earlier_pickup(payload: dict, session_id: str):
     turns, answers = set(), []
     for batch in payload["batches"]:
         page_dir = Path(batch["page"])
-        inputs = {event["id"] for event in batch["events"]}
+        if page_dir not in pages:
+            continue
+        inputs = {
+            event["id"] for event in batch["events"] if requires_agent_attention(event)
+        }
         with PageTransaction(page_dir) as page:
             earlier = {
                 pickup["turn"]
@@ -1112,7 +1119,7 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
 
 
 def opened_input_ids(events: list[dict]) -> set[str]:
-    """The exact attention inputs recorded as entering a harness's context."""
+    """The events recorded as entering a harness's context."""
     return {
         input_id
         for pickup in select_pickups(events, phase="opened")
@@ -1131,7 +1138,7 @@ def record_pickup(
     refs: dict[str, dict] | None = None,
     reminder: bool = False,
 ) -> dict | None:
-    """Durably record one delivery transition for exact attention-bearing inputs,
+    """Durably record one delivery transition for everything the delivery carried,
     or (`reminder=True`) a ref-less `opened` reminder of updates the agent owes and due
     active own tasks (`reminded`), which whatever gives the agent the reminder records: the wake
     (`wake.record_reminder`), or a prompt or Stop hook (`hook_transport.pick_up_acknowledged`).
@@ -1155,18 +1162,14 @@ def record_pickup(
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._answer_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
-    updates the agent owes or due own tasks (`reminder=True`, skipping the
-    user-attention filter so the agent's own task ids share `reminded()`
-    deduplication), passes none.
+    updates the agent owes or due own tasks (`reminder=True`), passes none.
     """
     claim = page.claim
     if session is None and claim:
         session = claim["id"]
     if phase == "opened" and turn is None and claim and claim["id"] == session:
         turn = claim["turn"]
-    wanted = [
-        event["id"] for event in events if reminder or requires_agent_attention(event)
-    ]
+    wanted = [event["id"] for event in events]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])
@@ -1234,7 +1237,9 @@ def deliverable(
     (`awaiting_ack`), and
     each update the cursor has passed that still owes an answer the owner holds no
     usable `answer.ref` for (`unreferenced`), by the page's fold, `work`, where the
-    caller has already folded the page.
+    caller has already folded the page. With any of these go what wakes nobody by itself:
+    the render check's advice (`handover_pass`) and what the user has changed
+    (`changes_since`).
 
     A handover the harness's record never showed in the model's context is input
     again once its turn reads ended: Escape while Claude Code still ran a prompt hook
@@ -1249,17 +1254,16 @@ def deliverable(
     None on a page whose log this Leaf may not write
     (`event_contracts.write_refusal`), where `receive_batch` refuses its ack.
     Handed over anyway, it stayed pending, so a watch woke its session on every pass
-    and a Codex watch opened a turn for it each time. Its session's hooks and
+    and Codex's adapter opened a turn for it each time. Its session's hooks and
     commands renew such a page's layer before they read it (`vendoring.renew_layer`),
     so input waits here only on a page whose renewal was refused, and the hooks name
     why (`hook_transport.remedies`).
 
-    Which updates are owed is the page's fold, whose page model costs about 70 ms
-    of CPU to import. A tool hook runs after every tool call, so Codex's passes
-    `received=False`, as Claude Code's does before it folds its pages
-    (`hook_transport.new_input`), and hands over only what the cursor has not
-    passed, read from the log alone, without the page's layer. The adapter, or the
-    Stop hook where no adapter runs, hands over the rest (`hook_transport.carry_turn`)."""
+    Which updates are owed, and what the user has changed, is the page's fold, whose page
+    model costs about 70 ms of CPU to import. A tool hook runs between steps, so it first
+    asks whether the cursor has input to pass, with `received=False` and no `work`, which
+    reads the log alone, without the page's layer (`hook_transport.new_input`). Whoever
+    hands the input over folds the page, since the ack passes the user's changes too."""
     cursor = page.cursor
     pending = unacknowledged(page.events, cursor)
     held = awaiting_ack(page) if pending else ()
@@ -1278,16 +1282,89 @@ def deliverable(
 
     if write_refusal(page.page_dir):
         return []
-    # Advice wakes nobody, so it goes with what does (`handover_pass`).
+    # A handover awaiting its ack told the agent of the log before it too.
+    told = max([cursor, *(e["seq"] for e in page.events if e["id"] in held)])
     advice = [
         event
         for event in page.events
-        if event["seq"] > cursor
-        and event["kind"] == "render"
-        and not event["attention"]
-        and event["id"] not in held
+        if event["seq"] > told and event["kind"] == "render" and not event["attention"]
     ]
-    return sorted([*owed, *pending, *advice], key=lambda event: event["seq"])
+    changes = changes_since(page.events, work, told) if work is not None else []
+    batch = {event["id"]: event for event in [*changes, *advice, *owed, *pending]}
+    return sorted(batch.values(), key=lambda event: event["seq"])
+
+
+def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict]:
+    """What the user has changed through the widgets of the page and its messages since
+    the agent was told of the log through seq `told`, by the page's work `work`: each
+    action that sets something now and didn't then, and the undo of each that did.
+
+    So thirty moves of six cards are six events, a change taken back before the agent
+    heard of it is none, and an undo that brings back an earlier change the agent never
+    heard of carries that change too. An action a revision retired is none, since the
+    agent wrote the revision.
+
+    What the user hasn't sent stays out: an action whose verb declares `unsent`, which a
+    message about the widget carries (`unsent_at_messages`), and one on a widget that
+    last said its question was open, such as a tick before its group's Done, which goes
+    once the question is answered. So does an action in a sample, a demonstration
+    (`structure.shown_in`)."""
+    from leaf.log.events import InForce
+    from leaf.source.structure import shown_in
+
+    durable = work.durable
+    by_id = {event["id"]: event for event in events}
+    undos = {event["undoes"]: event for event in events if event["kind"] == "undo"}
+
+    def standing(through: int) -> dict[tuple, dict]:
+        walk, answered = InForce(durable.within), {}
+        for event in events:
+            if event["seq"] <= through:
+                walk.step(event)
+                if "answered" in event:
+                    acted = by_id[event.get("undoes", event["id"])]
+                    answered[acted["widget"]] = event["answered"]
+        return {
+            coordinate: action
+            for coordinate, action in walk.winners().items()
+            if answered.get(action["widget"], True)
+        }
+
+    page = durable.page
+    documents = [
+        *([(page.projection, page.document.by_id)] if page is not None else []),
+        (durable.thread.projection, durable.thread.by_id),
+    ]
+    tells = {
+        identity
+        for projection, elements in documents
+        for identity, (event, spec) in projection.classified.items()
+        if event["kind"] == "action"
+        and not spec.get("unsent")
+        and not shown_in(elements[event["widget"]], durable.registry)
+    }
+    # A delivery its harness gave up on told the agent of nothing it carried.
+    lost = {
+        identity
+        for pickup in select_pickups(events, phase="failed")
+        for identity in pickup["events"]
+    } - opened_input_ids(events)
+    then = {
+        coordinate: action
+        for coordinate, action in standing(told).items()
+        if action["id"] not in lost
+    }
+    now = standing(events[-1]["seq"])
+    changes = [
+        action
+        for coordinate, action in now.items()
+        if action["id"] != then.get(coordinate, {}).get("id") and action["id"] in tells
+    ]
+    return changes + [
+        undos[action["id"]]
+        for action in then.values()
+        if action["id"] in undos and action["id"] in tells
+    ]
 
 
 def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
@@ -1300,7 +1377,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
-    from leaf.log.action_words import ActionWords
+    from leaf.log.action_words import ActionWords, rewrite
 
     by_id = {event["id"]: event for event in events}
 
@@ -1326,7 +1403,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     # user made them; consecutive inputs of one verb share a clause.
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
-        if text := event.get("text"):
+        if text := event.get("text") or rewrite(event):
             verb, words = "wrote", [text]
         elif actions is not None and (says := actions.says(event)):
             verb = "took back" if event["kind"] == "undo" else "chose"
@@ -1365,8 +1442,8 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     reports, errors and widget actions) remains transport input,
     independent of whether it opens a task. Only what admission
     marked for the agent's attention wakes a hook (`requires_agent_attention`):
-    advice rides in the batch beside such input (`deliverable`) and wakes nobody,
-    even once that input has settled.
+    advice and the user's other changes ride in the batch beside such input
+    (`deliverable`) and wake nobody, even once that input has settled.
     """
     from leaf.records.workflows import agent_inputs
 
@@ -1399,7 +1476,12 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
     turn (`handed_into_turn`), whose ack waits for the harness's record of the
     model's context (`confirm_entered`). Empty once the turn reads ended, closed by
     a Stop hook or interrupted as its harness's record says
-    (`activity.claimant_turn`): what that record still lacks reached no model."""
+    (`activity.claimant_turn`): what that record still lacks reached no model.
+
+    Nothing records the end of a turn that a crash cut off. Under a harness whose adapter
+    reads the transcript between turns (`Harness.adapter`), it is also empty once the
+    turn has been silent too long to count as running: the adapter confirms what a turn
+    in a long step has read before it offers the rest."""
     claim = page.active_claim
     if claim is None or turn_closed(claim):
         return set()
@@ -1415,13 +1497,16 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
     from leaf.agents.presence import claimant_reading
 
     _, turn = claimant_reading(page.page_dir, page.events)
+    harness = claim_harness(claim)
+    if harness is not None and harness.adapter:
+        return handed if turn.running else set()
     return handed if turn.ended is None else set()
 
 
 def confirm_entered(harness, payload: dict) -> None:
-    """Record the ack of what this session's hooks handed over inline and its
-    harness's record, named in hook `payload`, shows in the model's context
-    (`Harness.entered_context`), on every page the session holds: the ack of
+    """Record the ack of what this session's harness's record, named in hook `payload`,
+    shows in the model's context of the deliveries it handed over inline
+    (`Harness.entered_context`), on every page still the session's: the ack of
     the pending input before the first update that record does not show
     (`record_ack`), since the cursor passes every input before the position it
     moves to. On a Claude Code that names no turn, an update handed into a prompt
@@ -1429,35 +1514,57 @@ def confirm_entered(harness, payload: dict) -> None:
     reaches the model (`ClaudeCodeHarness.hook_payload`), and it stays input. Every
     hook of a harness whose hooks don't commit their context runs this before it
     reads the page, so the prompt a nudge wakes after an interrupt confirms what the
-    interrupted turn read before it hands anything over."""
-    entered = {
-        event["id"]
+    interrupted turn read before it hands anything over.
+
+    A batch confirms only the page it names, since a copied page repeats the ids of the
+    log it was copied from. An input the record shows and no pickup names takes its
+    pickup here too: a turn the desktop app started and never confirmed
+    (`codex_adapter.Offers`)."""
+    shown = [
+        batch
         for context in harness.entered_context(payload, INLINE_OPENING)
         if (inline := inline_delivery(context)) is not None
         for batch in inline[0]["batches"]
-        for event in batch["events"]
-    }
-    if not entered:
+    ]
+    if not shown:
         return
-    for page_dir in held_pages(harness.session):
+    # Every page the session's claims name, since a session whose process has died still
+    # records what its last turn read (`service.claim_names_session`).
+    for claim in held_claims(harness.session):
+        page_dir = Path(claim["page"])
+        entered, refs = set(), {}
+        for batch in shown:
+            if batch["page"] == str(page_dir):
+                entered.update(event["id"] for event in batch["events"])
+                refs.update(batch_refs(batch))
+        if not entered:
+            continue
         try:
             with (
-                reading_page(),
+                reading_page(page_dir),
                 PageTransaction(page_dir) as page,
                 flocked(session_lock_path(harness.session), deadline=page.deadline),
             ):
                 if page.claim_of(harness.session) is None:
                     continue
-                shown = {
+                handed = {
                     event_id
                     for pickup in select_pickups(page.events, phase="opened")
                     if pickup["session"] == harness.session
                     for event_id in pickup["events"]
-                    if event_id in entered
                 }
-                # An ack moves only past input the cursor hasn't passed.
-                if unacknowledged(page.events, page.cursor):
-                    receive_passed(page, shown)
+                record_pickup(
+                    page,
+                    [
+                        event
+                        for event in page.events
+                        if event["seq"] > page.cursor
+                        and event["id"] in entered - handed
+                    ],
+                    session=harness.session,
+                    refs=refs,
+                )
+                receive_passed(page, entered)
         except FileNotFoundError:
             continue
         except Refused:
@@ -1467,15 +1574,16 @@ def confirm_entered(harness, payload: dict) -> None:
 
 
 def receive_passed(page: PageTransaction, passed: set[str]) -> None:
-    """Record the ack of the page's pending input through the last of the
-    unbroken run, from the cursor, of inputs in `passed`, under the caller's page
-    transaction (`record_ack`): the cursor passes every input before the
-    position it moves to, so it stops at the first input nobody has taken."""
+    """Record the ack of the page's log through the last event in `passed` before the
+    first input past the cursor that isn't, under the caller's page transaction
+    (`record_ack`): the cursor passes every input before the position it moves to, so it
+    stops short of one nobody has taken."""
     through = page.cursor
-    for event in unacknowledged(page.events, page.cursor):
-        if event["id"] not in passed:
+    for event in page.events:
+        if event["id"] in passed:
+            through = max(through, event["seq"])
+        elif event["seq"] > page.cursor and requires_agent_attention(event):
             break
-        through = event["seq"]
     record_ack(page, through)
 
 
@@ -1498,6 +1606,15 @@ def unreferenced(page: PageTransaction, answers: list[dict]) -> list[dict]:
 class DeliveryRefused(Refused):
     """Captured input no longer belongs to this receiver or page log, or sits on a
     page whose log this Leaf may not write."""
+
+
+class PartlyReceived(DeliveryRefused):
+    """Some of a delivery's pages refused it, and the others (`pages`) recorded that the
+    agent has their input, so whoever was to show it still does."""
+
+    def __init__(self, refusal: str, pages: list[Path]):
+        super().__init__(refusal)
+        self.pages = pages
 
 
 @contextmanager
@@ -1568,15 +1685,30 @@ def record_ack(page: PageTransaction, through: int) -> None:
     append_admitted(page, {"kind": "ack", "author": "page", "through": through})
 
 
-def receive(payload: dict, session_id: str | None) -> list[Path]:
+def receive(
+    payload: dict, session_id: str | None, *, unseen: bool = False
+) -> list[Path]:
     """Confirm one complete delivery and record its entry into `session_id`'s turn.
+    `unseen` says that no hook records that session's turns, so the closed turn its
+    record holds isn't the one confirming.
 
     Each page uses its own transaction. An interrupted multi-page ack can be
     retried against the same immutable bounds; no ack transfers ownership.
     Each ack observes the current session turn under page→session locks;
-    concurrent acks never nest transactions across pages.
+    concurrent acks never nest transactions across pages. A page that refuses its
+    batch, as one another session has taken, keeps none of the others from being
+    recorded, and its refusal is raised once they are, as `PartlyReceived` where some
+    were.
     """
-    pages = [receive_one(batch, session_id) for batch in payload["batches"]]
+    pages = []
+    refusal: Exception | None = None
+    for batch in payload["batches"]:
+        try:
+            pages.append(receive_one(batch, session_id, unseen=unseen))
+        except (FileNotFoundError, DeliveryRefused) as error:
+            refusal = refusal or error
+    if refusal is not None:
+        raise PartlyReceived(str(refusal), pages) if pages else refusal
     return pages
 
 
@@ -1621,10 +1753,11 @@ def receive_one(
     deadline: float | None = None,
     expected: dict | None = None,
     confirm: bool = True,
+    unseen: bool = False,
 ) -> Path:
     """Confirm one consumer-read batch under its current page ownership, into the
     session lifecycle `expected` where the caller names one; `confirm` as
-    `receive_batch` takes it."""
+    `receive_batch` takes it, and `unseen` as `receive` does."""
     page_dir = Path(batch["page"])
     with (
         PageTransaction(page_dir, deadline=deadline) as page,
@@ -1639,7 +1772,7 @@ def receive_one(
         if session_id:
             observed = session_record(session_id)
             assert observed is not None
-            if turn_closed(observed):
+            if turn_closed(observed) and not unseen:
                 raise DeliveryRefused("the receiving provider turn has ended")
             if expected is not None and observed != expected:
                 raise DeliveryRefused("the receiving turn has been replaced")

@@ -116,12 +116,10 @@ def test_global_shortcuts_leave_other_browser_navigation_keys_alone(browser, ser
     the browser when focus is in the authored page
     rather than a widget control.
 
-    Observe `defaultPrevented` on real key events instead of asserting that Chrome
-    happened to scroll: scrolling depends on viewport and focus geometry, while
-    canceling the event is the runtime decision under test. `?` is the positive
-    control proving the observer sees a key the dispatcher intentionally consumes.
-    Observe every key on the window, after focused content and Leaf's own listener on
-    the document have had a chance to cancel it."""
+    Observe real key events on the window instead of asserting that Chrome happened to
+    scroll: scrolling depends on viewport and focus geometry, while taking the key is the
+    runtime decision under test. A key Leaf leaves reaches the window with its default
+    standing. `?` is the positive control, a key Leaf takes, which never reaches it."""
     page = open_page(browser, serve(KEYS_PAGE))
     keys = [
         "Space",
@@ -153,11 +151,8 @@ def test_global_shortcuts_leave_other_browser_navigation_keys_alone(browser, ser
     for key in keys:
         page.keyboard.press(key)
 
+    expect(page.locator(".lf-command-reference")).to_be_visible()
     observed = page.evaluate("() => window.lfObservedKeys")
-    assert observed.pop("?") is True, (
-        "the positive-control shortcut was not consumed, so the probe did not "
-        "observe the runtime dispatcher"
-    )
     assert observed == dict.fromkeys(keys[:-1], False)
 
 

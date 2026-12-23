@@ -14,7 +14,10 @@ import {
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
+import { deepFocus } from "../dom/focus-targets.js";
+import { COMMAND_INVOKED } from "../dom/keyboard/key-scopes.js";
 import { UserInputs } from "../dom/user-inputs.js";
+import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
 import { isNativeLayer } from "../lib/shadow-tree.js";
@@ -91,7 +94,7 @@ function targetValue(target                         ) {
 function describe(
   root        ,
   event                                                     ,
-  secret                                            ,
+  secret                                                   ,
 ) {
   const path = event.composedPath();
   const elements = path.filter((node) => node instanceof Element).slice(0, 8);
@@ -191,10 +194,11 @@ function describe(
           node: nodeIdentity(document.fullscreenElement),
         }
       : null;
-  // A password field's characters stay out, even of a full trace, and stay
+  // A secret field's characters stay out, even of a full trace, and stay
   // out after a show-password toggle makes it a text field. Capture at the document
   // sees a field in a closed shadow root only as its host, so its keys are recorded.
-  if (secret(target))
+  // Firefox says at the document that a selection in a field changed.
+  if (secret(target) || secret(deepFocus()))
     for (const field of ["key", "code", "data", "clipboard", "value", "selection"])
       delete entry[field];
   return entry;
@@ -296,6 +300,8 @@ export class InteractionLog extends Context.Service
                 `Leaf interaction log rejected ${count} records: ${response.status}`,
               );
               queue.splice(0, count);
+              // This sample's server no longer holds it.
+              if (response.status === 404) sendToHost({ type: "gone" });
               return;
             }
             if (!response.ok)
@@ -436,11 +442,7 @@ export class InteractionLog extends Context.Service
         "fullscreenchange",
       ]         )
         window.addEventListener(type, onCapture, { capture: true, signal });
-      document.addEventListener(
-        "lf-command-invoked"                                 ,
-        onCommandInvoked,
-        { signal },
-      );
+      document.addEventListener(COMMAND_INVOKED, onCommandInvoked, { signal });
       window.addEventListener("pagehide", onPageHide, { capture: true, signal });
 
       const observer = new window.PerformanceObserver((list) => {

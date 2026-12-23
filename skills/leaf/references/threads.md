@@ -22,8 +22,8 @@ entry declares `visual`, and `leaf page state <page> <visual-id>` lists its part
 under `widget.parts`. To name a thread in a later command, give the id of any message in
 it.
 
-Threads lists each thread by its title, a few words naming its subject. Give one
-with `--title` when you open a thread with `leaf thread create`. When the user opens a
+Threads lists each thread by its title: the question it asks, or a few words naming its
+subject. Give one with `--title` when you open a thread with `leaf thread create`. When the user opens a
 thread, Leaf titles it automatically (falling back to the opening words or quote when
 needed).
 
@@ -46,10 +46,11 @@ blank lines in a Markdown fence or a `<pre>` starting on its own line after a bl
 (surrounded by blank lines inside a widget). Inline HTML stays in its paragraph with
 Markdown active inside it; write literal `<` in backticks or as `&lt;`. Use fresh element
 ids not used in any revision or earlier message. Leaf validates message HTML (refusing
-document declarations, `<style>`/`<link rel=stylesheet>`, and markup an HTML sanitizer
-always removes) and draws data widgets (charts, diagrams) once before posting, refusing
-draw failures (without a browser, failures arrive as `error` events when opened). Use
-`<lf-sample>` for live practice pages (`live-samples.md`):
+document declarations or `<style>`/`<link rel=stylesheet>`) and draws data widgets
+(charts, diagrams) once before posting, refusing draw failures (without a browser,
+failures arrive as `error` events when opened). A message leaves out scripts, handlers
+such as `onclick`, styles (`style` and an SVG's `<style>`), frames, and an SVG's `<use>`
+and `<foreignObject>`, and says nothing of it. Use `<lf-sample>` for live practice pages and their scripts (`live-samples.md`):
 
 ```bash
 leaf thread reply <answer.ref> --done <<'EOF'
@@ -73,7 +74,8 @@ there in words rather than linking back to it; keep threads anchored where their
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
 
-A formula goes in a `math` fence, or in `<code class="language-math">` within a sentence.
+A formula goes in a `math` fence, or within a sentence in a code span between dollars, as in
+``$`x^2`$``.
 An image is a Markdown image of the path `leaf page media <page> <file>` prints.
 
 ### Ask for a pick

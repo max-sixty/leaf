@@ -40,6 +40,7 @@ import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
 import {
   targetElement,
   targetPlace,
+  targetRange,
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
@@ -116,17 +117,22 @@ const pagePlace = (
 // page (records/thread/anchor-placement.js), read through `get`.
 export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
-// Travel reads the first passage segment or semantic element from canonical placement,
-// independently of whether the selected presentation paints a mark. A thread pointed
-// into its target is travelled to at the row its own margin row stands by
-// (readings/pointed-place.js), which a target taller than the window would otherwise
-// leave off screen.
+// Travel reads the passage or semantic element from canonical placement, independently of
+// whether the selected presentation paints a mark. A thread pointed into its target is
+// travelled to at the row its own margin row stands by (readings/pointed-place.js), which a
+// target taller than the window would otherwise leave off screen. A landing takes all of a
+// passage where its height and width both fit, and otherwise its first line, as it does for
+// a passage running into a shadow tree, whose range is collapsed.
 export function threadDestination(id        ) {
   const placement = placedThread(readAtom, id);
+  const passage = targetRange(placement);
   const start = passageStart(targetSegments(placement));
-  const where = start.length
-    ? rangeOf(start)
-    : (targetElement(placement) ?? targetPlace(placement));
+  const where =
+    passage && !passage.collapsed && fitsWhole(passage)
+      ? passage
+      : start.length
+        ? rangeOf(start)
+        : (targetElement(placement) ?? targetPlace(placement));
   return (
     livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
     where

@@ -3,10 +3,9 @@
 Promptfoo owns providers, repetition, concurrency, assertions and saved results.
 This provider supplies the work Promptfoo cannot do: an installed Leaf or plain
 HTML workspace, a live multi-turn author, a browser user who makes the task's
-decision, an optional last revision that changes what the page is for, and saved
-pages/traces. The author checks its own work. One agent judges the final page against
-its decision and revision starting points; there is no
-second decision reader or repeated render/quality grader for every revision.
+decision, and saved pages/traces. The author checks its own work. One agent judges
+the final page against its decision starting point; there is no second decision reader
+or repeated render/quality grader for every revision.
 
 Each phase retains its primary output, initialized pages and served addresses.
 The judge restores known page links in disposable copies; archived bytes stay exact.
@@ -40,12 +39,7 @@ from leaf_dev.eval_cases import (
     selected_viewports,
     stage_task_files,
 )
-from leaf_dev.eval_pages import (
-    Run,
-    capture_phase,
-    preference,
-    snapshot_phase,
-)
+from leaf_dev.eval_pages import Run, capture_phase, snapshot_phase
 from leaf_dev.eval_user import comment_on_passage, decide
 from leaf_dev.sandbox import child_home, sandboxed_browser, scratch
 from leaf_dev.serving import pages
@@ -94,21 +88,14 @@ class Decision:
 
 @dataclass(frozen=True)
 class Scenario:
-    # The task under `evals/` whose request.md and pinned files the author gets,
-    # so a scenario can revise another task's page.
-    request: str
     comment: Comment | None = None
     decision: Decision | None = None
     # What a reader clicks to open the item that holds the comment's passage.
     reveal: str = ""
-    # A last message that changes what the page is for, sent once the user's
-    # comment and decision are on it.
-    revision: str | None = None
 
 
 CASES = {
     name: Scenario(
-        request=case["inputs"].get("request", name),
         comment=(
             Comment(**(comment | {"quotes": tuple(comment["quotes"])}))
             if (comment := case["inputs"]["comment"])
@@ -118,32 +105,30 @@ CASES = {
             Decision(**decision) if (decision := case["inputs"]["decision"]) else None
         ),
         reveal=case["inputs"]["reveal"],
-        revision=case["inputs"].get("revision"),
     )
     for name, case in DEFINITION["cases"].items()
 }
 
 
-# NOTE: This fixed 5-phase sequence (initial draft with no window size, viewport
-# revision, simulated comment, simulated decision, optional final revision) is
-# overly brittle and not canonical — just a starting point for multi-turn flows.
-# For fast single-turn Leaf-vs-HTML comparisons, run prompt templates through
-# `authoring_eval` (`evals/prompts/case.yaml`) instead.
+# NOTE: This fixed 4-phase sequence (initial draft with no window size, viewport
+# revision, simulated comment, simulated decision) is overly brittle and not
+# canonical — just a starting point for multi-turn flows. For fast single-turn
+# Leaf-vs-HTML comparisons, run prompt templates through `authoring_eval`
+# (`evals/prompts/case.yaml`) instead.
 def phases(subject: str) -> tuple[int, ...]:
-    """Authoring, the width revision, the comment, the decision and the revision,
-    as the task has them."""
+    """Authoring, the width revision, the comment and the decision, as the task has
+    them."""
     scenario = CASES[subject]
     return (
         1,
         2,
         *((3,) if scenario.comment else ()),
         *((4,) if scenario.decision else ()),
-        *((5,) if scenario.revision else ()),
     )
 
 
 def request(subject: str) -> str:
-    return (TASKS / CASES[subject].request / "request.md").read_text()
+    return (TASKS / subject / "request.md").read_text()
 
 
 def first_prompt(
@@ -158,7 +143,11 @@ def first_prompt(
 
 
 def preference_message(viewports: tuple[str, ...]) -> str:
-    return DEFINITION["prompts"]["preference"].format(preference=preference(viewports))
+    return DEFINITION["prompts"]["preference"].format(
+        windows="; ".join(
+            window.description for window in selected_viewports(viewports).values()
+        )
+    )
 
 
 def comment_message(comment: Comment) -> str:
@@ -192,13 +181,8 @@ def open_as_user(run: Run, url: str) -> None:
     checks the user's window. Without this view the browser user first opens the
     page in the comment phase, and until then every render check reads the fixed
     laptop window rather than the user's stated one: authors can hunt for a way to
-    change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source. Browsers
-    driven by a script send no reader snapshot (`runtime/panel/reader.js`), so the
-    tab says it is not driven, standing in for the user's own browser."""
+    change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source."""
     with headless_shell() as browser, tab(browser, run.journey_window) as view:
-        view.add_init_script(
-            "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
-        )
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
         while read_reader(run.authored_page) is None:
@@ -213,7 +197,7 @@ def author(run: Run, cwd: Path) -> None:
     window once the page is handed over (`open_as_user`), not the fixed one the
     harness pins for its own checks (`arms.environment`)."""
     cwd.mkdir(parents=True, exist_ok=True)
-    stage_task_files(CASES[run.subject].request, cwd)
+    stage_task_files(run.subject, cwd)
     (run.directory / "work-dir").write_text(str(cwd))
     run.state.mkdir(parents=True)
     page = run.authored_page
@@ -265,10 +249,6 @@ def author(run: Run, cwd: Path) -> None:
                     before = comment(run, live)
                 elif phase == 4:
                     decision_round(run, live)
-                elif phase == 5:
-                    revision = CASES[run.subject].revision
-                    assert revision is not None
-                    live.send(revision)
                 settled = live.settle(since, grace=GRACE, wake=WAKE, before=before)
                 snapshot_phase(run, phase)
                 if not settled or not (page / "index.html").exists():
@@ -428,9 +408,7 @@ def later_messages(
 ) -> list[str]:
     """The common scenario; recorded decision handovers reach judges separately."""
     scenario = CASES[subject]
-    lines = [
-        f'After {first}, the user added a lasting preference: "{preference(viewports)}"'
-    ]
+    lines = [f'After {first}, the user wrote: "{preference_message(viewports)}"']
     if comment := scenario.comment:
         lines += ["", f'Then the user commented: "{comment_message(comment)}"']
     if decision := scenario.decision:
@@ -441,8 +419,6 @@ def later_messages(
                 f'"{apply_message(decision, "typed", None)}"'
             ),
         ]
-    if revision := scenario.revision:
-        lines += ["", f'Then the user asked: "{revision}"']
     return lines
 
 
@@ -484,8 +460,6 @@ def comparison_inputs(
     versions = {"": str(order[-1])}
     if decision:
         versions["_before_decision"] = str(order[order.index(4) - 1])
-    if CASES[subject].revision:
-        versions["_before_revision"] = str(order[order.index(5) - 1])
     return {
         "brief": "\n".join(
             [

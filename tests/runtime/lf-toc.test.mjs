@@ -181,6 +181,34 @@ test("a search marks its rows as matches stream in and the page changes under it
   assert.deepEqual(await search([]), [null, null, null, null]);
 });
 
+test("a version's marks stay beside their sections before the page says it is drawn", async (t) => {
+  const page = (/** @type {string} */ words) =>
+    `<main>${TOC}<h1>Plan</h1><section id="a"><h2>A</h2><p>alpha</p></section>` +
+    `<section id="b"><h2>B</h2><p>${words}</p></section></main>`;
+  const container = document.body.appendChild(document.createElement("div"));
+  let nodes = source(page("beta"));
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  const tree = mountTree(container, nodes);
+  t.after(() => {
+    tree.close();
+    container.remove();
+    documentRuntime.registry.set(pageSourceAtom, []);
+  });
+  await drawSettled();
+  document.dispatchEvent(new CustomEvent("lf-page-interface"));
+  const rows = () => {
+    const { rowOf } = readAtom(drawnAtom({ id: "toc", maxLevel: 6 }));
+    return ["#a", "#b"].map((at) => rowOf(container.querySelector(at)));
+  };
+  assert.deepEqual(rows(), [1, 2]);
+  nodes = reviseSource(nodes, source(page("beta two")), { held: null, arriving: null });
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  assert.deepEqual(rows(), [1, 2]);
+  tree.revise(nodes);
+  await drawSettled();
+  assert.deepEqual(rows(), [1, 2]);
+});
+
 test("a row counts what the rows under it off the map hold, On Me first", () =>
   Effect.gen(function* () {
     const marks = { matches: 0, onMe: 0, threads: 0, changes: 0, active: 0 };

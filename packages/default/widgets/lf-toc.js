@@ -175,7 +175,7 @@ const drawing = Atom.make               (null).pipe(Atom.keepAlive);
 const drawnPage = Atom.make((get) => {
   get(drawing);
   return new Map(
-    Array.from(document.querySelectorAll("body *"), (el) => [drawnFrom(el), el]),
+    Array.from(document.querySelectorAll("body *"), (el) => [drawnFrom(el)?.key, el]),
   );
 });
 const outlineAtom = Atom.family((key     ) =>
@@ -200,9 +200,9 @@ export const drawnAtom = Atom.family((key     ) =>
   Atom.make((get) => {
     const { scope, sections } = get(outlineAtom(key));
     const drawn = get(drawnPage);
-    const main = scope && drawn.get(scope);
+    const main = scope && drawn.get(scope.key);
     const starts = main
-      ? sections.map(({ destination }) => drawn.get(destination) ?? main)
+      ? sections.map(({ destination }) => drawn.get(destination.key) ?? main)
       : [];
     const rowOf = (node                         , before = false) => {
       const at = main && hostIn(node, main.getRootNode());
@@ -423,7 +423,8 @@ function follow(
     const mapped = getComputedStyle(lens).display !== "none";
     let off           = [];
     if (mapped) {
-      const end = Math.max(topOf(main) + main.scrollHeight, top + 1);
+      const foot = parseFloat(getComputedStyle(main).paddingBottom);
+      const end = Math.max(topOf(main) + main.scrollHeight - foot, top + 1);
       const kept = shown.length ? fit(box, links, shown, end) : [];
       kept.forEach(({ row, at }, index) => {
         const { style } = links[row] .parentElement ;

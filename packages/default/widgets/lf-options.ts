@@ -20,11 +20,7 @@
  *   working inside it, the invoker command `--choose`, which Effect UI's events don't
  *   carry, and `beforematch` on a collapsed option. It holds nothing: a click picks
  *   where the option's mark is a live checkbox, the one the view draws while the group
- *   takes picks, and `update` decides the rest.
- *
- * The answer is one `choose`: the options picked, and the user's own words (`words`).
- * Where the question takes one answer, words replace the pick and a pick replaces the
- * words; where it takes several, each stands beside the others. */
+ *   takes picks, and `update` decides the rest. */
 import {
   Atom,
   Command,
@@ -98,7 +94,6 @@ import { SettledRow } from "./lf-options-settled.js";
 // The offer, and how many of the group it takes.
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
-// The field for an answer the options don't hold, and the key that reaches it.
 const ELSE = "Something else";
 
 function choiceIds(value: unknown): readonly string[] {
@@ -439,8 +434,6 @@ const KeepWords = Command.make("KeepOwnWords", { args: WordsArgs }, ({ group, te
     return Component.noop;
   }),
 );
-// The words in the field and the draft's generation holding them, under which a send tried
-// again after a reload is the same answer.
 const unsent = (group: string) => {
   const kept = draft(group, "choose").read();
   return {
@@ -453,7 +446,6 @@ export const ReadUnsent = Command.make(
   { args: { group: Schema.String } },
   ({ group }) => Effect.sync(() => OptionsMessage.Finished(unsent(group))),
 );
-// An answer the user takes back goes to the field, ahead of what they are writing there.
 export const ReturnWords = Command.make(
   "ReturnOwnWords",
   { args: WordsArgs },
@@ -636,8 +628,6 @@ export const Options = Html.component({
       available($.props.state, "choose")
         ? $.run(answerInWords($.props, $.reads.facts, sent))
         : $.model,
-    // As on a pick (`Picked`), a press while a single choice's question is asked answers
-    // with these words again.
     PressedOwn: ($, { index }) => {
       const { props } = $;
       const config = groupConfig(props);
@@ -705,7 +695,6 @@ export const Options = Html.component({
         ? $.run(TakeBack.make({ verb: "answer" }).pipe(Command.asNoop))
         : $.run(ReadUnsent.make({ group: groupConfig($.props).id }));
     },
-    // Done takes along what the user left in the field.
     Finished: ($, left) => {
       const { props } = $;
       const sends =

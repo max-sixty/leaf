@@ -302,10 +302,6 @@ export const OptionItem = <Msg>(
   return drawSource(h, node, { attrs, children });
 };
 
-/** The user's own words in their answer, standing as a picked option does and marked as
- *  Leaf's own (`lf-ui`), so nobody comments on them. Only the mark takes them back: the
- *  row arrives under the pointer of the press that sent them, which a double-click
- *  follows with another. */
 export const OwnAnswer = <Msg>(
   h: Html.H<Msg>,
   {
@@ -343,6 +339,7 @@ export const OwnAnswer = <Msg>(
       h.div
         .key("words")
         .class("lf-own-words lf-markdown-body lf-ui")
+        .attr("data-lf-echo", "")
         .prop("innerHTML", renderMarkdown(words, pageLinks)),
     );
 

@@ -598,8 +598,6 @@ const backFrom = <R>(
     // After the owner's send, which may hand the user on.
     yield* Effect.yieldNow;
     const editor = yield* editorOf;
-    // The box the send emptied can draw Dictate in Send's place, which takes the control
-    // the user was on.
     if (editor && from !== editor && (focused(get) === from || focusLost(get)))
       focusDestination(editor, "return");
   });
@@ -1645,7 +1643,7 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
 /** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
  *  in the draft it names for them (records/drafts.js, `widgetDraft`), so a package
  *  names no draft of its own (widget-api.js), and a send of a box holding only space
- *  says it holds nothing. Its corner stays empty until the user writes in it. */
+ *  says it holds nothing. */
 export const WidgetField = <M>(
   h: Html.H<M>,
   {

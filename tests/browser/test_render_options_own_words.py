@@ -222,7 +222,8 @@ def test_an_answer_in_words_is_neither_undone_nor_commented_on_by_accident(
     words.dblclick(position={"x": 5, "y": 8})
     expect(own).to_have_count(1)
     assert page.evaluate("() => getSelection().toString().trim()") == "Ask"
-    start, end = word_point(words, "Ask"), word_point(words, "neighbours")
+    # From the far end, since a drag begun on the selected word would carry it.
+    start, end = word_point(words, "neighbours"), word_point(words, "Ask")
     select(page, (start["x"], start["y"]), (end["x"], end["y"]))
     rendered(page)
     assert "the" in page.evaluate("() => getSelection().toString()")

@@ -105,9 +105,8 @@
    reply box, a rewrite's to the message's rewrite, and a widget's action's to the
    widget's draft for its verb, wherever the verb declares the words it records (a body
    record or `words`), so any package's widget gets them back with no code of its own.
-   A send leaves the user in that box, now empty, so until they type there ⌘Z in it is
-   undo's rather than the box's (`untouchedBoxes`). Resume writing goes to them. Words a
-   widget set from a press, as a template's, come back too: nothing the log or the drafts keep says whether an
+   Resume writing goes to them. Words a widget set from a press, as a template's, come
+   back too: nothing the log or the drafts keep says whether an
    action's words were typed, and a draft the user can discard costs less than typed
    words dropped because the widget's box wasn't drawn when they pressed ⌘Z, as after
    a revision or in a message not shown. Rejected: giving words back only where a box
@@ -129,9 +128,9 @@
    was on its way from this page then. So a newer gesture, in this tab or another, takes
    ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
    between revisions, is ordered the same way, and no clock decides. Inside a freshly
-   reopened, untouched editor for that same draft, ⌘Z is undo's rather than the box's
-   (`untouchedBoxes`), so clicking back into a box whose words just vanished and pressing
-   ⌘Z brings them back. Taking it back gives its words
+   reopened, untouched editor for that same draft, or one a widget's send just emptied,
+   ⌘Z is undo's rather than the box's (`untouchedBoxes`), so clicking back into a box
+   whose words just vanished and pressing ⌘Z brings them back. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
    discarded", offers ⌘Z's press by the rule above (`offerUndo`), and under a finger the
@@ -468,8 +467,6 @@ function writtenIn(
   }
 }
 
-// The box a widget's action sent its words from: the widget's draft for its verb. Null
-// for one that records no words, and any other gesture.
 const wordsBox = ({ kind, widget, verb, detail, meaning }: UndoEvent) =>
   kind === "action" &&
   widget &&
@@ -478,10 +475,6 @@ const wordsBox = ({ kind, widget, verb, detail, meaning }: UndoEvent) =>
   declaredWords({ detail, meaning }).length
     ? widgetDraft(widget, verb)
     : null;
-// Taking a widget's action back moves words between the widget and that box. The words
-// the widget no longer holds go back to the box, less any that still stand, since an
-// action carries every word beside what it records. A box holding only words the widget
-// holds again is emptied.
 function settleActionWords({ widget, verb, detail, meaning }: UndoEvent) {
   if (!widget || !verb || typeof detail !== "object") return;
   const ctx = widgetDraft(widget, verb);
@@ -645,9 +638,8 @@ function withdrawable(get: AtomRead, event: UndoEvent) {
   );
 }
 
-// The boxes whose words the user's newest gesture took, reopened after a discard or
-// emptied by a widget's action, and untouched since (the header): each by the scope its
-// own element names, with the gesture ⌘Z there takes back.
+// The boxes whose words the user's newest gesture took, untouched since (the header):
+// each by the scope its own element names, with the gesture ⌘Z there takes back.
 const untouchedBoxes = (get: AtomRead): readonly KeyScopeAddress[] => {
   const event = next(get);
   const ctx = !event ? null : event.kind === "discard" ? event.ctx : wordsBox(event);

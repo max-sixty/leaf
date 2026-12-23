@@ -448,8 +448,6 @@ lf-option[selected] > [part~="key"] {
   }
 }
 
-/* What the user answered in their own words, drawn as a picked option. Its mark alone
- * takes a press, across the marks' column, so a finger can meet it. */
 .lf-own-words {
   --lf-block-frame: 1;
   display: flow-root;

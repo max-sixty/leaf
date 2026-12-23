@@ -138,9 +138,7 @@ const CONTAINER_ENV = {
 // A page's first write waits while its container boots and composes the page's layer,
 // CPU-bound work that takes about 8.7 s on `basic`'s 1/4 vCPU and 1.9 s on one vCPU.
 // Cloudflare bills CPU only as it is used, so the smallest custom instance, one vCPU
-// with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB. The
-// account's limit of 1,500 concurrent vCPU bounds how many run at once, the dev site's
-// included.
+// with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB.
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // How long a container keeps running after its visitor last did something, or their agent
 // last asked the model something (`LeafSession.alarm`). It is also the inactivity timeout,

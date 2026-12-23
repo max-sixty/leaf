@@ -56,7 +56,7 @@
    element, which places the page, the thread opens beside it without focus. So a widget
    that names the view it opens in the fragment, as a view holder names the panel the
    thread's passage stands in, leaves an address a reload or a copied link still reaches
-   the thread by.
+   the thread by. A thread the page doesn't hold is said once: the entry stops naming it.
 
    A message's Copy link (messages.js) copies `messageLink`: the page's address naming
    the message, with no fragment, since a fragment left from an earlier step in the page
@@ -78,6 +78,7 @@ import { retainUserIntent,                 } from "../../dom/user-intent.js";
 import { afterPresentation } from "../../readings/presentation.js";
 
 import { readAtom } from "../../base/state-atom.js";
+import { RESUME_WRITING, currentWritingPlace, threadDraft } from "../drafts.js";
 
 // The query parameter and hash prefix that name the thread an entry shows.
 const THREAD_PARAM = "thread";
@@ -166,13 +167,20 @@ export function createThreadAddress({
     const thread = threadNamed(id, state);
     // Only the page that sent a pending thread knew it by that id. Where its comment came
     // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
-    if (!thread && !id.startsWith(PENDING))
-      getService(Errors).raiseError(
-        state.collection.phase === "offline"
-          ? THREADS_OFFLINE
-          : "This page has no such thread",
-      );
-    return thread;
+    if (thread || id.startsWith(PENDING)) return thread;
+    if (state.collection.phase === "offline") {
+      getService(Errors).raiseError(THREADS_OFFLINE);
+      return null;
+    }
+    // A reply to a thread gone keeps its words, and Resume writing puts them in the
+    // page's comment box.
+    const writing = threadDraft(currentWritingPlace()?.context ?? "");
+    const kept = writing && !threadNamed(writing.name, state);
+    getService(Errors).raiseError("Thread gone", {
+      press: kept ? RESUME_WRITING : null,
+    });
+    replaceEntry();
+    return null;
   }
 
   const claim              = (url, record, intent) => {

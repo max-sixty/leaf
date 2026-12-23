@@ -85,7 +85,9 @@ they are in and the secondary controls named below.
   two cases: for a state the user must come back to, such as a failure, and as a quiet
   cue at rest where edits save themselves.
 - **The pressed control stays live** while its gesture travels, neither disabled nor
-  shown as busy, and a second press does what the control then says, such as Undo.
+  shown as busy, and a second press does what the control then says, such as Undo. A
+  Send that waits for the user's own picture to upload has sent nothing yet, so it does
+  show as busy.
 - **A refused or withdrawn gesture gives back what it took**: its words return to their
   box, a refusal says why, and undoing a gesture that moved the user takes them back to
   where they were.

@@ -13,14 +13,17 @@
  * restores them and serves them on its own runtime, and a new protocol or format selects
  * new records. The maintainer chose this over a record per release, which reset every
  * visitor's comments, choices and agent thread at each deploy.
+ * A deploy reaches the edge and a session object at different moments, so each request
+ * to an object names the scope the object was chosen by (`askSession`), and one whose
+ * release has another touches no record and says the site is being updated.
  * Every answer names its release (`Leaf-Release`), and a tab reloads at one that names
  * another than its document's (`transport/server-client.js`). A deploy carries the
  * release it replaces, and the edge answers a request that names a release it holds as
  * that release, so a tab still opening as a deploy lands isn't reloaded. A document
- * request names none, and gets the release the edge serves now (`answeringRelease`). A
- * visitor's own page moves to the deployed release as their container does
- * (`LeafSession`), and a saved response serves only the release whose container
- * captured it.
+ * request names none, and gets the release the edge serves now (`answeringRelease`), or
+ * the deployed one where that release lacks the page. A visitor's own page moves to the
+ * deployed release as their container does (`LeafSession`), and a saved response serves
+ * only the release whose container captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -71,11 +74,14 @@ import { proxyModelRequest } from "./model-proxy";
 import {
   activeCookie,
   activeScope,
+  askSession,
+  containerId,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
   pageRoute,
   readBoundedText,
+  RECORD_SCOPE,
   releaseAssetRoute,
   releasedPageRoot,
   sampleCorsHeaders,
@@ -524,6 +530,8 @@ export class LeafSession extends DurableObject<Env> {
         new Response("not found", { status: 404 })
       );
     const { own: manifest } = await heldReleases(this.env);
+    const asked = request.headers.get(RECORD_SCOPE);
+    if (asked !== null && asked !== manifest.scope) return siteUpdating();
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
     if (
       this.ctx.container?.running &&
@@ -664,8 +672,20 @@ function randomSessionId(): string {
   return hex(crypto.getRandomValues(new Uint8Array(16)));
 }
 
-function containerId(sessionId: string, scope: string): string {
-  return `${scope}:${sessionId}`;
+function siteUpdating(): Response {
+  return new Response(
+    '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">' +
+      "<title>leaf.page</title><p>leaf.page is being updated. " +
+      "This page will open by itself.",
+    {
+      status: 503,
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/html; charset=utf-8",
+        Refresh: "2",
+      },
+    },
+  );
 }
 
 // The events a passive session's runtime sends on its own, which the edge answers
@@ -991,17 +1011,24 @@ export default {
       const held = await releasedFile(request, env);
       if (held !== null) return held;
       // A session object moves to a new release before this edge does, and holds the
-      // files of the release whose document it gave the visitor.
+      // files of the release whose document it gave the visitor. Their cookie names that
+      // object, at a scope the upload may have moved.
+      const given = activeScope(cookie, secure, releasedRoot);
       if (
         (request.method === "GET" || request.method === "HEAD") &&
         existing !== null &&
-        activeScope(cookie, secure, releasedRoot) === scope
+        given !== null
       )
-        return env.PAGES.getByName(containerId(existing, scope)).fetch(request);
+        return askSession(env, containerId(existing, given), request);
       return new Response("not found", { status: 404 });
     }
     let manifest = answeringRelease(request, env, releases);
     let route = pageRoute(pathname, manifest);
+    // A page that this upload adds is its own release's from the start.
+    if (route === null) {
+      manifest = own;
+      route = pageRoute(pathname, manifest);
+    }
     const marked = route && activeScope(cookie, secure, route.root);
     // An upload that moves the record scope leaves a visitor's own page behind, so their
     // tab reloads onto the published one rather than reading a published state as its own.
@@ -1169,7 +1196,7 @@ export default {
       request = new Request(request);
       request.headers.delete("Leaf-View-Revision");
     }
-    const answered = env.PAGES.getByName(privateContainer).fetch(request);
+    const answered = askSession(env, privateContainer, request);
     const handOver = async (response: Response) => {
       const accepted = await acceptedEvent(response);
       if (accepted) {

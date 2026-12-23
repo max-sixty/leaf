@@ -31,8 +31,10 @@ The button stays pressed until something changes, and pressed again it takes the
 back. Where one press decides, make each answer a button with the same `name` and its own
 `value`, which arrives in `values`, with the button's words in `says`.
 
-A form with no submit button sends nothing: use one for a page that only explores, or a
-second in the playground for how a preview is seen, such as its theme.
+A form with no submit button asks nothing, and what the reader sets is in `leaf page
+state`: use one for a page that only explores, or a second in the playground for how a
+preview is seen, such as its theme. Write `form=""` on a search or filter, which then
+isn't recorded.
 
 The button's words say what a press does. `<output for="radius">` shows the field with
 that `name` or `id` anywhere in the playground, so a summary of the answer is your own

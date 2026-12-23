@@ -110,7 +110,6 @@ test("an edit is recorded once input pauses, with no field the user left alone",
     assert.deepEqual(command(s, "leaf/RecordAction").args, {
       verb: "tune",
       detail: { values: { title: "Ridge note" } },
-      says: "Changed the playground's settings",
     });
     assert.deepEqual(s.model.retained, { title: false });
   }));

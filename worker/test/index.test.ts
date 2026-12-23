@@ -350,7 +350,7 @@ describe("product-site delivery", () => {
     expect(env.WEBSITE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
   });
 
-  it("answers no request for a service worker's script", async () => {
+  it("answers a request for a service worker's script with one that removes itself", async () => {
     const pages = { idFromString: vi.fn(), get: vi.fn() };
     const env = environment({ PAGES: pages as unknown as Env["PAGES"] });
     for (const path of [
@@ -364,7 +364,11 @@ describe("product-site delivery", () => {
         env,
         executionContext(),
       );
-      expect(response.status).toBe(404);
+      // A worker keeps its scope only if its new script may have it.
+      expect(response.headers.get("Service-Worker-Allowed")).toBe("/");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Content-Type")).toBe("text/javascript");
+      expect(await response.text()).toContain("registration.unregister()");
     }
     expect(pages.get).not.toHaveBeenCalled();
     expect(getByName).not.toHaveBeenCalled();
@@ -3623,6 +3627,43 @@ describe("a deploy's first two minutes", () => {
     },
   );
 
+  it("removes a service worker at every moment, whichever release it is asked of", async () => {
+    const env = uploadEnvironment();
+    const files = vi.spyOn(env.ASSETS, "fetch");
+    const owned = `${session}; ${activeMarker("/examples/triage-board")}`;
+    const board = "/examples/triage-board/";
+    const released = (release: string) =>
+      `/_leaf-release/${release}/examples--triage-board/leaf.js`;
+    const paths = [
+      board,
+      `${board}leaf.js`,
+      `${board}api/samples/${"04".repeat(16)}~${"06".repeat(32)}/worker.js`,
+      ...[REPLACED, RELEASE, "c".repeat(64)].map(released),
+    ];
+    for (const seconds of [0, 119, 120, 3600]) {
+      afterUpload(seconds);
+      for (const path of paths)
+        for (const named of ["", REPLACED, RELEASE]) {
+          const answer = await worker.fetch(
+            new Request(`https://leaf.page${path}`, {
+              headers: {
+                Cookie: owned,
+                "Leaf-Release": named,
+                "Service-Worker": "script",
+              },
+            }),
+            env,
+            executionContext(),
+          );
+          expect(answer.status).toBe(200);
+          expect(await answer.text()).toContain("registration.unregister()");
+          expect(answer.headers.get("Cache-Control")).toBe("no-store");
+        }
+    }
+    expect(files).not.toHaveBeenCalled();
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
   it("holds a sample to its policy whichever release the tab names", async () => {
     const env = uploadEnvironment();
     const fetch = vi.fn(
@@ -3651,18 +3692,6 @@ describe("a deploy's first two minutes", () => {
         for (const dropped of ["Leaf-Release", "Refresh", "Set-Cookie"])
           expect(answer.headers.get(dropped)).toBeNull();
       }
-    }
-    // Nor does either release's own address give a script to a service worker.
-    for (const release of [REPLACED, RELEASE]) {
-      const script = await worker.fetch(
-        new Request(
-          `https://leaf.page/_leaf-release/${release}/examples--triage-board/leaf.js`,
-          { headers: { "Service-Worker": "script" } },
-        ),
-        env,
-        executionContext(),
-      );
-      expect(script.status).toBe(404);
     }
   });
 

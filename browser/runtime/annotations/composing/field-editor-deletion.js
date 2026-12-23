@@ -9,15 +9,15 @@
  * - Backspace at the start of a block's words takes the marker opening the block, the
  *   innermost first: a heading's `#`, a task's box, an item's marker (turning the item
  *   into a plain paragraph), or a quote's `>` with the rest of its paragraph's and the
- *   blank quote lines beside it (`unwrap`). With no marker left it joins the block to the one
- *   before, after taking one at a time the blank lines the field draws as lines.
- *   Delete at the end of a block's words does the same to the block after it, the
- *   blank lines first. On a blank line between blocks, either key takes the line where
- *   the blocks around it read the same without it (`keeps`).
- * - Inside a block, a line break goes with the markup carrying it: a hard break's
- *   marker, and the next line's markers and indent. If a leading escape breaks the joined words, the
- *   escape can go with the break. A backslash hard break left with no words after it goes
- *   too, since it would show as `\`; a space hard break keeps its empty line when
+ *   blank quote lines beside it (`unwrap`). With no marker left it joins the block to the
+ *   one before, after taking one at a time the blank lines the field draws as lines.
+ *   Delete at the end of a block's words does the same to the block after it, the blank
+ *   lines first. On a blank line between blocks, either key takes the line where the
+ *   blocks around it read the same without it (`keeps`).
+ * - Inside a block, a line break goes with the markup carrying it: a hard break's marker,
+ *   and the next line's markers and indent. If a leading escape breaks the joined words,
+ *   the escape can go with the break. A backslash hard break left with no words after it
+ *   goes too, since it would show as `\`; a space hard break keeps its empty line when
  *   that line still continues the paragraph (`takeLastAfterBreak`).
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
  *   fence's lines stay whole.

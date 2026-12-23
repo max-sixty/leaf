@@ -1,6 +1,7 @@
 /* Input settling for typed, pasted and composed text in a field's editor: keeping pasted
- * lines in their containers, keeping fence marks as marks (`fenceBreak`), and routing
- * words typed after a hard break's backslash before the break. Words an input method
+ * lines in their containers, keeping fence marks as marks (`fenceBreak`), routing
+ * words typed after a hard break's backslash before the break, and taking that
+ * backslash where a line begun beside it would leave it showing (`slashBeside`). Words an input method
  * composes settle once it ends (`composed`).
  *
  * Rejected for fence closing: a closing fence the message's reading finds at a line's
@@ -13,6 +14,7 @@ import {
   EditorState,
   EditorView,
   isolateHistory,
+  Transaction,
 } from "/vendor/codemirror.esm.js";
 import {
   carriedLine,
@@ -21,7 +23,7 @@ import {
   lineParts,
   reading,
 } from "./field-editor-reading.js";
-import type { ChangeSpec, Text, Transaction } from "@codemirror/state";
+import type { ChangeSpec, Text } from "@codemirror/state";
 
 // Where a line break goes so that text put at the caret leaves a fence's marks as
 // marks, or null where it needs none. Words after closing marks start the line below,
@@ -85,8 +87,31 @@ function settled(
     : lines.compose(ChangeSet.of({ from, insert: begin ?? "\n" }, lines.newLength));
 }
 
+// The backslash of a hard break beside the caret, where a line begun would end the
+// paragraph and the backslash would show.
+const slashBeside = (state: EditorState) => {
+  const { empty, head } = state.selection.main;
+  const broken = state
+    .field(reading)
+    .placed.find(
+      ({ token, from }) =>
+        token.type === "hardbreak" &&
+        state.sliceDoc(from, from + 1) === "\\" &&
+        from < head &&
+        head <= lineParts(state, state.doc.lineAt(from + 2)).words,
+    );
+  return empty ? broken : undefined;
+};
+
 export const filter = (oneLine: () => boolean) =>
   EditorState.transactionFilter.of((tr) => {
+    // Return and Shift+Enter begin a line.
+    if (tr.annotation(Transaction.userEvent) === "input") {
+      const slash = slashBeside(tr.startState);
+      if (!slash) return tr;
+      const from = tr.changes.mapPos(slash.from, -1);
+      return [tr, { changes: { from, to: from + 1 }, sequential: true }];
+    }
     const pasted = tr.isUserEvent("input.paste");
     if (
       oneLine() ||

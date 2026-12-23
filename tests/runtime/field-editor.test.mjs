@@ -437,6 +437,10 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["at a heading's words", "A\n\n# ▏Title", enter("Enter"), "A\n\n▏\n# Title"],
     ["at a quoted heading's", "> # ▏Title", enter("Enter"), "> ▏\n> # Title"],
     ["among a heading's words", "# Ti▏tle", enter("Enter"), "# Ti\n▏tle"],
+    // A break an agent spelled with a backslash.
+    ["below a backslash", "A\\\n▏B", enter("Enter"), "A\n\n▏B"],
+    ["at a backslash", "> A\\▏\n> B", enter("Enter"), "> A\n> ▏\n> B"],
+    ["in an item", "- A\\\n  ▏B", enter("Shift-Enter"), "- A\n  \n  ▏B"],
     ["at a heading's end", "# Title▏\n\nA", enter("Enter"), "# Title\n▏\n\nA"],
   ]) {
     const field = await checkDraftEdit(source, action, expected, name);

@@ -863,7 +863,7 @@ function inlineFormulas(state: StateCore) {
       after.content = after.content.slice(1);
       code.attrJoin("class", "language-math");
       // The dollars are the formula's markers, as its backticks are, in the reading that
-      // places tokens in the source (`sourcePositions`), so a field editing the file
+      // places tokens in the source (`sourcePositions`), so a field
       // treats them as it does the backticks.
       code.markup = "$" + code.markup;
       const [a, b, c] = [before, code, after].map((token) => token.lfSource?.source);
@@ -957,8 +957,8 @@ export function makeMarkdown({ file = false, html = false } = {}) {
       if (!silent && !state.pending && code?.type === "code_inline") {
         const marks = code.markup.length;
         const typed = state.src.slice(from + marks, state.pos - marks);
-        // The reading takes a space off each end of code that has one at both.
-        code.content = code.content.length < typed.length ? typed.slice(1, -1) : typed;
+        // A space at both ends, as beside a backtick in the code, is markup.
+        code.content = /^ .*[^ ].* $/s.test(typed) ? typed.slice(1, -1) : typed;
       }
       return true;
     });

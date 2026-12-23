@@ -6,24 +6,24 @@
       name="description"
       content="Drag the load on a simulated API and watch its queue grow."
     />
-    <link rel="stylesheet" href="/page/styles.css" />
-    <script type="module" src="/page/app.js"></script>
+    <link rel="stylesheet" href="/page/queue.css" />
+    <script type="module" src="/page/queue.js"></script>
   </head>
   <body>
-    <main>
-      <h1 id="title">At 85% busy, most of a request’s time is spent in line</h1>
-      <p class="asked quiet" id="asked">
+    <main id="queue-page">
+      <h1 id="queue-title">At 85% busy, most of a request’s time is spent in line</h1>
+      <p class="asked quiet" id="queue-asked">
         Claude was asked: “Use Leaf to show me why our API gets so slow when it’s only
         85% busy. Let me drag the load and watch the queue.” This page is its answer.
       </p>
-      <p class="lede" id="lede">
+      <p class="lede" id="queue-lede">
         Requests arrive in clumps, and a line only shrinks while there is spare
         capacity. With one worker at 85% busy there is little to spare, so the next
         clump lands before the last one clears. This is a simulated queue, not
         measurements from your API.
       </p>
 
-      <div id="bench">
+      <div id="queue-bench">
         <div id="settings">
           <fieldset>
             <legend>Arrivals</legend>
@@ -45,10 +45,16 @@
           <fieldset>
             <legend>Workers sharing the line</legend>
             <label
-              ><input type="radio" name="workers" id="w-1" value="1" checked /> 1</label
+              ><input type="radio" name="workers" id="queue-w-1" value="1" checked />
+              1</label
             >
-            <label><input type="radio" name="workers" id="w-4" value="4" /> 4</label>
-            <label><input type="radio" name="workers" id="w-16" value="16" /> 16</label>
+            <label
+              ><input type="radio" name="workers" id="queue-w-4" value="4" /> 4</label
+            >
+            <label
+              ><input type="radio" name="workers" id="queue-w-16" value="16" />
+              16</label
+            >
           </fieldset>
           <label for="work-ms"
             ><strong>Average work per request</strong>
@@ -57,7 +63,7 @@
           >
         </div>
 
-        <section id="curve">
+        <section id="queue-curve">
           <div class="head">
             <h2>Response time as load rises</h2>
             <output id="load-out" for="load" class="num"><!-- drawn --></output>
@@ -293,7 +299,7 @@
             </li>
           </ol>
         </section>
-        <section id="yours">
+        <section id="queue-yours">
           <h2>Does this explain your API?</h2>
           <p>
             Find how many workers really share one line, then compare your measured

@@ -556,7 +556,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
         Effect.gen(function* () {
           const payload = yield* executeHttp(
             config.pageUrl("api/drafts"),
-            { headers: serverClient.layerHeaders() },
+            { headers: serverClient.documentHeaders() },
             (response) =>
               Effect.gen(function* () {
                 if (!serverClient.admitResponse(response)) {
@@ -596,7 +596,9 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
           config.pageUrl("api/draft"),
           {
             method: "POST",
-            headers: serverClient.layerHeaders({ "Content-Type": "application/json" }),
+            headers: serverClient.documentHeaders({
+              "Content-Type": "application/json",
+            }),
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),

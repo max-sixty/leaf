@@ -79,8 +79,8 @@ Settle shared contracts and triage in-flight PRs before dispatching parallel bui
    `FiberMap` or `RcMap` instead of a manual map of finalizers.
 2. **Editing session lifetime independent of any single field.** Caret, undo history,
    an upload and dictation live in the draft's session (`records/editor-sessions.ts`).
-   An owner keeps the session in its own scope (`keep`), as the comment surface does its
-   last box's and the panel the page draft's, and a field holds it while it is mounted.
+   An owner keeps the session in its own scope (`keep`), as the comment surface does the
+   comment's and the panel the page draft's, and a field holds it while it is mounted.
    Save-refusal and `pagehide` resend stay on the document (`records/drafts.ts`).
 
 ## Milestones, failure modes, and gates

@@ -991,13 +991,15 @@ export default {
       const held = await releasedFile(request, env);
       if (held !== null) return held;
       // A session object moves to a new release before this edge does, and holds the
-      // files of the release whose document it gave the visitor.
+      // files of the release whose document it gave the visitor. Their cookie names that
+      // object, at a scope the upload may have moved.
+      const given = activeScope(cookie, secure, releasedRoot);
       if (
         (request.method === "GET" || request.method === "HEAD") &&
         existing !== null &&
-        activeScope(cookie, secure, releasedRoot) === scope
+        given !== null
       )
-        return env.PAGES.getByName(containerId(existing, scope)).fetch(request);
+        return env.PAGES.getByName(containerId(existing, given)).fetch(request);
       return new Response("not found", { status: 404 });
     }
     let manifest = answeringRelease(request, env, releases);

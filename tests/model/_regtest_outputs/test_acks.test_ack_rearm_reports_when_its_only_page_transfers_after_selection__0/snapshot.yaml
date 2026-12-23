@@ -4,15 +4,6 @@ exit: 2
 
 stdout:
   findings:
-    - code: watch-limit
-      severity: advice
-      values:
-        limit: >-
-          fseventsd's stream limit for this process or the system
-      text: >-
-        the system has no native file watch left (fseventsd's stream limit for this
-        process or the system is reached), so this process hears of some changes
-        up to a few seconds late
     - code: not-owned
       severity: advice
       values:

@@ -571,7 +571,7 @@ def test_a_changed_rows_entry_stands_on_that_row(browser, serve):
     row = "Each rule here. A teammate sees what was just saved, and nobody but its owner sees one of the others."
     html = leaf_page(
         "Rows",
-        f"""<style>#rows {{ width: 600px; font-size: 12px; line-height: 15px }}</style>
+        """<style>#rows { width: 600px; font-size: 12px; line-height: 15px }</style>
 <h1>Rows</h1><table id="rows"><tbody>
 <tr><td>Renames</td><td id="above">Follows the table.</td></tr>
 <tr><td>Tests</td><td id="changed">One rule.</td></tr>

@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
+from itertools import pairwise
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -156,7 +157,9 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("pages", type=Path)
     parser.add_argument("pictures", type=Path)
-    parser.add_argument("--old", default="3a81cf3327", help="the revision of the old rule")
+    parser.add_argument(
+        "--old", default="3a81cf3327", help="the revision of the old rule"
+    )
     return parser.parse_args()
 
 
@@ -174,7 +177,9 @@ def delivered(page: Path, number: int) -> tuple[str, dict | None, dict[str, str]
         registry = None
     address = DeliveryAddress("", f"/revisions/{number:016x}")
     source = reading.document.data.decode()
-    files = {path: held["digest"] for path, held in reading.manifest["resources"].items()}
+    files = {
+        path: held["digest"] for path, held in reading.manifest["resources"].items()
+    }
     return rebase_document(source, address, registry=registry), registry, files
 
 
@@ -201,9 +206,10 @@ def picture(tab, seat, to: Path) -> bool:
 
 def pictures_of(page: Path, wanted: list, context, address: str, to: Path, shown: list):
     """Draw each wanted mark's two sides, each revision opened once."""
+    from playwright.sync_api import Error
+
     from leaf.base.files import revision_path
     from leaf.source.render_probes import wait_until_ready
-    from playwright.sync_api import Error
 
     tabs = {}
 
@@ -212,7 +218,9 @@ def pictures_of(page: Path, wanted: list, context, address: str, to: Path, shown
             tabs[number] = tab = context.new_page()
             tab.set_default_timeout(8_000)
             try:
-                tab.goto(urljoin(root, f"/revisions/{revision_path(page, number).name}"))
+                tab.goto(
+                    urljoin(root, f"/revisions/{revision_path(page, number).name}")
+                )
                 wait_until_ready(tab, timeout_ms=4_000)
             except (Error, TimeoutError):
                 pass  # The picture shows as much of the page as drew.
@@ -263,8 +271,12 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
     from leaf_dev.page_fixtures import leaf_in_process
     from leaf_dev.serving import serving
 
-    bundled = [p.parent.name for p in sorted((ROOT / "packages").glob("*/package.json"))]
-    bundled = bundled or [p.name for p in sorted((ROOT / "packages").iterdir()) if p.is_dir()]
+    bundled = [
+        p.parent.name for p in sorted((ROOT / "packages").glob("*/package.json"))
+    ]
+    bundled = bundled or [
+        p.name for p in sorted((ROOT / "packages").iterdir()) if p.is_dir()
+    ]
     host = scratch / "host"
     selection = [part for name in bundled for part in ("--package", name)]
     leaf_in_process("page", "init", *selection, str(host))
@@ -289,9 +301,11 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
             lambda route: route.fulfill(content_type="text/javascript", body=old),
         )
         load(tab, address)
-        known = set(tab.evaluate(
-            "async () => Object.keys((await import('/runtime/state/registry.js')).registry)"
-        ))
+        known = set(
+            tab.evaluate(
+                "async () => Object.keys((await import('/runtime/state/registry.js')).registry)"
+            )
+        )
 
         for folder in folders:
             page = scratch / "copy" / "page"
@@ -301,16 +315,16 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
             try:
                 shutil.copytree(folder, page, ignore=shutil.ignore_patterns("*.sock"))
                 numbers = list_revisions(page)
-            except Exception:  # noqa: BLE001 - counted, and named nowhere
+            except Exception:
                 totals["pages not read"] += 1
                 continue
-            for before, after in zip(numbers, numbers[1:], strict=False):
+            for before, after in pairwise(numbers):
                 totals["pairs"] += 1
                 try:
                     one, _, was = delivered(page, before)
                     two, registry, now = delivered(page, after)
                     found = tab.evaluate(COMPARE, [one, two, registry, [was, now]])
-                except Exception:  # noqa: BLE001 - counted, and named nowhere
+                except Exception:
                     totals["pairs not compared"] += 1
                     continue
                 spent = [a + b for a, b in zip(spent, found["ms"], strict=True)]
@@ -323,14 +337,18 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
                         unseen[mark["unseen"]] += 1
                     tag = mark["after"]["tag"]
                     named = tag if "-" not in tag or tag in known else "other widget"
-                    kinds[f"{named}, one taken out beside it" if mark["gap"] else named] += 1
+                    kinds[
+                        f"{named}, one taken out beside it" if mark["gap"] else named
+                    ] += 1
                     wanted.append((before, after, mark))
             wanted = wanted[: PICTURED - len(shown)]
             if wanted:
                 try:
-                    with serving(ROOT, scratch / f"state-{totals['pages']}", page) as at:
+                    with serving(
+                        ROOT, scratch / f"state-{totals['pages']}", page
+                    ) as at:
                         pictures_of(page, wanted, context, at, pictures, shown)
-                except Exception:  # noqa: BLE001 - counted, and named nowhere
+                except Exception:
                     totals["pages not pictured"] += 1
 
     cells = "".join(
@@ -354,7 +372,9 @@ def run(folders: list[Path], pictures: Path, old: str, scratch: Path) -> None:
     print(f"{unseen.total():6}  false marks: gained for an edit nobody sees")
     for name, count in unseen.most_common():
         print(f"{count:6}    {name}")
-    print(f"{spent[0]:6.0f}  ms comparing, old rule\n{spent[1]:6.0f}  ms comparing, new rule")
+    print(
+        f"{spent[0]:6.0f}  ms comparing, old rule\n{spent[1]:6.0f}  ms comparing, new rule"
+    )
 
 
 if __name__ == "__main__":

@@ -163,7 +163,10 @@ export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
   const line = target.matches(DRAWING) ? target.parentElement : null;
-  const around = target.closest("table") ?? (line?.textContent.trim() ? line : null);
+  const worded = [...(line?.childNodes ?? [])].some(
+    (node) => node instanceof Text && node.data.trim(),
+  );
+  const around = target.closest("table") ?? (worded ? line : null);
   const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
   const left = target.matches(":dir(rtl)")
     ? Math.min(

@@ -113,11 +113,10 @@ type RedlineBlock = { kind: "heading" | "code" | "text"; runs: TextRun[] };
 
 // A widget whose slots a decision retires holds two versions of one passage and is
 // already its own mark, so it compares by its name alone.
-const ownMarkSel = () =>
+const ownMarks = () =>
   Object.entries<Decision>(registry.$decisions)
     .filter(([, { retires }]) => Object.keys(retires).length)
-    .map(([owner]) => owner)
-    .join(",");
+    .map(([owner]) => owner);
 
 // Opaque: what the page draws from its source rather than from words in it. A drawing, a
 // control or measure, a widget that holds nothing, and one whose upgrade renders its data
@@ -135,7 +134,7 @@ const diffOpaqueSel = () =>
       .map(([tag, { owners }]) =>
         owners && !upgrades(tag) ? `:is(${owners}):has(> ${tag})` : tag,
       ),
-    ownMarkSel(),
+    ...ownMarks(),
     "input:not([type=hidden]), meter, progress, picture",
     // A drawing that holds only definitions, as a sprite of icons does, draws nothing.
     `:is(${DRAWING}):not(svg:not(:has(> :not(defs, symbol, style))))`,
@@ -199,11 +198,12 @@ function diffBlocks(root: Element): [Element, string][] {
     const key = quoteFrom(segments);
     if (key) keys.set(block, key);
   }
-  const ownMark = ownMarkSel();
+  const own = ownMarks();
   for (const el of root.querySelectorAll(opaque)) {
     // An svg inside a widget is its widget's, and an image in Markdown its body's.
     if (el.parentElement?.closest(`${opaque}, .lf-markdown-body`)) continue;
-    keys.set(el, ` ${el.matches(ownMark) ? `${el.localName}#${el.id}` : sourceKey(el)}`);
+    const tag = el.localName;
+    keys.set(el, ` ${own.includes(tag) ? `${tag}#${el.id}` : sourceKey(el)}`);
   }
   // In document order, which the comparison's ordered diff lines up.
   return [...keys].sort(([a], [b]) =>

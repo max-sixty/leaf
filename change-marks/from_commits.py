@@ -16,7 +16,12 @@ from pathlib import Path
 
 from leaf.records.revisioning import activate_source
 from leaf_dev import ROOT
-from leaf_dev.page_fixtures import authored_markup, leaf_in_process, prepare_page, read_fixture
+from leaf_dev.page_fixtures import (
+    authored_markup,
+    leaf_in_process,
+    prepare_page,
+    read_fixture,
+)
 
 
 def tree(commit: str, to: Path) -> Path:
@@ -45,7 +50,9 @@ def build(page: Path, before: Path, after: Path) -> None:
 def unchecked(page: Path, before: Path, after: Path) -> None:
     """The new revision as Leaf writes it, and the old one's words under its files."""
     prepare_page(page, read_fixture(after), leaf_in_process, seed_log=False)
-    last = max((page / "revisions").glob("*.html"), key=lambda path: path.stat().st_mtime)
+    last = max(
+        (page / "revisions").glob("*.html"), key=lambda path: path.stat().st_mtime
+    )
     kept = [path for path in (page / "revisions").iterdir() if path.stem != last.stem]
     for path in kept:
         shutil.rmtree(path) if path.is_dir() else path.unlink()
@@ -64,7 +71,9 @@ def main() -> None:
         scratch = Path(made)
         os.environ["XDG_STATE_HOME"] = str(scratch / "state")
         os.environ["XDG_CONFIG_HOME"] = str(scratch / "config")
-        for name in [n for n in os.environ if re.match("CLAUDE|CODEX|LEAF|AI_AGENT", n)]:
+        for name in [
+            n for n in os.environ if re.match("CLAUDE|CODEX|LEAF|AI_AGENT", n)
+        ]:
             del os.environ[name]
         trees = tree(old, scratch / "old"), tree(new, scratch / "new")
         made_, unchecked_, refused = 0, 0, []
@@ -77,17 +86,19 @@ def main() -> None:
                 page = folder / "-".join(name.with_suffix("").parts)
                 try:
                     build(page, before, after)
-                except Exception:  # noqa: BLE001 - today's Leaf refuses the old markup
+                except Exception:
                     shutil.rmtree(page, ignore_errors=True)
                     try:
                         unchecked(page, before, after)
                         unchecked_ += 1
-                    except Exception as error:  # noqa: BLE001 - reported below
+                    except Exception as error:
                         shutil.rmtree(page, ignore_errors=True)
                         refused.append(f"{name}: {str(error).splitlines()[0][:150]}")
                         continue
                 made_ += 1
-        print(f"{made_} pages, {unchecked_} with the old revision unchecked; {len(refused)} refused")
+        print(
+            f"{made_} pages, {unchecked_} with the old revision unchecked; {len(refused)} refused"
+        )
         print("\n".join(refused))
 
 

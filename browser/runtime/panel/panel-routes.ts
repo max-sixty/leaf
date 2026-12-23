@@ -108,7 +108,8 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  interrupts?: boolean;
+  launcher?: boolean;
+  keepsMode?: boolean;
 }
 
 export type PanelViews = { [K in PanelRoute["view"]]: PanelView<RouteFor<K>> };

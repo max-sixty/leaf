@@ -112,8 +112,8 @@ have had the key, so a popup open on that control closes first.
 - Page modes and targeting modes share one slot (`dom/page-modes.ts`). Opening a
   reading or writing surface leaves them, keeping drafts and ink, except a thread the
   panel opens as a send's last resort, which keeps the mode; it and the surfaces opened
-  inside a mode close before the mode does. Interrupts, Threads and the menu among them, stack
-  over what is open and give it back; arming Go-to disturbs nothing.
+  inside a mode close before the mode does. Interrupts stack over what is open and give
+  it back, as the panel's Threads gives back a mode; arming Go-to disturbs nothing.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin rows coexist beside a view the floating
   panel opens, and focus decides which answers first.

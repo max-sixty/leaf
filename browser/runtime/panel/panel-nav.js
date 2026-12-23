@@ -10,6 +10,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import {                createStateAtom, readAtom, until } from "../base/state-atom.js";
 import { readPageControls } from "../base/page-controls.js";
+import { getService } from "../base/document-context.js";
 import { coarsePointer } from "../base/pointer.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import {
@@ -19,7 +20,7 @@ import {
   pressLed,
 } from "../dom/focus.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
-import { leavePageModes } from "../dom/page-modes.js";
+import { leavePageModes, PageModeSurfaces } from "../dom/page-modes.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
@@ -125,8 +126,11 @@ export const listPlace = ()                   => {
 // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
 //   `quiet` where something in view already says it, so the heading names it to
 //   assistive tech alone, as On's tabs do.
-// - `interrupts`: it opens over a page mode and any floating comment box, and gives
-//   them back as it goes (dom/page-modes.js, "Interrupts"). A row of it that takes the
+// - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
+//   and asking for it again where it shows hands the user back to the Leaf icon, as
+//   the menu's own close does.
+// - `keepsMode`: it opens over a page mode, which stands again as it goes, though a
+//   floating comment box gives way to it (dom/page-modes.js). A row of it that takes the
 //   user on to a thread or a draft leaves the mode itself.
 // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
 // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
@@ -134,12 +138,12 @@ const VIEWS             = Object.freeze({
   menu: {
     title: () => "Menu",
     quiet: () => true,
-    interrupts: true,
+    launcher: true,
   },
   threads: {
     title: () => "Threads",
     quiet: () => true,
-    interrupts: true,
+    keepsMode: true,
   },
   thread: {
     title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
@@ -150,15 +154,15 @@ const VIEWS             = Object.freeze({
   },
   versions: {
     title: () => "Versions",
-    interrupts: true,
+    launcher: true,
   },
   errors: {
     title: () => "Errors",
-    interrupts: true,
+    launcher: true,
   },
   group: {
     title: (route) => route.group.label,
-    interrupts: true,
+    launcher: true,
   },
 });
 const viewOf =                               (
@@ -199,10 +203,15 @@ export function openPanel(
   const before = panelTop();
   if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
     if (reopen) return viewArrival();
-    putPanelAway();
+    // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
+    // the menu's door, as the menu's own close does.
+    if (viewOf(route).launcher) putAwayThen(() => {});
+    else putPanelAway();
     return Promise.resolve(false);
   }
-  if (!viewOf(route).interrupts) leavePageModes();
+  const { launcher, keepsMode } = viewOf(route);
+  if (keepsMode) getService(PageModeSurfaces).standDownCommentBoxes();
+  else if (!launcher) leavePageModes();
   const place = before && listPlace();
   const { next } = pushRoute(route, { replace, ...(entry ? { entry } : {}) });
   if (place && next.trail.at(-2) === before) keepPlace(before, place);
@@ -350,10 +359,10 @@ export function turnPanelTab(tab            , { enters = false } = {}) {
       );
   });
 }
-// A door to one of the panel's views, as the Leaf icon opens Threads
-// and Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
-// search words standing, turns On to the list it names, or puts the view away where it
-// already stands, so the press that opened it closes it.
+// A door to one of the panel's views, as the Leaf icon opens Threads and Go-to's `g T`,
+// `g M`, `g A` and `g V` press theirs: it opens the view with no search words standing,
+// turns On to the list it names, or puts the view away where it already stands, so the
+// press that opened it closes it.
 export function openDoor(door           ) {
   Atom.batch(() => {
     setQuery("");

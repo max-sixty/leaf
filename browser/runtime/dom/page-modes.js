@@ -15,9 +15,11 @@
  *    standing, and floating comment boxes and their reaction strip give way to them,
  *    keeping drafts and ink, whether or not a mode stood.
  * 4. Interrupts (Command reference, Page Map, Preview, Reactions, Response options, and
- *    the panel's menu and Threads) stack above whatever is open and restore it on
- *    Escape. Threads is one so the Leaf icon's press, which always opens it, never costs
- *    the user a mode.
+ *    the Leaf menu) stack above whatever is open and restore it on Escape.
+ *
+ * The panel's Threads stands between the two (panel/panel-nav.js, `keepsMode`): it opens
+ * over the mode standing, so the Leaf icon's press, which always opens it, never costs
+ * the user a mode, and floating comment boxes give way to it as to any reading surface.
  *
  * Every transition is this module's: entering, nesting, replacing (`enterPageMode`),
  * a mode ending on its own (`leavePageMode`), and leaving for a reading or writing

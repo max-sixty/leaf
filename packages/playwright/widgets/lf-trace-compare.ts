@@ -29,13 +29,19 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { TraceCompareReport, TraceCompareShare, TraceCompareState } from "./lf-trace.js";
+import {
+  TraceCompareReport,
+  TraceCompareShare,
+  TraceCompareState,
+} from "./lf-trace.js";
 
 const under = (node: SourceElement): readonly SourceElement[] => [
   node,
   ...(node.tag === "template" || node.opaque
     ? []
-    : node.children.flatMap((child) => (typeof child === "string" ? [] : under(child)))),
+    : node.children.flatMap((child) =>
+        typeof child === "string" ? [] : under(child),
+      )),
 ];
 type View = {
   readonly source: SourceElement;
@@ -158,7 +164,9 @@ export const TraceComparison = Html.component({
   init: ($) => {
     const { activeView, children } = $.props;
     const views = recordingViews(children);
-    const named = activeView ? views.findIndex(({ ids }) => ids.includes(activeView)) : 0;
+    const named = activeView
+      ? views.findIndex(({ ids }) => ids.includes(activeView))
+      : 0;
     const index = Math.max(0, named);
     return $.set({
       selected: views[index]?.id ?? null,
@@ -183,8 +191,12 @@ export const TraceComparison = Html.component({
     },
     ChoseSource: ($, { id }) => {
       if (id === $.model.selected) return $;
-      const index = recordingViews($.props.children).findIndex((view) => view.id === id);
-      return $.evolve({ selected: id }).run(ShowRecording.make({ index, revealed: false }));
+      const index = recordingViews($.props.children).findIndex(
+        (view) => view.id === id,
+      );
+      return $.evolve({ selected: id }).run(
+        ShowRecording.make({ index, revealed: false }),
+      );
     },
     RevealedView: ($, { index }) => {
       const id = recordingViews($.props.children)[index]?.id;

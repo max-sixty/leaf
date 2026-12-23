@@ -178,7 +178,9 @@ type Props = typeof Props.Type;
 const idOf = (props: Props) => props.id ?? props.attrs?.id ?? "";
 const NO_CHILDREN: readonly SourceNode[] = [];
 const recordingOf = (props: Props) =>
-  props.value?.value ? readingOf(props.value.value, props.children ?? NO_CHILDREN) : null;
+  props.value?.value
+    ? readingOf(props.value.value, props.children ?? NO_CHILDREN)
+    : null;
 
 const Message = UiSchema.TaggedEnum({
   ...TIMELINE_EVENTS,
@@ -347,7 +349,9 @@ function settled(props: Props, model: Model): Model {
   const drawn =
     here &&
     target &&
-    (target.picture ? stand.displayed?.id === target.picture : !target.node || next.treeOpen);
+    (target.picture
+      ? stand.displayed?.id === target.picture
+      : !target.node || next.treeOpen);
   return { ...next, trip: null, answered: { id, at: drawn ? key : null } };
 }
 
@@ -457,18 +461,15 @@ const ShowEvidence = Command.make(
     }),
 );
 
-const keptOf = ({ archive, scope, moment, places, image, pace }: Model): KeptView => ({
-  archive,
-  scope,
-  moment,
-  places,
-  image,
-  pace,
-});
-const KEPT = ["archive", "scope", "moment", "places", "image", "pace"] as const;
+const keptOf = Schema.decodeSync(KeptView);
+const KEPT = Object.keys(KeptView.fields) as (keyof KeptView)[];
 
 // The next Model settled, and kept for the tab once nothing plays.
-function commit($: Update, model: Model, ...commands: ReturnType<typeof ShowEvidence.make>[]) {
+function commit(
+  $: Update,
+  model: Model,
+  ...commands: ReturnType<typeof ShowEvidence.make>[]
+) {
   const next = settled($.props, model);
   const id = idOf($.props);
   const kept =
@@ -484,7 +485,9 @@ const onReading = (
   change: (reading: Reading, stand: Stand) => Model,
 ): ReturnType<typeof commit> => {
   const reading = recordingOf($.props);
-  return reading ? commit($, change(reading, standOf(reading, $.model))) : commit($, $.model);
+  return reading
+    ? commit($, change(reading, standOf(reading, $.model)))
+    : commit($, $.model);
 };
 function visit($: Update, index: number, travel: boolean) {
   const reading = recordingOf($.props);
@@ -538,7 +541,8 @@ const ImageCanvas = Mount.makeStream(
         canvas.addEventListener(type, hear as EventListener, { signal });
       listen("pointerdown", (event) => {
         const { pointerId, clientX: x, clientY: y } = event;
-        if (event.altKey || event.ctrlKey || event.metaKey || event.button !== 0) return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.button !== 0)
+          return;
         if (drags === "none" || held.size === 2) return;
         held.set(pointerId, { x, y });
         dragging = held.size === 2;
@@ -549,7 +553,8 @@ const ImageCanvas = Mount.makeStream(
         if (!dragging) {
           const [across, down] = [Math.abs(x - last.x), Math.abs(y - last.y)];
           const scrolls = drags === "mouse" || (drags === "sideways" && down > across);
-          if ((pointerType === "touch" && scrolls) || Math.hypot(across, down) < 3) return;
+          if ((pointerType === "touch" && scrolls) || Math.hypot(across, down) < 3)
+            return;
           dragging = true;
         }
         canvas.setPointerCapture(pointerId);
@@ -920,7 +925,8 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
   const { size } = scope;
   const { image } = model;
   const sent = inputAt(stand);
-  const spot = sent && displayed?.pageId === sent.input.pageId ? sent.input.input : null;
+  const spot =
+    sent && displayed?.pageId === sent.input.pageId ? sent.input.input : null;
   const words = sent
     ? {
         about: `This image was captured ${sent.relation === "action" ? "at the Action checkpoint, just before the input is sent" : `${sent.relation} the input call`}. ${joined([inputName(sent.input), sent.input.input?.selector, `call ${clock(sent.input.start)}–${clock(sent.input.finish)}`])}. Key-down and hold times are not recorded.`,
@@ -982,7 +988,12 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
   const tool = { quoted: quoted || !displayed };
   const scales = [
     ["Fit", "Fit image", image === null, Message.FittedImage()],
-    ["100%", "Actual size", image && percent === "100%", Message.ZoomedImage({ factor: null })],
+    [
+      "100%",
+      "Actual size",
+      image && percent === "100%",
+      Message.ZoomedImage({ factor: null }),
+    ],
   ] as const;
   return [
     h.div
@@ -991,71 +1002,78 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
       .attr("aria-busy", pending && model.width !== 0 ? "true" : undefined)
       .children(
         withKeys(h, { title: "In a captured image", rows }, (keys) =>
-          keys.scope(viewport).children(
-            canvas,
-            displayed
-              ? null
-              : h.p
-                  .class("lf-trace-missing-image")
-                  .children(
-                    pending
-                      ? "Loading captured image…"
-                      : model.shown
-                        ? "Captured image could not load."
-                        : "No captured image is available at or before this timeline point.",
-                  ),
-            words &&
-              h.span
-                .class("lf-trace-input-badge")
-                .attr("title", words.about)
-                .children(words.name),
-          ),
+          keys
+            .scope(viewport)
+            .children(
+              canvas,
+              displayed
+                ? null
+                : h.p
+                    .class("lf-trace-missing-image")
+                    .children(
+                      pending
+                        ? "Loading captured image…"
+                        : model.shown
+                          ? "Captured image could not load."
+                          : "No captured image is available at or before this timeline point.",
+                    ),
+              words &&
+                h.span
+                  .class("lf-trace-input-badge")
+                  .attr("title", words.about)
+                  .children(words.name),
+            ),
         ),
       ),
     size &&
-      h.div.key("tools").class("lf-trace-image-tools").children(
-        press(h, "Zoom image out", "zoom-out", Message.ZoomedImage({ factor: 0.8 }), {
-          ...tool,
-          key: "image-zoom-out",
-        }),
-        press(h, "Zoom image in", "zoom-in", Message.ZoomedImage({ factor: 1.25 }), {
-          ...tool,
-          key: "image-zoom-in",
-        }),
-        scales.map(([text, label, pressed, message]) =>
-          actionPress(h, "word", "", undefined, { key: `scale:${text}` }, (button) =>
-            button
+      h.div
+        .key("tools")
+        .class("lf-trace-image-tools")
+        .children(
+          press(h, "Zoom image out", "zoom-out", Message.ZoomedImage({ factor: 0.8 }), {
+            ...tool,
+            key: "image-zoom-out",
+          }),
+          press(h, "Zoom image in", "zoom-in", Message.ZoomedImage({ factor: 1.25 }), {
+            ...tool,
+            key: "image-zoom-in",
+          }),
+          scales.map(([text, label, pressed, message]) =>
+            actionPress(h, "word", "", undefined, { key: `scale:${text}` }, (button) =>
+              button
+                .attrs({
+                  "aria-label": label,
+                  "aria-pressed": pressed ? "true" : "false",
+                  disabled: tool.quoted ? "" : undefined,
+                })
+                .on("click", message)
+                .children(text),
+            ),
+          ),
+          h.span.class("lf-trace-scale").children(displayed ? percent : ""),
+          h.span
+            .class("lf-trace-caption")
+            .onMount(TitleWhereCut({}))
+            .children(
+              displayed &&
+                joined([
+                  reading.pageName(displayed.pageId),
+                  displayed.kind === "frame" && "Captured frame",
+                  point &&
+                    displayed.time > point.time &&
+                    "First capture after this point",
+                ]),
+            ),
+          displayed &&
+            h.a
+              .attrs(offerAttributes("a", "lf-trace-full-image"))
               .attrs({
-                "aria-label": label,
-                "aria-pressed": pressed ? "true" : "false",
-                disabled: tool.quoted ? "" : undefined,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                href: scopedMediaUrl(displayed.url),
               })
-              .on("click", message)
-              .children(text),
-          ),
+              .children("Open full-size image"),
         ),
-        h.span.class("lf-trace-scale").children(displayed ? percent : ""),
-        h.span
-          .class("lf-trace-caption")
-          .onMount(TitleWhereCut({}))
-          .children(
-            displayed &&
-              joined([
-                reading.pageName(displayed.pageId),
-                displayed.kind === "frame" && "Captured frame",
-                point && displayed.time > point.time && "First capture after this point",
-              ]),
-          ),
-        displayed &&
-          h.a
-            .attrs(offerAttributes("a", "lf-trace-full-image"))
-            .attrs({
-              target: "_blank",
-              rel: "noopener noreferrer",
-              href: scopedMediaUrl(displayed.url),
-            })
-            .children("Open full-size image"),
-      ),
   ];
 }
 const dragsOf = (model: Model, quoted: boolean) =>
@@ -1081,7 +1099,9 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
         .class("lf-trace-tree")
         .attr("data-lf-open-key", id ? `trace-tree:${id}` : undefined)
         .pipe(asReadingRegion({ name: "saved-elements", subject: saved?.id ?? null }))
-        .on("toggle", ({ newState }) => Message.ToggledTree({ open: newState === "open" }))
+        .on("toggle", ({ newState }) =>
+          Message.ToggledTree({ open: newState === "open" }),
+        )
         .children(
           h.summary.class("lf-disclosure-marker").children("Saved elements"),
           h.p
@@ -1110,7 +1130,8 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
             .class("lf-trace-phase")
             .attrs(marks(reading, "point", point!.id, origin))
             .children(
-              PHASES[phase] + (phase === "start" || phase === "end" ? "" : " checkpoint"),
+              PHASES[phase] +
+                (phase === "start" || phase === "end" ? "" : " checkpoint"),
             ),
           call.error && h.p.class("lf-trace-error").children(call.error),
         ],
@@ -1200,7 +1221,9 @@ function drawRecording(drawing: Drawing) {
     reading.moments.length || reading.viewerUrl
       ? h.section.class("lf-trace-bookmarks").children(
           h.div.class("lf-trace-options").children(
-            reading.moments.length ? h.p.class("lf-rows-head").children("Moments") : null,
+            reading.moments.length
+              ? h.p.class("lf-rows-head").children("Moments")
+              : null,
             reading.viewerUrl
               ? h.a
                   .attrs(offerAttributes("a", "lf-trace-viewer"))
@@ -1300,9 +1323,12 @@ export const Trace = Html.component({
             Stream.fromEffect(decoded(picture)).pipe(Stream.drain),
           ),
       ),
-      model.playing && HtmlSubscription.onAnimationFrame((delta) => Message.Ticked({ delta })),
       model.playing &&
-        HtmlSubscription.onVisibility((visible) => (visible ? undefined : Message.Paused())),
+        HtmlSubscription.onAnimationFrame((delta) => Message.Ticked({ delta })),
+      model.playing &&
+        HtmlSubscription.onVisibility((visible) =>
+          visible ? undefined : Message.Paused(),
+        ),
     ];
   },
   update: {
@@ -1328,7 +1354,11 @@ export const Trace = Html.component({
           }),
     ZoomedTimeline: ($, { factor, anchor }) =>
       onReading($, (_, { scope, time }) => {
-        const { zoom, start } = zoomed(windowOf(scope, $.model), factor, anchor ?? time);
+        const { zoom, start } = zoomed(
+          windowOf(scope, $.model),
+          factor,
+          anchor ?? time,
+        );
         return withPlace(paused($.model), { zoom, start });
       }),
     PressedWhole: ($) => commit($, withPlace(paused($.model), { zoom: 1, start: 0 })),
@@ -1340,10 +1370,16 @@ export const Trace = Html.component({
       onReading($, (reading, { scope, position, point, time }) =>
         delta < 0 && point && point.time < time
           ? goTo(reading, $.model, point)
-          : goTo(reading, $.model, scope.points[Math.max(0, position + delta)] ?? point),
+          : goTo(
+              reading,
+              $.model,
+              scope.points[Math.max(0, position + delta)] ?? point,
+            ),
       ),
     SteppedEvent: ($, { delta }) =>
-      onReading($, (reading, stand) => goTo(reading, $.model, stopBeside(stand, delta))),
+      onReading($, (reading, stand) =>
+        goTo(reading, $.model, stopBeside(stand, delta)),
+      ),
     PressedPlay: ($) =>
       onReading($, (_, stand) => {
         const { points } = stand.scope;
@@ -1353,9 +1389,7 @@ export const Trace = Html.component({
       }),
     Paused: ($) => ($.model.playing ? commit($, paused($.model)) : $),
     Ticked: ($, { delta }) =>
-      $.model.playing
-        ? onReading($, (reading) => ticked(reading, $.model, delta))
-        : $,
+      $.model.playing ? onReading($, (reading) => ticked(reading, $.model, delta)) : $,
     ChosePace: ($, { pace }) =>
       Schema.is(Pace)(pace) ? commit($, { ...$.model, pace }) : $,
     ChoseScope: ($, { scope }) => commit($, { ...paused($.model), scope }),
@@ -1378,7 +1412,13 @@ export const Trace = Html.component({
     PannedImage: ($, { x, y }) =>
       onReading($, (reading) => {
         const { width } = $.model.canvas ?? { width: Infinity };
-        return moved(reading, $.model, 1, { x: 0, y: 0 }, { x: x / width, y: y / width });
+        return moved(
+          reading,
+          $.model,
+          1,
+          { x: 0, y: 0 },
+          { x: x / width, y: y / width },
+        );
       }),
     ZoomedImage: ($, { factor }) =>
       onReading($, (reading, { displayed }) => {
@@ -1425,11 +1465,14 @@ export const Trace = Html.component({
     const quoted = Boolean(props.exhibit);
     const origin = props.value?.origin ?? null;
     const stand = reading && standOf(reading, model);
-    const drawing = reading && stand && { h, props, model, reading, stand, quoted, origin };
+    const drawing = reading &&
+      stand && { h, props, model, reading, stand, quoted, origin };
     const { body, steps } = drawing
       ? drawRecording(drawing)
       : {
-          body: h.p.class("lf-trace-waiting").children("Waiting for a Playwright recording."),
+          body: h.p
+            .class("lf-trace-waiting")
+            .children("Waiting for a Playwright recording."),
           steps: [],
         };
     const drawn = JSON.stringify([
@@ -1444,14 +1487,21 @@ export const Trace = Html.component({
       root
         .attrs(
           label
-            ? { "aria-label": label, ...(!props.attrs?.role && { role: "region" as const }) }
+            ? {
+                "aria-label": label,
+                ...(!props.attrs?.role && { role: "region" as const }),
+              }
             : {},
         )
         .onMount(ConnectTrace({ reading, drawn, compare: h.reads.compare ?? null }))
         .children(
           withKeys(
             h,
-            { title: "In a Playwright recording", rows: quoted ? [] : steps, at: "host" },
+            {
+              title: "In a Playwright recording",
+              rows: quoted ? [] : steps,
+              at: "host",
+            },
             () => [stand?.pending && model.width !== 0 && Busy(h, {}), body],
           ),
         ),

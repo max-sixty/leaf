@@ -72,7 +72,8 @@ export type TimelineWindow = {
 };
 const clamp = (value: number, low: number, high: number) =>
   Math.max(low, Math.min(high, value));
-const spanOf = ({ width, zoom }: TimelineWindow) => Math.max(1, width * zoom - 2 * EDGE);
+const spanOf = ({ width, zoom }: TimelineWindow) =>
+  Math.max(1, width * zoom - 2 * EDGE);
 const pxOf = (view: TimelineWindow, time: number) =>
   EDGE + (time / view.duration) * spanOf(view);
 const timeAt = (view: TimelineWindow, px: number) =>
@@ -192,11 +193,7 @@ const rowsOf = ({ calls }: TimelineMarks) =>
   );
 const rowCount = (rows: ReadonlyMap<string, number>) =>
   `--lf-trace-rows: ${1 + Math.max(0, ...rows.values())}`;
-function CallsLane<Msg>(
-  h: Html.H<Msg>,
-  marks: TimelineMarks,
-  current: string | null,
-) {
+function CallsLane<Msg>(h: Html.H<Msg>, marks: TimelineMarks, current: string | null) {
   const rows = rowsOf(marks);
   return h.div
     .class("lf-trace-lane lf-trace-lane-calls")
@@ -383,7 +380,10 @@ const FollowTimeline = Mount.makeStream(
         };
         const timeOf = (clientX: number) =>
           clamp(
-            timeAt(view(), clientX - node.getBoundingClientRect().left + node.scrollLeft),
+            timeAt(
+              view(),
+              clientX - node.getBoundingClientRect().left + node.scrollLeft,
+            ),
             0,
             args.duration,
           );
@@ -432,7 +432,8 @@ const FollowTimeline = Mount.makeStream(
           (event) => {
             send(Event.PointedMark({ mark: null }));
             const { target, pointerId } = event;
-            if (args.quoted || event.button !== 0 || !(target instanceof Element)) return;
+            if (args.quoted || event.button !== 0 || !(target instanceof Element))
+              return;
             const track = target.closest(".lf-trace-track");
             const handle = target.closest(".lf-trace-playhead-handle");
             if (!track || (!handle && markAt(target, event.clientX))) return;
@@ -450,7 +451,10 @@ const FollowTimeline = Mount.makeStream(
               send(Event.SeekedTimeline({ time: timeOf(at.clientX) }));
             track.setPointerCapture(pointerId);
             seek(event);
-            const listen = (type: "pointermove" | "lostpointercapture", hear: (at: PointerEvent) => void) =>
+            const listen = (
+              type: "pointermove" | "lostpointercapture",
+              hear: (at: PointerEvent) => void,
+            ) =>
               node.addEventListener(
                 type,
                 (at) => {
@@ -485,8 +489,12 @@ const FollowTimeline = Mount.makeStream(
             if (!mark || !isLane(lane) || !id)
               return send(Event.PointedMark({ mark: null }));
             const { x, width } = mark.getBoundingClientRect();
-            const { y, height } = mark.closest(".lf-trace-lane")!.getBoundingClientRect();
-            send(Event.PointedMark({ mark: { lane, id, at: { x, y, width, height } } }));
+            const { y, height } = mark
+              .closest(".lf-trace-lane")!
+              .getBoundingClientRect();
+            send(
+              Event.PointedMark({ mark: { lane, id, at: { x, y, width, height } } }),
+            );
           },
           { signal },
         );

@@ -14,9 +14,7 @@ import type { TimelineMarks } from "./timeline.js";
 
 export type Recording = DataPlaywrightTrace;
 type RecordedAction = Recording["actions"][number];
-type SavedTree = NonNullable<
-  NonNullable<RecordedAction["phases"]["before"]>["tree"]
->;
+type SavedTree = NonNullable<NonNullable<RecordedAction["phases"]["before"]>["tree"]>;
 export const PHASES = {
   before: "Before",
   action: "Action",
@@ -155,8 +153,7 @@ function index(trace: Recording, children: readonly SourceNode[]) {
   );
   const begins = (stream: string, at: number) => {
     const start = starts.get(stream);
-    if (start === undefined)
-      throw new Error(`The recording has no stream ${stream}`);
+    if (start === undefined) throw new Error(`The recording has no stream ${stream}`);
     starts.set(stream, Math.min(start, at));
   };
   for (const action of trace.actions) begins(action.stream, action.startTime);
@@ -191,14 +188,9 @@ function index(trace: Recording, children: readonly SourceNode[]) {
     trace.images.map((image): [string, Picture] => {
       const time = since(image.stream, image.timestamp);
       const kind =
-        image.kind === "frame"
-          ? "Captured frame"
-          : `${PHASES[image.phase]} checkpoint`;
+        image.kind === "frame" ? "Captured frame" : `${PHASES[image.phase]} checkpoint`;
       const label = `${pageNames.get(image.pageId)} · ${kind} · ${clock(time)}`;
-      return [
-        image.id,
-        { ...image, datum: idOf("image", image.id), time, label },
-      ];
+      return [image.id, { ...image, datum: idOf("image", image.id), time, label }];
     }),
   );
   const picturesOf = grouped([...pictures.values()].toSorted(byTime), (picture) => [
@@ -288,7 +280,9 @@ function index(trace: Recording, children: readonly SourceNode[]) {
       const point = (target && targets.get(target)?.point) || null;
       return { ...bookmark, target, point };
     })
-    .toSorted((a, b) => rank(a.point) - rank(b.point) || timed(a.point) - timed(b.point))
+    .toSorted(
+      (a, b) => rank(a.point) - rank(b.point) || timed(a.point) - timed(b.point),
+    )
     .map((moment, at): Moment => ({ ...moment, number: at + 1 }));
   function rank(point: Point | null) {
     return point
@@ -459,8 +453,7 @@ const bookmarksOf = (children: readonly SourceNode[]) =>
       const { target = null, group = null, phase = null, label = null } = attrs;
       if (!target && !group)
         throw new Error("A recording bookmark needs its target or group");
-      const paired =
-        group && phase && phase !== "after" ? `${group}:${phase}` : group;
+      const paired = group && phase && phase !== "after" ? `${group}:${phase}` : group;
       const key = attrs.key ?? (target ? null : paired);
       return { index: at, target, group, phase, label, key };
     });

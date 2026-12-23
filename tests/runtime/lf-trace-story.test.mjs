@@ -108,7 +108,10 @@ const withoutImages = {
   actions: actions.map((action) => ({
     ...action,
     phases: Object.fromEntries(
-      Object.entries(action.phases).map(([name, at]) => [name, { ...at, imageId: null }]),
+      Object.entries(action.phases).map(([name, at]) => [
+        name,
+        { ...at, imageId: null },
+      ]),
     ),
   })),
 };
@@ -138,7 +141,11 @@ const story = (steps, given = {}) =>
       }
     };
     steps({
-      send: (/** @type {string} */ _tag, fields = {}, /** @type {string} */ tells = "") => {
+      send: (
+        /** @type {string} */ _tag,
+        fields = {},
+        /** @type {string} */ tells = "",
+      ) => {
         s.send({ _tag, ...fields });
         if (tells)
           s.sent(
@@ -252,7 +259,11 @@ test("the image zooms about a point, pans, and stops playback on the image shown
     assert.deepEqual(s.model.image, { width: 0.5, x: 0.35, y: 0.075 });
     s.send("PressedPlay");
     s.send("Ticked", { delta: 300 });
-    s.send("MovedImage", { factor: 2, from: { x: 0.35, y: 0.075 }, to: { x: 0, y: 0 } });
+    s.send("MovedImage", {
+      factor: 2,
+      from: { x: 0.35, y: 0.075 },
+      to: { x: 0, y: 0 },
+    });
     assert.equal(s.model.playing, false);
     assert.equal(s.stands(), phase("click", "before"));
     assert.deepEqual(s.model.image, { width: 1, x: 0, y: 0 });
@@ -298,7 +309,10 @@ const kept = {
 test("a view the tab kept is where its recording opens, however late it arrives", () => {
   const opens = (/** @type {any} */ s) => {
     assert.equal(s.stands(), phase("goto", "before"));
-    assert.deepEqual([s.model.pace, s.place().zoom, s.model.image], ["review", 2, kept.image]);
+    assert.deepEqual(
+      [s.model.pace, s.place().zoom, s.model.image],
+      ["review", 2, kept.image],
+    );
   };
   story(opens, { kept: { view: kept } });
   story(
@@ -307,7 +321,10 @@ test("a view the tab kept is where its recording opens, however late it arrives"
       opens(s);
       // Another archive starts over, but for its pace.
       s.props({ value: read({ ...recording, archive: { sha256: "b", format: 10 } }) });
-      assert.deepEqual([s.place().zoom, s.model.image, s.model.pace], [1, null, "review"]);
+      assert.deepEqual(
+        [s.place().zoom, s.model.image, s.model.pace],
+        [1, null, "review"],
+      );
     },
     { kept: { view: kept }, value: undefined },
   );
@@ -334,7 +351,9 @@ test("a moment chosen here is told to the comparison, and one paired there is fo
       // One the user chose since replaces it.
       s.told({ paired: { sourceId: "other", key: "never", seq: 2 } });
       s.send("PressedMoment", { index: 0 }, "open");
-      s.props({ children: [bookmark({ target: phase("goto", "after"), key: "never" })] });
+      s.props({
+        children: [bookmark({ target: phase("goto", "after"), key: "never" })],
+      });
       assert.equal(s.stands(), phase("click", "before"));
     },
     { children: [bookmark({ target: phase("click", "before"), key: "open" })] },
@@ -408,7 +427,10 @@ test("a trip of Leaf's is answered once its part is drawn, or left behind", () =
       return s.model.answered;
     };
     s.send("DecodedPicture", { id: "i1", viewed: true });
-    assert.deepEqual(trip(phase("goto", "after"), 1), { id: 1, at: phase("goto", "after") });
+    assert.deepEqual(trip(phase("goto", "after"), 1), {
+      id: 1,
+      at: phase("goto", "after"),
+    });
     assert.equal(trip(image("i2"), 2).id, 1);
     s.send("DecodedPicture", { id: "i2", viewed: true });
     assert.deepEqual(s.model.answered, { id: 2, at: image("i2") });
@@ -489,14 +511,18 @@ test("a recording taken out and put back in a later task keeps how the user look
     `</lf-trace>`;
   return mounted(markup, async (container, tree, parse) => {
     const pace = () =>
-      /** @type {HTMLSelectElement} */ (container.querySelector(".lf-trace-pace select"));
+      /** @type {HTMLSelectElement} */ (
+        container.querySelector(".lf-trace-pace select")
+      );
     const says = () => [
       container.querySelector(".lf-trace-position")?.textContent,
       container.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),
       pace().value,
     ];
     assert.deepEqual(says(), ["0.300 s", "Moment 1 · Saved · 0.300 s", "recorded"]);
-    /** @type {HTMLElement} */ (container.querySelectorAll(".lf-trace-bookmark")[1]).click();
+    /** @type {HTMLElement} */ (
+      container.querySelectorAll(".lf-trace-bookmark")[1]
+    ).click();
     pace().value = "review";
     pace().dispatchEvent(new Event("change", { bubbles: true }));
     await drawSettled();

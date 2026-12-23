@@ -116,15 +116,6 @@ case "$*" in
         echo "Leaf's first run downloads its environment, which can take minutes on a slow line" >&2
     ;;
 esac
-# Codex, Antigravity and Pi replace a copy in place while its sessions run this
-# launcher. A `uv run` that had already checked the old copy's `.venv` then installs
-# into the new copy's, which gets packages without the `pyvenv.cfg` that makes them an
-# environment. uv refuses to run in that directory or rebuild it, so every later
-# command would fail. `uv venv --allow-existing` adds the missing files and deletes
-# nothing, so launchers that repair the same copy at once leave each other's work.
-if [ -d "$root/.venv/lib" ] && [ ! -e "$root/.venv/pyvenv.cfg" ]; then
-    "$uv" venv -q --allow-existing --project "$root" "$root/.venv"
-fi
 set -- python -P -m leaf "$@"
 if [ -n "${UV_PROJECT_ENVIRONMENT:-}" ]; then
     set -- env "UV_PROJECT_ENVIRONMENT=$UV_PROJECT_ENVIRONMENT" "$@"

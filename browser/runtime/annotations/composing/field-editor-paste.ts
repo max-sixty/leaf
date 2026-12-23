@@ -3,9 +3,7 @@ import { TurndownService } from "/vendor/turndown.esm.js";
 import { EditorView } from "/vendor/codemirror.esm.js";
 import { codeAt, item, lineParts, reading } from "./field-editor-reading.js";
 import type { EditorState } from "@codemirror/state";
-import type { PlacedTokens } from "./field-editor-reading.js";
-
-type Placement = PlacedTokens[number];
+import type { Placement } from "./field-editor-reading.js";
 
 const markdown = new TurndownService({
   headingStyle: "atx",
@@ -29,6 +27,7 @@ markdown.addRule("item", {
     return `${marker}${words}${node.nextSibling ? "\n" : ""}`;
   },
 });
+
 // What a passage loses as plain text. `<b>` and `<i>` alone don't count: macOS hands a
 // browser a terminal's bold output as HTML, a paragraph to each line.
 const BLOCKS = "li, h1, h2, h3, h4, h5, h6, blockquote, pre";

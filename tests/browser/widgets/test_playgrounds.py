@@ -1030,14 +1030,15 @@ def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve
 
 def test_a_number_beside_a_slider_follows_it_after_a_save_changes_it(browser, serve):
     """A save that changes the number written in an `<output>` leaves it following its
-    slider, in the page and in the words sent, and leaves a script's own words its own."""
+    slider, in the page and in the words sent. A script's own words stay its own, though
+    the page's markup holds the same ones."""
 
     def source(rows):
         return leaf_page(
             "Rows",
             f"""<h1>Rows</h1><lf-playground id="rows" label="How many rows?"><form>
 <label>Rows <input type="range" name="row" min="1" max="9" value="{rows}"></label>
-<output for="row" id="number">{rows}</output> <output for="row" id="words">{rows} rows</output>
+<output for="row" id="number">{rows}</output> <output for="row" id="words">{rows} rows tall</output>
 <button>Use it</button></form><lf-playground-output>Draw <output for="row">{rows}</output>
 rows.</lf-playground-output></lf-playground>""",
         ).replace(
@@ -1063,18 +1064,65 @@ rows.</lf-playground-output></lf-playground>""",
         )
 
     says(3)
-    stamp_page(serve.page_dir, source(5), "five rows")
+    words = page.locator("#words")
+    expect(words).to_have_text("3 rows tall")
+    stamp_page(
+        serve.page_dir, source(3).replace("<h1>Rows", "<h1>Rows again"), "a title"
+    )
     wait_for_revision(page, 2)
+    says(3)
+    expect(words).to_have_text("3 rows tall")
+    stamp_page(serve.page_dir, source(5), "five rows")
+    wait_for_revision(page, 3)
     says(5)
+    expect(words).to_have_text("5 rows tall")
     slider.press("ArrowRight")
     says(6)
-    expect(page.locator("#words")).to_have_text("6 rows tall")
+    expect(words).to_have_text("6 rows tall")
     stamp_page(serve.page_dir, source(2), "two rows")
-    wait_for_revision(page, 3)
+    wait_for_revision(page, 4)
     says(6)
     slider.press("ArrowRight")
     says(7)
-    expect(page.locator("#words")).to_have_text("7 rows tall")
+    expect(words).to_have_text("7 rows tall")
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_a_script_that_writes_the_markups_own_words_keeps_them(browser, serve, saved):
+    """A page script fills an `<output>` with the same words its markup holds, and they
+    are what the page shows and the agent gets, on arrival and after a save."""
+
+    def source(shelves):
+        return leaf_page(
+            "Shelves",
+            f"""<h1>Shelves</h1><lf-playground id="shelves" label="How many shelves?"><form>
+<label>Shelves <input type="range" name="count" min="1" max="9" value="{shelves}"></label>
+<button>Use it</button></form><lf-playground-output>Put up
+<output for="count">{shelves} shelves for £{shelves}0</output>.</lf-playground-output></lf-playground>""",
+        ).replace(
+            "</body>",
+            """<script>
+  const price = () => {
+    const { value } = document.querySelector("[name=count]");
+    document.querySelector("#shelves output").textContent = `${value} shelves for £${value}0`;
+  };
+  document.addEventListener("input", price);
+  price();
+</script></body>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(3))))
+    said = "Put up 3 shelves for £30."
+    expect(page.locator("#shelves lf-playground-output")).to_have_text(said)
+    if saved:
+        stamp_page(serve.page_dir, source(5), "five shelves")
+        wait_for_revision(page, 2)
+        said = "Put up 5 shelves for £50."
+    round_trip(page)
+    expect(page.locator("#shelves lf-playground-output")).to_have_text(said)
+    with sending(page, "the shelves"):
+        page.get_by_role("button", name="Use it").click()
+    assert actions(serve.page_dir)[-1]["detail"]["instruction"] == said
 
 
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(

@@ -14,8 +14,8 @@
 
 import { computeDeclaredMarks } from "../browser/runtime/readings/declared-marks.js";
 
-// Shows every view to a reader whose browser runs no script, since nothing opens one.
-const ALL_VIEWS =
+/** Shows every view to a reader whose browser runs no script, since nothing opens one. */
+export const ALL_VIEWS =
   "<noscript><style>[data-lf-view][hidden] { display: block !important; }</style></noscript>";
 
 const attributesOf = (element) =>

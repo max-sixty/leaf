@@ -16,6 +16,7 @@ import { Window } from "happy-dom";
 
 import { runtimeEntries } from "../../build/runtime-bundle.mjs";
 import { bundleSite } from "../bundle-runtime.mjs";
+import { ALL_VIEWS } from "../standing-copy.mjs";
 import { widgetImports } from "../../browser/runtime/state/widget-imports.js";
 
 it("an arriving widget scope requires its own upgrade while template contents stay inert", async () => {
@@ -148,9 +149,20 @@ it("bundles each document's static graph without fetching optional modules or ch
       expect(await readFile(shared, "utf8")).toBe(source);
       for (const path of paths) {
         const document = await readFile(path, "utf8");
-        const suffix = source.slice(insertion);
+        // The runtime's entry moves after the words the page shows before it loads.
+        const entry = `<script type="module" src="${root}/leaf.js" data-lf-runtime></script>`;
+        const words =
+          revision === 2 ? '<lf-used data-lf-content="empty">Study</lf-used>' : "Study";
+        const suffix = source
+          .slice(insertion)
+          .replace(entry, "")
+          .replace(
+            "</template></body>",
+            () =>
+              `</template>${words}<template><lf-unused></lf-unused></template>${ALL_VIEWS}${entry.replace("<script ", "<script async ")}</body>`,
+          );
         expect(document.slice(0, insertion)).toBe(source.slice(0, insertion));
-        expect(document.endsWith(suffix)).toBe(true);
+        expect(document.slice(-suffix.length)).toBe(suffix);
         const hints = document.slice(insertion, document.length - suffix.length);
         const preloads = [
           ...hints.matchAll(/<link rel="modulepreload" href="([^"]+)"/g),
@@ -177,7 +189,7 @@ it("bundles each document's static graph without fetching optional modules or ch
         expect(hints.match(/<link rel="preload" as="fetch"[^>]+>/g)).toEqual([
           `<link rel="preload" as="fetch" href="${root}/registry.json" crossorigin data-lf-runtime>`,
         ]);
-        expect(document.replace(hints, "")).toBe(source);
+        expect(document.replace(hints, "")).toBe(source.slice(0, insertion) + suffix);
         // What the documents ask for as they open is there compressed too, as it ships.
         const layer = `examples/study/revisions/${root.split("/").at(-1)}`;
         const compressed = join(assets, "_leaf", "br", layer);

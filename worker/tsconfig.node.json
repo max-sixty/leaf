@@ -4,6 +4,6 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["test/runtime-preloads.test.ts", "test/bundle-runtime.test.ts"],
+  "include": ["test/runtime-preloads.test.ts", "test/bundle-runtime.test.ts", "test/standing-copy.test.ts"],
   "exclude": []
 }

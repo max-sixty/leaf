@@ -112,7 +112,8 @@ async function preloadDocuments(pageRoot, layers) {
       // First-paint scripts write template openers at execution time. Edit only
       // the parser's actual hint/map locations, preserving every authored byte.
       edits.push({ startOffset: insertion, endOffset: insertion, text: links });
-      if (sourceTemplate) {
+      // A document this stage already wrote shows its words.
+      if (sourceTemplate && markup.head.contains(entryScript)) {
         const address =
           markup.querySelector('meta[property="og:url"]')?.content ?? markup.URL;
         const { startOffset, endOffset } = dom.nodeLocation(entryScript);

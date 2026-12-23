@@ -1,6 +1,7 @@
 """Published documents and modules retain their complete captured revision."""
 
 import json
+import re
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
@@ -178,10 +179,11 @@ def published(page_dir, tmp_path, request):
 
             def answer(route):
                 path = urlsplit(route.request.url).path
-                route.fulfill(
-                    body=(destination / path.lstrip("/")).read_bytes(),
-                    content_type=resource_type(path),
-                )
+                body = (destination / path.lstrip("/")).read_bytes()
+                # WebKit warns of a preload the page takes seconds to use, as on a
+                # loaded machine.
+                body = re.sub(rb'<link rel="preload" as="fetch"[^>]*>', b"", body)
+                route.fulfill(body=body, content_type=resource_type(path))
 
             def public_files(route):
                 path = urlsplit(route.request.url).path

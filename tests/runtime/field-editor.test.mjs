@@ -261,7 +261,13 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
     ],
     ["a list", "", list, "- Soup\n- Bread\n  - rye"],
     ["a numbered list", "", '<ol start="3"><li>c</li><li>d</li></ol>', "3. c\n4. d"],
-    ["a list after words", "We sell:", list, "\n- Soup\n- Bread\n  - rye"],
+    ["a list after words", "We sell:", list, null],
+    [
+      "a paragraph after words",
+      "See ",
+      '<p><code>npm i</code> in <a href="https://a.example/">the guide</a></p>',
+      "`npm i` in [the guide](https://a.example/)",
+    ],
     ["a list into a new item", "- ", list, "Soup\n- Bread\n  - rye"],
     [
       "names and line breaks",
@@ -283,7 +289,30 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
     ],
     ["a heading's words", "", "<h2>The menu</h2>", null],
     ["an item's words", "", "<ul><li>Soup</li></ul>", null],
-    ["a block of code", "", "<pre><code>npm i</code></pre>", null],
+    [
+      "Google Docs' heading",
+      "",
+      '<b style="font-weight:normal"><h2>The menu</h2></b>',
+      null,
+    ],
+    [
+      "a heading with a link to itself",
+      "",
+      '<h2><a href="#menu"><svg></svg></a>The menu</h2><p>Soup</p>',
+      "## The menu\n\nSoup",
+    ],
+    [
+      "code with links",
+      "",
+      '<p><em>Now</em> <code>f(<a href="https://a.example/">Path</a>)</code></p>',
+      "*Now* `f(Path)`",
+    ],
+    [
+      "a block of code",
+      "",
+      '<pre><code>f(<a href="https://a.example/">Path</a>)</code></pre>',
+      null,
+    ],
     ["a terminal's lines", "", "<p><b>git</b> diff</p><p>a  b</p>", null],
     [
       "an editor's colored code",
@@ -302,6 +331,21 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
     const { state } = (await draftField(source)).view;
     assert.equal(pastedMarkdown(state, html), expected, name);
   }
+  const at = async (source, anchor, head, html) => {
+    const { state } = (await draftField(source)).view;
+    return pastedMarkdown(state.update({ selection: { anchor, head } }).state, html);
+  };
+  assert.equal(await at("Before words", 0, 0, list), null, "a list before words");
+  assert.equal(
+    await at("- a\n- b", 0, 7, list),
+    "- Soup\n- Bread\n  - rye",
+    "a list over a list",
+  );
+  assert.equal(
+    await at("`git x`", 5, 5, "<p><strong>now</strong></p>"),
+    null,
+    "into inline code",
+  );
 });
 
 // Every draft of one or two blocks built from these parts, written as the blocks a user

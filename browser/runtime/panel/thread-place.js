@@ -84,7 +84,8 @@ export function standThread({ host, card, head }            , read          ) {
     host.dataset.lfThreadPlace = stands.at;
     const { top, bottom, height } = shown();
     // The foot the panel stands at, over an iPhone's home bar or the keyboard.
-    const foot = layoutWindow().bottom - Number.parseFloat(getComputedStyle(host).bottom);
+    const foot =
+      layoutWindow().bottom - Number.parseFloat(getComputedStyle(host).bottom);
     const [near, far] =
       stands.at === "top" ? [top + EDGE, bottom - EDGE] : [foot, top + EDGE];
     const wanted = Math.max(height / 2, LEAST);

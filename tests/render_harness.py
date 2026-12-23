@@ -798,6 +798,13 @@ def _until(page, fact, wanted):
             continue
 
 
+def past_a_double_press(page):
+    """Until two presses are apart enough to count as two."""
+    page.wait_for_function(
+        "at => performance.now() - at > 700", arg=page.evaluate("performance.now()")
+    )
+
+
 def round_trip(page):
     """Wait for what this page has sent to have come back to it, and for the page to
     have finished applying the server's reading the answers carried; a reading it
@@ -957,6 +964,7 @@ def hold_routes(target, pattern=None, *, when=None):
     block, yielding an empty list.
     """
     held: list = []
+    holds = True
     registered: list[tuple[object, object]] = []
     patterns = (
         ()
@@ -967,7 +975,7 @@ def hold_routes(target, pattern=None, *, when=None):
     )
 
     def callback(route):
-        if when is None or when(route):
+        if holds and (when is None or when(route)):
             held.append(route)
         else:
             route.continue_()
@@ -990,6 +998,9 @@ def hold_routes(target, pattern=None, *, when=None):
                 target.unroute(pat, cb)
         raise
     else:
+        # A request that arrives during the release goes on by itself: held, it would
+        # keep `unroute_all` waiting for good.
+        holds = False
         for route in list(held):
             route.continue_()
         held.clear()
@@ -3331,13 +3342,7 @@ def caret_truthful_probe(page, draft):
         and after["prevWidth"] is not None
         else 0.0
     )
-    # `gapAround` parts text typed on a blank line into its own block by inserting a
-    # newline at the caret; when the caret stood past spaces on a whitespace-only line,
-    # the new block starts at column 0 rather than past those spaces.
-    settled_from_spaces = not plain_insert and before["blankLine"] and before["col"] > 0
-    if not settled_from_spaces and (
-        in_caret_band or before["blankLine"] or before["roomRight"] > 30
-    ):
+    if in_caret_band or before["blankLine"] or before["roomRight"] > 30:
         if abs(after["rect"]["left"] - (before["left"] + kern_delta)) > 1.5:
             return (
                 f"caret lied horizontally: caret left={before['left']:.1f}px "

@@ -2197,7 +2197,7 @@ def test_a_draft_nests_its_blocks_as_its_sent_message_does(browser, serve):
     assert draft == sent
 
 
-# A rule under a line and in a list item, entities, a backslash's break, spaces
+# A rule under a line and in a list item, entities, a backslash ending a line, spaces
 # leading a paragraph and a quoted line, a tab in code, and task items, each followed
 # by a word.
 SPELLED = (

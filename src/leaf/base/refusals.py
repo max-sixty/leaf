@@ -63,16 +63,18 @@ class PageUnreadable(Refused):
             "The next hook after the repair hands over what the user said there."
             if damaged
             else "If an earlier Leaf wrote the page, make it again at the address the "
-            "user has, carrying over what they decided and what is still open. Mark "
-            "each question they answered `settled`, since one that only shows their "
-            "pick (`selected`) asks them again, and start no thread for one they "
+            "user has, carrying over what they decided and what is still open. Its "
+            "new log holds no answers, so a question they answered asks them again, "
+            "whatever pick the page shows, until you retire it "
+            "(`references/authoring-on-me.md`). Start no thread for one they "
             "resolved. Move "
             f"{page_dir} to an unused name, which ends its server. Write the page at "
             f"{page_dir}, with the old "
             "`drafts@*.json` copied in. It holds words the user hasn't sent, so leave "
             "them out of the page and your messages. Then "
             f"run `leaf server start {page_dir} --port PORT`, with the port in the old "
-            "`service@*.json`."
+            "`service@*.json`, and check that `leaf page state` lists under "
+            "`questions` only what is still open."
         )
         super().__init__(
             f"Leaf can't read the page: {reason}. "

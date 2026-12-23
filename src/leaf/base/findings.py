@@ -1296,6 +1296,16 @@ _TEXT = {
         " `onCurrentLocation` (`/runtime/widget-api.js`), or hear focus on your own"
         f' elements with the view\'s `.on("{v["event"]}", …)`'
     ),
+    "js-widget-component": lambda at, v: {
+        "lit-class": (
+            "{file}:{line}: write drawing widgets with `defineWidget` rather than"
+            " `{name}`"
+        ),
+        "attach-shadow": (
+            "{file}:{line}: widgets draw in light DOM via `defineWidget`; use"
+            " `shadowStage` when wrapping a library that requires a shadow root"
+        ),
+    }[v["kind"]].format(**v),
     "js-widget-state": lambda at, v: (
         f"{v['file']}:{v['line']}: keep persistent user state in Leaf (`verbs` +"
         " `RecordAction`) and tab view state in `kept` members rather than"

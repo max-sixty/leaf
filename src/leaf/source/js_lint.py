@@ -408,6 +408,10 @@ def lint_js(
                     and want("js-widget-state")
                 ):
                     add("js-widget-state", line, name=name)
+                if name in ("LeafElement", "LitElement") and want(
+                    "js-widget-component"
+                ):
+                    add("js-widget-component", line, kind="lit-class", name=name)
 
         # --- Call expressions ---
         elif ntype == "call_expression":
@@ -512,5 +516,16 @@ def lint_js(
                 key = next((ev for ev in events if ev in _KEY_EVENTS), None)
                 if key and opts.is_package and want("js-widget-keyboard"):
                     add("js-widget-keyboard", line, event=key)
+
+            # Package-specific high-precision JS convention rules
+            if opts.is_package:
+                # Direct `attachShadow`
+                if prop_name == "attachShadow" and want("js-widget-component"):
+                    add(
+                        "js-widget-component",
+                        line,
+                        kind="attach-shadow",
+                        name="attachShadow",
+                    )
 
     return findings

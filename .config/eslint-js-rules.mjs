@@ -1,7 +1,7 @@
 /* Leaf-internal JS/TS design-system rules enforced by ESLint.
  *
  * Shared JS convention rules (placements, scroll writes, focus listeners, rendering
- * globals, top-level await, children arrays, `randomUUID`, and a widget's state and keys)
+ * globals, top-level await, children arrays, `randomUUID`, and widget conventions)
  * live once in `src/leaf/source/js_lint.py` so bundled and author packages pass the exact
  * same gate (`leaf package check`, `leaf-dev lint`).
  *

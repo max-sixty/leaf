@@ -360,6 +360,21 @@ def test_js_bindings_across_a_deep_expression():
 
 
 def test_js_high_precision_package_widget_rules():
+    # Component: LeafElement / attachShadow flagged; plain custom elements allowed
+    assert [f.code for f in _js("class X extends LeafElement {}", is_package=True)] == [
+        "js-widget-component"
+    ]
+    assert [
+        f.code for f in _js('this.attachShadow({ mode: "open" });', is_package=True)
+    ] == ["js-widget-component"]
+    assert (
+        _js(
+            'customElements.define("lf-plain", class extends HTMLElement { connectedCallback() {} });',
+            is_package=True,
+        )
+        == []
+    )
+
     # State: browser storage flagged; plain fetch/timers allowed
     assert [
         f.code for f in _js('localStorage.setItem("k", "v");', is_package=True)
@@ -403,6 +418,7 @@ def test_package_check_and_copy_parity(tmp_path: Path):
         "@media (max-width: 600px) { lf-choice { z-index: 99; } }\n"
     )
     (starter / "widgets" / "lf-choice.js").write_text(
+        "class Choice extends LeafElement {}\n"
         'localStorage.setItem("x", "1");\n'
         'window.addEventListener("keydown", () => {});\n'
     )
@@ -412,6 +428,7 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     assert {
         "css-responsive-query",
         "css-page-layer-z-index",
+        "js-widget-component",
         "js-widget-state",
         "js-widget-keyboard",
     } <= codes
@@ -433,6 +450,13 @@ def test_package_check_and_copy_parity(tmp_path: Path):
             f for f in findings if f.code in {"js-widget-keyboard", "js-widget-state"}
         ]
         assert false_positives == [], (pkg.name, false_positives)
+        # Note: `controls/widgets/lf-select.js` intentionally simulates a third-party
+        # shadow-DOM component with `attachShadow`, so only `controls` triggers that one.
+        if pkg.name != "controls":
+            assert [f for f in findings if f.code == "js-widget-component"] == [], (
+                pkg.name,
+                findings,
+            )
 
 
 def test_bound_end_registry_from_composition(tmp_path: Path):

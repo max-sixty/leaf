@@ -6900,10 +6900,17 @@ flowchart LR
                 content or write to it from its scripts.
               </li>
               <li id="access-accounts">
-                <strong>Another account</strong> on the machine can’t open the pages or
-                read the key. A page’s server refuses a request without the key, and
-                only the user’s account can open Leaf’s state folder, where pages
-                usually live, or the key file in it.
+                <strong>Another account</strong> on the machine can’t open Leaf’s files:
+                only the user’s account can open the state folder, where pages usually
+                live, or the key file in it. A page’s server refuses a request without
+                the key.
+              </li>
+              <li id="access-ports">
+                <strong>Another program</strong> that serves web pages at the same
+                address, on any port, gets the key when the user opens one of its pages,
+                since browsers send a cookie to every port of its host. It can then read
+                every Leaf page on the machine and act as the user, whichever account
+                runs it.
               </li>
               <li id="access-scripts">
                 <strong>A script on the page</strong> acts as the user there, whoever

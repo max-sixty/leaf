@@ -732,7 +732,8 @@ def test_words_change_wherever_they_stand(browser, serve):
 def test_a_drawing_changes_as_its_source_does(browser, serve):
     """What the page draws from its source, such as a picture, a chart or a control, is
     marked where its author wrote it anew. One whose lines alone are broken differently,
-    or whose file only the new revision's address serves, is unchanged."""
+    or whose file only the new revision's address serves, is unchanged, as is a slider
+    that only the user moved."""
 
     def drawing(width, name=""):
         return f'<svg {name} viewBox="0 0 9 9" width="60"><path d="M0 0H{width}V9z"/></svg>'
@@ -757,6 +758,7 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
 <p>Five.</p>
 <label>Size <input id="size" type="range" min="0" max="9" value="2"></label>
 <p>Six.</p>
+<label>Weight <input id="moved" type="range" min="0" max="9" value="3"></label>
 """,
     )
     url = live_url(serve(before, page_files={"a.svg": picture, "b.svg": picture}))
@@ -772,6 +774,9 @@ def test_a_drawing_changes_as_its_source_does(browser, serve):
         ('value="2"', 'value="7"'),
     )
     page = open_page(browser, url)
+    page.locator("#moved").focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#moved")).to_have_value("4")
     compare_with(page, 1)
     marked = page.locator("main [data-lf-ins-block]")
     expect(marked).to_have_count(6)

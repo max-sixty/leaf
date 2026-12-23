@@ -52,8 +52,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def imported(browser, serve, tmp_path, act, *, pngs=True, **viewport):
-    """The record `import_trace.py` makes, for the served page, of a recording of what
-    `act` does on a new page, its checkpoints with images of their own where `pngs`."""
     context = browser.new_context(viewport=viewport)
     context.tracing.start(
         screenshots=True, snapshots=True, screen_snapshots=pngs, aria_snapshots=True
@@ -83,7 +81,6 @@ def empty_player(serve):
 
 
 def finger(page, *path):
-    """One finger down at the first point of `path`, along the rest, and up."""
     cdp = devtools(page)
 
     def touch(kind, *points):
@@ -105,8 +102,6 @@ def centre(locator):
 
 
 def play_to_its_end(widget):
-    """Press Play and see the recording out on held frames (`held_frames`), so playback
-    stands on the same points however slowly the host draws."""
     page = widget.page
     play = widget.get_by_role("button", name="Play", exact=True)
     with held_frames(page) as step:
@@ -125,7 +120,6 @@ def hold_clock(page):
 
 
 def time_window(widget):
-    """The ruler's labels and where each stands."""
     return widget.locator(RULER).evaluate_all(
         "nodes => nodes.map(node => [node.textContent, node.getBoundingClientRect().x])"
     )
@@ -142,8 +136,6 @@ def visible_times(widget):
 def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     browser, serve, tmp_path
 ):
-    """A comment on a saved element or a captured image of an imported recording keeps
-    the evidence it was written on, and following it returns there."""
 
     def journey(capture):
         sections = "".join(
@@ -171,8 +163,6 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     expect(widget.get_by_role("link", name="Open in Playwright")).to_have_attribute(
         "href", record["viewerUrl"]
     )
-    # A portrait recording keeps its own extent on a desktop, and calls on the context
-    # alone never become a page to filter by.
     assert picture.bounding_box()["width"] <= 390
     scopes = widget.get_by_role("radiogroup", name="Recording scope")
     expect(scopes.get_by_role("radio")).to_have_text(["All pages", "Page 1", "Page 2"])
@@ -191,8 +181,6 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     expect(page_one).to_be_focused()
     expect(page_one).to_have_attribute("aria-checked", "true")
 
-    # Every checkpoint and frame of the page is a stop of its own, in capture order, and
-    # moves nothing it is read in.
     first_page = record["pages"][0]["id"]
     points = sorted(
         [
@@ -221,12 +209,10 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
             expect_fitted(widget)
     assert all(box == pytest.approx(boxes[0], abs=1) for box in boxes), boxes
 
-    # Comment on the second of two saved buttons of one name.
     action = next(one for one in record["actions"] if one["pageId"] == first_page)
     after = part(record, "phase", f"{action['id']}-after")
     navigate_to(widget, after)
     elapsed = position.inner_text()
-    # Each step is one stop, however it is asked for.
     for ask in ("click", "Enter", "Space", "ArrowRight"):
         onward = widget.get_by_role("button", name="Next capture", exact=True)
         (
@@ -247,7 +233,6 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     editor = user.locator(".lf-response-control")
     expect(editor).to_be_visible()
     user.keyboard.insert_text("The API review button needs explanation.")
-    # The draft keeps its evidence while the user looks elsewhere.
     press(widget, "Next capture")
     user.keyboard.press("Escape")
     user.keyboard.press("g")
@@ -269,7 +254,6 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     expect(position).to_have_text(elapsed)
     user.keyboard.press("Escape")
 
-    # Comment on a frame, and walk between the two.
     frame = next(datum for _, datum in points if "-image-" in datum)
     timeline.press("Home")
     for _ in range([datum for _, datum in points].index(frame)):
@@ -294,8 +278,6 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     user.keyboard.press("t")
     expect(picture).to_have_attribute("data-lf-datum", frame)
 
-    # A new delivery of the same recording leaves the user where they were, and one that
-    # lost its start says what its times count from.
     unknown = [stream | {"monotonicTime": None} for stream in record["streams"]]
     page_data_model.cmd_data_set(directory, "recording", record | {"streams": unknown})
     told(user)
@@ -305,7 +287,6 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     expect(picture).to_have_attribute("data-lf-datum", frame)
     user.keyboard.press("Escape")
 
-    # Ink holds its place on the image's own pixels through a resize.
     picture.scroll_into_view_if_needed()
     box = picture.bounding_box()
     user.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.3)
@@ -360,7 +341,6 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         "naturalWidth", 390
     )
 
-    # Images that cannot be drawn leave the review usable.
     broken = browser.new_page()
     broken.route(
         "**/media/**",
@@ -379,9 +359,6 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
 def test_trace_opens_on_evidence_and_keeps_stops_that_hold_none(
     browser, serve, tmp_path
 ):
-    """A navigation's empty Before stays reachable without being the arrival. A recording
-    of calls alone, or of frames alone, still plays out its real stops, and each stream
-    keeps its own clock and place."""
 
     def journey(capture):
         capture.goto("data:text/html,<h1>Recorded completion</h1><button>Go</button>")
@@ -422,7 +399,6 @@ def test_trace_opens_on_evidence_and_keeps_stops_that_hold_none(
         height, abs=1
     )
 
-    # Frames alone: the first is the arrival.
     frames = sorted(
         (image for image in record["images"] if image["kind"] == "frame"),
         key=lambda image: image["timestamp"],
@@ -434,7 +410,6 @@ def test_trace_opens_on_evidence_and_keeps_stops_that_hold_none(
         "data-lf-datum", part(record, "image", frames[0]["id"])
     )
 
-    # Calls alone, on two streams whose clocks have nothing to do with each other.
     call = min(record["actions"], key=lambda action: action["startTime"])
     second = record["streams"][0] | {"id": "second", "monotonicTime": 100000}
     late = {"id": "second-call", "stream": "second", "startTime": 100015}
@@ -461,8 +436,6 @@ def test_trace_opens_on_evidence_and_keeps_stops_that_hold_none(
 
 
 def test_trace_moments_jump_to_exact_evidence_in_page_flow(browser, serve):
-    """A moment reached by mouse, key or touch shows its phase or filmstrip frame, brings
-    the image into view with its controls beside it, and its image opens full size."""
     record = recorded()
     clicks = [action for action in record["actions"] if action["input"]]
     url = serve(named_source(GALLERY))
@@ -480,7 +453,6 @@ def test_trace_moments_jump_to_exact_evidence_in_page_flow(browser, serve):
         expect(viewport).to_be_in_viewport(ratio=0.75)
         assert viewport.bounding_box()["height"] >= 180
 
-    # The mark beside the evidence moves nothing on the page.
     scroll = user.evaluate("scrollY")
     widget.locator(f".lf-trace-lane-moments {WORDS}").first.click()
     expect_after(widget, clicks[0])
@@ -521,9 +493,6 @@ def test_trace_moments_jump_to_exact_evidence_in_page_flow(browser, serve):
 def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
     browser, serve, touch
 ):
-    """Play, Pause, a step and the playhead's handle move through the recording under
-    either pointer. Reading the page leaves playback running; reading the point's
-    details, pressing the image or drawing on it stops it where it stood."""
     context = browser.new_context(
         viewport={"width": 390 if touch else 1440, "height": 900},
         has_touch=touch,
@@ -541,7 +510,6 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
     end = position.inner_text()
     timeline.press("Home")
     beginning = position.inner_text()
-    # Hold product time, so a slow host cannot let playback end before a press.
     hold_clock(user)
     act(play)
     expect(pause).to_be_visible()
@@ -555,12 +523,9 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
 
     act(play)
     if not touch:
-        # Keys that aren't the recording's leave it playing.
         for key in ("a", "Escape", "PageDown", "Tab"):
             pause.press(key)
             expect(pause).to_have_count(1)
-        # A press on the canvas's own scroll key does too, and focus stays on it
-        # as the captures change.
         shown = widget.locator(".lf-trace-picture").get_attribute("data-lf-datum")
         pixels.focus()
         for _ in range(40):
@@ -579,7 +544,6 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
     x, y = centre(pixels)
     before = user.evaluate("scrollY")
     if touch:
-        # Browser gesture recognition may see sideways jitter first.
         finger(
             user, (x, y), (x + 3, y - 1), *((x, y - up) for up in range(40, 361, 40))
         )
@@ -589,7 +553,6 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
     user.wait_for_function("before => scrollY > before", arg=before)
     expect(pause).to_have_count(1)
     if touch:
-        # A swipe that starts on the timeline scrolls the page too.
         timeline.evaluate("""node => scrollTo({
           top: scrollY + node.getBoundingClientRect().top - 150, behavior: 'instant' })""")
         rail = widget.locator(".lf-trace-scroller").bounding_box()
@@ -621,7 +584,6 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
     user.clock.run_for(900)
     act(widget.get_by_role("button", name="Next capture", exact=True))
     expect(play).to_be_visible()
-    # The handle scrubs, and playback runs on from where it was left to the end.
     user.clock.resume()
     timeline.press("Home")
     timeline.scroll_into_view_if_needed()
@@ -641,7 +603,6 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
     expect(play).to_be_visible()
     expect(position).to_have_text(end)
 
-    # A stroke of Leaf's pen freezes the image under it before any ink.
     timeline.press("Home")
     user.clock.pause_at(user.evaluate("Date.now() / 1000") + 1)
     act(play)
@@ -663,12 +624,9 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
 def test_trace_inspection_survives_playback_gaps_and_scope_changes(
     browser, serve, width
 ):
-    """Playing, empty stops, another scope and a resize keep the image's zoom, the
-    timeline's window and the place of what the details hold."""
     record = recorded()
     first_page = record["pages"][0]
     record["pages"].append(first_page | {"id": "second-page", "pageId": "page@second"})
-    # A saved tree can come before any screenshot.
     loaded = next(action for action in record["actions"] if action["phases"])
     loaded["phases"]["before"]["imageId"] = None
     url = trace_page(serve, trace("journey"), recording=record)
@@ -723,7 +681,6 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(
     assert len(phases) > 1
     assert max(phases.values()) - min(phases.values()) <= 1, phases
 
-    # Another scope and back, and an empty stop and back, change neither view.
     rail = widget.locator(".lf-trace-scroller").bounding_box()
     user.mouse.move(rail["x"] + rail["width"] * 0.6, rail["y"] + 12)
     user.mouse.wheel(-150, 0)
@@ -750,8 +707,6 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(
 
 
 def test_trace_zoom_and_pan_stay_within_the_fitted_recording(browser, serve):
-    """Zoom and native panning change only the window of time shown, never the capture,
-    and never leave the recording."""
     user = open_page(browser, serve(named_source(GALLERY)))
     widget = user.locator("lf-trace")
     rail = widget.locator(".lf-trace-scroller")
@@ -801,7 +756,6 @@ def test_trace_zoom_and_pan_stay_within_the_fitted_recording(browser, serve):
         assert len(close) == len(set(close)), "close labels say different times"
         press(widget, "Whole recording")
         rendered(user)
-        # A pinch arrives as Ctrl with the wheel.
         wheel(0, -500, control=True)
         assert visible_times(widget) != overview
         wheel(0, 10000, control=True)
@@ -809,9 +763,6 @@ def test_trace_zoom_and_pan_stay_within_the_fitted_recording(browser, serve):
 
 
 def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve):
-    """Many moments, several at one time, each stand at their own time, in one row, and
-    in one list in time order. A page shows its own, still under the recording's
-    numbers."""
     record = recorded()
     record["pages"].append(
         record["pages"][0] | {"id": "second-page", "pageId": "page@second"}
@@ -883,7 +834,6 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
     press(widget, "Zoom in")
     assert marks() == height
     before = widget.locator(".lf-trace-position").inner_text()
-    # Each scope keeps its own place, and the switch moves nothing.
     switch(widget, "All pages")
     moment_row(widget, "Setup complete").click()
     expect(widget.locator(".lf-trace-phase")).to_have_text("Completion")
@@ -904,9 +854,6 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
 
 
 def test_trace_moments_and_playhead_stay_on_the_scale_at_its_ends(browser, serve):
-    """Recording zero is the scale's first label though no capture stands there, and
-    moments and the playhead at either end stay whole, clear of the ruler's labels. In an
-    example of a page the same marks take no press."""
     record = recorded()
     setup = min(record["actions"], key=lambda action: action["startTime"])
     start = setup["startTime"]
@@ -975,9 +922,6 @@ def test_trace_moments_and_playhead_stay_on_the_scale_at_its_ends(browser, serve
 
 
 def test_the_image_says_which_input_it_shows_and_where_it_landed(browser, serve):
-    """The badge says whether the image is from before, during or after its input, the
-    ring stands at the input's own point though a frame crops the viewport, and playing,
-    the badge keeps to the input's name."""
     record = recorded()
     first, second = (action for action in record["actions"] if action["input"])
     user = open_page(browser, serve(named_source(GALLERY)))
@@ -1001,7 +945,6 @@ def test_the_image_says_which_input_it_shows_and_where_it_landed(browser, serve)
     navigate_to(widget, part(record, "phase", f"{first['id']}-after"))
     expect(badge).to_have_text("after Click")
 
-    # Between captures, by where the playhead stands in the call.
     sent = first["phases"]["action"]["timestamp"]
     ruler = widget.locator(".lf-trace-ruler").bounding_box()
     left, right = (
@@ -1050,8 +993,6 @@ def test_the_image_says_which_input_it_shows_and_where_it_landed(browser, serve)
 def test_the_saved_elements_stay_through_a_frame_and_open_only_when_asked(
     browser, serve
 ):
-    """A frame shows the last checkpoint's saved elements, and nothing but the user, or a
-    comment or moment on one, opens or closes them."""
     user = open_page(browser, serve(named_source(GALLERY)))
     widget = user.locator("lf-trace")
     details = widget.locator(".lf-trace-tree")
@@ -1078,8 +1019,6 @@ def test_the_saved_elements_stay_through_a_frame_and_open_only_when_asked(
 
 
 def test_trace_results_can_be_read_and_compared_on_a_phone(browser, serve):
-    """Result names stay readable, and switching recordings keeps their evidence and the
-    chooser in view."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True
     )
@@ -1115,13 +1054,10 @@ def test_trace_results_can_be_read_and_compared_on_a_phone(browser, serve):
 def test_trace_moment_lands_its_saved_element_over_the_trees_reading(
     browser, serve, motion
 ):
-    """A moment naming a saved element shows its row, in the tree and in the window, over
-    the reading the reopened tree restores."""
     user, widget, _ = scrolled_closed_tree(browser, serve, motion)
     moment_row(widget, "Saved element").click()
     row, seen = landed_row(user)
     assert seen, row
-    # Inside the window but below what the tree shows is not shown either.
     user.set_viewport_size({"width": 1280, "height": 900})
     rendered(user)
     widget.locator(".lf-trace-tree").evaluate(
@@ -1135,8 +1071,6 @@ def test_trace_moment_lands_its_saved_element_over_the_trees_reading(
 
 
 def test_trace_overview_shows_every_row_and_preserves_page_scrolling(browser, serve):
-    """The whole recording shows every mark and lane, each open to a pointer, and scrolls
-    neither way inside; the wheel over it scrolls the page."""
     url = serve(named_source(GALLERY))
     for width, height in ((1440, 600), (480, 520)):
         context = browser.new_context(viewport={"width": width, "height": height})
@@ -1167,7 +1101,6 @@ def test_trace_overview_shows_every_row_and_preserves_page_scrolling(browser, se
         user.mouse.wheel(0, 300)
         user.wait_for_function("before => scrollY >= before + 250", arg=before)
         rendered(user)
-        # A step moves the playhead, not the window of time.
         window = time_window(widget)
         for _ in range(4):
             timeline.press("ArrowRight")
@@ -1176,9 +1109,6 @@ def test_trace_overview_shows_every_row_and_preserves_page_scrolling(browser, se
 
 
 def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, serve):
-    """Holding the chooser's module cannot show a second recording before it draws, nor
-    move the first as it does. A recording in a wrapper shows and hides with it, and a
-    reload reopens the chosen one by its recording's id."""
     url = serve(named_source("playwright-paired-results"), packages=("playwright",))
     user = browser.new_page()
     held = []
@@ -1215,8 +1145,6 @@ def test_trace_comparison_prepaint_shows_only_its_opening_recording(browser, ser
 
 
 def test_trace_images_stand_at_their_own_capture_times(browser, serve):
-    """The image on screen was never captured after the playhead, and says when it was
-    where that is earlier. Calls that overlap keep rows of their own."""
     record = recorded()
     calls = [action for action in record["actions"] if not action["input"]]
     calls[0]["endTime"] = calls[1]["startTime"] + 100
@@ -1249,9 +1177,6 @@ def test_trace_images_stand_at_their_own_capture_times(browser, serve):
 def test_timeline_marks_say_their_words_beside_them_inside_the_window(
     request, serve, engine
 ):
-    """A mark says its whole words when pointed at, in a tooltip inside the window that
-    never covers the mark and takes no pointer, at either end of a wide window or a
-    phone's, zoomed or not."""
     browser = request.getfixturevalue(engine)
     url = trace_page(serve, trace("journey"), recording=recorded())
     page = open_page(browser, url)
@@ -1288,8 +1213,6 @@ def test_timeline_marks_say_their_words_beside_them_inside_the_window(
 
 
 def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, serve):
-    """A mouse drag pans the capture with its pointer mark; two fingers zoom about the
-    point between them, and lifting one goes on as a pan with no jump."""
     url = serve(named_source(GALLERY))
     user = open_page(browser, url)
     widget = user.locator("lf-trace")
@@ -1344,7 +1267,6 @@ def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, ser
     assert pinched["width"] == pytest.approx(first["width"] * 2, rel=0.05)
     assert pinched["x"] + 0.4 * pinched["width"] == pytest.approx(x, abs=3)
     assert pinched["y"] + 0.5 * pinched["height"] == pytest.approx(y, abs=3)
-    # The browser names the finger lifted.
     touch("touchEnd", (2, x + 80, y))
     for step in range(1, 4):
         touch("touchMove", (1, x - 80 + step * 8, y + step * 6))

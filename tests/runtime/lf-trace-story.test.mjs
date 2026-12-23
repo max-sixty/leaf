@@ -71,8 +71,6 @@ const actions = [
     ["after", 2100, "i5"],
   ]),
 ];
-// A click captured at 1110, 1210 and 1310 ms and a navigation at 2010 and 2110 ms, on a
-// clock that starts at 1000 ms.
 const recording = {
   archive: { sha256: sha, format: 10 },
   viewerUrl: "https://example.com/trace",
@@ -125,10 +123,7 @@ const bookmark = (/** @type {Record<string, string>} */ attrs) => ({
 });
 const props = { id: "walk", value: read(recording), children: [], exhibit: false };
 
-/** A story whose commands are answered with nothing as they run; `s.kept()` is what the
- *  tab was last told to keep, and `s.stands()` the capture and time the playhead is at.
- *  `tells` is the key a send tells the comparison.
- *  @param {(s: any) => void} steps @param {object} [given] */
+/** @param {(s: any) => void} steps @param {object} [given] */
 const story = (steps, given = {}) =>
   Effect.gen(function* () {
     const s = /** @type {any} */ (yield* Story.make(Trace, { ...props, ...given }));
@@ -214,7 +209,6 @@ test("playback waits on the image on screen, and ends at the last capture", () =
     s.send("Ticked", { delta: 2000 });
     assert.deepEqual(s.stands(), [phase("goto", "after"), 1110]);
     assert.equal(s.model.playing, false);
-    // Playing from the end starts over.
     s.send("DecodedPicture", { id: "i5", viewed: true });
     s.send("PressedPlay");
     assert.deepEqual(s.stands(), [phase("click", "before"), 110]);
@@ -252,7 +246,6 @@ test("the image zooms about a point, pans, and stops playback on the image shown
   story((s) => {
     s.send("MeasuredCanvas", { canvas: { width: 200, height: 100 } });
     s.send("DecodedPicture", { id: "i1", viewed: true });
-    // Actual size of a 100×50 image in a 200×100 canvas.
     s.send("ZoomedImage", { factor: null });
     assert.deepEqual(s.model.image, { width: 0.5, x: 0.25, y: 0.125 });
     s.send("PannedImage", { x: 20, y: -10 });
@@ -319,7 +312,6 @@ test("a view the tab kept is where its recording opens, however late it arrives"
     (s) => {
       s.props({ value: read(recording) });
       opens(s);
-      // Another archive starts over, but for its pace.
       s.props({ value: read({ ...recording, archive: { sha256: "b", format: 10 } }) });
       assert.deepEqual(
         [s.place().zoom, s.model.image, s.model.pace],
@@ -338,7 +330,6 @@ test("a moment chosen here is told to the comparison, and one paired there is fo
       s.send("PressedMoment", { index: 0 }, "open");
       assert.equal(s.stands(), phase("click", "before"));
       assert.equal(s.model.moment, 0);
-      // A pairing whose target hasn't come waits for it.
       s.told({ paired: { sourceId: "other", key: "later", seq: 1 } });
       assert.equal(s.stands(), phase("click", "before"));
       s.props({
@@ -348,7 +339,6 @@ test("a moment chosen here is told to the comparison, and one paired there is fo
         ],
       });
       assert.equal(s.stands(), phase("goto", "after"));
-      // One the user chose since replaces it.
       s.told({ paired: { sourceId: "other", key: "never", seq: 2 } });
       s.send("PressedMoment", { index: 0 }, "open");
       s.props({
@@ -402,7 +392,6 @@ test("a group's moment is its last call that succeeded, at the phase asked for",
   const paired = (/** @type {string} */ key, /** @type {string} */ stands) =>
     story(
       (s) => {
-        // The earliest moment is where the recording opens, its target over its group.
         assert.equal(s.stands(), phase("click", "before"));
         s.told({ paired: { sourceId: "other", key, seq: 1 } });
         assert.equal(s.stands(), stands);
@@ -452,10 +441,7 @@ test("the recording is busy until the image it waits for is on screen", () => {
   assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
-/** Mounts `markup` over `source`'s recording while `steps` runs. Off a Leaf page no media
- *  resolves, so the recording holds no images; and happy-dom's form internals lack the
- *  validity the scope chooser's radios read.
- *  @param {string} markup @param {(container: HTMLElement, tree: any, parse: (markup: string) => any) => Promise<void>} steps */
+/** @param {string} markup @param {(container: HTMLElement, tree: any, parse: (markup: string) => any) => Promise<void>} steps */
 async function mounted(markup, steps) {
   adoptRegistry({
     "lf-trace": {
@@ -528,7 +514,6 @@ test("a recording taken out and put back in a later task keeps how the user look
     await drawSettled();
     const left = ["1.100 s", "Moment 2 · Report open · 1.100 s", "review"];
     assert.deepEqual(says(), left);
-    // Away past a microtask, as a thread view that closes takes its message's widgets.
     tree.revise([]);
     await drawSettled();
     assert.equal(container.querySelector("lf-trace"), null);

@@ -100,8 +100,6 @@ lf-trace-bookmark {
   font: inherit;
 }
 
-/* The time scale runs left to right in every text direction, so its step keys are always
- * ArrowLeft and ArrowRight. A mark's left edge is its time. */
 .lf-trace-timeline {
   direction: ltr;
   --lf-trace-ruler: 26px;
@@ -109,7 +107,6 @@ lf-trace-bookmark {
   --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-ground));
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr);
-  /* Room for its focus ring over the image below. */
   margin-block-end: var(--lf-focus-region-room);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -166,7 +163,6 @@ lf-trace-bookmark {
   inset: var(--lf-trace-ruler) 0 0;
   pointer-events: none;
 }
-/* A pointer cursor on what a finger presses has iOS wait for a second tap. */
 @media (hover: hover) {
   .lf-trace-track [data-lf-pick] {
     cursor: pointer;
@@ -202,7 +198,6 @@ lf-trace-bookmark {
 .lf-trace-call-bar[data-lf-error] > span::before {
   content: "✕ " / "";
 }
-/* A call's window, drawn open so it cannot read as a key held down. */
 .lf-trace-input-bar {
   inset-block-end: 4px;
   block-size: 8px;
@@ -221,7 +216,6 @@ lf-trace-bookmark {
   inline-size: 2px;
   background: var(--lf-ink);
 }
-/* Words with no room wrap below an empty first item, out of the box. */
 .lf-trace-label {
   inset-block-start: 3px;
   display: flex;
@@ -291,7 +285,6 @@ lf-trace-bookmark {
   pointer-events: none;
   z-index: 2;
 }
-/* What a press reaches is wider than the point it draws under the ruler's labels. */
 .lf-trace-playhead-handle {
   position: absolute;
   inset: 0 auto auto -13px;
@@ -310,8 +303,6 @@ lf-trace-bookmark {
   background: var(--lf-accent);
 }
 
-/* The image grows as another scope's lanes shrink the timeline, so the browser anchors
- * on the controls below it instead. */
 .lf-trace-images {
   flex: 1 0 180px;
   contain: size;
@@ -397,7 +388,6 @@ lf-trace-bookmark {
   font: var(--lf-font-heading);
   pointer-events: none;
 }
-/* Fractions of the viewport's width, since a captured frame may crop its foot. */
 .lf-trace-input-point {
   position: absolute;
   position-anchor: --lf-trace-picture;
@@ -470,8 +460,6 @@ lf-trace-bookmark {
   font-weight: 600;
 }
 
-/* The details keep one height as points and saved trees change. Their rings stand
- * inside the edge that clips them. */
 .lf-trace-metadata {
   margin-block-start: var(--lf-sp-3);
   block-size: 14rem;
@@ -534,8 +522,6 @@ lf-trace-bookmark {
   color: var(--lf-danger);
 }
 
-/* On a phone the moments stand directly under the image they change, in a list that
- * scrolls inside its own height. */
 @container (width <= 30rem) {
   .lf-trace-position-row {
     flex-basis: 100%;
@@ -587,8 +573,6 @@ lf-trace-bookmark {
   }
 }
 
-/* A recording is replaced in place, so nothing in the outgoing one anchors the page's
- * scroll. The views take no block margin, so a hidden one leaves no band. */
 lf-trace-compare {
   --lf-trace-compare-top: var(--lf-top);
   overflow-anchor: none;
@@ -617,9 +601,6 @@ lf-trace-compare > [data-lf-view] {
   padding-block: var(--lf-trace-chooser-padding);
   border-block-end: 1px solid var(--lf-border);
 }
-/* A recording's name opens its frame where the recordings stand one after another, in an
- * exported file and on paper; the live page's chooser says it. It takes the label font
- * (elements.css, `.lf-label`), which a generated name can't wear as a class. */
 lf-trace-compare lf-trace::before {
   content: attr(source);
   margin-block-end: var(--lf-sp-2);
@@ -657,8 +638,6 @@ lf-trace-compare > :not([data-lf-gen]),
 lf-trace-compare lf-trace {
   margin-block: 0;
 }
-/* Reserve the chooser's row while the comparison's code loads, so nothing below it
- * moves as the chooser draws. */
 html[data-lf-interactive] lf-trace-compare[inert]::before {
   content: "";
   display: block;

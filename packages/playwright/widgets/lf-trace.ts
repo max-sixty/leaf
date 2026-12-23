@@ -5,7 +5,9 @@
  *
  * Each capture decodes before it takes the last one's place, and the clock waits once
  * the image on screen would trail it by MAX_LAG. The image names and points at an input
- * from its Action checkpoint until its call has ended and INPUT_HOLD has passed.
+ * from its Action checkpoint until its call has ended and INPUT_HOLD has passed; named
+ * any sooner, it read as an input already sent. Each fact of where the playhead stands
+ * has one label at rest, and on a phone the moments stand right under the image.
  *
  * The tab keeps how the user looks at the recording. A new archive starts it over, less
  * its pace and the moment a comparison paired. */
@@ -82,8 +84,6 @@ const MAX_LAG = 150;
 const INPUT_HOLD = 500;
 const PAN = 40;
 
-/** Where the image stands on its canvas, in fractions of the canvas's width, so it holds
- *  across captures of different sizes. */
 export const ImageView = Schema.Struct({
   width: Schema.Number,
   x: Schema.Number,
@@ -91,8 +91,6 @@ export const ImageView = Schema.Struct({
 });
 type ImageView = typeof ImageView.Type;
 
-/** What a comparison tells its recordings: the one shown, how its image is viewed, and
- *  the last moment chosen in any of them. */
 export const TraceCompareState = Schema.Struct({
   activeId: Schema.NullOr(Schema.String),
   view: Schema.NullOr(ImageView),
@@ -119,7 +117,6 @@ export const TraceCompareShare = Component.sharedKey({
   reports: TraceCompareReport,
 });
 
-// Where the user is in one scope: `time` where the playhead stands off the point's own.
 const Place = Schema.Struct({
   selected: Schema.NullOr(Schema.String),
   time: Schema.NullOr(Schema.Number),
@@ -147,20 +144,15 @@ const Model = Schema.Struct({
   ...KeptView.fields,
   playing: Schema.Boolean,
   treeOpen: Schema.Boolean,
-  // The timeline's width, 0 while the recording is hidden.
   width: Schema.NullOr(Schema.Number),
   canvas: Schema.NullOr(Size),
   pointed: Schema.NullOr(PointedMark),
-  // The image that last took its place on screen, whether it could be drawn, and the
-  // one playback passed by since it couldn't.
   shown: Schema.NullOr(Schema.String),
   viewed: Schema.Boolean,
   failed: Schema.NullOr(Schema.String),
-  // The moment a comparison paired, and whether it is still to be found here.
   paired: Schema.NullOr(Schema.String),
   pairing: Schema.Boolean,
   pairSeq: Schema.Number,
-  // A trip of Leaf's to a datum, and what the last came to (`WidgetReveal`).
   trip: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, key: Schema.String, selected: Schema.String }),
   ),
@@ -200,7 +192,6 @@ const Message = UiSchema.TaggedEnum({
   DecodedPicture: { id: Schema.String, viewed: Schema.Boolean },
   InspectedImage: {},
   FittedImage: {},
-  /** The image scaled and moved, so that what stood at `from` stands at `to`. */
   MovedImage: { factor: Schema.Number, from: Spot, to: Spot },
   PannedImage: Spot.fields,
   ZoomedImage: { factor: Schema.NullOr(Schema.Number) },
@@ -208,8 +199,6 @@ const Message = UiSchema.TaggedEnum({
   SyncedComparison: { shared: TraceCompareState },
 });
 type Msg = typeof Message.Type;
-
-// Reading the Model -------------------------------------------------------------------
 
 const placeOf = (model: Model) => model.places[model.scope ?? ""] ?? START;
 const withPlace = (model: Model, place: Partial<Place>): Model => ({
@@ -219,8 +208,6 @@ const withPlace = (model: Model, place: Partial<Place>): Model => ({
 const paused = (model: Model): Model =>
   model.playing ? { ...model, playing: false, failed: null } : model;
 
-/* Where the user stands in the recording, and the image there: the one `wanted`, the
- * one `displayed`, and the one `pending` while it decodes. */
 function standOf(reading: Reading, model: Model) {
   const scope = reading.scopeOf(model.scope);
   const place = placeOf(model);
@@ -255,8 +242,6 @@ const canStep = ({ scope, position, point, time }: Stand, delta: -1 | 1) =>
     ? position < scope.points.length - 1
     : position > 0 || (!!point && point.time < time);
 
-// Moving the playhead -------------------------------------------------------------------
-
 function goTo(reading: Reading, model: Model, point: Point | null | undefined): Model {
   if (!point) return paused(model);
   const scope = reading.within(model.scope, point.stream, point.pageId)
@@ -273,7 +258,6 @@ function goTo(reading: Reading, model: Model, point: Point | null | undefined): 
   );
   return withPlace(next, { zoom, start });
 }
-/* The capture at `time` is the latest at or before it, or the first. */
 const seekTo = ({ scope: { points } }: Stand, model: Model, time: number) =>
   points.length
     ? withPlace(
@@ -307,9 +291,6 @@ function openingOf(reading: Reading, model: Model): Model {
   );
 }
 
-/* The Model as this delivery has it: a new archive starts over, a scope or a point it
- * lacks becomes the opening one, a moment still to be paired is found once its target
- * is here, and a trip of Leaf's is answered once its datum is drawn or can't be. */
 function settled(props: Props, model: Model): Model {
   const reading = recordingOf(props);
   if (!reading) return model;
@@ -355,8 +336,6 @@ function settled(props: Props, model: Model): Model {
   return { ...next, trip: null, answered: { id, at: drawn ? key : null } };
 }
 
-/* Recorded pace is the recording's own. Review pace is slow near inputs and moments and
- * fast elsewhere, and stands a frame on each edge between them. */
 function advanced(time: number, delta: number, slow: Scope["slow"] | null) {
   if (!slow) return time + delta;
   const inside = slow.some(([start, end]) => time >= start && time < end);
@@ -379,9 +358,6 @@ function ticked(reading: Reading, model: Model, delta: number): Model {
   return next === last.time ? paused(shown) : shown;
 }
 
-// The image's view --------------------------------------------------------------------
-
-/* What the user reaches for is the image they see, though another be decoding. */
 function inspected(reading: Reading, model: Model): Model {
   const { pending, displayed } = standOf(reading, model);
   return model.playing && pending && displayed
@@ -426,8 +402,6 @@ function moved(
   };
 }
 
-// Commands and mounts -------------------------------------------------------------------
-
 type Update = Component.Update<
   Model,
   Msg,
@@ -442,8 +416,6 @@ const TreeRef = Html.ref("Trace.tree", "details");
 const RowRef = Html.ref("Trace.row", "li");
 const ViewportRef = Html.ref("Trace.viewport", "div");
 
-/* Opens the saved elements on `row`, and brings the evidence a moment chose into view.
- * The browser owns the disclosure's fold, so only a destination in it writes it. */
 const ShowEvidence = Command.make(
   "ShowTraceEvidence",
   { args: { row: Schema.NullOr(Schema.String), travel: Schema.Boolean } },
@@ -464,7 +436,6 @@ const ShowEvidence = Command.make(
 const keptOf = Schema.decodeSync(KeptView);
 const KEPT = Object.keys(KeptView.fields) as (keyof KeptView)[];
 
-// The next Model settled, and kept for the tab once nothing plays.
 function commit(
   $: Update,
   model: Model,
@@ -509,8 +480,6 @@ function visit($: Update, index: number, travel: boolean) {
     : step;
 }
 
-/* The image's canvas: its size, a drag that pans, and two fingers that zoom. `drags` says
- * which one-finger drags are the image's, since the rest scroll the page. */
 const Drags = Schema.Literals(["none", "mouse", "sideways", "any"]);
 const ImageCanvas = Mount.makeStream(
   "TraceImageCanvas",
@@ -576,9 +545,6 @@ const ImageCanvas = Mount.makeStream(
   },
 );
 
-/* What Leaf reads off the recording: its parts, which `drawn` names with where they
- * stand. A user's stroke on it (`lf-inspect`) stops playback, as reading the details
- * does. */
 const Reference = strictRef((_value: unknown): _value is unknown => true);
 const ConnectTrace = Mount.makeStream(
   "ConnectTrace",
@@ -629,8 +595,6 @@ const ConnectTrace = Mount.makeStream(
   },
 );
 
-/* Each capture is decoded once for a delivery. Holding its loader keeps the bitmap, so
- * the image on screen changes with no blank frame. */
 const loads = new WeakMap<
   Picture,
   { readonly loader: HTMLImageElement; readonly done: Promise<boolean> }
@@ -649,8 +613,6 @@ const decoded = (picture: Picture) =>
     }
     return load.done;
   });
-
-// The view ----------------------------------------------------------------------------
 
 const joined = (words: readonly (string | false | null | undefined)[]) =>
   words.filter(Boolean).join(" · ");
@@ -693,8 +655,6 @@ const PAN_ROWS = (
   keyed(`image.${way}`, key, `pan image ${way}`, Message.PannedImage({ x, y })),
 );
 
-/* The input the image shows, from when it is known to be sent, and where the image was
- * taken in its call. */
 function inputAt({ scope, point, time, displayed }: Stand) {
   if (!displayed) return null;
   const { call, phase } = point ?? {};
@@ -751,8 +711,6 @@ const marks = (
   }),
 });
 
-/* Each moment's row is the control of a command that travels, so its press may move the
- * row out from under it. */
 function MomentList(
   h: Html.H<Msg>,
   all: readonly Moment[],
@@ -1244,8 +1202,6 @@ function drawRecording(drawing: Drawing) {
   ];
   return { body, steps };
 }
-
-// The component -----------------------------------------------------------------------
 
 export const Trace = Html.component({
   name: "Trace",

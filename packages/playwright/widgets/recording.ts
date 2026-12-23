@@ -28,7 +28,6 @@ export type Picture = Recording["images"][number] & {
   readonly time: number;
   readonly label: string;
 };
-/** A call: `time` is when its input is known to be sent. */
 export type Call = RecordedAction & {
   readonly datum: string;
   readonly start: number;
@@ -45,7 +44,6 @@ export type Point = {
   readonly phase: Phase | null;
   readonly tree: SavedTree | null;
 };
-/** What a comment or a bookmark names, and the point that shows it. */
 type Target = {
   readonly label: string;
   readonly point: Point;
@@ -63,16 +61,12 @@ export type Moment = {
 export type Scope = {
   readonly points: readonly Point[];
   readonly positions: ReadonlyMap<string, number>;
-  /** The scope's input calls, in the order they were sent. */
   readonly inputs: readonly Call[];
   readonly moments: readonly Moment[];
-  /** Where a step through inputs and moments stops. */
   readonly stops: readonly Point[];
-  /** The intervals review pace slows for. */
   readonly slow: readonly (readonly [number, number])[];
   readonly size: { readonly width: number; readonly height: number } | null;
   readonly marks: TimelineMarks;
-  /** Whether its times count from the recording's own start. */
   readonly fromStart: boolean;
 };
 
@@ -108,7 +102,6 @@ export const nodeName = (node: SavedTree["nodes"][number]) =>
   "Unnamed saved element";
 export const clock = (time: number) => seconds(time, 3);
 
-/** How many of `items`, in time order, stand at or before `time`, or strictly before. */
 export function countTo(
   items: readonly { readonly time: number }[],
   time: number,
@@ -292,7 +285,6 @@ function index(trace: Recording, children: readonly SourceNode[]) {
   function timed(point: Point | null) {
     return point?.time ?? 0;
   }
-  /* A group's evidence is its last call that succeeded, at the phase asked for. */
   function groupTarget({ group, phase }: Bookmark) {
     const members = calls.filter(({ groups }) => group && groups?.includes(group));
     const real = members.filter(({ method }) => method !== "tracingGroup");
@@ -395,13 +387,11 @@ function index(trace: Recording, children: readonly SourceNode[]) {
     moments,
     within,
     scopeOf,
-    /** The scope that shows `point` alone. */
     home: ({ stream, pageId }: Point) =>
       pageId && scopeIds.has(pageId) ? pageId : stream,
     pageName: (id: string) =>
       several || trace.pages.length > 1 ? (pageNames.get(id) ?? "") : "",
     treeTime: ({ stream, tree }: Point) => since(stream, tree?.timestamp ?? 0),
-    /** The image a point shows, and the checkpoint whose saved elements it does. */
     evidence(point: Point | null) {
       if (!point) return { picture: null, saved: null };
       const near = picturesOf.get(point.pageId ?? point.stream) ?? [];
@@ -459,7 +449,6 @@ const bookmarksOf = (children: readonly SourceNode[]) =>
     });
 
 const readings = new WeakMap<Recording, WeakMap<readonly SourceNode[], Reading>>();
-/** A recording as read with the bookmarks among `children`, once for each delivery. */
 export function readingOf(trace: Recording, children: readonly SourceNode[]) {
   let held = readings.get(trace);
   if (!held) readings.set(trace, (held = new WeakMap()));

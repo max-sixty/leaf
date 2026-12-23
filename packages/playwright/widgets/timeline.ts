@@ -27,7 +27,6 @@ type Mark = {
   readonly id: string;
   readonly label: string;
   readonly start: number;
-  /** What its tooltip says. */
   readonly name: string;
   readonly detail: readonly string[];
 };
@@ -56,14 +55,12 @@ export const TIMELINE_EVENTS = {
   PannedTimeline: { start: Schema.Number },
   SeekedTimeline: { time: Schema.Number },
   PickedMark: { lane: Lane, id: Schema.String, time: Schema.Number },
-  /** Zoomed about `anchor`, a time, or the playhead where none is named. */
   ZoomedTimeline: { factor: Schema.Number, anchor: Schema.NullOr(Schema.Number) },
   PointedMark: { mark: Schema.NullOr(PointedMark) },
 };
 const Event = UiSchema.TaggedEnum(TIMELINE_EVENTS);
 type Event = typeof Event.Type;
 
-/** The window shown: `start` is the time at its left edge, `width` its pixels. */
 export type TimelineWindow = {
   readonly duration: number;
   readonly width: number;
@@ -85,7 +82,6 @@ const scrolledTo = (view: TimelineWindow, left: number): TimelineWindow => ({
   start: timeAt(view, clamp(left, 0, view.width * (view.zoom - 1))),
 });
 
-/** The deepest zoom shows 10 ms, in a track no wider than a browser lays out. */
 export const maxZoom = ({ duration, width }: TimelineWindow) =>
   Math.max(1, Math.min(duration / 10, 16e6 / Math.max(1, width)));
 export function zoomed(view: TimelineWindow, factor: number, about: number) {
@@ -93,7 +89,6 @@ export function zoomed(view: TimelineWindow, factor: number, about: number) {
   const x = clamp(pxOf(view, about) - leftOf(view), 0, view.width);
   return scrolledTo(next, pxOf(next, about) - x);
 }
-/** The window moved, where `time` is out of it, to stand `time` at `place` of its width. */
 export function revealed(view: TimelineWindow, time: number, place: number) {
   const x = pxOf(view, time);
   const from = x - leftOf(view);
@@ -108,9 +103,6 @@ const picks = (lane: Lane, { id }: Mark, current: boolean) => ({
   "data-lf-id": id,
   "data-lf-current": current ? "" : undefined,
 });
-/* A mark's words run as far as the next mark in the lane, and show whole or not at all.
- * Where `flips`, the last mark's run back from it if that leaves more room, sharing the
- * gap there with the words before. */
 const labels = <Msg>(
   h: Html.H<Msg>,
   lane: Lane,
@@ -259,7 +251,6 @@ function LaneNames<Msg>(h: Html.H<Msg>, marks: TimelineMarks) {
     );
 }
 
-/* The ruler or the gridlines near the window, so deep zoom draws few. */
 function AxisMarks<Msg>(
   h: Html.H<Msg>,
   part: "ruler" | "grid",
@@ -296,8 +287,6 @@ function AxisMarks<Msg>(
     );
 }
 
-/** The timeline with its playhead at `time`, the point `capture` selected and the `call`
- *  and `moments` (their ids, comma-joined) that stand there. */
 export function Timeline<Msg>(
   h: Html.H<Msg | Event>,
   {
@@ -345,7 +334,6 @@ export function Timeline<Msg>(
   );
 }
 
-/* Scrolls the track to the window after each draw, and says what the user did on it. */
 const FollowTimeline = Mount.makeStream(
   "FollowTimeline",
   {
@@ -387,7 +375,6 @@ const FollowTimeline = Mount.makeStream(
             0,
             args.duration,
           );
-        /* The mark under a press, or the nearest in its lane, since many are thin. */
         const markAt = (target: EventTarget | null, x: number) => {
           if (!(target instanceof Element)) return null;
           const direct = target.closest<HTMLElement>("[data-lf-pick]");
@@ -437,7 +424,6 @@ const FollowTimeline = Mount.makeStream(
             const track = target.closest(".lf-trace-track");
             const handle = target.closest(".lf-trace-playhead-handle");
             if (!track || (!handle && markAt(target, event.clientX))) return;
-            // A finger pans the track, so it scrubs by the handle alone.
             if (event.pointerType === "touch" && !handle) return;
             event.preventDefault();
             endScrub();

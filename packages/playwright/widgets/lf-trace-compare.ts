@@ -135,7 +135,6 @@ const FollowViews = Mount.makeStream("FollowComparedViews", {}, (host: HTMLEleme
     Stream.map((view) => Message.RevealedView({ index: views.members.indexOf(view) })),
   );
 });
-// The chooser's height, which the views' sticky tops clear.
 const MeasureHeader = Mount.makeStream(
   "MeasureComparisonHeader",
   {},

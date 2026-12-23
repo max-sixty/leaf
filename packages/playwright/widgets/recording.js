@@ -28,7 +28,6 @@ export const PHASES = {
 
 
 
-/** A call: `time` is when its input is known to be sent. */
 
 
 
@@ -41,11 +40,6 @@ export const PHASES = {
 
 
 
-
-
-
-
-/** What a comment or a bookmark names, and the point that shows it. */
 
 
 
@@ -108,7 +102,6 @@ export const nodeName = (node                            ) =>
   "Unnamed saved element";
 export const clock = (time        ) => seconds(time, 3);
 
-/** How many of `items`, in time order, stand at or before `time`, or strictly before. */
 export function countTo(
   items                                      ,
   time        ,
@@ -292,7 +285,6 @@ function index(trace           , children                       ) {
   function timed(point              ) {
     return point?.time ?? 0;
   }
-  /* A group's evidence is its last call that succeeded, at the phase asked for. */
   function groupTarget({ group, phase }          ) {
     const members = calls.filter(({ groups }) => group && groups?.includes(group));
     const real = members.filter(({ method }) => method !== "tracingGroup");
@@ -395,13 +387,11 @@ function index(trace           , children                       ) {
     moments,
     within,
     scopeOf,
-    /** The scope that shows `point` alone. */
     home: ({ stream, pageId }       ) =>
       pageId && scopeIds.has(pageId) ? pageId : stream,
     pageName: (id        ) =>
       several || trace.pages.length > 1 ? (pageNames.get(id) ?? "") : "",
     treeTime: ({ stream, tree }       ) => since(stream, tree?.timestamp ?? 0),
-    /** The image a point shows, and the checkpoint whose saved elements it does. */
     evidence(point              ) {
       if (!point) return { picture: null, saved: null };
       const near = picturesOf.get(point.pageId ?? point.stream) ?? [];
@@ -459,7 +449,6 @@ const bookmarksOf = (children                       ) =>
     });
 
 const readings = new WeakMap                                                    ();
-/** A recording as read with the bookmarks among `children`, once for each delivery. */
 export function readingOf(trace           , children                       ) {
   let held = readings.get(trace);
   if (!held) readings.set(trace, (held = new WeakMap()));

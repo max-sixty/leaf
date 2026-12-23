@@ -32,19 +32,16 @@ WORDS = ".lf-trace-label > span"
 
 
 def recorded():
-    """The gallery's recording: a setup call, a page load and two clicks."""
     data = named_source(GALLERY).with_suffix(".data.json").read_text()
     return json.loads(data)["release-journey"]
 
 
 def part(record, kind, value):
-    """The datum a comment or a bookmark names a part of `record` by."""
     prefix = f"trace-{record['archive']['sha256']}-"
     return f"{prefix}{kind}-{value.removeprefix(prefix)}"
 
 
 def stop_time(record, checkpoint):
-    """A checkpoint's stop: its image's capture time, or else its DOM snapshot's."""
     if checkpoint.get("imageId"):
         return next(
             image["timestamp"]
@@ -55,7 +52,6 @@ def stop_time(record, checkpoint):
 
 
 def said(record, time):
-    """How the player says `time`, from the recording's own start."""
     return f"{(time - record['streams'][0]['monotonicTime']) / 1000:.3f} s"
 
 
@@ -75,7 +71,6 @@ def trace(name, *bookmarks, source="recording"):
 
 
 def trace_page(serve, body, *, head="", **sources):
-    """Serve `body` under the page's title with the recordings `sources`, by name."""
     media = {
         image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
         for record in sources.values()
@@ -114,7 +109,6 @@ def moment_row(widget, label):
 
 
 def image_view(widget):
-    """Where the image stands on its canvas."""
     return widget.locator(".lf-trace-picture").evaluate("""image => {
       const r = image.getBoundingClientRect();
       const c = image.closest('.lf-trace-image').getBoundingClientRect();
@@ -123,7 +117,6 @@ def image_view(widget):
 
 
 def expect_fitted(widget):
-    """The one image is whole, centred and as large as its canvas lets it be."""
     actual, expected, count = widget.evaluate("""widget => {
       const canvas = widget.querySelector('.lf-trace-image');
       const image = canvas.querySelector('.lf-trace-picture');
@@ -142,7 +135,6 @@ def expect_fitted(widget):
 
 
 def navigate_to(widget, datum):
-    """Step from the first capture until the player stands on `datum`."""
     timeline = timeline_of(widget)
     timeline.focus()
     timeline.press("Home")
@@ -155,8 +147,6 @@ def navigate_to(widget, datum):
 
 
 def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
-    """On a wide page saved moments follow the evidence and take none of its room, and
-    switching recordings keeps the page's place and the image's box."""
     record = recorded()
     action = next(action for action in record["actions"] if "after" in action["phases"])
     target = part(record, "phase", f"{action['id']}-after")
@@ -189,8 +179,6 @@ def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
 
     before = geometry()
     for label in ("After", "Before", "After"):
-        # Click where the user sees the sticky chooser; locator.click first asks
-        # Chromium to scroll its target into the scroll-padding region.
         box = user.get_by_role("radio", name=label, exact=True).bounding_box()
         user.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         expect(user.locator(f"#{label.lower()}")).to_be_visible()
@@ -204,12 +192,9 @@ def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request, serve):
-    """A tap on a moment changes the picture over the list and moves nothing, however
-    many moments there are and however tall the recording is."""
     record, tall = recorded(), recorded()
     for image in tall["images"]:
         image["width"], image["height"] = 390, 844
-    # A second page with no image, moment or call: everything the scope changes shrinks.
     first = record["pages"][0]
     record["pages"].append(first | {"id": first["id"] + "-2", "pageId": "page@second"})
     images = sorted(record["images"], key=lambda image: image["timestamp"])
@@ -242,7 +227,6 @@ def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request,
             place[0]["height"], abs=3
         )
         shown = picture.get_attribute("data-lf-datum")
-        # The rows stand in time order, two to a capture, so every other one changes it.
         for row in (2, 4, 0, 2):
             box = rows.nth(row).bounding_box()
             page.touchscreen.tap(
@@ -268,8 +252,6 @@ def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request,
 
 
 def test_trace_parts_carry_the_recording_and_place_they_were_drawn_from(browser, serve):
-    """Each drawn part is a datum of the recording that supplied it, at its place in the
-    archive, and a replacement recording restamps the same parts."""
     record = recorded()
     page = open_page(browser, trace_page(serve, trace("journey"), recording=record))
     parts = page.locator("#journey [data-lf-projection]")
@@ -299,7 +281,6 @@ def test_trace_parts_carry_the_recording_and_place_they_were_drawn_from(browser,
 def test_trace_arrows_step_the_way_the_time_scale_runs_in_right_to_left_text(
     browser, serve
 ):
-    """The time scale runs left to right in any text direction, and so do its arrows."""
     record = recorded()
     setup = next(action for action in record["actions"] if not action["input"])
     setup["title"] = f"Setup.phase · {setup['title']}"
@@ -342,14 +323,10 @@ STILL = """
 
 
 def tree_place(page):
-    """Where the saved elements' own scroller stands once nothing moves."""
     return page.evaluate(f"async () => {{ {STILL} return tree.scrollTop; }}")
 
 
 def landed_row(page):
-    """The saved elements' last row once every scroller stands still, and whether the
-    reader sees it: below the tree's summary and inside the band the page lands targets
-    in (`landing.band`)."""
     row, inner = page.evaluate(
         "async () => {"
         + STILL
@@ -368,8 +345,6 @@ def landed_row(page):
 
 
 def scrolled_closed_tree(browser, serve, motion):
-    """A trace whose checkpoint's tree the reader scrolled, then closed: the page, the
-    widget, and where the reader left the tree."""
     record = recorded()
     action = record["actions"][-1]
     node = action["phases"]["after"]["tree"]["nodes"][-1]
@@ -403,14 +378,7 @@ def scrolled_closed_tree(browser, serve, motion):
 
 
 def test_trace_tree_opened_by_the_browser_keeps_its_match(browser, serve):
-    """The browser's own opening of a closed tree onto a row keeps that row shown.
-
-    Find-in-page opens a closed disclosure onto its match and scrolls the match into
-    view itself, through no landing of Leaf's, and the tree's restored reading must not
-    undo it. Headless Chrome has no find bar, so the page makes the find's two moves.
-    The tree stands below the window, so the opening moves nothing the reader sees."""
     user, widget, _ = scrolled_closed_tree(browser, serve, "reduce")
-    # The reader goes back to the top of the page, which takes focus off the summary.
     user.get_by_role("heading", name="Recorded evidence", level=1).click()
     rendered(user)
     assert widget.locator(".lf-trace-tree").evaluate(
@@ -426,8 +394,6 @@ def test_trace_tree_opened_by_the_browser_keeps_its_match(browser, serve):
 
 
 def test_saved_elements_open_again_for_the_tab_and_mark_their_rows(browser, serve):
-    """The saved elements the reader opened open again after a reload, and their rows
-    are data once they show."""
     user = open_page(browser, serve(named_source(GALLERY)))
     tree = user.locator(".lf-trace-tree")
     rows = user.locator(".lf-trace-node[data-lf-datum]")
@@ -442,15 +408,12 @@ def test_saved_elements_open_again_for_the_tab_and_mark_their_rows(browser, serv
 
 
 def test_trace_tree_opens_at_each_checkpoints_reading(browser, serve):
-    """Opening the tree returns the reader to where they left this checkpoint's tree,
-    though they scrolled another checkpoint's in the same box since."""
     user, widget, place = scrolled_closed_tree(browser, serve, "reduce")
     tree = widget.locator(".lf-trace-tree")
     summary = tree.locator("summary")
     phase = widget.locator(".lf-trace-phase")
     timeline = timeline_of(widget)
     timeline.focus()
-    # The filmstrip frame between them shows the Action checkpoint's tree too.
     timeline.press("ArrowLeft")
     expect(tree.locator(".lf-trace-note")).to_contain_text("Action checkpoint")
     summary.click()
@@ -473,9 +436,6 @@ def test_trace_tree_opens_at_each_checkpoints_reading(browser, serve):
 
 
 def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):
-    """A moment and the image's zoom reach a recording switched to before its data has
-    arrived, in another stream than it would open on. Each recording keeps its own
-    playhead, and switching away stops playback."""
     record = recorded()
     clicks = [action for action in record["actions"] if action["input"]]
     targets = [part(record, "phase", f"{action['id']}-after") for action in clicks]
@@ -529,7 +489,6 @@ def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):
         "data-lf-datum", targets[0]
     )
     press(before, "First capture")
-    # Hold playback so it is still running when the user switches recordings.
     user.clock.install(time=0)
     user.clock.pause_at(1)
     press(before, "Play")
@@ -544,14 +503,11 @@ def test_a_comparison_pairs_moments_and_shares_the_images_view(browser, serve):
 def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
     browser, serve
 ):
-    """A recording opens on the first stream with a moment it holds, at the earliest
-    one, and a moment it lacks is listed as unavailable."""
     record = recorded()
     record["streams"].insert(0, record["streams"][0] | {"id": "empty-stream"})
     for action in record["actions"]:
         for phase in action["phases"].values():
             phase["tree"] = None
-    # A checkpoint's image whose phase no longer names it has no exact stop.
     orphan = next(image for image in record["images"] if image["kind"] == "checkpoint")
     owner = next(one for one in record["actions"] if one["callId"] == orphan["callId"])
     owner["phases"][orphan["phase"]]["imageId"] = None
@@ -579,7 +535,6 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
     expect(widget.locator(".lf-trace-tree .lf-trace-note")).to_have_text(
         "No accessibility tree was saved at this point."
     )
-    # A stream the user chose stands, though it holds no moment.
     switch(widget, "Stream 1")
     expect(widget.locator(".lf-trace-position")).to_have_text("No recorded points")
     expect(timeline_of(widget)).to_have_count(0)
@@ -596,9 +551,6 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
 
 @pytest.mark.parametrize("hides", ["once-drawn", "while-decoding"])
 def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
-    """A recording the page's own styles hide holds up nothing on the page, and shows its
-    image whole when they show it, though the window changed or the image finished
-    decoding while it was hidden."""
     url = trace_page(
         serve,
         '<input type="checkbox" id="show"><label for="show">Show recording</label>'
@@ -649,8 +601,6 @@ def test_a_recording_the_page_hid_draws_when_shown(browser, serve, hides):
 
 
 def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, serve):
-    """A press on an input's name marks where it landed, on the capture and never past
-    the canvas's edge; the name's own band and the canvas's focus ring stand whole."""
     user = open_page(browser, serve(named_source(GALLERY)))
     widget = user.locator("lf-trace")
     widget.locator(f".lf-trace-lane-input {WORDS}").filter(
@@ -668,7 +618,6 @@ def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, s
     assert not (faults := ring_faults(drawn, "on the selected input")), faults
     point = widget.locator(".lf-trace-input-point")
     point.scroll_into_view_if_needed()
-    # Hit-testing the decorative mark observes the browser's clip of its paint.
     point.evaluate("node => node.style.pointerEvents = 'auto'")
     hit = """node => {
       const r = node.getBoundingClientRect();
@@ -685,7 +634,6 @@ def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, s
     expect(widget.locator(".lf-trace-scale")).to_have_text("100%")
     canvas = widget.locator(".lf-trace-image-viewport")
     tab_onto(canvas)
-    # Leave window above the capture, where the mark goes once panned out of it.
     user.evaluate(
         "() => scrollBy(0, document.querySelector('lf-trace .lf-trace-image-viewport')"
         ".getBoundingClientRect().top - 160)"
@@ -701,8 +649,6 @@ def test_the_input_an_image_shows_is_marked_on_it_and_on_the_timeline(browser, s
 
 
 def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, serve):
-    """The recording the chooser shows stands where the one it replaced stood, and the
-    comparison ends at its foot. On a short phone the chooser stays in reach."""
     url = serve(named_source("playwright-paired-results"), packages=("playwright",))
     user = open_page(browser, url)
     pair = user.locator("lf-trace-compare")
@@ -718,7 +664,6 @@ def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, ser
     switch(user, "After")
     expect(user.locator("#paired-after")).to_be_visible()
     wait_until_ready(user)
-    # Firefox reads a box through float32, a hundred-thousandth of a pixel off.
     assert [foot, *shown()] == pytest.approx([0, top, 0], abs=0.01)
 
     resized(user, 320, 520)
@@ -737,8 +682,6 @@ def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, ser
 
 
 def test_trace_render_check_restores_the_zoomed_time_window(browser, serve):
-    """A zoomed timeline offers no clipped control, and reading it moves nothing. The
-    capture fits its resized canvas before that update paints."""
     context = browser.new_context(viewport={"width": 480, "height": 520})
     user = open_page(browser, serve(named_source(GALLERY)), context=context)
     widget = user.locator("lf-trace")
@@ -776,8 +719,6 @@ def test_trace_render_check_restores_the_zoomed_time_window(browser, serve):
 def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
     browser, serve
 ):
-    """Going to a comment on a capture of the recording a comparison hides shows that
-    recording, which can draw the capture only once it has a box to draw it in."""
     record = recorded()
     image = next(image for image in record["images"] if image["kind"] == "checkpoint")
     key = part(record, "image", image["id"])
@@ -795,7 +736,6 @@ def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
     )
     user = open_page(browser, url)
     after = user.locator("#after")
-    # The hidden recording was shown before, and stands on another capture.
     switch(user, "After")
     timeline_of(after).press("End")
     expect(after.locator(f'img[data-lf-datum="{key}"]')).to_have_count(0)
@@ -810,7 +750,6 @@ def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
 
 
 def recording_names(page):
-    """The name each recording of the page's comparison draws over itself."""
     return page.locator("lf-trace-compare lf-trace").evaluate_all(
         "traces => traces.map((trace) => getComputedStyle(trace, '::before').content)"
     )
@@ -819,9 +758,6 @@ def recording_names(page):
 def test_paper_and_an_exported_file_show_every_recording_by_name(
     browser, serve, tmp_path
 ):
-    """Neither paper nor the default export, which has no script, can switch recordings,
-    so each shows them all, laid out as on screen, under the name the live page's chooser
-    says: a recording inside a figure and one named by its source alone included."""
     url = trace_page(
         serve,
         compared(
@@ -854,9 +790,6 @@ def test_paper_and_an_exported_file_show_every_recording_by_name(
 
 
 def test_a_capture_replaces_the_last_without_a_blank_frame(browser, serve):
-    """A capture still on its way leaves the last one standing, with its comment
-    coordinate, while the readouts say where the user went; leaving it for another drops
-    it. Reading the point's details in the meantime moves nothing."""
     record = recorded()
     frames = [image for image in record["images"] if image["kind"] == "frame"]
     target = part(record, "image", frames[-1]["id"])

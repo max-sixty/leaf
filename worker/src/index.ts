@@ -227,8 +227,8 @@ export class VisitorSession extends DurableObject<Env> {
   /** Stop the container once `CONTAINER_IDLE_MS` have passed since the last `stay`. A tab
    * in front holds a request for news, so its object is never inactive. */
   async alarm(): Promise<void> {
-    const container = this.ctx.container!;
-    if (container.running)
+    const { container } = this.ctx;
+    if (container?.running)
       await this.ctx.blockConcurrencyWhile(() => container.destroy());
   }
 

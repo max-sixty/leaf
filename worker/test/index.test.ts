@@ -429,10 +429,10 @@ describe("product-site delivery", () => {
     expect(await response.text()).toBe("Lost the container's connection: reset");
   });
 
-  it("refuses an invalid namespace object ID before starting a sample container", async () => {
+  it("refuses an object ID of another class, or of none, before starting a sample container", async () => {
     const pages = {
       idFromString: vi.fn(() => {
-        throw new TypeError("invalid Durable Object ID");
+        throw new TypeError("Durable Object ID is not valid for this namespace.");
       }),
       get: vi.fn(),
     };
@@ -2719,52 +2719,70 @@ describe("website page agent", () => {
     }
   });
 
-  it.each([
-    ["", VisitorSession],
-    [" from the class it replaced", LeafSession],
-  ])(
-    "leaves a record another protocol wrote alone, and says the site is being updated%s",
-    async (_, Session) => {
-      const { storage, close } = sqliteStorage();
-      try {
-        const ctx = sessionContext(storage);
-        const session = new Session(ctx as never, environment());
-        const edge = environment();
-        const earlier = `${PROTOCOL - 1}.${STORE_FORMAT}`;
-        Object.assign(edge, {
-          ASSETS: {
-            fetch: async () => Response.json({ ...MANIFEST, scope: earlier }),
-          } as unknown as Fetcher,
-        });
-        getByName.mockReturnValue(session as never);
-        const ask = (path: string, init: RequestInit = {}) =>
-          worker.fetch(
-            new Request(`https://leaf.page/examples/triage-board/${path}`, {
-              ...init,
-              headers: {
-                Cookie: `__Host-leaf-page=${"0e".repeat(16)}; ${activeMarker("/examples/triage-board", earlier)}`,
-              },
-            }),
-            edge,
-            executionContext(),
-          );
-        const opened = await ask("");
-        expect(opened.status).toBe(503);
-        expect(opened.headers.get("Refresh")).toBe("2");
-        expect(await opened.text()).toContain("leaf.page is being updated.");
-        expect(opened.headers.get("Set-Cookie")).toBeNull();
-        const sent = await ask("api/event", { method: "POST", body: "{}" });
-        expect(sent.status).toBe(503);
-        // A page the visitor's new object gave them loads its files through this edge too.
-        const file = `/_leaf-release/${RELEASE}/examples--triage-board/leaf.js`;
-        const held = await session.fetch(new Request(`https://leaf.page${file}`));
-        expect(held.headers.get("Leaf-Release")).toBe(RELEASE);
-        expect(ctx.container.start).not.toHaveBeenCalled();
-      } finally {
-        close();
-      }
-    },
-  );
+  it("leaves a record another protocol wrote alone, and says the site is being updated", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const ctx = sessionContext(storage);
+      const session = new VisitorSession(ctx as never, environment());
+      const edge = environment();
+      const earlier = `${PROTOCOL - 1}.${STORE_FORMAT}`;
+      Object.assign(edge, {
+        ASSETS: {
+          fetch: async () => Response.json({ ...MANIFEST, scope: earlier }),
+        } as unknown as Fetcher,
+      });
+      getByName.mockReturnValue(session as never);
+      const ask = (path: string, init: RequestInit = {}) =>
+        worker.fetch(
+          new Request(`https://leaf.page/examples/triage-board/${path}`, {
+            ...init,
+            headers: {
+              Cookie: `__Host-leaf-page=${"0e".repeat(16)}; ${activeMarker("/examples/triage-board", earlier)}`,
+            },
+          }),
+          edge,
+          executionContext(),
+        );
+      const opened = await ask("");
+      expect(opened.status).toBe(503);
+      expect(opened.headers.get("Refresh")).toBe("2");
+      expect(await opened.text()).toContain("leaf.page is being updated.");
+      expect(opened.headers.get("Set-Cookie")).toBeNull();
+      const sent = await ask("api/event", { method: "POST", body: "{}" });
+      expect(sent.status).toBe(503);
+      expect(ctx.container.start).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
+  it("answers an edge still on the version before from the class it asks", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      // The deploy gives this class no container.
+      const ctx = { ...sessionContext(storage), container: undefined };
+      const session = new LeafSession(ctx as never, environment());
+      const board = "https://leaf.page/examples/triage-board/";
+      const sent = await session.fetch(
+        new Request(`${board}api/event`, {
+          method: "POST",
+          headers: { "Leaf-Record-Scope": `${PROTOCOL - 1}.${STORE_FORMAT}` },
+          body: "{}",
+        }),
+      );
+      expect(sent.status).toBe(503);
+      expect(await sent.text()).toContain("leaf.page is being updated.");
+      const sample = `${board}api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
+      expect((await session.fetch(new Request(sample))).status).toBe(404);
+      // A page the visitor's new object gave them loads its files through that edge too.
+      const file = `https://leaf.page/_leaf-release/${RELEASE}/examples--triage-board/leaf.js`;
+      const held = await session.fetch(new Request(file));
+      expect(held.headers.get("Leaf-Release")).toBe(RELEASE);
+      await session.alarm();
+    } finally {
+      close();
+    }
+  });
 
   it("stops the container ten minutes after its visitor last did something, whatever their tab asks for", async () => {
     const { storage, close } = sqliteStorage();
@@ -3870,29 +3888,6 @@ describe("a deploy's first two minutes", () => {
       expect(getByName).not.toHaveBeenCalled();
     },
   );
-
-  it("refuses a live sample of a class this one replaced, whichever release its tab names", async () => {
-    const env = uploadEnvironment();
-    const get = vi.fn();
-    env.PAGES = {
-      // As workerd answers another class's object ID.
-      idFromString: () => {
-        throw new TypeError("Durable Object ID is not valid for this namespace.");
-      },
-      get,
-    } as never;
-    const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
-    for (const seconds of [0, 119, 3600]) {
-      afterUpload(seconds);
-      for (const named of ["", REPLACED, RELEASE])
-        for (const path of [sample, `${sample}api/state`]) {
-          const answer = await ask(env, path, { "Leaf-Release": named });
-          expect(answer.status).toBe(404);
-          expect(await answer.text()).toBe("not found");
-        }
-    }
-    expect(get).not.toHaveBeenCalled();
-  });
 
   it("sends an old tab's request to an object of the deployed scope alone", async () => {
     const scope = `${PROTOCOL - 1}.${STORE_FORMAT}`;

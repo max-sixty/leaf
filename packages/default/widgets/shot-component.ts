@@ -38,19 +38,22 @@
  * keeps each choice that differs from where the pair opens (the `inspection` member,
  * extending-leaf.md, "Where a widget keeps its state"), so a shot that mounts again, as one
  * in a thread view the user closes and opens again does, or after a reload, opens as
- * they left it, and follows the author's `view` until the reader picks another.
+ * they left it, and follows the author's `view` and `outlines` until the reader picks
+ * otherwise.
  *
  * Images and their source-coordinate marks share one clipped plane. Cropping moves
  * that plane, including pixel masks, rather than having each renderer reinterpret
- * the focus rectangle. Pixel comparison runs on demand, one comparison at a time and
- * a frame apart, so a page of shots stays responsive. Masks are computed only while
- * Pixels shows, and change outlines only while Outline changes is on outside Pixels.
+ * the focus rectangle. Pixel comparison runs on demand, one comparison at a time, each
+ * once the frames drawn before it have painted, so no picture waits for one. Masks are
+ * computed only while Pixels shows, and change outlines only while Outline changes is on
+ * outside Pixels.
  *
- * A pair opens in the view its `view` attribute names, Slider by default, unless the
- * reader chose another in this tab, and the reader chooses from there. The maintainer
- * chose to make it the author's setting, since each view shows a different kind of
- * change best and Slider's even split shows only one version of a change that sits in
- * one half of the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
+ * A pair opens in the view its `view` attribute names, Pair by default, with its changes
+ * outlined where it has `outlines`, unless the reader chose otherwise in this tab, and the
+ * reader chooses from there. The maintainer chose to make both the author's settings,
+ * since each view shows a different kind of change best, and chose Pair as the default,
+ * since Slider's even split shows only one version of a change that sits in one half of
+ * the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
  * `RadioGroup` (`radioGroup`) owns the view chooser. Pixels needs only the two images,
  * so it shows at once, and its mask follows.
  * The divider's exact position survives switching views.
@@ -238,7 +241,7 @@ let comparing = false;
 async function takeTurns() {
   comparing = true;
   while (turns.length) {
-    await new Promise<void>((resolve) => nextFrame(() => resolve()));
+    await new Promise<void>((resolve) => nextFrame(() => nextFrame(() => resolve())));
     await turns.shift()?.();
   }
   comparing = false;
@@ -520,13 +523,13 @@ type Choices = Required<Inspection>;
 // Where a pair opens before the reader chooses anything.
 const openingViewOf = (props: Props): typeof View.Type => {
   const raw = props.attrs?.view;
-  return isView(raw) ? raw : "slider";
+  return isView(raw) ? raw : "pair";
 };
 const opening = (props: Props): Choices => ({
   view: openingViewOf(props),
   scale: "fit",
   full: false,
-  outlines: false,
+  outlines: props.attrs?.outlines !== undefined,
   position: 50,
 });
 const decodeInspection = Schema.decodeUnknownOption(Inspection);

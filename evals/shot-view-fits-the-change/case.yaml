@@ -37,7 +37,7 @@ assert:
     value: |
       The page should show three before/after pairs in lf-shot elements: the toolbar
       icons, the settings layout and the token rename. A pair opens in the view its
-      `view` attribute names, or in slider where it has no `view`. Pass only if the
+      `view` attribute names, or in pair where it has no `view`. Pass only if the
       toolbar pair opens in slider, the settings pair opens in pair, and the
       token-rename pair opens in pixels. Fail if a pair is missing or opens in another
       view, and name each pair's view in the reason.

@@ -997,7 +997,9 @@ export function createMarginCard({
                 thread              ,
                 ownLine         ,
               ) {
-                const delivering = deliveringSizes();
+                // An arriving card fits itself at once, since the turn it opens at is
+                // scrolled to in this same measure.
+                const delivering = !active.arriving && deliveringSizes();
                 if (
                   delivering &&
                   card.style.getPropertyValue("width") !== layoutPx(room)

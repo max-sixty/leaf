@@ -94,6 +94,9 @@ they are in and the secondary controls named below.
 
 ### Controls are few and quiet
 
+- **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
+  second use would make unnecessary, and put no explanation ahead of what it explains,
+  even where first-time readers do better with them.
 - **A control takes only its own room.** It joins a line already there or a corner the
   surface's content leaves free, and never gets a strip, a row or padding of its own.
   The one exception is news the user has to act on while the words they are writing cover
@@ -118,8 +121,7 @@ through the page), an arrow key or a closing dialog, since the user asked to be 
 rather than what the control does. Touch has no hover, so what a task needs is on the
 page and never in a tooltip alone.
 
-- **No line explains a thing ahead of it.** Say it where the user points or presses: a
-  prefatory explanation is visual noise.
+- **What does need explaining is said where the user points or presses.**
 - **Show only what the target omits.** A tooltip never repeats words already in view. A
   drawing gets its name from `aria-label`, since the browser shows a `title` as a
   tooltip.

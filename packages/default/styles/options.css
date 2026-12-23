@@ -3,11 +3,11 @@
  * the field for an answer of the user's own; without it the markup still reads as a list of
  * alternatives.
  *
- * Which options take a press is read from what the view drew: a mark that takes one is
- * the part `press`, and a quoted group (`data-lf-exhibit`) and paper have none, so no
- * rule here asks where a group stands. A rule names an option's own parts and the
- * author's own children with a child selector, so it misses a question nested in an
- * option. */
+ * Which options take a press is read from what the view drew: a mark whose whole option
+ * takes one is the part `press`, a mark that alone takes one is `circle`, and a quoted
+ * group (`data-lf-exhibit`) and paper have neither, so no rule here asks where a group
+ * stands. A rule names an option's own parts and the author's own children with a child
+ * selector, so it misses a question nested in an option. */
 
 /* Lengths of the option's own type, computed on it so parts set in another size read them:
  * its first line, on which the mark, the digit and a reference centre; the mark; and how
@@ -469,8 +469,8 @@ lf-options > [part~="write"] > [part~="circle"] {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
-  inline-size: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
-  block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad));
+  inline-size: calc(var(--lf-option-pad-inline) + var(--lf-option-mark));
+  block-size: calc(var(--lf-option-pad) + var(--lf-option-line));
 }
 /* The field for an answer the options don't hold: framed as the options are, its words
  * in their names' column, beside a mark that nothing fills until they are sent. They are

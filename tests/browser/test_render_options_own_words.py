@@ -246,7 +246,7 @@ def test_the_circle_beside_the_field_answers_with_the_words_in_it(
     for group, left in (("bracket", False), ("jobs", True)):
         group = page.locator(f"#{group}")
         field = text_field(group, name="Something else", exact=True)
-        circle = group.locator("[part~=circle]")
+        circle = group.locator("[part~=write] > [part~=circle]")
         press = circle.tap if phone else circle.click
         press()
         expect(field).to_be_focused()

@@ -3698,6 +3698,34 @@ def test_a_press_on_the_answer_a_single_choice_holds_leaves_it(browser, serve):
         assert picked_options(page, "some") == picked
 
 
+def test_a_tap_where_a_chosen_option_s_words_begin_leaves_it(iphone, serve):
+    """A phone gives a tap to a control a few pixels away, so the circle's press area
+    ends short of the words beside and below it."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Tapped words",
+                '<lf-group id="q"><h2 id="h">Which soup?</h2><lf-options id="soup">'
+                '<lf-option id="soup-a"><p>Leek and potato<br>with bread</p></lf-option>'
+                '<lf-option id="soup-b"><p>Tomato</p></lf-option>'
+                "</lf-options></lf-group>",
+            )
+        ),
+        context=iphone,
+    )
+    words = page.locator("#soup-a > p")
+    line = words.bounding_box()["height"] / 2
+    words.tap()
+    round_trip(page)
+    for row in (0.5, 1.5):
+        words.tap(position={"x": 4, "y": row * line})
+        round_trip(page)
+        assert picked_options(page, "soup") == "a"
+    page.locator("#soup-a > [part~=mark]").tap()
+    assert picked_options(page, "soup") == ""
+
+
 TWO_QUESTIONS_PAGE = leaf_page(
     "Double presses",
     "".join(

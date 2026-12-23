@@ -99,7 +99,6 @@ export {
   spanIn,
   settledAway,
   textNodesUnder,
-  readingParts,
 } from "./readings/passages.js";
 export { pageMatches } from "./readings/passage-search.js";
 export { shallowSigs } from "./records/projection/presentation.js";

@@ -1449,9 +1449,7 @@ test("asking what stands over many lines of one part reads none of its words aga
   freshVocabulary();
   const lines = Array.from({ length: 64 }, (_, i) => `<p id="l${i}">Line ${i}</p>`);
   document.body.innerHTML =
-    "<main><h1>Title</h1>" +
-    datum("doc", "<h2>Part</h2>" + lines.join("")) +
-    "</main>";
+    "<main><h1>Title</h1>" + datum("doc", "<h2>Part</h2>" + lines.join("")) + "</main>";
   const heading = document.querySelector("h2");
   documentOutline(document.body);
   let read = 0;

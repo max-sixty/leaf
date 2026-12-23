@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { inlineText } from "/runtime/lib/inline.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { widgetMetaAtom } from "/runtime/state/widget-output.js";
 
@@ -28,7 +29,9 @@ test("a choice names the picks its markup and its state hold, and none it can't 
   assert.equal(answerWords([], group, {}, readAtom), "No options selected");
   const typed = (...words) => ({ choose: { detail: { words } } });
   assert.equal(
-    answerWords(["ship-friday"], group, typed("Ship Monday", "or **never**"), readAtom),
+    inlineText(
+      answerWords(["ship-friday"], group, typed("Ship Monday", "or **never**"), readAtom),
+    ),
     "Ship Friday, Ship Monday, or never",
   );
   assert.equal(answerWords([], group, typed("Ship Monday"), readAtom), "Ship Monday");

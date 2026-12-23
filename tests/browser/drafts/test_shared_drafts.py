@@ -235,9 +235,8 @@ def test_one_shared_answer_is_recorded_once_across_tabs(browser, serve, one_user
     held = []
     first.route("**/api/event", lambda route: held.append(route))
     for tab in (first, second):
-        tab.locator("#jobs .lf-options-write").get_by_role(
-            "button", name="Add", exact=True
-        ).click()
+        tab.locator("#jobs .lf-options-write leaf-text").focus()
+        tab.keyboard.press("Enter")
         if tab is first:
             holding(first, held, 1, "the first tab's answer")
     round_trip(second)

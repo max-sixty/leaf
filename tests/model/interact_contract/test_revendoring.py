@@ -308,7 +308,6 @@ def test_revendoring_can_change_thread_widget_vocabulary(
 
     registry = vocabulary(page_dir)
     options = registry["lf-options"]
-    del options["verbs"]["choose"]["words"]
     options["verbs"]["decide"] = {
         "decides": True,
         "detail": {

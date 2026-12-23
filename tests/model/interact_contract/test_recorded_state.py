@@ -162,12 +162,13 @@ def test_recorded_effect_payloads_are_validated_at_admission(page_dir):
 
 @pytest.mark.parametrize("writer", ["user", "agent"])
 def test_attribute_records_admit_only_sets_of_owned_members(page_dir, writer):
-    """Both writers may clear or select authored/generated members, once each."""
+    """Both writers may clear or select members, once each."""
     registry = vocabulary(page_dir)
     options = registry["lf-options"]
     if writer == "agent":
         options.pop("awaits")
         options["verbs"]["choose"]["writer"] = "agent"
+        del options["verbs"]["choose"]["words"]
     registry_validation.validate_registry(registry, "test registry")
     page = ModelPage(
         '<lf-options id="owned" multiple>'
@@ -465,21 +466,6 @@ def test_a_widget_orders_its_own_members():
         AuthoredOrders.read(reading),
         page_reading(reading, events, 1).projection,
     ) == {"list": ["b", "a"]}
-
-
-def test_a_position_record_names_a_declared_container(page_dir):
-    """A container the layer doesn't declare is one no reader can find, so the check
-    refuses it."""
-    registry = vocabulary(page_dir)
-    registry["lf-board"]["verbs"]["move"]["record"]["within"] = "lf-nowhere"
-    declare_vocabulary(page_dir, registry)
-
-    status, findings = check_findings(page_dir)
-
-    assert status != 0
-    assert found(
-        findings, "record-within", "<lf-board>", verb="move", within="lf-nowhere"
-    )
 
 
 def test_a_container_belongs_to_the_nearest_widget_recording_positions():

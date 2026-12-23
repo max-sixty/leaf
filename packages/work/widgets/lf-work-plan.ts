@@ -206,7 +206,7 @@ const WorkPlan = Html.component({
                           .children(),
                       ),
                   ),
-                progressText(step),
+                h.bdi.children(progressText(step)),
               )
             : null,
           note
@@ -222,7 +222,7 @@ const WorkPlan = Html.component({
             ? h.span
                 .class("lf-plan-detail")
                 .children(
-                  progress,
+                  progress && h.bdi.children(progress),
                   progress && detail ? " · " : null,
                   drawInline(h, detail),
                 )

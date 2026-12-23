@@ -229,10 +229,12 @@ lf-option > [part~="mark"] {
   border-radius: 50%;
   font-size: 0;
 }
-lf-options[multiple] > lf-option > [part~="mark"] {
+lf-options[multiple] > lf-option > [part~="mark"],
+lf-options[multiple] > [part~="write"]::before {
   border-radius: var(--lf-r-s);
 }
-:is(lf-option > [part~="mark"], lf-options > [part~="write"])::before {
+lf-option > [part~="mark"]::before,
+lf-options > [part~="write"]::before {
   content: "";
   display: block;
   box-sizing: border-box;
@@ -252,8 +254,9 @@ lf-option > [part~="mark"] + * {
 lf-option > [part~="key"],
 lf-options > [part~="write"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
-  --lf-key-badge-size: var(--lf-option-mark);
-  inset-inline-start: var(--lf-option-pad-inline);
+  inset-inline-start: calc(
+    var(--lf-option-pad-inline) + (var(--lf-option-mark) - var(--lf-key-badge-size)) / 2
+  );
 }
 lf-option > [part~="key"]:not(:empty) + [part~="mark"],
 lf-options > [part~="write"]:has(> [part~="key"]:not(:empty))::before {
@@ -366,6 +369,7 @@ lf-option[selected] > [part~="key"] {
     font-weight: 600;
   }
   lf-option[selected]:not([label])::before {
+    float: inline-start;
     margin-inline-end: 0.4em;
   }
 }
@@ -491,9 +495,6 @@ lf-options > [part~="write"] {
     font: inherit;
   }
 }
-lf-options[multiple] > [part~="write"]::before {
-  border-radius: var(--lf-r-s);
-}
 /* Done ends a question that takes several answers. Its word clears its digit. */
 lf-options > [part~="done"] {
   justify-self: start;
@@ -504,8 +505,8 @@ lf-options > [part~="done"] {
 }
 
 /* `settled`: the decision is made, so the group is one line that opens onto its options
- * (controls.css, `.lf-fold`). Collapsed, an option is out of the grid's flow and holds no
- * room, and find in page and a link to it still reach it. Paper prints the options. */
+ * (controls.css, `.lf-fold`). Collapsed, an option is out of the grid's flow, so it
+ * leaves no gap either. Paper prints the options. */
 lf-options > [part~="settled"] {
   display: none;
   margin: 0;
@@ -518,15 +519,7 @@ lf-options > [part~="settled"] {
   lf-options > [part~="settled"] {
     display: flex;
   }
-  /* Being collapsed outranks a page's own padding and least height for its cards. */
   lf-option[hidden="until-found"] {
     position: absolute !important;
-    display: block !important;
-    inline-size: 0 !important;
-    block-size: 0 !important;
-    min-block-size: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    overflow: hidden;
   }
 }

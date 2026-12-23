@@ -150,12 +150,7 @@ def declared_event_error(event: dict, rec: dict, registry: dict):
     names a verb the event's own writer does not write."""
     kind = event["kind"]
     tag = rec["tag"]
-    entry = registry.get(tag)
-    if entry is None:
-        return Finding(
-            "undeclared-tag",
-            values={"kind": kind, "tag": tag, "widget": event["widget"]},
-        )
+    entry = registry.get(tag, {})
     named = {"kind": kind, "tag": tag, "verb": event["verb"]}
     spec = event_spec(entry, event)
     if spec is None:
@@ -226,18 +221,10 @@ def position_record_error(
     unit_id = event["detail"]["unit"]
     target_id = event["detail"]["value"]
     named = {"unit": unit_id, "destination": target_id}
-    unit = by_id.get(unit_id)
-    if unit is None:
-        return Finding("unknown-unit", values=named)
-
+    within = record["within"]
     target = by_id.get(target_id)
-    if target is None:
-        return Finding("unknown-destination", values=named)
-    named["found"] = target["tag"]
-    if target["tag"] != record["within"]:
-        return Finding(
-            "foreign-destination", values={**named, "within": record["within"]}
-        )
+    if target is None or target["tag"] != within:
+        return Finding("foreign-destination", values={**named, "within": within})
 
     def holder(node: dict):
         return projected_holders.get(node["attrs"].get("id"), node.get("holder"))
@@ -258,6 +245,7 @@ def position_record_error(
         != owner
     ):
         return Finding("foreign-unit", values=named)
+    unit = by_id[unit_id]
     if inside(target, unit):
         return Finding("nested-unit", values=named)
     # A part record repositions something inside its owning widget, so its
@@ -268,8 +256,11 @@ def position_record_error(
         != owner
     ):
         return Finding("outside-destination", values=named)
-    if target["tag"] not in (registry.get(unit["tag"]) or {}).get("owners", []):
-        return Finding("unowned-placement", values={**named, "unit_tag": unit["tag"]})
+    if within not in (registry.get(unit["tag"]) or {}).get("owners", []):
+        return Finding(
+            "unowned-placement",
+            values={**named, "within": within, "unit_tag": unit["tag"]},
+        )
     affected = (node for node in by_id.values() if inside(node, unit))
     if collisions := attribute_slot_errors(
         affected, by_id, registry, holders={**projected_holders, unit_id: target}
@@ -338,9 +329,7 @@ def datum_anchor_error(view, event: dict, page_by_id: dict, registry: dict):
         return None
     element = anchor["element"]
     named = {"source": source, "element": element}
-    rec = page_by_id.get(element)
-    if rec is None:
-        return Finding("datum-unknown-element", values=named)
+    rec = page_by_id.get(element, {"tag": None, "attrs": {}})
     entry = registry.get(rec["tag"]) or {}
     bindings = [
         spec
@@ -550,10 +539,7 @@ def admitting_registry(view, event: dict) -> dict:
     named = type(revision) is int and revision in set(revisions)
     if not named:
         revision = revisions[-1] if revisions else None
-    registry = view.registry(revision)
-    if registry is None:
-        raise EventRefused(Finding("no-registry"), event)
-    return registry
+    return view.registry(revision)
 
 
 def opens_on_newest(event: dict) -> bool:

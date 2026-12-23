@@ -402,6 +402,7 @@ def test_the_event_log_page_quotes_the_registry():
     explained = [
         '"choose": ',
         '"record": ',
+        '"words": ',
         '"answer": ',
         '"awaits": ',
         '"value": ',

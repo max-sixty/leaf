@@ -293,9 +293,9 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
     assert held, "the positive control did not hold the first state response"
     playground = page.locator("#notification-playground")
-    expect(playground.locator("aside")).to_be_visible()
+    expect(playground.locator("form")).to_be_visible()
     expect(playground.locator("lf-playground-preset").first).to_be_visible()
-    expect(playground.locator(".lf-playground-actions")).to_be_visible()
+    expect(playground.locator("[data-lf-playground-submit]")).to_be_visible()
     submit = playground.get_by_role("button", name="Create notification")
     expect(submit).to_be_disabled()
     expect(panel_field(page)).to_have_attribute("placeholder", LOADING)
@@ -570,7 +570,8 @@ def test_visual_comments_arrive_with_the_initialized_document(browser, serve):
 
 
 def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
-    """An invalid package inventory fails through the ordinary startup reporter."""
+    """An invalid package inventory fails through the ordinary startup reporter, and a
+    state answer that arrives afterwards doesn't stand for a page that started."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     with page.expect_console_message(
         predicate=lambda message: "page failed to start" in message.text
@@ -587,6 +588,9 @@ def test_invalid_visual_part_ids_report_the_package_error(browser, serve):
             ),
             wait_until="load",
         )
+    expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
+    panel_comment(serve.page_dir, "The agent's note", author="agent")
+    expect(page.locator(".lf-live")).to_contain_text("The agent's note")
     expect(panel_field(page)).to_have_attribute("placeholder", re.compile("reload"))
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
     consume_browser_errors(page, "Visual part 1 has no single-token id")
@@ -1232,7 +1236,7 @@ def test_a_reload_after_a_form_reset_keeps_the_reset(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(tick).to_be_checked()
-    page.get_by_role("button", name="Reset").click()
+    page.get_by_role("button", name="Reset", exact=True).click()
     expect(tick).not_to_be_checked()
     page.reload()
     wait_until_ready(page)
@@ -2495,20 +2499,26 @@ def test_a_tab_reloads_into_the_runtime_its_restarted_server_runs(browser, serve
     assert page.evaluate("() => window.lfSameDocument") is None
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_tab_reloads_into_a_page_made_again_in_its_place(
-    browser, serve, initialized_page, monkeypatch
+    request, serve, initialized_page, monkeypatch, engine
 ):
     """A page this Leaf can't read is made again at its own address, from its first
     revision (`refusals.PageUnreadable`). A tab left open on a later revision of the page
     that stood there reloads onto the new one by itself once the user leaves the box they
-    are typing in, with the words they hadn't sent still in it."""
+    are typing in, with the words they hadn't sent still in it, and a comment kept on a
+    passage sends from its own box."""
     url = serve(LONG_PAGE)
     page_dir, port = serve.page_dir, serve.servers[-1].port
     _publish(page_dir, 2, LONG_PAGE, "second")
-    page = open_page(browser, live_url(url))
+    page = open_page(request.getfixturevalue(engine), live_url(url))
     typed = "Words not sent yet."
     write(page_comment(page), typed)
     assert stored_draft_text(page, "general") == typed
+    passage = "On this passage, not sent either."
+    page.locator("#p3").click(click_count=3)
+    page.locator(".lf-response-control").click()
+    write(page.locator(".lf-anchored-comment-box-draft leaf-text"), passage)
 
     with restarting(page):
         serve.servers.pop().close()
@@ -2529,6 +2539,13 @@ def test_a_tab_reloads_into_a_page_made_again_in_its_place(
         page.evaluate("document.activeElement.blur()")
         expect(page.get_by_text("Made again.")).to_be_attached()
     expect(page_comment(page)).to_have_js_property("value", typed)
+    page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click()
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_have_js_property("value", passage)
+    with sending(page, "the kept comment"):
+        box.press("ControlOrMeta+Enter")
+    sent = [e for e in events_model.read_events(page_dir) if e["kind"] == "comment"]
+    assert [(e["text"], e["revision"]) for e in sent] == [(passage, 1)]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

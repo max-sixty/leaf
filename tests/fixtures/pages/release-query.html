@@ -7,18 +7,25 @@
       content="Choose releases for a report: add filters, check the matching rows, and ask the agent to build the query."
     />
     <style>
-      /* The playground's stage is taller than the explorer on a desktop window, so the
-         rows stand at the top rather than spread the stage's spare height between them. */
-      lf-release-query-explorer {
+      #query-filters {
+        flex: 1 1 100%;
         display: grid;
-        align-content: start;
-        gap: var(--lf-sp-3);
+        gap: var(--lf-sp-2);
         min-width: 0;
       }
 
       .query-rows {
         display: grid;
         gap: var(--lf-sp-2);
+      }
+
+      /* The playground's stage is taller than the results on a desktop window, so they
+         stand at the top rather than spread its spare height between them. */
+      #query-preview {
+        display: grid;
+        align-content: start;
+        gap: var(--lf-sp-3);
+        min-width: 0;
       }
 
       .query-toolbar,
@@ -52,7 +59,9 @@
         font: 600 var(--lf-t-6) / 1.2 var(--lf-sans);
       }
 
+      /* Level with the fields they act on, whose labels stand above. */
       .query-row-actions {
+        align-self: end;
         margin-inline-start: auto;
       }
 
@@ -63,8 +72,7 @@
       }
 
       /* A table on the stage takes the stage's width; its frame scrolls it when the
-         stage is narrower than its columns. Custom widgets render inside `[data-lf-gen]`,
-         where the theme's flow face stops, so the explorer styles its own table cells. */
+         stage is narrower than its columns. */
       .query-results {
         display: table;
         table-layout: fixed;
@@ -147,32 +155,254 @@
       <header><h1>Risky releases report</h1></header>
       <lf-group id="release-query-ask" label="Which releases should the report list?">
         <h2>Which releases should the report list?</h2>
-        <lf-playground
-          id="release-query-playground"
-          contract="data-explorer-values"
-          submit-label="Build query"
-        >
-          <aside>
+        <lf-playground id="release-query-playground" controls="top">
+          <form>
+            <fieldset>
+              <legend>Presets</legend>
+              <lf-playground-preset id="preset-up-to-4-results" label="Up to 4 results">
+                <lf-playground-setting for="limit" value="4"></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="preset-up-to-6-results" label="Up to 6 results">
+                <lf-playground-setting for="limit" value="6"></lf-playground-setting>
+              </lf-playground-preset>
+            </fieldset>
+
             <label id="limit"
               >Maximum results
               <input type="range" name="limit" min="1" max="6" value="4"
             /></label>
-          </aside>
-          <lf-playground-preset id="preset-up-to-4-results" label="Up to 4 results">
-            <lf-playground-setting for="limit" value="4"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="preset-up-to-6-results" label="Up to 6 results">
-            <lf-playground-setting for="limit" value="6"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-release-query-explorer
-            id="release-query-explorer"
-          ></lf-release-query-explorer>
-          <lf-playground-output id="release-query-instruction">
-            Implement the default release query in <code>release-report.sql</code> and
-            show the query plus its result-table test.
-          </lf-playground-output>
+            <!-- No control holds a list of filters, so a hidden field does, as JSON. The
+                 script below draws the rows from it and writes each edit back. -->
+            <input
+              type="hidden"
+              name="filters"
+              value='[{"id":1,"field":"region","operator":"is","value":"europe"},{"id":2,"field":"risk","operator":"above","value":"40"}]'
+            />
+            <div id="query-filters">
+              <div class="query-toolbar">
+                Releases must match every filter.
+                <button type="button" id="add-filter">Add filter</button>
+              </div>
+              <div class="query-rows" id="query-rows"></div>
+            </div>
+            <footer>
+              <lf-playground-output id="release-query-instruction">
+                Implement the release query in <code>release-report.sql</code>.
+                <span id="query-task"></span>. Return at most
+                <output for="limit"></output> matching releases in source order, and
+                show the query plus its result-table test.
+              </lf-playground-output>
+              <button>Build query</button>
+              <button type="reset">Reset</button>
+            </footer>
+          </form>
+          <div id="query-preview">
+            <p
+              class="query-result-count"
+              id="query-result-count"
+              aria-live="polite"
+            ></p>
+            <div class="query-table-frame">
+              <table class="query-results">
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Region</th>
+                    <th align="right">Risk</th>
+                    <th>Owner</th>
+                  </tr>
+                </thead>
+                <tbody id="query-results"></tbody>
+              </table>
+            </div>
+          </div>
         </lf-playground>
       </lf-group>
     </main>
+    <template id="query-row">
+      <div class="query-row" role="group">
+        <label
+          >Field
+          <select data-part="field">
+            <option value="region">Region</option>
+            <option value="risk">Risk</option>
+            <option value="owner">Owner</option>
+          </select></label
+        >
+        <label
+          >Operator
+          <select data-part="operator">
+            <option value="is">is</option>
+            <option value="above">is above</option>
+            <option value="contains">contains</option>
+          </select></label
+        >
+        <label class="query-value">Value <input type="text" data-part="value" /></label>
+        <div class="query-row-actions">
+          <button type="button" data-act="up">Move up</button>
+          <button type="button" data-act="down">Move down</button>
+          <button type="button" data-act="remove">Remove</button>
+        </div>
+      </div>
+    </template>
+    <script type="module">
+      const RELEASES = [
+        { service: "Checkout", region: "europe", risk: 72, owner: "payments" },
+        { service: "Catalog", region: "europe", risk: 31, owner: "discovery" },
+        { service: "Ledger", region: "americas", risk: 84, owner: "payments" },
+        { service: "Search", region: "asia", risk: 46, owner: "discovery" },
+        { service: "Fraud", region: "europe", risk: 91, owner: "risk" },
+        { service: "Identity", region: "americas", risk: 38, owner: "platform" },
+      ];
+      const byId = (id) => document.getElementById(id);
+      const playground = () => byId("release-query-playground");
+      const field = (name) =>
+        playground().getAttribute(`data-lf-playground-field-${name}`);
+      const filters = () => JSON.parse(field("filters"));
+
+      // An edit is an ordinary input event on the field, so the playground records it,
+      // and Undo, Reset and Build query treat the filters as they do the slider.
+      function save(next) {
+        const input = playground().querySelector("[name=filters]");
+        input.value = JSON.stringify(next);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+
+      const matches = (release, { field, operator, value }) => {
+        const actual = String(release[field]).toLowerCase();
+        const wanted = value.toLowerCase();
+        if (operator === "above") return Number(actual) > Number(wanted);
+        return operator === "contains" ? actual.includes(wanted) : actual === wanted;
+      };
+
+      function rowOf(filter) {
+        const id = `filter-${filter.id}`;
+        const standing = document.querySelector(`[data-filter-id="${id}"]`);
+        if (standing) return standing;
+        const row = byId("query-row").content.firstElementChild.cloneNode(true);
+        row.dataset.filterId = id;
+        return row;
+      }
+
+      // Write only what changed, so a screen reader hears no more than that.
+      const say = (node, words) => {
+        if (node.textContent !== words) node.textContent = words;
+      };
+      const mark = (node, name, value) => {
+        if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+      };
+
+      function draw() {
+        if (!playground()) return;
+        const wanted = filters();
+        const rows = wanted.map((filter, index) => {
+          const row = rowOf(filter);
+          mark(row, "aria-label", `Filter ${index + 1}`);
+          for (const part of row.querySelectorAll("[data-part]"))
+            if (part.value !== filter[part.dataset.part])
+              part.value = filter[part.dataset.part];
+          const last = index === wanted.length - 1;
+          mark(row.querySelector("[data-act=up]"), "aria-disabled", String(!index));
+          mark(row.querySelector("[data-act=down]"), "aria-disabled", String(last));
+          return row;
+        });
+        // Rows that stand in place keep their caret and typing history; moving the
+        // others around them leaves the one the reader is in alone.
+        const box = byId("query-rows");
+        const held = rows.find((row) => row.contains(document.activeElement));
+        for (const row of [...box.children]) if (!rows.includes(row)) row.remove();
+        const moved = rows.some((row, index) => box.children[index] !== row);
+        if (moved && held?.isConnected) {
+          const at = rows.indexOf(held);
+          held.before(...rows.slice(0, at));
+          held.after(...rows.slice(at + 1));
+        } else if (moved) box.replaceChildren(...rows);
+
+        const found = RELEASES.filter((release) =>
+          wanted.every((filter) => matches(release, filter)),
+        ).slice(0, Number(field("limit")));
+        say(
+          byId("query-result-count"),
+          `${found.length} ${found.length === 1 ? "release" : "releases"} shown`,
+        );
+        const results = byId("query-results").cloneNode();
+        results.append(
+          ...found.map(({ service, region, risk, owner }) => {
+            const row = document.createElement("tr");
+            row.id = `release-${service.toLowerCase()}`;
+            for (const value of [service, region, risk, owner])
+              row.insertCell().textContent = value;
+            row.cells[2].align = "right";
+            return row;
+          }),
+        );
+        if (!results.isEqualNode(byId("query-results")))
+          byId("query-results").replaceChildren(...results.children);
+        const conditions = wanted.map((each) =>
+          [each.field, each.operator, each.value].join(" "),
+        );
+        say(
+          byId("query-task"),
+          conditions.length
+            ? `Require ${conditions.join(" and ")}`
+            : "Apply no filters",
+        );
+      }
+
+      const rowIn = (target) => target.closest?.(".query-row");
+      const idOf = (row) => Number(row.dataset.filterId.split("-")[1]);
+      const valueIn = (row) => row?.querySelector("[data-part=value]");
+
+      document.body.addEventListener("input", ({ target }) => {
+        const row = rowIn(target);
+        if (!row) return;
+        const { part } = target.dataset;
+        save(
+          filters().map((each) =>
+            each.id === idOf(row) ? { ...each, [part]: target.value } : each,
+          ),
+        );
+      });
+
+      document.body.addEventListener("click", ({ target }) => {
+        const list = filters();
+        if (target.closest("#add-filter")) {
+          const id = Math.max(0, ...list.map((each) => each.id)) + 1;
+          save([...list, { id, field: "owner", operator: "is", value: "platform" }]);
+          return focusWhenDrawn(() => valueIn(byId("query-rows").lastElementChild));
+        }
+        const act = target.closest("[data-act]");
+        if (!act || act.getAttribute("aria-disabled") === "true") return;
+        const at = list.findIndex((each) => each.id === idOf(rowIn(act)));
+        const [moved] = list.splice(at, 1);
+        if (act.dataset.act === "remove") {
+          rowIn(act).remove();
+          save(list);
+          return focusWhenDrawn(
+            () =>
+              valueIn(byId("query-rows").children[Math.min(at, list.length - 1)]) ??
+              byId("add-filter"),
+          );
+        }
+        list.splice(at + (act.dataset.act === "up" ? -1 : 1), 0, moved);
+        save(list);
+      });
+
+      // Focus what an edit draws, once it has.
+      let focusNext = null;
+      const focusWhenDrawn = (find) => (focusNext = find);
+
+      const observer = new MutationObserver(() => {
+        draw();
+        focusNext?.()?.focus();
+        focusNext = null;
+      });
+      document.addEventListener("lf-page-interface", () => {
+        observer.disconnect();
+        if (!playground()) return;
+        observer.observe(playground(), { attributes: true });
+        draw();
+      });
+    </script>
   </body>
 </html>

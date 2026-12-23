@@ -329,7 +329,7 @@ def test_package_install_replaces_a_name_without_changing_held_readers(
     assert layer_3 is not None
     theme = selected_layer(layer_3, page).files["/theme.css"].decode()
     assert "lf-installed { color: purple; }" in theme
-    (source / "overrides.css").write_text(".bad { color red; }\n")
+    (source / "overrides.css").write_text(".bad { color: red; } }\n")
     refused = runner.invoke(cli_model.cli, ["package", "install", str(source)])
     assert refused.exit_code != 0 and "syntax error" in refused.output
     assert layer_model.named_package(name) == current

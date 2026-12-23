@@ -11,7 +11,6 @@ import {
   Options,
   ReachField,
   ReturnWords,
-  SendWords,
 } from "../../packages/default/widgets/lf-options.js";
 
 /** @param {string} id @param {string} label @param {string} [value] */
@@ -112,17 +111,10 @@ test("dropping one of several names the option dropped", () =>
 
 const GROUP = "ship-or-hold";
 
-/** Sends `text` from the field, as the draft's generation `attempt`.
- *  @param {any} s @param {string} text */
-const send = (s, text, attempt = "a".repeat(32)) =>
-  s
-    .send({ _tag: "RequestedSend", text })
-    .expectExact(SendWords.make({ group: GROUP, text }))
-    .resolve(SendWords, { _tag: "Sent", text, attempt });
-
 test("words sent on a question taking one answer replace the pick, and a pick the words", () => {
   tell({ state: reading(["ship"], {}, ["Neither"]) }, (s) =>
-    send(s, "Ship half")
+    s
+      .send({ _tag: "Sent", text: "Ship half", attempt: "a".repeat(32) })
       .expectExact(chose([], "Answered “Ship half”", ["Ship half"], "a".repeat(32)))
       .resolve(RecordAction, Component.noop),
   );
@@ -137,7 +129,8 @@ test("words sent on a question taking one answer replace the pick, and a pick th
 test("words sent on a question taking several stand beside its picks and earlier words", () => {
   const state = reading(["ship"], {}, ["Ask Ana", "Ask Ben"]);
   tell({ multiple: true, state }, (s) =>
-    send(s, "Ask Ana")
+    s
+      .send({ _tag: "Sent", text: "Ask Ana", attempt: "a".repeat(32) })
       .expectExact(
         chose(["ship"], "Answered “Ask Ana”", ["Ask Ben", "Ask Ana"], "a".repeat(32)),
       )

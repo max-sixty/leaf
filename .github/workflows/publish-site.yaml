@@ -64,6 +64,7 @@ jobs:
     environment: release
     permissions:
       contents: read
+      actions: read
 
     steps:
       - name: 📂 Checkout code
@@ -102,14 +103,26 @@ jobs:
       # Saved before the deploy, so a release that goes live has its files here even where
       # a later push cancels this run.
       - name: Pack this release's files
+        continue-on-error: true
         run: tar --zstd -cf .tmp/site-assets.tar.zst -C .tmp/site-assets .
       - name: Save them for the next deploy
         uses: actions/upload-artifact@v7
         continue-on-error: true
+        timeout-minutes: 5
         with:
           name: site-assets-${{ env.LEAF_SITE_RELEASE }}
           path: .tmp/site-assets.tar.zst
           compression-level: 0
+
+      # Where this fails, the deploy goes out without the live release's files and opens at
+      # once, and the last step fails the run.
+      - name: Carry the live release's files
+        id: carry
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run leaf-dev site carry
 
       - name: Deploy public Leaf pages
         working-directory: worker
@@ -131,3 +144,9 @@ jobs:
           release=$(jq --raw-output .release .tmp/site/_leaf/site.json)
           uv run leaf-dev site verify --release "$release" --wait 900
           uv run leaf-dev journey run https://leaf.page --release "$release"
+
+      - name: Report a deploy that carried no release
+        if: ${{ !cancelled() && steps.carry.outcome == 'failure' }}
+        run: |
+          echo "::error::This deploy went out without the live release's files, so visitors who arrived during it could be left on a page that couldn't start. The step that carries them says why."
+          exit 1

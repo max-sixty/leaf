@@ -682,6 +682,7 @@ export const Motion = Html.component({
               .attr("part", "controls")
               .attr("role", "group")
               .attr("aria-label", label)
+              .attr("dir", "ltr")
               .children(
                 actionPress(
                   h,

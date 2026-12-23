@@ -19,6 +19,8 @@ from render_harness import (
     command_reference_rows,
     consume_browser_errors,
     expect_preview_words,
+    hold_routes,
+    holding,
     http_error_console,
     is_problem,
     leaf_page,
@@ -434,6 +436,7 @@ def seated_thread(
     annotations="overlay",
     line=SEAT_LINE,
     patch=SEAT_DIFF,
+    words=SEAT_WORDS,
 ):
     """A thread of `messages` turns on a page seat (`task`, `verdict`) or on a diff
     `line` of `patch` (`diff`, drawn inside the widget's shadow tree), and the page's
@@ -461,7 +464,7 @@ def seated_thread(
             "kind": "comment",
             "author": "user",
             "revision": 1,
-            "text": "Opening remark. " + SEAT_WORDS,
+            "text": "Opening remark. " + words,
             "anchor": anchor,
         },
     )["id"]
@@ -923,6 +926,132 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     expect(box).to_have_js_property("value", "Half a thought more")
     page.keyboard.press("ControlOrMeta+z")
     expect(box).to_have_js_property("value", "Half a thought")
+
+
+def test_a_rewrite_goes_with_its_thread_off_the_diff_and_back(browser, serve):
+    """The user rewrites their message on the diff line as a patch takes its thread to
+    the margin card, and again as the next brings it back to the line. They go on at
+    the same caret each time."""
+    url, root = seated_thread(serve, "diff", 1)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    drawn = f'.lf-page-thread[data-lf-thread="{root}"] .lf-msg-editor leaf-text'
+    seat = page.locator(f"lf-diff {drawn}")
+    card = page.locator(f".lf-margin-preview {drawn}")
+    message = page.locator(f'lf-diff .lf-msg[data-lf-message="{root}"] .lf-msg-text')
+    message.scroll_into_view_if_needed()
+    message.dblclick()
+    expect(seat).to_be_focused()
+    write(seat, "Half thought")
+    seat.evaluate("box => box.setSelectionRange(4, 4)")
+
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    )
+    told(page)
+    expect(card).to_be_focused()
+    page.keyboard.type(" a")
+    expect(card).to_have_js_property("value", "Half a thought")
+
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    told(page)
+    expect(seat).to_be_focused()
+    page.keyboard.type(" new")
+    expect(seat).to_have_js_property("value", "Half a new thought")
+
+
+def test_a_user_on_discard_of_an_unchanged_edit_goes_with_it_off_the_diff(
+    browser, serve
+):
+    """The user opens an edit on the diff line and, before changing a word, stands on
+    its Discard as a patch takes the thread to its margin card. The edit goes along
+    with them on its Discard."""
+    url, root = seated_thread(serve, "diff", 1)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    message = page.locator(f'lf-diff .lf-msg[data-lf-message="{root}"]')
+    message.scroll_into_view_if_needed()
+    message.locator(".lf-msg-text").dblclick()
+    expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    discard = message.get_by_role("button", name="Discard")
+    page.keyboard.press("Shift+Tab")
+    if not discard.evaluate("node => node.matches(':focus')"):
+        page.keyboard.press("Shift+Tab")
+    expect(discard).to_be_focused()
+
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    )
+    told(page)
+    card = page.locator(".lf-margin-preview")
+    expect(card.get_by_role("button", name="Discard")).to_be_focused()
+    expect(card.locator(".lf-msg-editor leaf-text")).to_be_visible()
+
+
+def test_a_patch_leaves_an_edit_in_the_panel_the_user_is_reading_beside(browser, serve):
+    """An edit stands open in the panel while the user is on a link of the same message
+    on its diff line. A patch that takes the line away leaves the edit in the panel,
+    its words as they typed them, and doesn't put them in it."""
+    url, root = seated_thread(
+        serve, "diff", 1, words="See [the plan](https://example.com/plan)."
+    )
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    thread = open_panel_thread(page, root)
+    thread.locator(".lf-msg-text").dblclick(position={"x": 5, "y": 5})
+    editor = thread.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    page.keyboard.press("End")
+    page.keyboard.type(" Mine")
+    words = editor.evaluate("box => box.value")
+    seat = page.locator(f'lf-diff .lf-msg[data-lf-message="{root}"]')
+    seat.scroll_into_view_if_needed()
+    seat.locator("a", has_text="the plan").focus()
+
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
+    )
+    told(page)
+    expect(seat).to_have_count(0)
+    rendered(page)
+    expect(editor).to_have_js_property("value", words)
+    expect(editor).not_to_be_focused()
+
+
+def test_a_user_who_moves_on_as_their_edit_moves_is_left_where_they_went(
+    browser, serve
+):
+    """A patch takes the thread the user is editing in off the diff, and they Tab away
+    before its card can stand. The card stands with their edit, and they stay where Tab
+    took them."""
+    url, root = seated_thread(serve, "diff", 1)
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    with hold_routes(context, "**/vendor/floating-ui.esm.js") as held:
+        page = open_page(browser, url, context=context, upgraded=False)
+        holding(page, held, 1, "the positioning module")
+        message = page.locator(f'lf-diff .lf-msg[data-lf-message="{root}"]')
+        message.scroll_into_view_if_needed()
+        message.locator(".lf-msg-text").dblclick()
+        expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+        page.keyboard.press("End")
+        page.keyboard.type(" Mine")
+        page_data_model.cmd_data_set(
+            serve.page_dir,
+            "review-patch",
+            SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n",
+        )
+        told(page)
+        card = page.locator(".lf-margin-preview")
+        expect(card.locator(".lf-msg-editor")).to_have_count(1)
+        page.keyboard.press("Tab")
+        went = page.locator(":focus")
+        expect(went).to_have_count(1)
+        name = went.get_attribute("aria-label")
+        held.pop(0).continue_()
+        expect(card).to_have_attribute("data-lf-thread-placement", re.compile(".+"))
+        rendered(page)
+        assert went.get_attribute("aria-label") == name
+        expect(card.locator(":focus")).to_have_count(0)
 
 
 def test_a_user_on_send_in_a_card_whose_thread_returns_to_the_diff_stays_on_send(

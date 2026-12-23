@@ -64,6 +64,7 @@ import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { onPressAway } from "../dom/press.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
@@ -109,7 +110,8 @@ import { THREAD, threadPart } from "./thread/selectors.js";
  *  an upload into it is about (transport/errors.js), what its box holds while that
  *  draft holds nothing (`blank`), and how it puts on its draft the pictures an upload
  *  brought, as a step of the box's history, showing the newest while the user's word on
- *  seeing it stands (`mayReveal`), with the press kept meanwhile (`send`). */
+ *  seeing it stands (`mayReveal`), with the press kept meanwhile (`send`), which lands
+ *  the user on its thread where they have done nothing since (`lands`). */
 
 
 
@@ -168,6 +170,8 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
+
+
 
 
 
@@ -570,7 +574,16 @@ export class EditorSessions extends Context.Service
               // where none stands, as once a card holding the box has closed, they go
               // on the draft the last box wrote, beside what it holds there.
               const field = presenting(session);
-              if (field) field.land(paths, mayReveal, pending.send);
+              const { send } = pending;
+              if (field)
+                field.land(
+                  paths,
+                  mayReveal,
+                  send && {
+                    alternate: send.alternate,
+                    lands: send.inputs === entryInputCount(),
+                  },
+                );
               else {
                 const held = session.last && drafted(session.last);
                 if (!held) return false;
@@ -591,7 +604,8 @@ export class EditorSessions extends Context.Service
       const keepSend = (key            , send                ) => {
         const session = live.get(key);
         if (!session?.upload) return;
-        session.upload.send = send;
+        session.upload.send =
+          send === null ? null : { alternate: send, inputs: entryInputCount() };
         publish(session);
       };
       const arrive = (key            ) => {
@@ -757,7 +771,7 @@ export class EditorSessions extends Context.Service
           return IDLE_SESSION;
         return {
           uploading: session.upload !== null,
-          send: session.upload?.send ?? null,
+          send: session.upload?.send?.alternate ?? null,
           dictation: {
             phase: now,
             status: dictation.loading

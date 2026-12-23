@@ -239,12 +239,16 @@ def test_a_reply_whose_thread_a_press_away_closes_is_not_sent(browser, serve, bo
         ("panel", "escape"),
         ("page", "escape"),
         ("page", "press away"),
+        ("comment", "scroll"),
+        ("card", "scroll"),
+        ("page", "scroll"),
     ],
 )
 def test_a_send_goes_while_the_user_reads_on_beside_its_box(browser, serve, box, act):
     """The user presses Send and goes on reading while the picture uploads, where the box
     stays: the message goes as the picture lands, and leaves the user's focus, the page's
-    scroll and the panel's view where they put them."""
+    scroll and the panel's view where they put them. A user who only scrolled is still in
+    the box, which a comment's send takes down."""
     page, field = BOXES[box](browser, serve)
     before = messages(serve)
     held, send = uploading(page, field)
@@ -254,9 +258,19 @@ def test_a_send_goes_while_the_user_reads_on_beside_its_box(browser, serve, box,
         page.keyboard.press("Escape")
     elif act == "tab back":
         page.keyboard.press("Shift+Tab")
+    elif act == "scroll":
+        page.evaluate(
+            """() => { window.scrolled = new Promise((resolve) =>
+              addEventListener("scrollend", resolve, { once: true })); }"""
+        )
+        page.mouse.move(8, 300)
+        page.mouse.wheel(0, 900)
+        page.evaluate("window.scrolled")
+        assert page.evaluate("scrollY") > 0
     else:
         page.locator("h1").first.click()
-    expect(field).not_to_be_focused()
+    if act != "scroll":
+        expect(field).not_to_be_focused()
     expect(send).to_have_attribute("aria-busy", "true")
     page.evaluate("window.readingAt = [document.activeElement, scrollY]")
     views = page.locator(".lf-fp-view").count()
@@ -269,7 +283,8 @@ def test_a_send_goes_while_the_user_reads_on_beside_its_box(browser, serve, box,
         """() => [document.activeElement === window.readingAt[0],
           window.readingAt[1], scrollY, document.activeElement.className]"""
     )
-    assert now[0] and now[1] == now[2], now
+    assert now[1] == now[2], now
+    assert now[0] or (box, act) == ("comment", "scroll"), now
     expect(page.locator(".lf-fp-view")).to_have_count(views)
     consume_browser_errors(page, result_of_the_send)
 

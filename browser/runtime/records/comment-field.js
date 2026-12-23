@@ -422,7 +422,11 @@ const FieldModel = Schema.Struct({
   // The draft a kept press sends (`Landed`), until its owner has saved it: a package's
   // owner reads the draft as it hears the send (extending-leaf.md, `WidgetField`).
   sends: Schema.NullOr(
-    Schema.Struct({ raw: Schema.String, alternate: Schema.Boolean }),
+    Schema.Struct({
+      raw: Schema.String,
+      alternate: Schema.Boolean,
+      lands: Schema.Boolean,
+    }),
   ),
 });
 
@@ -436,7 +440,9 @@ const FieldMessage = UiSchema.TaggedEnum({
   Landed: {
     paths: Schema.Array(Schema.String),
     reveal: Schema.Boolean,
-    send: Schema.NullOr(Schema.Boolean),
+    send: Schema.NullOr(
+      Schema.Struct({ alternate: Schema.Boolean, lands: Schema.Boolean }),
+    ),
   },
   // Taking back or redoing a step of the box's history changes its pictures from
   // `from` to `to` (`changePictures`).
@@ -464,7 +470,7 @@ const CommentFieldEvents = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },
   // A send of the draft: its words trimmed, the draft whole, whether the second send
   // asked for it, and whether it takes the user to its thread, as every send does but
-  // one kept for a picture while they went elsewhere.
+  // one kept for a picture while they went on to something else.
   RequestedSend: {
     text: Schema.String,
     raw: Schema.String,
@@ -1264,11 +1270,7 @@ const CommentFieldNoDeps = Html.component({
       const { arriving, sends } = $.model;
       if (sends?.raw === raw)
         return $.evolve({ own, sends: null }).emit(
-          CommentFieldEvents.RequestedSend({
-            ...sends,
-            text: raw.trim(),
-            lands: here || inBox,
-          }),
+          CommentFieldEvents.RequestedSend({ ...sends, text: raw.trim() }),
         );
       if (arriving === null || paths.length <= arriving)
         return own === $.model.own ? $ : $.evolve({ own });
@@ -1292,7 +1294,7 @@ const CommentFieldNoDeps = Html.component({
       const raw = writeAttachedMedia(text, after);
       const held = send === null || $.props.busy || $.reads.error !== null;
       return edited(shown, $.props, raw)
-        .evolve({ sends: held ? null : { raw, alternate: send } })
+        .evolve({ sends: held ? null : { raw, ...send } })
         .run(RecordPictures.make({ before, after }));
     },
     PutMedia: ($, { from, to }) => {

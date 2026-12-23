@@ -148,9 +148,11 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    script hides one, use `hidden="until-found"` and show it on `beforematch`.
 
    Take each choice with a plain `<form>` in the page's own design, with room for a condition
-   on it, written in the HTML rather than by a script. One element round it sends the answer to
-   you and keeps it for them, which nothing else on the page does, even where they ask for a
-   page that needs no server:
+   on it, written in the HTML rather than by a script. That includes a choice the page already
+   acts on, such as a date that changes the total or a size that changes a command to copy: the
+   control that tries it also records it. One element round the form sends the answer to you
+   and keeps it for them, which nothing else on the page does, even where they ask for a page
+   that needs no server:
 
    ```html
    <lf-playground id="store-ask" label="Which retry store should we build?">

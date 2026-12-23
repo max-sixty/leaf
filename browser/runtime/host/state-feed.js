@@ -128,7 +128,7 @@ function readStateEffectWith({
         // state decoding escapes so the caller retains the recovery boundary.
         const fetched = yield* executeHttp(
           config.pageUrl("api/state"),
-          { headers: serverClient.layerHeaders(heldHeaders(held)) },
+          { headers: serverClient.documentHeaders(heldHeaders(held)) },
           (res) =>
             Effect.gen(function* () {
               if (!serverClient.admitResponse(res))
@@ -486,11 +486,7 @@ export class StateFeed extends Context.Service                             ()(
                   if (!next.startRead) break;
                 }
               }).pipe(
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    if (slot.phase !== "idle") slot = { phase: "idle" };
-                  }),
-                ),
+                Effect.tapDefect(() => Effect.sync(() => (slot = { phase: "idle" }))),
               ),
             );
           };
@@ -596,7 +592,7 @@ export class StateFeed extends Context.Service                             ()(
             // mutates session state, abandons a request, or reschedules.
             const follow                       = streamHttp(
               config.pageUrl(path),
-              { headers: serverClient.layerHeaders() },
+              { headers: serverClient.documentHeaders() },
               admit,
             ).pipe(
               Stream.timeoutOrElse({
@@ -721,10 +717,17 @@ export class StateFeed extends Context.Service                             ()(
               ),
             );
             // A revision a hold kept out asks for a fresh read as its hold ends
-            // (features/version.js, `rereads`), which takes the read slot as any
-            // unconditional request does.
+            // (features/version.js, `rereads`). It takes the place of a read still out,
+            // so Open latest never waits on a slow answer to an earlier question.
             runRereads(
-              versions.rereads.pipe(Stream.runForEach(() => Effect.sync(item))),
+              versions.rereads.pipe(
+                Stream.runForEach(() =>
+                  Effect.sync(() => {
+                    slot = { phase: "in-flight", queued: null };
+                    runReadLoop();
+                  }),
+                ),
+              ),
             );
             listen();
           });

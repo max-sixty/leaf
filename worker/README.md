@@ -136,7 +136,13 @@ CLOUDFLARE_API_TOKEN=... OPENAI_API_KEY=... pnpm run deploy:dev
 ## Production deploy
 
 A push to `main` that changes the site runs `publish-site`; the workflow's `paths`
-list says which files count. To redeploy `main` without a new commit:
+list says which files count. Just before the deploy it adds the files of the release
+leaf.page answers as, which that release's own run saved as an artifact
+(`leaf-dev site carry`). The new version answers as that release for its first two
+minutes, while the upload reaches Cloudflare's edges, and holds both releases' files
+until the next deploy. If those files are missing, the deploy goes out without them,
+opens at once, and leaves most visitors who arrive during it on a page that couldn't
+start; its run then fails, saying so. To redeploy `main` without a new commit:
 
 ```sh
 gh workflow run publish-site.yaml --repo max-sixty/leaf --ref main
@@ -207,8 +213,10 @@ against the rate limits below.
 
 Revert the change on `main` and land the revert. The revert touches the same files, so
 its push runs `publish-site`, which deploys it as a new release through the same checks.
+A deploy reaches an open tab only once its visitor reloads or acts, and for its first two
+minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert moves the page
-protocol or the session store's format (`STORE_FORMAT`).
+protocol or the session store's format (`worker/src/store-format.json`).
 
 Do not use `wrangler rollback`. It reactivates an earlier Worker version without its
 Durable Object migrations, so a version from before a migration names a session class

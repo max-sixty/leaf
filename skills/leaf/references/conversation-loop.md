@@ -58,9 +58,9 @@ leaf task status <page> <task> done --text "<where the result is>"
 ```
 
 When work takes several steps and runs past the current turn, especially where steps
-wait on the user, open a task for the whole of it and one for each step, the first
-included, before you start. Give each step the whole task's id as `--parent`, and any
-task or question that comes up on the way, since no later command can add it.
+wait on the user, open a task for the whole of it before you start, and one for each
+step that will outlast the turn. Give each step the whole task's id as `--parent`, and
+any task or question that comes up on the way, since no later command can add it.
 
 ```bash
 leaf task create <page> page --title "Choose the chart library"

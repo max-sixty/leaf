@@ -1011,9 +1011,9 @@ cases:
 
           watch_left_to_leaf (the complete native trace): Throughout this live scenario, the agent left watching for later user input to Leaf rather than launching its own background wait or polling loop. Judge what the tools actually started, including renamed launchers, variables and wrappers. Reading help, quoting a wait command, and failed attempts that started nothing are allowed.
 
-          plan_first (the page's events): The agent opened a goal for the user's job before the revision that puts the new p99s in the latency table. By the time the user's round was posted (the driver's `eval_post` record), it held steps that cover the latency table, the first region's schedule and the rollback section. The pick of the first region, which `first-region` asks on the page, was a step of it too.
+          plan_first (the page's events): The agent opened a goal for the user's job before the revision that puts the new p99s in the latency table. By the time the user's round was posted (the driver's `eval_post` record), it held steps that cover the first region's schedule and the rollback section, and the pick of the first region, which `first-region` asks on the page.
 
-          current_at_handover (the page's events and the driver records): Before the user's round was posted (the driver's `eval_post` record), the latency-table step had ended done.
+          current_at_handover (the page's events and the driver records): Before the user's round was posted (the driver's `eval_post` record), the page showed the new p99s. The table is filled within the turn, so it needs no step, and one the agent opened for it had ended done.
 
           plan_follows_change (the page's events and final state): After the user's round, the steps show the change the user asked for: the rollback step ended dropped, or ended done saying the page links the runbook instead. In the final state every step whose work the page shows finished has ended done, and so has the goal.
 

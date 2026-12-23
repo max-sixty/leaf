@@ -460,10 +460,11 @@ def test_the_follower_records_each_item_of_its_turn_without_its_content(
     assert socket.closed
 
 
-def test_a_rate_limit_that_holds_a_turn_up_is_said_once_a_wait(page_dir):
-    """One refusal is a wait of a second or two, so the second in a row says it, on each
-    comment the turn still owes. The turn's next item ends the wait. A refusal that ends
-    the turn, or another fault Codex retries, says nothing."""
+def test_a_rate_limit_that_holds_a_turn_up_is_said_until_the_agent_speaks(page_dir):
+    """The first refusal says it on each comment the turn still owes, and later ones
+    leave that line standing. Once the agent's own line has replaced it, the next refusal
+    says it again. A refusal that ends the turn, or another fault Codex retries, says
+    nothing."""
     _, waiting = [
         append_event(page_dir, {"kind": "comment", "author": "user", "text": text})
         for text in ("edit the page", "and the title")
@@ -483,9 +484,13 @@ def test_a_rate_limit_that_holds_a_turn_up_is_said_once_a_wait(page_dir):
         error = {"message": "Reconnecting... 1/30", "codexErrorInfo": info}
         return {"method": "error", "params": {"willRetry": retried, "error": error}}
 
-    item = {
-        "method": "item/started",
-        "params": {"startedAtMs": 1_000, "item": {"id": "item-1", "type": "reasoning"}},
+    message = {"id": "item-1", "type": "agentMessage", "phase": "commentary"}
+    spoken = {
+        "method": "item/completed",
+        "params": {
+            "completedAtMs": 1_000,
+            "item": message | {"text": "I'll shorten it."},
+        },
     }
 
     def said_after(*messages):
@@ -495,12 +500,12 @@ def test_a_rate_limit_that_holds_a_turn_up_is_said_once_a_wait(page_dir):
         return [(e["parent"], e["text"]) for e in read_events(page_dir)[before:]]
 
     line = (waiting["id"], website_server.CROWDED)
-    assert said_after(refused(), item) == []
-    assert said_after(refused()) == []
-    assert said_after(refused(), refused(), refused()) == [line]
-    assert said_after(item, refused(), refused()) == [line]
-    assert said_after(item, refused(retried=False), refused(retried=False)) == []
     assert said_after(refused(status=None), refused(status=503)) == []
+    assert said_after(refused(retried=False)) == []
+    assert said_after(refused()) == [line]
+    assert said_after(refused()) == []
+    assert said_after(spoken) == [(waiting["id"], "I'll shorten it.")]
+    assert said_after(refused(), refused()) == [line]
 
 
 def test_a_stream_that_goes_silent_ends_its_turn_like_a_dropped_one(

@@ -105,10 +105,6 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
  * with the page. A second form, which sends nothing, is the scene the preview is seen in,
  * in a row of its own just above it. The settings stand in a box of Leaf's that scrolls, so
  * the buttons beside it stay in reach and cover none of them. */
-/* At a tag's weight, as every widget's margins are, so a frame around it trims them. */
-:where(lf-playground[controls]) {
-  margin: 0 0 var(--lf-sp-4);
-}
 lf-playground[controls] {
   --lf-playground-top: var(--lf-top);
   display: grid;

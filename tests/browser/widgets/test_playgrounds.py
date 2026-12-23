@@ -4022,6 +4022,7 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
             assert part.evaluate(UNCOVERED)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         # A setting the sentence holds past its fold is brought into view as it turns.
+        page.get_by_label("Setting 0", exact=True).focus()
         page.get_by_label("Setting 23", exact=True).press("ArrowRight")
         assert sentence.locator("output").last.evaluate(UNCOVERED)
     settings = form.locator(".lf-playground-settings")

@@ -1005,6 +1005,7 @@ export function createUndo({
         const event = next(get);
         return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
       },
+      foundBy: "Undo",
       value: (get) => {
         const event = next(get);
         return event ? ago(get, event.ts) : "";

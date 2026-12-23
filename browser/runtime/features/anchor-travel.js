@@ -846,7 +846,7 @@ function createAnchorTravel({
   ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
-    const destination = threadDestination(id, block);
+    const destination = threadDestination(id);
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.

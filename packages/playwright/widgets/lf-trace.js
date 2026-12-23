@@ -2713,6 +2713,7 @@ function draw(
           .children(
             h.div
               .class("lf-trace-heading")
+              .attr("dir", "ltr")
               .attr("hidden", trace ? undefined : "")
               .children(
                 h.div

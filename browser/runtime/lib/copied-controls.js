@@ -108,7 +108,7 @@ export function shutUnsent(event             )       {
  *  scripts, where the widget draws its controls again. */
 export function shutUnanswered({ target }       )       {
   const control = (target           ).closest             (
-    '[data-lf-awaits] [data-lf-offer][aria-disabled="true"]:not([data-lf-shut])',
+    '[data-lf-awaits] [aria-disabled="true"]:not([data-lf-shut])',
   );
   if (control) shut(control);
 }

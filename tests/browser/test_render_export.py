@@ -556,6 +556,8 @@ def test_a_control_that_only_a_script_answers_is_shut_and_says_why_in_a_copy(
     for _ in range(16):
         page.keyboard.press("Tab")
         focus = page.locator(":focus").last
+        # The reason moves with a transition of the control's.
+        page.evaluate("Promise.all(document.getAnimations().map((a) => a.finished))")
         said += says_why(page, focus)
         if focus.get_attribute("id") not in ("more", "edit", "top", "q", "search"):
             page.keyboard.press("Space")
@@ -623,6 +625,7 @@ def test_a_recorded_pick_can_t_be_changed_in_a_copy(browser, serve, tmp_path):
             "widget": "design",
             "verb": "tune",
             "detail": {"values": {"surface": "plain"}},
+            "answered": True,
         },
     )
     out = tmp_path / "copy.html"

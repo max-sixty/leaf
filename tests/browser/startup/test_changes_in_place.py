@@ -149,6 +149,7 @@ def test_a_change_walk_lands_on_its_change_when_a_scroll_lands_late(browser, ser
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="no-preference")
     compare_with(page, 1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     delta = page.locator("#d")
     page.keyboard.press("h")
     expect(delta).to_be_focused()

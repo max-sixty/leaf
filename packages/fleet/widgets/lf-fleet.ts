@@ -68,7 +68,14 @@
  * (`sessionsWithoutPage`), each as a session's row with nothing beneath. Ask for a
  * page, in its `···`, records the `ask` action naming the session, which asks for the
  * agent's attention as End session does: Fleet's agent messages that session to open a
- * page, or to load the Leaf update that lets Fleet read the page it has.
+ * page, or to load the Leaf update that lets Fleet read the page it has. Fleet reads
+ * only listings of its own Leaf's shape, so it can't tell which of the two a session
+ * needs, nor which of it and the session runs the older Leaf. A line in Leaf's words
+ * under the sessions (`renderSessionsNote`) says that one whose page runs a different
+ * Leaf from Fleet's stands there too, until whichever runs the older Leaf updates,
+ * which is often Fleet's own session. The line comes after the rows, since it answers
+ * a question a row raises, and on the page rather than in a tooltip, which touch never
+ * shows.
  *
  * Each of these draws as a row in the rail (`model.ts`, "What the user asks"). A
  * press on a listed page or session shows its result there at once, "End requested",
@@ -1410,6 +1417,22 @@ function renderUnpaged(
   );
 }
 
+/** Under the sessions without a page, in Leaf's words, why a session that holds a page
+ *  may stand among them, and what takes it out. */
+function renderSessionsNote(h: Html.H<FleetMessage>) {
+  return h.p
+    .class("lf-fleet-band-note")
+    .children(
+      h.span
+        .attr("data-lf-voice", "leaf")
+        .children(
+          "Also listed: sessions whose page runs a different Leaf from Fleet’s, until whichever is older updates, often Fleet’s own session (",
+          h.code.class("lf-fleet-band-command").children("/reload-plugins"),
+          " in Claude Code).",
+        ),
+    );
+}
+
 /** A request's row: what the user asked over how it stands, "Requested" until the agent
  *  answers and then the agent's words, which opens the thread holding the answer. */
 function renderRequest(
@@ -2450,6 +2473,7 @@ const Fleet = Html.component({
                 ),
               )
             : null,
+          section.open && section.sessions.length > 0 ? renderSessionsNote(h) : null,
         );
     };
 

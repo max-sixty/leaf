@@ -6,9 +6,8 @@ import test from "node:test";
 import {
   alignInlineText,
   alignText,
-  mergeEdits,
+  mergeSentences,
   sentenceUnits,
-  withEdits,
 } from "../../browser/runtime/lib/text-alignment.js";
 
 /** @param {import("../../browser/runtime/lib/text-alignment.ts").TextRun[]} runs */
@@ -94,46 +93,36 @@ test("every granularity is lossless, merges adjacent runs and caps large rewrite
   );
 });
 
-test("another writer's edits land beside the words the user changed and never on them", () => {
-  const was = "Hi all, prices go up. We put in a board. See you soon.";
-  const joined = (/** @type {string} */ now, /** @type {string} */ own) =>
-    withEdits(own, mergeEdits(was, now, own).edits);
-  const without = was.replace("We put in a board. ", "");
-  assert.equal(joined(without, was), without);
-  assert.equal(joined(without, `Hello. ${was} Jo`), `Hello. ${without} Jo`);
-  assert.equal(
-    joined(without, was.replace("a board", "a new board")),
-    was.replace("a board", "a new board"),
-  );
-  assert.equal(
-    joined(was.replace("up.", "up by ten."), was.replace("prices go up", "rent stays")),
-    was.replace("prices go up", "rent stays"),
-  );
-  assert.equal(joined(`${was} Bye.`, `${was} Jo`), `${was} Jo Bye.`);
-  assert.equal(joined(without, without), without);
-  assert.equal(joined(`${was} Bye.`, `${was} Bye. Jo`), `${was} Bye. Jo`);
-  // The user deletes the line both added, which stays deleted.
-  const both = mergeEdits(was, `${was} Bye.`, `${was} Bye.`);
-  assert.equal(both.was, `${was} Bye.`);
-  // Words added to a sentence change it, and a new sentence beside it doesn't.
-  const but = was.replace("We put", "But We put");
-  assert.equal(joined(without, but), but);
-  assert.equal(
-    joined(without, was.replace("We put", "New line. We put")),
-    without.replace("See you", "New line. See you"),
-  );
-  assert.equal(
-    mergeEdits("See you soon", "Call me later", "See you soon at the desk").edits
-      .length,
-    0,
-  );
-  const long = Array.from({ length: 1000 }, (_, i) => `Word${i}.`).join(" ");
-  const ends = long.replace("Word1. ", "").replace("Word990. ", "");
-  assert.equal(
-    withEdits(
-      long.replace("Word500", "mine"),
-      mergeEdits(long, ends, long.replace("Word500", "mine")).edits,
-    ),
-    ends.replace("Word500", "mine"),
-  );
+test("a merge keeps every sentence the user changed and takes the other writer's elsewhere", () => {
+  const was = "Hi all,\n\nPrices go up. We put in a board. See you soon.\n\nJo";
+  const out = was.replace("We put in a board. ", "");
+  const change = (/** @type {string} */ from, /** @type {string} */ to) =>
+    was.replace(from, to);
+  for (const [name, own, now, merged] of [
+    ["the user changed nothing", was, out, out],
+    ["the other changed nothing", out, was, out],
+    ["both made the same change", out, out, out],
+    [
+      "a sentence out beside one the user changed",
+      change("Prices go", "All prices go"),
+      out,
+      out.replace("Prices go", "All prices go"),
+    ],
+    [
+      "the user's sentence out",
+      change("a board", "a new board"),
+      out,
+      change("a board", "a new board"),
+    ],
+    [
+      "one sentence rewritten twice",
+      change("Prices go up", "Rent stays"),
+      change("up.", "up by ten."),
+      change("Prices go up", "Rent stays"),
+    ],
+    ["words added at one place", `${was} Bloggs`, `${was}\n\nBye.`, `${was} Bloggs\n\nBye.`],
+    ["a line each at one place", `${was}\n\nMine.`, `${was}\n\nBye.`, `${was}\n\nMine.\n\nBye.`],
+    ["one line both added", `${was}\n\nBye. Jo`, `${was}\n\nBye.`, `${was}\n\nBye. Jo`],
+  ])
+    assert.equal(mergeSentences(was, own, now), merged, name);
 });

@@ -27,7 +27,6 @@ const rest = {
   opened: null,
   held: null,
   submitted: null,
-  base: null,
   failed: false,
   confirming: false,
   typing: false,
@@ -61,7 +60,6 @@ const opened = {
   text: "Old words",
   opened: "Old words",
   held: "Old words",
-  base: "Old words",
 };
 
 /** The user types `text`, which starts the rest timer. */
@@ -219,7 +217,6 @@ test("a refused save shows Retry on the reopened editor until the user types", (
       text: "New words",
       opened: "New words",
       held: "New words",
-      base: "Old words",
       failed: true,
     });
     type(s, "New words.");
@@ -300,10 +297,7 @@ test("a toolbar press acts once, while its mark is live", () =>
     // Discard by pointer says so, for the fold back from the editor's room.
     s.send({ _tag: "PressedTool", tool: "cancel", pointer: true });
     assert.deepEqual(asked(), [
-      [
-        "DiscardDraftEdit",
-        { id: "plan", saved: "Old words", text: "Old words", pointer: true },
-      ],
+      ["DiscardDraftEdit", { id: "plan", saved: "Old words", pointer: true }],
     ]);
     s.resolve(s.pending[0].command, Component.noop);
   }));

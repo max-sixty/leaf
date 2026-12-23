@@ -1,7 +1,7 @@
 /* Lossless, language-aware alignment of whole-text states, which a block's inline
  * version comparison, suggested-edit emphasis and Markdown source mapping share. Each
  * caller renders the runs in its own surface. A text two writers changed at once merges
- * by the same alignment (`mergeEdits`). */
+ * by the same alignment (`mergeSentences`). */
 
 import { diffCleanupSemantic, diffMain } from "/vendor/diff-match-patch.esm.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
@@ -39,6 +39,7 @@ const TOKEN_BASE = 0x3001;
 const TOKEN_LIMIT = 0xd7ff - TOKEN_BASE;
 const NO_TIMEOUT = Object.freeze({ diffTimeout: 0 });
 
+type Units = { segment(text: string): Iterable<{ segment: string }> };
 export type TextRun = { kind: "same" | "delete" | "insert"; text: string };
 
 function wholeReplacement(before: string, after: string): TextRun[] {
@@ -115,7 +116,7 @@ function alignWords(
 export function alignText(
   before: string,
   after: string,
-  units: Intl.Segmenter = textUnits,
+  units: Units = textUnits,
   maxEditLength: number = MAX_EDIT_LENGTH,
 ): TextRun[] {
   const left = [...units.segment(before)].map((part) => part.segment);
@@ -168,19 +169,23 @@ export function alignInlineText(before: string, after: string) {
   return runs;
 }
 
-export type TextEdit = { from: number; to: number; insert: string };
+// Sentences with the space after each as a unit of its own, so adding or taking out a
+// sentence leaves the one before it unchanged.
+const mergeUnits: Units = {
+  segment: (text) =>
+    [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
+      segment
+        .split(/(\s+)$/)
+        .filter(Boolean)
+        .map((part) => ({ segment: part })),
+    ),
+};
 
-// The cap a merge aligns under, in words and spaces from the first change to the last. Past
-// the display cap a comparison reads as one replacement, which here would refuse every
-// change to a long text.
-const MAX_MERGE_LENGTH = 4_000;
-
-// The edits that turn `before` into `after`, each at its place in `before`.
-function textEdits(before: string, after: string) {
-  const edits: TextEdit[] = [];
+function sentenceEdits(before: string, after: string) {
+  const edits: { from: number; to: number; insert: string }[] = [];
   let at = 0;
-  let edit: TextEdit | null = null;
-  for (const { kind, text } of alignText(before, after, textUnits, MAX_MERGE_LENGTH)) {
+  let edit = null;
+  for (const { kind, text } of alignText(before, after, mergeUnits)) {
     if (kind === "same") edit = null;
     else {
       if (!edit) edits.push((edit = { from: at, to: at, insert: "" }));
@@ -192,63 +197,34 @@ function textEdits(before: string, after: string) {
   return edits;
 }
 
-/** `text` with `edits` made, each at its place in `text`, in order. */
-export const withEdits = (text: string, edits: readonly TextEdit[]) =>
-  edits.reduceRight(
-    (words, { from, to, insert }) => words.slice(0, from) + insert + words.slice(to),
-    text,
-  );
-
-// Whether `before` and `after`, set side by side, still read as separate sentences.
-const apart = (before: string, after: string) =>
-  sentenceUnits.segment(before + after).containing(before.length)?.index ===
-  before.length;
-
-/** Merges into `own`, which began as `was`, what turned `was` into `now`: the `edits` to
- *  make, each at its place in `own`, and `was` with every change `own` now holds. An edit
- *  inside a sentence `own` changed too is refused and left out of both, since words mixed
- *  from two rewrites of one sentence say what neither writer meant. So merging again from
- *  the returned `was` makes it once `own` no longer changes that sentence. */
-export function mergeEdits(was: string, now: string, own: string) {
-  const mine = textEdits(was, own);
-  const changed = [...sentenceUnits.segment(was)]
-    .map(({ index, segment }) => ({ from: index, to: index + segment.length, segment }))
-    .filter(({ from, to, segment }) =>
-      mine.some((edit) =>
-        edit.from < edit.to
-          ? edit.from < to && from < edit.to
-          : (from < edit.from && edit.from < to) ||
-            (edit.from === from && !apart(edit.insert, segment)) ||
-            (edit.from === to && !apart(segment, edit.insert)),
+/** `own`, which began as `was`, with the changes that turned `was` into `now`, except
+ *  those reaching a sentence `own` changed too, where `own` stands. */
+export function mergeSentences(was: string, own: string, now: string) {
+  const mine = sentenceEdits(was, own);
+  const theirs = sentenceEdits(was, now).filter(
+    ({ from, to, insert }) =>
+      !mine.some(
+        (edit) =>
+          (edit.from < to && from < edit.to) ||
+          (edit.from === from && edit.to === to && edit.insert.includes(insert)),
       ),
+  );
+  return [...mine, ...theirs]
+    .sort((a, b) => a.from - b.from || a.to - b.to)
+    .reduceRight(
+      (text, { from, to, insert }) => text.slice(0, from) + insert + text.slice(to),
+      was,
     );
-  const held: TextEdit[] = [];
-  const edits: TextEdit[] = [];
-  for (const theirs of textEdits(was, now)) {
-    const { from, to, insert } = theirs;
-    const made = mine.some(
-      (edit) =>
-        edit.from === from &&
-        edit.to === to &&
-        (edit.insert === insert || (from === to && edit.insert.includes(insert))),
-    );
-    if (!made) {
-      if (changed.some((sentence) => sentence.from < to && from < sentence.to))
-        continue;
-      const moved = mine
-        .filter((edit) => edit.to <= from)
-        .reduce((by, edit) => by + edit.insert.length - (edit.to - edit.from), 0);
-      edits.push({ from: from + moved, to: to + moved, insert });
-    }
-    held.push(theirs);
-  }
-  return { edits, was: withEdits(was, held) };
 }
 
 /** The one edit that turns `was` into `put`, starting at `at` in the document: the run
  *  between their longest common prefix and the longest common suffix that doesn't overlap
  *  it. */
-export function differing(was: string, put: string, at: number = 0): TextEdit {
+export function differing(
+  was: string,
+  put: string,
+  at: number = 0,
+): { from: number; to: number; insert: string } {
   const most = Math.min(was.length, put.length);
   let head = 0;
   while (head < most && was[head] === put[head]) head++;

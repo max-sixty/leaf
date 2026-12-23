@@ -48,7 +48,7 @@ export default {
     "hooks/*.ts",
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
-    ".config/dependency-cruiser.mjs",
+    ".config/{dependency-cruiser,eslint.config}.mjs",
     "oxfmt.config.ts",
     // A TypeScript module whose compiled `.js` stands beside it (build/typescript.mjs):
     // knip resolves `.js` specifiers to the sibling `.js` before `.ts`, so listing the

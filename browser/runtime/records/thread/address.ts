@@ -71,7 +71,6 @@ import { replaceEntry } from "../history.js";
 import { getService } from "../../base/document-context.js";
 import { Errors } from "../../transport/errors.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
-import { cameBackUnsent } from "../drafts.js";
 import { PENDING } from "../../state/thread/identity.js";
 import type { ThreadArrival } from "../document-arrival.js";
 import type { RecordList, ThreadClaim } from "../history.js";
@@ -130,7 +129,9 @@ export function createThreadAddress({
   // The thread an entry's URL names, by its id, or null.
   const named = (url: URL) => {
     const name = urlThreadId(url);
-    return name ? (threadNamed(name, readAtom(threadStateAtom))?.id ?? name) : null;
+    return name
+      ? (threadNamed(name, readAtom(threadStateAtom))?.id ?? name)
+      : null;
   };
 
   // `url` naming the thread that stands open now, or none: the one composition of the
@@ -142,7 +143,8 @@ export function createThreadAddress({
     if (hashThreadId(renamed.hash) !== null) renamed.hash = "";
     if (window.parent !== window) {
       renamed.searchParams.delete(THREAD_PARAM);
-      if (open) renamed.hash = `${THREAD_HASH_PREFIX}${encodeURIComponent(open)}`;
+      if (open)
+        renamed.hash = `${THREAD_HASH_PREFIX}${encodeURIComponent(open)}`;
     } else if (open) renamed.searchParams.set(THREAD_PARAM, open);
     else renamed.searchParams.delete(THREAD_PARAM);
     return renamed;
@@ -165,10 +167,9 @@ export function createThreadAddress({
   function threadOrError(id: string) {
     const state = readAtom(threadStateAtom);
     const thread = threadNamed(id, state);
-    // A notice says so of a comment that came back unsent (records/drafts.js,
-    // `tellUnsent`).
-    const unsent = id.startsWith(PENDING) && cameBackUnsent(id.slice(PENDING.length));
-    if (!thread && !unsent)
+    // Only the page that sent a pending thread knew it by that id. Where its comment came
+    // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
+    if (!thread && !id.startsWith(PENDING))
       getService(Errors).raiseError(
         state.collection.phase === "offline"
           ? THREADS_OFFLINE
@@ -223,7 +224,8 @@ export function createThreadAddress({
       const thread = threadOrError(id);
       if (!thread) return null;
       const reply =
-        id !== thread.root.id && thread.msgs.some((message) => message.id === id);
+        id !== thread.root.id &&
+        thread.msgs.some((message) => message.id === id);
       return openPageThread(id, {
         part: reply ? "message" : "thread",
         focus: !beside,
@@ -242,11 +244,14 @@ export function createThreadAddress({
     const turn = ++followTurn;
     const id = hashThreadId(url.hash);
     if (!id) return null;
-    const open = arrive(retainUserIntent({ available: () => turn === followTurn }), {
-      kind: "fresh",
-      id,
-      besideFragment: false,
-    })!;
+    const open = arrive(
+      retainUserIntent({ available: () => turn === followTurn }),
+      {
+        kind: "fresh",
+        id,
+        besideFragment: false,
+      },
+    )!;
     return async () => {
       await afterPresentation(open);
     };

@@ -132,6 +132,54 @@ def test_words_written_while_the_server_was_gone_come_back_unsent(serve, user, s
     nothing_kept(page)
 
 
+def test_a_tab_at_an_unsent_comments_address_reports_no_missing_thread(serve, user):
+    """The tab comes back at the address of a thread that only the page that sent the
+    comment knew. It says once that the comment wasn't sent, and never, however often it
+    reloads, that the page has no such thread."""
+    url = serve(NOTED_PAGE)
+    page = open_page(None, url, context=user)
+    with server_gone(serve, page):
+        compose(page, "#p1", FIRST)
+        page.keyboard.press(SEND)
+        page.wait_for_url("**thread=pending*")
+        url = page.url
+        unanswered(page)
+
+    page = open_page(None, url, context=user)
+    expect_panel_says(page, NOT_SENT)
+    nothing_kept(page)
+    with restarting(page):
+        page.reload()
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(page.locator(BOX)).to_have_js_property("value", FIRST)
+    expect(page.locator(".lf-live")).not_to_contain_text("no such thread")
+    expect(page.locator(".lf-live")).not_to_contain_text(NOT_SENT)
+
+
+@pytest.mark.parametrize("entry", ["{}", "not JSON"])
+def test_an_entry_the_page_cannot_read_leaves_the_others(serve, user, entry):
+    """A Leaf that keeps these entries in another shape can have left one. The page opens
+    all the same, with the words of every entry it can read."""
+    url = serve(NOTED_PAGE)
+    page = open_page(None, url, context=user)
+    with server_gone(serve, page):
+        compose(page, "#p1", FIRST)
+        unanswered(page)
+        page.evaluate(
+            f"""(entry) => {{
+              const [key] = ({KEPT})();
+              localStorage.setItem(key.replace(/lf-unsent:.*/, "lf-unsent:other"), entry);
+            }}""",
+            entry,
+        )
+
+    page = open_page(None, url, context=user)
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(page.locator(BOX)).to_have_js_property("value", FIRST)
+
+
 def test_words_written_on_a_page_that_never_read_its_state_come_back(serve, user):
     """A browser restores a tab from its own disk while nothing answers at the page's
     address, so the page draws without ever reading its state. A comment sent there and

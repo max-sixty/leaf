@@ -18,9 +18,8 @@ report (`widget_facts`):
   whole with every row pressed in it, and a column with every card moved to it. A widget
   whose members an action picks has only a name too, whether or not it picks any, and so
   does one whose unsent work changes: the work is in the action's `detail`, and one drag
-  of a slider can record many changes. So does one whose words the action sets
-  (`rewrite`): the new words are in its `detail`, and an agent takes the old ones beside
-  them for the ones to use.
+  of a slider can record many changes. So does one whose own words the action sets
+  (`rewrite`), since the new words are in its `detail`.
 - Done names no option, so it says the ones its widget's `awaits.value` verb held as the
   user pressed it, in the words of the action that set them, or of Done's own document
   where the pick is authored, and what the user wrote beside them (`own_words`). An
@@ -73,11 +72,17 @@ def element_names(reading: SourceReading, ids: Iterable[str]) -> dict[str, str]:
     }
 
 
-def _in_force(reading: SourceReading, projection: StateProjection) -> Passages:
+def _in_force(
+    reading: SourceReading, projection: StateProjection, acted_on: str | None = None
+) -> Passages:
     """The words of `reading`'s document as the user reads them, with each draft they
     rewrote and suggestion they decided as it stands in `projection`. A move changes no
-    words, so a list still says the members its document puts in it."""
-    return reading.decided_passages(**logged_words(projection))
+    words, so a list still says the members its document puts in it. The widget an
+    action is made on (`acted_on`) reads as undecided: a second decision is on all the
+    suggestion proposed, and the first took some of those words off the page."""
+    logged = logged_words(projection)
+    logged["decided"].pop(acted_on, None)
+    return reading.decided_passages(**logged)
 
 
 def described(
@@ -110,6 +115,7 @@ def widget_facts(
     acted = entry["verbs"][event["verb"]]
     value = (entry.get("awaits") or {}).get("value")
     spec = entry["verbs"].get(value) or {}
+    facts: dict
     if (
         "answer" in meaning
         and meaning["depends"] == [widget]
@@ -134,7 +140,7 @@ def widget_facts(
     elif rewrite(event) is not None:
         facts = {"says": {}, "names": element_names(reading, [widget])}
     else:
-        passages = _in_force(reading, projection)
+        passages = _in_force(reading, projection, widget)
         depends, record = meaning["depends"], meaning["state"]["record"] or {}
         named_only = (
             {event["detail"]["value"]} if record.get("kind") == "position" else set()

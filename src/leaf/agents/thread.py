@@ -176,6 +176,7 @@ def _capture_anchor(
 ) -> tuple[dict, Finding | None]:
     """Capture a target against one exact document reading, with its note."""
     page = page_work(events, reading, revision).page
+    assert page is not None
 
     def drawn(elements: set[str]) -> dict:
         return drawn_readings(page_dir, page.document, page.registry, elements)

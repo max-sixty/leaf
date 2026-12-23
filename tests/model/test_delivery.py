@@ -992,7 +992,7 @@ def test_an_event_says_the_words_the_user_was_reading(page_dir):
         return post("comment", anchor={"element": element}, text="Shorter, please.")
 
     def excerpts(*comments):
-        [batch] = freeze_events(page_dir, comments)["batches"]
+        [batch] = freeze_events(page_dir, list(comments))["batches"]
         about = {thread["id"]: thread["about"] for thread in batch["threads"]}
         return [about[made["id"]]["excerpt"] for made in comments]
 
@@ -1004,6 +1004,9 @@ def test_an_event_says_the_words_the_user_was_reading(page_dir):
 
     after = [comment(each) for each in ("letter", "around", "fix")]
     assert excerpts(*after) == ["Pay by 15 January.", "Pay by 15 January.", "New rate"]
+    # A second decision, as from a stale tab, says all the suggestion proposed.
+    again = act("sug", "decide", {"outcome": "reject"}, answered=True)
+    assert again["facts"]["says"] == {"sug": "Old rate New rate"}
     assert excerpts(*before) == ["Pay by 8 January.", "Old rate New rate"]
     move = act("moves", "move", {"unit": "card", "value": "doing", "rank": "n"})
     [batch] = freeze_events(page_dir, [move])["batches"]

@@ -56,7 +56,7 @@ import {
 } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
 import { MODIFIER_KEYS, TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
-import { eventSource } from "../base/pointer.js";
+import { eventSource, pointerAt } from "../base/pointer.js";
 import {
   eachRenderedElement,
   hostIn,
@@ -1026,11 +1026,21 @@ let focusIsPlace: () => unknown = () => true;
 export const declareFocusPlace = (read: typeof focusIsPlace) => {
   focusIsPlace = read;
 };
-for (const type of ["pointermove", "pointerdown", "wheel"])
+for (const type of ["pointerdown", "wheel"])
   addEventListener(type, () => namePlace("pointer"), {
     capture: true,
     passive: true,
   });
+// WebKit also sends a move at the pointer's standing point when a scroll or a layout
+// passes under it, Leaf's own restore of a place included.
+addEventListener(
+  "pointermove",
+  ({ clientX, clientY }) => {
+    const { x, y } = pointerAt();
+    if (clientX !== x || clientY !== y) namePlace("pointer");
+  },
+  { capture: true, passive: true },
+);
 // A repeated click can choose the focused destination without moving focus.
 addEventListener(
   "click",

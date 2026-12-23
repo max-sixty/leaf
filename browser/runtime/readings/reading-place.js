@@ -41,16 +41,17 @@
  * `capturePlace` reads one, of the page or of a reading region, and `restorePlace`
  * returns the user to it: the passage is found again by its words, so a place survives
  * what moved the pixels under it — a new revision, a resize, a view that was hidden
- * while its width changed. Where the user stood on a control they could see
- * (user-place.js, `focusPlace`), and not riding a stuck box (dom/geometry.js, `stuckBox`),
- * the place holds that control too, live, while that gesture still holds focus in this
- * region. A restore puts the words back first, so a control the box's edge cuts stays
- * cut, and brings the control into view only where the user would lose sight of it. The
- * control stands for the place where the words are gone. Focus on the reading surface
- * itself, or on a container holding the passage, as a section a fragment landed on, adds
- * no control. The control's DOM identity stays local; serialized places and replaced
- * elements use the passage alone, and the node is held weakly, since a place can outlive
- * the document that drew it. A restore jumps rather than glides. It keeps the reader's
+ * while its width changed. Where the user is on a control they can see (user-place.js,
+ * `focusPlace`), that control is the place instead, and a restore puts its top back
+ * where it stood: focus named their place last, they type in it, or the pointer rests on
+ * it. So what they type in or press stays put, and words above it move by whatever a
+ * revision adds between. The words stand in where the control is gone, hidden or no
+ * longer holds focus, and where it can't mark the place: it rides a stuck box
+ * (dom/geometry.js, `stuckBox`), or it holds the passage at the edge, as an option cut at
+ * its top does, or is the reading surface itself. The control's DOM identity stays local;
+ * serialized places and replaced elements use the passage alone, and the node is held
+ * weakly, since a place can outlive the document that drew it. A restore jumps rather
+ * than glides. It keeps the reader's
  * current disclosures and views: a landmark they concealed supplies no geometry. It
  * returns the reader to a place they had rather than choosing one, so it says where it
  * left each box it moved (dom/scrolling.js, `placeKept`).
@@ -142,6 +143,7 @@ import {
 import { runtime } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { recentPlaceInput, focused } from "../dom/focus.js";
+import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import { focusPlace, readingAt, readingLine } from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
@@ -1144,9 +1146,12 @@ export function capturePlace(region                       = null)               
   const currentLocation = at && !stuckBox(at) ? at : null;
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
+  const pointer = pointerAt();
   const focusedRecord =
-    recentPlaceInput() === "focus" &&
     currentLocation &&
+    (recentPlaceInput() === "focus" ||
+      typesText(currentLocation) ||
+      under(document.elementFromPoint(pointer.x, pointer.y), currentLocation)) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {
@@ -1300,9 +1305,8 @@ const drawnQuote = (view              ) => {
   );
   return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
 };
-// What a place stands on now: the live focused destination, which stays with the user
-// where a change of layout parts it from the words, else what `restorePlace` lines up:
-// the drawing the edge cut, the passage's drawn words, or the drawn section. `node`
+// What a place stands on now, found as `restorePlace` finds it: the control the user is
+// on, the drawing the edge cut, the passage's drawn words, or the drawn section. `node`
 // names it and `top` reads where the point it keeps stands. Null where the place has no
 // landmark the page draws, so only its own scroller's offset can take it.
 function landmarkOf(view              ) {

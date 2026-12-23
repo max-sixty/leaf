@@ -175,14 +175,15 @@ export function focusPlace() {
 declareFocusPlace(focusPlace);
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
 // take the control out of sight or bring it back, which changes where `c` goes and
-// whether the comment box waits beside the control (annotations/composing/box-acts.js,
-// `focusedPlace`, `restingTarget`), with no focus move to paint it. So the node focus
-// stands on is watched while it stands there (`whenChanges`): judged first in the frame
-// after focus reaches it, which a script's scroll bringing it into view precedes, then
-// in each frame that takes it out of sight or brings it back, while the scroll still
-// moves, as a trackpad's momentum carries the control back in, and the page painted.
-// The watch and its judgement go as focus leaves the node, a node the page removes from
-// under focus included. It stays mounted, so the watch runs while no reading follows it.
+// whether the comment box waits beside the control
+// (annotations/composing/comment-destination.js, `focusedPlace`), with no focus move to
+// paint it. So the node focus stands on is watched while it stands there
+// (`whenChanges`): judged first in the frame after focus reaches it, which a script's
+// scroll bringing it into view precedes, then in each frame that takes it out of sight
+// or brings it back, while the scroll still moves, as a trackpad's momentum carries the
+// control back in, and the page painted. The watch and its judgement go as focus leaves
+// the node, a node the page removes from under focus included. It stays mounted, so the
+// watch runs while no reading follows it.
 const outOfSight                            = Atom.make((get) => {
   const node = focused(get);
   if (node && node !== document.body)

@@ -122,8 +122,9 @@ lf-tabs[data-lf-views] > lf-tab {
   border-bottom-color: currentColor;
 }
 lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
-  padding-block: 0;
+  padding: 0 5px 0 3px;
   border-block: 0;
+  border-inline-start: 2px solid transparent;
   font: var(--lf-font-title);
 }
 /* Keep selection visible independently of the focus outline, including when focus has
@@ -135,32 +136,23 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
   }
   .lf-tabstrip .lf-tab-name {
     border-top-color: Canvas;
+    border-inline-start-color: Canvas;
   }
 }
 /* A tab whose panel holds changes the version diff marks or, while page search is open
    (mutually exclusive via `dom/page-modes.js`), matches wears the contents list's
-   stretch (toc.css) in room it always keeps: over its name in a strip, and as its row's
-   stripe in a side list. */
-.lf-tabstrip [data-lf-tab-mark] {
+   stretch (toc.css) in room its name always keeps: over the name in a strip, and before
+   it in a side list. */
+.lf-tabstrip [data-lf-tab-mark] > .lf-tab-name {
   --lf-tab-mark: var(--lf-muted);
-  &[data-lf-tab-mark="match"] {
-    --lf-tab-mark: var(--lf-warn);
-  }
-  &[data-lf-tab-mark="active"] {
-    --lf-tab-mark: var(--lf-ok);
-  }
-  &.lf-row {
-    border-inline-start-color: var(--lf-tab-mark);
-  }
-  &.lf-tab-btn > .lf-tab-name {
-    border-top-color: var(--lf-tab-mark);
-  }
-  @media (forced-colors: active) {
-    --lf-tab-mark: CanvasText;
-    &[data-lf-tab-mark="active"] {
-      --lf-tab-mark: Highlight;
-    }
-  }
+  border-top-color: var(--lf-tab-mark);
+  border-inline-start-color: var(--lf-tab-mark);
+}
+.lf-tabstrip [data-lf-tab-mark="match"] > .lf-tab-name {
+  --lf-tab-mark: var(--lf-warn);
+}
+.lf-tabstrip [data-lf-tab-mark="active"] > .lf-tab-name {
+  --lf-tab-mark: var(--lf-ok);
 }
 /* A side list's strip is a column beside the open panel from 41.5rem
  * up, and below that a top-layer popover drawer anchored to its bar (`.lf-tabbar`):
@@ -509,9 +501,9 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     }
     /* A side list (`list="side"`, lf-tabs.js) draws each row as below: its name, then its
      * status, with its summary under them, or its one question's answer in the summary's
-     * place. The keyboard rings the whole row, inside its edge,
-     * as a list's row is (tokens.css, "Where it stands"): round the name alone, the ring
-     * ran over the summary under it. */
+     * place. The keyboard rings the whole row, inside its edge, as a list's row is
+     * (tokens.css, "Where it stands"): round the name alone, the ring ran over the summary
+     * under it. */
     lf-tabs[list="side"] > .lf-tabstrip [role="tab"] {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;

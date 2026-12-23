@@ -1955,17 +1955,21 @@ describe("product-site delivery", () => {
     },
   );
 
-  it("rejects a historical revision absent from the release manifest", async () => {
+  it("answers a tab on a revision the page never had with its active state", async () => {
+    const env = environment();
     const response = await worker.fetch(
       new Request("https://leaf.page/examples/triage-board/api/state", {
         headers: { "Leaf-View-Revision": "99" },
       }),
-      environment(),
+      env,
       executionContext(),
     );
 
-    expect(response.status).toBe(400);
-    expect(await response.text()).toBe("unknown page revision");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Leaf-Release")).not.toBeNull();
+    expect(vi.mocked(env.ASSETS.fetch).mock.lastCall?.[0]).toMatchObject({
+      url: "https://leaf.page/_leaf/state/examples--triage-board--r2.json",
+    });
     expect(getByName).not.toHaveBeenCalled();
   });
 

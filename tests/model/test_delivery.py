@@ -343,9 +343,11 @@ def test_delivery_distinguishes_composing_an_question_from_changing_input_in_han
         leaf("task", "create", page_dir, "draft", "--title", "Edit the draft").exit_code
         == 0
     )
-    assert action("draft", "edit", {"value": "Orange room."}, answered=True)[
-        "attention"
-    ]
+    edited = action("draft", "edit", {"value": "Orange room."}, answered=True)
+    assert edited["attention"]
+    # Being heard for the work it changes doesn't make an edit a pressed button.
+    [batch] = freeze_events(page_dir, [changed, edited])["batches"]
+    assert not any("pressed a button" in told for told in batch["handling"].values())
     selected = transaction_model.unacknowledged(
         events_model.read_events(page_dir), completed["seq"]
     )
@@ -398,9 +400,14 @@ def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, 
     assert work().questions["all"] == []
     assert owed_answers(page_dir) == []
     assert session_model.cmd_wait(page_dir) == 0
-    payload, _, events = printed(capsys.readouterr().out)
+    payload, batch, events = printed(capsys.readouterr().out)
     assert [event["id"] for event in events] == [quiet["id"], first["id"]]
     assert not any("answer" in event for event in events)
+    # Only the verb that declares `attention` is a button the user looks under.
+    assert [
+        any("pressed a button" in batch["handling"][ref] for ref in event["handling"])
+        for event in events
+    ] == [False, True]
     delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
     assert page_state(page_dir)["user_unacknowledged"] == 0
 
@@ -933,8 +940,8 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
     (page_dir / "index.html").write_text(
         '<!doctype html><html lang="en"><head><title>t</title></head><body><main>'
         '<lf-group id="kitchen-q" label="Which kitchen?">'
-        f'<lf-playground id="kitchen"><aside><p>{about}</p><label id="top">Worktop '
-        '<input name="worktop" value="laminate" /></label></aside>'
+        f'<lf-playground id="kitchen"><form><p>{about}</p><label id="top">Worktop '
+        '<input name="worktop" value="laminate" /></label><button>Build it</button></form>'
         "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
         "</lf-group></main></body></html>"
     )
@@ -1586,9 +1593,9 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     def playground(ident, card):
         return (
             f'<lf-group id="{ident}-q" label="Which radius?">'
-            f'<lf-playground id="{ident}">'
-            f'<aside><label id="{ident}-radius">Radius <input type="range" name="radius" '
-            'value="8" max="20" /></label></aside>'
+            f'<lf-playground id="{ident}" controls="top">'
+            f'<form><label id="{ident}-radius">Radius <input type="range" name="radius" '
+            'value="8" max="20" /></label><button>Use these settings</button></form>'
             f'<p id="{card}">Deployed.</p>'
             "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
             "</lf-group>"

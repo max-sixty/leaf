@@ -598,7 +598,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "Done pressed with rows left": {
             "kind": "action",
             "meaning": on_page,
-            "attention": True,
+            "command": True,
         },
         "pick a thread's open question is about": {
             "kind": "action",

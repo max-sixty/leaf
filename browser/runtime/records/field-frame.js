@@ -405,7 +405,7 @@ export const CompositionFrame = Html.component({
             .attr("aria-hidden", "true")
             .attr("data-lf-withheld", props.lent?.withheld ? "" : undefined)
             .children(props.lent?.key ?? ""),
-          h.p
+          h.div
             .class("lf-compose-error")
             .attr("aria-hidden", "true")
             .attr("hidden", error === null ? "" : undefined)

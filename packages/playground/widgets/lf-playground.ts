@@ -1230,6 +1230,14 @@ const slotsOf = (host: HTMLElement) =>
       return { node, name: target?.getAttribute("name") ?? named };
     });
 
+/** The author's own words in each `<output>` whose `for` is `named`. */
+const authoredIn = (nodes: readonly SourceNode[], named: string | null): string[] =>
+  nodes.flatMap((node) => {
+    if (typeof node === "string") return [];
+    if (node.tag === "output" && node.attrs.for === named) return [sourceText(node)];
+    return authoredIn(node.children, named);
+  });
+
 const outputElementOf = (host: HTMLElement): HTMLElement | null =>
   [...host.querySelectorAll<HTMLElement>("lf-playground-output")].find((el) =>
     belongsTo(host, el),
@@ -1565,7 +1573,10 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
       const sayIn = (slot: Element, text: string) => {
         const last = saidIn.get(slot);
         if (last === null) return;
-        const theirs = last !== undefined && slot.textContent !== last;
+        const now = slot.textContent;
+        // A save writes the author's new words over Leaf's, and they are no script's.
+        const saved = () => authoredIn(latest.children, slot.getAttribute("for"));
+        const theirs = last !== undefined && now !== last && !saved().includes(now);
         saidIn.set(slot, theirs ? null : text);
         keeps(slot, "data-lf-gen", theirs ? null : "1");
         slot.toggleAttribute("data-lf-said", !theirs);

@@ -1028,6 +1028,55 @@ def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve
     consume_browser_errors(page, {"code": "words-left-screen"})
 
 
+def test_a_number_beside_a_slider_follows_it_after_a_save_changes_it(browser, serve):
+    """A save that changes the number written in an `<output>` leaves it following its
+    slider, in the page and in the words sent, and leaves a script's own words its own."""
+
+    def source(rows):
+        return leaf_page(
+            "Rows",
+            f"""<h1>Rows</h1><lf-playground id="rows" label="How many rows?"><form>
+<label>Rows <input type="range" name="row" min="1" max="9" value="{rows}"></label>
+<output for="row" id="number">{rows}</output> <output for="row" id="words">{rows} rows</output>
+<button>Use it</button></form><lf-playground-output>Draw <output for="row">{rows}</output>
+rows.</lf-playground-output></lf-playground>""",
+        ).replace(
+            "</body>",
+            """<script>
+  const draw = () => {
+    const { value } = document.querySelector("[name=row]");
+    document.getElementById("words").textContent = `${value} rows tall`;
+  };
+  document.addEventListener("input", draw);
+  draw();
+</script></body>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(3))))
+    slider = page.get_by_role("slider", name="Rows")
+
+    def says(rows):
+        expect(slider).to_have_value(str(rows))
+        expect(page.locator("#number")).to_have_text(str(rows))
+        expect(page.locator("#rows lf-playground-output")).to_have_text(
+            f"Draw {rows} rows."
+        )
+
+    says(3)
+    stamp_page(serve.page_dir, source(5), "five rows")
+    wait_for_revision(page, 2)
+    says(5)
+    slider.press("ArrowRight")
+    says(6)
+    expect(page.locator("#words")).to_have_text("6 rows tall")
+    stamp_page(serve.page_dir, source(2), "two rows")
+    wait_for_revision(page, 3)
+    says(6)
+    slider.press("ArrowRight")
+    says(7)
+    expect(page.locator("#words")).to_have_text("7 rows tall")
+
+
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(
     browser, serve
 ):

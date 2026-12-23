@@ -142,9 +142,7 @@ def test_the_docs_example_records_a_standing_answer_once(browser, serve):
         '<h1 id="title">Release 4.2</h1><lf-group id="release" label="Ship 4.2 today?">'
         '<lf-verdict id="verdict"></lf-verdict></lf-group>'
     )
-    url = live_url(
-        serve(leaf_page("Release 4.2", markup), packages=(EXAMPLE_VERDICT,))
-    )
+    url = live_url(serve(leaf_page("Release 4.2", markup), packages=(EXAMPLE_VERDICT,)))
     page = open_page(browser, url)
     ship, hold = choice(page, "verdict", "ship"), choice(page, "verdict", "hold")
 

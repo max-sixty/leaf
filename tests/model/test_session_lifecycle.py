@@ -22,6 +22,7 @@ from interact_support import (
     wait_for,
 )
 
+from leaf.agents import delivery as delivery_model
 from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
@@ -31,6 +32,7 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
@@ -345,6 +347,49 @@ def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):
     assert held is not None and service_model.claim_is_active(held)
     idle = {"state": "idle", "since": cleanup_model.now_iso()}
     assert sessions_model.unanswered_wake(held, idle) is None
+
+
+@pytest.mark.parametrize("left", ["unseen", "seen", "nothing"])
+@pytest.mark.parametrize("prompted", [False, True])
+def test_a_resumed_session_is_woken_for_what_never_reached_it(
+    claimed, monkeypatch, left, prompted
+):
+    """A resumed session has had no turn end to start its watch, so the page's server
+    wakes it, once, for a comment that never reached it. One that its last turn had read
+    waits for the user, who may have stopped that turn on purpose, and their own prompt
+    takes either."""
+    nudges: list[str] = []
+
+    def nudge(self, line, *, title, on_failure=None):
+        nudges.append(line())
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    if left != "nothing":
+        comment = append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "Which port?"}
+        )
+        if left == "seen":
+            with transaction_model.PageTransaction(claimed) as page:
+                batch = delivery_model.batch_data(claimed, page, [comment])
+            delivery_model.receive(delivery_model.freeze_delivery([batch]), "s1")
+    sessions_model.end_harness_instance("s1")
+    start()
+    idle = {"state": "idle", "since": cleanup_model.now_iso()}
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda self: idle
+    )
+    if prompted:
+        wait_for(
+            cleanup_model.now_iso, lambda now: now > idle["since"], failure="later"
+        )
+        prompt(prompt_id="first")
+
+    for _ in range(2):
+        wake_model.wake_interrupted(claimed, {"live_turn": idle, "listening": False})
+
+    assert len(nudges) == (left == "unseen" and not prompted)
+    assert all("Which port?" in line for line in nudges)
 
 
 @pytest.mark.parametrize("live", ["its own prompt", "another process"])

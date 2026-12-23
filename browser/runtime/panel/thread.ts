@@ -79,7 +79,7 @@ import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
 import { nextOpenThread } from "./navigation.js";
 import { threadByKey, threadOf } from "./panel-routes.js";
-import { headSubject } from "./thread-place.js";
+import { headSubject } from "./trial-places.js";
 import { arrangementAtom } from "./trial-switch.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user

@@ -284,7 +284,8 @@ def test_trace_arrows_step_the_way_the_time_scale_runs_in_right_to_left_text(
     record = recorded()
     setup = next(action for action in record["actions"] if not action["input"])
     setup["title"] = f"Setup.phase · {setup['title']}"
-    body = f'<div dir="rtl">{trace("journey")}</div>'
+    reviewed = bookmark("Reviewed", part(record, "image", record["images"][-1]["id"]))
+    body = f'<div dir="rtl">{trace("journey", reviewed)}</div>'
     user = open_page(browser, trace_page(serve, body, recording=record))
     widget = user.locator("#journey")
     call = widget.locator(f'.lf-trace-call-bar[data-lf-id="{setup["id"]}"]')
@@ -307,6 +308,23 @@ def test_trace_arrows_step_the_way_the_time_scale_runs_in_right_to_left_text(
     assert playhead.bounding_box()["x"] > start
     timeline.press("ArrowLeft")
     expect(position).to_have_text(first)
+    back, onward = (
+        widget.get_by_role("button", name=f"{way} capture", exact=True).bounding_box()
+        for way in ("Previous", "Next")
+    )
+    assert back["x"] < onward["x"]
+    number, unit = widget.locator(".lf-trace-moment-time").evaluate(
+        """time => {
+          const words = document.createTreeWalker(time, NodeFilter.SHOW_TEXT).nextNode();
+          return [0, words.length - 1].map((offset) => {
+            const range = document.createRange();
+            range.setStart(words, offset);
+            range.setEnd(words, offset + 1);
+            return range.getBoundingClientRect().left;
+          });
+        }"""
+    )
+    assert number < unit
 
 
 STILL = """

@@ -250,10 +250,13 @@ def test_the_runtime_leaves_a_reader_where_they_were(published):
         '<lf-tab id="one" label="One"><p>First view.</p></lf-tab>'
         '<lf-tab id="two" label="Two"><p>Second view.</p></lf-tab></lf-tabs>'
         '<details id="aside"><summary>Aside</summary><p>Within.</p></details>'
+        '<div id="box" style="height: 60px; overflow: auto">'
+        '<p style="height: 300px">Boxed.</p></div>'
         "<pre><code>leaf serve</code></pre>"
         '<lf-sample id="shown" label="A sample"><template id="held" data-sample>'
         "<h1>Sample</h1><p>Shown.</p></template></lf-sample>"
         + LONG.replace("Paragraph 20", "See <code>leaf wait</code>, which")
+        + '<p><a id="link" href="#aside">Jump</a></p>'
     )
     top = "() => document.getElementById('p20').getBoundingClientRect().top"
     with before_the_runtime():
@@ -261,6 +264,12 @@ def test_the_runtime_leaves_a_reader_where_they_were(published):
         expect(page.get_by_text("First view.")).to_be_visible()
         expect(page.get_by_text("Second view.")).to_be_hidden()
         page.get_by_text("Aside").click()
+        page.evaluate(
+            """() => {
+              document.querySelector("#box").scrollTop = 40;
+              document.querySelector("#link").focus({ preventScroll: true });
+            }"""
+        )
         page.locator("#p20").evaluate(
             """node => {
               scrollBy(0, node.getBoundingClientRect().top - 150);
@@ -276,6 +285,8 @@ def test_the_runtime_leaves_a_reader_where_they_were(published):
     assert abs(page.evaluate(top) - before) <= 1
     assert page.evaluate("() => String(getSelection())") == "See leaf"
     expect(page.locator("#aside")).to_have_js_property("open", True)
+    expect(page.locator("#box")).to_have_js_property("scrollTop", 40)
+    expect(page.locator("#link")).to_be_focused()
 
 
 @pytest.mark.parametrize(
@@ -292,7 +303,7 @@ def test_the_runtime_keeps_everything_a_reader_selected(published):
     with before_the_runtime():
         page.goto(url, wait_until="commit")
         expect(page.locator("#p20")).to_be_visible()
-        page.evaluate("() => document.execCommand('selectAll')")
+        page.keyboard.press("ControlOrMeta+a")
     wait_until_ready(page)
     selected = page.evaluate("() => String(getSelection())")
     assert "Arriving" in selected
@@ -367,13 +378,12 @@ def test_a_published_page_lands_on_its_fragment_before_its_runtime_loads(
         expect(page.locator("#p20")).to_be_in_viewport()
         if moves:
             page.mouse.move(100, 300)
+            landed = page.evaluate("scrollY")
             page.mouse.wheel(0, -1000)
-            expect(page.locator("#p20")).not_to_be_in_viewport()
             page.wait_for_function(
-                """() => new Promise(done => {
-                  const at = scrollY; setTimeout(() => done(at === scrollY), 100);
-                })"""
+                "to => Math.abs(scrollY - to) <= 1", arg=max(0, landed - 1000)
             )
+            expect(page.locator("#p20")).not_to_be_in_viewport()
         at = page.evaluate("scrollY")
     wait_until_ready(page)
     assert abs(page.evaluate("scrollY") - at) <= 1

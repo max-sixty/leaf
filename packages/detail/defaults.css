@@ -5,7 +5,7 @@ lf-dial {
   display: block;
 }
 /* Reserve the bar's row while the dial's code loads so its arrival does not shift. */
-html[data-lf-interactive] lf-dial[inert]::before {
+html[data-lf-interactive] lf-dial:is([inert], [data-lf-standing])::before {
   content: "";
   display: block;
   min-block-size: calc(var(--lf-line) + var(--lf-sp-2));

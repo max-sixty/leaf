@@ -208,7 +208,7 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
 
     /* While the deck's code loads, the authored opening card already has its face; only
        the bar arrives later. */
-    :scope:is(lf-deck)[inert] {
+    :scope:is(lf-deck):is([inert], [data-lf-standing]) {
       padding-block-start: var(--lf-deck-bar-h);
     }
 

@@ -112,6 +112,7 @@ const keepPlace = (place                 , top        ) => {
 /** Reads where the reader is on the copy `copied` tops, and returns the step that puts
  *  them there once those nodes have gone and the page stands in their place. */
 export function leaveCopy(copied                    )             {
+  if (!copied.length) return () => undefined;
   const elements = copied.flatMap((element) => [
     element,
     ...element.querySelectorAll("*"),
@@ -119,49 +120,52 @@ export function leaveCopy(copied                    )             {
   const scrolled = elements
     .filter(({ scrollTop, scrollLeft }) => scrollTop || scrollLeft)
     .map((element) => [element, element.scrollLeft, element.scrollTop]         );
+  // The page already stands beside the copy, so each place is found on it here.
+  const onPage = matching(copied);
   const reading = pageScroller.scrollTop > 0 ? readingAt(document.body) : null;
-  const top = reading && edgeAt(reading, "top");
-  // A range collapses as its words leave the document.
-  const letter =
-    reading instanceof Range
-      ? ([reading.endContainer, reading.endOffset]         )
-      : null;
-  const selection = getSelection();
-  const ends =
-    selection?.anchorNode && selection.focusNode && !selection.isCollapsed
-      ? ([
-          [selection.anchorNode, selection.anchorOffset],
-          [selection.focusNode, selection.focusOffset],
-        ]         )
-      : null;
-  const { activeElement } = document;
-
-  return () => {
-    if (!elements.length) return;
-    const onPage = matching(copied);
-    const { changed } = getService(UserInputs);
-    for (const node of elements) {
-      const details = node instanceof HTMLDetailsElement && onPage(node);
-      if (!(details instanceof HTMLDetailsElement)) continue;
-      const { open } = node                      ;
-      if (details.open === open) continue;
-      details.open = open;
-      changed.add(details);
-    }
-    for (const [element, left, top] of scrolled)
-      onPage(element)?.scrollTo({ left, top, behavior: "instant" });
-    let place                                     =
-      reading instanceof Element ? onPage(reading) : null;
-    const at = letter && pointOnPage(...letter, onPage);
+  let top = reading && edgeAt(reading, "top");
+  let place                             ;
+  if (reading instanceof Range) {
+    const at = pointOnPage(reading.endContainer, reading.endOffset, onPage);
     if (at) {
       place = document.createRange();
       place.setEnd(...at);
       place.setStart(at[0], Math.max(0, at[1] - 1));
     }
+  }
+  // The nearest element the page draws too, around words it draws differently.
+  for (
+    let near =
+      reading instanceof Range ? holdingElement(reading.endContainer) : reading;
+    near && !place;
+    near = near.parentElement
+  ) {
+    place = onPage(near);
+    top = edgeAt(near, "top");
+  }
+  const selection = getSelection();
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection ?? {};
+  const selected = selection && !selection.isCollapsed;
+  const { activeElement } = document;
+
+  return () => {
+    const { changed } = getService(UserInputs);
+    for (const node of elements) {
+      if (!(node instanceof HTMLDetailsElement)) continue;
+      const details = onPage(node);
+      if (!(details instanceof HTMLDetailsElement)) continue;
+      if (node.open === Object.hasOwn(drawnFrom(details) .attrs, "open")) continue;
+      details.open = node.open;
+      changed.add(details);
+    }
+    for (const [element, left, top] of scrolled)
+      onPage(element)?.scrollTo({ left, top, behavior: "instant" });
     if (place) keepPlace(place, top );
     const link = activeElement && onPage(activeElement);
     if (link) focusDestination(link, "return");
-    const [from, to] = ends?.map((end) => pointOnPage(...end, onPage)) ?? [];
+    // Read here, since Select All can end on the body, whose nodes have now changed.
+    const from = selected && pointOnPage(anchorNode , anchorOffset , onPage);
+    const to = selected && pointOnPage(focusNode , focusOffset , onPage);
     if (from && to) selectEnds(from, to);
   };
 }

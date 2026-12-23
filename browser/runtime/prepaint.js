@@ -70,17 +70,15 @@
   root.toggleAttribute("data-lf-interactive", true);
 
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
-  // wheel turn, before the runtime draws the page, on a copy of it, is them leaving the
-  // place the entry's record holds (records/history.js), which the page as it starts
-  // would otherwise put them back to, so the entry drops it, and what the page passes on
+  // wheel turn, on a copy of the page is them leaving the place the entry's record holds
+  // (records/history.js). The page would otherwise put them back there as it starts, or
+  // as they reload before it does, so the entry drops it, and what the page passes on
   // (`passOn`) is only the words and values the checkpoint carries (`keepWords`).
   // Delivery sends the body inside the source template (`#lf-source`), which shows
   // nothing, and a startup fault, which names itself on the root, shows a copy of the
   // source (`revealSource`). A page that starts writes its own checkpoint as it leaves.
-  // The inputs a reader makes on a copy of the page, which stands after the source
-  // template until the root draws the page (`revealSource`), are counted here, and the
-  // runtime's own count starts from them (dom/user-inputs.js, `userInputsLayer`), so an
-  // arrival moves no reader who is already using the page.
+  // The runtime's own count starts from the inputs made on the copy (dom/user-inputs.js,
+  // `userInputsLayer`), so an arrival moves no reader who is already using the page.
   // Firefox can send an arriving sandboxed window an inaccessible foreign wheel object,
   // which is not this realm's Event.
   let inputs = 0;

@@ -52,28 +52,29 @@ export function standingCopy(template, registry, address) {
     for (const name of element.getAttributeNames())
       if (name.startsWith("on") || name === "autoplay") element.removeAttribute(name);
     // A frame keeps its box and loads once, on the page.
-    if (element.localName === "iframe")
-      for (const name of ["src", "srcdoc"]) element.removeAttribute(name);
+    if (element.matches("iframe, object, embed"))
+      for (const name of ["src", "srcdoc", "data", "name"])
+        element.removeAttribute(name);
     if (element.matches("button, input, select, textarea"))
       element.setAttribute("disabled", "");
     if (element.matches('[contenteditable]:not([contenteditable="false" i])'))
       element.setAttribute("contenteditable", "false");
-    // The room of the arrow the runtime marks a link to another site with
-    // (browser/runtime/base/links.ts).
+    // A link to another site opens beside this one, with room for its arrow, as on the
+    // page (browser/runtime/readings/authored-tree.ts, `freezeNode`).
     const to = element.matches("a[href]")
       ? URL.parse(element.getAttribute("href"), address)
       : null;
-    if (
-      /^https?:$/.test(to?.protocol) &&
-      to.origin !== new URL(address).origin &&
-      element.textContent.trim()
-    )
-      element.setAttribute("data-lf-external", "");
+    if (/^https?:$/.test(to?.protocol) && to.origin !== new URL(address).origin) {
+      if (!element.hasAttribute("target")) element.setAttribute("target", "_blank");
+      if (element.textContent.trim()) element.setAttribute("data-lf-external", "");
+    }
+    // A widget whose stylesheet keeps room for what its code will draw keeps it here.
+    if (Object.hasOwn(registry.$modules ?? {}, element.localName))
+      element.setAttribute("data-lf-standing", "");
     // The first of a set's views, as while its code loads
     // (browser/runtime/host/widget-seat.ts, `drawLoadingAuthored`).
     const members = registry[element.localName]?.views?.members;
     if (!members) continue;
-    element.setAttribute("data-lf-standing", "");
     const views = [...element.children].filter((child) => child.matches(members));
     for (const view of views) {
       view.setAttribute("data-lf-view", "");

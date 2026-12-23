@@ -82,6 +82,7 @@ where a package answers with the browser's own call instead.
 | Whether focus is in view or sliding into view                                                         | `readings/user-place.js` `focusPlace`                                                  |
 | What the user reads where focus isn't where they are, in their column                                 | `readings/reading-place.js` `pageReadingBlock`                                         |
 | What stands at the reading line, and holding a node across a change anchoring can't keep still        | `readings/user-place.js` `readingAt`, `holdPlaceOf`                                    |
+| Where the reader is on the copy of the page shown before the runtime, carried onto the page           | `records/standing-copy.js` `leaveCopy`                                                 |
 | Holding what the reader reads across a module's own change that hides it                              | `readings/user-place.js` `holdPlace`                                                   |
 | Whether a click came from the keyboard                                                                | `base/pointer.js` `pressIsKeyboardActivation`                                          |
 | Whether a press is a plain primary-button press with no modifier                                      | `lib/keys.js` `plainPress`                                                             |

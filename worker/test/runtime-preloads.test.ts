@@ -152,7 +152,9 @@ it("bundles each document's static graph without fetching optional modules or ch
         // The runtime's entry moves after the words the page shows before it loads.
         const entry = `<script type="module" src="${root}/leaf.js" data-lf-runtime></script>`;
         const words =
-          revision === 2 ? '<lf-used data-lf-content="empty">Study</lf-used>' : "Study";
+          revision === 2
+            ? '<lf-used data-lf-content="empty" data-lf-standing="">Study</lf-used>'
+            : "Study";
         const suffix = source
           .slice(insertion)
           .replace(entry, "")

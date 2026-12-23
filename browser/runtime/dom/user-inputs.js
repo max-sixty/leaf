@@ -17,13 +17,12 @@
 
    The root mounts its Layer as it draws the page, and the count starts from the inputs
    the reader made on a copy of the page shown before it, which prepaint heard
-   (`lfCopyInputs`). Where no copy stood, the page showed nothing, and an input acted
-   on nothing. Its window listeners go with the root's scope. A listener that reads the count as an input goes
-   down, as one retaining an intent at a press would, finds that input counted only
-   where it listens after the Layer: on the document, which an input reaches after the
-   window, or on the window from a Layer the root builds after this one, as the keys
-   Leaf hears in capture do (document-root.js, `rootLayers`). The readers modules start
-   as they load read no count.
+   (`lfCopyInputs`). Its window listeners go with the root's scope. A listener that reads
+   the count as an input goes down, as one retaining an intent at a press would, finds
+   that input counted only where it listens after the Layer: on the document, which an
+   input reaches after the window, or on the window from a Layer the root builds after
+   this one, as the keys Leaf hears in capture do (document-root.js, `rootLayers`). The
+   readers modules start as they load read no count.
 
    The Layer also brings focus into a framed document on a trusted press or key. A
    framed document places focus only while it holds input (dom/focus-targets.js,
@@ -34,7 +33,7 @@
    secret, which the carry of typed words, the arrival, revision admission and the
    interaction log read. The document's core provides it (document-root.js,
    `coreFoundationLayer`), since the interaction log, which records from boot, reads
-   it, so its listeners start before the root draws, when no control shows to change. */
+   it, so its listeners start before the root draws, when no control on show can change. */
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";

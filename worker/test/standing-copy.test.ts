@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { ALL_VIEWS, standingCopy } from "../standing-copy.mjs";
 
 const registry = {
+  $modules: { "lf-tabs": "/lf-tabs.js" },
   "lf-tabs": { views: { members: "lf-tab" } },
   "lf-tab": {},
   "lf-diff": { space: "wide" },
@@ -25,11 +26,11 @@ it("shows a page's words without running, playing or taking anything", () => {
   const body = shown(
     '<main><p onclick="go()">Hello</p><script>go()</script><input id="town">' +
       '<video autoplay src="clip.mp4"></video><iframe src="/demo" width="300"></iframe>' +
-      '<p contenteditable>Notes</p><p contenteditable="false">Fixed</p></main>',
+      '<object data="/plan.pdf"></object><p contenteditable>Notes</p><p contenteditable="false">Fixed</p></main>',
   );
   expect(body.querySelector("main")!.innerHTML).toBe(
     '<p>Hello</p><input id="town" disabled=""><video src="clip.mp4"></video>' +
-      '<iframe width="300"></iframe>' +
+      '<iframe width="300"></iframe><object></object>' +
       '<p contenteditable="false">Notes</p><p contenteditable="false">Fixed</p>',
   );
 });
@@ -50,4 +51,5 @@ it("wears the marks that lay the page out", () => {
   expect(
     [...body.querySelectorAll("a[data-lf-external]")].map((link) => link.textContent),
   ).toEqual(["out"]);
+  expect(body.querySelectorAll('a[target="_blank"]').length).toBe(2);
 });

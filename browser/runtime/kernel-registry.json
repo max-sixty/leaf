@@ -663,7 +663,7 @@
       ],
       "status": [
         {
-          "text": "It answers a page question and opens a task on you. The user is usually still reading and may choose again: rewriting the page around the answer moves their place and can show a choice they dropped. So the answer alone changes nothing else there: put what you did under the question as “For <their answer>: …”. Once it has led to finished work outside the page, such as a fix, or they say they are done or move on, correct every part that still asks for that work or shows things as they were, the headline and any patch included. Work that failed or is half done still reads as open. Before work it unblocks, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
+          "text": "It answers a page question and opens a task on you. The user is usually still reading and may choose again: rewriting the page around the answer moves their place and can show a choice they dropped. So the answer alone changes nothing else there: put what you did where they pressed, as the last line of the option they picked or right under the form’s button, as “For <their answer>: …”. Once it has led to finished work outside the page, such as a fix, or they say they are done or move on, correct every part that still asks for that work or shows things as they were, the headline and any patch included. Work that failed or is half done still reads as open. Before work it unblocks, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
         },
         {
           "when": { "required": ["on_hold"] },

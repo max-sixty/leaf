@@ -711,7 +711,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     media_thread.locator(".lf-message-media").click()
     viewer = page.get_by_role("dialog", name="Image viewer")
     expect(viewer.locator("img")).to_have_attribute(
-        "src", "/media/051bee487bfb5d13.png"
+        "src", re.compile(r"/media/051bee487bfb5d13\.png$")
     )
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()

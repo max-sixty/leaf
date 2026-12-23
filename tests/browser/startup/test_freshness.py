@@ -2,7 +2,7 @@
 state reads and what ends one, offline authored state and recovery, and reloads."""
 
 import re
-from urllib.parse import urlparse, urlsplit
+from urllib.parse import urlsplit
 
 import pytest
 from in_page import startup_freshness
@@ -30,6 +30,7 @@ from render_harness import (
     nudge,
     open_page,
     open_threads,
+    page_path,
     panel_field,
     ran_its_clock,
     refuse,
@@ -204,7 +205,7 @@ def test_a_durable_server_restart_keeps_the_current_editor(browser, serve):
     # news of a moved stamp asks for.
     with page.expect_response(
         lambda response: (
-            urlparse(response.url).path == "/api/state"
+            page_path(response.url) == "/api/state"
             and response.headers.get("leaf-server") == "replacement-server"
         ),
     ):
@@ -269,7 +270,7 @@ def test_a_presence_read_crossing_freshness_returns_to_the_current_lease(
         crossed = []
 
         def crossing(route):
-            if urlparse(route.request.url).path != "/api/state" or crossed:
+            if page_path(route.request.url) != "/api/state" or crossed:
                 route.continue_()
                 return
             assert lease_path is not None
@@ -351,7 +352,7 @@ def test_a_state_read_timing_out_during_its_body_is_offline(browser, serve):
       window.fetch = async (...args) => {
         const input = args[0];
         const url = typeof input === 'string' ? input : input.url;
-        if (new URL(url, location.href).pathname !== '/api/state')
+        if (!new URL(url, location.href).pathname.endsWith('/api/state'))
           return nativeFetch(...args);
         const response = await nativeFetch(...args);
         return {

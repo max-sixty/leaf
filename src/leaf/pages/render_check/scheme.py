@@ -183,10 +183,10 @@ def _refuse(route, event: dict | None) -> None:
 
 def rendered_revision(url: str, state: dict) -> int:
     """Resolve the immutable revision shown at ``url`` from the public state."""
-    name = Path(urlsplit(url).path).name
-    if not name:
+    path = urlsplit(url).path
+    if path.endswith("/"):
         return state["active"]["revision"]
-    version = version_num(name)
+    version = version_num(Path(path).name)
     return next(
         stamped["revision"]
         for stamped in state["versions"]

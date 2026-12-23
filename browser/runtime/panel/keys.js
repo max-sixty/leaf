@@ -37,7 +37,7 @@ import {                readAtom } from "../base/state-atom.js";
 import {               landingNode } from "../dom/arrival-plan.js";
 import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
-import { focusElement } from "../dom/focus-targets.js";
+import { focusElement, typesText } from "../dom/focus-targets.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN,                            } from "../dom/keyboard/key-reading.js";
@@ -281,7 +281,8 @@ export function createPanelKeys(
   // landing put away, which the entry it returns to names (records/thread/address.js), and
   // Forward, to the entry naming none, puts it away again. On Me stays where it lists the item travel lands on (`onMe.lists`), since its
   // card shows that item, ringed where the `m` walk reached it (`walkedStop`); a thread
-  // On Me doesn't list, as `t` reaches, has no card there. A Tab onto a page stop the
+  // On Me doesn't list, as `t` reaches, has no card there, and a text field in the item
+  // shows its words only on the page. A Tab onto a page stop the
   // view would stand over clears it the same way, since the ring the user follows would
   // stand under it. Whether the panel stands over the place at all is its cover's
   // answer, by the rule every reading of what the user sees takes (dom/geometry.js,
@@ -309,7 +310,8 @@ export function createPanelKeys(
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
-  const onMeHolds = (node                ) => doorShows("user") && onMe.lists(node);
+  const onMeHolds = (node                ) =>
+    !typesText(node) && doorShows("user") && onMe.lists(node);
   function clearFor(
     { where: target, focus }                                  ,
     landed                ,
@@ -352,7 +354,8 @@ export function createPanelKeys(
   const giveWayAt = () =>
     onCurrentLocation((node, cause) => {
       if (!node || cause === "drop" || underPanel(node)) return;
-      if (cause === "return") clearFor({ where: node, focus: node }, landedBox(node));
+      if (cause === "return" || (cause === "move" && typesText(node)))
+        clearFor({ where: node, focus: node }, landedBox(node));
       else if (cause === "step" && standsOver(node, landedBox(node))) closePanel();
       giveWay(node);
     });

@@ -656,7 +656,10 @@ def test_a_phone_shows_the_part_of_a_path_that_differs(request, serve, engine):
         ("lib/check_connection_adapter_1.py", "lib/check_connection_adapter_2.py"),
         ("lib/load_connection_adapter.py", "lib/local_connection_adapter.py"),
         ("lib/local/connection_session.py", "lib/remote/connection_session.py"),
-        ("lib/local/connection_adapter_test.py", "lib/remote/connection_adapter_test.py"),
+        (
+            "lib/local/connection_adapter_test.py",
+            "lib/remote/connection_adapter_test.py",
+        ),
     ]
     alike = [
         f"web/components/admin/{folder}/panels/index.ts"

@@ -629,7 +629,7 @@
       position: sticky;
       bottom: var(--lf-foot-room);
       z-index: 2;
-      > [data-lf-thread-surface] > :not(:focus-within) {
+      > [data-lf-thread-surface] > .lf-ui:not(:focus-within) {
         display: none;
       }
     }

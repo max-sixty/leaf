@@ -418,7 +418,7 @@ const Table = Html.component({
           h.a.attr("href", `#${rows[0].id}`).children(`${rows.length} ${says}`),
           then,
         );
-    // A row of the table's own foot, so it ends where the marks do at any width.
+    // Done opens it, clear of Leaf's own button in the window's end corner.
     const foot = h.tfoot
       .key("lf-table-foot")
       .class("lf-table-foot")
@@ -427,6 +427,22 @@ const Table = Html.component({
         h.tr.children(
           h.td.attr("colspan", String(facts + answers.length)).children(
             h.div.class("lf-table-end").children(
+              actionPress(
+                h,
+                "commit",
+                "lf-table-done",
+                undefined,
+                { key: "lf-table-done" },
+                (press) =>
+                  press
+                    .attr("aria-pressed", done ? "true" : "false")
+                    .attr(
+                      "aria-disabled",
+                      takes && answered.length > 0 ? undefined : "true",
+                    )
+                    .on("click", TableMessage.PressedDone())
+                    .children("Done"),
+              ),
               // What Done sends and leaves, or once pressed what it sent.
               h.div
                 .class("lf-table-sum")
@@ -445,22 +461,6 @@ const Table = Html.component({
                     answered.length > 0 && !done ? ", which Done leaves alone" : "",
                   ),
                 ),
-              actionPress(
-                h,
-                "commit",
-                "lf-table-done",
-                undefined,
-                { key: "lf-table-done" },
-                (press) =>
-                  press
-                    .attr("aria-pressed", done ? "true" : "false")
-                    .attr(
-                      "aria-disabled",
-                      takes && answered.length > 0 ? undefined : "true",
-                    )
-                    .on("click", TableMessage.PressedDone())
-                    .children("Done"),
-              ),
             ),
           ),
         ),

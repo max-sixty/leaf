@@ -227,6 +227,43 @@ def test_a_hidden_row_counts_as_it_stands(browser, serve):
     }
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_done_opens_the_foot_clear_of_leaves_button(engine, request, serve):
+    """A page that ends in a full-width table leaves nothing to scroll under Leaf's button
+    in the window's end corner, so Done stands at the foot's start, where a press reaches
+    it. An answer's new counts don't move it, and Tab goes from it to their links."""
+    source = branches(*FOUR).replace(
+        "</head>",
+        "<style>body, main, lf-group { margin: 0; padding: 0; max-width: none }"
+        " lf-table, table { width: 100%; max-width: none }"
+        " h1 { margin-block-start: 1200px }</style></head>",
+    )
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source, packages=("table",)))
+    )
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    done = page.get_by_role("button", name="Done", exact=True)
+    with sending(page, "a first answer"):
+        page.locator("#csv [data-lf-answer=Delete]").click()
+    for width in (1280, 700, 390):
+        resized(page, width, 900)
+        page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        box = done.bounding_box()
+        middle = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+        assert done.evaluate(
+            "(done, at) => done.contains(document.elementFromPoint(...at))", middle
+        ), width
+    with sending(page, "an answer"):
+        page.locator("#nav [data-lf-answer=Keep]").click()
+    expect(page.locator("#branches tfoot")).to_contain_text("1 changed")
+    assert done.bounding_box() == box
+    done.focus()
+    for link in ("1 changed", "2 left"):
+        page.keyboard.press("Tab")
+        expect(page.get_by_role("link", name=link)).to_be_focused()
+
+
 def test_every_answer_stays_in_the_window(browser, serve):
     names = ("Branch", "Author", "Last commit", "Unmerged", "Files", "Worth knowing")
     cells = ("quarterly-report-export", "Priya", "9 months ago", "1,240,300", "18")

@@ -1087,42 +1087,58 @@ rows.</lf-playground-output></lf-playground>""",
     expect(words).to_have_text("7 rows tall")
 
 
+@pytest.mark.parametrize("own", ["", " or so"])
 @pytest.mark.parametrize("saved", [False, True])
-def test_a_script_that_writes_the_markups_own_words_keeps_them(browser, serve, saved):
-    """A page script fills an `<output>` with the same words its markup holds, and they
-    are what the page shows and the agent gets, on arrival and after a save."""
+def test_words_a_page_script_writes_in_a_playground_stay_its_own(
+    browser, serve, saved, own
+):
+    """What a page script writes in the playground's own elements, an `<output>` among
+    them, is what the page shows and the agent gets, on arrival and after a save that
+    changes the same words, whether the markup holds the script's words or others."""
 
     def source(shelves):
+        words = f"{shelves} shelves for £{shelves}0"
         return leaf_page(
             "Shelves",
             f"""<h1>Shelves</h1><lf-playground id="shelves" label="How many shelves?"><form>
-<label>Shelves <input type="range" name="count" min="1" max="9" value="{shelves}"></label>
-<button>Use it</button></form><lf-playground-output>Put up
-<output for="count">{shelves} shelves for £{shelves}0</output>.</lf-playground-output></lf-playground>""",
+<label><span class="said">{words}</span> <input type="range" name="count" min="1" max="9"
+value="{shelves}"></label><label for="wood" class="said">{words}</label>
+<select name="wood" id="wood"><option value="pine" class="said">{words}</option></select>
+<p class="said">{words}</p><button class="said">{words}</button></form>
+<lf-playground-output>Put up <b class="said">{words}</b>:
+<output for="count" class="said">{words}</output>.</lf-playground-output></lf-playground>""",
         ).replace(
             "</body>",
-            """<script>
-  const price = () => {
-    const { value } = document.querySelector("[name=count]");
-    document.querySelector("#shelves output").textContent = `${value} shelves for £${value}0`;
-  };
+            f"""<script>
+  const price = () => {{
+    const {{ value }} = document.querySelector("[name=count]");
+    const words = `${{value}} shelves for £${{value}}0{own}`;
+    for (const node of document.querySelectorAll("#shelves .said"))
+      if (node.textContent !== words) node.textContent = words;
+  }};
   document.addEventListener("input", price);
   price();
 </script></body>""",
         )
 
     page = open_page(browser, live_url(serve(source(3))))
-    said = "Put up 3 shelves for £30."
-    expect(page.locator("#shelves lf-playground-output")).to_have_text(said)
+
+    def says(shelves):
+        words = f"{shelves} shelves for £{shelves}0{own}"
+        expect(page.locator("#shelves .said")).to_have_text([words] * 7)
+        return f"Put up {words}: {words}."
+
+    said = says(3)
     if saved:
         stamp_page(serve.page_dir, source(5), "five shelves")
         wait_for_revision(page, 2)
-        said = "Put up 5 shelves for £50."
+        said = says(5)
     round_trip(page)
-    expect(page.locator("#shelves lf-playground-output")).to_have_text(said)
     with sending(page, "the shelves"):
-        page.get_by_role("button", name="Use it").click()
+        page.locator("#shelves button").click()
     assert actions(serve.page_dir)[-1]["detail"]["instruction"] == said
+    page.locator("[name=count]").press("ArrowRight")
+    says(6 if saved else 4)
 
 
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(

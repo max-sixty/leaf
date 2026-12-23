@@ -59,6 +59,7 @@ lf-draft .lf-markdown-body {
      rendered.css). */
   --lf-measure: none;
   --lf-draft-line: 1lh;
+  overflow-wrap: break-word;
   & [data-lf-gap] {
     --lf-draft-gap: attr(data-lf-gap type(<integer>), 0);
     margin-block-start: calc(var(--lf-draft-gap) * var(--lf-draft-line)) !important;

@@ -3683,7 +3683,7 @@ def card_go_to(page: Page) -> None:
 def contents_by_keyboard(page: Page) -> None:
     """The contents map revealed by focus on its first section link."""
     page.keyboard.press("Tab")
-    page.locator("lf-toc li a").first.focus()
+    page.locator("lf-toc li:not(.lf-toc-start) a").first.focus()
 
 
 def contents_marks(page: Page) -> None:

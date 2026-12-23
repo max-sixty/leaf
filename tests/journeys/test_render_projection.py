@@ -1117,7 +1117,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 
     expect(lines).to_have_count(3)
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "1 call tree · 1 added · 0 removed · 2 items"
+        "1 call tree · 1 added · 0 removed"
     )
     # The counts are this widget's account of the tree, not words the page holds:
     # data-lf-gen is what keeps them out of the version diff, which parses the base.

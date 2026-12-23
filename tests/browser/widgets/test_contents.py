@@ -402,31 +402,6 @@ def test_a_view_that_scrolls_itself_is_mapped_whole(browser, serve):
     assert after == pytest.approx(before, abs=1)
 
 
-def test_the_map_follows_its_view_as_the_window_narrows_and_widens(browser, serve):
-    source = leaf_page(
-        "workspace",
-        '<header><h1>Study</h1></header><lf-tabs id="views">'
-        '<lf-tab id="first" label="First"><p>Words.</p></lf-tab>'
-        '<lf-tab id="view" label="Queue"><div class="layout-column">'
-        f'<lf-toc id="contents"></lf-toc><p>Intro.</p>{sections("One", "Two", "Three")}'
-        "</div></lf-tab></lf-tabs>",
-        layout="workspace",
-    )
-    page = open_page(browser, live_url(serve(source)))
-    resized(page, 1440, 900)
-    page.get_by_role("tab", name="Queue").click()
-    lens = page.locator("#contents .lf-toc-window")
-    for name, width in (("Three", 1440), ("Two", 1440), ("Three", 600), ("Two", 600)):
-        resized(page, width, 900)
-        resized(page, 1440, 900)
-        page.locator(f"#{name.lower()}").evaluate("node => node.scrollIntoView()")
-        expect(page.locator("#contents [aria-current]")).to_have_text(name)
-        rendered(page)
-        at = next(row["y"] for row in rows(page) if row["label"] == name)
-        box = lens.bounding_box()
-        assert box["y"] - 2 <= at <= box["y"] + box["height"], (name, at, box)
-
-
 def test_pointing_at_the_map_shows_its_words_over_the_page(browser, serve):
     """At rest the map takes the pointer on its rule alone, and a breakout that reaches
     the gutter covers it. Pointed at, focused, or addressed by Go-to, its words and their

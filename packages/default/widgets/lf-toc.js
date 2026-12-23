@@ -342,7 +342,7 @@ function fit(box             , links               , shown         , end        
 }
 
 /** Keep the rows on the map, its lens and the section being read as the page has them,
- *  and ask `again` once a section or the scroller isn't the page's. */
+ *  and ask `again` for the sections once one isn't on it. */
 function follow(
   box             ,
   { main, starts }                                         ,
@@ -410,8 +410,7 @@ function follow(
   };
 
   const measure = () => {
-    if (scrollerFor(main) !== scroller || !starts.every((start) => start.isConnected))
-      return again();
+    if (!starts.every((start) => start.isConnected)) return again();
     const zero = scroller.scrollTop - (root ? 0 : scroller.getBoundingClientRect().top);
     const topOf = (node         ) =>
       node === scroller ? 0 : node.getBoundingClientRect().top + zero;

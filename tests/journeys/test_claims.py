@@ -19,6 +19,7 @@ from interact_support import (
     claim_and_wait_command,
     fetch,
     neighbour_page,
+    page_publisher,
     record_claim,
     spawn_probe,
     wait_for,
@@ -27,6 +28,7 @@ from interact_support import (
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.detached import Handshake
 from leaf.base.harnesses import claude_code as claude_code_model
@@ -256,6 +258,16 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
             "session_alive": None,
         },
     ]
+
+    # A session on another Leaf keeps its record at a shape this one doesn't read, so
+    # its page's own server says that it lives.
+    page_publisher(held).refresh()
+    session = sessions_model.SESSION.file(
+        cleanup_model.session_file("s1", sessions_model.SESSION_SUFFIX)
+    )
+    session.rename(session.with_name("s1@999.session"))
+    listed = CliRunner().invoke(cli_model.cli, ["page", "list"])
+    assert json.loads(listed.output)["pages"][0]["session_alive"] is True
 
 
 @pytest.mark.parametrize("failure", [RuntimeError, KeyboardInterrupt])

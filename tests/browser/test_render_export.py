@@ -16,7 +16,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import solid_png
 from render_cases_navigation import (
-    patch_value,
+    line_key,
 )
 from render_harness import (
     PREVIEW,
@@ -1099,7 +1099,7 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
     for name in ("app.py", "lib.py"):
         page.locator("lf-diff summary", has_text=name).click()
         expect(
-            page.locator(f'lf-diff [data-lf-datum=\'["{name}","new",1]\']')
+            page.locator(f"lf-diff [data-lf-datum-label='{name} · new line 1']")
         ).to_contain_text(f"{name} new")
     expect(page.locator("#sample-code code")).to_have_attribute(
         "data-lf-syntax", "python"
@@ -1503,11 +1503,8 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
             f"![Review evidence]({image_url})",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )
@@ -1723,7 +1720,7 @@ def test_an_interactive_export_gates_thread_actions_and_comment_affordances(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
     expect(
-        page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+        page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     ).to_be_visible()
     expect(page.locator("lf-diff button[aria-label^='Comment on']")).to_have_count(0)
 

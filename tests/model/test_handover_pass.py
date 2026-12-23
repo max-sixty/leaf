@@ -30,6 +30,7 @@ from interact_support import (
     held_by_pi,
     inlined,
     last_deliverable_seq,
+    page_publisher,
     serving,
     state_json,
     wait_for,
@@ -55,7 +56,6 @@ from leaf.records.authored_checks.source import check_source
 from leaf.records.render_reading import read_reading
 from leaf.records.revisioning import activate_source
 from leaf.serving import handover_pass as handover_pass_model
-from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.serving.served_state.context import read_page
 from leaf.source.revision_artifact import read_artifact
 
@@ -198,7 +198,7 @@ def test_a_waiting_server_reads_once_its_listing_hears_the_handover(
     quiet."""
     monkeypatch.delenv(handover_pass_model.VARIABLE, raising=False)
     monkeypatch.setattr(handover_pass_model, "QUIET_S", 0.5)
-    publisher = PageListingPublisher(pass_page.dir, "fixture-server")
+    publisher = page_publisher(pass_page.dir, "fixture-server")
     write_unread(pass_page.dir, "Said")
     look, looked = pass_page.passes.look, threading.Event()
 
@@ -221,7 +221,7 @@ def test_a_waiting_server_reads_once_its_listing_hears_the_handover(
 def test_a_handover_while_its_listing_is_made_wakes_the_pass(pass_page, monkeypatch):
     """A turn that closes as the listing is made is in that listing, so no later look
     finds it moved, and the pass has to hear of it then."""
-    publisher = PageListingPublisher(pass_page.dir, "fixture-server")
+    publisher = page_publisher(pass_page.dir, "fixture-server")
     fold = publisher.service.page_listing
 
     def handed_over_meanwhile():

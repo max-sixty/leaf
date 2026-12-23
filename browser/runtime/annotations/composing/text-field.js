@@ -840,6 +840,15 @@ class LeafText extends HTMLElement {
     const state = this.#state;
     return state instanceof Draft ? state.text.length : state.doc.length;
   }
+  // The selection as the user left it: a key that only moves the caret in the empty
+  // line's place fires no input, so its draft learns the move here, as `held` does.
+  // `#range` must not read it, since `#paintRest` paints the draft's caret from it.
+  get #selection() {
+    const content = this.#content;
+    if (content.kind === "draft" && this.#root.activeElement === this.#rest)
+      this.#readRest(content.draft);
+    return this.#range;
+  }
   // The selection's `anchor` and `head`.
   get #range() {
     const state = this.#state;
@@ -1301,15 +1310,15 @@ class LeafText extends HTMLElement {
   }
 
   get selectionStart() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return Math.min(anchor, head);
   }
   get selectionEnd() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return Math.max(anchor, head);
   }
   get selectionDirection() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return anchor === head ? "none" : head < anchor ? "backward" : "forward";
   }
   // A textarea's clamping: each end within the words, and a start past the end moved to

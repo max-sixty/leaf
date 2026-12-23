@@ -13,6 +13,7 @@ from render_cases_interaction import (
     PANEL_PAGE,
     QUESTION_PAGE,
     SUGGESTION_PAGE,
+    answered_comment,
     executable_revision,
     live_url,
 )
@@ -1419,6 +1420,72 @@ def test_an_asks_card_closes_beside_its_options_and_comes_back_with_them(
     page.keyboard.press("Tab")
     expect(page.locator("#tl-clamp .lf-pick")).to_be_focused()
     expect(card).to_contain_text("torque wrench")
+
+
+FIELDS_PAGE = leaf_page(
+    "fields",
+    """
+<h1 id="h">Empty state</h1>
+<section id="tune">
+  <h2>Tune it</h2>
+  <p><label>Heading <input id="heading" type="number" value="24"></label></p>
+  <p><label>Text <input id="text" type="number" value="15"></label></p>
+  <p><label>Space <input id="space" type="number" value="80"></label></p>
+</section>
+<p><button id="after" type="button">After</button></p>
+""",
+)
+
+
+def test_tabbing_between_a_blocks_fields_opens_no_thread_over_them(browser, serve):
+    """A user filling in a block tabs from field to field, which arrives nowhere new, so
+    the block's thread stays shut and covers none of the fields. Tabbing out of the
+    block and back in opens it."""
+    url = serve(FIELDS_PAGE)
+    answered_comment(serve.page_dir, "Let me type the numbers.", {"element": "tune"})
+    page = open_page(browser, url)
+    resized(page, 1201, 900)
+    expect(
+        page.locator('[data-lf-margin-for="tune"] .lf-margin-marker')
+    ).to_be_visible()
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+
+    page.locator("#heading").click()
+    page.keyboard.type("4")
+    for key, field in (("Tab", "#text"), ("Tab", "#space"), ("Shift+Tab", "#text")):
+        page.keyboard.press(key)
+        expect(page.locator(field)).to_be_focused()
+        rendered(page)
+        expect(card).to_have_count(0)
+
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#after")).to_be_focused()
+    expect(card).to_have_count(0)
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#space")).to_be_focused()
+    expect(card).to_be_visible()
+
+
+def test_a_card_open_on_an_option_follows_tab_to_its_questions_thread(browser, serve):
+    """Tab from an option with a thread to one without moves the open card on to the
+    thread about the question they share."""
+    url = serve(QUESTION_PAGE)
+    question = answered_comment(serve.page_dir, "Which lasts?", {"element": "tools"})
+    option = answered_comment(serve.page_dir, "Is it strong?", {"element": "tl-clamp"})
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    page.keyboard.press("Tab")
+    for _ in range(40):
+        if page.locator("#tl-clamp .lf-pick").evaluate("n => n.matches(':focus')"):
+            break
+        page.keyboard.press("Tab")
+    expect(card).to_have_attribute("data-lf-thread", option)
+    page.keyboard.press("Tab")
+    expect(page.locator("#tl-clamp .lf-pick")).not_to_be_focused()
+    expect(card).to_have_attribute("data-lf-thread", question)
 
 
 def test_a_comment_raised_inside_a_card_s_target_takes_the_card_down(browser, serve):

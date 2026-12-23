@@ -545,8 +545,8 @@ def event_entries() -> list[str]:
 
 
 def record_entries() -> list[str]:
-    """Each record Leaf keeps outside a page's log and document, the anchored comment box's draft
-    among them, with the `format` it is stored at."""
+    """Each numbered record Leaf keeps outside a page's log and document, the anchored
+    comment box's draft among them, with the `format` it is stored at."""
     draft = read_json(KERNEL_REGISTRY)["$events"]["draft"]
     records = {
         kind: (record.since, record.schema)

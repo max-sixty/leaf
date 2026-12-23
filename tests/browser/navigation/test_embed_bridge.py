@@ -6,13 +6,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
-from interact_support import append_carried_log_record, running_http_server, serving
+from interact_support import (
+    append_carried_log_record,
+    page_publisher,
+    running_http_server,
+    serving,
+)
 from playwright.sync_api import expect
 from render_harness import PANEL, consume_browser_errors, leaf_page, ran_its_clock
 
 from leaf.base import server as server_model
 from leaf.log import event_log as events_model
-from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.source.render_probes import wait_until_ready
 
 
@@ -248,7 +252,7 @@ def test_fleet_focus_surface_tracks_clicks_and_keys_across_engines(
     child_port = urlsplit(child_url).port
     assert child_port is not None
     serving(serve.page_dir, child_port)
-    PageListingPublisher(serve.page_dir, "fixture-server").refresh()
+    page_publisher(serve.page_dir, "fixture-server").refresh()
 
     fleet_html = (
         '<!doctype html><html lang="en"><head>'

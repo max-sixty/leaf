@@ -147,6 +147,14 @@ function overflowCulprits(drawn, named) {
   return widest;
 }
 
+// How far the page scrolls sideways and what reaches past the window, or null where it
+// doesn't scroll. It names a box `misplacements` would report too, since the caller
+// takes no other reading.
+export function sidewaysScroll() {
+  const past = rootOverflow();
+  return past > 0 ? { past, widest: overflowCulprits(drawnPage(), []) } : null;
+}
+
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
 // (render_check/version.py), each field read by its own consumer in readings.py. These

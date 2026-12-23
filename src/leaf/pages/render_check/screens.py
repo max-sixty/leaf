@@ -63,13 +63,7 @@ from pathlib import Path
 from leaf.base.findings import Finding
 from leaf.base.state import page_key, state_home
 from leaf.pages.render_check.page_code import says_again
-from leaf.pages.render_check.readings import (
-    SWEEP_WIDTHS,
-    finish_at_top,
-    settle_at,
-    sweep,
-    swept_faults,
-)
+from leaf.pages.render_check.readings import SWEEP_WIDTHS, finish_at_top, settle_at
 from leaf.pages.render_check.scheme import (
     collect_page_errors,
     stand_in_other_pages,
@@ -307,10 +301,14 @@ def save_opening(page, page_dir: Path) -> tuple[Path, list[tuple[Path, str]]]:
 
 
 def sideways_on_a_phone(page) -> list[Finding]:
-    """Whether the loaded page, narrowed in steps to a phone's width, scrolls sideways
-    there, and what stands past the window."""
-    at_a_phone = sweep(page, (640, PHONE["width"]), [])[-1:]
-    return [found for found in swept_faults(at_a_phone) if found.code == "page-scrolls"]
+    """Whether the loaded page, narrowed to a phone's width, scrolls sideways there, and
+    what stands past the window."""
+    width = PHONE["width"]
+    settle_at(page, width, page.viewport_size["height"])
+    scroll = evaluate_probe(page, "sidewaysScroll")
+    if scroll is None:
+        return []
+    return [Finding("page-scrolls", values=scroll, widths=(width, width))]
 
 
 def save_screens(

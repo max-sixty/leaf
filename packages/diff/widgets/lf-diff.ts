@@ -176,7 +176,7 @@ import {
   findDiffFile,
   findDiffLine,
   lineNames,
-  namedWords,
+  namedBy,
   readDiffCoordinate,
 } from "./diff-coordinates.js";
 import type { DiffCoordinate } from "./diff-coordinates.js";
@@ -683,8 +683,14 @@ const datumLabel = (key: string) => {
   const coordinate = readDiffCoordinate(key);
   if (!coordinate || coordinate.source) return null;
   if (coordinate.file) return fileLabel(coordinate);
-  const words = namedWords(key)?.trim();
-  return `${coordinate.path || UNNAMED} · ${words ? `“${words}”` : "a line"}`;
+  const by = namedBy(key);
+  const line =
+    typeof by === "number"
+      ? `${coordinate.side} line ${by}`
+      : by.trim()
+        ? `“${by.trim()}”`
+        : "blank line";
+  return `${coordinate.path || UNNAMED} · ${line}`;
 };
 
 // Where a key the diff hasn't drawn stands (`standIn`, an option of `defineWidget`). A

@@ -60,7 +60,8 @@ export function caretProbe(
         // A replacement spans source. A widget beside it, like the picture after
         // its Markdown, can also disappear on typing and rewrap the words.
         (val.point && (from !== to || "widget" in spec)) ||
-        /\blf-md-(unseen|mark)\b/.test(spec.class ?? "") ||
+        // The first word after a fence's marks is its code, drawn below its padding.
+        /\blf-md-(unseen|mark|code-pad-start)\b/.test(spec.class ?? "") ||
         spec.attributes?.part === "lf-external-mark"
       ) {
         out.push(

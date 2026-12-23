@@ -16,7 +16,6 @@ note of the refusal. Hooks (`delivery.receive_held`) and Codex's provider acks
 """
 
 from leaf.agents.delivery import (
-    DeliveryRefused,
     PartlyReceived,
     presented,
     read_delivery,
@@ -25,7 +24,6 @@ from leaf.agents.delivery import (
 )
 from leaf.base.findings import Finding, note
 from leaf.base.harness import session_harness
-from leaf.base.refusals import Refused
 from leaf.base.sessions import open_session_turn
 
 
@@ -63,8 +61,6 @@ def cmd_delivery_read(delivery_id: str, *, no_ack: bool = False) -> dict:
                 values={"delivery": delivery_id, "refusal": str(error)},
             )
         )
-    except DeliveryRefused as error:
-        raise Refused(f"{error}; pass `--no-ack` to read without confirming") from error
     return presented({"id": delivery_id, "batches": batches}, printed=True)
 
 

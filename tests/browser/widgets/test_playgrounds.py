@@ -1021,8 +1021,8 @@ def test_a_choice_changed_after_sending_outlives_a_rewrite_of_its_form(
         return leaf_page(
             "Kitchen",
             f"""<h1>Kitchen</h1><lf-group id="ask"><h2>Which kitchen?</h2>
-<lf-playground id="kitchen" submit-label="Send" {again}><aside>{worktops}
-<label>Tap <input name="tap" value="{tap}"></label></aside>
+<lf-playground id="kitchen" {again}><form>{worktops}
+<label>Tap <input name="tap" value="{tap}"></label><button>Send</button></form>
 <lf-playground-output>Build it.</lf-playground-output></lf-playground></lf-group>""",
         )
 

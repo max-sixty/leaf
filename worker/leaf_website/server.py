@@ -139,7 +139,7 @@ HOSTED_MODEL = "gpt-6-luna"
 # its container (`_start_thread`'s `sandbox`), so a hook can do nothing the agent's
 # own commands couldn't.
 THREAD_CONFIG = {"bypass_hook_trust": True}
-WEBSITE_AGENT = "Leaf’s demo AI"
+WEBSITE_AGENT = "Agent"
 WEBSITE_AGENT_SESSION = "leaf-website-agent"
 
 

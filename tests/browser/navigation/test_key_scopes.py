@@ -1081,7 +1081,7 @@ def test_a_chrome_handler_that_prevents_a_key_keeps_it_from_page_commands(
       control.id = 'chrome-key-target';
       control.type = 'button';
       control.textContent = 'Chrome control';
-      document.querySelector('.lf-chrome:not(.lf-intro)').append(control);
+      document.querySelector('.lf-chrome').append(control);
     }""")
     control = page.locator("#chrome-key-target")
     navigation_key_scopes.answer_keys(control, ["d", "Escape"])

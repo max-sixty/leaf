@@ -233,7 +233,7 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     context = browser.new_context(reduced_motion="no-preference")
     page = open_page(browser, serve(source), context=context)
     css = page.evaluate("""() => {
-      const chrome = document.querySelector('.lf-chrome:not(.lf-intro)');
+      const chrome = document.querySelector('.lf-chrome');
       const arrival = document.createElement('button');
       arrival.className = 'lf-margin-face';
       arrival.dataset.lfAgentArrival = '1';
@@ -254,7 +254,7 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     # delays such as `[aria-busy="true"]`'s 200ms grace period.
     page.emulate_media(reduced_motion="reduce")
     reduced = page.evaluate("""() => {
-      const chrome = document.querySelector('.lf-chrome:not(.lf-intro)');
+      const chrome = document.querySelector('.lf-chrome');
       const style = document.createElement('style');
       style.textContent = '.lf-chrome details::details-content { transition: block-size 1s ease; }';
       document.head.append(style);

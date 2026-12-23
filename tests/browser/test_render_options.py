@@ -3316,7 +3316,8 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
     holding an inline element, or as a paragraph, and each reads as one card: the
     paragraph's own margin would set it further under the title, even where facts dock
     beside it, and the title's margin would set the sentence with an element lower than a
-    plain one."""
+    plain one. The facts dock level with the title whether or not a tag follows it, so
+    the figures line up from card to card."""
     page = open_page(
         browser,
         serve(
@@ -3333,6 +3334,10 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
                 '<lf-option id="facts" label="Drop it"><strong>Drop it</strong> '
                 '<dl class="lf-facts"><dt>Cost</dt><dd>Low</dd></dl>'
                 "<p>The cohort keeps what it has.</p></lf-option>"
+                '<lf-option id="tagged" label="Halve it"><strong>Halve it</strong> '
+                '<small class="lf-tag">risk: low</small>'
+                '<dl class="lf-facts"><dt>Cost</dt><dd>Low</dd></dl>'
+                "<p>Half the cohort gets it.</p></lf-option>"
                 "</lf-options></lf-group>",
             )
         ),
@@ -3347,11 +3352,84 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
           while (!text.data.trim()) text = walk.nextNode();
           const range = document.createRange();
           range.selectNodeContents(text);
-          return [id, range.getClientRects()[0].top - title.getBoundingClientRect().bottom];
+          const {top, height} = title.getBoundingClientRect();
+          return [id, range.getClientRects()[0].top - top - height / 2];
         }))"""
     )
     for shape in ("element", "paragraph", "facts"):
         assert gaps[shape] == pytest.approx(gaps["sentence"], abs=1), gaps
+    plain, tagged = page.evaluate(
+        """() => ['facts', 'tagged'].map((id) => {
+          const option = document.getElementById(id);
+          return option.querySelector('dt').getBoundingClientRect().top
+            - option.getBoundingClientRect().top;
+        })"""
+    )
+    assert plain == pytest.approx(tagged, abs=1)
+
+
+def test_long_names_stay_inside_a_phone(browser, serve):
+    """The block an option points at and the picks a settled group names wrap inside
+    their box however long the name, and the settled group keeps its whole arrow and
+    reads from its own start edge."""
+    long = "Move every scheduled export from the shared nightly queue to a queue each"
+    path = "packages/exporter/src/internal/scheduling/PerCustomerQueueAllocator.test.ts"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "long names",
+                f'<section id="words"><h2>{long}</h2></section>'
+                f'<section id="path"><h2>{path}</h2></section>'
+                '<lf-group id="which-q"><h2 id="which-h">Which one?</h2>'
+                '<lf-options id="which">'
+                '<lf-option id="a" for="words">The first</lf-option>'
+                '<lf-option id="b" for="path">The second</lf-option>'
+                "</lf-options></lf-group>"
+                + "".join(
+                    f'<lf-group id="{id}-q" dir="{side}"><h2 id="{id}-h">Settled</h2>'
+                    f'<lf-options id="{id}" settled><lf-option id="{id}-a" selected>'
+                    f"{name}</lf-option></lf-options></lf-group>"
+                    for id, side, name in (
+                        ("short", "ltr", "Yes"),
+                        ("long", "ltr", long),
+                        ("solid", "ltr", path),
+                        ("rtl", "rtl", long),
+                    )
+                ),
+            )
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    assert root_overflow(page) == 0
+    seen = page.evaluate(
+        """() => {
+          const box = (el) => el.getBoundingClientRect();
+          return {
+            refs: [...document.querySelectorAll('.lf-ref')].map((ref) =>
+              box(ref).left > box(ref.parentElement).left),
+            rows: Object.fromEntries(['short', 'long', 'solid', 'rtl'].map((id) => {
+              const row = document.querySelector(`#${id} > .lf-settled`);
+              const words = row.firstElementChild;
+              const range = document.createRange();
+              range.selectNodeContents(words);
+              const last = [...range.getClientRects()].at(-1);
+              return [id, {
+                arrow: getComputedStyle(row, '::before').inlineSize,
+                room: box(row).right - box(words).right,
+                left: last.left - box(words).left,
+                right: box(words).right - last.right,
+              }];
+            })),
+          };
+        }"""
+    )
+    assert seen["refs"] == [True, True]
+    rows = seen["rows"]
+    assert len({row["arrow"] for row in rows.values()}) == 1, rows
+    assert min(row["room"] for row in rows.values()) >= 0, rows
+    assert rows["long"]["left"] == pytest.approx(0, abs=1)
+    assert rows["rtl"]["right"] == pytest.approx(0, abs=1)
 
 
 def test_options_laid_across_share_one_row_or_stack(browser, serve):

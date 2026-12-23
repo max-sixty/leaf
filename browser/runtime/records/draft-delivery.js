@@ -18,8 +18,6 @@
    and settles only that attempt. */
 
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { commented } from "../state/storage.js";
 import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -245,7 +243,6 @@ export function sendMessage(
   if (sentPlace) keepWritingPlace(sentPlace);
   void Promise.resolve(flight).then((sent) => {
     answer(sent);
-    if (sent && !isReply(ctx)) documentRuntime.registry.set(commented, true);
     const activePlace = currentWritingPlace();
     if (
       !sent &&

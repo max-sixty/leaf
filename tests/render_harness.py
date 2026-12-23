@@ -738,9 +738,8 @@ def page_declarations(page):
 
 
 def post_event(page, url, **kwargs):
-    """An event arriving from another tab running this page's current layer."""
-    identity = page_registry(page)["$layer"]["identity"]
-    return page.request.post(url, headers={"Leaf-Layer": identity}, **kwargs)
+    """An event arriving from another tab of this page."""
+    return page.request.post(url, **kwargs)
 
 
 # What the page has sent and how much of it has come back, read off the ledger the
@@ -884,7 +883,7 @@ DESIGN_LEGEND = ".lf-legend-box"
 # The chrome's root, last in `body` (document-root.js), which holds what the runtime states
 # for its own stylesheets, such as the annotation layer hidden (`g H`,
 # annotations/annotation-layer.js).
-CHROME_ROOT = "body > div.lf-chrome:not(.lf-intro)"
+CHROME_ROOT = "body > div.lf-chrome"
 
 
 def expect_design_mode(page, on=True):
@@ -2655,15 +2654,14 @@ def let_window_focus_go(page):
     page.bring_to_front()
 
 
-# The init script of a user who has commented and keeps the floating panel's row standing,
-# for a test whose subject is the row: a page otherwise opens with the panel folded to its
-# tab, and with Leaf's opening line over it. A document of opaque origin, such as a
-# sandboxed frame's, has no cookies. It can follow another init script.
+# The init script of a user who keeps the floating panel's row standing, for a test whose
+# subject is the row: a page otherwise opens with the panel folded to its tab. A document
+# of opaque origin, such as a sandboxed frame's, has no cookies. It can follow another
+# init script.
 ROW_STANDS = """
 ;if (self.origin !== 'null') {
   if (!document.cookie.includes('lf-chrome-rest='))
     document.cookie = `lf-chrome-rest=${encodeURIComponent('"row"')}; Path=/`;
-  document.cookie = 'lf-commented=true; Path=/';
 }
 """
 
@@ -4201,7 +4199,7 @@ def live_counts(page):
     return {"nodes": counts["Nodes"], "event listeners": counts["JSEventListeners"]}
 
 
-def still_page(browser, url, width=1200, init_script=None):
+def still_page(browser, url, width=1200):
     """The page at `url` with reduced motion and a fixed wall-clock date.
 
     Age labels stay fixed; timers, rendering and observer delivery still run. Tests
@@ -4211,7 +4209,7 @@ def still_page(browser, url, width=1200, init_script=None):
         viewport={"width": width, "height": 900}, reduced_motion="reduce"
     )
     context.clock.set_fixed_time(time.time())
-    return open_page(browser, url, context=context, init_script=init_script)
+    return open_page(browser, url, context=context)
 
 
 # The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a

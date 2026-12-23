@@ -74,6 +74,7 @@
   :is([data-lf-layout-shell="views"], [data-lf-layout-box].layout-workspace)
     > header
     > * {
+    min-inline-size: 0;
     margin-block: 0;
   }
   [data-lf-layout-shell="views"] > header {
@@ -519,7 +520,7 @@
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;
-        block-size: calc(100dvh - var(--lf-top) - var(--lf-intro-room, 0px));
+        block-size: calc(100dvh - var(--lf-top));
         padding-block-start: var(--lf-sp-2);
         padding-block-end: 0;
         box-sizing: border-box;

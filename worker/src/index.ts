@@ -77,6 +77,7 @@ import {
   readBoundedText,
   releaseAssetRoute,
   sampleCorsHeaders,
+  sampleHeaders,
   sampleObjectId,
   sessionCookie,
   sessionFromCookie,
@@ -126,6 +127,7 @@ const MODEL_HOST = "api.openai.com";
 // Cloudflare's HTTPS interception signs with.
 const CONTAINER_PORT = 8080;
 const CONTAINER_ENV = {
+  LEAF_AGENT: "Agent",
   OPENAI_API_KEY: "leaf-outbound-proxy",
   CODEX_CA_CERTIFICATE: "/etc/cloudflare/certs/cloudflare-containers-ca.crt",
   LEAF_PAGE_STORE_URL: `https://${PAGE_STORE_HOST}`,
@@ -887,7 +889,8 @@ export default {
     const requestStarted = Date.now();
     const url = new URL(request.url);
     const pathname = url.pathname;
-    if (isPrivatePageRequest(pathname)) {
+    // Leaf registers no service worker, and one would outlast the page that did.
+    if (isPrivatePageRequest(pathname) || request.headers.has("Service-Worker")) {
       return new Response("not found", { status: 404 });
     }
     const manifest = await siteManifest(request, env);
@@ -955,14 +958,12 @@ export default {
       const forwarded = new Request(request);
       forwarded.headers.delete("Cookie");
       const fetched = await env.PAGES.get(id).fetch(forwarded);
-      const response = new Response(fetched.body, fetched);
-      response.headers.delete("Set-Cookie");
-      if (route.inside.endsWith("/api/release"))
-        response.headers.delete("Leaf-Session");
       // Every answer reaches the opaque frame readable, including one the session
       // object gives for its stopped or lost container rather than Python.
-      for (const [name, value] of Object.entries(sampleCorsHeaders(request.headers)))
-        response.headers.set(name, value);
+      const headers = sampleHeaders(request.headers, fetched.headers);
+      if (route.inside.endsWith("/api/release")) headers.delete("Leaf-Session");
+      const { status, statusText } = fetched;
+      const response = new Response(fetched.body, { status, statusText, headers });
       // Only the container can admit this capability. After admission, retain the
       // same bounded, redacted cloud evidence as a parent batch; the clone lets
       // the native request also keep its full local trace.

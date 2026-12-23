@@ -632,8 +632,7 @@ def test_page_fixture_renders(browser, serve, source):
             RESIZE_PATH[::-1],
         ),
         "narrowed untouched": untouched_resize_findings(
-            # Without the opening line, so the words at the landing edge are the page's.
-            still_page(browser, url, width=RESIZE_PATH[0], init_script=ROW_STANDS)
+            still_page(browser, url, width=RESIZE_PATH[0])
         ),
     }
     failed = {journey: found for journey, found in findings.items() if found}

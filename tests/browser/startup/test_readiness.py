@@ -1287,10 +1287,19 @@ def revise(page, serve, source):
 
 def held_back(page, serve, source):
     """Make `source` the page's newest revision while the page hears nothing of it, so
-    the user's next reload is the first to bring it."""
-    page.route("**/api/**", lambda route: None)
+    the user's next reload is the first to bring it. What the page being left asks is
+    held until it goes, since a reload waiting on its answer leaves the page time to
+    hear of the revision and install it."""
+    origin = urlsplit(page.url)
+    state = page.request.get(f"{origin.scheme}://{origin.netloc}/api/state").json()
+    left = str(state["active"]["revision"])
+
+    def hold(route):
+        if route.request.headers.get("leaf-view-revision") != left:
+            route.fallback()
+
+    page.route("**/api/**", hold)
     revise(page, serve, source)
-    page.unroute("**/api/**")
 
 
 # A box in a disclosure whose words the next revision rewrites, one paragraph a link out

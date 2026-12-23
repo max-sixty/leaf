@@ -134,7 +134,7 @@ const PLACEMENT = { placement: "right-start"         , middleware: [] };
 const chromeBox = (size        ) => {
   const box = document.createElement("div");
   box.style.cssText = `position:fixed;${size}`;
-  const chrome = document.querySelector(".lf-chrome:not(.lf-intro)");
+  const chrome = document.querySelector(".lf-chrome");
   if (!chrome) throw new Error("the page has no chrome");
   chrome.append(box);
   return box;

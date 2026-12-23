@@ -929,7 +929,7 @@ def test_markdown_decoration_keeps_source_editable(browser, serve):
     # last row is the next row, drawn once its first word comes.
     write(field, "| a | b |\n| - | - |\n| x | y |")
     field.press("Shift+Enter")
-    assert reading()[2]["cells"] == ["|x", "|y|"], reading()
+    assert reading()[2]["cells"] == ["| x", "| y|"], reading()
     page.keyboard.type("z")
     assert reading()[-1]["cells"] == ["z"], reading()
     cdp.detach()

@@ -253,10 +253,3 @@ export const chromeRest = preference({
   schema: Schema.Literals(["row", "mark"]),
   defaultValue: (): ChromeRest => "mark",
 });
-/** Whether the user has sent a comment from this browser. Until then, a page opens with
- *  Leaf's line on how to (document-root.ts, `opensWithIntro`). */
-export const commented = preference({
-  key: "lf-commented",
-  schema: Schema.Boolean,
-  defaultValue: () => false,
-});

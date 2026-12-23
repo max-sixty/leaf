@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from in_page import startup_presentation
-from interact_support import WIDGET_FIXTURES, record_claim, wait_for
+from interact_support import WIDGET_FIXTURES, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import data_projection_page
@@ -64,13 +64,8 @@ def test_the_document_is_readable_before_runtime_at_its_authored_position(
     ), "runtime startup moved the shell"
     expect(page.locator(PANEL)).to_have_count(1)
     expect(page.locator("h1")).to_be_visible()
-    line = page.locator(".lf-intro").bounding_box()
-    assert (line["y"], line["y"] + line["height"]) == pytest.approx(
-        (0, page.locator("body > main").bounding_box()["y"]), abs=1
-    )
-    assert page.locator("body").bounding_box()["height"] == pytest.approx(
-        900 - line["height"], abs=1
-    )
+    assert page.locator("body > main").bounding_box()["y"] == pytest.approx(0, abs=1)
+    assert page.locator("body").bounding_box()["height"] == pytest.approx(900, abs=1)
 
 
 @pytest.mark.parametrize("kind", ["popover", "modal"])
@@ -141,9 +136,6 @@ def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     sent = {cookie["name"] for cookie in context.cookies() if not cookie["httpOnly"]}
     assert sent == {"lf-chrome-rest"}
-    # Neither choice is a comment, so a page opened next still says how to make one.
-    third = open_page(browser, first, context=context)
-    expect(third.locator(".lf-intro")).to_be_visible()
 
 
 def test_a_page_that_keeps_no_cookie_keeps_the_panel_s_rest_through_a_reload(
@@ -184,10 +176,9 @@ def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
 
 @pytest.mark.parametrize("phone", [False, True])
 def test_a_page_opens_with_leaf_over_none_of_it(browser, serve, phone):
-    """For a reader yet to comment, Leaf's line stands in room of its own over the page,
-    and the Leaf icon is a tab in the page's margin, clear of its words. Paper has
-    neither. A first comment moves nothing, nor does a reload, and the page opened again
-    has no line."""
+    """The page opens at the window's top, and the Leaf icon is a tab in the page's
+    margin, clear of its words. Paper has no tab. A comment by `c` moves nothing, and the
+    panel folds to its tab again behind it."""
     url = serve(
         leaf_page(
             "Arrival",
@@ -202,21 +193,12 @@ def test_a_page_opens_with_leaf_over_none_of_it(browser, serve, phone):
         has_touch=phone,
     )
     page = open_page(browser, url, context=context)
-    line, panel, leaf = (
-        page.locator(".lf-intro"),
-        page.locator(PANEL),
-        page.locator(".lf-fp-leaf"),
-    )
+    panel, leaf = page.locator(PANEL), page.locator(".lf-fp-leaf")
     heading = page.locator("#h")
-    expect(line).to_contain_text("Ask about any part")
-    main = page.locator("main").bounding_box()
-    room = line.bounding_box()
-    assert main["y"] == pytest.approx(room["y"] + room["height"], abs=1)
-
+    assert page.locator("main").bounding_box()["y"] == pytest.approx(0, abs=1)
     words = page.locator("#p1").bounding_box()
     assert words["x"] + words["width"] <= leaf.bounding_box()["x"]
     page.emulate_media(media="print")
-    expect(line).to_be_hidden()
     expect(leaf).to_be_hidden()
     page.emulate_media(media="screen")
     before = heading.bounding_box()
@@ -226,48 +208,24 @@ def test_a_page_opens_with_leaf_over_none_of_it(browser, serve, phone):
         page.locator(".lf-fp-field").get_by_role("button", name="Send").click()
     page.keyboard.press("Escape")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    expect(line).to_be_visible()
     assert heading.bounding_box() == before
-    page.reload(wait_until="load")
-    wait_until_ready(page)
-    assert heading.bounding_box() == before
-    again = open_page(browser, url, context=context)
-    expect(again.locator(".lf-fp-leaf")).to_be_visible()
-    expect(again.locator(".lf-intro")).to_have_count(0)
 
 
-def test_a_workspace_gives_the_line_room_and_keeps_a_chosen_row(browser, serve):
-    """A workspace fills what Leaf's line leaves of the window, so its foot stays in
-    sight. A reader's choice of the row stands there as on any layout."""
+def test_a_workspace_keeps_a_chosen_row(browser, serve):
+    """A workspace fills the window beside the folded tab. A reader's choice of the row
+    stands there as on any layout."""
     body = "<h1>Workspace</h1><p>Body.</p>"
     page = open_page(browser, serve(leaf_page("Workspace", body, layout="workspace")))
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    line = page.locator(".lf-intro").bounding_box()
     main = page.locator("main").bounding_box()
-    assert main["y"] == pytest.approx(line["y"] + line["height"], abs=1)
-    assert main["y"] + main["height"] == pytest.approx(
-        page.viewport_size["height"], abs=1
+    assert (main["y"], main["height"]) == pytest.approx(
+        (0, page.viewport_size["height"]), abs=1
     )
     page.locator("body").focus()
     page.keyboard.press(".")
     page.reload(wait_until="load")
     wait_until_ready(page)
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
-
-
-def test_the_line_names_whoever_answers(browser, serve):
-    """The line names the agent holding the page, and a hosted copy's own."""
-    source = leaf_page("Who answers", "<h1>Who answers</h1><p>Body.</p>")
-    url = serve(source)
-    record_claim(serve.page_dir)
-    held = open_page(browser, url)
-    expect(held.locator(".lf-intro")).to_contain_text("Ask Claude about any part")
-    hosted = open_page(
-        browser, serve(source, website_publication={"agent": "Leaf’s demo AI"})
-    )
-    expect(hosted.locator(".lf-intro")).to_contain_text(
-        "Ask Leaf’s demo AI about any part"
-    )
 
 
 def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve):

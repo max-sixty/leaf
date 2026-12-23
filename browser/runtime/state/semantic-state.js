@@ -48,14 +48,6 @@ const pageClaimedPart = selectPart(
     authoritative?.claim_session != null && !isUnheld(authoritative),
 );
 export const pageClaimedAtom = pageClaimedPart.atom;
-// Who answers what the user asks here: the agent holding the page, or a hosted copy's.
-// Empty where nobody reads it, and before the server's reading arrives.
-const answererPart = selectPart(({ authoritative }) =>
-  authoritative?.publication || authoritative?.claim_session != null
-    ? authoritative.agent
-    : "",
-);
-export const answererAtom = answererPart.atom;
 // How the server answered the page's latest read.
 const reachPart = selectPart((root) => root.reach);
 export const reachAtom = reachPart.atom;

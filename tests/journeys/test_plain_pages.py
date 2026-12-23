@@ -53,7 +53,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from render_harness import ROOT, ROW_STANDS
+from render_harness import ROOT
 
 from leaf.log.event_log import read_events
 from leaf.pages.page_snapshot import capture_page_snapshot
@@ -595,8 +595,6 @@ def test_an_ordinary_page_is_drawn_as_written(
     with checked(browser.unwatched, page_dir) as (found, url):
         if url is not None:
             page = browser.unwatched.new_page(viewport=VIEWPORT, color_scheme="light")
-            # Without the opening line, which stands the page below it for a while.
-            page.add_init_script(ROW_STANDS)
             page.goto(url)
             wait_until_ready(page)
             page.wait_for_function(LOADED)

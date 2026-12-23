@@ -1268,10 +1268,13 @@ def test_a_stopped_server_leaves_nothing_in_the_temporary_folder(
     running = server_model.running_server(page_dir)
     assert running is not None
     url = urllib.parse.urlsplit(running["url"])
+    origin = f"{url.scheme}://{url.netloc}"
+    token = urllib.parse.parse_qs(url.query)["t"][0]
+    assert fetch(f"{origin}/", token=token)[0] == 200
     status, answer = fetch(
-        f"{url.scheme}://{url.netloc}/api/samples",
+        f"{origin}/api/samples",
         data=json.dumps({"source": PAGE}).encode(),
-        token=urllib.parse.parse_qs(url.query)["t"][0],
+        token=token,
     )
     assert status == 200, answer
     assert len(list(scratch.iterdir())) == 1

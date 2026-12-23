@@ -668,7 +668,7 @@ def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
           cover.style.cssText = `position: fixed; z-index: var(--lf-z-chrome-paint);
             background: rgb(255, 0, 0); left: ${at.left - 4}px; top: ${at.top - 4}px;
             width: ${at.width + 8}px; height: ${at.height + 8}px`;
-          document.querySelector('body > .lf-chrome:not(.lf-intro)').append(cover);
+          document.querySelector('body > .lf-chrome').append(cover);
         }""",
         key.element_handle(),
     )

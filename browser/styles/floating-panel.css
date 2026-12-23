@@ -97,6 +97,11 @@
     font: var(--lf-font-compact);
     color: var(--lf-ink);
   }
+  /* An on-screen keyboard lifts the panel only while the user types in it. Lifted for a
+     box on the page, it would take the room that box and its words need. */
+  .lf-floating-panel:not(:focus-within) {
+    --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
   /* Keyboard navigation reads the resting footprint while the visible panel travels.
      Both fixed boxes resolve against the same viewport, including under root zoom. */
   .lf-floating-panel,
@@ -1173,26 +1178,6 @@
     .lf-fp-leaf > svg[data-lf-icon="leaf"] {
       inline-size: 15px;
       block-size: 15px;
-    }
-  }
-  /* How to comment, in the room the root keeps over the page (base.css), scrolling away
-     with it. It takes the page's own ground and ink, set off by a hairline. What a page
-     fixes at the window's top stands over it and takes the presses there. */
-  &.lf-chrome.lf-intro {
-    inset: var(--lf-head-room) 0 auto;
-    z-index: auto;
-    pointer-events: none;
-    width: auto;
-    height: var(--lf-intro-room);
-    box-shadow: 0 1px color-mix(in srgb, currentcolor 20%, transparent);
-    color: inherit;
-    font: var(--lf-font-compact);
-    align-content: center;
-    text-align: center;
-    > svg {
-      margin-inline-start: 8px;
-      vertical-align: middle;
-      color: inherit;
     }
   }
   /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left

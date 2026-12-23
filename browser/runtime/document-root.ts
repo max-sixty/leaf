@@ -41,7 +41,6 @@
    (annotations/margin-chrome.js), so the core draws it without loading the overlay on
    a page that presents its own annotations. */
 import {
-  Atom,
   AtomRegistry,
   Cause,
   Command,
@@ -63,8 +62,6 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { coarsePointer } from "./base/pointer.js";
-import { iconSvg } from "./lib/icon-paths.js";
 import { labelWords } from "./lib/words.js";
 import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
@@ -125,7 +122,6 @@ import { SourceDrawn } from "./records/leaf-root.js";
 import { KeepTypedWords } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, offlineInteractive } from "./state/context.js";
-import { commented, tabValue } from "./state/storage.js";
 import {
   AnchoredCommentBox,
   BoxStands,
@@ -138,7 +134,6 @@ import {
   pageSourceAtom,
   type AuthoredRoot,
 } from "./state/page-source.js";
-import { answererAtom } from "./state/semantic-state.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
@@ -173,7 +168,6 @@ import { Traffic } from "./transport/traffic.js";
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
 const Waiting = UiAtom.share(onUserCountAtom, { name: "Waiting" });
-const Answerer = UiAtom.share(answererAtom, { name: "Answerer" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
@@ -423,8 +417,6 @@ const Authored = Schema.Struct({
 export type DocumentProps = Readonly<{
   authored: AuthoredRoot;
   sample: Readonly<{ window: boolean; appearance: SampleAppearance | null }> | null;
-  // Whether the page opens with Leaf's line over it (`opensWithIntro`).
-  intro: boolean;
 }>;
 
 const DocumentMessage = UiSchema.TaggedEnum({
@@ -496,7 +488,6 @@ const LeafDocument = Html.component({
     sample: Schema.NullOr(
       Schema.Struct({ window: Schema.Boolean, appearance: Schema.NullOr(Appearance) }),
     ),
-    intro: Schema.Boolean,
   }),
   model: Schema.Struct({
     authored: Authored,
@@ -506,7 +497,6 @@ const LeafDocument = Html.component({
   message: DocumentMessage,
   reads: {
     nodes: PageSource,
-    answerer: Answerer,
     // A copy in the Model, since a component's `head` reads only its Model, props and
     // queries (`effect/src/ui/Component.ts`, `head`).
     authored: {
@@ -550,14 +540,13 @@ const LeafDocument = Html.component({
   // The tab's title is drawn from the first draw on, which writes nothing while it is
   // the title delivery wrote, so the head never puts back the title it found
   // (`effect/src/ui/html/internal/head.ts`, `sync`).
-  head: ({ model: { authored, waiting, sample }, props: { intro } }) => [
+  head: ({ model: { authored, waiting, sample } }) => [
     Head.title(tabTitle(waiting, authored.title)),
     ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),
     ...(authored.dir === null ? [] : [authoredDir(authored.dir)]),
     ...(sample && !sample.window
       ? [HtmlHead.htmlData("data-lf-sample-block", "")]
       : []),
-    ...(intro ? [HtmlHead.htmlData("data-lf-intro", "")] : []),
   ],
   view: (h, { sample }) =>
     contents(h, [
@@ -570,19 +559,6 @@ const LeafDocument = Html.component({
           },
           onEmit: { Framed: ({ window }) => DocumentMessage.Framed({ window }) },
         }),
-      h.props.intro
-        ? h.div
-            .key("intro")
-            .class("lf-chrome lf-intro")
-            .attr("role", "note")
-            .children(
-              ["Ask", h.reads.answerer, "about any part:"].filter(Boolean).join(" ") +
-                (coarsePointer.matches
-                  ? " select its words"
-                  : ` select words, or ${spell("Alt")} click`),
-              iconSvg(h, "leaf", "lf-symbol"),
-            )
-        : null,
       ChromeRoot(h, {}),
     ]),
 });
@@ -743,17 +719,6 @@ const rootLayers = (port: MessagePort | undefined) =>
     hostedSampleLayer(port),
   );
 
-/** Whether the page opens with Leaf's line over it: for a user yet to comment. The tab
- *  keeps the line it opened with, so neither a comment nor the reload an answer brings
- *  moves the page. */
-const opensWithIntro = Effect.gen(function* () {
-  if (offlineInteractive) return false;
-  const kept = tabValue("lf-intro");
-  const opens = !(yield* Atom.get(commented)) || (yield* Atom.get(kept)) === true;
-  if (opens) yield* Atom.set(kept, true);
-  return opens;
-});
-
 /** What the root's views and its own Layers ask of the page's application, beyond the
  *  document's registry: each requirement of every component the root draws, as its
  *  type carries it to the root, less what the root provides itself. */
@@ -805,7 +770,7 @@ export async function mountDocument<Provided = never>(
 ): Promise<() => Promise<void>> {
   const parsed = [...document.body.childNodes];
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
-  const props: Omit<DocumentProps, "intro"> = {
+  const props: DocumentProps = {
     authored,
     sample: connection
       ? {
@@ -825,20 +790,17 @@ export async function mountDocument<Provided = never>(
       memoMap,
     );
     await Effect.runPromise(
-      (connection ? Effect.succeed(false) : opensWithIntro).pipe(
-        Effect.flatMap((intro) =>
-          mountRoot(LeafRoot, { ...props, intro }, document.body, {
-            key: "document",
-            head: true,
-            // The fallback draws over the page, its editors included, so the reload's
-            // checkpoint is read first, while the words the user typed still stand.
-            fallback: (_failure, h) => {
-              holdCheckpoint();
-              queueMicrotask(() => reloadAt(new URL(location.href)));
-              return h.span;
-            },
-          }),
-        ),
+      mountRoot(LeafRoot, props, document.body, {
+        key: "document",
+        head: true,
+        // The fallback draws over the page, its editors included, so the reload's
+        // checkpoint is read first, while the words the user typed still stand.
+        fallback: (_failure, h) => {
+          holdCheckpoint();
+          queueMicrotask(() => reloadAt(new URL(location.href)));
+          return h.span;
+        },
+      }).pipe(
         Effect.andThen(
           // Emptied as it goes: the root's own closures share this function's scope, and
           // would hold what the body held as parsed for as long as the page stands.

@@ -774,7 +774,7 @@ def test_the_preview_generator_uses_the_live_website_route(page_dir, tmp_path):
     with refresh_previews.serve_examples(site) as root:
         state = json.loads(get(f"{root}/examples/decision/api/state")[0])
 
-    assert state["publication"] == {"agent": "Leaf’s demo AI"}
+    assert state["publication"] == {"agent": "Agent"}
 
 
 def test_local_verification_settles_host_network(monkeypatch):
@@ -949,7 +949,7 @@ def test_the_deploy_gate_stops_on_the_first_failure():
         "https://leaf.page/examples/triage-board/",
         "https://leaf.page/examples/triage-board/api/state",
         {"active": {"revision": 1, "url": "revisions/1.html"}},
-        {"Leaf-Layer": "layer", "Leaf-Release": "release"},
+        {"Leaf-Release": "release"},
         None,
     )
     asked = journey.ask_until_answered(journey.BrowserEnd(session, None), "abcd1234")
@@ -1077,7 +1077,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
         "https://leaf.page/examples/triage-board/",
         "https://leaf.page/examples/triage-board/api/state",
         working,
-        {"Leaf-Layer": "layer", "Leaf-Release": "release"},
+        {"Leaf-Release": "release"},
         None,
     )
     turn = journey.await_turn(

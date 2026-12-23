@@ -25,6 +25,7 @@ from interact_support import (
 )
 from model.test_session_lifecycle import (
     prompt,
+    start,
 )
 
 from leaf.agents import agent_queue as agent_queue_model
@@ -36,7 +37,6 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.commands import hook_transport as hook_transport_model
-from leaf.commands import hooks as hooks_model
 from leaf.pages import hosting as hosting_model
 from leaf.source.registry import storage as registry_storage
 
@@ -134,8 +134,8 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
 def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, capsys):
     """A retained record alone cannot have a prompt serve a page the agent stopped,
     one served as a preview, one another session or harness holds, one whose records
-    this Leaf can't read, or one never served. Nor does a session's start serve the
-    session's own page, whatever brought it back."""
+    this Leaf can't read, or one never served. Nor can a resume. A start that resumes
+    nothing serves nothing either."""
     service = {
         "host": "127.0.0.1",
         "bind": "127.0.0.1",
@@ -198,10 +198,11 @@ def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, 
         elif case == "new-session":
             sid = "never-claimed-a-leaf"
         claimed_before = watched.read_bytes()
-        prompt(sid)
-        assert "did not start again" not in capsys.readouterr().out, case
-        assert server_model.running_server(page_dir) is None, case
-        assert watched.read_bytes() == claimed_before, case
+        for hook in (start, prompt):
+            hook(sid)
+            assert "did not start again" not in capsys.readouterr().out, case
+            assert server_model.running_server(page_dir) is None, case
+            assert watched.read_bytes() == claimed_before, case
         (page_dir / "events.jsonl").write_bytes(events)
         service_model.PREVIEW.remove(page_dir / "preview.json")
         older_claim.unlink(missing_ok=True)
@@ -209,18 +210,47 @@ def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, 
 
     record_claim(page_dir, id="reconnect-control")
     write_record(page_dir / "service.json", service)
-    for source in ("startup", "compact", "resume"):
-        hooks_model.cmd_hook(
-            "claude-code",
-            {
-                "hook_event_name": "SessionStart",
-                "session_id": "reconnect-control",
-                "source": source,
-            },
-        )
+    for source in ("startup", "clear", "compact"):
+        start("reconnect-control", source)
         assert server_model.running_server(page_dir) is None, source
     prompt("reconnect-control")
     assert server_model.running_server(page_dir) is not None
+
+
+@pytest.mark.parametrize("resumed", ["after its end", "after a crash"])
+def test_a_resumed_session_serves_its_page_before_any_prompt(
+    page_dir, capsys, dead_pid, resumed
+):
+    """Resuming a session is enough to bring its page back: the start hook starts the
+    server at the recorded address, saying nothing and leaving the claim as it was, and
+    the claim counts, which is what keeps a session's server up. The prompt
+    that follows keeps the server and the claim, and is handed what the user left."""
+    record_claim(page_dir, **({"pid": dead_pid} if resumed == "after a crash" else {}))
+    if resumed == "after its end":
+        sessions_model.end_harness_instance("s1")
+    port = available_loopback_port()
+    fixture_service(page_dir, port, "session")
+    left = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Still there?"}
+    )
+    claim_file = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
+    claimed_before = claim_file.read_bytes()
+    capsys.readouterr()
+
+    start()
+    assert capsys.readouterr().out == ""
+    running = server_model.running_server(page_dir)
+    assert running is not None and running["port"] == port
+    assert service_model.claim_is_active(service_model.page_claim(page_dir))
+
+    prompt(prompt_id="next")
+    assert server_model.running_server(page_dir) == running
+    assert claim_file.read_bytes() == claimed_before
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+        "additionalContext"
+    ]
+    [batch] = inlined(context)["batches"]
+    assert [event["id"] for event in batch["events"]] == [left["id"]]
 
 
 @pytest.mark.parametrize(
@@ -236,7 +266,7 @@ def test_a_resumed_sessions_first_prompt_serves_its_page_again(
     is the claim's, even after a crash, which leaves the old generation live under
     a dead process: a claim made after the prompt opened would start a generation
     with a turn of its own. The prompt hands that turn the input the user left
-    meanwhile. The session's start serves nothing: it opens no turn."""
+    meanwhile."""
     if resumed == "after a crash":
         record_claim(page_dir, pid=dead_pid)
     else:
@@ -249,14 +279,10 @@ def test_a_resumed_sessions_first_prompt_serves_its_page_again(
     )
     if resumed == "at an older protocol":
         vendored_at_another_protocol(page_dir)
+        # A resume can't serve such a page, and leaves it to the prompt to say so.
+        start()
+        assert server_model.running_server(page_dir) is None
     capsys.readouterr()
-
-    hooks_model.cmd_hook(
-        "claude-code",
-        {"hook_event_name": "SessionStart", "session_id": "s1", "source": "resume"},
-    )
-    assert capsys.readouterr().out == ""
-    assert server_model.running_server(page_dir) is None
 
     prompt(prompt_id="resumed")
     running = server_model.running_server(page_dir)

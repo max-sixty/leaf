@@ -20,7 +20,7 @@
  * passage's inked words. A thread on an element draws nothing on the element at rest,
  * so the element takes no hand, preview or press for it. Its margin entry names and
  * opens the thread, and traces the element while pointed at (margin-projection.js,
- * `refreshHighlight`). The user asked for a smaller target than an element's box.
+ * `trace`). The user asked for a smaller target than an element's box.
  * Rejected: an element's mark found anywhere inside the element, which previewed a
  * section's thread wherever the pointer rested in the section's band, as wide as the
  * window, where nothing was drawn to show the thread, and opened the thread at a press
@@ -218,11 +218,11 @@ const markReadingAtom = Atom.make((get)              => {
 const MarkReadingShare = UiAtom.share(markReadingAtom, { name: "CommentMarkReading" });
 
 /** A thread's marks: its passage's ranges, or the element parts it stands on. */
-const marksOf = (
-  reading             ,
-  id               ,
-)                               =>
-  id === null ? [] : (reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? []);
+const marksOf = (reading             , id        )                               =>
+  reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? [];
+/** The same, read through `get`, which follows the marks only for a thread. */
+export const marksFor = (get          , id               ) =>
+  id === null ? [] : marksOf(get(markReadingAtom), id);
 
 // ---------- Where the pointer finds a mark ----------
 
@@ -370,8 +370,6 @@ const LocatedSchema = Schema.Struct({
   ring: Schema.NullOr(elementRef()),
   pointed: Schema.NullOr(Schema.String),
 });
-
-
 
 
 
@@ -740,7 +738,6 @@ const surfaceLayer = Layer.effect(
       reread: () => {
         for (const ask of rereads) ask();
       },
-      marksFor: (id) => marksOf(reading(), id),
     });
   }),
 );

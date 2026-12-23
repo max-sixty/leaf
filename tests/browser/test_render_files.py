@@ -1370,8 +1370,11 @@ def test_a_page_presents_without_a_file_whose_first_read_has_waited_a_second(
     expect(page.locator("body[data-lf-presented]")).to_have_count(1)
     expect(placeholder).to_have_text("Loading file…")
     expect(editor).to_have_attribute("aria-readonly", "true")
+    numbers = widget.locator(".cm-lineNumbers")
+    expect(numbers).to_have_count(0)
     held[0].continue_()
     expect(editor).to_have_text("Notes.")
+    expect(numbers).to_be_visible()
     expect(placeholder).to_have_count(0)
     wait_until_ready(page)
 

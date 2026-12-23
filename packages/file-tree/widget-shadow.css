@@ -45,7 +45,7 @@
   display: block;
   max-block-size: 2lh;
   overflow: hidden;
-  line-height: 1.15;
+  font: var(--lf-font-file);
 }
 :host(.lf-file-tree-rows) [data-item-section="content"] > :first-child,
 :host(.lf-file-tree-rows) [data-item-section="content"] > :first-child * {
@@ -67,7 +67,9 @@
 :host(.lf-file-tree-rows) [data-item-section="decoration"] > span {
   gap: 0.4ch;
 }
-:host(.lf-file-tree-rows) [role="treeitem"][aria-selected="true"] {
+:host(.lf-file-tree-rows)
+  [role="treeitem"][aria-selected="true"]
+  > [data-item-section="content"] {
   font-weight: 600;
 }
 /* A file's name starts a little inside its folder's, in place of an icon. */

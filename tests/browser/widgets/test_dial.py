@@ -231,7 +231,8 @@ def test_a_turn_that_glides_keeps_the_place_in_every_engine(request, serve, engi
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_turn_that_glides_brings_the_questions_mark_along(request, serve, engine):
     """The question a margin mark stands beside glides to its new place as the user
-    turns to Skim and back, and the mark stands beside it again each time."""
+    turns to Skim and back, and the mark stands beside it again each time. The glides
+    of one turn end together and ask for one placement of what stands beside them."""
     page = open_page(
         request.getfixturevalue(engine), serve(named_source("incident-report"))
     )
@@ -249,10 +250,15 @@ def test_a_turn_that_glides_brings_the_questions_mark_along(request, serve, engi
         rendered(page)
         return top(page, mark) - ask
 
+    page.evaluate(
+        "() => { window.__asked = 0; "
+        "document.addEventListener('lf-layout', () => window.__asked++); }"
+    )
     stood = beside()
-    for label in ("Skim", "Read"):
+    for turn, label in enumerate(("Skim", "Read"), start=1):
         depth(page, label)
         assert beside() == pytest.approx(stood, abs=2), label
+        assert page.evaluate("window.__asked") == turn, label
 
 
 def incident_with_rows(*, disclosures=False):

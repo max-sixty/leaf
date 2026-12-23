@@ -37,13 +37,14 @@ import { elementBorderFrame } from "./element-axes.js";
 
 // CSS handles its own motion preference. Scripted animations check it here.
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
-const active = new Set<Animation>();
+// Each animation playing, and whether it glides (`GLIDES`).
+const active = new Map<Animation, boolean>();
 export const reducedMotion = () => preference.matches;
 preference.addEventListener("change", (event) => {
   // Preference changes apply to motion already under the user as well as the next
   // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here
   // would reject `finished` and strand folds whose end state is installed there.
-  if (event.matches) for (const played of [...active]) played.finish();
+  if (event.matches) for (const played of [...active.keys()]) played.finish();
 });
 
 // Whether motion plays now, which `playMotion` asks before every animation. First replay
@@ -99,7 +100,10 @@ export function playMotion(
     fill: "both",
     ...(pseudoElement ? { pseudoElement } : {}),
   });
-  active.add(played);
+  active.set(
+    played,
+    !pseudoElement && !inChrome(el) && GLIDES.some((key) => key in first),
+  );
   // It fills before its start too: Chrome can resolve an animation's start time a
   // fraction of a millisecond after the frame that first draws it, and without that fill
   // the frame would draw the element at its destination, the next one back at the first
@@ -112,15 +116,19 @@ export function playMotion(
   // frame; it still leaves no filled animation behind.
   // Cancellation is already the release, and the rejection arm consumes it so an
   // interrupted move reports no unhandled promise.
-  // A CSS transition's end is an event the page can hear and this one's is not, so a
-  // glide says itself that what stands beside the element can be placed again.
-  const glides = !pseudoElement && !inChrome(el) && GLIDES.some((key) => key in first);
   played.finished.then(
     () =>
       queueMicrotask(() => {
+        const glided = active.get(played);
         active.delete(played);
         played.cancel();
-        if (glides) layoutChanged(el);
+        // A CSS transition's end is an event the page can hear and this one's is not, so
+        // the last of the glides ending together says that what stands beside them can be
+        // placed again.
+        const ending = [...active].some(
+          ([other, glides]) => glides && other.playState === "finished",
+        );
+        if (glided && !ending) layoutChanged(el);
       }),
     () => active.delete(played),
   );

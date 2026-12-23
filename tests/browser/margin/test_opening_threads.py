@@ -449,6 +449,71 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
     assert all(is_problem(problem, gone) for problem in take_browser_errors(page))
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_search_into_another_tab_leaves_the_open_thread_behind(
+    request, serve, engine
+):
+    """Page search steps from an open thread to a match in its own tab, whose card
+    stands on, and then to one in another tab, which hides the thread's passage: the
+    match shows and the card goes. The floating panel draws the thread at neither, and
+    `t` goes on to the next one."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            SEASONS_PAGE,
+            events=[
+                {**_comment_on("summer-words"), "id": "summer01"},
+                {**_comment_on("winter-words"), "id": "winter01"},
+            ],
+        ),
+    )
+    page.evaluate(WATCH_PANEL_THREADS)
+    summer, winter = (
+        page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{name}"]')
+        for name in ("summer01", "winter01")
+    )
+    status = page.locator(".lf-page-search-status")
+    page.keyboard.press("t")
+    expect(summer).to_be_visible()
+    page.keyboard.press("/")
+    page.keyboard.type("sailings")
+    expect(status).to_have_text("1 of 2")
+    rendered(page)
+    expect(summer).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(status).to_have_text("2 of 2")
+    expect(page.locator("#winter-words")).to_be_in_viewport()
+    expect(summer).to_be_hidden()
+    rendered(page)
+    assert page.evaluate("panelThreads") == []
+    page.keyboard.press("Enter")
+    page.keyboard.press("t")
+    expect(winter).to_be_visible()
+    assert page.evaluate("panelThreads") == []
+
+
+def test_a_search_into_another_tab_keeps_an_unsent_reply_at_hand(browser, serve):
+    """A card holding a reply the user hasn't sent goes as a search shows another tab,
+    and the floating panel takes its thread, with the words in its box once the search
+    has given the box back."""
+    page = open_page(browser, serve(SEASONS_PAGE, events=[_comment_on("summer-words")]))
+    page.keyboard.press("t")
+    page.keyboard.press("c")
+    page.keyboard.type("On the hour")
+    page.keyboard.press("Escape")
+    page.keyboard.press("/")
+    page.keyboard.type("captain")
+    expect(page.locator("#winter-words")).to_be_in_viewport()
+    expect(page.locator(PANEL_THREAD)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(text_field(page.locator(PANEL), re.compile("^Reply"))).to_have_js_property(
+        "value", "On the hour"
+    )
+    # The search's field stands over the panel's box until Escape.
+    gone = {"code": "words-left-screen", "words": "On the hour"}
+    assert all(is_problem(problem, gone) for problem in take_browser_errors(page))
+
+
 LONG_STRIP_PAGE = leaf_page(
     "a thread in the closed tab of a long strip",
     """

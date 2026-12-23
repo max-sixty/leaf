@@ -15,7 +15,6 @@ from interact_support import (
     newest_move,
     record_claim,
     refused_on,
-    response_reference,
     working,
 )
 from PIL import Image
@@ -71,14 +70,12 @@ from render_harness import (
     stamp_page,
     suggestion_control,
     told,
-    undo,
     wait_for_revision,
     write,
 )
 
 from browser.threads import open_panel_thread
 from leaf.agents import delivery as delivery_model
-from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -2403,34 +2400,12 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
     assert ticks(page, "#rp-stage") == [one, False]
     take_in(page, d)
     assert ticks(page, "#rp-stage") == [two, True]
-    # The harness gives up on it, and the user asks again.
-    move = next(
-        e for e in events_model.read_events(d) if e["id"] == newest_move(d, "rp-live")
-    )
-    thread_model.post_answer(
-        response_reference(d, move), "No answer came.", failure="turn_failed"
-    )
-    told(page)
-    assert ticks(page, "#rp-stage") == [one, False]
-    append_command(
-        d,
-        {
-            "kind": "reply",
-            "author": "user",
-            "parent": "c-schema",
-            "revision": 1,
-            "text": "Try again?",
-        },
-    )
-    told(page)
-    assert ticks(page, "#rp-stage") == [one, False]
 
 
 def test_a_pick_the_agent_doesnt_have_shows_one_tick(browser, serve):
-    """A pick shows one tick while no agent holds the page, once the agent's harness has
-    given up on it, and once an undo brings that pick back, until the agent takes in the
-    undo. The margin says at once that there's no agent, and that the pick wasn't
-    answered."""
+    """A pick shows one tick while no agent holds the page, and once the agent's harness
+    has given up on it. The margin says at once that there's no agent, and that the pick
+    wasn't answered."""
     url = serve(RECEIPTS_PAGE)
     d = serve.page_dir
     page = open_page(browser, url)
@@ -2450,13 +2425,6 @@ def test_a_pick_the_agent_doesnt_have_shows_one_tick(browser, serve):
     take_in(page, d, failure="turn_failed")
     assert ticks(page, "#lease") == [one, False]
     expect(marker).to_have_attribute("aria-label", re.compile("^Not answered"))
-
-    with sending(page, "a new pick"):
-        page.locator("#queue > .lf-pick").click()
-    undo(page)
-    assert ticks(page, "#lease") == [one, False]
-    take_in(page, d, "undo")
-    assert ticks(page, "#lease") == [two, True]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

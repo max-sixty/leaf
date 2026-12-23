@@ -192,21 +192,16 @@ const askingAtom = Atom.family((id: string) =>
   }),
 );
 
-// The answers the agent doesn't have: no turn has taken them in, or the one that did
-// stopped or gave them back. A page widget's updates share one task, addressed to the
-// newest, so its answer is by the widget's id and waits while an older update speaks for
-// the task. A thread's task stands for messages too, so an answer there is by its event.
-const undeliveredAtom = Atom.make((get): ReadonlySet<string> => {
-  const waits = (
-    item: Readonly<{ taken_in?: boolean; state: string; reason: string | null }>,
-  ) =>
-    item.state !== "running" &&
-    (!item.taken_in || item.state === "stalled" || item.reason === "handed_back");
+// The answers no turn of the agent's has taken in, or that one gave back: on the page by
+// the widget's id, whose task an older update may still speak for after a new pick, and in
+// a thread, whose task stands for messages too, by the answer's event.
+const waitingAtom = Atom.make((get): ReadonlySet<string> => {
+  const waits = (item: Readonly<{ taken_in?: boolean; reason: string | null }>) =>
+    !item.taken_in || item.reason === "handed_back";
   return new Set([
     ...readWork(get).all.flatMap((item) =>
       item.source.kind === "update" &&
       item.source.subject.kind === "widget" &&
-      item.thread === null &&
       (waits(item) || ("workflow" in item && item.workflow !== item.id))
         ? [item.source.subject.id]
         : [],
@@ -217,22 +212,11 @@ const undeliveredAtom = Atom.make((get): ReadonlySet<string> => {
   ]);
 });
 
-// Whether the agent has the user's answer. Leaf drops an answer's task once the agent has
-// finished with it, so a logged answer that isn't waiting has arrived, unless the last the
-// agent's side said in its thread since is that it failed. One this tab is still sending
-// names no event yet.
 const deliveredAtom = Atom.family((id: string) =>
   Atom.make((get): boolean => {
     const { answered, answer, thread } = readWork(get).byId.get(`widget:${id}`) ?? {};
     const event = answered && answer?.event;
-    if (!event || get(undeliveredAtom).has(thread === null ? id : event.id))
-      return false;
-    const last = readThreads(get)
-      .threads.find((each) => each.id === thread)
-      ?.msgs.findLast(
-        ({ author, seq }) => author === "agent" && Number(seq) > event.seq,
-      );
-    return !(last && "failure" in last && last.failure);
+    return !!event && !get(waitingAtom).has(thread === null ? id : event.id);
   }),
 );
 

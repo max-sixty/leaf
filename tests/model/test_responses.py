@@ -1012,68 +1012,6 @@ def test_markup_question_cannot_be_discharged_by_reply_or_reply_failure(page_dir
     )
 
 
-def test_a_pick_brought_back_waits_on_the_undos_delivery(page_dir):
-    """A pick the user brings back waits until the agent takes in the undo, where its
-    harness had given up on the pick or handed it the one the pick replaced. Where the
-    agent never heard of that one, it has had the pick all along."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">', 1)
-    )
-    revisioning_model.activate_source(page_dir)
-    record_claim(page_dir)
-
-    def pick(option):
-        return append_command(
-            page_dir,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 1,
-                "widget": "plan-choice",
-                "verb": "choose",
-                "detail": {"value": [option]},
-                "answered": True,
-            },
-        )
-
-    def pickup(event, **phase):
-        with transaction_model.PageTransaction(page_dir) as page:
-            delivery_model.record_pickup(page, [event], **phase)
-
-    def stands():
-        [workflow] = page_state(page_dir)["workflows"]
-        return workflow["id"], workflow["reason"], workflow["taken_in"]
-
-    def take_back(event):
-        return append_command(
-            page_dir,
-            {
-                "kind": "undo",
-                "author": "user",
-                "undoes": event["id"],
-                "answered": True,
-            },
-        )
-
-    first = pick("backfill-first")
-    pickup(first)
-    take_back(pick("flag-first"))
-    assert stands() == (first["id"], None, True)
-    second = pick("flag-first")
-    pickup(second)
-    back = take_back(second)
-    assert stands() == (first["id"], None, False)
-    pickup(back)
-    assert stands() == (first["id"], None, True)
-
-    pickup(first, phase="failed", failure="turn_failed")
-    assert stands() == (first["id"], "handed_back", True)
-    back = take_back(pick("flag-first"))
-    assert stands() == (first["id"], None, False)
-    pickup(back)
-    assert stands() == (first["id"], None, True)
-
-
 def test_thread_reply_resolve_closes_thread_atomically(page_dir):
     """`leaf thread reply --resolve` appends `reply` + `resolve` atomically with
     `--done`, `--no-reply`, or `PAGE MESSAGE`, suppresses `stays-closed`, stays

@@ -754,7 +754,8 @@ def test_a_page_script_hears_what_a_reload_puts_back(
 ):
     """After a reload, a cost follows the hours the user had set, and the letter they
     rewrote keeps their words, though the page's script writes one for the hours,
-    whether or not it minds that they rewrote it."""
+    whether or not it minds that they rewrote it. So they do after a second reload with
+    nothing touched in between."""
     fields = [
         '<p><label>Letter <textarea id="letter"></textarea></label></p>',
         '<p><label>Hours <input id="hours" type="range" min="1" max="9" value="3">'
@@ -790,9 +791,14 @@ write();
     letter, hours, cost = (
         page.locator(each) for each in ("#letter", "#hours", "#cost")
     )
-    for value, euros in ((4, "€80"), (5, "€100")):
-        hours.press("ArrowRight")
-        if value == 4 or not minds:
+    for value, euros, touched in (
+        (4, "€80", True),
+        (5, "€100", True),
+        (5, "€100", False),
+    ):
+        if touched:
+            hours.press("ArrowRight")
+        if touched and (value == 4 or not minds):
             letter.fill("Mornings only, please.")
         expect(letter).to_have_value("Mornings only, please.")
         page.reload()

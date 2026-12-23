@@ -350,24 +350,21 @@ function activateHead(
  *  too, and every engine what loads after the first 250. */
 function filesUsed(doc          )           {
   const inSheet = (sheet               )           => {
-    let rules           ;
-    try {
-      rules = [...sheet.cssRules];
-    } catch {
-      return []; // Another site's.
-    }
     const base = sheet.href ?? doc.baseURI;
-    return [
-      base,
-      ...rules.flatMap((rule) =>
-        rule instanceof doc.defaultView .CSSImportRule && rule.styleSheet
-          ? inSheet(rule.styleSheet)
-          : Array.from(
-              rule.cssText.matchAll(/url\("([^"]+)"\)/g),
-              ([, url]) => URL.parse(url , base)?.href ?? "",
-            ),
-      ),
-    ];
+    try {
+      return [...sheet.cssRules]
+        .flatMap((rule) =>
+          rule instanceof doc.defaultView .CSSImportRule && rule.styleSheet
+            ? inSheet(rule.styleSheet)
+            : Array.from(
+                rule.cssText.matchAll(/url\("([^"]+)"\)/g),
+                ([, url]) => URL.parse(url , base)?.href ?? "",
+              ),
+        )
+        .concat(base);
+    } catch {
+      return []; // Another site's sheet, whose rules can't be read.
+    }
   };
   return [
     ...doc
@@ -378,30 +375,24 @@ function filesUsed(doc          )           {
   ];
 }
 
-/** Show the page files the server says changed in the revision arriving (`changed_files`),
- *  wherever the page names one and in each frame showing one. The page's source keeps the
- *  address each was first drawn at (records/source-revision.js, `Roots`). */
-function showChangedFiles(doc          ) {
-  const changed = doc.documentElement.dataset.lfChanged?.match(/\S+/g);
-  if (!changed) return;
-  const arriving = (address        , all = false) =>
-    address.replace(
-      /(?<![^\s,])[^\s,]*\/revisions\/[^\s,/]+\/(page\/[^\s?#,]+)/g,
-      (held, path) =>
-        all || changed.includes(`/${path}`) ? layerRoot(doc) + path : held,
-    );
-  for (const name of ["src", "srcset", "href"])
-    for (const element of document.querySelectorAll(`:not(iframe)[${name}]`))
-      keeps(element, name, arriving(element.getAttribute(name) ));
+/** The page files the server says changed in the revision arriving (`changed_files`). */
+const changedFiles = (doc          )                    =>
+  doc.documentElement.dataset.lfChanged?.match(/\S+/g) ?? [];
+
+/** Load each frame again whose document draws with a page file the revision arriving
+ *  changed. */
+function reloadFrames(doc          ) {
+  const changed = changedFiles(doc);
+  if (!changed.length) return;
   for (const frame of document.querySelectorAll("iframe")) {
     // What a script or a link has put here since, unless the frame is sandboxed or lazy.
-    const doc = frame.contentDocument;
-    const shown = doc?.URL.includes("/page/") ? doc : null;
+    const inside = frame.contentDocument;
+    const shown = inside?.URL.includes("/page/") ? inside : null;
     const address = shown?.URL ?? frame.src;
     if (!address.includes("/page/")) continue;
     // One still loading may yet draw with any of them, and holds no words. A sandboxed
     // one can't be asked, so it keeps its words, and an old stylesheet or picture.
-    const loading = doc && shown?.readyState !== "complete";
+    const loading = inside && shown?.readyState !== "complete";
     const used = [address, ...(shown ? filesUsed(shown) : [])];
     if (!loading && !used.some((name) => changed.some((path) => name.includes(path))))
       continue;
@@ -409,7 +400,7 @@ function showChangedFiles(doc          ) {
     // Firefox reports focus lost as the frame goes, and a listener that reads the layout
     // then finds the page a frame shorter and scrolled up to match.
     if (focused) frame.blur();
-    const src = arriving(address, true);
+    const src = address.replace(/^.*?\/revisions\/[^/]+\//, layerRoot(doc) );
     if (frame.src !== src) frame.src = src;
     // A frame sent to the new file where it stands would leave the old one to Back.
     frame.replaceWith(frame);
@@ -1089,7 +1080,7 @@ export class Versions extends Context.Service                           ()(
                 Effect.provideService(Scheduler.Scheduler, syncScheduler),
                 Effect.provideService(AtomRegistry.AtomRegistry, registry),
               );
-              showChangedFiles(doc);
+              reloadFrames(doc);
               restoreSelection();
               restoreCarryScroll = restoreCarry(
                 carry.records,
@@ -1227,6 +1218,7 @@ export class Versions extends Context.Service                           ()(
               arriving: layerRoot(doc),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
+              changed: changedFiles(doc).map((path) => layerRoot(doc) + path.slice(1)),
             });
             return admitted(
               (get) => host.midComposition(get, plan.intact),

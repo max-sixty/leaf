@@ -778,6 +778,60 @@ def test_a_preview_still_loading_takes_a_file_it_has_yet_to_ask_for(browser, ser
     expect(words).to_have_css("color", "rgb(2, 2, 2)")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_card_moved_after_its_picture_changed_shows_the_new_one(
+    engine, request, serve
+):
+    """A picture the agent changed shows in an `<img>`, a `<source>`, a style attribute
+    and a drawing, and still does once its card has moved to another column."""
+
+    def dot(width):
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="9">'
+            f'<g id="a"><rect width="{width}" height="9"/></g></svg>'
+        )
+
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                leaf_page(
+                    "Board",
+                    '<lf-board id="work"><lf-column id="todo" label="To do">'
+                    '<lf-card id="card" label="Card"><strong>Card</strong>'
+                    '<img id="named" alt="" src="/page/dot.svg"><picture>'
+                    '<source srcset="/page/dot.svg 1x"><img id="source" alt=""'
+                    ' src="/page/other.svg"></picture><p id="styled"'
+                    ' style="background-image: url(/page/dot.svg)">Styled</p>'
+                    '<svg id="drawing" width="60" height="9">'
+                    '<use href="/page/dot.svg#a"/></svg></lf-card></lf-column>'
+                    '<lf-column id="done" label="Done"></lf-column></lf-board>',
+                ),
+                page_files={"dot.svg": dot(9), "other.svg": dot(9)},
+            )
+        ),
+    )
+    named = page.locator("#named")
+    expect(named).to_have_js_property("naturalWidth", 9)
+    first = named.get_attribute("src").removesuffix("page/dot.svg")
+    (serve.page_dir / "page/dot.svg").write_text(dot(30))
+    told(page)
+
+    def shows_the_new_file():
+        for name in ("named", "source"):
+            expect(page.locator(f"#{name}")).to_have_js_property("naturalWidth", 30)
+        for part in ("styled", "drawing"):
+            assert first not in page.locator(f"#{part}").evaluate("(e) => e.outerHTML")
+
+    shows_the_new_file()
+    page.get_by_role("button", name="Move: Card").focus()
+    for key in ("Enter", "ArrowRight", "Enter"):
+        page.keyboard.press(key)
+    expect(page.locator("#done #card")).to_have_count(1)
+    round_trip(page)
+    shows_the_new_file()
+
+
 def test_a_switched_frame_stays_on_the_file_it_shows(browser, serve):
     """The page's script or a link shows another file in a frame, and the agent then edits
     the file the markup names. The frame stays on the one the user is looking at, and

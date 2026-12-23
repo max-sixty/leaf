@@ -115,6 +115,13 @@ test("a merge keeps every sentence the user changed and takes the other writer's
       "Hi all,\n\nPrices go up. \n\nJo",
     ],
     [
+      "a sentence rewritten after one the user took out",
+      "We put in a board. See you soon.",
+      "Prices go up.\n\nWe put in a new board. See you soon.",
+      "\n\nWe put in a new board. See you soon.",
+      "Prices go up. We put in a board. See you soon.",
+    ],
+    [
       "a sentence out where the user added one",
       change("See you", "Mine. See you"),
       out,

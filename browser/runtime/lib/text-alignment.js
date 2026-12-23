@@ -176,19 +176,29 @@ const sentenceParts = (text        ) =>
     segment.split(/(^\s+|\s+$)/).filter(Boolean),
   );
 
+// The edits that turn `before` into `after`. A space matches only after the same sentence,
+// since one matched by itself can split a rewrite into halves a merge refuses apart.
 function sentenceEdits(before        , after        ) {
+  const marked = (text        ) =>
+    sentenceParts(text).reduce          ((parts, part) => {
+      parts.push(part.trim() ? part : `${part}\0${parts.at(-1)}`);
+      return parts;
+    }, []);
   const edits             = [];
   let at = 0;
-  for (const { added, removed, value } of diffArrays(
-    sentenceParts(before),
-    sentenceParts(after),
-  )) {
-    const text = value.join("");
+  for (const { added, removed, value } of diffArrays(marked(before), marked(after))) {
+    const text = value.map((part) => part.split("\0", 1)[0]).join("");
     const last = edits.at(-1);
     if (added && last?.to === at) last.insert = text;
     else if (added) edits.push({ from: at, to: at, insert: text });
     else if (removed) edits.push({ from: at, to: at + text.length, insert: "" });
     if (!added) at += text.length;
+  }
+  for (const edit of edits) {
+    const space = /\s*$/.exec(before.slice(edit.from, edit.to))?.[0] ?? "";
+    if (!space || !edit.insert.endsWith(space)) continue;
+    edit.to -= space.length;
+    edit.insert = edit.insert.slice(0, -space.length);
   }
   return edits;
 }
@@ -201,12 +211,9 @@ export function mergeSentences(was        , own        , now        ) {
   const refused = theirs.filter((edit) =>
     mine.some(({ from, to, insert }) => {
       if (to <= edit.from || edit.to <= from) {
+        if (from !== edit.from || to !== edit.to) return false;
         const added = sentenceParts(insert);
-        return (
-          from === edit.from &&
-          to === edit.to &&
-          sentenceParts(edit.insert).every((part) => added.includes(part))
-        );
+        return sentenceParts(edit.insert).every((part) => added.includes(part));
       }
       if (from <= edit.from && edit.to <= to) return true;
       // The space between two sentences may go with either, so sharing it is no conflict.

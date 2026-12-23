@@ -482,21 +482,25 @@ def test_resume_writing_is_a_touch_action_and_does_not_steal_hint_addresses(
     expect(general).to_have_js_property("value", "A touch draft")
 
 
-@pytest.mark.parametrize("width", [390, 375])
+@pytest.mark.parametrize("folded", [False, True], ids=["row", "folded"])
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-def test_typing_beside_the_leaf_button_keeps_a_phones_page_still(
-    request, serve, engine, width
+def test_typing_beside_the_panel_keeps_a_phones_page_still(
+    request, serve, engine, folded
 ):
-    """On a phone, a comment on words at the window's foot opens beside Leaf's folded
-    button, level with it. The first letter moves nothing, since the user sees the
-    caret. A line that runs under the button brings the page up by what the button
-    covers, and no further."""
+    """On a phone, a comment on words at the window's foot opens level with Leaf's panel.
+    With the panel folded to its button the first letter moves nothing, since the user
+    sees the caret. Where the panel's row covers the caret, the page comes up by what is
+    covered, and no further."""
     words = "Leaf keeps the page still while a person reads and writes on it. " * 4
     source = leaf_page("Foot", "".join(f'<p id="p-{n}">{words}</p>' for n in range(30)))
     context = request.getfixturevalue(engine).new_context(
-        viewport={"width": width, "height": 844}, has_touch=True, is_mobile=True
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
     page = open_page(None, serve(source), context=context)
+    panel = page.locator(".lf-floating-panel")
+    if folded:
+        page.keyboard.press(".")
+        expect(panel).to_have_attribute("data-lf-rest", "mark")
     page.evaluate(
         """() => {
       const text = document.querySelector('#p-12').firstChild;
@@ -517,19 +521,27 @@ def test_typing_beside_the_leaf_button_keeps_a_phones_page_still(
       getSelection().setBaseAndExtent(text, 0, text, 14);
     }"""
     )
-    selection_field(page).tap()
+    if folded:
+        page.keyboard.press("c")
+    else:
+        selection_field(page).tap()
     field = page.locator(".lf-anchored-comment-box leaf-text")
     expect(field).to_be_focused()
     rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark" if folded else "row")
     opened = page.evaluate("scrollY")
     page.keyboard.type("W")
     rendered(page)
     scroll_settled(page)
-    assert page.evaluate("scrollY") == opened
+    moved = page.evaluate("scrollY") - opened
+    assert moved == 0 if folded else 0 < moved <= 40
     page.keyboard.type("hy does this line hold so many words here")
     rendered(page)
     scroll_settled(page)
-    assert 0 <= page.evaluate("scrollY") - opened <= 60
+    assert 0 <= page.evaluate("scrollY") - opened <= 70
+    if not folded:
+        box = field.bounding_box()
+        assert box["y"] + box["height"] <= panel.bounding_box()["y"] + 1
     expect(field).to_be_focused()
 
 

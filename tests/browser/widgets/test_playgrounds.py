@@ -3989,8 +3989,8 @@ def test_undo_takes_a_slider_moved_again_and_again_as_one_change(browser, serve)
     for _ in range(30):
         page.keyboard.press("ArrowLeft")
     assert points.input_value() != start
-    undo(page)
     page.clock.resume()
+    undo(page)
     expect(points).to_have_value(start)
     expect(replica).to_be_checked()
     page.keyboard.press("ArrowLeft")

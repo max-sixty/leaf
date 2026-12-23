@@ -396,6 +396,10 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         harness = claim_harness(claim)
         # Its record names no turn until one opens (`sessions.take_up_session`).
         resumed = claim["turn"] is None
+        live = harness.live_turn() if harness else None
+        if resumed and live and live["state"] == "busy":
+            # The user's first prompt is on its way to the hook that hands the input over.
+            return _skip_wake(page, claim)
         if (
             only_interrupted
             and turn_closed(claim)

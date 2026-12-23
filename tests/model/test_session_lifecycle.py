@@ -357,7 +357,7 @@ def test_a_resumed_session_is_woken_for_what_never_reached_it(
     """A resumed session has had no turn end to start its watch, so the page's server
     wakes it, once, for a comment that never reached it. One that its last turn had read
     waits for the user, who may have stopped that turn on purpose, and their own prompt
-    takes either."""
+    takes either, from the moment they send it."""
     nudges: list[str] = []
 
     def nudge(self, line, *, title, on_failure=None):
@@ -375,14 +375,20 @@ def test_a_resumed_session_is_woken_for_what_never_reached_it(
             delivery_model.receive(delivery_model.freeze_delivery([batch]), "s1")
     sessions_model.end_harness_instance("s1")
     start()
-    idle = {"state": "idle", "since": cleanup_model.now_iso()}
+    idle = said = {"state": "idle", "since": cleanup_model.now_iso()}
     monkeypatch.setattr(
-        claude_code_model.ClaudeCodeHarness, "live_turn", lambda self: idle
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda self: said
     )
     if prompted:
         wait_for(
             cleanup_model.now_iso, lambda now: now > idle["since"], failure="later"
         )
+        said = {"state": "busy", "since": cleanup_model.now_iso()}
+        # The server's last look can be older than the prompt, and a comment can land
+        # before the prompt's hook.
+        wake_model.wake_interrupted(claimed, {"live_turn": idle, "listening": False})
+        wake_model.wake_pending_page(claimed)
+        assert not nudges
         prompt(prompt_id="first")
 
     for _ in range(2):

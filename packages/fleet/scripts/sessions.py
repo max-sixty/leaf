@@ -23,11 +23,12 @@ includes sessions whose page Fleet shows; `<lf-fleet>` leaves those out by each 
 `claim_session`.
 
 For Codex and Antigravity, a running session is any chat their app keeps unarchived. A
-harness that isn't on the machine, or whose app isn't running, has none.
+harness that isn't on the machine has none, and nor does Antigravity while its app is
+closed.
 
-`sent` doesn't mean the session took the message. Claude Code holds one from another
-process unless the user's settings accept it (`crossSessionInbound`), and doesn't tell
-the sender.
+`sent` doesn't mean the session took the message. Claude Code may hold a message from
+another process unless the user's settings accept it (`crossSessionInbound`), and
+doesn't tell the sender.
 """
 
 from __future__ import annotations

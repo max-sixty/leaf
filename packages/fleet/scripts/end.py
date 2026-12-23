@@ -8,9 +8,9 @@ Run as `leaf package run fleet end.py PAGE_KEY`, with the `page_key` the request
 detail names. It prints `{"ok", "harness", "session_id"}` with `ended`, saying what it
 did and how the conversation comes back, or with `error`, exiting 1.
 
-Each harness's end keeps the conversation. It also has to be one that Leaf reads as the
-session ending (`owner_lives` in `src/leaf/base/harness.py`), or Fleet goes on showing
-the session as live:
+Each harness's end keeps the conversation. Leaf must also read it as the session's end
+(`owner_lives` in `src/leaf/base/harness.py`), or Fleet goes on showing the session as
+live:
 
 - **Claude Code**: `claude rm` for a background job. `claude stop` would leave the job's
   record, which Leaf reads as a live session. `claude rm` also deletes a worktree Claude
@@ -18,10 +18,10 @@ the session as live:
   doesn't reach a session in a terminal, so that one gets SIGTERM, on which it runs its
   SessionEnd hooks and exits.
 - **Codex**: the chat is archived through the Codex app's own App Server build. Codex
-  lets one process write a chat, so it refuses while the app has the chat loaded, as it
-  may a chat Fleet launched.
-- **Antigravity**: the conversation is archived in the Antigravity app, which doesn't
-  know the conversations of `agy` CLI sessions.
+  lets one process write a chat, so archiving fails while the app has the chat loaded,
+  which it may for a chat Fleet launched.
+- **Antigravity**: the conversation is archived in the Antigravity app, which also stops
+  a command it is running. The app doesn't know the conversations of `agy` CLI sessions.
 """
 
 from __future__ import annotations

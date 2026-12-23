@@ -1,15 +1,17 @@
-/* The diff's change colours, a row's fill and a changed word's mark, set on each diff
- * element so that its shadow renderer inherits them.
+/* The diff's change colours: a row's fill and a changed word's mark. They stand on each
+ * diff element rather than on :root, so they follow a token set around or on the diff,
+ * and the diff's shadow renderer inherits them.
  *
  * Each mixes its status token into the code canvas, so its hue is the token's and its
  * lightness follows --lf-pre-bg, whatever a theme or page sets for either. The status
  * colours are muted, so a mix light enough for a row is near grey, and an added row
- * reads like a removed one. Tripling the mix's chroma, up to a cap, tells them apart.
+ * reads like a removed one. Tripling the mix's chroma tells them apart. The row's cap is
+ * near the most chroma sRGB holds for a red that light.
  *
- * A mark heavier than 30% takes the light scheme's code under 4.5:1. Mixing in oklab
- * rather than oklch turns the fills pink in Chromium, where a colour of such low chroma
- * loses its hue in that mix. The canvas gives up its own chroma and hue first, so a
- * tinted canvas doesn't shift the token's hue. */
+ * A mark of 35% takes the light scheme's code under 4.5:1. Mixing in oklab rather than
+ * oklch turns the fills pink in Chromium, where a colour of such low chroma loses its hue
+ * in that mix. --lf-code-canvas drops the canvas's chroma and hue, so a tinted canvas
+ * doesn't shift the token's hue. */
 :where(lf-call-diff),
 :where(lf-diff),
 :where(lf-worktree),

@@ -12,9 +12,9 @@ page's directory:
 - `set PAGE` reads `{"order": [{"row": N, "why": "..."}]}` from standard input and writes
   the order as the page's `fleet-order` data, which `<lf-fleet source="fleet-order">`
   draws. N is a row's number in the last listing `rows` printed.
-- `watch PAGE` waits until what waits on the user changes in a row since the agent last
-  ordered or kept the order, prints what changed, and exits. `changed_rows` says which
-  rows don't count, and why.
+- `watch PAGE` waits for a change in what a row needs from the user since the agent's last
+  `set` or `keep`, prints what changed, and exits. `changed_rows` says which rows don't
+  count, and why.
 - `keep PAGE` records that the agent read the change `watch` printed and the order
   stands.
 

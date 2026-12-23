@@ -9,12 +9,11 @@ Stdout is the complete manifest for `leaf data set`. The images go to the page's
 through the Leaf launcher (`--leaf`, or `LEAF_BIN` from `leaf package run`).
 
 - Never extract the archive to disk by its own paths: entries are read in memory.
-- The manifest keeps an action's selector, key, pointer and viewport, and no other
-  parameter. Every page user receives the manifest, so don't add URLs or filled values
-  to it.
+- Of an action's `params`, the manifest keeps the selector and key alone. Every page user
+  receives the manifest, so don't add URLs or filled values to it.
 - Each stream keeps its own monotonic clock. Within a phase, the snapshot, the
-  screenshot and the accessibility tree are taken at separate times, so each keeps its
-  own. Input events carry no time.
+  screenshot and the accessibility tree are taken at separate moments, so each records
+  its time. Input events carry none.
 - A call without a page id takes the page of its own captures where they name one page,
   and otherwise none. Don't guess a page from the nearest frame.
 - A tree node's path names the node within that phase only, not the live element.
@@ -45,7 +44,8 @@ def _digest(value):
 
 def _group_contexts(calls, stream_name):
     """The titles of the tracing groups around each call, outermost first, a group's own
-    included. A parent outside the stream adds none, and a cycle is refused."""
+    included and a repeated title once. A parent outside the stream adds none, and a
+    cycle is refused."""
     contexts = {}
     for call_id in calls:
         chain, seen = [], set()

@@ -12,7 +12,8 @@ directory, with one JSON request on stdin:
 
 `prompt`, `repo` and `harness` (`claude-code`, `codex` or `antigravity`) are required;
 `branch` and `model` may be null or absent. With `branch`, the session starts in that
-branch's own worktree of `repo`, and otherwise in `repo` itself.
+branch's own worktree of `repo`, and otherwise in `repo` itself. Antigravity opens it in
+the repository's project instead, and the prompt names the directory to work in.
 
 Once the harness holds the session, the script prints
 `{"ok": true, "harness", "session_id", "cwd"}`. Otherwise it prints
@@ -330,7 +331,8 @@ def start_codex(cwd: Path, prompt: str, model: str | None, env: dict[str, str]) 
         )
     finally:
         # The App Server has to exit before the app opens the chat, since Codex lets one
-        # process write a chat. An error the staging raised says more than that exit.
+        # process write a chat. If staging failed, its own error is raised, not this
+        # exit's.
         status = server.close()
     if status:
         raise HarnessError(f"Codex's app server exited with status {status}")

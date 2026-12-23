@@ -1,10 +1,10 @@
 """Report a leaf.page container that stops running or stops answering.
 
-A request to a container that doesn't answer fails alike whether the host stopped
-running the container, which is Cloudflare's to repair, or the container's own server
-stopped serving, which is Leaf's. A thread in the container tells them apart. It wakes
-every second, sends the server a health check over loopback, and records only what was
-late:
+When a container doesn't answer, the failed request looks the same whether the host
+stopped running the container, which is Cloudflare's to repair, or the container's own
+server stopped serving, which is Leaf's. A thread in the container usually tells them
+apart. It wakes every second, sends the server a health check over loopback, and records
+only what was late:
 
 - `container_stalled`: the thread itself woke `stalledMs` late. A `cpuMs` near
   `stalledMs` says the container's own work held the CPU or the interpreter. One near
@@ -67,6 +67,7 @@ def _watch(port: int, serving: int, record: Callable[..., None]) -> None:
         tick = time.monotonic() + TICK_SECONDS
         if late >= TICK_SECONDS:
             record("container_stalled", stalledMs=_ms(late), **spent(before, after))
+            # The check waited through the stall too, so its delay isn't the server's.
             check = _drop(check)
         elif check is not None and answered(check):
             check = _drop(check)

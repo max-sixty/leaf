@@ -6,8 +6,8 @@
  * once. Collapse all folds a long one, and the tab keeps the roots the user closed.
  *
  * CallDiff's location names a line of the after tree for an added or unchanged row, and
- * of the before tree for a removed one. A link has to keep that side, since the same
- * number names a different line on the other.
+ * of the before tree for a removed one. So a link names the side too, since the same
+ * number can name a different line on the other.
  *
  * CallDiff's callee keys don't identify one invocation from capture to capture. So a
  * comment on a row holds only while the row's whole call tree is unchanged
@@ -107,8 +107,8 @@ function captureOf(document: DataCalldiff): Capture {
               line: node.line,
             }
           : null;
-      // The occurrence tells repeated calls apart without the parent, whose change
-      // would cost the row its node.
+      // The occurrence tells repeated calls apart. The parent stays out of the key, so a
+      // call that moves to another parent keeps its node.
       const keyParts = [entry, node.key, status, node.file, node.line];
       const occurrenceKey = JSON.stringify(keyParts);
       const occurrence = occurrences.get(occurrenceKey) ?? 0;

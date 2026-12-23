@@ -869,9 +869,9 @@ const bundles = {
     ],
   }),
 
-  // DOMPurify takes the script out of the HTML a Markdown file's preview draws
-  // (`markdownFileFragment` in the default package's widgets/markdown-file.js), which
-  // only the widgets that read a file load.
+  // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js) and
+  // the HTML a Markdown file's preview draws (`markdownFileFragment` in the default
+  // package's widgets/markdown-file.js).
   dompurify: () => ({
     out: `${assets}/vendor/purify.esm.js`,
     entryPoints: [input("entries/dompurify/entry.mjs")],

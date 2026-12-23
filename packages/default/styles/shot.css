@@ -138,8 +138,8 @@ lf-shot {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas: "actions actions" "before after";
     /* A stacked pair moves the words above its frames, without collapsing their
-       toolbar row or moving the image viewport beneath the reader's pointer. */
-    grid-template-rows: auto var(--lf-shot-label-height);
+       toolbar row, so one-line names leave the image viewport where it stood. */
+    grid-template-rows: auto minmax(var(--lf-shot-label-height), auto);
   }
   /* Where the views and tools cannot share a row, the tools take the next one, two
      reaches below, so no press lands on the row above. */
@@ -162,6 +162,11 @@ lf-shot {
   }
   .lf-shot-tools {
     gap: 0;
+  }
+  .lf-shotcanvas .lf-shotcap,
+  .lf-shot-toolbar > .lf-shotcap {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 /* The drawing is the widget's own and not chrome, so it
@@ -254,7 +259,7 @@ lf-shot {
   box-sizing: border-box;
   display: none;
   align-items: flex-end;
-  block-size: calc(var(--lf-shot-label-height) + var(--lf-shot-gap));
+  min-block-size: calc(var(--lf-shot-label-height) + var(--lf-shot-gap));
   padding-block-end: var(--lf-sp-1);
 }
 .lf-shotview[data-lf-shot-mode="pair"]:is(

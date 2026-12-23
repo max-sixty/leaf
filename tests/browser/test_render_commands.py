@@ -2141,3 +2141,38 @@ def test_the_gate_measures_an_inline_widget_by_its_words(browser, serve):
     assert [box for box in flattened if box["tag"] == "lf-gloss"], (
         "a gloss with no height left reports nothing, so the floor is gone rather than declared"
     )
+
+
+def test_a_shot_s_labels_read_whole_on_a_phone(browser, serve):
+    """A phone has no hover to show a label cut short, so each view of a shot wraps its
+    captures' names."""
+    image = solid_png(600, 300, (210, 220, 235))
+    after = solid_png(600, 300, (210, 235, 220))
+    sources = {
+        data: f"/media/{hashlib.sha256(data).hexdigest()[:16]}.png"
+        for data in (image, after)
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Labels",
+                f"""<h1>Labels</h1><lf-shot id="labels" alt="checkout"
+before="{sources[image]}" after="{sources[after]}"
+before-label="Checkout as it shipped in the November release"
+after-label="https://ci.example.com/builds/8f974a0d6d2b41c5a2f0/checkout.png"></lf-shot>""",
+            ),
+            media={source: data for data, source in sources.items()},
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        ),
+    )
+    shot = page.locator("#labels")
+    for view in ("Slider", "Pair"):
+        shot.get_by_role("radio", name=view, exact=True).tap()
+        labels = shot.locator(".lf-shotcap:visible")
+        expect(labels).to_have_count(2)
+        assert labels.evaluate_all(
+            "names => names.map(name => name.scrollWidth > name.clientWidth)"
+        ) == [False, False]

@@ -37,6 +37,7 @@ from render_harness import (
     PANEL,
     SHOW_AS,
     TOKEN,
+    await_browser_errors,
     carrying,
     consume_browser_errors,
     drafts_on_server,
@@ -3101,6 +3102,7 @@ def test_a_page_whose_state_the_server_cannot_read_opens_as_written(browser, ser
         expect(page.locator("#mounts-p")).to_be_visible()
         page.locator("#br-cedar .lf-pick").dispatch_event("click")
         expect(page.locator("#bracket .lf-pick[aria-checked=true]")).to_have_count(0)
+        await_browser_errors(page, bool)
     expect(page.locator("#br-steel .lf-pick")).to_have_attribute("aria-checked", "true")
     wait_until_ready(page)
     assert (

@@ -425,8 +425,8 @@ def test_a_document_and_the_answer_it_carries_show_one_revision_as_the_source_mo
     server, page_dir, monkeypatch
 ):
     """An agent saves the page again just as each read of it ends. The document at the
-    page's root and the state answer it carries still name one revision: a page told as
-    it starts of a newer one than it shows waits for a drawing it hasn't made."""
+    page's root and the state answer it carries still name one revision, so the page
+    doesn't draw one and then the other."""
     activated = served_service.activated_page
     saves = iter(range(2, 99))
 

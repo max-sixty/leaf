@@ -363,9 +363,8 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if probe_source := serving_runtime().probes.get(path):
         return endpoint.content(200, "text/javascript; charset=utf-8", probe_source)
     if path == "/":
-        # The document is the revision its state names active, both from one reading: a
-        # page told as it starts of a newer revision than it shows has no drawing to
-        # install that revision over. A state that can't be read names none.
+        # The document is the revision its state names active, both from one reading, so
+        # the page draws once. A state that can't be read names none.
         status, state = answer = endpoint.first_answer()
         if status == 200:
             active = state["active"]

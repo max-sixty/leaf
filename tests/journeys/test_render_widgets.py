@@ -455,7 +455,11 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
 
+    # The playground reads a reset once the browser has put its controls back.
     playground.get_by_role("button", name="Reset", exact=True).click()
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-b-density", "comfortable"
+    )
     assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
     # The viewport is a scene, which Reset and the choice leave alone.
     expect(candidate_a).to_have_css("width", "320px")

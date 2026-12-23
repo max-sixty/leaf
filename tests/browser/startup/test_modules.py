@@ -288,6 +288,12 @@ def test_words_typed_while_the_editor_loads_are_its_first_words(engine, request,
         page.keyboard.press("Shift+Enter")
         expect(field).to_have_js_property("value", "Typed ear and\nly")
         expect(field).to_have_js_property("selectionStart", len("Typed ear and\n"))
+        # A key that only moves the selection fires no input, yet the field reports it.
+        page.keyboard.press("Shift+ArrowRight")
+        expect(field).to_have_js_property("selectionEnd", len("Typed ear and\nl"))
+        expect(field).to_have_js_property("selectionDirection", "forward")
+        page.keyboard.press("Shift+ArrowLeft")
+        expect(field).to_have_js_property("selectionDirection", "none")
 
         _release(page, held, context)
         expect(field).to_be_focused()

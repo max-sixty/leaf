@@ -36,6 +36,7 @@ from render_harness import (
 
 from leaf.log import event_log
 from leaf.pages import hosting as hosting_model
+from leaf.records import revisioning as revisioning_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -293,3 +294,31 @@ def test_a_page_reopened_from_the_browser_s_store_shows_its_open_thread(browser,
     assert page.evaluate(load) == "cache"
     expect(thread).to_be_visible()
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_have_count(0)
+
+
+@pytest.mark.parametrize("script", ["", "<script>window.revised = true</script>"])
+def test_a_page_reopened_from_the_browser_s_store_takes_the_revision_since(
+    browser, serve, script
+):
+    """The agent revises the page while the user is elsewhere. Back to the document the
+    browser stored draws that document, then the revision over it, or where the
+    revision's scripts changed, in a fresh document."""
+    page = browser.new_page()
+    page.goto(live_url(serve(QUESTION_PAGE)), wait_until="load")
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    page.goto("about:blank")
+    source = serve.page_dir / "index.html"
+    source.write_text(
+        source.read_text()
+        .replace("</head>", f"{script}</head>", 1)
+        .replace("<h1", '<p id="since">Freshly revised.</p><h1', 1)
+    )
+    assert revisioning_model.activate_source(serve.page_dir).error is None
+
+    page.go_back(wait_until="load")
+    expect(page.locator("#since")).to_be_visible()
+    wait_until_ready(page)
+    page.locator("#br-steel .lf-pick").click()
+    round_trip(page)
+    expect(page.locator("#br-steel .lf-pick")).to_have_attribute("aria-checked", "true")

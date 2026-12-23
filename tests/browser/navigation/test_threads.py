@@ -25,6 +25,7 @@ from render_harness import (
     LONG_PAGE,
     allow_clipboard,
     available_commands,
+    await_browser_errors,
     command_reference_rows,
     comment_note,
     consume_browser_errors,
@@ -2219,6 +2220,7 @@ def test_a_thread_url_says_when_the_threads_could_not_be_loaded(browser, serve):
         break_state(broken)
         page = open_page(browser, url, upgraded=False)
         expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
+        await_browser_errors(page, bool)
     wait_until_ready(page)
     consume_browser_errors(page, http_error_console(500))
 

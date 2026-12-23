@@ -1150,6 +1150,19 @@ def test_a_focused_card_comment_never_paints_over_the_cards_contents(browser, se
     card.evaluate("element => { element.style.removeProperty('outline'); }")
 
 
+def test_show_each_run_lists_only_the_runs_of_its_statement(browser, serve):
+    """One client sends two kinds of query, and a row of "By statement" counts one."""
+    page = open_page(browser, serve(named_source("orders-store")))
+    log = page.locator("#log-table")
+    log.get_by_role("button", name="By statement").click()
+    log.get_by_role("button", name="Show every run of set order status").click()
+    log.get_by_role("button", name="Show each run").click()
+    names = log.locator(".lrow.q .qname")
+    expect(names).to_have_text(["set order status"] * 15)
+    log.get_by_role("combobox", name="Query").select_option("All queries")
+    expect(names).to_have_count(100)
+
+
 def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
     """A margin control traces a visual target above its edge-to-edge children."""
     example = named_source("release-notes")

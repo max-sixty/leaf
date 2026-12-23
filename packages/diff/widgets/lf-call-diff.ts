@@ -1,34 +1,22 @@
-/* CallDiff owns the call hierarchy, status and source coordinates in its native JSON.
- * This widget draws trees[].tree as commentable evidence, retaining unchanged nodes
- * and deriving only the visible tree rails. Its optional locations are used directly,
- * including paths with whitespace; terminal output is never read back as data.
- * Each root keeps its disclosure separate from its source link. Every root opens as it
- * arrives, the maintainer's choice, so the whole capture reads at once; the toolbar's
- * Collapse all folds a long one.
- * Ordinary activation travels to the exact line (`Navigate`, effect-widget.js);
- * modified activation keeps the native link's separate-tab, separate-window and
- * context-menu routes. CallDiff locations name the after tree for added and unchanged
- * rows, and the before tree for removed rows (calldiff's diffNode/pickLoc contract).
- * Source navigation keeps that side even when the same number names a different line
- * on the other side.
- * Callee keys do not identify persistent invocation instances, so a comment on a row
- * holds while the row's whole call tree reads as it did, whatever else a later capture
- * changes (`valueDigest`).
+/* <lf-call-diff> draws CallDiff's native JSON (the `calldiff` contract in registry.json)
+ * as call trees to comment on. A press on a location goes to its line in the <lf-diff>
+ * that `for` names.
  *
- * An Effect UI component (runtime/effect-widget.js) draws the document Leaf sets as
- * `value` in defineWidget's box, since the element holds no authored content. Its Model
- * keeps the rows a capture makes, read once as the capture arrives, and the roots the
- * reader closed (`closed`), persisted for the tab via `Kept`. Each root's `<details>`
- * binds `.open(...)` and `.on("toggle", ...)`, so a capture that keeps a root keeps its
- * node and its fold, and a root that arrives again after a reload, a thread view's reopen,
- * or a capture that took it away first paints folded as the reader left it.
- * Rows are keyed by call within their root, so a row the next capture keeps under the
- * same root keeps its nodes, and the selection or focus on it. A row a capture moves
- * under another root moves its bound child node there (`Component.childMany`); when the
- * moved row holds focus, `Captured` checks `:focus-within` on closed destination roots
- * and opens the one holding it, since the user's place outweighs a fold made before the
- * row arrived. A row moved without focus leaves its destination's fold as it was.
- * Each row draws its datum marks with the digest of its tree (`datumMarks`). */
+ * Every root opens as it arrives, the maintainer's choice, so the user sees the whole
+ * capture at once. Collapse all folds a long one, and the tab keeps the roots the user
+ * closed.
+ *
+ * CallDiff's location names a line of the after tree for an added or unchanged row, and
+ * of the before tree for a removed one. So a press passes the side as well as the
+ * line, since the same number can name a different line on the other side.
+ *
+ * CallDiff's callee keys don't identify one invocation from capture to capture. So a
+ * comment on a row holds only while the row's whole call tree is unchanged
+ * (`valueDigest`).
+ *
+ * A capture can move a row between two roots of the same `entry`. The row keeps its node,
+ * and so the selection or focus on it. Only a row that holds focus opens a root the user
+ * had folded, since the user's place outweighs a fold made before the row arrived. */
 import {
   Command,
   Component,
@@ -58,17 +46,20 @@ import { counted } from "/runtime/lib/words.js";
 import type {
   DataCalldiff,
   DataCalldiffNode,
+  DataUnifiedDiff,
 } from "../../../browser/types/contract.js";
 
 import { diffLocationKey } from "./diff-coordinates.js";
+import { patchHolds } from "./lf-diff.js";
 
+type Patch = InputReading<DataUnifiedDiff>;
 type Status = "unchanged" | "added" | "removed";
 type CallRecord = {
   rail: string;
   label: string;
   title: string | null;
   key: string;
-  location: { text: string; path: string; line: number } | null;
+  location: { text: string; key: string | null } | null;
   root: boolean;
   meta: boolean;
   status: Status;
@@ -85,7 +76,7 @@ type Capture = {
 const FULL_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 const shortRef = (ref: string) => (FULL_SHA.test(ref) ? ref.slice(0, 7) : ref);
 
-function captureOf(document: DataCalldiff): Capture {
+function captureOf(document: DataCalldiff, patch: Patch | undefined): Capture {
   const message = !document.trees.length ? document.message : null;
   const fullBody = message || `Call diff: ${document.from} → ${document.to}`;
   const label =
@@ -111,15 +102,19 @@ function captureOf(document: DataCalldiff): Capture {
       root: boolean,
     ): CallRecord[] => {
       const status = node.status === "same" ? "unchanged" : node.status;
-      const location =
+      const place =
         node.file && node.line != null
+          ? diffLocationKey(node.file, status === "removed" ? "old" : "new", node.line)
+          : null;
+      const location =
+        place !== null
           ? {
               text: `${node.file}:${node.line}${node.endLine != null && node.endLine !== node.line ? `-${node.endLine}` : ""}`,
-              path: node.file,
-              line: node.line,
+              key: patch?.value && !patchHolds(patch, place) ? null : place,
             }
           : null;
-      // Occurrences distinguish repeated native keys without tying a row to its parent.
+      // The occurrence tells repeated calls apart. The parent stays out of the key, so a
+      // call that moves to another parent keeps its node.
       const keyParts = [entry, node.key, status, node.file, node.line];
       const occurrenceKey = JSON.stringify(keyParts);
       const occurrence = occurrences.get(occurrenceKey) ?? 0;
@@ -177,9 +172,8 @@ function labelOf(record: CallRecord) {
   return `${record.status} call ${record.label}${location}`;
 }
 
-// A drawn row's marks make it a datum on a Leaf page (`extending-leaf.md`, "Verbs,
-// `state`, questions, and bound data"), from `source`, the page source the capture came
-// from.
+// What makes a drawn row a datum on a Leaf page (`extending-leaf.md`, "Verbs, `state`,
+// questions, and bound data"). `source` is the page source the capture came from.
 const marks = (record: CallRecord, source: string | null) => ({
   "data-lf-status": record.status,
   ...(record.root && { "data-lf-root": "" }),
@@ -197,8 +191,8 @@ const breakable = <Msg>(h: Html.H<Msg>, text: string, rail = "") =>
     ...piece.map((part) => part.text),
   ]);
 
-// The link to the call's place in the exact patch at `href`, whose plain press is
-// `clicked`. A modified click keeps the link's own meaning, such as opening a new tab.
+// The link to the patch at `href`. A plain press goes to the call's line there. A modified
+// click keeps the link's own meaning, such as opening a new tab.
 function locationLink<Msg>(
   h: Html.H<Msg>,
   href: string,
@@ -207,11 +201,9 @@ function locationLink<Msg>(
 ) {
   const location = record.location;
   if (!location) return null;
-  const key = diffLocationKey(
-    location.path,
-    record.status === "removed" ? "old" : "new",
-    location.line,
-  );
+  const { key, text } = location;
+  if (key === null)
+    return h.span.class("lf-call-location").children(breakable(h, text, record.rail));
   return h.a
     .class("lf-call-location")
     .attr("href", href)
@@ -219,11 +211,11 @@ function locationLink<Msg>(
       "click",
       (press) =>
         press.button === 0 && !press.alt && !press.ctrl && !press.meta && !press.shift
-          ? clicked({ key, text: location.text })
+          ? clicked({ key, text })
           : undefined,
       { preventDefault: true },
     )
-    .children(breakable(h, location.text, record.rail));
+    .children(breakable(h, text, record.rail));
 }
 
 const RecordRef = strictRef(
@@ -234,8 +226,8 @@ const CallRowMessage = UiSchema.TaggedEnum({
   ClickedLocation: { key: Schema.String, text: Schema.String },
 });
 
-// A call under a root, bound to the diff by its key (`CallDiff`'s `children`), so a
-// capture that moves the call under another root moves its node, and the user on it.
+// A call under a root, a bound child of `CallDiff` so that its node can move to another
+// root with the user on it.
 const CallRow = Html.component({
   name: "CallRow",
   props: Schema.Struct({
@@ -277,7 +269,6 @@ const CallRow = Html.component({
   },
 });
 
-// A capture's rows, compared as themselves.
 const CaptureRef = Schema.NullOr(
   strictRef(
     (value: unknown): value is Capture => typeof value === "object" && value !== null,
@@ -287,12 +278,13 @@ const CaptureRef = Schema.NullOr(
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(InputReading<DataCalldiff>()),
+  patch: Schema.optional(InputReading<DataUnifiedDiff>()),
 });
 
 type CallDiffProps = typeof CallDiffProps.Type;
 
-const captured = ({ value }: CallDiffProps) =>
-  value?.value ? captureOf(value.value) : null;
+const captured = ({ value, patch }: CallDiffProps) =>
+  value?.value ? captureOf(value.value, patch) : null;
 
 const Keys = Schema.Array(Schema.String);
 const decodeKeys = Schema.decodeUnknownOption(Keys);
@@ -304,9 +296,8 @@ const keepClosed = (props: CallDiffProps, closed: readonly string[]) => {
 };
 
 const CallDiffModel = Schema.Struct({
-  // The rows of the capture the props hold, null while there is none.
   capture: CaptureRef,
-  // The root keys the reader closed; persisted in the tab via `Kept`.
+  // The keys of the roots the user closed, which the tab keeps (`Kept`).
   closed: Keys,
 });
 
@@ -321,10 +312,9 @@ type CallDiffMessage = typeof CallDiffMessage.Type;
 
 const HostRef = Renderer.ref<HTMLElement>("CallDiff.host");
 
-// Reads which call row currently holds focus before a new capture commits, so a closed
-// destination root can open in the same render as the bound row moves into it. A root
-// folded from its own summary holds focus outside `.lf-call-group-body`, so it stays
-// folded.
+// Reads which call row holds focus before a new capture draws, so a folded root opens in
+// the render that moves the row into it. A root's own summary is outside
+// `.lf-call-group-body`, so focus there opens nothing.
 const ReadFocusedRow = Command.make("ReadFocusedCallRow", { mode: "switch" }, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -372,7 +362,9 @@ export const CallDiff = Html.component({
     closed: keptClosed(props),
   }),
   onPropsChange: (props, previous) =>
-    props.value === previous.value ? undefined : CallDiffMessage.Captured(),
+    props.value === previous.value && props.patch === previous.patch
+      ? undefined
+      : CallDiffMessage.Captured(),
   update: {
     Captured: ($) =>
       $.model.capture === null
@@ -458,9 +450,8 @@ export const CallDiff = Html.component({
           .key("tools")
           .class("lf-call-tools")
           .children(
-            // The counts are an account of the tree, not words the page holds, so
-            // `data-lf-gen` takes them out of the version diff and makes each its own
-            // passage cell, as `lf-diff` marks its own injected stat.
+            // `data-lf-gen` keeps the counts, which aren't the page's words, out of the
+            // version diff.
             h.p
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
@@ -494,10 +485,8 @@ export const CallDiff = Html.component({
               .children(meta.label),
           ),
         groups.flatMap(({ root, children }) => [
-          // Source navigation and disclosure are separate controls: a link nested in
-          // summary disappears from some accessibility readings. The summary stays the
-          // tight root datum, and its source control stands beside it rather than
-          // around the whole call tree.
+          // The location stands beside the summary, since a link nested in a summary
+          // disappears from some accessibility readings.
           root.location
             ? h.div
                 .key(`location:${root.key}`)

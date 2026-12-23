@@ -5,25 +5,33 @@ memory) runs a builder's whole loop from a fresh clone: setup, lint, `pnpm run c
 the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `probe`,
 `leaf page check --render`, and authoring evals with Claude as author and judge.
 
+Before building or testing, run `uv run --frozen leaf-dev setup`, which takes about two
+minutes. Run the tests on the machine rather than in a `ci` workflow run, since every
+session on the repository shares GitHub's runners.
+
 ## What a builder meets there
 
 - **Browsers.** The network refuses Playwright's download host, so `leaf-dev setup` takes
   Chromium, Firefox and WebKit from Playwright's container image on `mcr.microsoft.com`,
   after printing Playwright's failed downloads.
-- **Proxy.** A test that requests `[::1]` goes through the machine's proxy unless
-  `NO_PROXY` is set as the `cloud` alias in `.config/wt.toml` sets it.
 - **Commands.** `wt` isn't installed, so a builder runs the commands that
-  `.config/wt.toml` gives its aliases. `gh pr` is refused, so the builder pushes a branch
-  and someone opens its pull request from another machine.
-- **Approval prompts.** Claude Code asks before some commands, such as `rm` with a
-  wildcard, `rm` of a file directly under `/`, or `sed` on a tool result saved under
-  `~/.claude`. Nobody is there to answer and `timeout` doesn't end the wait, so the
-  builder stops without telling whoever started it. A builder avoids these prompts by
-  deleting a whole, literal path inside the checkout, and by reading a saved tool result
-  with the Read tool.
+  `.config/wt.toml` gives its aliases, such as
+  `uv run pre-commit run -a --hook-stage manual` for `wt lint`. `gh pr` is refused, so the
+  builder pushes a branch and someone opens its pull request from another machine.
+- **A `claude` the builder starts itself**, as for a trial, joins the builder's own session
+  unless the session's `CLAUDE*` variables are unset for it first.
+- **Approval prompts.** Claude Code asks before some calls, such as `rm` with a wildcard or
+  an edit to `.pre-commit-config.yaml`, and nobody is there to answer. Cloud sessions don't
+  offer the mode that skips those prompts, so the hook in `.claude/settings.json` approves
+  them. `add_repo` also needs an approval that a hook can't give, so it fails at once and
+  the builder carries on. A question or a plan is written for a person to read, so the hook
+  leaves both alone, and either still stops the builder.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.
+- **Evals.** The fonts differ from a Mac's, so author and judge every page of a comparison
+  on the same kind of machine. A run's output is too big to push whole: push its
+  compressed report without `events.jsonl` and `observations.jsonl`.
 - **Load.** Two agents at once each ran a 12-test browser file about as fast as one agent
   alone. With three, each run took about 70% longer.
 
@@ -33,4 +41,4 @@ the Python tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `
   machine, and anything in Safari or the iPhone simulator.
 - Evals with Codex or Antigravity as author or judge, which need their sign-ins.
 - Work that reads leaf.page, which the network refuses.
-- Work that needs someone to approve a command or answer a question partway.
+- Work that needs someone to answer a question partway.

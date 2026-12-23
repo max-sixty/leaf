@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4871
-      handling_bytes: 3369
+      total_bytes: 4961
+      handling_bytes: 3459
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 5619
-      handling_bytes: 3488
+      total_bytes: 5709
+      handling_bytes: 3578
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -22,16 +22,16 @@ budget_summary:
       handling_bytes: 357
       threads_bytes: 2
       events_bytes: 666
-  delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 13632
+  delivery_clauses_distinct_count: 34
+  delivery_clauses_distinct_total_chars: 14177
   typical_event_clause_chars:
-    comment_untitled: 3314
-    reply_titled: 3422
-    reaction_on_reply: 4025
-    action_page_question: 1334
-    action_in_thread: 3473
+    comment_untitled: 3404
+    reply_titled: 3512
+    reaction_on_reply: 4115
+    action_page_question: 1461
+    action_in_thread: 3563
     resolve: 476
-    edit_rewrite: 3719
+    edit_rewrite: 3809
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -72,7 +72,7 @@ budget_summary:
     unpicked_embedded: 104
   wakes_chars:
     wake_input: 93
-    wake_owed_update: 177
+    wake_owed_update: 285
     wake_due_task: 324
     wake_running_check: 378
   fork_prompts_static_chars:
@@ -208,64 +208,70 @@ delivery_clauses_index:
     chars: 38
     applies_to: [handling.action]
     when:
-      - {"not": {"required": ["answer"]}}
+      - {"not": {"anyOf": [{"required": ["answer"]}, {"required": ["command"]}]}}
     opening: This action owes no answer of its own.
   c23:
+    chars: 328
+    applies_to: [handling.action]
+    when:
+      - {"required": ["command"], "not": {"anyOf": [{"required": ["answer"]}, {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}]}}
+    opening: The user pressed a button, such as Done with rows left,
+  c24:
     chars: 366
     applies_to: [handling.action]
     when:
       - {"required": ["waiting"]}
     opening: Your questions in `waiting`, asked in a thread about
-  c24:
+  c25:
     chars: 275
     applies_to: [handling.undo]
     when: [always]
     opening: 'The user withdrew the event `undoes` names: don''t answer'
-  c25:
+  c26:
     chars: 272
     applies_to: [handling.report]
     when: [always]
     opening: A worker reported provisional state for a page widget,
-  c26:
+  c27:
     chars: 131
     applies_to: [handling.error]
     when: [always]
     opening: The page's runtime reported a failure the user saw. Fix
-  c27:
+  c28:
     chars: 266
     applies_to: [handling.render]
     when: [always]
     opening: Leaf's render check read the revision you handed over,
-  c28:
-    chars: 2760
+  c29:
+    chars: 2850
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
-  c29:
+  c30:
     chars: 461
     applies_to: [answering.reply]
     when:
       - {"required": ["discussed"]}
     opening: The user's decisions in `discussed` are what their
-  c30:
+  c31:
     chars: 554
     applies_to: [answering.reply]
     when: [always]
     opening: Replies render as Markdown in a narrow card; keep points
-  c31:
+  c32:
     chars: 118
     applies_to: [answering.reply]
     when:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
-  c32:
+  c33:
     chars: 546
     applies_to: [answering.reply, answering.status]
     when:
       - {"required": ["on_hold"]}
     opening: Your tasks in the batch's `on_hold` are on hold for what
-  c33:
-    chars: 1061
+  c34:
+    chars: 1188
     applies_to: [answering.status]
     when: [always]
     opening: It answers a page question and opens a task on you. The
@@ -441,8 +447,9 @@ wakes:
     camera first.”
   wake_owed_update: >-
     <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
-    and Leaf sees no work of yours going on for it. The user wrote “Add the camera
-    first.”
+    and Leaf sees no work of yours going on for it. What you say in the terminal
+    doesn't reach the page, so if you want the user's word first, ask on the page.
+    The user wrote “Add the camera first.”
   wake_due_task: >-
     <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text

@@ -6,6 +6,7 @@ the address and URL a page is reached at, and whether its server runs
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import os
 import re
@@ -25,6 +26,7 @@ from leaf.base.state import (
     flocked,
     hold_mode,
     object_schema,
+    page_key,
     state_home,
 )
 
@@ -114,7 +116,7 @@ def running_server(page_dir: Path) -> RunningService | None:
         return None
     return {
         **service,
-        "url": page_url(service["host"], service["port"], host_key()),
+        "url": page_url(page_dir, service["host"], service["port"], host_key()),
     }
 
 
@@ -234,7 +236,8 @@ def host_key() -> str:
     `server run` and kept in the state home. It rides in the URL Claude hands
     over, `authorized` puts it in a cookie on arrival, and the runtime's bootstrap
     takes it back out of the address bar, so the link a user copies from the tab
-    is the bare address and reaches only a browser already holding the cookie.
+    is the page's own address (`page_root`) and opens only in a browser already
+    holding the cookie.
 
     The key exists because serving anywhere but loopback puts an unauthenticated
     writer on whatever network reached us, and `POST /api/event` appends to a log
@@ -265,11 +268,10 @@ def host_key() -> str:
     on a name other servers don't share (--host).
 
     The cookie outlives the browser session (`KEY_COOKIE_MAX_AGE`), because the
-    address bar no longer holds the key: a restored tab or a bookmarked bare
-    address after a restart would otherwise be refused. Each handover link and
-    bare `GET /` document load renews it, so the added cost is that same-host
-    servers keep receiving the key for that long after the last visit, rather
-    than until the browser quits.
+    address bar no longer holds the key: a restored tab or a bookmark would
+    otherwise be refused after a restart. Each handover link and each load of the
+    page renews it, so the added cost is that same-host servers keep receiving the
+    key for that long after the last visit, rather than until the browser quits.
 
     Minted under a lock, so two first serves racing on a fresh machine agree on
     whichever won. Each keeping its own would refuse the tabs that arrived with only
@@ -293,6 +295,15 @@ def page_origin(host: str, port: int) -> str:
     return f"http://{host}:{port}"
 
 
-def page_url(host: str, port: int, token: str) -> str:
-    """The handover URL."""
-    return f"{page_origin(host, port)}/?t={token}"
+def page_root(page_dir: Path, token: str) -> str:
+    """The path a page is served under: an address of its own, which stays the same
+    as long as the page's directory and the key do. A tab that opens the page at any
+    other address takes this one (`bootstrap.js`), so a bookmark and a copied link name
+    the page as well as the port it is served on."""
+    tag = hmac.new(token.encode(), page_key(page_dir).encode(), "sha256").hexdigest()
+    return f"/{tag[:16]}"
+
+
+def page_url(page_dir: Path, host: str, port: int, token: str) -> str:
+    """The handover URL: the page's own address, carrying the key."""
+    return f"{page_origin(host, port)}{page_root(page_dir, token)}/?t={token}"

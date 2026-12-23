@@ -182,6 +182,12 @@ def turn_end_facts(session_id: str) -> list[dict]:
     return facts
 
 
+def _below_page(document: dict) -> dict:
+    """`document` with its `url` written below the page's address, the server's `url`,
+    so that joining the two opens it."""
+    return {**document, "url": document["url"].removeprefix("/")}
+
+
 def _base_state(
     page_dir: Path,
     events: list,
@@ -196,8 +202,8 @@ def _base_state(
         "page": str(page_dir),
         "layer": require_layer(page_dir),
         "title": "",
-        "active": active,
-        "versions": versions,
+        "active": active and _below_page(active),
+        "versions": [_below_page(version) for version in versions],
         "source": {
             "file": "index.html",
             "digest": authored_digest(authored_files(*authored_roots(page_dir))),

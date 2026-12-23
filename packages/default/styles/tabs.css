@@ -115,52 +115,41 @@ lf-tabs[data-lf-views] > lf-tab {
 }
 .lf-tabstrip [role="tab"] > .lf-tab-name {
   display: inline-block;
-  padding: 2px 5px;
-  border-bottom: 2px solid transparent;
+  padding: 0 5px 2px;
+  border: 0 solid transparent;
+  border-block-width: 2px;
 }
 .lf-tabstrip .lf-tab-btn[aria-selected="true"] > .lf-tab-name {
   border-bottom-color: currentColor;
 }
 lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
-  padding-block: 0;
-  border-bottom: 0;
+  padding: 0 5px 0 3px;
+  border-block-width: 0;
+  border-inline-start-width: 2px;
   font: var(--lf-font-title);
 }
 /* Keep selection visible independently of the focus outline, including when focus has
  * moved into the panel. System colors show a transparent rule, so an unopened name's
  * rule takes the system background. A column's rule stays visible in system colours. */
 @media (forced-colors: active) {
-  .lf-tabstrip [aria-selected="false"] > .lf-tab-name {
-    border-bottom-color: Canvas;
-  }
-  .lf-tab-matches[data-lf-tab-match="match"] {
-    forced-color-adjust: none;
-    background: Mark;
-    color: MarkText;
-  }
-  .lf-tab-matches[data-lf-tab-match="active"] {
-    forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
+  .lf-tabstrip [role="tab"] > .lf-tab-name {
+    border-color: Canvas;
   }
 }
-/* A tab counts the changes the version diff marks (chip.css, `.lf-chip`) or,
-   while page search is open (mutually exclusive via `dom/page-modes.js`), the matches
-   its panel holds (`.lf-tab-matches`, toned `warn` for matches and `ok` for the active
-   match's panel). The match chip stays mounted and renders its count from
-   `data-lf-tab-matches` so updating counts never mutates text/child nodes in the page
-   reading (`passages.js`). An empty count takes no room. */
-.lf-tabdiff,
-.lf-tab-matches {
-  font-weight: 400;
-  margin-inline-start: 6px;
+/* A tab whose panel holds changes the version diff marks or, while page search is open
+   (mutually exclusive via `dom/page-modes.js`), matches wears the contents list's
+   stretch (toc.css) in room its name always keeps: over the name in a strip, and before
+   it in a side list. */
+.lf-tabstrip [data-lf-tab-mark] > .lf-tab-name {
+  --lf-tab-mark: var(--lf-muted);
+  border-top-color: var(--lf-tab-mark);
+  border-inline-start-color: var(--lf-tab-mark);
 }
-.lf-tabdiff:empty,
-.lf-tab-matches:not([data-lf-tab-matches]) {
-  display: none;
+.lf-tabstrip [data-lf-tab-mark="match"] > .lf-tab-name {
+  --lf-tab-mark: var(--lf-warn);
 }
-.lf-tab-matches::before {
-  content: attr(data-lf-tab-matches) / "";
+.lf-tabstrip [data-lf-tab-mark="active"] > .lf-tab-name {
+  --lf-tab-mark: var(--lf-ok);
 }
 /* A side list's strip is a column beside the open panel from 41.5rem
  * up, and below that a top-layer popover drawer anchored to its bar (`.lf-tabbar`):
@@ -508,22 +497,19 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       }
     }
     /* A side list (`list="side"`, lf-tabs.js) draws each row as below: its name, then its
-     * diff or search chip and status, with its summary under them, or its one question's
-     * answer in the summary's place. The keyboard rings the whole row, inside its edge,
-     * as a list's row is (tokens.css, "Where it stands"): round the name alone, the ring
-     * ran over the summary under it. */
+     * status, with its summary under them, or its one question's answer in the summary's
+     * place. The keyboard rings the whole row, inside its edge, as a list's row is
+     * (tokens.css, "Where it stands"): round the name alone, the ring ran over the summary
+     * under it. */
     lf-tabs[list="side"] > .lf-tabstrip [role="tab"] {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       align-content: center;
       align-items: baseline;
       justify-items: start;
       min-block-size: var(--lf-aim-floor);
       /* The row face supplies the first 2px of the inset. */
       padding: 6px 7px 6px 5px;
-      &:not(:has(> .lf-tab-status)) > .lf-tab-matches {
-        margin-inline-end: 5px;
-      }
     }
     .lf-tabstrip .lf-tab-status {
       display: inline-flex;
@@ -543,7 +529,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     }
     lf-tabs[list="side"] > .lf-tabstrip .lf-tab-status {
       grid-row: 1;
-      grid-column: 3;
+      grid-column: 2;
       align-self: center;
       margin-inline: 6px 5px;
     }

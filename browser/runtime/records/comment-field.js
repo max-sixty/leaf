@@ -99,7 +99,13 @@ import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
 
-import { draftAtom,                    widgetDraft } from "./drafts.js";
+import {
+  activeDraft,
+  draftAtom,
+
+  isQuoteAlone,
+  widgetDraft,
+} from "./drafts.js";
 import { StopPips, WalkStopsSchema } from "./walk-position.js";
 import {
   editorsForContext,
@@ -221,12 +227,12 @@ export const writesIn = (get          , session        ) =>
 // panel's props, moves as the draft fills or empties, not at every keystroke.
 const holding = Atom.family((draft        ) =>
   Atom.make((get) => {
-    const reading = get(draftAtom(draft));
-    return Boolean(reading && !reading.sending && reading.text);
+    const reading = activeDraft(get, draft);
+    return Boolean(reading?.text && !isQuoteAlone(reading));
   }),
 );
-/** Whether the draft `draft` holds words or pictures this document isn't sending, read
- *  through `get`. */
+/** Whether the draft `draft` holds words or pictures of the user's that this document
+ *  isn't sending, read through `get`. */
 export const holdsDraft = (get          , draft        ) => get(holding(draft));
 
 /** Whether an error stands at a box, read through `get`, which says it there on the
@@ -246,7 +252,7 @@ export const standsAtItsBox = (get          , error             ) => {
  *  (`.lf-compose-key`, response.css). */
 export const coveredBox = (get          , field                            ) => {
   const draft = field?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft");
-  if (!field || !draft || focused(get) === field || !holdsDraft(get, draft))
+  if (!field || !draft || focused(get) === field || !activeDraft(get, draft)?.text)
     return null;
   const frame = field.closest             (".lf-compose-field");
   const key = frame?.querySelector             (":scope > .lf-compose-key");
@@ -322,15 +328,13 @@ const Content = Schema.Literals(["words", "text", "always"]);
 
 const BlankSchema = Schema.Struct({
   text: Schema.String,
-  payload: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  payload: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 const NO_BLANK                          = { text: "" };
 
 export const CommentFieldProps = Schema.Struct({
-  // The draft the box writes (records/drafts.js) and the editing session it presents,
-  // which is the draft's own where it names none.
+  // The draft the box writes (records/drafts.js), whose editing session it presents.
   draft: Schema.String,
-  session: Schema.optional(Schema.String),
   // The editor's name and its accessible name.
   name: Schema.String,
   label: Schema.String,
@@ -369,7 +373,8 @@ export const CommentFieldProps = Schema.Struct({
   busy: Schema.optional(Schema.Boolean),
   // What the box shows while its draft holds none, and what a draft started from those
   // words while no box shows the session keeps beside them (records/editor-sessions.js,
-  // `Blank`): a rewrite's message's words, and that message's content version.
+  // `Blank`): a rewrite's message's words, and that message's content version; or a
+  // comment's passage.
   blank: Schema.optional(BlankSchema),
   content: Schema.optional(Content),
   // Keys the box answers on its words beyond sending, as they stand, and the keys that
@@ -556,7 +561,6 @@ const sendBindingsOf = (props                   ) => [
 // (`dictates`, which the box reads as it stands).
 const offersDictation = (props                   , model       ) =>
   model.dictates && (props.action ?? "send") === "send" && !props.seated;
-const sessionOf = (props                   ) => props.session ?? props.draft;
 
 // ---------------------------------------------------------------------------
 // What the box does beyond its view
@@ -646,12 +650,11 @@ class BoxActs extends Command.Service         ()("CommentField.acts", {
   args: {
     act: Act,
     draft: Schema.String,
-    session: Schema.String,
     words: Schema.String,
   },
 }) {}
 class Upload extends Command.Service        ()("CommentField.upload", {
-  args: { session: Schema.String, pictures: Pictures },
+  args: { draft: Schema.String, pictures: Pictures },
 }) {}
 const fieldServices = Layer.mergeAll(
   BoxActs.toLayer(
@@ -660,36 +663,36 @@ const fieldServices = Layer.mergeAll(
       const notifications = yield* Notifications;
       const sessions = yield* EditorSessions;
       const registry = yield* AtomRegistry.AtomRegistry;
-      const presenting = (session        ) => {
-        const editor = sessions.field(session);
+      const presenting = (draft        ) => {
+        const editor = sessions.field(draft);
         return editor?.isConnected ? editor : null;
       };
-      return ({ act, draft, session, words }) =>
+      return ({ act, draft, words }) =>
         act === "dictate"
           ? // The box pressed presents the dictation, where two show one draft.
             Effect.gen(function* () {
               const refs = yield* Renderer.Refs;
               const editor = Option.getOrUndefined(yield* refs.lookup(EditorRef));
-              yield* Effect.promise(() => sessions.dictate(session, editor));
+              yield* Effect.promise(() => sessions.dictate(draft, editor));
             })
           : act === "back"
             ? backFrom(
                 (atom) => registry.get(atom),
-                Effect.sync(() => presenting(session)),
+                Effect.sync(() => presenting(draft)),
               )
             : Effect.sync(() => {
                 if (act === "pass") errors.passErrorsAt(draft);
                 else if (act === "refuse") errors.raiseError(words, { subject: draft });
                 else if (act === "say") notifications.announce(words);
                 else if (act === "keep-send" || act === "keep-alternate") {
-                  sessions.keepSend(session, act === "keep-alternate");
+                  sessions.keepSend(draft, act === "keep-alternate");
                   notifications.notice("Sending once the image is added", {
-                    stands: (get) => get(sessionAtom(session)).send !== null,
+                    stands: (get) => get(sessionAtom(draft)).send !== null,
                   });
                 } else if (act === "words-end") {
-                  const editor = presenting(session);
+                  const editor = presenting(draft);
                   if (editor) atWordsEnd(editor);
-                } else sessions.cancelDictation(session);
+                } else sessions.cancelDictation(draft);
               });
     }),
   ),
@@ -699,22 +702,20 @@ const fieldServices = Layer.mergeAll(
     Effect.gen(function* () {
       const notifications = yield* Notifications;
       const sessions = yield* EditorSessions;
-      return ({ session, pictures }) =>
+      return ({ draft, pictures }) =>
         Effect.promise(() => {
           notifications.announce(
             pictures.length === 1
               ? "Adding image…"
               : `Adding ${pictures.length} images…`,
           );
-          return sessions.upload(session, pictures);
+          return sessions.upload(draft, pictures);
         });
     }),
   ),
 );
 const acting = (act                 , props                   , words = "") =>
-  BoxActs.make({ act, draft: props.draft, session: sessionOf(props), words }).pipe(
-    Command.asNoop,
-  );
+  BoxActs.make({ act, draft: props.draft, words }).pipe(Command.asNoop);
 
 /** The editor's life in the page, which one Mount holds: it stands the box as its
  *  draft's editor and presents its session while it stands, writes the draft's words
@@ -727,7 +728,6 @@ const AttachEditor = Mount.makeStream(
   {
     args: {
       draft: Schema.String,
-      session: Schema.String,
       // The box's own key scope (`scope`).
       scope: Schema.String,
       // What the box holds with no draft (`CommentFieldProps.blank`).
@@ -759,8 +759,8 @@ const AttachEditor = Mount.makeStream(
             editor.addEventListener(
               "input",
               () => {
-                sessions.dictationEdited(current.session);
-                if (current.engages) sessions.engage(current.session);
+                sessions.dictationEdited(current.draft);
+                if (current.engages) sessions.engage(current.draft);
                 send(FieldMessage.Typed({ text: editor.value }));
                 // A box keeps its controls in view as it grows, on the user's own
                 // keystrokes alone: a send settling after they scrolled away, or a draft
@@ -803,7 +803,7 @@ const AttachEditor = Mount.makeStream(
               (event) => {
                 if (current.closed) event.preventDefault();
                 else if (current.engages && event.target === editor)
-                  sessions.engage(current.session);
+                  sessions.engage(current.draft);
               },
               options,
             );
@@ -827,9 +827,8 @@ const AttachEditor = Mount.makeStream(
             });
             // Presenting the session takes up what the field that last presented it held,
             // and hands it on as this Mount's scope closes.
-            yield* sessions.attach(args.session, {
+            yield* sessions.attach(args.draft, {
               field: editor,
-              draft: args.draft,
               get blank() {
                 return current.blank;
               },
@@ -846,7 +845,7 @@ const AttachEditor = Mount.makeStream(
               Effect.sync(() => {
                 listening.abort();
                 delete (editor             )[PUT_MEDIA];
-                if (current.releases) sessions.release(current.session, editor);
+                if (current.releases) sessions.release(current.draft, editor);
                 closeBox(editor, false);
                 unregister();
                 // The errors about this box itself go with the last box on its draft,
@@ -867,8 +866,8 @@ const AttachEditor = Mount.makeStream(
             const follow = (now                     ) => {
               const { text, ahead } = shownDraft(current, now);
               if (text === editor.value) return;
-              if (sessions.field(current.session) === editor)
-                sessions.cancelDictation(current.session);
+              if (sessions.field(current.draft) === editor)
+                sessions.cancelDictation(current.draft);
               if (ahead && text === ahead + editor.value) editor.putAhead(ahead);
               else editor.value = text;
             };
@@ -1215,7 +1214,7 @@ const CommentFieldNoDeps = Html.component({
       select: (_model, props) => props.draft,
       onChange: () => FieldMessage.Moved(),
     },
-    session: { provider: Sessions, select: (_model, props) => sessionOf(props) },
+    session: { provider: Sessions, select: (_model, props) => props.draft },
     error: { provider: ErrorsAt, select: (_model, props) => props.draft },
     place: {
       provider: BoxPlaces,
@@ -1346,7 +1345,7 @@ const CommentFieldNoDeps = Html.component({
             .run(RememberWriting.make({}))
             .run(
               Upload.make({
-                session: sessionOf($.props),
+                draft: $.props.draft,
                 pictures: [...pictures],
               }).pipe(Command.asNoop),
             );
@@ -1422,7 +1421,6 @@ const CommentFieldNoDeps = Html.component({
       offersDictation(props, model) &&
       !closed &&
       (phase !== "idle" || (!holds && !uploading && corner));
-    const sessionKey = sessionOf(props);
     const send            = {
       label: capitalized(props.sends),
       action: props.action ?? "send",
@@ -1435,7 +1433,7 @@ const CommentFieldNoDeps = Html.component({
       binding: bindings[0] ?? null,
       line: advertises ? lineKeyOf(spell(bindings[0] ?? "")) : "",
       composing: model.composing,
-      session: sessionKey,
+      session: props.draft,
     };
     const scope = h.id("box");
     const ring = props.ring ?? "box";
@@ -1476,7 +1474,6 @@ const CommentFieldNoDeps = Html.component({
       .onMount(
         AttachEditor({
           draft: props.draft,
-          session: sessionKey,
           scope,
           blank: props.blank ?? NO_BLANK,
           closed,
@@ -1500,7 +1497,7 @@ const CommentFieldNoDeps = Html.component({
       .class("lf-compose-seat")
       .attr(BOX, scope)
       .attr("data-lf-draft", props.draft)
-      .attr(SESSION, sessionKey)
+      .attr(SESSION, props.draft)
       .children(
         CompositionFrame(h, {
           key: "frame",
@@ -1574,7 +1571,7 @@ const SeatedSendNoDeps = Html.component({
   events: CommentFieldEvents,
   reads: {
     draft: { provider: Drafts, select: (_model, props) => props.draft },
-    session: { provider: Sessions, select: (_model, props) => sessionOf(props) },
+    session: { provider: Sessions, select: (_model, props) => props.draft },
     error: { provider: ErrorsAt, select: (_model, props) => props.draft },
   },
 }).make({
@@ -1606,7 +1603,7 @@ const SeatedSendNoDeps = Html.component({
           .attr("aria-busy", h.reads.session.send === null ? undefined : "true")
           .attr("data-lf-tone", "accent")
           .attr("aria-keyshortcuts", ariaKeys(bindings) ?? "")
-          .attr(SESSION, sessionOf(props))
+          .attr(SESSION, props.draft)
           .on("click", SeatedMessage.Pressed()),
     );
   },

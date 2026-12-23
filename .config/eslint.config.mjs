@@ -5,13 +5,13 @@ import globals from "globals";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cssLanguageOptions, cssPlugin } from "./.config/eslint-css-rules.mjs";
-import { extraArchitectureRules } from "./.config/eslint-js-rules.mjs";
-import { publicRuntimeEntries } from "./build/runtime-bundle.mjs";
-import { compiledModules } from "./build/typescript.mjs";
-import { PAGE_PAINT_ATTRIBUTE } from "./browser/runtime/base/page-paint.js";
+import { cssLanguageOptions, cssPlugin } from "./eslint-css-rules.mjs";
+import { extraArchitectureRules } from "./eslint-js-rules.mjs";
+import { publicRuntimeEntries } from "../build/runtime-bundle.mjs";
+import { compiledModules } from "../build/typescript.mjs";
+import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.js";
 
-const repoRoot = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.dirname(import.meta.dirname);
 const compiledJs = await compiledModules();
 const sourcePattern = (name) => name.replace(/\.js$/, ".ts");
 
@@ -420,7 +420,7 @@ const librarySpecifier = "(?:/vendor/(?!.*(?:\\.\\.|%))|\\./[^/\\\\%]+$)";
 const LIBRARY_MESSAGE =
   "The library imports only /vendor/ bundles and its own modules (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs the runtime is not library code.";
 
-const runtimeRoot = fileURLToPath(new URL("./browser/runtime/", import.meta.url));
+const runtimeRoot = fileURLToPath(new URL("../browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
   path.relative(runtimeRoot, file).split(path.sep).join("/").replace(/\.ts$/, ".js");
 
@@ -1305,7 +1305,7 @@ export default [
   // alone; beside another key it would ignore those paths for that config alone and
   // leave every later one linting them. `.venv` is uv's, and holds Playwright's
   // bundled JavaScript: the pre-commit hook passes staged files and never reaches it,
-  // but a bare `pnpm exec eslint .` walks it.
+  // but `eslint .` walks it.
   {
     ignores: [
       ".tmp/**",
@@ -1367,7 +1367,6 @@ export default [
   },
   {
     files: [
-      "*.mjs",
       ".config/*.mjs",
       ".github/scripts/*.mjs",
       "build/**/*.mjs",
@@ -1407,7 +1406,7 @@ export default [
   {
     // Build tools share private runtime declarations with the browser rather than
     // duplicating them. The public facade boundary applies to page consumers.
-    files: ["build/**/*.mjs", "worker/*.mjs", "eslint.config.mjs"],
+    files: ["build/**/*.mjs", "worker/*.mjs", ".config/eslint.config.mjs"],
     rules: entryBoundary,
   },
   {
@@ -1966,10 +1965,10 @@ export default [
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
-            // Marks on the author's own controls, whose box shadow may be in use: the answer
-            // that stands and a field changed since it was sent (playground/defaults.css).
-            ':where([data-lf-playground-submit][aria-pressed="true"]):not(:focus-visible)',
+            // A field changed since it was sent, whose own box shadow may be in use
+            // (playground/defaults.css).
             '[data-lf-playground-changed]:not([type="hidden"], :focus-visible)',
+            'fieldset > label:has( > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible) )',
           ],
         },
       ],

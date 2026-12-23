@@ -16,9 +16,10 @@ from render_harness import (
     open_page,
     press_visible,
     resized,
+    scroll_settled,
 )
 
-from leaf.source.render_probes import one_frame, rendered
+from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -59,6 +60,45 @@ def top(page, selector):
     """Where the node stands once the blocks have finished gliding into place."""
     page.wait_for_function("() => document.getAnimations().length === 0")
     return page.locator(selector).evaluate("node => node.getBoundingClientRect().top")
+
+
+def test_back_between_topics_returns_to_the_line(browser, serve):
+    """One topic has a dial's bar at the window's top and the other none. A link between
+    them lands its section clear of the bar, and Back returns the reader to the line they
+    left, however often they go."""
+    words = "".join(f"<p>Paragraph {n} of the overview.</p>" for n in range(60))
+    dial = "".join(section(name, 3) for name in SECTIONS)
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Topics",
+                '<h1>Topics</h1><lf-tabs id="topics" flow="page">'
+                f'<lf-tab id="overview" label="Overview">{words}'
+                '<p id="from">See <a id="to-cause" href="#cause">the cause</a>.</p>'
+                f'{words}</lf-tab><lf-tab id="detail" label="Detail">'
+                f'<lf-dial id="dial">{dial}</lf-dial></lf-tab></lf-tabs>',
+            )
+        ),
+    )
+    resized(page, 1440, 900)
+    link = page.locator("#to-cause")
+    page.locator("#from").evaluate(
+        "p => scrollBy({ top: p.getBoundingClientRect().top - 400, behavior: 'instant' })"
+    )
+    scroll_settled(page)
+    left = link.bounding_box()["y"]
+    for _ in range(3):
+        link.click()
+        heading = page.locator("#cause h2")
+        expect(heading).to_be_in_viewport()
+        scroll_settled(page)
+        bar = page.locator(".lf-dial-bar").bounding_box()
+        assert heading.bounding_box()["y"] >= bar["y"] + bar["height"]
+        page.go_back()
+        expect(link).to_be_in_viewport()
+        scroll_settled(page)
+        assert link.bounding_box()["y"] == pytest.approx(left, abs=2)
 
 
 def test_depths_fold_keep_the_place_and_restore(browser, serve):
@@ -135,6 +175,45 @@ def test_depths_fold_keep_the_place_and_restore(browser, serve):
     page.keyboard.press("ArrowRight")
     expect(read).to_have_attribute("aria-checked", "true")
     expect(folded).to_have_count(0)
+
+
+def test_an_opened_gap_and_its_place_outlast_a_reload_and_back(browser, serve):
+    """A gap opened at Skim, by its ⋯ or by a link into it, is still open with the reader
+    where they were after a reload and after going to another page and Back; pressing
+    Skim folds it for good."""
+    url = serve(DIAL_PAGE.replace("What happened.", '<a href="#owners-2">Owners</a>'))
+    page = open_page(browser, url)
+    depth(page, "Skim")
+    page.get_by_role("link", name="Owners").click()
+    expect(page.locator("#owners-2")).to_be_focused()
+    page.locator("#cause .lf-dial-more button").click()
+    expect(page.locator("#cause-0")).to_be_focused()
+    page.locator("#owners-2").evaluate(
+        "p => document.scrollingElement.scrollTop += "
+        "p.getBoundingClientRect().top - innerHeight * 0.25 + 10"
+    )
+    reading = top(page, "#owners-2")
+
+    def returned():
+        wait_until_ready(page)
+        for block in ("#cause-0", "#owners-2"):
+            expect(page.locator(block)).to_be_visible()
+        expect(page.locator("#impact-0")).to_be_hidden()
+        assert abs(top(page, "#owners-2") - reading) < 2
+
+    page.reload()
+    returned()
+    page.goto("about:blank")
+    page.go_back()
+    returned()
+
+    depth(page, "Skim")
+    expect(page.locator("#owners-2")).to_be_hidden()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("[data-lf-dial-folded][hidden]")).to_have_count(
+        4 * len(SECTIONS)
+    )
 
 
 def words(count, word="word"):
@@ -226,6 +305,33 @@ def test_a_turn_that_glides_keeps_the_place_in_every_engine(request, serve, engi
     depth(page, "Read")
     expect(page.locator("#incident-cause-1")).to_be_visible()
     assert top(page, "#incident-cause-gist") == pytest.approx(gist, abs=1)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_turn_that_glides_brings_the_questions_mark_along(request, serve, engine):
+    """The question a margin mark stands beside glides to its new place as the user
+    turns to Skim and back, and the mark stands beside it again each time."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(named_source("incident-report"))
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    page.locator("#incident-fix-ask").evaluate(
+        "ask => scrollBy({top: ask.getBoundingClientRect().top - innerHeight * 0.3, "
+        "behavior: 'instant'})"
+    )
+    rendered(page)
+    mark = '[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker'
+
+    def beside():
+        ask = top(page, "#incident-fix-ask")
+        rendered(page)
+        return top(page, mark) - ask
+
+    stood = beside()
+    for label in ("Skim", "Read"):
+        depth(page, label)
+        assert beside() == pytest.approx(stood, abs=2), label
 
 
 def incident_with_rows(*, disclosures=False):

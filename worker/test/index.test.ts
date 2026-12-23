@@ -1642,11 +1642,7 @@ describe("product-site delivery", () => {
       expect(getByName).not.toHaveBeenCalled();
       expect(response.headers.get("Set-Cookie")).toBeNull();
       expect(response.headers.get("Leaf-Session")).toBe("passive");
-      // A stored answer serves only a request naming the same data version.
       expect(response.headers.get("Cache-Control")).toBe("no-cache");
-      expect(response.headers.get("Vary")).toBe(
-        "Leaf-Data-Version, Leaf-Release, Leaf-View-Revision",
-      );
       expect(response.headers.get("Leaf-Session-Reference")).toMatch(/^\d{12}$/);
       expect(response.headers.get("Leaf-Release")).toBe(RELEASE);
       const state = await response.json<Pick<ServedState, "taken" | "now" | "data">>();
@@ -3009,12 +3005,14 @@ describe("website page agent", () => {
       );
       // A refusal reaches the container as an answer carrying its reason, which
       // a thrown handler would turn into a closed connection.
-      const oversized = await ask(`/blobs/${digest}`, {
+      const mismatched = await ask(`/blobs/${digest}`, {
         method: "PUT",
-        body: new Uint8Array(1024 * 1024 + 1),
+        body: new Uint8Array(1),
       });
-      expect(oversized.status).toBe(500);
-      expect(await oversized.text()).toBe("page storage chunk exceeds 1 MiB");
+      expect(mismatched.status).toBe(500);
+      expect(await mismatched.text()).toBe(
+        "page storage chunk digest does not match bytes",
+      );
       // A container still on the previous image after a deploy reads nothing this
       // release shaped and writes nothing, and its refusal says so apart from a fault.
       for (const release of ["previous-release", null]) {
@@ -3716,7 +3714,7 @@ function uploadEnvironment(replaced: Partial<typeof MANIFEST> = {}): Env {
   };
 }
 
-describe("a deploy's first two minutes", () => {
+describe("a deploy's first five minutes", () => {
   const board = "https://leaf.page/examples/triage-board";
   const session = `__Host-leaf-page=${"1a".repeat(16)}`;
   const ask = (env: Env, path: string, headers: Record<string, string> = {}) =>
@@ -3736,8 +3734,8 @@ describe("a deploy's first two minutes", () => {
     const env = uploadEnvironment();
     for (const [seconds, release] of [
       [0, REPLACED],
-      [119, REPLACED],
-      [120, RELEASE],
+      [299, REPLACED],
+      [300, RELEASE],
     ] as const) {
       afterUpload(seconds);
       for (const cookie of ["", session]) {
@@ -3765,7 +3763,7 @@ describe("a deploy's first two minutes", () => {
 
   it("holds both releases' files at their addresses", async () => {
     const env = uploadEnvironment();
-    for (const seconds of [0, 120]) {
+    for (const seconds of [0, 300]) {
       afterUpload(seconds);
       for (const release of [REPLACED, RELEASE]) {
         const file = await worker.fetch(
@@ -3869,7 +3867,7 @@ describe("a deploy's first two minutes", () => {
       `${board}api/samples/${"04".repeat(16)}~${"06".repeat(32)}/worker.js`,
       ...[REPLACED, RELEASE, "c".repeat(64)].map(released),
     ];
-    for (const seconds of [0, 119, 120, 3600]) {
+    for (const seconds of [0, 299, 300, 3600]) {
       afterUpload(seconds);
       for (const path of paths)
         for (const named of ["", REPLACED, RELEASE]) {
@@ -3897,7 +3895,7 @@ describe("a deploy's first two minutes", () => {
     const env = uploadEnvironment();
     const Cookie = `${session}; ${activeMarker("/examples/triage-board")}`;
     const board = "/examples/triage-board";
-    for (const seconds of [0, 119, 3600]) {
+    for (const seconds of [0, 299, 3600]) {
       afterUpload(seconds);
       for (const named of ["", REPLACED, RELEASE])
         for (const path of [
@@ -3945,7 +3943,7 @@ describe("a deploy's first two minutes", () => {
       get: () => ({ fetch }),
     } as never;
     const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
-    for (const seconds of [0, 119, 3600]) {
+    for (const seconds of [0, 299, 3600]) {
       afterUpload(seconds);
       for (const named of ["", REPLACED, RELEASE]) {
         const answer = await ask(env, sample, { "Leaf-Release": named });

@@ -11,8 +11,8 @@
    The box stands in the outlet a widget offers for its target (`commentSeatAtom`), else
    at its home, floating over the page or, on a page that draws its own annotations, in
    the floating panel's row. What a move between them keeps of the user's own, the caret,
-   undo history, upload and dictation, lives in the comment's editing session
-   (`COMMENT_SESSION`; records/editor-sessions.js).
+   undo history, upload and dictation, lives in the draft's editing session
+   (records/editor-sessions.js).
 
    This module alone changes that state, through the operations beside each piece of it;
    every other reads it (`StateReading`). box-acts.js composes them into what the user's
@@ -35,10 +35,11 @@ import { reactionEmoji } from "../../state/registry.js";
 import {
   activeDraft,
   alike,
-  commentContext,
+  anchoredCommentBoxPayload,
   draftsAtom,
   isAnchoredCommentBoxDraft,
   loadDraft,
+  type AnchoredCommentBoxDraft,
 } from "../../records/drafts.js";
 import { holdsDraft } from "../../records/comment-field.js";
 import type { Leaving } from "../../records/dialog-opening.js";
@@ -47,9 +48,6 @@ import type { SendFrame } from "../../records/thread/destination.js";
 import { anchoredCommentBoxOutlet } from "../../records/thread/outlets.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { commentTarget } from "./comment-target.js";
-
-/** The comment's editing session, which the box keeps whatever passage it stands on. */
-export const COMMENT_SESSION = commentContext("");
 
 // ---------------------------------------------------------------------------
 // The box and its draft
@@ -71,6 +69,9 @@ export type Passage = Readonly<{
   // rendering last aimed at; a generation written since, here or in another tab, carries
   // its own.
   over: string | null;
+  // What a draft started while no box shows it keeps beside its words, as one a picture
+  // starts by landing once the box has closed.
+  blank: AnchoredCommentBoxDraft;
   // The row inside the target the gesture pointed at, which the box stands level with
   // (readings/pointed-place.js).
   point: Element | null;
@@ -95,13 +96,18 @@ export const openOn = ({
   point,
   about,
   ...opening
-}: Omit<Passage, "point" | "refused"> & { point: Element | null | undefined }) => {
+}: Omit<Passage, "blank" | "point" | "refused"> & {
+  point: Element | null | undefined;
+}) => {
   const { on } = standing.peek();
   const same = on?.draft === opening.draft ? on : null;
+  const { anchor, revision } = opening;
+  const subject = { anchor, revision, about: same ? same.about : about };
   standing.set({
     on: {
       ...opening,
-      about: same ? same.about : about,
+      ...subject,
+      blank: anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
       point: point === undefined ? (same?.point ?? null) : point,
       refused: same?.refused ?? [],
     },

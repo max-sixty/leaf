@@ -469,8 +469,8 @@ export function createPanelThread({
       // it on the page too: the threads this panel takes by its own choice (`takes`).
       // Under the cards choice one about a passage opens beside it, where the page
       // draws it, widgets in its messages included, and here only where nothing on the
-      // page shows it, as on a page drawing no margin or a phone-width window: Leaf's
-      // placement, which ends once the page can draw it. The view shows the thread the
+      // page shows it, as on a page drawing no margin or a phone-width window, as Leaf's
+      // placement. The view shows the thread the
       // reading of where the open thread is drawn puts here (panel-state.js,
       // `createPanelStore`); asked to open it, the thread arrives in the view
       // (`arrive`), and the user lands in it where the route takes

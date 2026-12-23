@@ -33,6 +33,7 @@ import {
 import { Notifications } from "../transport/notifications.js";
 import { contents } from "../lib/effect-helpers.js";
 import { inChrome } from "../base/ui-marks.js";
+import { builtIn } from "../lib/shadow-tree.js";
 import { objectIds } from "../base/ids.js";
 import type { Box } from "../base/box.js";
 import type { AimPlacement } from "../readings/target-paint.js";
@@ -180,7 +181,7 @@ const legendIds = objectIds();
 const legendFace = Atom.family((target: Element) =>
   Atom.make(() => ({
     key: `@${legendIds(target)}`,
-    for: target.id,
+    for: builtIn(target, "id"),
     name: tagsDeclaring((e) => e.owners).includes(target.tagName.toLowerCase())
       ? null
       : designName(target),

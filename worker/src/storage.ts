@@ -70,7 +70,6 @@ export async function sha256Hex(bytes: BufferSource): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 }
 
-export const CHUNK_BYTES = 1024 * 1024;
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const chunks = Schema.Array(digest);
 const file = Schema.Struct({ chunks, modified: Schema.Finite });
@@ -269,8 +268,6 @@ export class PageStore {
 
   async saveBlob(name: string, bytes: ArrayBuffer): Promise<void> {
     decodeDigest(name);
-    if (bytes.byteLength > CHUNK_BYTES)
-      throw new Error("page storage chunk exceeds 1 MiB");
     const actual = await sha256Hex(bytes);
     if (actual !== name)
       throw new Error("page storage chunk digest does not match bytes");

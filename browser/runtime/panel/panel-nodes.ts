@@ -2,10 +2,8 @@
    where nothing stands to read, press or land in, and where the user is among them. The
    box's Mount says which stand (`standNodes`, panel.js, `bind`), and the open view's
    mount which opening its view stands for (`standView`), and nothing else does. What
-   waits on a node to stand waits on that reading (`until`). */
-import { documentRuntime } from "../base/effect-runtime.js";
+   waits on a node to stand waits on that reading (state-atom.js, `until`). */
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
-import { Atom } from "/vendor/effect-ui.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
@@ -50,24 +48,6 @@ export function standView(opening: string, view: string) {
 /** The view standing in the box, or null: followed through `get`, or as it stands now. */
 export const viewStanding = (get?: AtomRead): StandingView | null =>
   get ? get(shown.atom) : shown.peek();
-
-/** Resolves with the first reading of `read` that isn't null, read now and again as
- *  what it reads changes, as a wait for a node of the box to stand does. */
-export function until<T>(read: (get: AtomRead) => T | null): Promise<T> {
-  return new Promise((resolve) => {
-    let found = false;
-    const stop = documentRuntime.registry.subscribe(
-      Atom.make(read),
-      (next) => {
-        if (next === null || found) return;
-        found = true;
-        queueMicrotask(() => stop());
-        resolve(next);
-      },
-      { immediate: true },
-    );
-  });
-}
 
 /** The view standing open. */
 export const shownView = () =>

@@ -25,6 +25,7 @@ from render_harness import (
     leaf_page,
     open_page,
     page_comment,
+    page_path,
     panel_field,
     resized,
     sending,
@@ -468,7 +469,7 @@ def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
           const decode = HTMLImageElement.prototype.decode;
           HTMLImageElement.prototype.decode = function () {
             const decoded = decode.call(this);
-            if (!this.closest('.lf-media-viewer-probe') || new URL(this.src).pathname !== src)
+            if (!this.closest('.lf-media-viewer-probe') || !new URL(this.src).pathname.endsWith(src))
               return decoded;
             return decoded.then(() => {
               const pending = Promise.withResolvers();
@@ -664,7 +665,7 @@ def test_a_capture_in_a_reply_s_table_is_named_by_its_column_head(browser, serve
     expect(thread).to_be_visible()
     viewer = page.get_by_role("dialog", name="Image viewer")
     for index, caption in enumerate(("Light", "Dark")):
-        thread.locator('a[href="/media/051bee487bfb5d13.png"]').nth(index).click()
+        thread.locator('a[href$="/media/051bee487bfb5d13.png"]').nth(index).click()
         expect(viewer.locator(".lf-media-viewer-caption")).to_have_text(caption)
         page.keyboard.press("Escape")
         expect(viewer).to_be_hidden()
@@ -917,7 +918,8 @@ def test_the_keyboard_moves_resizes_and_attaches_the_area(browser, serve):
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
-    image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
+    source = page_path(attachment.get_attribute("src")).lstrip("/")
+    image = Image.open(serve.page_dir / source)
     assert image.size == (round(moved["width"] * 2), round(moved["height"] * 2))
 
 
@@ -986,7 +988,8 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
     expect(surface).to_be_hidden()
     attachment = page.locator(".lf-compose-media-item img")
     expect(attachment).to_be_visible()
-    image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
+    source = page_path(attachment.get_attribute("src")).lstrip("/")
+    image = Image.open(serve.page_dir / source)
     assert image.size == (400, 240)
 
 

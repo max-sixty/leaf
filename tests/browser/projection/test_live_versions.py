@@ -22,6 +22,7 @@ from render_harness import (
     TOKEN,
     compare_with,
     expect_panel_says,
+    hold_routes,
     holding,
     is_problem,
     latest_press,
@@ -46,6 +47,7 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
+from leaf.base import server as server_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
@@ -258,21 +260,22 @@ def test_a_page_beneath_a_prefix_opens_its_revisions_and_versions_there(browser,
 
     page.route(f"{origin}/**", refuse)
     page.route(f"{origin}/triage/**", proxy)
-    page.goto(f"{origin}/triage/?t={TOKEN}")
+    own = server_model.page_root(serve.page_dir, TOKEN)
+    page.goto(f"{origin}/triage{own}/?t={TOKEN}")
     wait_until_ready(page)
     stamp_page(serve.page_dir, LIVE_V2, "second")
     wait_for_revision(page, 2)
     expect(page).to_have_title("Live second")
-    assert any(path.startswith("/triage/revisions/r2-") for path in asked)
+    assert any(path.startswith(f"/triage{own}/revisions/r2-") for path in asked)
 
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).not_to_have_count(0)
-    assert "/triage/versions/v1.html" in asked
+    assert f"/triage{own}/versions/v1.html" in asked
 
     panel_menu(page, "versions").locator(
         ".lf-fp-version:not([data-lf-current]) > .lf-fp-item"
     ).click()
-    page.wait_for_url(re.compile(r"/triage/versions/v1\.html\?pin=$"))
+    page.wait_for_url(re.compile(rf"/triage{own}/versions/v1\.html\?pin=$"))
     wait_until_ready(page)
     expect(page).to_have_title("Live first")
 
@@ -315,6 +318,37 @@ document.querySelector('#counter').append(document.createElement('page-counter')
     assert page.evaluate("performance.timeOrigin") != original_document
     assert "/versions/" not in page.url
     assert "_leaf-revision" not in page.url
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_reloading_revision_keeps_the_old_page_until_leaf_runs(
+    request, serve, engine
+):
+    """A version that needs a new document draws nothing until Leaf's code runs, so the
+    window shows the page the user was reading rather than an empty one. A first visit
+    draws at once. Firefox and WebKit stop waiting for the code after five seconds,
+    so a frame that late is theirs."""
+    context = request.getfixturevalue(engine).new_context()
+    context.add_init_script(
+        """requestAnimationFrame(() => {
+          window.leafRanFirst = Boolean(customElements.get("leaf-text"));
+          window.engineGaveUp = performance.now() > 4500;
+        });"""
+    )
+    url = live_url(serve(executable_revision(LIVE_V1, "one")))
+    page = open_page(context.browser, url, context=context)
+
+    with hold_routes(context, "**/leaf.js") as held:
+        (serve.page_dir / "index.html").write_text(executable_revision(LIVE_V2, "two"))
+        holding(page, held, 1, "the reload's runtime entry")
+        visit = context.new_page()
+        watched(visit)
+        visit.goto(url, wait_until="commit")
+        visit.wait_for_function("window.leafRanFirst === false")
+    wait_until_ready(visit)
+    wait_until_ready(page)
+    expect(page).to_have_title("Live second")
+    assert page.evaluate("window.leafRanFirst || window.engineGaveUp")
 
 
 def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(

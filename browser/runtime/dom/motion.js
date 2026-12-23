@@ -30,6 +30,8 @@
 // final layout. A widget whose drag moves its own nodes defers its correction.
 
 import { pagePresented } from "../base/page-paint.js";
+import { inChrome } from "../base/ui-marks.js";
+import { layoutChanged } from "../lib/widget-events.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { elementBorderFrame } from "./element-axes.js";
 
@@ -69,6 +71,9 @@ export const motion = (
   options                                      ,
 ) => playMotion(el, keyframes, { duration: ms, ...options });
 
+// The properties that carry a box, and what stands in it, without resizing anything.
+const GLIDES = ["translate", "transform", "scale", "rotate"];
+
 // The same door with the runtime's own surfaces' further timing: the theme's one curve
 // (`--lf-motion-ease`, styles/tokens.css) unless the caller names another (`easing`), as
 // a tint does and a surface reading its own curve with lib/motion-timing.js's
@@ -87,6 +92,7 @@ export function playMotion(
    ,
 ) {
   if (!motionPlays()) return null;
+  const first = (Array.isArray(keyframes) ? keyframes[0] : keyframes) ?? {};
   const played = el.animate(keyframes, {
     duration,
     easing: easing ?? motionEasing("--lf-motion-ease", el),
@@ -106,11 +112,15 @@ export function playMotion(
   // frame; it still leaves no filled animation behind.
   // Cancellation is already the release, and the rejection arm consumes it so an
   // interrupted move reports no unhandled promise.
+  // A CSS transition's end is an event the page can hear and this one's is not, so a
+  // glide says itself that what stands beside the element can be placed again.
+  const glides = !pseudoElement && !inChrome(el) && GLIDES.some((key) => key in first);
   played.finished.then(
     () =>
       queueMicrotask(() => {
         active.delete(played);
         played.cancel();
+        if (glides) layoutChanged(el);
       }),
     () => active.delete(played),
   );

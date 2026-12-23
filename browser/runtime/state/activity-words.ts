@@ -8,6 +8,7 @@ import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./clock.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { itemNoun } from "./on-lists.js";
+import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
 import type {
   ServedActivity,
@@ -112,12 +113,10 @@ const after = (head: string, words: string, step = false) =>
 // The page's status for an unreachable server or a state the page cannot apply, in
 // Leaf's voice like every sentence the agent didn't write (glossary.md,
 // "Reader-facing words").
-const KEEP_OPEN = "Keep this tab open so changes made here go through.";
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
-const KEY_REFUSED_LINE =
-  "This tab lost access. Open the page's link again in a new tab, and keep this one open so changes made here go through.";
+const KEY_REFUSED_LINE = "This tab lost access — open its link in a new tab";
 const BROKEN_LINE = "Latest changes not shown — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its
@@ -181,8 +180,11 @@ function statusWords({
   work: Said;
 }): [Words, Words, Words, boolean?] {
   if (presence === "gone") {
-    const advice =
-      "Go back to the agent's session, or start a new one, and ask it to take over this page.";
+    if (inSample) {
+      const kept = "A reload starts this sample over.";
+      return ["No agent", `No agent is on this page. ${kept}`, kept];
+    }
+    const advice = "Ask any session to take over this page.";
     const explanation = `No agent is on this page. ${saved} ${advice}`;
     return sending
       ? ["No agent", explanation, `${saved} ${advice}`]
@@ -288,9 +290,9 @@ export function pageStatus(
     return {
       kind: "refused",
       tone: "blocked",
-      summary: "This tab lost access — open the link again",
+      summary: KEY_REFUSED_LINE,
       explanation: KEY_REFUSED_LINE,
-      adds: KEEP_OPEN,
+      adds: "",
       asks: true,
     };
   // A server answering with an error of its own is up and failing, which nothing the
@@ -319,14 +321,12 @@ export function pageStatus(
     const summary = local
       ? `Page offline — ask ${agent} for it`
       : "Lost the connection — reconnecting";
-    const adds = local
-      ? `This tab reconnects once the page is back. If ${agent} has quit, start it and ask for this page. ${KEEP_OPEN}`
-      : "";
+    const adds = local ? `If ${agent} has quit, start it and ask for this page.` : "";
     return {
       kind: "unreachable",
       tone: isUnheld(state) ? "" : "blocked",
       summary,
-      explanation: `${summary}. ${adds || KEEP_OPEN}`,
+      explanation: adds ? after(summary, adds) : summary,
       adds,
     };
   }

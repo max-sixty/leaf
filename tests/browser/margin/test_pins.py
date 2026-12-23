@@ -363,7 +363,7 @@ def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
         expect(row).to_have_attribute("data-lf-place", "pin")
     before = [pin_reading(page, target)["entries"] for target in targets]
     page.locator("#c-1 .lf-pick").focus()
-    keys = page.locator("#c .lf-key-badge:not(:empty)")
+    keys = page.locator("#c .lf-key-badge[data-lf-key-face]")
     expect(keys.first).to_be_visible()
     margins_laid_out(page)
     after = [pin_reading(page, target)["entries"] for target in targets]
@@ -552,6 +552,34 @@ def test_a_pin_in_a_scrolling_box_moves_with_it_when_a_save_pushes_it_far_down(
     after, *still_beside = row.evaluate(stands)
     assert after == pytest.approx(before + 1200, abs=1)
     assert still_beside == pytest.approx(beside, abs=1)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_pin_on_a_heading_that_sticks_stays_in_the_window(request, serve, engine):
+    source = leaf_page(
+        "Plan",
+        f"""<h1>Plan</h1>{"<p>Words.</p>" * 40}<section>
+        <h2 id="stuck" style="position: sticky; top: 0">A sticky heading that goes on</h2>
+        {"<p>More words.</p>" * 80}</section>""",
+        layout=None,
+    )
+    comment = _comment_on("stuck", quote="sticky heading")
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source, events=[comment]))
+    )
+    margins_laid_out(page)
+    heading = page.locator("#stuck")
+    row = page.locator('[data-lf-margin-for="stuck"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
+    start = heading.bounding_box()["y"]
+    beside = row.bounding_box()["y"] - start
+    for past in (-60, -30, 0, 30, 60, 400):
+        page.evaluate("top => scrollTo({top, behavior: 'instant'})", start + past)
+        margins_laid_out(page)
+        at = heading.bounding_box()["y"]
+        assert at == pytest.approx(max(-past, 0), abs=1)
+        assert row.bounding_box()["y"] == pytest.approx(at + beside, abs=1), past
+    assert row.bounding_box()["y"] >= 0
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -765,7 +793,8 @@ def test_a_pin_on_a_contents_target_stands_at_its_last_part(browser, serve):
     """A `display: contents` target anchors through its first shown part, but its pin
     stands at the top-right corner of every part together, and shows while they do. The
     card it opens follows descendant visibility alone, without a resize or render
-    request to wake it, and keeps the reply being written."""
+    request to wake it: the panel takes the thread as they hide, offers Show on page as
+    they return, and that press brings back the card with the reply being written."""
     source = leaf_page(
         "a contents target",
         '<div><h1 id="t">Pair</h1>'
@@ -801,6 +830,7 @@ def test_a_pin_on_a_contents_target_stands_at_its_last_part(browser, serve):
     page.locator("#pair").evaluate("el => el.style.visibility='hidden'")
     expect(preview).to_be_hidden()
     page.locator("#pair").evaluate("el => el.style.visibility='visible'")
+    page.get_by_role("button", name="Show on page", exact=True).click()
     expect(preview).to_be_visible()
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("value", words)

@@ -24,13 +24,14 @@
 
    The file keeps what the runtime drew and leaves out what only a script can work:
    Leaf's chrome, every script and inline handler, the key shortcuts elements name, and
-   noscript fallbacks, which would draw beside the page with scripts off. Every
-   recording gets the browser's controls, since no script is left to play it, and a
-   canvas becomes an image of the pixels a script drew on it. Each embedded body's
-   URL, and each object URL a script made, becomes a data URL of its bytes, so images,
-   fonts and recordings show wherever the markup and its CSS name them. No browser lets
-   a link open a data URL, so a link to one of the page's own files saves that file
-   instead.
+   noscript fallbacks, which would draw beside the page with scripts off. A button or
+   field that only a script would answer stays, shut and saying why
+   (`lib/copied-controls.ts`). Every recording gets the browser's controls, since no
+   script is left to play it, and a canvas becomes an image of the pixels a script drew
+   on it. Each embedded body's URL, and each object URL a script made, becomes a data
+   URL of its bytes, so images, fonts and recordings show wherever the markup and its
+   CSS name them. No browser lets a link open a data URL, so a link to one of the page's
+   own files saves that file instead.
 
    Some of what the page shows lives outside its markup, and goes into the markup
    first. Serializing writes attributes, not the properties a script set, so a
@@ -237,7 +238,7 @@
   async function staticDocument() {
     // The page's runtime modules, by the names the export's import map gives them.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
-    const { shutForm } = await import("leaf:/runtime/lib/copied-forms.js");
+    const { shutControls } = await import("leaf:/runtime/lib/copied-controls.js");
     // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
     const bundled = document.querySelector("script[data-lf-offline]");
@@ -264,7 +265,6 @@
         "script, noscript, link[rel~=modulepreload]",
       ))
         node.remove();
-      for (const form of tree.querySelectorAll("form")) shutForm(form);
       for (const media of tree.querySelectorAll("video, audio"))
         media.setAttribute("controls", "");
       for (const canvas of tree.querySelectorAll("canvas")) pictureCanvas(canvas);
@@ -284,6 +284,7 @@
       }
       for (const option of tree.querySelectorAll("option"))
         option.toggleAttribute("selected", option.selected);
+      shutControls(tree);
       const end = tree === document ? document.body : tree;
       for (const sheet of tree.adoptedStyleSheets)
         end.append(adoptedStyle(tree, sheet));
@@ -333,7 +334,7 @@
     for (const tree of shown)
       for (const element of tree.querySelectorAll("*")) {
         // Only a script answers an inline handler or a shortcut.
-        for (const { name } of [...element.attributes])
+        for (const name of element.getAttributeNames())
           if (
             (name.startsWith("on") && name in element) ||
             name === "aria-keyshortcuts"

@@ -3794,7 +3794,7 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     expect(peek).to_be_hidden()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator(panel_view("menu"))).to_contain_text(
-        "This tab lost access — open the link again"
+        "This tab lost access — open its link in a new tab"
     )
     page.keyboard.press("Escape")
     field(page).click()
@@ -4001,13 +4001,11 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     panel_menu(page).locator('[data-lf-row="errors"]').click()
     listed = page.locator(panel_view("errors")).locator(".lf-fp-error")
     listed.get_by_role(
-        "button", name=re.compile(r"^Copy with page details: Unsent words are kept")
+        "button", name=re.compile(r"^Copy with page details: Draft kept")
     ).click()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
-    assert raised.startswith(
-        "Leaf error: Unsent words are kept, but can't be edited here\nraised: "
-    )
+    assert raised.startswith("Leaf error: Draft kept; can't be edited here\nraised: ")
     assert "\nrevision: r1\n" in raised
     assert "raisedFrom" in raised
     shown = next(block for block in details if block.startswith("Page version\n"))
@@ -5414,7 +5412,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     # Clicking the latest version returns to the live root URL rather than pinning it.
     other = view.locator(".lf-fp-version:not([data-lf-current]) .lf-fp-label")
     other.click()
-    expect(page).to_have_url(re.compile(r"^https?://[^/]+/$"))
+    expect(page).to_have_url(re.compile(r"^https?://[^/]+/[0-9a-f]{16}/$"))
 
 
 def test_a_finger_reads_a_version_s_note_whole(browser, serve):
@@ -5764,10 +5762,11 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
 
 
 @pytest.mark.parametrize("over", ["on me", "words Safari drops"])
-def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over):
+def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, over):
     """The menu can stand over a panel that rests folded, reached from On Me or from the
-    row that offered selected words. Its row says it folds the panel, so it does, also
-    when the words are gone by then, as Safari on an iPhone drops them for a press."""
+    row that offered words Safari on an iPhone then drops for a press. The Leaf icon opens
+    On Me while something waits there, so the menu's row is a finger's only way to unfold
+    the panel. Pressed again, the row folds it."""
     question = (
         '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>'
         '<lf-options id="sailing-pick"><lf-option id="noon">Noon</lf-option>'
@@ -5798,6 +5797,13 @@ def test_the_menu_folds_a_panel_that_rests_folded_under_it(browser, serve, over)
         page.evaluate("getSelection().removeAllRanges()")
         rendered(page)
     fold = menu.locator('[data-lf-row="command:panel.floating.fold"]')
+    expect(fold).to_contain_text("Unfold the panel")
+    fold.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+
+    panel_menu(page, touch=True)
     expect(fold).to_contain_text("Fold to the Leaf icon")
     fold.tap()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -6100,8 +6106,15 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     # Typing while a stepped row is highlighted refines the query directly.
     page.keyboard.type("s")
     expect(search).to_have_value("draws")
-    expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draws”")
+    expect(menu.locator(".lf-fp-item").last).to_have_text("Ask Claude “draws”")
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
+    for words, last in (
+        ("F7", "Search commands for “F7”"),
+        ("g t", "Search commands for “g t”"),
+        ("esc", "Ask Claude “esc”"),
+    ):
+        search.fill(words)
+        expect(menu.locator(".lf-fp-item")).to_have_text([last])
     page.keyboard.press("Escape")
     expect(search).to_be_focused()
     expect(search).to_have_value("")
@@ -6137,6 +6150,39 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     expect(page.get_by_role("combobox", name="Search commands")).to_have_value("undo")
+
+
+def test_the_menu_s_search_hands_the_agent_words_that_match_nothing(browser, serve):
+    """Words that name no row, thread, version or command go to the page's comment box
+    on Enter, with the caret after them and nothing sent. A draft the box held is saved
+    among Threads' drafts."""
+    url = serve(LONG_PAGE)
+    page = floating(browser, url)
+    box = field(page)
+    for typed in ("dark mode", "dark"):
+        menu = panel_menu(page)
+        page.get_by_role("combobox", name="Search menu").click()
+        page.keyboard.type(typed)
+        expect(menu.locator(".lf-fp-item")).to_have_text([f"Ask Claude “{typed}”"])
+        page.keyboard.press("Enter")
+        expect(box).to_be_focused()
+        expect(box).to_have_js_property("value", typed)
+        assert box.evaluate("el => [el.selectionStart, el.selectionEnd]") == [
+            len(typed),
+            len(typed),
+        ]
+        page.keyboard.press("ControlOrMeta+Home")
+        page.keyboard.press("Escape")
+        expect(box).to_have_js_property("value", typed)
+    panel_menu(page)
+    page.get_by_role("button", name="Threads 0", exact=True).click()
+    expect(page.locator(".lf-fp-draft")).to_contain_text("dark mode")
+    round_trip(page)
+    assert not [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
 
 
 def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
@@ -7919,7 +7965,7 @@ def test_writing_reaches_the_field_however_the_panel_stands(browser, serve):
     expect(field(page)).to_have_js_property("value", "Make it the weekend.")
     # The resume has drawn whatever it decided, an error included.
     rendered(page)
-    expect(page.get_by_text("Unsent words are kept")).to_have_count(0)
+    expect(page.get_by_text("Draft kept")).to_have_count(0)
 
 
 def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
@@ -7949,9 +7995,7 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
         "\n".join(faults)
     )
 
-    raised_errors.raise_about(
-        field(page), "Unsent words are kept, but can't be edited here"
-    )
+    raised_errors.raise_about(field(page), "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_be_visible()
     rendered(page)
     assert not (faults := ring_faults(rings_drawn(page), "under an error")), "\n".join(
@@ -8032,12 +8076,28 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
             "widgets/lf-local.js": PAGE_WIDGET,
         },
     )
-    root = panel_comment(serve.page_dir, "Which job comes first?")
+    root = panel_comment(serve.page_dir, "Plan the jobs.")
+    # A thread holding an HTML block keeps a scrollbar's room (surfaces.css). This one
+    # holds one before the answer does, so the room stands before the answer arrives.
+    for author, text in (
+        ("agent", "<p>Three jobs are queued.</p>"),
+        ("user", "Which job comes first?"),
+    ):
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": author,
+                "revision": 1,
+                "parent": root,
+                "text": text,
+            },
+        )
     page = floating(browser, url)
     page.locator("body").focus()
     page.keyboard.press("t")
     view = page.locator(panel_view("thread"))
-    expect(view.locator(".lf-msg")).to_have_count(1)
+    expect(view.locator(".lf-msg")).to_have_count(3)
     settled(page)
     widget_preparation.prepare_on_mount(page, "thread-local", "the answer's widget")
     append_carried_log_record(

@@ -2585,8 +2585,9 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >Offline<span popover
                           >Shared across every tab and device via the page’s server;
-                          words typed while the server is unreachable stay in their tab
-                          until it answers.</span
+                          words typed or sent while the server is unreachable stay in
+                          their browser until it answers, and come back unsent if their
+                          tab closes first.</span
                         ></lf-gloss
                       >
                     </th>
@@ -2827,7 +2828,8 @@ flowchart TD
 },
 "awaits": {
   "value": "choose",
-  "when": {"settled": [false]}
+  "when": {"settled": [false]},
+  "receipt": true
 }
 </code></pre>
                 <lf-note at="2"
@@ -2871,6 +2873,10 @@ flowchart TD
                   >The widget asks only while its markup lacks <code>settled</code>, the
                   attribute the agent adds once it has carried the decision
                   out.</lf-note
+                >
+                <lf-note at="18"
+                  >The widget shows on the pick whether the agent has it, with one tick
+                  or two, so the margin adds no Queued or Delivered mark.</lf-note
                 >
               </lf-code>
               <p id="coordinate">
@@ -2986,7 +2992,7 @@ flowchart TD
      "record": null,
      "creates": {"child": "lf-option", "words": "text"},
      "detail": {"type": "object",
-       "properties": {"option": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "minLength": 1},
+       "properties": {"option": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$", "minLength": 1},
          "text": {"type": "string", "minLength": 1}},
        "required": ["option", "text"],
        "additionalProperties": false}},
@@ -3451,7 +3457,9 @@ flowchart TD
                 A label beside each comment or widget update records its delivery and
                 handling from recorded evidence alone.
                 <strong>On it</strong> relays the agent’s own word, with the age of the
-                line that said it; italic labels are Leaf’s observations.
+                line that said it; italic labels are Leaf’s observations. A pick in
+                <code>lf-options</code> shows one tick in place of
+                <em>Queued for Claude</em> and two in place of <em>Delivered</em>.
               </p>
               <table id="stages-table" class="site-compact gist">
                 <thead>
@@ -3529,11 +3537,12 @@ flowchart TD
                   </tr>
                   <tr id="stages-unsent">
                     <th scope="row">
-                      <em>Kept in this tab until the page is back</em>
+                      <em>Not sent yet</em>
                     </th>
                     <td>
                       The tab can’t reach the page’s server. The tab keeps the update
-                      and sends it once the server answers.
+                      and sends it once the server answers. If the tab closes first, the
+                      update’s words come back as an unsent draft.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -6583,8 +6592,9 @@ flowchart TD
                     retrying every 2 s
                     <lf-gloss class="note-cue"
                       >Caveat<span popover
-                        >Keep the tab open: pending widget actions have no durable
-                        browser queue.</span
+                        >Keep the tab open: pending actions have no durable browser
+                        queue. Only the words of a comment, reply or edit come back, as
+                        an unsent draft.</span
                       ></lf-gloss
                     >
                   </td>
@@ -7319,13 +7329,15 @@ const Verdict = Html.component({
   init: () =&gt; ({}),
   update: {
     Chose: ($, { value, label }) =&gt;
-      $.run(
-        RecordAction.make({
-          verb: "decide",
-          detail: { value },
-          says: `Chose “${label}”`,
-        }).pipe(Command.asNoop),
-      ),
+      $.props.state?.decide?.undoable &amp;&amp; value === $.props.state.decide.value
+        ? $.model
+        : $.run(
+            RecordAction.make({
+              verb: "decide",
+              detail: { value },
+              says: `Chose “${label}”`,
+            }).pipe(Command.asNoop),
+          ),
   },
   view: (h) =&gt; {
     const decide = h.props.state?.decide;
@@ -7392,7 +7404,12 @@ export default defineWidget("lf-verdict", Verdict);
                     drag under way. This widget keeps nothing there, since its answer is
                     Leaf’s state.</lf-note
                   >
-                  <lf-note at="28"
+                  <lf-note at="27"
+                    >Pressing the answer the user already gave records nothing. An
+                    answer the author wrote isn’t the user’s yet, so pressing that one
+                    records it.</lf-note
+                  >
+                  <lf-note at="30"
                     ><code>RecordAction</code> records an action of the verb
                     <code>decide</code>. For a verb with a <code>record</code>, the
                     action’s <code>detail</code> is the value to record, under the key
@@ -7401,7 +7418,7 @@ export default defineWidget("lf-verdict", Verdict);
                     widget’s words. A screen reader says them as Leaf acknowledges the
                     press, and Undo names the press with them in this tab.</lf-note
                   >
-                  <lf-note at="32"
+                  <lf-note at="34"
                     >Leaf has set the new <code>state</code> before the Command ends, so
                     the press shows before the browser’s next frame. If the server then
                     refuses the action, Leaf sets <code>state</code> back to what the
@@ -7409,25 +7426,25 @@ export default defineWidget("lf-verdict", Verdict);
                     a component that draws from <code>state</code> doesn’t need, so
                     <code>Command.asNoop</code> drops it.</lf-note
                   >
-                  <lf-note at="36"
+                  <lf-note at="38"
                     >The view draws from the props each time they change.
                     <code>state</code> holds each declared verb’s state by name, here
                     <code>decide</code>. It can be unset, so the view reads it with
                     <code>?.</code> and draws no answer.</lf-note
                   >
-                  <lf-note at="37"
+                  <lf-note at="39"
                     ><code>drawRoot</code> draws the widget’s own element,
                     <code>lf-verdict</code>, with the attributes Leaf computes for it,
                     the author’s among them. The view adds the buttons as its children,
                     so the stylesheet’s rule on <code>lf-verdict</code> spaces
                     them.</lf-note
                   >
-                  <lf-note at="42"
+                  <lf-note at="44"
                     ><code>data-lf-part</code> marks each button as a part a user can
                     comment on, under an id the declaration’s
                     <code>visual</code> admits.</lf-note
                   >
-                  <lf-note at="43"
+                  <lf-note at="45"
                     ><code>decide.value</code> is the answer, or
                     <code>null</code> before there is one, and
                     <code>aria-pressed</code> marks its button, so the face shows the
@@ -7441,7 +7458,7 @@ export default defineWidget("lf-verdict", Verdict);
                     reason where Leaf has one, and <code>decide.undoable</code> says
                     whether Undo would take the answer back.</lf-note
                   >
-                  <lf-note at="53"
+                  <lf-note at="55"
                     ><code>defineWidget</code> hands Leaf the component for
                     <code>lf-verdict</code>. Leaf mounts it where each
                     <code>lf-verdict</code> element stands, with Leaf’s services, so its

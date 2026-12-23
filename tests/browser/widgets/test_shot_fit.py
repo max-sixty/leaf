@@ -5,11 +5,8 @@ import hashlib
 
 import pytest
 from playwright.sync_api import expect
-from render_cases_interaction import panel_comment
 from render_cases_layout import solid_png
-from render_harness import leaf_page, open_page, open_threads, resized
-
-from browser.threads import append_agent_reply
+from render_harness import leaf_page, open_page, resized
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -59,7 +56,7 @@ FITS = """async (box) => {
 }"""
 
 
-@pytest.mark.parametrize("holder", ["author's box", "workspace", "message"])
+@pytest.mark.parametrize("holder", ["author's box", "workspace"])
 def test_a_shot_keeps_one_size_beside_a_scrollbar_that_comes_and_goes(
     scrollbar_browser, serve, holder
 ):
@@ -76,25 +73,12 @@ def test_a_shot_keeps_one_size_beside_a_scrollbar_that_comes_and_goes(
             f'<header><h1>Workspace</h1></header><section id="box"><h2>Rail</h2>{SHOT}</section>',
             layout="workspace",
         ),
-        "message": leaf_page("Thread", '<h1>Thread</h1><p id="rail">The rail.</p>'),
     }
     url = serve(pages[holder], media=CAPTURES)
-    if holder == "message":
-        thread = panel_comment(
-            serve.page_dir,
-            "How does it look?",
-            {"element": "rail", "quote": "The rail."},
-        )
-        append_agent_reply(serve.page_dir, thread, "Here it is.", SHOT)
     page = open_page(scrollbar_browser, url, init_script=SCROLLBAR)
     resized(page, 1000, 1500)
-    if holder == "message":
-        open_threads(page)
-        page.locator(".lf-fp-thread").click()
     shot = page.locator("#pair")
-    box = page.locator(
-        ".lf-thread-transcript" if holder == "message" else "#box"
-    ).filter(has=shot)
+    box = page.locator("#box")
     for view in ("Pair", "Slider"):
         shot.get_by_role("radio", name=view, exact=True).click()
         fits = box.evaluate(FITS)

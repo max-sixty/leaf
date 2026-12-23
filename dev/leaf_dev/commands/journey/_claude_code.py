@@ -110,13 +110,12 @@ Then the delivery steps:
   running through it, and Claude Code holds that watch's wake until the
   compaction is done;
 - `edited`: the user's own turn is handed a comment asking for a name on the page and
-  leaves it unanswered, and the user edits the comment to ask for another name, presses
-  Escape and runs `/compact`. The watch wakes a turn for the edit before `/compact` can
-  be typed, and Claude Code tells that turn not to go on with stopped work, so the
-  compaction follows it with the comment still unanswered. The watch then wakes a turn
-  for what is owed, which puts the second name on the page and answers once. The step
-  prints each delivery, and each other text holding either name, that the session read
-  after compacting.
+  leaves it unanswered, and while that turn runs the user edits the comment to ask for
+  another name and types `/compact`, which Claude Code runs as the turn ends. The watch
+  then wakes a turn for what is owed, which puts the second name on the page and answers
+  once. No Escape ends the turn, since Claude Code tells a turn woken after one not to go
+  on with stopped work. The step prints each delivery, and each other text holding either
+  name, that the session read after compacting.
 
 Then `quit`, by `/exit`.
 
@@ -395,8 +394,8 @@ class ClaudeCode(Terminal):
         return "Compacting conversation" in self.screen()
 
     def compact(self) -> Callable[[], list[dict]]:
-        """Type `/compact` and return once the compaction runs (`Terminal.compact`),
-        after any turn a wake opened first."""
+        """Type `/compact`, which Claude Code queues behind a running turn, and return
+        once the compaction runs (`Terminal.compact`)."""
         before = len(native_records(self.home, self.session))
         self.say("/compact")
         self.until(self.compacting, "the compaction did not start")

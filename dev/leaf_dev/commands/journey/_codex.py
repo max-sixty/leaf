@@ -42,10 +42,11 @@ adapter as what listens for the task between turns:
 - `restart`: with the adapter killed, the user's next turn ends with the agent having
   started it again, and a comment sent afterwards is answered;
 - `edited`: the user's own turn is handed a comment asking for a name on the page and
-  leaves it unanswered, and the user edits the comment to ask for another name,
-  interrupts the turn and compacts the task. The adapter opens a turn for the edit, which
-  puts the second name on the page and answers once. The step prints each delivery, and
-  each other text holding either name, that the task read after compacting.
+  leaves it unanswered, and while that turn runs the user edits the comment to ask for
+  another name, then interrupts the turn and compacts the task. The adapter opens a turn
+  for the edit, which puts the second name on the page and answers once. The step prints
+  each delivery, and each other text holding either name, that the task read after
+  compacting.
 
 After each step the journey requires what every harness must hold between steps
 (`_journey.Terminal.between`), with the task's adapter as what listens for the task,
@@ -203,7 +204,11 @@ class Codex(Terminal):
         self.task.running_commands.clear()
 
     def compact(self) -> Callable[[], list[dict]]:
-        """Compact the task (`Terminal.compact`), which runs as a turn of its own."""
+        """Interrupt the running turn and compact the task (`Terminal.compact`), which
+        runs as a turn of its own. Codex takes no `/compact` while a turn runs, and
+        Leaf's Stop hook keeps a turn going while it owes an answer, so the user stops
+        the turn first."""
+        self.press_escape()
         before = len(self.trace)
         self.task.request("thread/compact/start", {"threadId": self.session})
 

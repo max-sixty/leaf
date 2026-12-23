@@ -756,8 +756,9 @@ class Terminal:
         raise NotImplementedError
 
     def compact(self) -> Callable[[], list[dict]]:
-        """Start compacting the idle session, as its user does. Return what reads, once
-        the compaction has ended, the session's records since, for `context_read`."""
+        """Start compacting the session, as its user does, ending the turn that runs, if
+        one does, with what it owes unanswered. Return what reads, once the compaction
+        has ended, the session's records since, for `context_read`."""
         raise NotImplementedError
 
     def leave(self) -> None:
@@ -1067,13 +1068,14 @@ class Terminal:
 
     def edited(self, user: User, page: Path) -> str:
         """`edited`: the user's turn is handed a comment asking for one person's name on
-        the page, and leaves it unanswered. The user then edits the comment to name
-        someone else, stops the turn and compacts the session, which still owes the
+        the page, and leaves it unanswered. While that turn runs, the user edits the
+        comment to name someone else and compacts the session, which still owes the
         answer. The turn Leaf opens after that puts the second name on the page and
-        not the first, and the thread gets one answer, which gives the second. The comment and its edit are posted as the page's tab
-        posts them, at either end. Returns the step's detail: each delivery, and each
-        other text holding either name, that the session read once it had compacted,
-        and what the agent said in the thread after the edit."""
+        not the first, and the thread gets one answer, which gives the second. The
+        comment and its edit are posted as the page's tab posts them, at either end.
+        Returns the step's detail: each delivery, and each other text holding either
+        name, that the session read once it had compacted, and what the agent said in
+        the thread."""
         first, second = EDITED_NAMES
         turn = self.user_turn(page, HELD_TURN)
         url = require(running_server(page), "no page server")["url"]
@@ -1101,7 +1103,6 @@ class Terminal:
                 "text": name_manager(second),
             }
         )["id"]
-        self.press_escape()
         since = self.compact()
         require(
             not answers(page, comment) and not answers(page, edit),

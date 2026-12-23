@@ -6,6 +6,11 @@
    node stands in content the browser skips (`skipper`), which Leaf's suite bundles into
    an init script and so takes from a module that imports nothing. Whether a node stands
    in Leaf's own chrome is the runtime's question (base/ui-marks.js). */
+// What `node[name]` answers, read past the fields of a `<form>`, which answer in place of
+// the DOM properties they are named like: a form's `children` is its
+// `<input name="children">`.
+export const builtIn =                                    (node   , name   )       =>
+  Reflect.get(Object.getPrototypeOf(node), name, node);
 // The host of `root` when it is a shadow root, else null: the one test of whether a climb
 // crosses to a host. It asks the root's kind, since other roots answer `host` too — a
 // document names its `<form name="host">` there, and a detached subtree's root is an
@@ -90,7 +95,7 @@ export const hostIn =                 (
 export function closestAcross(node             , selector        )                 {
   let el = isElement(node) ? node : upFrom(node);
   while (el) {
-    const hit = el.closest(selector);
+    const hit = builtIn(el, "closest").call(el, selector);
     if (hit) return hit;
     el = shadowHost(el.getRootNode());
   }
@@ -206,7 +211,7 @@ export function treesUnder                                                 (
 // or the document, is a step of its own, so a reading can stop at a root as well as at an
 // element. The parent node, then a shadow root's host:
 export const composedParentNode = (node      )              =>
-  node.parentNode ?? shadowHost(node);
+  builtIn(node, "parentNode") ?? shadowHost(node);
 // and as rendered, a slotted node's slot first.
 const renderedParentNode = (node      )              =>
   (isSlottable(node) ? node.assignedSlot : null) ?? composedParentNode(node);
@@ -270,8 +275,8 @@ export function alongClimb(parentOf                             ) {
       // anything else, such as a slot's fallback beside what it is assigned, is left to
       // the tree as `order` leaves it.
       const siblings = (first      , second      ) => {
-        const parent = first.parentNode;
-        return parent && parent === second.parentNode
+        const parent = builtIn(first, "parentNode");
+        return parent && parent === builtIn(second, "parentNode")
           ? indexIn(parent, first) - indexIn(parent, second)
           : inTree(first, second);
       };
@@ -305,7 +310,7 @@ export const overIn = (
   selector        ,
   frame                            ,
 ) => {
-  const near = el.closest(selector);
+  const near = builtIn(el, "closest").call(el, selector);
   return near && (!frame || under(near, frame)) ? near : null;
 };
 // `items` in the page's rendered order of their places (`placeOfItem`), those with no

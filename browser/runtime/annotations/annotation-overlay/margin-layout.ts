@@ -85,14 +85,15 @@ import {
   verticalScroller,
 } from "../../dom/geometry.js";
 import {
+  builtIn,
   closedOver,
+  closestAcross,
+  composedParentNode,
   nativeLayerHolding,
   openRoot,
-  skipper,
-  composedParentNode,
   renderedParent,
   renderedUnder,
-  closestAcross,
+  skipper,
 } from "../../lib/shadow-tree.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import {
@@ -1213,7 +1214,8 @@ function readRows(layer: Layer, context: PassContext) {
         const root = at.getRootNode();
         if (root instanceof ShadowRoot) hearTargetChanges(root);
       }
-      if (at.parentNode) around.push(at.parentNode);
+      const holder: ParentNode | null = builtIn(at, "parentNode");
+      if (holder) around.push(holder);
     }
     // The walk that keeps a pin off what it covers crosses the target's own shadow tree
     // (`coverIn`), so any change there places the pins again (`heardPage`).
@@ -1226,7 +1228,7 @@ function readRows(layer: Layer, context: PassContext) {
     for (const parent of around) {
       if (parents.has(parent)) continue;
       parents.add(parent);
-      for (const sibling of parent.children)
+      for (const sibling of builtIn(parent, "children"))
         if (!inChrome(sibling)) geometry.add(sibling);
     }
   }

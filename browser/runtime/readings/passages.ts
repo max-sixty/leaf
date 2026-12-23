@@ -122,6 +122,7 @@
 import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
 import {
   alongClimb,
+  builtIn,
   closestAcross,
   composedParentNode,
   eachRenderedElement,
@@ -328,10 +329,11 @@ const decisionHolderOf = (slot: Element): Element | null => {
 // their ids.
 function retiredSlot(el: Element, holders?: Settlements) {
   const holder = decisionHolderOf(el);
-  if (!holder?.id || el.ownerDocument !== document) return false;
+  const id = holder && builtIn(holder, "id");
+  if (!id || el.ownerDocument !== document) return false;
   // Read once by default, as the walk's drain reads it: the page's reading is forgotten
   // when a settlement moves.
-  const settlement = (holders ?? settlementsWith(readAtom)).get(holder.id);
+  const settlement = (holders ?? settlementsWith(readAtom)).get(id);
   return (
     settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
   );
@@ -362,7 +364,7 @@ export function settledAway(get: AtomRead, el: Element | null | undefined) {
   for (; at; at = upFrom(at)) if (retiredSlot(at, holders)) return true;
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
   // any other, as of a page's column, no child is read.
-  if (holders.get(el.id)?.tag !== el.localName) return false;
+  if (holders.get(builtIn(el, "id"))?.tag !== el.localName) return false;
   return emptied(authoredHolder(el).childNodes, (n) => {
     if (isElement(n))
       return retiredSlot(n, holders) ? "retired" : uiInside(n, el) ? "blank" : "stands";
@@ -699,7 +701,8 @@ function contextAt(el: Element | null, frame: Element | null): ReadingContext {
   let inFrame = !frame;
   for (const a of over.reverse()) {
     if (a === frame) inFrame = true;
-    if (a.parentNode?.nodeType === Node.DOCUMENT_FRAGMENT_NODE) ctx = crossed(ctx);
+    if (builtIn(a, "parentNode")?.nodeType === Node.DOCUMENT_FRAGMENT_NODE)
+      ctx = crossed(ctx);
     ctx = enter(ctx, a, inFrame);
   }
   return ctx;
@@ -1790,7 +1793,7 @@ const surfacesOnly = (record: MutationRecord) =>
 const namesSettlement = (record: MutationRecord, held: Settlements | null) => {
   const { target } = record;
   if (record.attributeName !== "id" || !isElement(target)) return false;
-  const named = [target.id, record.oldValue];
+  const named = [builtIn(target, "id"), record.oldValue];
   return [settlementsWith(readAtom), held].some((settled) =>
     named.some((id) => id !== null && settled?.get(id)?.tag === target.localName),
   );
@@ -1907,7 +1910,7 @@ function dataUnder(
       (element.hasAttribute("data-lf-datum") &&
         element.hasAttribute("data-lf-projection"));
     if (registry[element.localName]?.inputs) places.push(element);
-    const { parentNode } = element;
+    const parentNode = builtIn(element, "parentNode");
     const here =
       element === node
         ? null
@@ -2091,8 +2094,9 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
   // The ids an element and what it holds bear, where an id is looked for
   // (`elementById`), scanning only outermost roots per batch.
   const idsUnder = (node: Element) => {
-    if (node.id) ids.add(node.id);
-    for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
+    const own = builtIn(node, "id");
+    if (own) ids.add(own);
+    for (const named of queryAllUnder(node, "[id]")) ids.add(builtIn(named, "id"));
   };
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
@@ -2143,7 +2147,8 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
     if (!leafSurface(target)) {
       if (record.attributeName === "id" && isElement(target)) {
         if (record.oldValue) ids.add(record.oldValue);
-        if (target.id) ids.add(target.id);
+        const id = builtIn(target, "id");
+        if (id) ids.add(id);
         walk(declaredRoot(target) ?? target, (text) => void left.add(text));
       }
       if (record.type === "childList") {
@@ -2524,7 +2529,8 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
           forgetPage(walker);
           // The root's words and ids join the page's reading.
           const ids = new Set<string>();
-          for (const named of root.querySelectorAll("[id]")) ids.add(named.id);
+          for (const named of root.querySelectorAll("[id]"))
+            ids.add(builtIn(named, "id"));
           tell(walker, { quotes: walker.quotes.all(), ids, data: new Set() });
           // The root's words were filled before the walk watched it.
           tellReaders(walker, [root.host], [], true);

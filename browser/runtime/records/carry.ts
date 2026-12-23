@@ -80,6 +80,7 @@ import { UserInputs } from "../dom/user-inputs.js";
 import { authorWrote } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
 import {
+  builtIn,
   closestAcross,
   hostIn,
   nativeLayerKind,
@@ -204,13 +205,14 @@ export function nameIn(holder: Element, active: Element): FocusKey {
     (named?.shadowRoot && hostIn(active, named.shadowRoot)) ||
     hostIn(active, root.getRootNode()) ||
     active;
-  if (named && standIn === named) return { id: named.id, name: named.localName };
+  if (named && standIn === named)
+    return { id: builtIn(named, "id"), name: named.localName };
   const like = likeSelector(standIn);
   // A place names no field of the page a key would type into, since a page's own script
   // may have put another field there.
   const nth = page && typesText(active) ? -1 : placesIn(root, like).indexOf(standIn);
   return {
-    ...(named && { id: named.id, name: named.localName }),
+    ...(named && { id: builtIn(named, "id"), name: named.localName }),
     ...(nth >= 0 && { at: [like, nth] as [string, number] }),
   };
 }
@@ -377,7 +379,8 @@ const identity = (node: Element): FieldIdentity => {
     for (let at = upFrom(node); at; at = upFrom(at))
       if (at.id && Object.values(verbsOf(at.localName)).some(valuesIn))
         return { widget: at.id, tag: at.localName, field };
-  return node.id ? { id: node.id } : {};
+  const id = builtIn(node, "id");
+  return id ? { id } : {};
 };
 // The form a control belongs to. A widget that records a form's fields draws their values
 // itself, and one put back here would read as the page's script setting it.
@@ -399,10 +402,11 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
   const regionBodies = new Set(readingRegions().map(({ body }) => body));
   for (const node of root.querySelectorAll("[id]")) {
     if (!inPage(node)) continue;
-    const wrote = authored.querySelector(`#${CSS.escape(node.id)}`);
+    const id = builtIn(node, "id");
+    const wrote = authored.querySelector(`#${CSS.escape(id)}`);
     if (wrote?.localName !== node.localName) continue;
-    const record: CarryRecord = { id: node.id, name: node.localName };
-    if (focus?.id === node.id && focus.name === node.localName)
+    const record: CarryRecord = { id, name: node.localName };
+    if (focus?.id === id && focus.name === node.localName)
       Object.assign(record, focus, { focus: true });
     const who = identity(node);
     const state = who.widget && formOf(node) ? null : controlState(node);

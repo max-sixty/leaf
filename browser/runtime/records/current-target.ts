@@ -101,14 +101,15 @@ import { threadNamed, threadStateAtom } from "./thread/state.js";
 import { questionPlace, questionSource, readWork } from "./work/place.js";
 import { ON_CARD } from "./questions/view-elements.js";
 import {
+  builtIn,
   byRenderedOrder,
-  isElement,
+  closestAcross,
   composedParentNode,
+  excludedByInert,
+  isElement,
   renderedOrder,
   renderedUnder,
   under,
-  closestAcross,
-  excludedByInert,
 } from "../lib/shadow-tree.js";
 import { eventSource } from "../base/pointer.js";
 import { pressOf } from "../base/field-keys.js";
@@ -182,8 +183,8 @@ export function questionsAround(
 ): (Question | Task)[] {
   const near = new Set<number>();
   for (let at: Node | null = node; at; at = composedParentNode(at)) {
-    if (!isElement(at) || !at.id) continue;
-    for (const order of placeNames.get(at.id) ?? []) near.add(order);
+    if (!isElement(at)) continue;
+    for (const order of placeNames.get(builtIn(at, "id")) ?? []) near.add(order);
   }
   return [...near].sort((a, b) => a - b).map((order) => all[order]!);
 }

@@ -11,11 +11,13 @@ from interact_support import (
     served_questions,
 )
 
+from leaf.base import schema as schema_model
 from leaf.base import standing as standing_model
 from leaf.log.projection import page_reading
 from leaf.log.replaced_revisions import replaced
 from leaf.records.work_state import work_state
 from leaf.serving.served_state.browser import browser_state
+from leaf.source import question_sources
 from leaf.source import structure as structure_model
 from leaf.source.passages import element_name
 from leaf.source.reading import SourceReading
@@ -1413,3 +1415,63 @@ def test_markup_alone_answers_no_question():
     )["all"]
     assert not standing_model.answered(item)
     assert item["next_actor"] == "user"
+
+
+@pytest.mark.parametrize(
+    ("markup", "asks"),
+    [
+        ("<form><button>Send</button></form>", True),
+        ("<form id=f></form><input type=submit form=f>", True),
+        ('<form method="dialog"><button formmethod="post">Send</button></form>', True),
+        (
+            "<form><button type=button>Try</button><button type=reset>R</button></form>",
+            False,
+        ),
+        ('<form method="dialog"><button>Close</button></form>', False),
+        (
+            '<form><button commandfor="d" command="show-modal">More</button></form>',
+            False,
+        ),
+        ("<button>No form</button>", False),
+        # What a quotation or a playground inside this one sends is not this one's.
+        ("<lf-sample id=s><form><button>Send</button></form></lf-sample>", False),
+        (
+            "<form></form><lf-playground id=in><form><button>S</button></form></lf-playground>",
+            False,
+        ),
+        (
+            "<form id=f></form><lf-playground id=in><button form=f>S</button></lf-playground>",
+            False,
+        ),
+        ("<template><form><button>Send</button></form></template>", False),
+    ],
+)
+def test_a_widget_that_submits_asks_while_its_own_form_can_be_sent(markup, asks):
+    """A button outside the widget counts for nothing either: the widget couldn't hear it
+    in its own markup."""
+    registry = {
+        "lf-playground": {"awaits": {"value": "choose", "submits": True}},
+        "lf-sample": {"exhibit": True},
+    }
+    document = SourceDocument(
+        f"<button form=f>Outside</button><lf-playground id=p>{markup}</lf-playground>"
+    )
+    asked = question_sources.asking_ids(
+        question_sources.question_sources(document, registry), registry
+    )
+    assert ("p" in asked) is asks
+
+
+@pytest.mark.parametrize(("attrs", "asks"), [("", True), (" settled", False)])
+def test_settled_ends_a_forms_question(attrs, asks):
+    """As it does an `lf-options`', where the user answered in chat."""
+    registry = json.loads(
+        (schema_model.BUNDLED_PACKAGES / "playground/registry.json").read_text()
+    )
+    document = SourceDocument(
+        f"<lf-playground id=p{attrs}><form><button>Send</button></form></lf-playground>"
+    )
+    asked = question_sources.asking_ids(
+        question_sources.question_sources(document, registry), registry
+    )
+    assert ("p" in asked) is asks

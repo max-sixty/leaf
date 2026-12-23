@@ -26,7 +26,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
     live_url,
-    panel_comment,
 )
 from render_cases_layout import (
     CODE_CONTROL_PAGE,
@@ -177,7 +176,7 @@ _POST_ACTION = """() => {
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">`, authored `button[aria-pressed]` bar,
-    or tuning-host control bar (`<aside>`, `<lf-playground-preset>`, split radio cards,
+    or tuning-host control bar (its form, `<lf-playground-preset>`, split radio cards,
     or stage toggles inside a tuning host) whose controls shift its bar, resize the
     pressed control in either direction, move sibling candidate radios, or move sibling
     controls or stage blocks inside a tuning host (including replaced `[id]` rows, blocks
@@ -191,7 +190,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     findings = []
     widget_clicked = []
     posted_events = []
-    subscribe_clicked = []
     hidden_clicked = []
 
     def check_page(page, registry):
@@ -206,9 +204,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         )
         widget_clicked.append(
             page.evaluate("() => Boolean(window.__widgetToggleClicked)")
-        )
-        subscribe_clicked.append(
-            page.evaluate("() => Boolean(window.__subscribeClicked)")
         )
         hidden_clicked.append(page.evaluate("() => Boolean(window.__hiddenClicked)"))
 
@@ -338,14 +333,14 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
 </section>
 <section id="playground-shift-section">
   <lf-group id="shifting-pg-group" label="Pick a policy">
-    <lf-playground id="shifting-pg" submit-label="Use policy">
-      <aside id="shifting-aside">
+    <lf-playground id="shifting-pg" controls="top">
+      <form id="shifting-aside">
         <fieldset>
           <legend>Policy</legend>
           <label id="pg-short"><input type="radio" name="policy" value="short" checked> Short</label>
           <label id="pg-long"><input type="radio" name="policy" value="long"> Long</label>
         </fieldset>
-      </aside>
+      <button>Use policy</button></form>
       <div id="pg-rows">
         <div id="pg-summary" style="block-size: 30px">Summary</div>
         <div id="pg-row-1" style="block-size: 32px">Row 1</div>
@@ -354,16 +349,17 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </lf-playground>
   </lf-group>
   <lf-group id="preset-pg-group" label="Pick a preset">
-    <lf-playground id="preset-pg" submit-label="Use preset">
-      <aside id="preset-aside">
-        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
-      </aside>
+    <lf-playground id="preset-pg" controls="top">
+      <form id="preset-aside">
       <lf-playground-preset id="preset-base" label="Base">
         <lf-playground-setting for="scale" value="1"></lf-playground-setting>
       </lf-playground-preset>
       <lf-playground-preset id="preset-tall" label="Tall">
         <lf-playground-setting for="scale" value="3"></lf-playground-setting>
       </lf-playground-preset>
+
+        <label>Scale <input type="range" name="scale" min="1" max="3" value="1"></label>
+      <button>Use preset</button></form>
       <div id="preset-stage">
         <div id="preset-summary" style="block-size: 20px">Base summary</div>
         <div id="preset-stage-row" style="block-size: 32px">Compared row</div>
@@ -372,14 +368,14 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </lf-playground>
   </lf-group>
   <lf-group id="steady-pg-group" label="Pick a steady mode">
-    <lf-playground id="steady-pg" submit-label="Use steady">
-      <aside id="steady-aside">
+    <lf-playground id="steady-pg" controls="top">
+      <form id="steady-aside">
         <fieldset>
           <legend>Mode</legend>
           <label id="steady-a"><input type="radio" name="mode" value="a" checked> A</label>
           <label id="steady-b"><input type="radio" name="mode" value="b"> B</label>
         </fieldset>
-      </aside>
+      <button>Use steady</button></form>
       <div id="steady-stage">
         <div id="steady-box" style="min-block-size: 80px">Steady summary</div>
         <div id="steady-row" style="block-size: 32px">Steady row</div>
@@ -400,7 +396,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   <div id="untyped-bar"><button id="untyped-toggle" aria-pressed="false">Compare states</button></div>
 </section>
 <section id="tuning-edge-section">
-  <lf-playground id="wrapped-pg" explore>
+  <lf-playground id="wrapped-pg"><form>
     <div id="wrapped-shell">
       <fieldset id="wrapped-fs">
         <label><input type="radio" name="wrapped-mode" value="a" checked> A</label>
@@ -408,30 +404,24 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
       </fieldset>
       <div id="wrapped-out" style="block-size: 30px; inline-size: 120px">Wrapped output</div>
     </div>
-  </lf-playground>
-  <lf-playground id="rebuild-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="rebuild-pg"><form>
     <div id="rebuild-bar">
       <label><input type="checkbox" id="rebuild-first"> First</label>
       <label><input type="checkbox" id="rebuild-second"> Second</label>
     </div>
     <div id="rebuild-spacer" style="block-size: 20px"></div>
     <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
-  </lf-playground>
-  <lf-playground id="split-cards-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="split-cards-pg"><form>
     <div id="split-cards">
       <article><label><input type="radio" name="split-card" value="a" checked> Card A</label></article>
       <article><label><input type="radio" name="split-card" value="b"> Card B</label></article>
     </div>
     <div id="split-spacer" style="block-size: 20px"></div>
     <div id="split-card-stage" style="block-size: 30px">Split stage</div>
-  </lf-playground>
-  <lf-playground id="subscribe-pg" explore>
-    <form id="subscribe-form" action="/subscribe">
-      <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
-    </form>
-    <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
-  </lf-playground>
-  <lf-playground id="collision-pg" explore>
+  </form></lf-playground>
+  <lf-playground id="collision-pg"><form>
     <div id="idless-btn-group" role="group">
       <button type="button" aria-pressed="true">One</button>
       <button type="button" aria-pressed="false">Two</button>
@@ -439,7 +429,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     </div>
     <div id="idless-btn-spacer" style="block-size: 20px"></div>
     <div id="idless-btn-stage" style="block-size: 30px">Buttons stage</div>
-  </lf-playground>
+  </form></lf-playground>
   <section id="same-name-cb-section">
     <form method="dialog" id="same-name-cbs">
       <label><input type="checkbox" name="flag"> Flag 1</label>
@@ -593,9 +583,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     event.currentTarget.setAttribute("aria-pressed", String(next));
     event.currentTarget.textContent = next ? "Stop" : "Compare states";
   });
-  document.getElementById("subscribe-cb").addEventListener("change", () => {
-    window.__subscribeClicked = true;
-  });
   document.getElementById("hidden-stack-fs").addEventListener("change", () => {
     window.__hiddenClicked = true;
   });
@@ -640,7 +627,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     )
     assert completed, findings
     assert widget_clicked == [False]
-    assert subscribe_clicked == [False]
     assert hidden_clicked == [False]
     # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
     # registered widget views never post or get clicked.
@@ -660,8 +646,8 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<form id=grow-btn-form>",
         "<div id=unwrapped-play-bar>",
         "<form id=nested-scroll-form>",
-        "<aside id=shifting-aside>",
-        "<header> in <lf-playground id=preset-pg>",
+        "<fieldset> in <form id=shifting-aside>",
+        "<lf-playground-preset id=preset-tall>",
         "<fieldset id=wrapped-fs>",
         "<lf-playground id=rebuild-pg>",
         "<lf-playground id=split-cards-pg>",
@@ -671,7 +657,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<form id=valueless-radios>",
     }, findings
 
-    pg_shift = by_form["<aside id=shifting-aside>"]
+    pg_shift = by_form["<fieldset> in <form id=shifting-aside>"]
     assert pg_shift.severity == "advice"
     assert pg_shift.values["moved"] == "<div id=pg-row-1>"
     assert pg_shift.values["px"] == 60
@@ -679,7 +665,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert pg_shift.values["in_bar"] is False
     assert "culprit" not in pg_shift.values
 
-    preset_shift = by_form["<header> in <lf-playground id=preset-pg>"]
+    preset_shift = by_form["<lf-playground-preset id=preset-tall>"]
     assert preset_shift.severity == "advice"
     assert preset_shift.values["moved"] == "<div id=preset-stage-row>"
     assert preset_shift.values["px"] == 55
@@ -3527,33 +3513,32 @@ def test_a_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar(
     browser, serve
 ):
     """macOS draws an overlay scrollbar over a scroller's own block end and widens it to
-    a 15px track under the pointer, so a thread's code block, 8px of padding under its
-    last line, would lose half that line to the bar the moment the user reached for it.
-    A table, or a code block that keeps its lines (`white-space: pre`) where the theme
-    would wrap them, scrolls sideways and keeps 15px clear under its last line,
+    a 15px track under the pointer, so a code block, 8px of padding under its last
+    line, would lose half that line to the bar the moment the user reached for it.
+    A table, or a code block whose author keeps its lines (`white-space: pre`) where the
+    theme would wrap them, scrolls sideways and keeps 15px clear under its last line,
     and the room costs it none of its width: a block child would drop the code block's
     inline-end padding from what it scrolls, enough to stop a block that overflowed by
     less than that and loop. One that fits keeps the same clearance, so becoming
     scrollable never moves the following content a frame after layout."""
-    url = serve(WIDE_TABLE_PAGE)
     wide = "word " * 60
-    root = panel_comment(
-        serve.page_dir,
-        "A wide block that keeps its lines:\n\n"
-        f'<pre style="white-space: pre"><code>{wide}\n{wide}</code></pre>'
-        "\n\nAnd one that fits:\n\n```\nshort\n```",
-        {"element": "p"},
-        author="agent",
+    page = open_page(
+        browser,
+        serve(
+            WIDE_TABLE_PAGE.replace(
+                "</table>",
+                f"""</table>
+<pre id="keeps" style="white-space: pre"><code>{wide}\n{wide}</code></pre>
+<pre id="fits"><code>short</code></pre>""",
+            )
+        ),
     )
-    page = open_page(browser, url)
-    open_panel_thread(page, root)
     measured = page.evaluate(
         """() => {
         const read = """
         + TEXT_CLEAR_OF_BAR
         + """;
-        const [wide, fits] = document.querySelectorAll(
-          '.lf-fp-view[data-lf-route="thread"] .lf-msg-body pre');
+        const [wide, fits] = document.querySelectorAll('#keeps, #fits');
         const reading = { table: read(document.querySelector('#sessions')),
                           wide: read(wide), fits: read(fits),
                           fitsPad: parseFloat(getComputedStyle(fits).paddingBottom),

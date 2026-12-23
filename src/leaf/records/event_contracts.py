@@ -24,6 +24,7 @@ from leaf.log.event_log import (
 )
 from leaf.log.events import (
     build_threads,
+    contents,
     restated_reading,
     restated_under,
     retractions,
@@ -483,7 +484,7 @@ def stale_decision_error(view, event: dict, events: list) -> Finding | None:
     gives the user back what they did, their words included."""
     if event["kind"] != "action":
         return None
-    restated = restated_under(event, retractions(events), view.within)
+    restated = restated_under(event, retractions(events), contents(view.within))
     if (
         not restated
         or (unsent(event) and restated == [event["widget"]])

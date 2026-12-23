@@ -276,6 +276,12 @@ class Harness:
         agent read it (`activity.py`, `relay`)."""
         return True
 
+    def moved_from(self) -> str | None:
+        """The session whose conversation the harness moved into this one, ending that
+        one, or None where it says of no such move. A copy of a session that can go on
+        is no move."""
+        return None
+
     def input_wakes(self) -> bool:
         """Whether `nudge` would now start a turn of this session's for the page's
         next input, so the page reads its agent as taking input while no watch

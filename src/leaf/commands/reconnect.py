@@ -18,6 +18,9 @@ joins the generation the claim starts (`sessions.ensure_session`) and the input 
 on a page reaches that same turn. The agent hears only of a page whose start was
 refused, and why, and each prompt tries again while the page's service stays enabled.
 
+The start hook of a session that another's conversation was moved to takes that one's
+pages first (`take_moved`).
+
 A page qualifies, whatever its service's lifetime, while its last claim names this
 session under this harness, or is a claim of another shape that the session's locator
 says it holds (`claims.pages_at_another_shape`), it is initialized and carries no `preview.json`, its
@@ -25,9 +28,9 @@ service is enabled, and its ownership or its server is down. That leaves out a p
 the agent closed, stopped or released, a preview, which its own command serves, a
 page another session took, and a page never served.
 
-Only a start that resumes a session serves pages here. One after `/clear` has a new
-session id, with no claims, and one after a compaction is in a session that never
-ended. The start claims nothing itself, since a claim in a session with no live
+Only a start that resumes a session, or carries one on, serves pages here. One after
+`/clear` has a new session id, with no claims, and one after a compaction is in a
+session that never ended. A resume's start claims nothing itself, since a claim in a session with no live
 generation opens a turn (`sessions.ensure_session`). Between turns the watch revives a
 dead server once for each page it watches (`session.Watch`), and the next prompt tries
 again where that failed.
@@ -64,6 +67,7 @@ session that claims the page.
 
 import contextlib
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from leaf.base import state
@@ -84,6 +88,8 @@ from leaf.base.service import (
     prepare_claim,
 )
 from leaf.base.sessions import (
+    carry_on_session,
+    end_session,
     record_hook_seen,
     session_live,
     session_record,
@@ -121,16 +127,7 @@ def serve_again(
     for page_dir in to_serve(harness):
         try:
             claim = prepare_claim(harness, page_dir, directory)
-            with (
-                reading_page(page_dir),
-                serving_locked(page_dir, deadline=_deadline(started)),
-                PageTransaction(page_dir) as page,
-                page.publishing_claim(claim),
-            ):
-                if not _still_held(page_dir, harness):
-                    raise Refused(
-                        "another session has taken the page, or it was released"
-                    )
+            _claim_from(harness, page_dir, claim, started)
             claimed.append(page_dir)
         except ServerChanging as error:
             # The session's watch can be bringing up a page the session holds.
@@ -175,11 +172,54 @@ def serve_again(
     return found
 
 
-def serve_resumed(harness: Harness) -> None:
+def _claim_from(holder: Harness, page_dir: Path, claim: dict, started: float) -> None:
+    """Publish `claim` on a page while its last claim is still `holder`'s."""
+    with (
+        reading_page(page_dir),
+        serving_locked(page_dir, deadline=_deadline(started)),
+        PageTransaction(page_dir) as page,
+        page.publishing_claim(claim),
+    ):
+        if not _still_held(page_dir, holder):
+            raise Refused("another session has taken the page, or it was released")
+
+
+def take_moved(
+    harness: Harness, started: float, directory: str | None
+) -> list[Finding]:
+    """As a session starts, take every page of the one whose conversation was moved into
+    it (`Harness.moved_from`), opening no turn. That word also ends the earlier session,
+    whose own end may reach Leaf later. A session that has a record took them before,
+    and the user may have resumed the earlier one since. Return a finding for each page
+    it couldn't take, which no later prompt would look for."""
+    if (
+        session_record(harness.session) is not None
+        or (moved := harness.moved_from()) is None
+        or (over := session_record(moved)) is None
+    ):
+        return []
+    holder = replace(harness, session=moved)
+    end_session(moved)
+    carry_on_session(over, harness.session, harness.owner())
+    # Hooks named the earlier session's turns, so this one's input reaches it.
+    if over["provider"]:
+        record_hook_seen(harness.session)
+    untaken = []
+    for page_dir in [Path(claim["page"]) for claim in claim_records(moved)]:
+        try:
+            claim = prepare_claim(harness, page_dir, directory)
+            _claim_from(holder, page_dir, claim, started)
+        except Refused:
+            untaken.append(Finding("server-down", values={"page": str(page_dir)}))
+    return untaken
+
+
+def serve_resumed(harness: Harness, *, started: float | None = None) -> None:
     """As `harness`'s session is resumed, take up the generation it left, where its
     record or its owner has ended, and start each server `to_serve` names. It claims
     nothing and opens no turn. A page that doesn't start waits for the prompt, which
-    tries again and tells the agent why."""
+    tries again and tells the agent why. A hook the session waits for says when it
+    `started`, for its deadline."""
     record = session_record(harness.session)
     # A prompt that came first may have begun a generation nothing owns yet.
     if (
@@ -195,9 +235,10 @@ def serve_resumed(harness: Harness) -> None:
     if pages := to_serve(harness):
         from leaf.pages.hosting import start_server
 
+        deadline = _deadline(started) if started is not None else None
         for page_dir in pages:
             with contextlib.suppress(Refused):
-                start_server(page_dir, revive=True, harness=harness)
+                start_server(page_dir, revive=True, harness=harness, deadline=deadline)
 
 
 def _still_held(page_dir: Path, harness: Harness) -> bool:

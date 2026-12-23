@@ -396,6 +396,37 @@ def test_a_resume_takes_the_session_up_without_holding_its_first_reply(claimed):
     assert service_model.claim_is_active(service_model.page_claim(claimed))
 
 
+@pytest.mark.parametrize("job", [None, "copied", "moved"])
+def test_a_fork_launches_leaf_only_where_a_conversation_was_moved(tmp_path, job):
+    """Claude Code holds every fork's first reply until this hook returns, and its job's
+    record names the session a conversation was moved from only until then. So the hook
+    isn't in the background, and leaves before Leaf launches where the record names
+    none."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    launcher.write_text("#!/bin/sh\necho ran\n")
+    launcher.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_JOB_DIR"}
+    if job is not None:
+        moved = {"movedFromSessionId": "s1"} if job == "moved" else {}
+        (tmp_path / "state.json").write_text(
+            json.dumps({"sessionId": "s2", **moved}, indent=2)
+        )
+        env["CLAUDE_JOB_DIR"] = str(tmp_path)
+    hook = _start_hook("fork")
+    assert not hook.get("async")
+    ran = subprocess.run(
+        ["sh", "-c", hook["command"]],
+        input="{}",
+        env=env | {"CLAUDE_PLUGIN_ROOT": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout) == (0, "ran\n" if job == "moved" else "")
+
+
 def test_a_compaction_tells_the_agent_what_to_reread(claimed):
     """Claude Code's guard keeps a compaction from a user's hooks module, so a command
     hook tells the agent holding a page which of Leaf's instructions it lost."""

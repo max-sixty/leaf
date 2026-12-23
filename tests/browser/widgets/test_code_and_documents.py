@@ -760,9 +760,11 @@ def test_a_document_source_follows_appends_only_while_its_reader_is_at_the_end(
     told(page)
     rendered(page)
     assert source.evaluate(at_end)
-    page.keyboard.press("Tab")
-    expect(source).to_be_focused()
-    page.keyboard.press("PageUp")
+    # A wheel rather than PageUp: under load Chromium can end its animated key scroll
+    # of a just-focused box without moving it, and nothing on the page observes that.
+    box = source.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, -200)
     page.wait_for_function(
         """() => {
           const el = document.querySelector('#document [role=tabpanel]:not([hidden])');

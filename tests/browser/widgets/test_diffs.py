@@ -3299,3 +3299,41 @@ def test_fragment_link_to_note_in_unrendered_diff_file_lands_on_first_click(
         assert metrics["datum"] == f"{path} · new line 48", (link_id, metrics)
         assert metrics["focused"], (link_id, metrics)
         expect(note).to_be_in_viewport()
+
+
+def test_a_reader_on_a_file_keeps_their_line_as_a_file_above_leaves(browser, serve):
+    """A user who stepped to a file with `}` stands on its header, which sticks to the
+    window's top. When a refresh of the patch leaves out the file above, the lines they
+    read stay where they were."""
+
+    def patch(*names):
+        return "".join(
+            f"diff --git a/{name}.py b/{name}.py\nnew file mode 100644\n"
+            f"--- /dev/null\n+++ b/{name}.py\n@@ -0,0 +1,60 @@\n"
+            + "".join(f"+{name}_{line} = {line}\n" for line in range(60))
+            for name in names
+        )
+
+    url = serve(
+        leaf_page(
+            "Three files",
+            '<h1>Three files</h1><lf-diff id="patch" source="patch"></lf-diff>',
+        ),
+        packages=("diff",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "patch", patch("alpha", "beta", "gamma")
+    )
+    page = open_page(browser, url)
+    files = page.locator("#patch .lf-diff-file")
+    expect(files).to_have_count(3)
+    files.first.locator("div[data-lf-line]").first.click()
+    page.keyboard.press("}")
+    expect(files.nth(1).locator("summary")).to_be_focused()
+    rendered(page)
+    line = page.locator("#patch div[data-lf-line]").filter(has_text="beta_9 = 9")
+    before = line.bounding_box()["y"]
+    page_data_model.cmd_data_set(serve.page_dir, "patch", patch("beta", "gamma"))
+    expect(files).to_have_count(2)
+    rendered(page)
+    assert line.bounding_box()["y"] == pytest.approx(before, abs=1)

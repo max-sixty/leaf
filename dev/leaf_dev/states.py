@@ -558,6 +558,41 @@ def without_news(page: Page) -> None:
     page.reload()
 
 
+def panel_status_terminal(page: Page) -> None:
+    """The Leaf menu while the agent's turn waits on a dialog the user answers in the
+    agent's own window, which leads the line the agent wrote before it."""
+    asked = PageClient(served_page.get().address).post(
+        {
+            "kind": "comment",
+            "attempt": "stills-status-terminal",
+            "text": ASKED_README,
+        }
+    )
+    as_agent("task", "status", asked["id"], "running", "--text", "Cutting the README")
+
+    def waits(state: dict) -> None:
+        state["activity"] |= {
+            "presence": "here",
+            "state": "running",
+            "intervention": "terminal",
+            "observed_kind": "terminal",
+        }
+
+    def held(route):
+        response = route.fetch()
+        state = response.json()
+        if "activity" in state:  # an answer leaves out what the page already holds
+            waits(state)
+        route.fulfill(response=response, json=state)
+
+    state = PageClient(served_page.get().address).state()
+    waits(state)
+    page.route("**/api/state*", held)
+    without_news(page)
+    wait_until_ready(page, state)
+    more_menu(page)
+
+
 def panel_unreachable(page: Page) -> None:
     """The panel's status once the server of a page its agent holds stops answering. An
     unheld page reports it in the calm tone (activity-words.js, `pageStatus`), so the
@@ -4302,6 +4337,7 @@ STATES = (
     State("panel-tab-hover", "ship-review", panel_tab_hover),
     State("message-copy-hover", "ship-review", message_copy_hover),
     State("panel-status-cut", "review-a-plan", panel_status_cut),
+    State("panel-status-terminal", "review-a-plan", panel_status_terminal),
     State("panel-errors", "review-a-plan", panel_errors, region=".lf-floating-panel"),
     State("panel-unreachable", "review-a-plan", panel_unreachable, region=PANEL),
     State("panel-unsent", "review-a-plan", panel_unsent, region=PANEL),

@@ -270,6 +270,12 @@ test("a formatted paste arrives as Markdown, and any other as its plain text", a
     ],
     ["a list into a new item", "- ", list, "Soup\n- Bread\n  - rye"],
     [
+      "a numbered line into a new item",
+      "- ",
+      "<p>3. Preheat to <strong>200°C</strong></p><ul><li>Fan off</li></ul>",
+      "3. Preheat to **200°C**\n\n- Fan off",
+    ],
+    [
       "names and line breaks",
       "",
       "<p>Set <em>a_b</em> to a_b*2<br>now</p><p>2 [x]</p>",

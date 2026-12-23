@@ -37,8 +37,9 @@ const INLINE = "a[href], strong, em";
 const WRAPPER = "h1, h2, h3, h4, h5, h6, div, ul, ol, li, pre, b";
 
 /** The Markdown for `html`, or null where its plain text says as much. A passage of
- *  blocks needs its lines to itself (`alone`). */
-function markdownOf(html: string, alone: boolean) {
+ *  blocks needs its lines to itself (`alone`). A list pasted into an item the user has
+ *  just begun (`begun`) starts with that item. */
+function markdownOf(html: string, alone: boolean, begun: boolean) {
   const { body } = new DOMParser().parseFromString(html, "text/html");
   for (const undrawn of body.querySelectorAll("img, svg, style, script"))
     undrawn.remove();
@@ -66,7 +67,12 @@ function markdownOf(html: string, alone: boolean) {
   // Markdown draws nothing inside code but its characters.
   for (const code of passage.querySelectorAll("code"))
     code.textContent = code.textContent;
-  return markdown.turndown(passage as HTMLElement);
+  const text = markdown.turndown(passage as HTMLElement);
+  const words = document.createTreeWalker(passage, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()?.textContent!.trim() === "");
+  return begun && passage.querySelector("li")?.contains(words.currentNode)
+    ? text.replace(/^(?:-|\d+\.) /, "")
+    : text;
 }
 
 /** What a paste of `html` writes at the selection, or null to paste its plain text. */
@@ -80,11 +86,7 @@ export function pastedMarkdown(state: EditorState, html: string) {
   const alone =
     !state.sliceDoc(markers, from).trim() &&
     !state.sliceDoc(to, state.doc.lineAt(to).to).trim();
-  const text = markdownOf(html, alone);
-  // A list pasted into an item the user has just begun starts with that item.
-  return text && from >= markers && item(containers.at(-1))
-    ? text.replace(/^(?:-|\d+\.) /, "")
-    : text;
+  return markdownOf(html, alone, from >= markers && item(containers.at(-1)));
 }
 
 export const pastes = EditorView.domEventHandlers({

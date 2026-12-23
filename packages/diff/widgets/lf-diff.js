@@ -598,31 +598,37 @@ function sourceLines(file                  )               {
 // patch's hunks, or every line where the file came whole, so expanding hidden lines
 // renames none. Only a removed line goes by its name in the old text.
 
+
+
+
 const namesByFile = new WeakMap                       ();
 function namesOf(file            )            {
   let found = namesByFile.get(file);
   if (!found) {
+    const path = file.name;
+    const given = sourceLines(file);
     const named = (side               , words                   ) => {
       const numbers = file.isPartial
-        ? sourceLines(file).flatMap(
-            (line) => (side === "old" ? line.oldLine : line.newLine) ?? [],
-          )
+        ? given.flatMap((line) => (side === "old" ? line.oldLine : line.newLine) ?? [])
         : words.map((_, index) => index + 1);
       return lineNames(
-        file.name,
+        path,
         side,
         numbers.map((line, index) => [line, words[index] .replace(/\r?\n$/, "")]),
       );
     };
-    const old = named("old", file.deletionLines);
-    found = {
-      old: new Map(
-        sourceLines(file).flatMap(({ side, oldLine }) =>
-          side === "old" ? [[oldLine , old.get(oldLine ) ]] : [],
-        ),
-      ),
-      new: named("new", file.additionLines),
-    };
+    const removed = named("old", file.deletionLines);
+    const current = named("new", file.additionLines);
+    const old = new Map                ();
+    const lines = new Map                        ();
+    for (const [newLine, name] of current) lines.set(name, { path, side: "new", newLine });
+    for (const line of given) {
+      const name =
+        line.side === "old" ? removed.get(line.oldLine )  : current.get(line.newLine ) ;
+      if (line.side === "old") old.set(line.oldLine , name);
+      lines.set(name, line);
+    }
+    found = { old, new: current, lines };
     namesByFile.set(file, found);
   }
   return found;
@@ -639,15 +645,8 @@ const lineKey = (
 /** `coordinate` by its line's number in `file`, which its text alone gives a line named
  *  by its words, or null where the file no longer holds that line. */
 function numbered(file            , coordinate                )                        {
-  const { path, side, name } = coordinate;
-  if (name === undefined) return coordinate;
-  const { old, new: current } = namesOf(file);
-  for (const [line, held] of side === "old" ? old : current)
-    if (held === name)
-      return side === "old"
-        ? { path, side, oldLine: line }
-        : { path, side: "new", newLine: line };
-  return null;
+  const { name } = coordinate;
+  return name === undefined ? coordinate : (namesOf(file).lines.get(name) ?? null);
 }
 
 // The first line of each hunk: the places `]` and `[` land, read off the parse, so a
@@ -707,7 +706,7 @@ const datumLabel = (key        , data             ) => {
   if (coordinate.file) return fileLabel(coordinate);
   const file = heldFor(key, data)?.entry?.parsed;
   const at = file && numbered(file, coordinate);
-  if (at) return lineLabel(findDiffLine(sourceLines(file), at) ?? at);
+  if (at) return lineLabel(at);
   const { side, by } = coordinate;
   const words = String(by).trim();
   const line =

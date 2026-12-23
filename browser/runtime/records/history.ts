@@ -160,6 +160,7 @@
 
 import {
   drawnEnds,
+  nodeLength,
   pageRange,
   selectEnds,
   selectionBackward,
@@ -363,7 +364,7 @@ function returnSelection(ends: [SelectionEnd | null, SelectionEnd | null] | null
 function returnEnd([ref, offset]: HeldSelectionEnd): SelectionEnd | null {
   const node = ref.deref();
   if (!node || !drawn(node instanceof Element ? node : upFrom(node))) return null;
-  const length = node instanceof CharacterData ? node.length : node.childNodes.length;
+  const length = nodeLength(node);
   return [node, Math.min(offset, length)];
 }
 

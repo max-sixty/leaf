@@ -1331,15 +1331,13 @@ export function capturePlace(region                       = null)               
     const across = shownBox(body);
     const left = Math.max(across.left, bounds.left);
     const right = Math.min(across.right, bounds.right);
-    const reader = column !== null && column >= left && column <= right ? column : null;
-    const drawnAcross = (x        ) =>
+    const x =
+      column !== null && column >= left && column <= right
+        ? column
+        : (left + right) / 2;
+    const drawn =
       drawnAt(body, box, x, boxTop) ??
       paneAbove(box, x, boxTop, line ? line.rect.top : Infinity);
-    const drawn =
-      (reader !== null ? drawnAcross(reader) : null) ??
-      (reader !== null && line && spans(line.block, line.rect, reader)
-        ? null
-        : drawnAcross((left + right) / 2));
     if (drawn) {
       named = drawn.box;
       const { box: node, ...cut } = drawn;

@@ -123,15 +123,10 @@ import { executeHttp } from "./http.js";
 // the tab names leaves out its sources, since data moves only when an agent sets it.
 // A newer reading can be adopted while a request is out, so its reader captures the
 // holding before asking and completes the answer from that.
-export const heldReading = ()       => ({
-  data: runtime.data,
-  state: runtime.state,
-});
+export const heldReading = ()       => ({ data: runtime.data, state: runtime.state });
 export const heldHeaders = ({ data, state }      ) => ({
   ...(data.version !== null && { "Leaf-Data-Version": data.version }),
-  ...(state?.browser.basis.key && {
-    "Leaf-Held-Basis": state.browser.basis.key,
-  }),
+  ...(state?.browser.basis.key && { "Leaf-Held-Basis": state.browser.basis.key }),
 });
 
 
@@ -613,10 +608,7 @@ function createServerClient({
       url,
       { ...init, headers: documentHeadersFn(init.headers) },
       (response) =>
-        Effect.tryPromise({
-          try: () => read(response),
-          catch: (error) => error,
-        }),
+        Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
     ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
 
   const requestJsonEffectFn =    (
@@ -733,11 +725,7 @@ function createServerClient({
       throw new Error("no agent or server is available in an interactive export");
     await layerReady;
     traffic.count("sends");
-    const init = {
-      method: "POST",
-      headers: { "Content-Type": file.type },
-      body: file,
-    };
+    const init = { method: "POST", headers: { "Content-Type": file.type }, body: file };
     try {
       const answer = await runPromise(
         request(urlFor("api/media"), init, (response) => {
@@ -764,9 +752,7 @@ function createServerClient({
       postEventFn({
         kind: "error",
         text,
-        ...(runtime.currentRevision != null && {
-          revision: runtime.currentRevision,
-        }),
+        ...(runtime.currentRevision != null && { revision: runtime.currentRevision }),
       }).catch(() => {});
     });
   }
@@ -846,9 +832,7 @@ export class ServerClient extends Context.Service                               
           get(sendingAtom).length > 0,
       );
       const runPromise = yield* FiberSet.makeRuntimePromise();
-      const sessionActive = createStateAtom(!config.delivery.release, {
-        registry,
-      });
+      const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
       const channel =
         config.delivery.release && !inSample

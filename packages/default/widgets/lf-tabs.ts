@@ -692,10 +692,7 @@ export const TabViews = Html.component({
       }),
     );
 
-    return contents(h, [
-      side && Bar(h, h.props, open, stripId),
-      strip,
-      ...(children?.map((child) => {
+    const drawn = children?.map((child) => {
         if (!isPanel(child)) return drawSource(h, child);
         const { id = "", label = "", ...attrs } = child.attrs;
         const panel = tabPanelAttrs(id, label);
@@ -708,7 +705,13 @@ export const TabViews = Html.component({
             tabindex: id === open ? "0" : "-1",
           },
         });
-      }) ?? [h.slots.panels]),
+      }) ?? [h.slots.panels];
+    const first = children?.findIndex(isPanel) ?? 0;
+    return contents(h, [
+      ...drawn.slice(0, first),
+      side && Bar(h, h.props, open, stripId),
+      strip,
+      ...drawn.slice(first),
     ]);
   },
 });

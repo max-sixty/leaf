@@ -216,7 +216,10 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         # nothing.
         content = entry["content"]
         allowed = members_of.get(tag, set())
-        stray = sorted({c for c in rec["children"] if c not in allowed})
+        children = rec["children"]
+        if "views" in entry and children[:1] == ["header"]:
+            children = children[1:]
+        stray = sorted({c for c in children if c not in allowed})
         specs = entry.get("inputs", {}).values()
         binds = [
             any(rec["attrs"].get(spec.get(key)) for key in INPUT_BINDINGS)

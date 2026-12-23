@@ -229,7 +229,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     lf-tabs[list="side"][data-lf-views] {
       container-type: inline-size;
       display: grid;
-      grid-template: auto minmax(0, 1fr) / clamp(12rem, 26%, 18rem) minmax(0, 1fr);
+      grid-template: auto auto minmax(0, 1fr) / clamp(12rem, 26%, 18rem) minmax(0, 1fr);
       align-items: start;
       & > lf-tab {
         grid-area: 1 / 2 / -1;
@@ -237,8 +237,13 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       & > lf-tab:not([hidden]) {
         align-self: stretch;
       }
+      & > header {
+        grid-area: 1 / 1;
+        padding: var(--lf-sp-4) 20px var(--lf-sp-2);
+        --lf-block-frame: 1;
+      }
       & > .lf-tabstrip {
-        grid-area: 1 / 1 / -1;
+        grid-area: 2 / 1 / -1;
         flex-direction: column;
         padding: 8px;
         overflow: hidden auto;
@@ -328,10 +333,13 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     }
     @container (width < 41.5rem) {
       lf-tabs[list="side"][data-lf-views]::before {
+        grid-area: 2 / 1 / 3 / -1;
+      }
+      lf-tabs[list="side"][data-lf-views] > header {
         grid-area: 1 / 1 / 2 / -1;
       }
       lf-tabs[list="side"][data-lf-views] > .lf-tabbar {
-        grid-area: 1 / 1 / 2 / -1;
+        grid-area: 2 / 1 / 3 / -1;
         display: flex;
         align-items: center;
         gap: 2px;
@@ -347,7 +355,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         border-start-end-radius: var(--lf-tab-corner);
       }
       lf-tabs[list="side"][data-lf-views] > lf-tab {
-        grid-area: 2 / 1 / 3 / -1;
+        grid-area: 3 / 1 / 4 / -1;
       }
       lf-tabs[list="side"][data-lf-views] > .lf-tabstrip:not(:popover-open) {
         display: none;
@@ -448,6 +456,14 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
           --lf-top-covered: var(--lf-top-start);
           --lf-holds-height: 1;
         }
+      }
+    }
+    @container style(--lf-workspace-gutter: 0px) {
+      lf-tabs[list="side"][data-lf-views] {
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+        --lf-tab-corner: 0px;
       }
     }
     :where(lf-tabs[flow="page"]),

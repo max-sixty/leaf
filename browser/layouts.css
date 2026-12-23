@@ -429,6 +429,9 @@
     padding-inline: var(--lf-workspace-gutter);
     padding-block: var(--lf-sp-2) var(--lf-page-pad-end);
   }
+  [data-lf-layout-box].layout-workspace:has(> [data-lf-views]:only-child > header) {
+    --lf-workspace-gutter: 0px;
+  }
   @media screen {
     html[data-lf-live][data-lf-layout~="workspace"]
       [data-lf-layout-box].layout-workspace
@@ -521,7 +524,7 @@
         display: flex;
         flex-direction: column;
         block-size: calc(100dvh - var(--lf-top));
-        padding-block-start: var(--lf-sp-2);
+        padding-block-start: min(var(--lf-sp-2), var(--lf-workspace-gutter));
         padding-block-end: 0;
         box-sizing: border-box;
       }
@@ -557,7 +560,7 @@
       html[data-lf-live][data-lf-layout~="workspace"]
         body
         > main[data-lf-layout-box].layout-workspace {
-        padding-block-end: var(--lf-sp-2);
+        padding-block-end: min(var(--lf-sp-2), var(--lf-workspace-gutter));
       }
     }
   }

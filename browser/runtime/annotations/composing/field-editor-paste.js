@@ -66,7 +66,7 @@ function markdownOf(html        , alone         , begun         ) {
       link.setAttribute("href", link.hash);
   // Markdown draws nothing inside code but its characters.
   for (const code of passage.querySelectorAll("code"))
-    code.textContent = code.textContent;
+    code.replaceChildren(code.textContent );
   const text = markdown.turndown(passage               );
   const words = document.createTreeWalker(passage, NodeFilter.SHOW_TEXT);
   while (words.nextNode()?.textContent .trim() === "");

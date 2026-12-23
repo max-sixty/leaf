@@ -1,4 +1,4 @@
-// Draws the authored markup as it stands. page/app.js paints the pictures and
+// Draws the authored markup as it stands. page/jpeg-page.js paints the pictures and
 // states each block as a visual part (`lfParts`).
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {

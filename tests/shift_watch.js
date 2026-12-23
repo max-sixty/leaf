@@ -5160,11 +5160,16 @@ export function watchShifts({
     // Native frame starts associate painted shifts; poses are sampled later in the
     // callback's synchronous turn. Retaining that frame cannot retire an earlier
     // input pose its readers still need. All coordinate histories keep the same
-    // earliest required reading, back to the frame a run is judged from.
-    retainedFrom = Math.min(
-      needed,
-      runPrior?.at ?? run?.from.at ?? Infinity,
-      frames[0]?.at ?? -Infinity,
+    // earliest required reading, back to the frame a run is judged from. It never goes
+    // back: a frame can start before the poses of the one before it, and histories
+    // have already dropped what preceded the last floor.
+    retainedFrom = Math.max(
+      retainedFrom,
+      Math.min(
+        needed,
+        runPrior?.at ?? run?.from.at ?? Infinity,
+        frames[0]?.at ?? -Infinity,
+      ),
     );
     for (let i = renderings.length - 1; i >= 0; i--) {
       const rendering = renderings[i];

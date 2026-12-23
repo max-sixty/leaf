@@ -5,27 +5,27 @@
 body {
   margin: 0;
 }
-main {
+#queue-page {
   max-width: 78rem;
   margin: 0 auto;
   padding: 1.25rem clamp(1rem, 3vw, 2.5rem) 5rem;
 }
-h1 {
+#queue-title {
   margin: 0;
   text-wrap: balance;
 }
-.lede {
+#queue-lede {
   margin: 0.35rem 0 1rem;
   max-width: 76ch;
   color: var(--lf-ink-2);
 }
-#bench {
+#queue-bench {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 2.5rem;
 }
-#bench h2,
-#bench h3 {
+#queue-bench h2,
+#queue-bench h3 {
   margin: 0;
 }
 .head {
@@ -199,7 +199,7 @@ output,
   margin-top: 0.3rem;
 }
 
-main .act {
+#queue-page .act {
   border: 1px solid var(--lf-border);
   border-radius: 5px;
   background: var(--lf-card);
@@ -208,7 +208,7 @@ main .act {
   min-height: 1.75rem;
   cursor: pointer;
 }
-main .act:hover {
+#queue-page .act:hover {
   border-color: var(--lf-ink);
 }
 #axis {
@@ -347,7 +347,7 @@ main .act:hover {
   white-space: nowrap;
 }
 @media (width < 56rem) {
-  #bench,
+  #queue-bench,
   .below {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -407,34 +407,34 @@ main .act:hover {
   }
 }
 
-#asked {
+#queue-asked {
   margin: 0.3rem 0 0;
   max-width: 76ch;
 }
 /* On a phone the load, the curve and the line share one screen, so the explanation,
    the settings and the fuller readings come after them. */
 @media (width < 40rem) {
-  main {
+  #queue-page {
     display: flex;
     flex-direction: column;
   }
-  #lede,
-  #bench ~ * {
+  #queue-lede,
+  #queue-bench ~ * {
     order: 1;
   }
-  #bench {
+  #queue-bench {
     margin-top: 0.75rem;
   }
-  #curve,
+  #queue-curve,
   #queue {
     display: contents;
   }
-  #bench > *,
-  #curve > *,
+  #queue-bench > *,
+  #queue-curve > *,
   #queue > * {
     order: 3;
   }
-  #curve > .head,
+  #queue-curve > .head,
   #plot,
   #load,
   #axis {

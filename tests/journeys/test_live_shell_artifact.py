@@ -140,10 +140,11 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
 
 
 @pytest.fixture
-def published(page_dir, tmp_path, browser):
+def published(page_dir, tmp_path, request):
     """Publishes a page holding `body`, and gives a browser page that asks for its files
     as they are published, the address of its first version, and a context in which the
-    runtime's entry module waits."""
+    runtime's entry module waits. The engine is Chromium unless a test names another."""
+    browser = request.getfixturevalue(getattr(request, "param", "browser"))
     with (
         TemporaryPageServer(page_dir) as server,
         browser.new_context(viewport={"width": 390, "height": 700}) as context,
@@ -229,14 +230,22 @@ def test_a_published_page_reads_before_its_runtime_loads(published):
 LONG = "".join(f'<p id="p{n}">Paragraph {n} says a little.</p>' for n in range(40))
 
 
+@pytest.mark.parametrize(
+    "published", ["browser", "firefox_browser", "webkit_browser"], indirect=True
+)
 def test_the_runtime_leaves_a_reader_where_they_were(published):
     """A reader scrolls, opens a disclosure and selects words before the runtime loads.
-    Its drawing keeps all three, though the tabs above them draw a strip the copy only
-    left room for."""
+    Its drawing keeps all three, though a sample above them draws only once its code
+    arrives, and the words end in code, which the page also holds in a code block."""
     page, url, before_the_runtime = published(
-        '<h1>Arriving</h1><lf-tabs id="views"><lf-tab id="one" label="One"><p>First view.</p></lf-tab>'
+        '<h1>Arriving</h1><lf-tabs id="views">'
+        '<lf-tab id="one" label="One"><p>First view.</p></lf-tab>'
         '<lf-tab id="two" label="Two"><p>Second view.</p></lf-tab></lf-tabs>'
-        '<details id="aside"><summary>Aside</summary><p>Within.</p></details>' + LONG
+        '<details id="aside"><summary>Aside</summary><p>Within.</p></details>'
+        "<pre><code>leaf serve</code></pre>"
+        '<lf-sample id="shown" label="A sample"><template id="held" data-sample>'
+        "<h1>Sample</h1><p>Shown.</p></template></lf-sample>"
+        + LONG.replace("Paragraph 20", "See <code>leaf wait</code>, which")
     )
     top = "() => document.getElementById('p20').getBoundingClientRect().top"
     with before_the_runtime():
@@ -247,17 +256,47 @@ def test_the_runtime_leaves_a_reader_where_they_were(published):
         page.locator("#p20").evaluate(
             """node => {
               scrollBy(0, node.getBoundingClientRect().top - 150);
-              getSelection().setBaseAndExtent(node.firstChild, 10, node.firstChild, 17);
+              const code = node.querySelector("code").firstChild;
+              getSelection().setBaseAndExtent(node.firstChild, 0, code, 4);
             }"""
         )
-        said = page.evaluate("() => String(getSelection())")
+        assert page.evaluate("() => String(getSelection())") == "See leaf"
         before = page.evaluate(top)
-    page.wait_for_function("() => document.body.hasAttribute('data-lf-upgraded')")
+        shown = page.locator("#shown").evaluate("node => node.offsetHeight")
+    wait_until_ready(page)
+    assert page.locator("#shown").evaluate("node => node.offsetHeight") > shown
     assert abs(page.evaluate(top) - before) <= 1
-    assert page.evaluate("() => String(getSelection())") == said != ""
+    assert page.evaluate("() => String(getSelection())") == "See leaf"
     expect(page.locator("#aside")).to_have_js_property("open", True)
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_the_page_stands_where_its_first_words_stood(published, width):
+    """The words shown before the runtime loads take the columns and rooms the page
+    then draws them in."""
+    page, url, before_the_runtime = published(
+        '<h1>Arriving</h1><p>Words to <a href="https://example.com/">read</a>.</p>'
+        "<section><h2>Costs</h2><p>In pounds.</p>"
+        '<table data-width="available"><tr><td>Seeds<td>12</table></section>'
+        '<lf-tabs id="views"><lf-tab id="one" label="One"><p>First view.</p></lf-tab>'
+        '<lf-tab id="two" label="Two"><p>Second view.</p></lf-tab></lf-tabs>'
+        "<p>Last words.</p>"
+    )
+    page.set_viewport_size({"width": width, "height": 700})
+    boxes = """() => [...document.querySelectorAll("main, main :is(h1, h2, p, a, td)")]
+        .map(node => node.getBoundingClientRect()).filter(box => box.height)
+        .map(({ x, y, width }) => [x, y, width].map(Math.round))"""
+    with before_the_runtime():
+        page.goto(url, wait_until="commit")
+        expect(page.get_by_text("Last words.")).to_be_visible()
+        first = page.evaluate(boxes)
+    wait_until_ready(page)
+    assert page.evaluate(boxes) == first
+
+
+@pytest.mark.parametrize(
+    "published", ["browser", "firefox_browser", "webkit_browser"], indirect=True
+)
 @pytest.mark.parametrize("moves", [False, True])
 def test_a_published_page_lands_on_its_fragment_before_its_runtime_loads(
     published, moves

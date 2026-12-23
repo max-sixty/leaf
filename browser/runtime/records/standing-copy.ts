@@ -22,48 +22,64 @@ import {
   type SelectionEnd,
 } from "../dom/native-selection.js";
 import { moveScrollerBy, pageScroller } from "../dom/scrolling.js";
-import { UserInputs } from "../dom/user-inputs.js";
+import { inputCount, UserInputs } from "../dom/user-inputs.js";
 import { holdingElement, isElement } from "../lib/shadow-tree.js";
+import { afterPresentation, whenArrived } from "../readings/presentation.js";
+import { holdPlaceOf } from "../readings/user-place.js";
 
 const byTag = (elements: Iterable<Element>) =>
   Map.groupBy(elements, (element) => element.localName);
 
 // Finds the page's element for each of the copy's, or null where a widget draws more or
 // fewer elements of that tag than its author wrote.
-function matching(copied: readonly Element[]) {
+function matching(copied: readonly Element[]): Match {
   const copy = byTag(copied);
   const page = byTag(
     [...document.body.querySelectorAll("*")].filter((element) => drawnFrom(element)),
   );
-  return (element: Element) => {
+  return (element) => {
     const from = copy.get(element.localName) ?? [];
     const to = page.get(element.localName) ?? [];
     return (from.length === to.length && to[from.indexOf(element)]) || null;
   };
 }
 
-// A selection's end as the element holding it and how many letters come before it there.
-type WordsPlace = Readonly<{ holder: Element; letters: number }>;
+type Match = (element: Element) => Element | null;
 
-const placeOf = (node: Node | null, offset: number): WordsPlace | null => {
-  const holder = node && holdingElement(node);
-  if (!holder) return null;
-  const before = document.createRange();
-  before.setStart(holder, 0);
-  before.setEnd(node, offset);
-  return { holder, letters: before.toString().length };
-};
-
-const endAt = (holder: Element | null, letters: number): SelectionEnd | null => {
-  if (!holder) return null;
-  const texts = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
-  let left = letters;
-  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
-    const { length } = text as Text;
-    if (length >= left) return [text, left];
-    left -= length;
+// Where a selection's end in the copy stands on the page: as many letters into the
+// nearest element around it that the page draws too.
+const endOnPage = (node: Node, offset: number, onPage: Match): SelectionEnd | null => {
+  for (let from = holdingElement(node); from; from = from.parentElement) {
+    const to = onPage(from);
+    if (!to) continue;
+    const before = document.createRange();
+    before.setStart(from, 0);
+    before.setEnd(node, offset);
+    let left = before.toString().length;
+    const texts = document.createTreeWalker(to, NodeFilter.SHOW_TEXT);
+    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+      const { length } = text as Text;
+      if (length >= left) return [text, left];
+      left -= length;
+    }
+    return null;
   }
   return null;
+};
+
+// Keeps what the reader reads in place until the page has arrived, unless they act: a
+// widget that draws once its code or its own page arrives, such as a sample, resizes the
+// page above them, and WebKit has no scroll anchoring to answer it.
+const keepPlace = (element: Element) => {
+  const inputs = inputCount();
+  const hold = holdPlaceOf(element);
+  const watching = new ResizeObserver(() => {
+    if (inputCount() === inputs) hold();
+  });
+  watching.observe(document.body);
+  void afterPresentation(() => undefined)
+    .then(whenArrived)
+    .then(() => watching.disconnect());
 };
 
 /** Reads where the reader is on `copy`, the nodes the host showed, and returns the step
@@ -82,8 +98,7 @@ export function leaveCopy(copy: readonly Node[]): () => void {
     }
   const selection = getSelection();
   const words = selection && !selection.isCollapsed ? String(selection) : "";
-  const anchor = words ? placeOf(selection!.anchorNode, selection!.anchorOffset) : null;
-  const focus = words ? placeOf(selection!.focusNode, selection!.focusOffset) : null;
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection ?? {};
   const { activeElement } = document;
 
   return () => {
@@ -98,16 +113,19 @@ export function leaveCopy(copy: readonly Node[]): () => void {
       changed.add(details);
     }
     for (const { element, top } of above.toReversed()) {
-      const drawn = onPage(element)?.getBoundingClientRect();
-      if (!drawn?.height) continue;
-      moveScrollerBy(pageScroller, drawn.top - top);
+      const drawn = onPage(element);
+      const box = drawn?.getBoundingClientRect();
+      if (!drawn || !box?.height) continue;
+      moveScrollerBy(pageScroller, box.top - top);
+      keepPlace(drawn);
       break;
     }
     const focused = activeElement && copied.includes(activeElement);
     const link = focused ? onPage(activeElement) : null;
     if (link) focusDestination(link, "return");
-    const from = anchor && endAt(onPage(anchor.holder), anchor.letters);
-    const to = focus && endAt(onPage(focus.holder), focus.letters);
+    if (!words) return;
+    const from = endOnPage(anchorNode!, anchorOffset!, onPage);
+    const to = endOnPage(focusNode!, focusOffset!, onPage);
     if (!from || !to) return;
     selectEnds(from, to);
     if (String(getSelection()) !== words) clearSelection(getSelection());

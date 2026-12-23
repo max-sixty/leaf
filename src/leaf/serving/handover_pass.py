@@ -297,7 +297,7 @@ def _unread(page_dir: Path) -> str | None:
             digest = read_revision(page_dir, made.revision).digest
             return None if _has_read(read_reading(page_dir), digest) else digest
         # Once for each save: a data write or a new server looks at the same one again.
-        text = f"Leaf can't show the last save of index.html: {made.error}"
+        text = f"Leaf can't show the last save: {made.error}"
         saved = revision_written(page_dir) / 1e9
         if not any(
             event.get("text") == text

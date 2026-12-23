@@ -133,7 +133,8 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
             page.keyboard.press("ControlOrMeta+Enter")
         page.keyboard.press("Escape")
     assert far.evaluate(left) == pytest.approx(first_left, abs=0.5)
-    # A reload returns the reader to their line, with the runs out of view skipped.
+    # A reload returns the reader to their line, with the runs out of view skipped. The
+    # page opened afresh skips the line's own run, where the travel below lands.
     page.reload()
     wait_until_ready(page)
     in_view = """line => {
@@ -143,6 +144,9 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
     }"""
     assert far.evaluate(in_view) and far.evaluate(drawn)
     assert not first.evaluate(drawn)
+    page.goto(url)
+    wait_until_ready(page)
+    assert not far.evaluate(drawn)
     expect(comment_note(page, "#log pre")).to_have_text("2 comments")
     # Each travel jumps: a glide across the runs drew each one it passed, for seconds.
     # The second leaves while the first still holds the run drawn, as a held `t` does:

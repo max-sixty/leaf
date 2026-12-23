@@ -89,6 +89,7 @@ lf-trace-bookmark {
 .lf-trace-pace {
   display: flex;
   align-items: center;
+  white-space: nowrap;
   gap: var(--lf-sp-1);
 }
 .lf-trace-pace select {
@@ -571,8 +572,15 @@ lf-trace-bookmark {
 }
 
 @media print {
+  .lf-trace-stage {
+    min-block-size: 0;
+  }
   .lf-trace-heading {
     position: static;
+  }
+  .lf-trace-images {
+    flex: none;
+    contain: none;
   }
 }
 

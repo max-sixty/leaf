@@ -2,43 +2,34 @@
   "fleet-order": {
     "order": [
       {
-        "page_key": "fitting",
+        "session": "session-fitting",
         "title": "Fit the squirrel baffles",
         "why": "Two questions block the fitting",
         "waiting": {
-          "on_user": ["w:0", "w:1"],
+          "on_user": ["fitting:w:0", "fitting:w:1"],
           "unread": []
         }
       },
       {
-        "page_key": "schema",
-        "title": "Schema review",
+        "session": "importer",
+        "title": "Importer release",
         "why": "Importer waits on a column name",
         "waiting": {
-          "on_user": ["w:0"],
+          "on_user": ["release:w:0", "schema:w:0"],
           "unread": []
         }
       },
       {
-        "page_key": "release",
-        "title": "Ship the importer release",
-        "why": "One-click merge after schema",
-        "waiting": {
-          "on_user": ["w:0"],
-          "unread": []
-        }
-      },
-      {
-        "page_key": "notes",
+        "session": "session-notes",
         "title": "Feeder survey notes",
         "why": "FYI only; nothing to decide",
         "waiting": {
           "on_user": [],
-          "unread": ["m0", "m1"]
+          "unread": ["notes:m0", "notes:m1"]
         }
       },
       {
-        "page_key": "docs",
+        "session": "session-docs",
         "title": "Docs sweep",
         "why": "Nothing waits on you",
         "waiting": {
@@ -64,8 +55,8 @@
       },
       {
         "harness": "claude-code",
-        "session": "session-release",
-        "name": "Ship the importer release",
+        "session": "importer",
+        "name": "Importer release",
         "cwd": "/Users/max/workspace/aviary.release"
       },
       {

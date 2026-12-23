@@ -147,12 +147,20 @@ function overflowCulprits(drawn, named) {
   return widest;
 }
 
-// How far the page scrolls sideways and what reaches past the window, or null where it
-// doesn't scroll. It names a box `misplacements` would report too, since the caller
-// takes no other reading.
-export function sidewaysScroll() {
+// What a reader at this width has to scroll the page sideways for, or can't reach at all.
+// It names a wide box `misplacements` would report too, since the caller takes no other
+// reading.
+export function outOfReach() {
   const past = rootOverflow();
-  return past > 0 ? { past, widest: overflowCulprits(drawnPage(), []) } : null;
+  const scrolls = past > 0 && {
+    code: "page-scrolls",
+    past,
+    widest: overflowCulprits(drawnPage(), []),
+  };
+  const cut = misplacements()
+    .found.filter(({ code }) => code === "clipped-out" || code === "clipped-content")
+    .map(({ place: _place, ...found }) => found);
+  return scrolls ? [scrolls, ...cut] : cut;
 }
 
 // One settled-size geometry sample: every reading that moves with the window, which the

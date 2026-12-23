@@ -20,9 +20,9 @@ from leaf.pages.render_check.page_code import run_page_code
 from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.screens import (
     ScreenFailed,
+    out_of_reach_on_a_phone,
     save_opening,
     save_screens,
-    sideways_on_a_phone,
 )
 from leaf.pages.render_check.version import RenderReading, render_revision
 from leaf.serving.reader import read_reader
@@ -305,7 +305,7 @@ def browser_check(
             def look(page):
                 nonlocal saved
                 saved = save_opening(page, page_dir)
-                on_a_phone.extend(sideways_on_a_phone(page))
+                on_a_phone.extend(out_of_reach_on_a_phone(page))
 
             then = look if screens else None
             code = run_page_code(browser, url, scheme, desktop.viewport, then)

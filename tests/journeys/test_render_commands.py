@@ -580,13 +580,15 @@ def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
     assert ("head-count" in errors, browser) == (True, None)
 
 
-def test_plain_check_says_what_runs_past_a_phones_window(serve, headless_shell):
-    """An author who looks only at their own window learns from plain `page check` that
-    the page is wider than a phone, and which box makes it so. It's advice, since a page
-    may be meant for a wide window."""
+def test_plain_check_says_what_a_phone_cant_reach(serve, headless_shell):
+    """An author who looks only at their own window learns from plain `page check` which
+    box is wider than a phone, whether the page scrolls sideways to it or cuts it off.
+    It's advice, since a page may be meant for a wide window."""
 
-    def advice(width):
-        box = f'<div id="wide" style="inline-size: {width}px">Words.</div>'
+    def advice(width, cut=False):
+        box = f'<p id="wide" style="inline-size: {width}px; text-align: end">Words.</p>'
+        if cut:
+            box = f'<div style="overflow: hidden">{box}</div>'
         (serve.page_dir / "index.html").write_text(leaf_page("Width", box))
         ran = subprocess.run(
             [*LEAF_COMMAND, "page", "check", str(serve.page_dir)],
@@ -603,6 +605,9 @@ def test_plain_check_says_what_runs_past_a_phones_window(serve, headless_shell):
     [found] = advice(600)
     assert (found["code"], found["severity"]) == ("page-scrolls", "advice")
     assert found["widths"] == [390, 390]
+    assert "id=wide" in found["text"]
+    [found] = advice(600, cut=True)
+    assert (found["code"], found["severity"]) == ("clipped-out", "advice")
     assert "id=wide" in found["text"]
     assert advice(300) == []
 

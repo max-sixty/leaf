@@ -4,10 +4,11 @@ The check runs the exact candidate once: through upgrade, authoritative presenta
 and one rendering frame after it, in the reader's color scheme (`command.user_scheme`)
 at the reader's window (`command.desktop_viewport`), and photographs the window as the
 page opens (`screens.save_opening`). It then narrows that window to a phone's and
-advises where the page scrolls sideways there (`screens.sideways_on_a_phone`). A page
-with no code of its own is run for these, which cost the run whatever the page holds.
-With `--render` the render check's page takes this reading (`PageCode`), its screens
-include the picture, and it reads the page at a phone's width among many.
+advises on what the page cuts off there or sets past the window
+(`screens.out_of_reach_on_a_phone`). A page with no code of its own is run for these,
+which cost the run whatever the page holds. With `--render` the render check's page
+takes this reading (`PageCode`), its screens include the picture, and it reads the page
+at a phone's width among many.
 
 A thread message takes the same run before it posts, where
 `browser_judged.places_judged_widget` selects its markup (`messages.py`).

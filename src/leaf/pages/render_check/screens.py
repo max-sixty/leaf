@@ -300,15 +300,15 @@ def save_opening(page, page_dir: Path) -> tuple[Path, list[tuple[Path, str]]]:
     return final, [(final / shot.name, label) for shot, label in saved]
 
 
-def sideways_on_a_phone(page) -> list[Finding]:
-    """Whether the loaded page, narrowed to a phone's width, scrolls sideways there, and
-    what stands past the window."""
+def out_of_reach_on_a_phone(page) -> list[Finding]:
+    """What the loaded page, narrowed to a phone's width, cuts off or sets past the
+    window."""
     width = PHONE["width"]
     settle_at(page, width, page.viewport_size["height"])
-    scroll = evaluate_probe(page, "sidewaysScroll")
-    if scroll is None:
-        return []
-    return [Finding("page-scrolls", values=scroll, widths=(width, width))]
+    return [
+        Finding.read(found, widths=(width, width))
+        for found in evaluate_probe(page, "outOfReach")
+    ]
 
 
 def save_screens(

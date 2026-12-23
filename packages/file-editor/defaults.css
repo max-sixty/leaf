@@ -197,10 +197,8 @@ lf-file-editor {
       display: grid;
       padding-inline: 0.7rem;
     }
-    :scope :is(.lf-file-editor-name, .lf-file-editor-status) {
-      grid-area: 1 / 1;
-    }
     :scope .lf-file-editor-name {
+      grid-area: 1 / 1;
       padding-block-start: calc(
         (max(1lh, var(--lf-aim-floor) - 2 * var(--lf-file-editor-head-pad)) - 1lh) / 2
       );
@@ -215,6 +213,7 @@ lf-file-editor {
       display: block;
     }
     :scope .lf-file-editor-status {
+      grid-area: 1 / 1;
       place-self: start end;
     }
     :scope .lf-file-editor-compared {

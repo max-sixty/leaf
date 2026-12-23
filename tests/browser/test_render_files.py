@@ -1097,7 +1097,7 @@ def test_a_phone_shows_a_file_s_whole_path_in_every_status(
 
     page.route("**/api/files/production", fail_write)
     widget.get_by_role("textbox", name="File contents", exact=True).click()
-    page.keyboard.insert_text("# draft\n")
+    page.keyboard.insert_text("# draft")
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
     assert head.bounding_box()["height"] == resting
@@ -1108,6 +1108,7 @@ def test_a_phone_shows_a_file_s_whole_path_in_every_status(
     expect(widget.locator(".lf-file-editor-conflict")).to_be_visible()
     assert head.bounding_box()["height"] == resting
     assert shown()["path"] == files["production"]
+    consume_browser_errors(page, NO_ANSWER_CONSOLE, http_error_console(409))
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):

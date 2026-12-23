@@ -192,31 +192,23 @@ const askingAtom = Atom.family((id: string) =>
   }),
 );
 
-// The answers no turn of the agent's has taken in, or that one gave back: on the page by
-// the widget's id, whose task an older update may still speak for after a new pick, and in
-// a thread, whose task stands for messages too, by the answer's event.
-const waitingAtom = Atom.make((get): ReadonlySet<string> => {
-  const waits = (item: Readonly<{ taken_in?: boolean; reason: string | null }>) =>
-    !item.taken_in || item.reason === "handed_back";
-  return new Set([
-    ...readWork(get).all.flatMap((item) =>
-      item.source.kind === "update" &&
-      item.source.subject.kind === "widget" &&
-      (waits(item) || ("workflow" in item && item.workflow !== item.id))
-        ? [item.source.subject.id]
-        : [],
-    ),
-    ...readThreads(get).threads.flatMap(({ workflows }) =>
-      workflows.filter(waits).map(({ input }) => input),
-    ),
-  ]);
-});
-
+// Whether a turn of the agent's took in the answer that stands and didn't give it back.
+// A page task can still speak for an older update (`workflow`), and a thread's task for
+// messages too, so a pick in a thread is read from its own workflow.
 const deliveredAtom = Atom.family((id: string) =>
   Atom.make((get): boolean => {
-    const { answered, answer, thread } = readWork(get).byId.get(`widget:${id}`) ?? {};
+    const { byId } = readWork(get);
+    const { answered, answer, thread } = byId.get(`widget:${id}`) ?? {};
     const event = answered && answer?.event;
-    return !!event && !get(waitingAtom).has(thread === null ? id : event.id);
+    if (!event) return false;
+    const sent = thread
+      ? readThreads(get)
+          .threads.find((each) => each.id === thread)
+          ?.workflows.find(({ input }) => input === event.id)
+      : byId.get(event.id);
+    if (!sent) return true; // The agent is done with it, so Leaf keeps no work for it.
+    if ("workflow" in sent && sent.workflow !== sent.id) return false;
+    return "taken_in" in sent && !!sent.taken_in && sent.reason !== "handed_back";
   }),
 );
 
@@ -735,7 +727,7 @@ export const Options = Html.component({
         face: {
           mark: choosable ? "press" : checked ? "image" : "none",
           checked,
-          delivered: choosable && checked && delivered,
+          delivered: checked && delivered,
           word,
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`

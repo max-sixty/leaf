@@ -212,7 +212,7 @@ const OptionMark = Html.component({
         .attr("data-lf-offer", "checkbox")
         .attr("data-lf-focus-face", "control")
         .attr("role", "checkbox")
-        .attr("aria-label", face.delivered ? `${face.name}, delivered` : face.name)
+        .attr("aria-label", face.name)
         .attr("title", face.delivered ? "Delivered" : undefined)
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
@@ -291,8 +291,8 @@ export const OptionItem = <Msg>(
     "data-lf-focus-face": pressable ? "" : undefined,
   };
   const children = [
-    // The digit takes the mark's place while the user is in the question, until the mark
-    // has their answer's arrival to show them there.
+    // The digit covers the mark while the user is in the question, so it goes once the
+    // mark has two ticks to show.
     pressable && !face.delivered ? keys.badge(KeyBadge(h).key("key"), answer) : null,
     pressable
       ? OptionMark(h, {

@@ -798,11 +798,11 @@ export function createAnnotationInventory({
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
       const answer = reading.work.byId.get(`widget:${entry.e.widget}`)?.answer;
-      // Drawn on what the answer picked, so the margin marks one that picks nothing.
+      // Shown on what the answer picked, so one that picks nothing keeps its marker.
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
         !receipt.unheld &&
-        [answer?.value].flat()[0] != null &&
+        [answer?.value ?? []].flat().length > 0 &&
         declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,

@@ -2371,3 +2371,45 @@ def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
         "aria-selected", "true"
     )
     assert flash_counts("horiz-tabs", "h-two") == {"row": 0, "name": 1}
+
+
+def test_counts_in_leaf_s_words_read_in_order_on_a_right_to_left_page(browser, serve):
+    """Leaf's own counts stay in their reading order inside right-to-left text: a
+    tally's questions left, a queue's place in its list and a filter's rows."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Right to left",
+                """<div dir="rtl"><h1>مراجعة</h1>
+<p><lf-tally id="left" for="ask"></lf-tally></p>
+<lf-group id="ask"><h2>هل ننشر؟</h2><lf-options id="pick">
+<lf-option id="yes">نعم</lf-option><lf-option id="no">لا</lf-option></lf-options></lf-group>
+<lf-tabs id="queue" list="side"><lf-tab id="first" label="الأول"><p>أول</p></lf-tab>
+<lf-tab id="second" label="الثاني"><p>ثان</p></lf-tab></lf-tabs>
+<lf-filter id="rows"><p>واحد</p><p>اثنان</p></lf-filter></div>""",
+            )
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        ),
+    )
+    for count in (
+        ".lf-tally-count",
+        ".lf-tabbar-count",
+        ".lf-filter-results > [role=status]",
+    ):
+        words = page.locator(count)
+        expect(words).to_be_visible()
+        first, last = words.evaluate(
+            """count => {
+              const text = document.createTreeWalker(count, NodeFilter.SHOW_TEXT).nextNode();
+              return [0, text.length - 1].map(at => {
+                const glyph = document.createRange();
+                glyph.setStart(text, at);
+                glyph.setEnd(text, at + 1);
+                return glyph.getBoundingClientRect().left;
+              });
+            }"""
+        )
+        assert first < last, count

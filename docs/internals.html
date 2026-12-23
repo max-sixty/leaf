@@ -7326,7 +7326,7 @@ const Verdict = Html.component({
   init: () =&gt; ({}),
   update: {
     Chose: ($, { value, label }) =&gt;
-      value === $.props.state?.decide?.value
+      $.props.state?.decide?.undoable &amp;&amp; value === $.props.state.decide.value
         ? $.model
         : $.run(
             RecordAction.make({
@@ -7402,7 +7402,9 @@ export default defineWidget("lf-verdict", Verdict);
                     Leaf’s state.</lf-note
                   >
                   <lf-note at="27"
-                    >Pressing the answer that already stands records nothing.</lf-note
+                    >Pressing the answer the user already gave records nothing. An
+                    answer the author wrote isn’t the user’s yet, so pressing that one
+                    records it.</lf-note
                   >
                   <lf-note at="30"
                     ><code>RecordAction</code> records an action of the verb

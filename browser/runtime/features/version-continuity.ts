@@ -299,7 +299,15 @@ export function createVersionContinuity({
       holdPlace(box, reading, currentIntent);
       restored.add(box);
     }
-    watchHolds();
+    // Once its layout settles the page is the reader's as it stands, so their place is
+    // recorded from it again: a field focus landed on, say, which no reading here holds.
+    watchHolds(() => {
+      const boxes = [...holds.values()].flatMap(({ box }) => box.deref() ?? []);
+      holds.clear();
+      const at = focused(readAtom);
+      const on = at && focusInPage(at) ? boxOf(at) : null;
+      for (const box of boxes) recordPlaces([box], { currentLocation: box === on });
+    });
   }
 
   // A whole view's restore puts back the region the user works first, so that a box two
@@ -356,13 +364,14 @@ export function createVersionContinuity({
   // Leaving the window or opening the browser's find bar moves nothing, so neither ends
   // a hold; the scroll find makes is read like any other. Nothing records over a held
   // box, so the next shift starts from the words the user read rather than from wherever
-  // the runtime left them, and while the shift's layout settles the place is applied
-  // again (`watchHolds`), as a widget drawing a frame late moves it. A revision's handoff
-  // replaces every hold with the places it restores. Between a shift and its restore
-  // nothing is recorded, since the shift's own scrolls are no one's place, and a box the
-  // reader chose a scroll in since its place was recorded is left where they chose. The
-  // end of a scroll a restore started is the runtime's, wherever layout carried the box
-  // before it (`writing`), and input counts for the box it scrolls, not the document.
+  // the runtime left them, and while the layout settles the place is applied again
+  // (`watchHolds`), as a widget drawing a frame late moves it. A revision or an arrival
+  // replaces every hold with the places it restores, and holds those only until its
+  // layout settles (`restoreView`). Between a shift and its restore nothing is recorded,
+  // since the shift's own scrolls are no one's place, and a box the reader chose a scroll
+  // in since its place was recorded is left where they chose. The end of a scroll a
+  // restore started is the runtime's, wherever layout carried the box before it
+  // (`writing`), and input counts for the box it scrolls, not the document.
   //
   // A region can show one subject of several in turn (readings/reading-regions.js,
   // `showReadingSubject`). The place of a subject leaving is kept by subject, and the
@@ -400,7 +409,7 @@ export function createVersionContinuity({
   // Layout moves the words, under a box that stays or that anchoring moves to keep
   // something else still, by a distance of its own, and the next application puts them
   // back. A scroll and a layout change in one frame are ambiguous: they read as
-  // layout's only while the shift's layout settles, and as someone's after that. A
+  // layout's only while the layout settles, and as someone's after that. A
   // landmark the box no longer carries, or a box that no longer scrolls as the one held,
   // ends the hold.
   const held = (box: Element) => {
@@ -435,7 +444,7 @@ export function createVersionContinuity({
   // Whether the held place still stands in its box: null where it does, or where
   // layout alone moved it; "carried" where a scroll took the landmark with the box;
   // "gone" where the box no longer carries it. A box that scrolled while its landmark
-  // moved by another distance is layout's while the shift's layout settles, when
+  // moved by another distance is layout's while the layout settles, when
   // anchoring answers a change the layout made, and someone's after that, as a script
   // that scrolls as content grows above the reader. A landmark a widget is repainting is
   // missing only for a moment while the layout settles, so the hold waits it out.
@@ -632,10 +641,9 @@ export function createVersionContinuity({
     for (const id of [...holds.keys()]) holdOf(id);
   }
 
-  // Apply each held place again while the layout a shift or a revision began settles, as
-  // a widget drawing late changes it, in the frame that draws it, and only then:
-  // re-application exists for that late layout,
-  // and outliving it would put back a place under whatever else changes the page. The
+  // While the layout a shift or a revision began settles, put each held place back when a
+  // late drawing moves it, and only then: outliving that layout would put back a place
+  // under whatever else changes the page. `settled` runs as the window closes. The
   // window closes at the first quiet rendering update after the last widget
   // preparation lands (base/rendering.js, `afterSettling`), which includes the layout the
   // preparation committed and the size changes it made, with every region standing
@@ -666,7 +674,7 @@ export function createVersionContinuity({
     holds.clear();
     stopReapplying();
   };
-  function watchHolds() {
+  function watchHolds(settled = () => {}) {
     stopReapplying();
     if (!holds.size) return;
     const again = () => {
@@ -690,11 +698,15 @@ export function createVersionContinuity({
     let deliveries = 0;
     const observer = sizeObserver(() => {
       if (reapply !== observer) return;
-      if (++deliveries > SETTLING) return stopReapplying();
+      if (++deliveries > SETTLING) return close();
       again();
     });
     reapply = observer;
-    const close = () => reapply === observer && stopReapplying();
+    const close = () => {
+      if (reapply !== observer) return;
+      stopReapplying();
+      settled();
+    };
     const prepared = () => renderingState().preparationsSettled;
     let unwait = () => {};
     let cap = 0;

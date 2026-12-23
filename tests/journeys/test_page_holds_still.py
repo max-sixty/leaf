@@ -438,7 +438,8 @@ def late_page(serve):
     """A question two paragraphs below a short diff the page holds, whose drawing a
     test can hold back."""
     source = PICK_PAGE.replace(
-        '<p id="p-28">', f'<lf-diff id="patch"><pre>{new_file(5)}</pre></lf-diff>\n<p id="p-28">'
+        '<p id="p-28">',
+        f'<lf-diff id="patch"><pre>{new_file(5)}</pre></lf-diff>\n<p id="p-28">',
     )
     return Built(live_url(serve(source)), serve.page_dir, source)
 
@@ -2382,3 +2383,22 @@ def test_a_drawing_after_the_user_scrolls_leaves_them_where_they_scrolled(
     settle(page)
     rendered(page)
     assert read.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_field_a_reload_returned_the_user_to_stands_still_as_the_window_narrows(
+    request, serve, engine
+):
+    """A reload puts the user back in the field they typed in. Once the page has drawn,
+    that field is their place, so a window that narrows leaves it where it stands."""
+    page = open_page(request.getfixturevalue(engine), pick_page(serve).url)
+    resized(page, 1440, 900)
+    put_field(page, None)
+    page.reload()
+    reason = page.locator("#reason")
+    expect(reason).to_be_focused()
+    settle(page)
+    stood = reason.bounding_box()["y"]
+    resized(page, 700, 900)
+    settle(page)
+    assert reason.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)

@@ -220,14 +220,14 @@ test("a node the change hid or removed holds nothing", () => {
   scroller.remove();
 });
 
-// The pointer moved to rest over `node`, as the platform reports what lies under it.
-/** @param {Element | null} node */
 let stood = 10;
 function pointerMoves(to) {
   const movement = new Event("pointermove");
   Object.defineProperties(movement, { clientX: { value: to }, clientY: { value: to } });
   document.dispatchEvent(movement);
 }
+// The pointer moved to rest over `node`, as the platform reports what lies under it.
+/** @param {Element | null} node */
 function restOn(node) {
   document.elementFromPoint = () => node;
   pointerMoves(++stood);

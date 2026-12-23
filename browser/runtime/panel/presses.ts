@@ -185,6 +185,9 @@ export const FindCommands = Command.make(
     ),
   ),
 );
+export class AskAgent extends Command.Service<AskAgent>()("FloatingPanel.askAgent", {
+  args: { words: Schema.String },
+}) {}
 // A version's row and its digit show it pinned; `l` opens the live latest revision
 // from an older one, as Open latest does; Compare and `v` compare with it.
 export const ShowVersion = Command.make(

@@ -38,9 +38,9 @@
    its thread only while its target is drawn: a target the document hides, as a tab
    switched away or a closed disclosure does, or a revision, gives the thread to the
    floating panel, with a user who was in it, and it comes back to the card once the
-   target draws again (margin-projection.js, `standsCard`). One hidden by the user going
-   elsewhere leaves the card standing until they land (records/thread/destination.js,
-   `reportTravel`).
+   target draws again, unless the user is in the panel then (margin-projection.js,
+   `standsCard`). One hidden by the user going elsewhere leaves the card standing until
+   they land (records/thread/destination.js, `reportTravel`).
 
    As it grows, the card keeps one line of itself still (comment-placement.js, `keeps`):
    what stands over that line grows it up, and what stands under it grows it down. The line

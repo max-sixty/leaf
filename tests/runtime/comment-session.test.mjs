@@ -18,20 +18,20 @@ const { getService, provideDocumentLayer } =
 provideDocumentLayer(document, coreServicesLayer);
 const { boxStands, openBox, standBox } =
   await import("/runtime/annotations/composing/box-acts.js");
-const { COMMENT_SESSION, placedBy } =
-  await import("/runtime/annotations/composing/box.js");
+const { placedBy } = await import("/runtime/annotations/composing/box.js");
+const { anchoredCommentBoxCtx } = await import("/runtime/records/drafts.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
 const { Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
 
 // The overlay's placement of the floating box, which stands it once `placed`.
 let placed = false;
 placedBy({ place: () => {}, frame: () => null, ready: () => placed });
-// The page keeps the comment's session for its life
-// (annotations/composing/comment-destination.js, `commentLayer`).
+const PASSAGE = { element: "session" };
+const DRAFT = anchoredCommentBoxCtx(PASSAGE);
+// The page keeps the last box's session (annotations/composing/comment-destination.js,
+// `commentLayer`).
 Effect.runSync(
-  getService(EditorSessions)
-    .keep(COMMENT_SESSION)
-    .pipe(Scope.provide(Scope.makeUnsafe())),
+  getService(EditorSessions).keep(DRAFT).pipe(Scope.provide(Scope.makeUnsafe())),
 );
 
 /** A bar drawn on the page, whose field presents the comment's editing session as the
@@ -45,7 +45,7 @@ const bar = () => {
   const standing = Scope.makeUnsafe();
   Effect.runSync(
     getService(EditorSessions)
-      .attach(COMMENT_SESSION, { field: input, draft: null, land: () => {} })
+      .attach(DRAFT, { field: input, blank: { text: "" }, land: () => {} })
       .pipe(Scope.provide(standing)),
   );
   const go = standBox(drawn, input, false);
@@ -60,8 +60,8 @@ const bar = () => {
 };
 
 test("a box whose handoff leaves the user elsewhere takes no focus from them as the next box stands", async () => {
-  const writing = () => getService(EditorSessions).userIn(COMMENT_SESSION);
-  openBox({ element: "session" }, { focus: false });
+  const writing = () => getService(EditorSessions).userIn(DRAFT);
+  openBox(PASSAGE, { focus: false });
   const a = bar();
   // The user comes into the field.
   a.input.focus();

@@ -13,6 +13,7 @@ from render_cases_interaction import (
     THREAD_DIFF_PAGE,
     live_url,
 )
+from render_cases_layout import solid_png
 from render_cases_navigation import (
     TARGETS_PAGE,
 )
@@ -40,7 +41,7 @@ from render_harness import (
 )
 
 from browser.drafts import choose_comment_target
-from browser.threads import open_panel_thread, paste_image
+from browser.threads import dispatch_paste, open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -1567,6 +1568,37 @@ def test_a_sent_drawing_keeps_its_pasted_photo_outside_the_text_viewport(
     box = photo.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(page.get_by_role("dialog", name="Image viewer", exact=True)).to_be_visible()
+
+
+def test_a_stroke_from_another_tab_leaves_a_picture_uploading(browser, serve, one_user):
+    """Another tab adds a stroke to the comment while a picture pasted here uploads. The
+    picture still joins the comment, and undo here takes back the picture alone."""
+    url = serve(TARGETS_PAGE)
+    page = open_page(browser, url, context=one_user)
+    draw_over(page, page.locator("#prose"))
+    ink = page.locator(".lf-drawing-pending path")
+    expect(ink).to_have_count(1)
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(
+        page.locator(".lf-response-control"), solid_png(40, 30, (255, 128, 64))
+    )
+    holding(page, held, 1, "the pasted picture")
+    drawn = ink.get_attribute("d")
+
+    other = open_page(browser, url, context=one_user)
+    draw_over(
+        other, other.locator("#prose"), points=((0.3, 0.3), (0.5, 0.7), (0.7, 0.3))
+    )
+    expect(ink).not_to_have_attribute("d", drawn)
+    both = ink.get_attribute("d")
+    held.pop().continue_()
+    shelf = page.locator(".lf-compose-media img")
+    expect(shelf).to_have_count(1)
+    for _ in range(2):
+        page.keyboard.press("ControlOrMeta+z")
+        expect(shelf).to_have_count(0)
+        expect(ink).to_have_attribute("d", both)
 
 
 def test_drawing_strokes_keep_their_pixels_across_resize_addition_send_and_replay(

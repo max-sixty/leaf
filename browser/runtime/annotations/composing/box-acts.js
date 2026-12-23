@@ -14,7 +14,7 @@
 
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { getService } from "../../base/document-context.js";
-import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import {                readAtom } from "../../base/state-atom.js";
 import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { drawn } from "../../dom/focus-targets.js";
@@ -56,6 +56,7 @@ import {
   anchoredCommentBoxCtx,
   anchoredCommentBoxPayload,
   clearDraft,
+  commentContext,
   draftAtom,
   loadDraft,
   noticeDraftKept,
@@ -76,7 +77,6 @@ import {
   box,
   boxDraftAtom,
   closeOptions,
-  COMMENT_SESSION,
   draftNow,
   fieldStands,
   HOME,
@@ -104,6 +104,11 @@ import { sentDrawing } from "./drawing-record.js";
 
 const sessions = () => getService(EditorSessions);
 const isOpen = () => box.peek().on !== null;
+// The draft of the open box the user is writing in, or null.
+const writing = () => {
+  const { on } = box.peek();
+  return on && sessions().userIn(on.draft) ? on.draft : null;
+};
 const seated = () => readAtom(commentSeatAtom) !== null;
 // Whether a draft holds what a user would miss, its words, pictures or drawing.
 const holdsWork = (draft              ) =>
@@ -164,7 +169,6 @@ export function setDraftDrawing(
     );
   } else if (here && !alike(before, drawing))
     sessions().record(
-      COMMENT_SESSION,
       ctx,
       () => setDraftDrawing(anchor, before, { replayed: true }),
       () => setDraftDrawing(anchor, drawing, { replayed: true }),
@@ -191,7 +195,7 @@ function follow(ctx        ) {
       if (reading.sending) return;
       holds = true;
       const now = readAtom(boxDraftAtom);
-      if (!alike(was?.drawing, now?.drawing)) sessions().arrive(COMMENT_SESSION);
+      if (!alike(was?.drawing, now?.drawing)) sessions().restart(ctx);
       if (!alike(was?.anchor, now?.anchor)) refreshBox();
       was = now;
     },
@@ -200,18 +204,7 @@ function follow(ctx        ) {
 }
 // Settlement may arrive after another gesture has begun, so it lets go of the user only
 // where the box or its subject still holds them.
-function settled() {
-  putAway(landingOn([], true));
-  arrive(null);
-}
-// The passage whose history the comment's session holds, which another passage's draft
-// starts afresh: the dictation running stops and an upload under way lands nowhere.
-const historyOf = createStateAtom               (null);
-function arrive(ctx               ) {
-  if (ctx !== null && ctx === historyOf.peek()) return;
-  historyOf.set(ctx);
-  sessions().arrive(COMMENT_SESSION);
-}
+const settled = () => putAway(landingOn([], true));
 
 // ---------------------------------------------------------------------------
 // The target
@@ -306,9 +299,7 @@ export function admits(element             ) {
   const room = seat && placeBox(seat);
   if (!seat || !room) return true;
   if (covered(room, seat)) return false;
-  return (
-    landing.peek() !== null || !outOfWindow(room) || !sessions().userIn(COMMENT_SESSION)
-  );
+  return landing.peek() !== null || !outOfWindow(room) || writing() === null;
 }
 /** An outlet turns the box away, which keeps it at its home while it stands open here. */
 export function refuseSeat(element             ) {
@@ -391,12 +382,12 @@ const returnPlaces = (anchor               ) => {
  *  their writing, so a later box takes no focus from where they went. What it gives back
  *  is the box going. */
 export function standBox(element             , input            , inline         ) {
-  const writing = sessions().userIn(COMMENT_SESSION);
   const at = { element, input, seated: inline };
   const goes = fieldStands(at);
-  if (writing)
+  const draft = writing();
+  if (draft !== null)
     void land().then((landed) => {
-      if (!landed && stood.peek() === at) sessions().leave(COMMENT_SESSION);
+      if (!landed && stood.peek() === at) sessions().leave(draft);
     });
   if (inline || HOME === "panel") boxStands();
   return goes;
@@ -431,8 +422,8 @@ export function openBox(
   if (!same) {
     const was = draftNow();
     putAway(null, { quiet: was?.suggest === true && was.text === was.anchor?.quote });
+    if (!loadDraft(ctx)) sessions().restart(ctx);
   }
-  arrive(ctx);
   unfollow();
   openOn({
     anchor,
@@ -459,22 +450,23 @@ export function openBox(
   }
 }
 /** A capture arrives with its passage and pictures together. Opening and attaching in one
- *  turn binds the upload to that draft, so it cannot land on another. */
+ *  turn binds the upload to that draft. */
 export function openWithMedia(anchor               , images                 ) {
   openBox(anchor);
+  const ctx = anchoredCommentBoxCtx(anchor);
   const draft = draftNow();
   if (!images.length || !draft) return Promise.resolve(false);
   if (draft.suggest) {
     getService(Errors).raiseError(
       "Images can be added to comments, not replacement text",
-      { subject: anchoredCommentBoxCtx(anchor) },
+      { subject: ctx },
     );
     return Promise.resolve(false);
   }
   getService(Notifications).announce(
     images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
   );
-  return sessions().upload(COMMENT_SESSION, images);
+  return sessions().upload(ctx, images);
 }
 
 
@@ -516,16 +508,16 @@ export function letGoOfRest() {
  *  untouched, as the box moves on to another passage (`quiet`). */
 export function putAway(leaving                 = null, { quiet = false } = {}) {
   letGoOfRest();
-  const draft = draftNow();
-  if (!draft) return;
-  sessions().cancelDictation(COMMENT_SESSION);
-  sessions().keepSend(COMMENT_SESSION, null);
-  if (!quiet && holdsWork(draft)) noticeDraftKept();
+  const { on } = box.peek();
+  if (!on) return;
+  sessions().cancelDictation(on.draft);
+  sessions().keepSend(on.draft, null);
+  if (!quiet && holdsWork(draftNow())) noticeDraftKept();
   unfollow();
   endLanding();
   boxStands(false);
   shut(leaving);
-  sessions().leave(COMMENT_SESSION);
+  sessions().leave(on.draft);
 }
 /** Escape hands a user in the box back to its subject. */
 export const putAwayBox = () =>
@@ -567,7 +559,7 @@ function resumeAt(ctx        ) {
   };
 }
 const isOn = (ctx        ) => box.peek().on?.draft === ctx;
-registerDraftHost(COMMENT_SESSION, { destination: resumeAt });
+registerDraftHost(commentContext(""), { destination: resumeAt });
 
 // ---------------------------------------------------------------------------
 // Other responses, and Send
@@ -658,7 +650,6 @@ export async function send(
   // A send lands the user itself, on the conversation it opens, so the box it takes down
   // hands on no one.
   putAway();
-  arrive(null);
   // The thread the send starts is its acknowledgement. The hold says what its press did
   // beyond sending, and names the comment too, since it is the later write to the live
   // region and would otherwise be all a listener heard.

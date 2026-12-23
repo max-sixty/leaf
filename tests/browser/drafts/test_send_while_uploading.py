@@ -302,3 +302,23 @@ def test_the_next_passage_sends_while_the_last_one_s_picture_uploads(browser, se
     land(page, held)
     round_trip(page)
     assert messages(serve) == ["The other passage"]
+
+
+def test_a_send_in_a_box_opened_again_goes_with_the_picture_still_uploading(
+    browser, serve
+):
+    """The user closes the comment box while its picture uploads, opens it on another
+    passage and then on its own again, and presses Send: one comment goes, with its
+    words and its picture, as the picture lands."""
+    page, field = comment_box(browser, serve)
+    held, send = uploading(page, field)
+    page.keyboard.press("Escape")
+    compose(page, "#p1")
+    compose(page, "#p3")
+    page.keyboard.press("Enter")
+    expect(send).to_have_attribute("aria-busy", "true")
+    assert messages(serve) == []
+    with sending(page, "the comment"):
+        land(page, held)
+    [sent] = messages(serve)
+    assert sent.startswith(f"{WORDS}\n\n![Attached image](/media/"), sent

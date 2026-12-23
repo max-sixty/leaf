@@ -54,7 +54,7 @@ its own radio button.
 
 Where the page has no layout, `controls="rail"` stands the form beside the preview and
 `controls="top"` above it. A rail needs a Layout on `main` or a container of your own
-round the playground. In a narrow window at least 30rem tall, either stands below the
+round the playground. In a narrow window either is a row above the
 preview.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and

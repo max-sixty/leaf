@@ -1170,8 +1170,8 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
 
 
 def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, serve):
-    """Outline clustering and its density-clustering bundle load only when the reader
-    turns on Outline changes, never on initial load or when viewing Pixels."""
+    """A pair is read for outlines only once the reader turns on Outline changes, never
+    on initial load or when viewing Pixels."""
     before = solid_png(600, 300, (210, 220, 235))
     after_a = solid_png(
         600, 300, (210, 220, 235), patch=(420, 200, 60, 40, (30, 30, 30))
@@ -1190,21 +1190,11 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
         f'<lf-shot id="lazy-b" alt="pair b" before="{sources[before]}" after="{sources[after_b]}"></lf-shot>',
     )
     url = serve(source, media={path: data for data, path in sources.items()})
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    clustering_requests: list[str] = []
-    context.on(
-        "request",
-        lambda req: (
-            clustering_requests.append(req.url)
-            if "density-clustering.esm.js" in req.url
-            else None
-        ),
-    )
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url)
 
     shot_a = page.locator("#lazy-a")
     shot_b = page.locator("#lazy-b")
-    # Inspecting Pair and Pixels computes the pixel mask without loading DBSCAN outlines.
+    # Inspecting Pair and Pixels computes the pixel mask without outlines.
     shot_a.get_by_role("radio", name="Pair", exact=True).click()
     shot_a.get_by_role("radio", name="Pixels", exact=True).click()
     expect(shot_a.locator(".lf-shot-pixel-mask")).to_have_css(
@@ -1212,20 +1202,18 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
     )
     shot_a.get_by_role("radio", name="Pair", exact=True).click()
     render_probes_model.rendered(page)
-    assert clustering_requests == []
     expect(shot_a.locator(".lf-shotdiff")).to_have_count(0)
     expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
     assert shot_a.locator(".lf-shotstage").get_attribute("aria-description") is None
     assert shot_b.locator(".lf-shotstage").get_attribute("aria-description") is None
 
-    # Toggling Outline changes on one shot loads DBSCAN and outlines only that shot.
+    # Toggling Outline changes on one shot outlines only that shot.
     shot_a.get_by_role("button", name="Image options").click()
     shot_a.get_by_role("checkbox", name="Outline changes", exact=True).check()
     expect(shot_a.locator(".lf-shotdiff > span").first).to_be_visible()
     expect(shot_a.locator(".lf-shotstage")).to_have_attribute(
         "aria-description", "1 changed area"
     )
-    assert len(clustering_requests) == 1
     expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
     assert shot_b.locator(".lf-shotstage").get_attribute("aria-description") is None
 

@@ -780,7 +780,9 @@ write();
             )
         ),
     )
-    letter, hours, cost = (page.locator(each) for each in ("#letter", "#hours", "#cost"))
+    letter, hours, cost = (
+        page.locator(each) for each in ("#letter", "#hours", "#cost")
+    )
     for value, euros in ((4, "€80"), (5, "€100")):
         hours.press("ArrowRight")
         if value == 4 or not minds:

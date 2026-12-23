@@ -134,7 +134,8 @@
     direction: ltr;
   }
   /* One basename takes its full width before folders. A rename shares its two
-     basenames instead, so neither can take the whole path allocation. */
+     basenames instead, so neither can take the whole path allocation, and leaves room
+     for the folders that differ where the basenames are one. */
   .lf-diff-head > .lf-diff-path > .lf-diff-base {
     flex-shrink: 0;
   }
@@ -640,7 +641,9 @@
   @media screen {
     :scope > .lf-diff-body[data-lf-pinned] .lf-diff-answering:focus-within {
       position: sticky;
-      bottom: calc(2 * var(--lf-line) + var(--lf-sp-2) + env(safe-area-inset-bottom, 0px));
+      bottom: calc(
+        2 * var(--lf-line) + var(--lf-sp-2) + env(safe-area-inset-bottom, 0px)
+      );
       z-index: 2;
     }
   }

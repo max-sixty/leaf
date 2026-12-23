@@ -2354,7 +2354,9 @@ def test_commenting_from_a_pinned_file_row_leaves_the_reader_at_their_lines(
     rendered(page)
 
     def tops():
-        return [at.evaluate("at => at.getBoundingClientRect().top") for at in (row, line)]
+        return [
+            at.evaluate("at => at.getBoundingClientRect().top") for at in (row, line)
+        ]
 
     def comment():
         # A click by locator would scroll the pinned press before it lands.
@@ -2440,9 +2442,7 @@ def test_a_press_in_a_file_conversation_lands_where_it_aims(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_a_line_a_link_named_stays_marked_until_the_reader_acts(
-    request, serve, engine
-):
+def test_a_line_a_link_named_stays_marked_until_the_reader_acts(request, serve, engine):
     """A link to a line leaves that line alone in the mark's colour once its arrival has
     faded, through scrolling, until the reader presses elsewhere."""
     url = serve(

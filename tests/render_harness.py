@@ -2483,8 +2483,7 @@ def panel_menu(page, at=None, *, touch=False):
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
     holds the rows it opened with while it stands (panel/menu.ts, `seatsAtom`), a row
     news took away staying disabled and one news offered waiting for the next opening,
-    so a reading of it is a reading of the moment it opened. A mouse's press on
-    the Leaf icon that opens the menu leaves the user in the menu's search."""
+    so a reading of it is a reading of the moment it opened."""
 
     def press(control):
         # A view the Leaf icon opened stands still before its tab is aimed at.
@@ -2515,18 +2514,15 @@ def panel_control(page, key, at=None):
     """Return the panel's control for the page's control row `key`, opening the Leaf
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    On Me (`on-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
-    as Threads (`threads`) always is, a tab at the foot of the On view the Leaf icon
-    opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
+    On Me (`on-list`) and Threads (`threads`) are tabs at the foot of the On view the
+    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
     `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
     `selection_field`'s."""
     if key == "on-list":
-        leaf = page.locator(".lf-fp-leaf")
-        opens_on_me = (leaf.get_attribute("aria-label") or "").startswith("On Me ")
-        control = leaf if opens_on_me else on_tab(page, "On Me")
+        control = on_tab(page, "On Me")
     elif key == "threads":
         control = threads_tab(page)
     else:

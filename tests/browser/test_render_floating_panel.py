@@ -4968,11 +4968,13 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
     leaf = page.locator(".lf-fp-leaf")
     colours = mark_colours(leaf)
 
+    panel = page.locator(PANEL)
     for route, action in ROUTES:
+        rested = panel.get_attribute("data-lf-rest")
         if action == ".lf-fp-minimize":
             card = page.locator(".lf-fp-card").bounding_box()
             page.mouse.move(card["x"] + 20, card["y"] + card["height"] - 6)
-        if route == "keyboard" and action == ".":
+        if route == "keyboard" and rested == "row":
             field(page).click()
             # Past the field's control in its corner, to the row's end.
             page.keyboard.press("Tab")
@@ -4985,8 +4987,8 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
             page.locator(action).click()
         settled(page)
         expect(leaf).to_be_focused()
-        expect(page.locator(".lf-floating-panel")).to_have_attribute(
-            "data-lf-rest", "mark" if action in (".", ".lf-fp-minimize") else "row"
+        expect(panel).to_have_attribute(
+            "data-lf-rest", "mark" if rested == "row" else "row"
         )
         box = leaf.bounding_box()
         shot = Image.open(BytesIO(page.screenshot())).convert("RGB")

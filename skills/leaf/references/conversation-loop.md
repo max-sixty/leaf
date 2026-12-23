@@ -20,8 +20,11 @@ you have already done, so check before you repeat an edit or an outside action.
 - An event without `answer` needs no reply from you. It may be something the user
   changed before they wrote to you, such as a draft they saved, whose `detail` holds its
   words as they now stand.
+- `replaced` lists updates of the delivery that no longer stand, because the user or a
+  revision changed them. Don't act on them: `events` holds what stands in their place.
 - `says` holds the words of each element the event names, as they stood on the revision
-  the user saw. It leaves out one whose words the event sets, such as a saved draft.
+  the user saw, and `names` what each is called. The list a card moved to is only named.
+  Neither holds an element whose words the event sets, such as a saved draft.
 - `elided` counts the messages left out of a long thread.
   `leaf page state <page> <message>`, with the id of any message in it, reads the thread
   whole.
@@ -56,9 +59,21 @@ leaf task status <page> <task> done --text "<where the result is>"
 ```
 
 When work takes several steps and runs past the current turn, especially where steps
-wait on the user, write a plan with `leaf task plan <page>` before the first step. Where
-a later step is the user's and it is too early to ask, put it in as a task of yours,
-such as “Get the build tried on a phone”, and add the question under it once you ask.
+wait on the user, open a task for the whole of it and one for each step, the first
+included, before you start. Give each step the whole task's id as `--parent`, and any
+task or question that comes up on the way, since no later command can add it.
+
+```bash
+leaf task create <page> page --title "Choose the chart library"
+leaf task create <page> page --title "List what each can draw" --parent <task> --status running --text "reading their docs"
+leaf task create <page> page --title "Time both on the sales data" --parent <task> --status later
+leaf thread create <page> --title "Chart library" --question --parent <task> --text "…"
+```
+
+The user sees the steps under the task's title, with how many are done. Where a later
+step is the user's and it is too early to ask, put it in as a task of yours, such as “Get
+the build tried on a phone”, and give the question that task as its parent once you ask.
+End the whole task once its steps have ended, since neither ends the other.
 
 ## Long-running work
 

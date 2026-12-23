@@ -170,6 +170,7 @@ def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
     (d / "events.jsonl").write_text("")
+    assert revise(d) == 1
     page = open_page(browser, url)
     marked = page.locator("main [data-lf-ins-block]")
     visibility(page, "hidden")

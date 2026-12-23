@@ -5,7 +5,7 @@ import re
 
 import pytest
 from in_page import drafts_reply_sessions
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, panel_comment
 from render_cases_layout import solid_png
@@ -274,7 +274,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     card, field = open_reply(page, surface, root)
     words = "This reply still belongs to the resolved thread."
     write(field, words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -328,7 +328,7 @@ def test_reply_admission_finishes_or_restores_its_native_session(
     next_words = "A saved reply written in the other tab."
     write(other, next_words)
     expect(field).to_have_js_property("value", next_words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -380,7 +380,7 @@ def test_the_caret_an_opening_places_begins_no_reply(browser, serve, threads):
     card moves on to the next thread, and at a solo passage it closes. It doesn't stand
     on the resolved thread over its empty box (replies.js)."""
     page, card, _box, roots = opened_by_a_click(browser, serve, threads)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
@@ -413,7 +413,7 @@ def test_the_user_s_own_act_in_an_opened_box_begins_their_reply(browser, serve, 
             while not box.evaluate("box => box.matches(':focus')"):
                 page.keyboard.press("Tab")
     expect(box).to_be_focused()
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
@@ -435,7 +435,7 @@ def test_a_tab_within_an_empty_reply_begins_no_reply(browser, serve):
     )
     page.keyboard.press("Shift+Tab")
     expect(box).to_be_focused()
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": roots[0]},
     )
@@ -463,7 +463,7 @@ def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_resolution(
     words = "A reply, typed without leaving the box."
     page.keyboard.type(words)
     expect(field).to_have_js_property("value", words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -501,7 +501,7 @@ def test_reply_editing_and_saved_words_have_separate_resolution_lifetimes(
         if resolution == "inactive-agent":
             page.keyboard.press("Escape")
             assert take_browser_errors(page) == []
-        events_model.append_event(
+        append_event(
             serve.page_dir,
             {
                 "kind": "resolve",
@@ -561,7 +561,7 @@ def test_a_resolved_reply_composition_stays_open_until_deliberately_dismissed(
     thread, field = open_reply(page, surface, root)
     words = "I still need to send this reply."
     write(field, words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -697,7 +697,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
     )
     url = serve(source)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -718,7 +718,7 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     words = "I still need to send my answer about that line."
     write(inline.locator("leaf-text"), words)
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
@@ -750,7 +750,7 @@ def test_a_reply_a_closed_disclosure_hides_dots_the_leaf_grey(browser, serve):
     )
     url = serve(source)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -796,7 +796,7 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
     )
     url = serve(source)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -822,7 +822,7 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
         page.keyboard.press("Backspace")
         words = ""
     if resolved:
-        events_model.append_event(
+        append_event(
             serve.page_dir,
             {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
         )
@@ -871,7 +871,7 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
         packages=("diff", "file-tree"),
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -939,7 +939,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     source = source.replace("<body>", '<body data-annotations="page">', 1)
     url = serve(source)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
-    root = events_model.append_event(
+    root = append_event(
         serve.page_dir,
         {
             "kind": "comment",
@@ -964,7 +964,7 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     write(inline.locator("leaf-text"), words)
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )

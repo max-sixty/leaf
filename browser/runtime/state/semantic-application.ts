@@ -1065,8 +1065,6 @@ export function createSemanticApplication({
         // (held-news.js, `decide`).
         gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
-      // The agent's plan in force, as the server read it (`plans.plan_reading`).
-      plan: ready ? (state?.browser.plan ?? null) : null,
       // On Me (on the user), On <agent> (on the agent), and done: the served rows and
       // this tab's sends, each on its record's list (`localOnLists`).
       on_lists: onLists,

@@ -188,16 +188,12 @@ turn/start:
 
       ```json
       {
-       "format": "leaf-delivery/82",
        "id": "00000001",
-       "created_at": 1790096400.0,
        "ack": "confirmed",
        "acknowledge": null,
        "batches": [
         {
          "page": "/page",
-         "claim": "hosted-thread",
-         "through_seq": 1,
          "threads": [
           {
            "id": "user-event",
@@ -237,7 +233,7 @@ turn/start:
             "kind": "reply",
             "parent": "user-event",
             "responds": "user-event",
-            "ref": "00000001:0:user-event"
+            "ref": "user-event:8684f808:/page"
            },
            "handling": [
             "h1"

@@ -102,7 +102,7 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 ## Author the page
 
 For work that runs past the current turn (background work, external waits, or multi-step
-work that continues after the user answers), record it with tasks or a plan
+work that continues after the user answers), record it with tasks
 (`references/conversation-loop.md`, "When to write").
 
 Keep the page's directory where it lasts, since it holds the user's comments and
@@ -277,7 +277,7 @@ summary from before a compaction, doesn't carry its rules.
 
 - `references/conversation-loop.md`: when starting work that runs past the current turn
   (background work, external waits, or multi-step work that continues after the user
-  answers), updating an existing task or plan, delegating work, asking the user to do
+  answers), updating an existing task, delegating work, asking the user to do
   something no widget answers, or showing several contributors' activity.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
   message or page work to a subagent.

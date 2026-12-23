@@ -76,9 +76,7 @@ def _validate_widget_schema(tag: str, entry: dict, path) -> None:
             ) from error
 
 
-def validate_widget_relations(
-    registry: dict, declarations: dict, data: dict, path
-) -> None:
+def validate_widget_relations(registry: dict, declarations: dict, path) -> None:
     """Hold each declaration to the others and to the layer's facts, refusing with
     the first finding in each. A declaration's checks run in order, each relying on
     the ones before it, and read the others only as their schemas admit them, so
@@ -86,23 +84,17 @@ def validate_widget_relations(
     with gathering() as unit:
         for tag, entry in declarations.items():
             with unit():
-                _validate_widget_relations(
-                    tag, entry, registry, declarations, data, path
-                )
+                _validate_widget_relations(tag, entry, registry, declarations, path)
 
 
 def _validate_widget_relations(
-    tag: str, entry: dict, registry: dict, declarations: dict, data: dict, path
+    tag: str, entry: dict, registry: dict, declarations: dict, path
 ) -> None:
-    properties = _validate_widget_structure(
-        tag, entry, registry, declarations, data, path
-    )
+    properties = _validate_widget_structure(tag, entry, path)
     awaits = _validate_widget_predicates(tag, entry, properties, path)
     _validate_widget_interactions(tag, entry, registry, awaits, path)
     validate_widget_state_relations(tag, entry, declarations, path)
-    validate_widget_record_contracts(
-        tag, entry, properties, registry, declarations, path
-    )
+    validate_widget_record_contracts(tag, entry, properties, path)
     validate_deciding_verb(tag, entry, path)
     validate_widget_retirement(tag, entry, declarations, path)
 
@@ -184,52 +176,16 @@ def _containers(tag: str, registry: dict, members: dict) -> list[str]:
     return sorted(name for name in inside | {tag} if name in members)
 
 
-def _validate_widget_structure(
-    tag: str, entry: dict, registry: dict, declarations: dict, data: dict, path
-) -> dict:
-    if unknown := sorted(set(entry.get("owners", [])) - set(declarations)):
-        raise registry_error(
-            "unknown-declarations", path, tag, key="owners", names=unknown
-        )
+def _validate_widget_structure(tag: str, entry: dict, path) -> dict:
     attributes = entry["attributes"]
     properties = attributes.get("properties", {})
     required = set(attributes.get("required", []))
     layout = entry.get("reading-role")
-    if layout:
-        if entry.get("content") != "markup":
-            raise registry_error(
-                "requires",
-                path,
-                tag,
-                key="reading-role",
-                needs="content",
-                value="markup",
-            )
-        if (layout == "pane" and "label" not in required) or not _typed(
-            properties, "label", "string"
-        ):
-            raise registry_error(
-                "reading-role-attr", path, tag, role=layout, attr="label"
-            )
-    # `leaf data set` validates a source's value against its contract, so an input
-    # that can bind a source names a contract this vocabulary declares. An input that
-    # only reads another widget's output matches that output by the contract's name,
-    # and the package holding the output declares the contract.
-    for input_name, spec in entry.get("inputs", {}).items():
-        contract = spec["contract"]
-        if "source" in spec and contract not in data["contracts"]:
-            raise registry_error(
-                "data-contract", path, tag, input=input_name, contract=contract
-            )
-    for output_name, spec in entry.get("outputs", {}).items():
-        if spec["contract"] not in data["contracts"]:
-            raise registry_error(
-                "unknown-output-contract",
-                path,
-                tag,
-                output=output_name,
-                contract=spec["contract"],
-            )
+    if layout and (
+        (layout == "pane" and "label" not in required)
+        or not _typed(properties, "label", "string")
+    ):
+        raise registry_error("reading-role-attr", path, tag, role=layout, attr="label")
     # A `refers` attribute the widget hasn't got leaves the widget out of every pass
     # that reads it, with no error anywhere, so the door refuses it.
     if unknown := sorted(set(entry.get("refers", {})) - set(properties)):
@@ -256,7 +212,7 @@ def _validate_widget_predicates(tag: str, entry: dict, properties: dict, path) -
         for attr, values in condition.items():
             if attr not in properties:
                 raise registry_error(
-                    "predicate-attribute", path, tag, key=declaration, attr=attr
+                    "undeclared-attributes", path, tag, key=declaration, names=[attr]
                 )
             schema = properties[attr]
             for value in values:

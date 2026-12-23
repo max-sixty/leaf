@@ -2437,7 +2437,7 @@ def screenshot_pixels(page: Page) -> None:
 def screenshot_views_keyboard(page: Page) -> None:
     """The comparison's chosen view holding keyboard focus."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).evaluate(
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).evaluate(
         "node => node.focus({focusVisible: true})"
     )
     page.keyboard.press("Shift")  # keyboard modality, which Chromium's focus reads
@@ -2463,7 +2463,7 @@ def dial_keyboard(page: Page) -> None:
 def screenshot_view_hover(page: Page) -> None:
     """An unchosen view under the pointer, beside the chosen one."""
     screenshot_comparison(page)
-    page.locator("#bg-shot .lf-shot-views").get_by_text("Pair", exact=True).hover()
+    page.locator("#bg-shot .lf-shot-views").get_by_text("Slider", exact=True).hover()
 
 
 def dial_press(page: Page) -> None:
@@ -3877,17 +3877,6 @@ def trace_controls(page: Page) -> None:
     )
 
 
-def trace_image_scale(page: Page) -> None:
-    """A recording's image scale with its choices open, hung below their trigger."""
-    trace = page.locator("#release-trace")
-    scale = trace.get_by_role("button", name=re.compile(r"^Image scale, "))
-    expect(scale).to_be_enabled()
-    scale.evaluate("node => node.scrollIntoView({block: 'center'})")
-    scale.click()
-    expect(trace.locator(".lf-trace-scale-options:popover-open")).to_be_visible()
-    page.mouse.move(0, 0)
-
-
 def trace_comparison(page: Page) -> None:
     """Recording choice, transport and saved moments in the shared workspace."""
     page.get_by_role("radio", name="Before the fix", exact=True).click()
@@ -4738,7 +4727,6 @@ STATES = (
         trace_controls,
         region=".lf-trace-pace",
     ),
-    State("trace-image-scale", "playwright-trace-gallery", trace_image_scale),
     State(
         "motion-controls",
         "motion",

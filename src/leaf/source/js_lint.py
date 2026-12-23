@@ -3,18 +3,15 @@ repository checks (`leaf-dev lint`).
 
 Parses each module once with `tree-sitter-javascript` (already shipped in `src/leaf/`)
 and enforces both the cross-codebase browser/package rules migrated out of ESLint and
-the package widget convention checks, so bundled and author packages pass one gate.
+a package widget's own, so bundled and author packages pass one gate.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from functools import cache
 
 from leaf.base.findings import Finding
-from leaf.base.schema import ASSETS
-from leaf.source.css_lint import layout_class_re
 from leaf.source.resource_urls import javascript_language, javascript_nodes
 
 _VENDOR_IMPORT_RE = re.compile(r"(?:^|/)vendor/[^/]+\.js$")
@@ -45,22 +42,6 @@ _FUNCTION_TYPES = frozenset(
     }
 )
 _OPTIONS_ID_RE = re.compile(r"^opt")
-
-_ACTION_FACES_BLOCK_RE = re.compile(r"const ACTION_FACES\b[^=]*=\s*\{([\s\S]*?)\};")
-_ACTION_FACE_ENTRY_RE = re.compile(r"(\w+):\s*\"([^\"]+)\"")
-_ACTION_FACE_DOC_RE = re.compile(r"^ {3}- `(\w+)`: ", re.MULTILINE)
-
-
-@cache
-def _action_face_re() -> re.Pattern[str]:
-    source = (ASSETS / "runtime/lib/control-faces.js").read_text(encoding="utf-8")
-    block = _ACTION_FACES_BLOCK_RE.search(source)
-    classes: set[str] = set()
-    if block:
-        for _, value in _ACTION_FACE_ENTRY_RE.findall(block.group(1)):
-            classes.update(value.split())
-    pattern = "|".join(re.escape(c) for c in sorted(classes))
-    return re.compile(rf"(?<![\w-])({pattern})(?![\w-])")
 
 
 def _text(node) -> str:
@@ -313,10 +294,7 @@ class JsLintOptions:
     is_bound_end_widget: bool = False
     allow_focus: bool = False
     allow_scroll_assign: bool = False
-    allow_history: bool = False
     allow_rendering_globals: bool = False
-    allow_layout_classes: bool = False
-    is_control_faces: bool = False
     only_rules: frozenset[str] | None = None
 
 
@@ -340,30 +318,10 @@ def lint_js(
                 Finding(code, values={"file": file, "line": line, **values})
             )
 
-    # 1. Text-level `controls-by-role` check (matches original ESLint rule exactly).
-    if want("js-controls-by-role"):
-        source_text = data.decode("utf-8", errors="replace")
-        if opts.is_control_faces:
-            block = _ACTION_FACES_BLOCK_RE.search(source_text)
-            roles = (
-                [r for r, _ in _ACTION_FACE_ENTRY_RE.findall(block.group(1))]
-                if block
-                else []
-            )
-            described = _ACTION_FACE_DOC_RE.findall(source_text)
-            if roles != described:
-                add("js-controls-by-role", 1, kind="doc-order", name="")
-        else:
-            face_re = _action_face_re()
-            for match in face_re.finditer(source_text):
-                line = source_text.count("\n", 0, match.start()) + 1
-                add("js-controls-by-role", line, kind="class", name=match.group(1))
-
     tree = Parser(javascript_language()).parse(data)
     root = tree.root_node
 
     declared_locals, vendor_reveal_names = _bindings(root)
-    layout_re = layout_class_re()
     for node in javascript_nodes(root):
         ntype = node.type
         line = node.start_point[0] + 1
@@ -385,24 +343,6 @@ def lint_js(
                 if any(c.type == "await" for c in node.children):
                     add("js-top-level-await", line)
 
-        # --- String and template checks (`js-layout-isolation`) ---
-        if ntype == "string":
-            val = _string_value(node)
-            if val is not None:
-                if want("js-layout-isolation") and not opts.allow_layout_classes:
-                    if m := layout_re.search(val):
-                        add("js-layout-isolation", line, name=m.group(1))
-
-        elif ntype == "template_string":
-            for child in node.named_children:
-                if child.type != "string_fragment":
-                    continue
-                chunk = _decode_js_escapes(_text(child))
-                cline = child.start_point[0] + 1
-                if want("js-layout-isolation") and not opts.allow_layout_classes:
-                    if m := layout_re.search(chunk):
-                        add("js-layout-isolation", cline, name=m.group(1))
-
         # --- js-scroll-write (assignments) ---
         # A script moves a box through the scroll owners (`readings/landing-scroll.js`
         # `scrollIntoView`, bounded `within` the one box that may move; `dom/scrolling.js`
@@ -410,7 +350,7 @@ def lint_js(
         # hand-rolls a reveal with its own reading of the band and edge; a script that
         # sets an offset outright says so with `scrollTo`, which the runtime hears by
         # its scroll events (`runtime/dom/arrivals.js`).
-        elif ntype in ("assignment_expression", "augmented_assignment_expression"):
+        if ntype in ("assignment_expression", "augmented_assignment_expression"):
             left = node.child_by_field_name("left")
             obj_name, prop = _member_parts(left)
             if want("js-scroll-write") and not opts.allow_scroll_assign:
@@ -422,13 +362,6 @@ def lint_js(
             obj_name, prop_name = _member_parts(node)
             if prop_name == "randomUUID" and want("js-random-uuid"):
                 add("js-random-uuid", line)
-            if (
-                obj_name == "history"
-                and prop_name in ("pushState", "replaceState")
-                and want("js-history-write")
-                and not opts.allow_history
-            ):
-                add("js-history-write", line, name=prop_name)
             if (
                 obj_name in ("window", "globalThis")
                 and prop_name in _RENDERING_GLOBALS

@@ -27,8 +27,8 @@
    that own their own interaction (`worksInside`). What it cannot know is which of the
    controls it finds the container's own module put there — an option's pick mark, a
    gloss's own mark — so the caller names that apparatus, which is the container's to
-   press. The answer otherwise fails closed: declining one ambiguous container gesture is safer
-   than recording a choice while the user operates nested evidence. */
+   press. The answer otherwise fails closed: declining one ambiguous container gesture
+   is safer than recording a choice while the user operates nested evidence. */
 import { pageRange, selectionBackward, selectionEnds } from "./native-selection.js";
 import { overCharacter } from "./geometry.js";
 import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";

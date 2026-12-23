@@ -558,6 +558,41 @@ def without_news(page: Page) -> None:
     page.reload()
 
 
+def panel_status_terminal(page: Page) -> None:
+    """The Leaf menu while the agent's turn waits on a dialog the user answers in the
+    agent's own window, which leads the line the agent wrote before it."""
+    asked = PageClient(served_page.get().address).post(
+        {
+            "kind": "comment",
+            "attempt": "stills-status-terminal",
+            "text": ASKED_README,
+        }
+    )
+    as_agent("task", "status", asked["id"], "running", "--text", "Cutting the README")
+
+    def waits(state: dict) -> None:
+        state["activity"] |= {
+            "presence": "here",
+            "state": "running",
+            "intervention": "terminal",
+            "observed_kind": "terminal",
+        }
+
+    def held(route):
+        response = route.fetch()
+        state = response.json()
+        if "activity" in state:  # an answer leaves out what the page already holds
+            waits(state)
+        route.fulfill(response=response, json=state)
+
+    state = PageClient(served_page.get().address).state()
+    waits(state)
+    page.route("**/api/state*", held)
+    without_news(page)
+    wait_until_ready(page, state)
+    more_menu(page)
+
+
 def panel_unreachable(page: Page) -> None:
     """The panel's status once the server of a page its agent holds stops answering. An
     unheld page reports it in the calm tone (activity-words.js, `pageStatus`), so the
@@ -2801,7 +2836,7 @@ def card_grabbed(page: Page) -> None:
 
 def card_dragged(page: Page) -> None:
     """A board card dragged by its grip into the column left of it and held there: the
-    card stands as the slot the drop would fill, and its label follows the pointer."""
+    column and a line mark where it would land, and its name follows the pointer."""
     grip = page.locator("#card-tz .lf-grip").bounding_box()
     blocking = page.locator("#col-blocking").bounding_box()
     assert grip and blocking
@@ -2812,8 +2847,8 @@ def card_dragged(page: Page) -> None:
         blocking["y"] + blocking["height"] - 8,
         steps=12,
     )
-    expect(page.locator("#col-blocking #card-tz.lf-ghost")).to_be_visible()
-    expect(page.locator("lf-board .lf-motion-preview")).to_be_visible()
+    expect(page.locator("#card-tz.lf-inhand")).to_be_visible()
+    expect(page.locator("#col-blocking.lf-lands-in")).to_be_visible()
 
 
 def activity_feed(page: Page) -> None:
@@ -3773,7 +3808,7 @@ def playground_controls(page: Page) -> None:
     control = page.get_by_role("slider", name="Concurrent release events")
     control.focus()
     control.press("ArrowRight")
-    page.locator("#notification-playground aside").scroll_into_view_if_needed()
+    page.locator("#notification-playground > form").scroll_into_view_if_needed()
 
 
 def playground_explanation(page: Page) -> None:
@@ -3794,8 +3829,8 @@ def playground_option_tip(page: Page) -> None:
 
 
 def playground_instruction(page: Page) -> None:
-    """The playground's instruction opened over the page, with its copy."""
-    page.get_by_role("button", name="Show instruction").click()
+    """The playground's instruction opened under its preview."""
+    page.get_by_text("Instruction to agent", exact=True).click()
     expect(page.locator("lf-playground-output")).to_be_visible()
     page.mouse.move(0, 0)
 
@@ -4302,6 +4337,7 @@ STATES = (
     State("panel-tab-hover", "ship-review", panel_tab_hover),
     State("message-copy-hover", "ship-review", message_copy_hover),
     State("panel-status-cut", "review-a-plan", panel_status_cut),
+    State("panel-status-terminal", "review-a-plan", panel_status_terminal),
     State("panel-errors", "review-a-plan", panel_errors, region=".lf-floating-panel"),
     State("panel-unreachable", "review-a-plan", panel_unreachable, region=PANEL),
     State("panel-unsent", "review-a-plan", panel_unsent, region=PANEL),

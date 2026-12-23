@@ -24,7 +24,7 @@ from leaf.base.schema import (
     PACKAGE_DIRS,
     PACKAGE_FILES,
 )
-from leaf.source.styles import CssReading, composed_css, package_css
+from leaf.source.styles import CssReading, composed_css, css_syntax, package_css
 
 
 @dataclass(frozen=True, eq=False)
@@ -89,9 +89,10 @@ class Package:
         """`sheet`'s `CssReading.marked`. `importers` is the chain of sheets importing it."""
         opened = (*importers, path)
         source = self.root / path
-        errors, rules = package_css(self.text(path))
-        if errors:
-            raise Refused(str(errors[0].but(values={"sheet": str(source)})))
+        text = self.text(path)
+        broken, rules = package_css(text)
+        if broken:
+            raise Refused(str(css_syntax(text, str(source))[0]))
         parts = []
         for part in rules:
             if isinstance(part, str):

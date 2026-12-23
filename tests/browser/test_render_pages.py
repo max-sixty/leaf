@@ -2094,13 +2094,13 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 
 <lf-group id="pg-ask" label="Narrow playground">
   <h2 id="pg-ask-h">Narrow playground</h2>
-  <lf-playground id="pg-narrow">
-    <aside>
+  <lf-playground id="pg-narrow" controls="top">
+    <form>
       <fieldset id="narrow-mode"><legend>Mode</legend>
         <label><input type="radio" name="narrow-mode" value="a" checked> A</label>
         <label><input type="radio" name="narrow-mode" value="b"> B</label>
       </fieldset>
-    </aside>
+    <button>Use these settings</button></form>
     <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
     <lf-playground-output>Narrow output</lf-playground-output>
   </lf-playground>
@@ -2218,7 +2218,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         assert result["overlap"] and result["owned"], result
 
     for case, header_sel, content_sel in (
-        ("playground-pane-body", "#pg-narrow .lf-playground-controls", "#pg-z3"),
+        ("playground-pane-body", "#pg-narrow > form", "#pg-z3"),
         ("motion-preview", "#study [part~='controls']", "#motion-z3"),
         ("deck-view-member", "#deck .lf-deck-bar", "#deck-z5"),
     ):
@@ -2235,6 +2235,9 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
                 ],
             )
             assert inward["overlap"] and inward["owned"], inward
+        # In this narrow window the settings stand at its lower edge, away from the dial.
+        if case == "playground-pane-body":
+            continue
         with subtests.test(case=f"{case}-under-dial"):
             outward = page.evaluate(
                 check_hit,

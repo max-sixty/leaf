@@ -366,6 +366,8 @@ kbd {
   padding: var(--lf-code-inline-pad);
   font-size: var(--lf-code-inline-size);
   font-family: var(--lf-mono);
+  direction: ltr;
+  unicode-bidi: isolate;
   box-decoration-break: slice;
 }
 
@@ -418,6 +420,10 @@ pre {
   font-family: var(--lf-mono);
   color: var(--lf-code-ink);
   font-variant-ligatures: none;
+}
+
+pre:where(:not([dir])) {
+  direction: ltr;
 }
 
 /* A code block keeps room under its content for an overlay scrollbar's track. */

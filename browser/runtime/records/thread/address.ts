@@ -129,9 +129,7 @@ export function createThreadAddress({
   // The thread an entry's URL names, by its id, or null.
   const named = (url: URL) => {
     const name = urlThreadId(url);
-    return name
-      ? (threadNamed(name, readAtom(threadStateAtom))?.id ?? name)
-      : null;
+    return name ? (threadNamed(name, readAtom(threadStateAtom))?.id ?? name) : null;
   };
 
   // `url` naming the thread that stands open now, or none: the one composition of the
@@ -143,8 +141,7 @@ export function createThreadAddress({
     if (hashThreadId(renamed.hash) !== null) renamed.hash = "";
     if (window.parent !== window) {
       renamed.searchParams.delete(THREAD_PARAM);
-      if (open)
-        renamed.hash = `${THREAD_HASH_PREFIX}${encodeURIComponent(open)}`;
+      if (open) renamed.hash = `${THREAD_HASH_PREFIX}${encodeURIComponent(open)}`;
     } else if (open) renamed.searchParams.set(THREAD_PARAM, open);
     else renamed.searchParams.delete(THREAD_PARAM);
     return renamed;
@@ -224,8 +221,7 @@ export function createThreadAddress({
       const thread = threadOrError(id);
       if (!thread) return null;
       const reply =
-        id !== thread.root.id &&
-        thread.msgs.some((message) => message.id === id);
+        id !== thread.root.id && thread.msgs.some((message) => message.id === id);
       return openPageThread(id, {
         part: reply ? "message" : "thread",
         focus: !beside,
@@ -244,14 +240,11 @@ export function createThreadAddress({
     const turn = ++followTurn;
     const id = hashThreadId(url.hash);
     if (!id) return null;
-    const open = arrive(
-      retainUserIntent({ available: () => turn === followTurn }),
-      {
-        kind: "fresh",
-        id,
-        besideFragment: false,
-      },
-    )!;
+    const open = arrive(retainUserIntent({ available: () => turn === followTurn }), {
+      kind: "fresh",
+      id,
+      besideFragment: false,
+    })!;
     return async () => {
       await afterPresentation(open);
     };

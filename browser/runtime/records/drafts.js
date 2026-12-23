@@ -328,8 +328,7 @@ const readings = Atom.family((_ctx        ) =>
 );
 /** The reading of the draft at `ctx` (`DraftReading`), which a view follows through
  *  `get` and this module alone writes. */
-export const draftAtom                                                  =
-  readings;
+export const draftAtom                                                  = readings;
 /** The draft at `ctx` as `loadDraft` finds it, read through `get`: its reading, or null
  *  where it holds no active generation or this document is sending the one it holds. */
 export const activeDraft = (get          , ctx        ) => {
@@ -447,9 +446,7 @@ function adopt(
   const shown = copy?.record ?? null;
   const next =
     record ??
-    (shown && !shown.settled
-      ? { attempt: shown.attempt, settled: true }
-      : shown);
+    (shown && !shown.settled ? { attempt: shown.attempt, settled: true } : shown);
   if (next === null) return;
   draftCache.set(ctx, {
     record: next               ,
@@ -510,8 +507,7 @@ function hearReading(
   flushWrites            ,
 ) {
   Atom.batch(() => {
-    if (store !== heard.store || version > heard.version)
-      heard = { store, version };
+    if (store !== heard.store || version > heard.version) heard = { store, version };
     for (const ctx of new Set([...draftCache.keys(), ...Object.keys(drafts)])) {
       const incoming = drafts[ctx] ?? null;
       const copy = draftCache.get(ctx);
@@ -548,9 +544,7 @@ function hearReading(
   });
 }
 
-export class Drafts extends Context.Service                       ()(
-  "leaf/Drafts",
-) {
+export class Drafts extends Context.Service                       ()("leaf/Drafts") {
   static          layer = Layer.effect(
     Drafts,
     Effect.gen(function* () {
@@ -567,13 +561,12 @@ export class Drafts extends Context.Service                       ()(
 
        ().pipe(Effect.map(unhandledRunner));
       const writeMap = yield* FiberMap.make        ();
-      const runWrite = yield* FiberMap.runtime(
-        writeMap,
-      )                       ().pipe(Effect.map(unhandledKeyedRunner));
-      const runBeside =
-        yield* FiberSet.makeRuntime                       ().pipe(
-          Effect.map(unhandledRunner),
-        );
+      const runWrite = yield* FiberMap.runtime(writeMap)                       ().pipe(
+        Effect.map(unhandledKeyedRunner),
+      );
+      const runBeside = yield* FiberSet.makeRuntime                       ().pipe(
+        Effect.map(unhandledRunner),
+      );
 
       // What the news last said of the drafts (`hearDraftsInLayer`).
       let news                    = null;
@@ -613,8 +606,7 @@ export class Drafts extends Context.Service                       ()(
           Effect.ignore,
         );
 
-      const readDraftsInLayer = () =>
-        runRead(readDraftsOnce, { onlyIfMissing: true });
+      const readDraftsInLayer = () => runRead(readDraftsOnce, { onlyIfMissing: true });
       const readDraftsFresh = () => runRead(readDraftsOnce);
 
       /** @param expect the generations the write may replace, null for none */
@@ -693,8 +685,7 @@ export class Drafts extends Context.Service                       ()(
               at: kept.get(each.attempt)?.at ?? Date.now() + i,
             };
             // Another tab may have kept what became of the same saved words since.
-            const stale =
-              !entry.pending && !entry.sent && !kept.has(each.attempt);
+            const stale = !entry.pending && !entry.sent && !kept.has(each.attempt);
             if (stale && (yield* browserStore.has(each.attempt))) continue;
             // The schema takes no field that holds `undefined`, which JSON leaves out.
             yield* browserStore.set(
@@ -704,10 +695,7 @@ export class Drafts extends Context.Service                       ()(
             kept.set(each.attempt, entry);
           }
           for (const [attempt, { ctx: from }] of kept) {
-            if (
-              from !== ctx ||
-              records.some((each) => each.attempt === attempt)
-            )
+            if (from !== ctx || records.some((each) => each.attempt === attempt))
               continue;
             yield* browserStore.remove(attempt);
             kept.delete(attempt);
@@ -734,8 +722,7 @@ export class Drafts extends Context.Service                       ()(
         else if (next.pending || next.store !== held.store)
           Atom.batch(() => {
             const { record, store, version } = held;
-            const joins =
-              activeDraftRecord(ctx) && !replaces(next, record.attempt);
+            const joins = activeDraftRecord(ctx) && !replaces(next, record.attempt);
             const pending = replacing(joins ? null : record);
             draftCache.set(ctx, { ...next, pending, store, version });
             if (joins) adopt(ctx, record, store ?? "", version);
@@ -775,12 +762,7 @@ export class Drafts extends Context.Service                       ()(
               );
               if (!answer) return yield* keepUnsent(ctx);
               // Words written over are done with, whichever tab kept them.
-              if (
-                answer.written &&
-                over &&
-                over !== sent.attempt &&
-                !sending.has(over)
-              )
+              if (answer.written && over && over !== sent.attempt && !sending.has(over))
                 yield* Effect.ignore(browserStore.remove(over));
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
@@ -862,9 +844,7 @@ export class Drafts extends Context.Service                       ()(
         : (yield* Effect.forEach(
             yield* browserStore.keys.pipe(Effect.orElseSucceed(() => [])),
             (attempt) =>
-              browserStore
-                .get(attempt)
-                .pipe(Effect.orElseSucceed(() => Option.none())),
+              browserStore.get(attempt).pipe(Effect.orElseSucceed(() => Option.none())),
           ))
             .flatMap(Option.toArray)
             .sort((a, b) => a.at - b.at);
@@ -874,8 +854,7 @@ export class Drafts extends Context.Service                       ()(
       }
       for (const ctx of left.keys()) takeLeft(ctx);
       const served = document.getElementById("lf-drafts")?.textContent;
-      if (served)
-        hearReading(JSON.parse(served)                 , flushWaiting);
+      if (served) hearReading(JSON.parse(served)                 , flushWaiting);
       else flushWaiting();
       // Sending a comment moves Resume writing to the thread it opens, which no page
       // holds once the comment is unsent again.
@@ -908,11 +887,7 @@ export class Drafts extends Context.Service                       ()(
 // the browser kept on disk may carry an old one.
 function tellUnsent(ctx        ) {
   const record = activeDraftRecord(ctx);
-  if (
-    !record ||
-    draftCache.get(ctx)?.pending ||
-    !cameBack.delete(record.attempt)
-  )
+  if (!record || draftCache.get(ctx)?.pending || !cameBack.delete(record.attempt))
     return;
   void afterPresentation(() =>
     getService(Notifications).notice("Not sent. Kept as a draft", {
@@ -946,19 +921,11 @@ function heardWrite(
   if (store === heard.store && heard.version > version) onReadNeeded();
   const held = recordOf(record);
   const own =
-    written ||
-    (settled && !held) ||
-    Boolean(held && replaces(copy, held.attempt));
+    written || (settled && !held) || Boolean(held && replaces(copy, held.attempt));
   const takesNewReply =
     held?.heldAttempt && held.heldAttempt !== copy.record.heldAttempt;
   if (!own || (settled && held && (copy.record === sent || takesNewReply))) {
-    adopt(
-      ctx,
-      held,
-      store,
-      record?.version ?? version,
-      settled ? sent : undefined,
-    );
+    adopt(ctx, held, store, record?.version ?? version, settled ? sent : undefined);
     return;
   }
   // A write that was the only change since the reading this document took leaves it
@@ -968,16 +935,13 @@ function heardWrite(
   // A late write of sent or discarded words settles this copy unless it was edited
   // while the answer was out, and the store's settling of a generation this document is
   // sending takes it from those it would give back (`sending`).
-  const putAway =
-    acknowledged && !held && !sent.settled && copy.record === sent;
+  const putAway = acknowledged && !held && !sent.settled && copy.record === sent;
   if (putAway) takeSending(sent.attempt);
   draftCache.set(ctx, {
     ...copy,
     record: putAway ? { attempt: sent.attempt, settled: true } : copy.record,
     pending:
-      !copy.pending || (acknowledged && copy.record === sent)
-        ? null
-        : replacing(held),
+      !copy.pending || (acknowledged && copy.record === sent) ? null : replacing(held),
     store,
     version: copy.store === store ? Math.max(copy.version, version) : version,
     ours: acknowledged ? new Set() : copy.ours,
@@ -1024,8 +988,7 @@ export const rewriteContext = (id        ) => PREFIX.rewrite + id;
 // (records/undo.js, `writtenIn`). The prefix keeps a verb named like a message part,
 // such as `reply`, out of the message drafts; a verb name holds no colon, so the
 // context names one widget and verb.
-export const widgetDraft = (widget        , verb        ) =>
-  `widget:${verb}:${widget}`;
+export const widgetDraft = (widget        , verb        ) => `widget:${verb}:${widget}`;
 
 
 
@@ -1055,9 +1018,7 @@ export const anchoredCommentBoxPayload = (
 export function isAnchoredCommentBoxDraft(
   payload                           ,
 )                                     {
-  return (
-    payload != null && "format" in payload && payload.format === DRAFT_FORMAT
-  );
+  return payload != null && "format" in payload && payload.format === DRAFT_FORMAT;
 }
 // The draft a comment the log holds on a passage was written in, as the anchored comment box keeps
 // it, which taking the comment back puts its words back in (records/undo.js).
@@ -1183,8 +1144,7 @@ const createDraftRecord = (
   held                ,
 )              => {
   const previous = rawDraftRecord(ctx);
-  const heldAttempt =
-    held === previous?.held ? previous?.heldAttempt : undefined;
+  const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
   return {
     attempt: randomId(),
     text,
@@ -1255,11 +1215,7 @@ export const clearDraft = (ctx        ) => {
 // immediately: the destination's non-durable copy stays carried by normal writes,
 // `adopt` (which merges another tab's concurrent generation via `bothWords`), and
 // `keepUnsent`.
-export function moveDraft(
-  from        ,
-  to        ,
-  text        ,
-)                {
+export function moveDraft(from        , to        , text        )                {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
   // A destination already holding a reply keeps it, with the source's after it.
@@ -1306,12 +1262,9 @@ const field = (payload                          , key        ) =>
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record                    ) =>
   Boolean(record?.text.trim() || draftDrawing(record?.payload));
-export const draftHoldsWork = (ctx        ) =>
-  holdsWork(unsettledDraftRecord(ctx));
-const listsAlike = (
-  was                          ,
-  now                          ,
-) => LISTED.every((key) => alike(field(was, key), field(now, key)));
+export const draftHoldsWork = (ctx        ) => holdsWork(unsettledDraftRecord(ctx));
+const listsAlike = (was                          , now                          ) =>
+  LISTED.every((key) => alike(field(was, key), field(now, key)));
 function listDraft(ctx        ) {
   const subject = draftSubject(ctx);
   if (!subject || (subject.part === "page" && subject.name === null)) return;
@@ -1333,8 +1286,7 @@ function listDraft(ctx        ) {
             part: "comment",
             name: subject.name,
             context: ctx,
-            payload: record?.payload
-                                                          ,
+            payload: record?.payload                                                ,
           }
         : {
             part: subject.part,
@@ -1417,10 +1369,7 @@ const editWritingPlace = (
   if (next) writingPlaces.set(places.with(index, next));
 };
 /** Update the stored caret for an existing writing place without reordering the stack. */
-export const updateWritingSelection = (
-  ctx        ,
-  selection              ,
-) => {
+export const updateWritingSelection = (ctx        , selection              ) => {
   const attempt = activeDraftRecord(ctx)?.attempt ?? null;
   editWritingPlace(ctx, (place) =>
     (attempt === null && place.selection === null) ||
@@ -1432,11 +1381,7 @@ export const updateWritingSelection = (
 // Keep a writing place bound when this document saves a new draft generation directly
 // over the one recorded, including when an `input` listener records before an async
 // editor event calls `saveDraft`.
-const advanceWritingAttempt = (
-  ctx        ,
-  previous               ,
-  attempt        ,
-) =>
+const advanceWritingAttempt = (ctx        , previous               , attempt        ) =>
   editWritingPlace(ctx, (place) =>
     place.attempt === previous ? { ...place, attempt } : null,
   );
@@ -1450,11 +1395,7 @@ export function latestSavedPageDraft()                {
   const list = readAtom(draftsAtom);
   for (let i = list.length - 1; i >= 0; i -= 1) {
     const entry = list[i];
-    if (
-      entry &&
-      entry.part === "page" &&
-      activeDraftRecord(entry.context)?.text.trim()
-    )
+    if (entry && entry.part === "page" && activeDraftRecord(entry.context)?.text.trim())
       return entry.context;
   }
   return null;
@@ -1495,8 +1436,7 @@ export const keepWritingPlace = (place                               ) => {
 export function dropWritingPlace(ctx        , attempt         ) {
   const places = writingPlaces.peek();
   const matches = (place              ) =>
-    place.context === ctx &&
-    (attempt === undefined || place.attempt === attempt);
+    place.context === ctx && (attempt === undefined || place.attempt === attempt);
   const kept = places.filter((place) => !matches(place));
   if (kept.length === places.length) return;
   if (places[0] && matches(places[0])) {

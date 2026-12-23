@@ -23,8 +23,15 @@ const ready = (story) =>
     sizes: { skim: 0, read: 0, all: 0, bars: { skim: [], read: [], all: [] } },
   });
 
-// The tab keeps `depth` via `Kept.set`.
-test("a new depth turns the page and is kept in the tab, while refolding only turns", () =>
+const keeps = (story, kept) => {
+  const sets = Object.entries(kept).map(([name, value]) =>
+    Kept.set({ id: "dial", name, scope: undefined }, value),
+  );
+  story.expectExact(...sets);
+  for (const set of sets) story.resolve(set, Component.noop);
+};
+
+test("the tab keeps the depth and the gaps opened at Skim, until a turn folds them", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Dial, { id: "dial", kept: { depth: "skim" } });
     assert.equal(story.model.depth, "skim");
@@ -42,11 +49,7 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
       assert.equal(story.model.depth, depth);
       // The Mount's args now show the turn made, which tells it to put the page back.
       assert.equal(story.model.turned, seq + 1);
-      const keepDepth = Kept.set(
-        { id: "dial", name: "depth", scope: undefined },
-        depth,
-      );
-      story.expectExact(keepDepth).resolve(keepDepth, Component.noop);
+      keeps(story, { depth, openGaps: [] });
       story.expectNone();
     }
 
@@ -56,12 +59,12 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     story.send({ _tag: "GapOpened", seq: story.model.turn.seq, gap: "report:0" });
     assert.deepEqual(story.model.openGaps, ["report:0"]);
     assert.equal(story.model.turned, story.model.turn.seq);
+    keeps(story, { openGaps: ["report:0"] });
     story.send({ _tag: "Chosen", depth: "skim" });
     assert.deepEqual(story.model.openGaps, ["report:0"]);
     assert.equal(story.model.turn.depth, "skim");
     story.send({ _tag: "Turned", seq: story.model.turn.seq, depth: "skim" });
-    const keepSkim = Kept.set({ id: "dial", name: "depth", scope: undefined }, "skim");
-    story.expectExact(keepSkim).resolve(keepSkim, Component.noop);
+    keeps(story, { depth: "skim", openGaps: [] });
     assert.deepEqual(story.model.openGaps, []);
     story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
@@ -135,6 +138,28 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
     "custom-section",
     "closed-section",
   ]);
+});
+
+test("Skim folds an entry whole before a gist that opens with a heading of its rank", () => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `
+    <h2 id="group">Records</h2>
+    <section id="source"><h3>data-source</h3><p>Its fields.</p></section>
+    <section id="delivery" class="gist"><h3>delivery</h3><p>Its fields.</p></section>`;
+  const { blocks, kept } = planSkim(
+    walkSource(tpl.content),
+    new Set(),
+    "dial",
+    readAtom,
+  );
+  assert.deepEqual(
+    blocks.map((block) => [block.attrs.id, kept.has(block)]),
+    [
+      ["group", true],
+      ["source", false],
+      ["delivery", true],
+    ],
+  );
 });
 
 test("a dial restored at Skim keeps asking questions while waiting, refolds answered ones on ready, and holds later answers in view", async () => {

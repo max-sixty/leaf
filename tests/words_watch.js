@@ -484,18 +484,21 @@ export function watchWords({ onBeforeEdit }) {
   // observed, read then: a foreign write arriving after the loss cannot redeem it.
   const judge = (field, held, source, replaced) => {
     const { words, typedOrder } = held;
-    // Back by the time of judging: a re-render that put them straight back.
-    const heir = shownIn(held);
-    if (heir) {
-      holding.set(heir, held);
-      watching();
-      return;
-    }
     if (replaced || putAway(field, typedOrder, source, words)) return;
     const place = window.lfPlace?.(field) ?? [field.localName];
     window.__leafWatchFinding({ code: "words-left-screen", words, place });
   };
+  // Words a re-render put straight back, read before the user's next edit changes them.
+  const restore = () => {
+    for (const [field, { held }] of pending) {
+      const heir = shownIn(held);
+      if (!heir) continue;
+      pending.delete(field);
+      holding.set(heir, held);
+    }
+  };
   const look = (source, afterFrame = false) => {
+    restore();
     // Input-work orders identify new gestures, not callback execution time. Native
     // beforeinput/input are stages of the key's default; a newer pointer or command
     // gesture supersedes it, while an old sourced callback cannot end a newer key.
@@ -593,6 +596,7 @@ export function watchWords({ onBeforeEdit }) {
     }
   };
   const judgePending = () => {
+    restore();
     for (const [field, { held, source, replaced }] of pending) {
       if (held.close?.pending) continue;
       pending.delete(field);

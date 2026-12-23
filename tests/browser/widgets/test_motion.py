@@ -322,7 +322,9 @@ def test_playing_a_study_in_a_form_leaves_the_forms_answer_alone(browser, serve)
     time.press("ArrowLeft")
     page.get_by_role("combobox", name="Speed").select_option("0.5")
     round_trip(page)
-    expect(page.get_by_role("button", name="Use it")).to_be_hidden()
+    expect(page.get_by_role("button", name="Use it")).to_have_attribute(
+        "aria-pressed", "true"
+    )
 
     page.get_by_role("button", name="Reset").click()
     expect(page.get_by_label("Calm")).to_be_checked()

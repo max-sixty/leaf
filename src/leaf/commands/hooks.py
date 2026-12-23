@@ -67,13 +67,13 @@ records the ack of what its transcript shows entered the model's context
 
 Before it opens its turn, the prompt hook serves again each page the session still
 means to serve whose ownership or server is down, as a resumed session's are. The
-turn hears only of a page that did not start (`reconnect`). A SessionStart claims
-nothing. After a compaction it tells an agent holding a page which of Leaf's
-instructions the compaction removed (`reload_skill`), and as a session is resumed it
-serves the session's pages again and wakes it for what they still wait on
-(`reconnect.serve_resumed`). Claude Code runs Leaf's start hook only for those two
-(`hooks/hooks.json`), and the one for a resume in the background (`async`), since a
-resumed session's first reply waits for its other start hooks.
+turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
+turn and claims nothing. After a compaction it tells an agent holding a page which of
+Leaf's instructions the compaction removed (`reload_skill`), and as a session is resumed
+it serves the session's pages again (`reconnect.serve_resumed`). Claude Code runs Leaf's
+start hook only for those two (`hooks/hooks.json`), and the one for a resume in the
+background (`async`), since a resumed session's first reply waits for its other start
+hooks.
 
 Each harness's registrations name it (`--harness`) and its payload names the
 session; `harness.hook_harness` says why neither comes from the environment. Every

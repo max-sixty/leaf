@@ -13,6 +13,7 @@ from render_cases_interaction import (
     PANEL_PAGE,
     QUESTION_PAGE,
     SUGGESTION_PAGE,
+    answered_comment,
     executable_revision,
     live_url,
 )
@@ -1419,6 +1420,29 @@ def test_an_asks_card_closes_beside_its_options_and_comes_back_with_them(
     page.keyboard.press("Tab")
     expect(page.locator("#tl-clamp .lf-pick")).to_be_focused()
     expect(card).to_contain_text("torque wrench")
+
+
+def test_escape_takes_down_the_card_tab_into_a_field_brought(browser, serve):
+    """Tab into a native field selects what it holds, and those words are the field's,
+    not a passage the user selected on the page. So one Escape there closes the card the
+    Tab brought, with nothing to unselect first."""
+    url = serve(
+        leaf_page(
+            "field",
+            """
+<h1 id="h">Empty state</h1>
+<section id="tune"><p><label>Heading <input id="heading" value="24"></label></p></section>
+""",
+        )
+    )
+    answered_comment(serve.page_dir, "Let me type the number.", {"element": "tune"})
+    page = open_page(browser, url)
+    resized(page, 1201, 900)
+    page.locator("#h").click()
+    page.keyboard.press("Tab")
+    expect(page.locator("#heading")).to_be_focused()
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_visible()
+    leave_card(page)
 
 
 def test_a_comment_raised_inside_a_card_s_target_takes_the_card_down(browser, serve):

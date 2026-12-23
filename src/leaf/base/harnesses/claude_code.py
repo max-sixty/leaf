@@ -126,12 +126,11 @@ class ClaudeCodeHarness(EnvironmentHarness):
         return {"pid": pid}
 
     def moved_from(self) -> str | None:
-        """Exiting to the background (`/background`, or the exit dialog's "Move to
-        background and exit") ends the session and carries its conversation on as a
-        background job under a new id. The job's record names the session it was moved
-        from until its first turn starts, which waits for a start hook that isn't
-        `async`. A fork, a `/branch` and a `--bg` copy of an open session start from the
-        same source, `fork`, and their records name none (measured at 2.1.357)."""
+        """Exiting to the background ends the session and carries its conversation on as
+        a background job under a new id. The job's record names the earlier session
+        until the first turn starts, which waits for a start hook that isn't `async`. A
+        copy, such as a fork or a `/branch`, starts from the same source, `fork`, and
+        names none (measured at 2.1.357)."""
         owner = self.owner()
         if "job" not in owner:
             return None

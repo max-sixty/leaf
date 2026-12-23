@@ -18,10 +18,8 @@ joins the generation the claim starts (`sessions.ensure_session`) and the input 
 on a page reaches that same turn. The agent hears only of a page whose start was
 refused, and why, and each prompt tries again while the page's service stays enabled.
 
-A session that carries on another's conversation under a new id, as one the user exits
-to the background does, takes that one's pages at its start hook (`take_moved`) and
-serves them the same way. Claude Code runs that hook before the session's first turn,
-which waits for it.
+The start hook of a session that another's conversation was moved to takes that one's
+pages first (`take_moved`).
 
 A page qualifies, whatever its service's lifetime, while its last claim names this
 session under this harness, or is a claim of another shape that the session's locator
@@ -193,12 +191,10 @@ def _claim_from(
 
 
 def take_moved(harness: Harness, started: float, directory: str | None) -> None:
-    """As a session starts, take every page of the one whose conversation its harness
-    moved into it (`Harness.moved_from`), opening no turn. The harness's word is that
-    the earlier session has ended, so this ends it where its own end hasn't reached
-    Leaf yet, and that end then finds nothing to do. Only a session with no record
-    takes them, so none does twice, as where the user has since resumed the earlier
-    one."""
+    """As a session starts, take every page of the one whose conversation was moved into
+    it (`Harness.moved_from`), opening no turn. That word also ends the earlier session,
+    whose own end may reach Leaf later. A session that has a record took them before,
+    and the user may have resumed the earlier one since."""
     if (
         session_record(harness.session) is not None
         or (moved := harness.moved_from()) is None
@@ -206,21 +202,14 @@ def take_moved(harness: Harness, started: float, directory: str | None) -> None:
     ):
         return
     holder = replace(harness, session=moved)
-    pages = [
-        Path(claim["page"])
-        for claim in claim_records(moved)
-        if claimant_matches(claim, holder)
-    ]
-    if not pages:
-        return
     end_session(moved)
     carry_on_session(over, harness.session, harness.owner())
     # Hooks named the earlier session's turns, so this one's input reaches it.
     if over["provider"]:
         record_hook_seen(harness.session)
-    for page_dir in pages:
+    for claim in claim_records(moved):
         with contextlib.suppress(Refused):
-            _claim_from(holder, page_dir, harness, started, directory)
+            _claim_from(holder, Path(claim["page"]), harness, started, directory)
 
 
 def serve_resumed(harness: Harness, started: float) -> None:

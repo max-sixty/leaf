@@ -437,10 +437,6 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["at a heading's words", "A\n\n# ▏Title", enter("Enter"), "A\n\n▏\n# Title"],
     ["at a quoted heading's", "> # ▏Title", enter("Enter"), "> ▏\n> # Title"],
     ["among a heading's words", "# Ti▏tle", enter("Enter"), "# Ti\n▏tle"],
-    // A break an agent spelled with a backslash.
-    ["below a backslash", "A\\\n▏B", enter("Enter"), "A\n\n▏B"],
-    ["at a backslash", "> A\\▏\n> B", enter("Enter"), "> A\n> ▏\n> B"],
-    ["in an item", "- A\\\n  ▏B", enter("Shift-Enter"), "- A\n  \n  ▏B"],
     ["at a heading's end", "# Title▏\n\nA", enter("Enter"), "# Title\n▏\n\nA"],
   ]) {
     const field = await checkDraftEdit(source, action, expected, name);
@@ -453,11 +449,26 @@ test("words typed where a line ends in a hard break stay on that line, with thei
   for (const [source, expected] of [
     ["Otley▏  \nLS21", "Otley, Leeds now  \nLS21"],
     ["Otley  ▏\nLS21", "Otley  , Leeds now\nLS21"],
-    ["Otley\\▏\nLS21", "Otley, Leeds now\\\nLS21"],
   ]) {
     const { text, caret } = marked(source);
     const field = await draftField(text, caret, true);
     assert.equal(field.type(", Leeds now"), expected);
+  }
+});
+
+test("a backslash a person types stays where they typed it", async () => {
+  for (const [body, key] of /** @type {const} */ ([
+    [true, "↵"],
+    [false, "⏎"],
+  ])) {
+    for (const typed of ["Look in C:\\temp\\\nThen", "Look in C:\\temp\\\n\nThen"]) {
+      const field = await draftField("", 0, body);
+      assert.equal(field.type(typed.replaceAll("\n", key)), typed);
+    }
+    for (const typed of ["C:\\temp\\new.txt", "match \\d+ twice"]) {
+      const field = await draftField("\nBelow", 0, body);
+      assert.equal(field.type(typed), `${typed}\nBelow`);
+    }
   }
 });
 
@@ -716,7 +727,6 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ["typing on a quote's gap", "> a\n>\n> b", 5, "Z", "> a\n>Z\n> b"],
     ["typing on a first, empty line", "\n", 0, "x", "x\n"],
     ["typing after a hard break at the draft's end", "A\\\n", 3, "x", "A\\\nx"],
-    ["typing past a break's backslash", "A\\\nB", 2, " x y", "A x y\\\nB"],
     ["typing before a break of two spaces", "A  \nB", 1, " x y", "A x y  \nB"],
     ["typing two spaces at a wrapped line's end", "A\nB", 1, ".  X", "A.  X\nB"],
   ]) {
@@ -744,10 +754,10 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
   const below = await draftField("```\nx\n```\nAfter.", 10, true);
   assert.equal(below.type("⌫"), "```\nx\n```\nAfter.");
   assert.equal(below.view.state.selection.main.head, 9);
-  // A pasted item after a hard break stays its list's.
+  // An item pasted into an item stays its list's.
   assert.equal(
-    (await draftField("- first\\\n  Next", 8, true)).paste("one\n- two"),
-    "- firstone\n- two\\\n  Next",
+    (await draftField("- first\n  Next", 7, true)).paste("one\n- two"),
+    "- firstone\n- two\n  Next",
   );
   // Return with a task's first words selected takes them, and its box stays with the
   // words after.
@@ -1533,8 +1543,7 @@ function checkStepInvariants({
   const ch = key.slice(5);
   const plain = was.slice(0, beforeSel.from) + ch + was.slice(beforeSel.to);
   if (key.startsWith("type:") && now !== plain) {
-    // The field may add line breaks, prefixes or escapes, and can put the
-    // character before a hard break instead of after it.
+    // The field may add line breaks, prefixes or escapes.
     const kept = was.slice(0, beforeSel.from) + was.slice(beforeSel.to);
     let matched = 0;
     for (let i = 0; i < now.length; i++) if (now[i] === kept[matched]) matched++;
@@ -1578,19 +1587,11 @@ function checkStepInvariants({
 
   const blocksAfter = renderedBlocks(now);
 
-  // R2: Plain-text semantics in the source regime (excluding settling around fences
-  // and hard breaks; `field-editor-settling.ts`).
+  // R2: Plain-text semantics in the source regime (excluding settling around
+  // fences; `field-editor-settling.ts`).
   if (info.regime === "source") {
     if (keyGroup === "type-word" && !info.selected && !info.restBlank) {
-      const lineText = before.doc.lineAt(beforeSel.head).text;
-      const maySettle =
-        info.isCodeLine ||
-        /(?:\\| {2})$/.test(lineText) ||
-        (before.doc.lineAt(beforeSel.head).number > 1 &&
-          /(?:\\| {2})$/.test(
-            before.doc.line(before.doc.lineAt(beforeSel.head).number - 1).text,
-          ));
-      if (!maySettle && now !== plain)
+      if (!info.isCodeLine && now !== plain)
         recordFailure(
           "R2 source typing",
           `${label}: expected ${JSON.stringify(plain)}, got ${JSON.stringify(now)}`,

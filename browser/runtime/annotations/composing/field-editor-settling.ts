@@ -1,8 +1,6 @@
 /* Input settling for typed, pasted and composed text in a field's editor: keeping pasted
- * lines in their containers, keeping fence marks as marks (`fenceBreak`), routing
- * words typed after a hard break's backslash before the break, and taking that
- * backslash where a line begun beside it would leave it showing (`slashBeside`). Words an input method
- * composes settle once it ends (`composed`).
+ * lines in their containers, and keeping fence marks as marks (`fenceBreak`). Words an
+ * input method composes settle once it ends (`composed`).
  *
  * Rejected for fence closing: a closing fence the message's reading finds at a line's
  * end, which leaves the next words in the code and misreads an agent's code whose line
@@ -87,31 +85,8 @@ function settled(
     : lines.compose(ChangeSet.of({ from, insert: begin ?? "\n" }, lines.newLength));
 }
 
-// The backslash of a hard break beside the caret, where a line begun would end the
-// paragraph and the backslash would show.
-const slashBeside = (state: EditorState) => {
-  const { empty, head } = state.selection.main;
-  const broken = state
-    .field(reading)
-    .placed.find(
-      ({ token, from }) =>
-        token.type === "hardbreak" &&
-        state.sliceDoc(from, from + 1) === "\\" &&
-        from < head &&
-        head <= lineParts(state, state.doc.lineAt(from + 2)).words,
-    );
-  return empty ? broken : undefined;
-};
-
 export const filter = (oneLine: () => boolean) =>
   EditorState.transactionFilter.of((tr) => {
-    // Return and Shift+Enter begin a line.
-    if (tr.annotation(Transaction.userEvent) === "input") {
-      const slash = slashBeside(tr.startState);
-      if (!slash) return tr;
-      const from = tr.changes.mapPos(slash.from, -1);
-      return [tr, { changes: { from, to: from + 1 }, sequential: true }];
-    }
     const pasted = tr.isUserEvent("input.paste");
     if (
       oneLine() ||
@@ -141,40 +116,6 @@ export const filter = (oneLine: () => boolean) =>
             },
           ]
         : [];
-    // Words put after a hard break's backslash, where the caret stands at its
-    // line's end, go before it, so the backslash stays the break it shows as. Words put
-    // after a break's two spaces stay after them, since a person can be typing two
-    // spaces between sentences there.
-    const broken = state
-      .field(reading)
-      .placed.find(
-        ({ token, from }) =>
-          token.type === "hardbreak" &&
-          state.sliceDoc(from, from + 1) === "\\" &&
-          from < start &&
-          start === state.doc.lineAt(from).to,
-      );
-    if (broken && start === end) {
-      const insert = { from: broken.from, insert: put };
-      const moved = state.update({ selection: { anchor: broken.from } });
-      return [
-        {
-          changes: insert,
-          selection: { anchor: broken.from + put.length },
-          scrollIntoView: true,
-          userEvent: pasted ? "input.paste" : "input.type",
-        },
-        ...settle(
-          settled(
-            moved.state,
-            put,
-            pasted,
-            broken.from,
-            moved.state.update({ changes: insert }).newDoc,
-          ),
-        ),
-      ];
-    }
     const changes = settle(settled(state, put, pasted, at, tr.newDoc));
     return changes.length ? [tr, ...changes] : tr;
   });

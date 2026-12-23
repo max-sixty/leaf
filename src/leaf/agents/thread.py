@@ -1336,11 +1336,11 @@ def answer_address(reference: str) -> dict:
         "one for each answer you owe"
     )
     parsed = ANSWER_REF.fullmatch(reference)
-    if parsed is None or not (page_dir := Path(unquote(parsed[1]))).is_dir():
+    if parsed is None or not (page_dir := Path(unquote(parsed[3]))).is_dir():
         raise Refused(unknown)
     acting_on(page_dir)
     events = read_events(page_dir)
-    event = next((event for event in events if event["id"] == parsed[2]), None)
+    event = next((event for event in events if event["id"] == parsed[1]), None)
     if event is None:
         raise DeliveryRefused(unknown)
     parent = (

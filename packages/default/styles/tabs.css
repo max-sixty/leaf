@@ -116,27 +116,24 @@ lf-tabs[data-lf-views] > lf-tab {
 .lf-tabstrip [role="tab"] > .lf-tab-name {
   display: inline-block;
   padding: 0 5px 2px;
-  border-block: 2px solid transparent;
+  border: 0 solid transparent;
+  border-block-width: 2px;
 }
 .lf-tabstrip .lf-tab-btn[aria-selected="true"] > .lf-tab-name {
   border-bottom-color: currentColor;
 }
 lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
   padding: 0 5px 0 3px;
-  border-block: 0;
-  border-inline-start: 2px solid transparent;
+  border-block-width: 0;
+  border-inline-start-width: 2px;
   font: var(--lf-font-title);
 }
 /* Keep selection visible independently of the focus outline, including when focus has
  * moved into the panel. System colors show a transparent rule, so an unopened name's
  * rule takes the system background. A column's rule stays visible in system colours. */
 @media (forced-colors: active) {
-  .lf-tabstrip [aria-selected="false"] > .lf-tab-name {
-    border-bottom-color: Canvas;
-  }
-  .lf-tabstrip .lf-tab-name {
-    border-top-color: Canvas;
-    border-inline-start-color: Canvas;
+  .lf-tabstrip [role="tab"] > .lf-tab-name {
+    border-color: Canvas;
   }
 }
 /* A tab whose panel holds changes the version diff marks or, while page search is open

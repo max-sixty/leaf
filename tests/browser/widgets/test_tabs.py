@@ -1872,6 +1872,13 @@ def test_page_search_marks_matching_tabs_without_moving_them(browser, serve):
     assert marks(parts_tabs) == ["active", "match"]
     assert marks(inner_tabs) == ["active", None, "match"]
     assert boxes() == at_rest
+    warn = token_colour(page, "--lf-warn")
+    expect(parts_tabs.nth(1).locator(".lf-tab-name")).to_have_css(
+        "border-left", f"2px solid {warn}"
+    )
+    expect(inner_tabs.nth(2).locator(".lf-tab-name")).to_have_css(
+        "border-top", f"2px solid {warn}"
+    )
 
     # Match 2 stays in First; match 3 opens Third and moves the active mark there.
     page.keyboard.press("Tab")

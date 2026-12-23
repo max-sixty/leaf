@@ -71,7 +71,8 @@ export const pressing = () => press;
 const held = createStateAtom(false);
 /** Whether the user is pressing, a mouse release's click included, read through `get`.
  *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
- *  iPhone sends none for a tap on plain words. */
+ *  iPhone sends none for a tap on plain words. It pauses while the pointer is over a
+ *  frame, whose document would hear the release. */
 export const pressHeld = (get          ) => get(held.atom);
 const pressReaders
 
@@ -294,6 +295,14 @@ export function startPressTracking(hooks                     ) {
       if (event.buttons || !pressHolds(event)) return;
       hooks.onCancel();
       endPress(event, false);
+    },
+    { capture: true, passive: true },
+  );
+  addEventListener(
+    "pointerover",
+    (event) => {
+      if (press && !press.released)
+        held.set(!(event.composedPath()[0] instanceof HTMLIFrameElement));
     },
     { capture: true, passive: true },
   );

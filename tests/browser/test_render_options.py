@@ -2505,6 +2505,27 @@ def test_a_press_whose_release_never_arrives_holds_no_version(browser, serve):
     wait_for_revision(page, 2)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_press_released_over_a_frame_holds_no_version(engine, request, serve):
+    source = CLICKED_OPTIONS_PAGE.replace(
+        "</h1>", '</h1><iframe title="Demo" srcdoc="<p>A demo</p>"></iframe>'
+    )
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    title = page.locator("h1").bounding_box()
+    frame = page.locator("iframe").bounding_box()
+    page.mouse.move(title["x"] + 5, title["y"] + title["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(frame["x"] + 60, frame["y"] + 60, steps=5)
+    page.mouse.up()
+    page.evaluate("() => getSelection().removeAllRanges()")
+    stamp_page(
+        serve.page_dir,
+        source.replace("</iframe>", "</iframe><p>A paragraph.</p>"),
+        "A paragraph",
+    )
+    wait_for_revision(page, 2)
+
+
 def test_a_finger_that_lifts_without_a_click_holds_no_version(browser, serve):
     source = CLICKED_OPTIONS_PAGE.replace(
         "</h1>", '</h1><input id="size" type="range" aria-label="Size">'

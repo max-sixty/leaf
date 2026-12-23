@@ -71,7 +71,7 @@ lf-playground {
   outline-offset: var(--lf-focus-ring-gap);
 }
 @container style(--lf-radio-group: 1) {
-  fieldset > label:has(> [data-lf-playground-changed]:checked:not(:focus-visible)) {
+  fieldset > label:has(> [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)) {
     z-index: 1;
     outline: 2px dotted var(--lf-accent);
   }

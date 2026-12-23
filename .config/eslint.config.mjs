@@ -1968,7 +1968,7 @@ export default [
             // A field changed since it was sent, whose own box shadow may be in use
             // (playground/defaults.css).
             '[data-lf-playground-changed]:not([type="hidden"], :focus-visible)',
-            "fieldset > label:has(> [data-lf-playground-changed]:checked:not(:focus-visible))",
+            'fieldset > label:has(> [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible))',
           ],
         },
       ],

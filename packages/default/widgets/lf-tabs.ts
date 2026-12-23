@@ -449,6 +449,7 @@ const Tab = (
     )
     .attrs({
       id: tabId(id),
+      "data-lf-carry": id,
       "aria-controls": id,
       "aria-label": face === undefined ? undefined : label,
       "aria-selected": open ? "true" : "false",

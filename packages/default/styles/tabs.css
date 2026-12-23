@@ -385,6 +385,9 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
           content: " ·" / "";
         }
       }
+      & > :is(.lf-tabbar-label, .lf-tabbar-count) {
+        unicode-bidi: plaintext;
+      }
       & > .lf-tabbar-label {
         font-weight: 500;
         color: var(--lf-ink);

@@ -69,8 +69,6 @@ import {
 
 import { onPress, pressHeld, pressing, startPressTracking } from "./press.js";
 import { userScrolls } from "../lib/scroll-range.js";
-import { browserScrolls } from "./arrivals.js";
-import { chosenSince, scrollChoices } from "./scrolling.js";
 import {
   activeIn,
   blurFocused,
@@ -1020,20 +1018,20 @@ let placeInput = "focus";
 // How many inputs have named a place, so an arrival names the place only where no
 // input followed it.
 let placeInputs = 0;
-// How many scrolls the user had chosen when focus last named the place, so whether they
-// have scrolled `box` since. The browser's scroll to a field that focus lands on off
-// screen counts too, until the user types there.
-let scrollsAtFocus = 0;
-export const scrolledSinceFocus = (box         ) =>
-  browserScrolls(box) || chosenSince(box, scrollsAtFocus);
 const namePlace = (input                     ) => {
   placeInput = input;
-  if (input === "focus") scrollsAtFocus = scrollChoices();
+  if (input === "focus") focusNamed();
   placeInputs += 1;
 };
+// The rule for whether focus is where the user is, and what hears focus name the place.
 let focusIsPlace                = () => true;
-export const declareFocusPlace = (read                     ) => {
+let focusNamed             = () => {};
+export const declareFocusPlace = (
+  read                     ,
+  named                   ,
+) => {
   focusIsPlace = read;
+  focusNamed = named;
 };
 for (const type of ["pointerdown", "wheel"])
   addEventListener(type, () => namePlace("pointer"), {

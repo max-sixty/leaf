@@ -181,7 +181,14 @@ export function focusPlace() {
     ? node
     : null;
 }
-declareFocusPlace(focusPlace);
+// Whether the user has scrolled `box` since focus last named the place. The browser's
+// scroll to a field that focus lands on off screen counts too, until they type there.
+let scrollsAtFocus = 0;
+export const scrolledSinceFocus = (box         ) =>
+  browserScrolls(box) || chosenSince(box, scrollsAtFocus);
+declareFocusPlace(focusPlace, () => {
+  scrollsAtFocus = scrollChoices();
+});
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
 // take the control out of sight or bring it back, which changes where `c` goes and
 // whether the comment box waits beside the control

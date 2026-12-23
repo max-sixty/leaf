@@ -152,10 +152,16 @@ import {
 } from "../dom/scrolling.js";
 import { runtime } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { recentPlaceInput, focused, scrolledSinceFocus } from "../dom/focus.js";
+import { recentPlaceInput, focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
-import { focusPlace, pointsAt, readingAt, readingLine } from "./user-place.js";
+import {
+  focusPlace,
+  pointsAt,
+  readingAt,
+  readingLine,
+  scrolledSinceFocus,
+} from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { union } from "../lib/rect.js";

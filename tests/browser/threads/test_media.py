@@ -1306,7 +1306,7 @@ def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):
     expect(page.locator("#opt-img")).to_have_css("cursor", "zoom-in")
     # Standalone zoomable images keep their screen-reader comment proxy button.
     expect(
-        page.locator(".lf-visual-action", has_text="Respond to img · After render")
+        page.locator(".lf-visual-action", has_text="Respond to image · After render")
     ).to_have_count(1)
 
     # Non-standalone / decorative / widget-internal images do not receive zoom-in or tabindex.

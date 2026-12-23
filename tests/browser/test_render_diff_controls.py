@@ -648,6 +648,77 @@ def test_a_phone_tells_files_apart_by_the_ends_of_their_names(browser, serve):
         assert shown == {"cut": True, "end": True}
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_phone_shows_the_part_of_a_path_that_differs(request, serve, engine):
+    """Files of one name in folders that differ above their parent read differently on a
+    phone, and so do a rename's two names, whichever end or folder tells them apart."""
+    pairs = [
+        ("lib/local_connection_adapter.py", "lib/remote_connection_adapter.py"),
+        ("lib/check_connection_adapter_1.py", "lib/check_connection_adapter_2.py"),
+        ("lib/local/connection_session.py", "lib/remote/connection_session.py"),
+    ]
+    alike = [
+        f"web/components/admin/{folder}/panels/index.ts"
+        for folder in ("dashboard", "reporting")
+    ]
+    patch = "".join(
+        f"diff --git a/{before} b/{after}\n"
+        + (
+            f"similarity index 50%\nrename from {before}\nrename to {after}\n"
+            if before != after
+            else ""
+        )
+        + f"--- a/{before}\n+++ b/{after}\n@@ -1 +1 @@\n-old\n+new\n"
+        for before, after in [*pairs, *zip(alike, alike, strict=True)]
+    )
+    url = serve(
+        leaf_page(
+            "Alike names",
+            f'<lf-diff id="patch" collapsed><pre>{escape(patch)}</pre></lf-diff>',
+        )
+    )
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}
+    )
+    page = open_page(context.browser, url, context=context)
+    page.evaluate("document.fonts.ready")
+    paths = page.locator("#patch .lf-diff-path")
+    expect(paths).to_have_count(len(pairs) + len(alike))
+    # The letters each side of a path shows whole, less one at a cut for its ellipsis.
+    shown = """(path, side) => {
+      const parts = [...path.querySelectorAll('.lf-diff-dir, .lf-diff-base')].filter(
+        part => !side || part.closest(side));
+      return parts.map(part => {
+        const box = part.getBoundingClientRect();
+        const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+        const all = [];
+        while (texts.nextNode())
+          for (let at = 0; at < texts.currentNode.length; at += 1) {
+            const ink = new Range();
+            ink.setStart(texts.currentNode, at);
+            ink.setEnd(texts.currentNode, at + 1);
+            const {left, right} = ink.getBoundingClientRect();
+            all.push([ink.toString(), left >= box.left - 0.5 && right <= box.right + 0.5]);
+          }
+        return all.filter(([, whole], at) =>
+          whole && all[at - 1]?.[1] !== false && all[at + 1]?.[1] !== false)
+          .map(([letter]) => letter).join('');
+      }).join('|');
+    }"""
+    for at, pair in enumerate(pairs):
+        before, after = (
+            paths.nth(at).evaluate(shown, side)
+            for side in (".lf-diff-source-path", ".lf-diff-destination-path")
+        )
+        assert before != after, (pair, before)
+        assert before.replace("|", "") != pair[0], "a path that fits proves nothing"
+        for name in paths.nth(at).locator(".lf-diff-base").all():
+            assert name.bounding_box()["width"] > 20, pair
+    one, other = (paths.nth(len(pairs) + at).evaluate(shown) for at in (0, 1))
+    assert one != other, one
+    assert one.endswith("|index.ts") and other.endswith("|index.ts"), (one, other)
+
+
 def test_printed_diff_rows_hold_their_whole_paths(browser, serve):
     """Paper gives no title, focus or press back to a cut path, so a printed file row
     wraps to show every folder and the whole name; the screen row still cuts them."""

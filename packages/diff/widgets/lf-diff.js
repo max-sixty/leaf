@@ -223,6 +223,8 @@ import { pierre } from "./pierre.js";
 
 
 
+/** A file with the end of its path that no other file of the source has. */
+
 
 /** A source's files, or the error that refused the whole source. */
 
@@ -394,7 +396,9 @@ function recordsOf({ value, beforeText, afterText }             )               
   if (hit) return hit;
   let records         ;
   try {
-    records = { files: sourceFiles(source) };
+    const files = sourceFiles(source);
+    const own = ownEnds(files.map(({ path }) => path));
+    records = { files: files.map((file, at) => ({ ...file, own: own[at] ?? "" })) };
   } catch (error) {
     records = { error, text: typeof source === "string" ? source : null };
   }
@@ -1998,8 +2002,23 @@ const meetRow = (event       ) => {
   if (past > 0) scrollerFor(fold).scrollBy({ top: -past, behavior: "instant" });
 };
 
+// Marks a file's conversation while the comment being written in it, or just sent, keeps
+// it at the window's foot (styles/diff-drawn.css). A press that enters one from outside
+// takes the mark away before focus lands, so what it aims at stays under the pointer.
+const answering = ({ type, target }       ) => {
+  if (!(target instanceof Element)) return;
+  const outlet = target.closest(".lf-diff-file-thread-outlet");
+  if (!outlet) return;
+  const was = outlet.classList.contains("lf-diff-answering");
+  const is =
+    type === "pointerdown"
+      ? was && outlet.matches(":focus-within")
+      : was || target.closest("[data-lf-anchored-comment-box-row]") !== null;
+  if (is !== was) outlet.classList.toggle("lf-diff-answering", is);
+};
+
 // What the files' box hears for as long as it stands: find-in-page reveals, presses on a
-// file's row and lazy path tooltips. What a datum is called and what stands for one not
+// file's row, a file's conversation taking focus and lazy path tooltips. What a datum is called and what stands for one not
 // drawn are the module's (`datumLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a
@@ -2044,6 +2063,8 @@ const Connect = Mount.makeStream(
         };
         body.addEventListener("beforematch", matched);
         body.addEventListener("click", meetRow);
+        body.addEventListener("focusin", answering);
+        body.addEventListener("pointerdown", answering);
         body.addEventListener("pointerenter", entered, {
           capture: true,
           passive: true,
@@ -2083,6 +2104,8 @@ const Connect = Mount.makeStream(
             stopStanding();
             body.removeEventListener("beforematch", matched);
             body.removeEventListener("click", meetRow);
+            body.removeEventListener("focusin", answering);
+            body.removeEventListener("pointerdown", answering);
             body.removeEventListener("pointerenter", entered, true);
           }),
         );
@@ -2176,44 +2199,82 @@ const Tell = Mount.makeStream(
 // The view
 // ---------------------------------------------------------------------------
 
-// A path separates ancestors, the immediate parent, and the basename. A narrow row
-// elides ancestors first so repeated basenames keep their distinguishing parent; a
-// rename shares the space between both basenames before folders (styles/diff-drawn.css).
+// The shortest run of its last folders and name that each path has and no other does.
+function ownEnds(paths                   ) {
+  const ends = (path        ) => {
+    const parts = path.split("/");
+    return parts.map((_, at) => parts.slice(-1 - at).join("/"));
+  };
+  const counts = new Map                ();
+  for (const end of paths.flatMap(ends)) counts.set(end, (counts.get(end) ?? 0) + 1);
+  return paths.map((path) => ends(path).find((end) => counts.get(end) === 1) ?? path);
+}
+
+const basename = (path        ) => path.slice(path.lastIndexOf("/") + 1);
+
+// Whether two names read more alike from their ends than from their starts.
+function endAlike(one        , other        ) {
+  const shared = (from          , to          ) =>
+    [...from, ""].findIndex((letter, at) => letter !== to[at]);
+  return (
+    shared([...one].reverse(), [...other].reverse()) > shared([...one], [...other])
+  );
+}
+
+// A path separates ancestors, the folders that tell it from the paths beside it (at
+// least its parent), and the basename. A narrow row elides ancestors first so repeated
+// basenames keep what distinguishes them; a rename shares the space between both
+// basenames, and the folders where the basenames are one, before its other folders
+// (styles/diff-drawn.css).
 // Where a path wraps, as in a rename's row, it breaks after its slashes before
 // anywhere else: with no break in it but the one the stylesheet forces, a narrow row
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
 // opportunity.
-function pathParts(h   , path        ) {
-  const slash = () => h.wbr.class("lf-diff-break");
-  const parts = path.split("/");
-  const base = parts.pop() ?? "";
-  const parent = parts.pop();
-  return [
-    parts.length
+function pathParts(h   , path        , own        , cutsEnd = false) {
+  const name = basename(path);
+  const folders = path.slice(0, path.length - name.length);
+  const parent = folders.slice(0, -1).lastIndexOf("/") + 1;
+  const kept = Math.min(parent, path.length - own.length);
+  const dirs = (text        , kind        ) =>
+    text
       ? h.span
-          .class("lf-diff-dir lf-diff-dir-ancestor")
-          .children(parts.flatMap((part) => [`${part}/`, slash()]))
-      : null,
-    parent !== undefined
-      ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
-      : null,
-    parent !== undefined ? slash() : null,
-    h.span.class("lf-diff-base").children(h.bdi.attr("dir", "ltr").children(base)),
+          .class(`lf-diff-dir ${kind}`)
+          .children(
+            text.split(/(?<=\/)/).flatMap((dir) => [dir, h.wbr.class("lf-diff-break")]),
+          )
+      : null;
+  return [
+    dirs(folders.slice(0, kept), "lf-diff-dir-ancestor"),
+    dirs(
+      folders.slice(kept),
+      `lf-diff-dir-parent${own.length > name.length ? " lf-diff-dir-own" : ""}`,
+    ),
+    h.span
+      .class("lf-diff-base")
+      .attr("dir", cutsEnd ? "ltr" : undefined)
+      .children(h.bdi.attr("dir", "ltr").children(name)),
   ];
 }
 
-function filePath(h   , { path, previousPath }             ) {
+function filePath(h   , { path, previousPath }             , own        ) {
+  const [before = "", after = ""] = previousPath ? ownEnds([previousPath, path]) : [];
+  const cutsEnd =
+    previousPath !== undefined && endAlike(basename(previousPath), basename(path));
   return h.span
     .key(JSON.stringify([path, previousPath ?? null]))
     .class("lf-diff-path")
     .children(
       previousPath
         ? [
-            h.span.class("lf-diff-source-path").children(pathParts(h, previousPath)),
+            h.span
+              .class("lf-diff-source-path")
+              .children(pathParts(h, previousPath, before, cutsEnd)),
             h.span.class("lf-diff-arrow").children(" → "),
-            h.span.class("lf-diff-destination-path").children(pathParts(h, path)),
+            h.span
+              .class("lf-diff-destination-path")
+              .children(pathParts(h, path, after, cutsEnd)),
           ]
-        : pathParts(h, path || UNNAMED),
+        : pathParts(h, path || UNNAMED, own),
     );
 }
 
@@ -2563,7 +2624,7 @@ function fileEntry(h   , props           ) {
     footNotes,
     children,
   } = props;
-  const { path } = source;
+  const { path, own } = source;
   const summary              = "file" in source ? source.file.record : { path };
   const verified = error === null;
   const head = datumMarks(
@@ -2587,7 +2648,7 @@ function fileEntry(h   , props           ) {
             .class("lf-diff-head lf-disclosure-marker")
             .attrs(head)
             .children(
-              filePath(h, counted ? summary : { path }),
+              filePath(h, counted ? summary : { path }, own),
               counted ? fileStat(h, summary) : null,
             ),
           // Header counts and the short operation keep their columns. Longer mode and
@@ -2633,7 +2694,7 @@ function fileEntry(h   , props           ) {
         .attr("data-lf-gen", "1")
         .attrs(head)
         .children(
-          filePath(h, summary),
+          filePath(h, summary, own),
           h.span.class("lf-diff-stat").children(metadataWords(summary)),
         );
   return (

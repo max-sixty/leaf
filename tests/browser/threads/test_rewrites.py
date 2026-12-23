@@ -23,6 +23,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    panel_control,
     resized,
     rgb_pixel,
     round_trip,
@@ -2178,3 +2179,26 @@ def test_mod_s_saves_a_message_edit(browser, serve):
     expect(message.locator(".lf-msg-text")).to_have_text(
         "Fit the south bracket instead."
     )
+
+
+def test_undo_on_a_phone_reopens_a_thread_resolved_after_a_discarded_rewrite(
+    webkit_browser, iphone, serve
+):
+    """WebKit keeps the removed rewrite's caret at an offset its emptied container no
+    longer has, and reading that caret as a range throws."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Is seven years right?")
+    page = open_page(webkit_browser, url, context=iphone)
+    thread = open_panel_thread(page, root, touch=True)
+    message = thread.locator(".lf-msg").first
+    message.get_by_role("button", name="Edit message").tap()
+    expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    page.keyboard.type("Or eight? ")
+    message.get_by_role("button", name="Discard").tap()
+    expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    with sending(page, "the resolution"):
+        page.get_by_role("button", name="Resolve thread").tap()
+    with sending(page, "the withdrawal"):
+        panel_control(page, "command:history.undo").tap()
+    expect(thread).to_be_visible()
+    expect(page.get_by_role("button", name="Resolve thread")).to_be_visible()

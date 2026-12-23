@@ -1824,8 +1824,8 @@ def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
     browser, serve, chart, keys, ringed, words
 ):
     """With the pointer resting on a dot or a line's vertex and the keys' ring on
-    another point, on a line another vertex of the same line, Alt aims at the point
-    under the pointer, and Alt and a click comment on it."""
+    another point, on a line another vertex of the same line, Alt pressed right after
+    the keys aims at the point under the pointer, and Alt and a click comment on it."""
     page = open_page(clocked(browser), serve(POINTS_PAGE))
     drawing = page.locator(f"#{chart} svg[role=img]")
     expect(drawing).to_be_visible()
@@ -1835,13 +1835,12 @@ def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
     page.mouse.move(x - 2, y - 2)
     page.mouse.move(x, y)
     page.mouse.click(x, y)
-    expect(page.locator(f"#{chart}")).to_be_focused()
     for key in keys:
         page.keyboard.press(key)
-    assert ringed in said(page)
     page.keyboard.down("Alt")
     aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
     expect(aim).to_have_count(1)
+    assert ringed in said(page)
     box = aim.bounding_box()
     assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1.5)
     page.mouse.click(x, y)

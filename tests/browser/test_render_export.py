@@ -743,7 +743,7 @@ const sought = new Promise((resolve) => {
   }, true);
 });
 const start = () => {
-  const time = document.querySelector("#study input[name=time]");
+  const time = document.querySelector("#study input[type=range]");
   if (!time || document.querySelector("#study video").readyState < 2)
     return requestAnimationFrame(start);
   time.value = 5000;

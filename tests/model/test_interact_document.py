@@ -4873,7 +4873,7 @@ def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
         )
         assert covered == checked
         gained = [f.values["lines"] for f in noted if f.code == "new-words"]
-        return covered, sum(gained, [])
+        return covered, [line for lines in gained for line in lines]
 
     write = _decided(page_dir, "Ship the flag dark.")
     write("Ship it to everyone.")

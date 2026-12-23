@@ -235,36 +235,17 @@ class Drawing(NamedTuple):
     when: str
 
 
-def drawn_part(element: str, part: str, drawing: Drawing) -> Finding | None:
-    """What `drawing` says of a thread on `part` in the visual `element`, whose
-    declaration admits the id (`capture_anchor`), as the browser resolves its anchor
-    (`resolveAnchor`): the note to give beside the thread, or None.
-
-    - The visual drew the part: None.
-    - It didn't, and the page puts the thread on the whole visual until the visual
-      draws the part (`whole`): a note naming the parts it drew, or None where it
-      lists no parts, as a chart lists none of the points it finds by id when asked,
-      since there is no list to offer.
-    - It didn't, and the page would show the thread nowhere: a ValueError naming the
-      parts it drew and the way to put the thread on the whole visual, which every
-      visual takes, so the agent can always post.
-    - No drawing read the visual: a note saying the part went unchecked."""
+def drawn_part(element: str, part: str, drawing: Drawing) -> None:
+    """Refuse a thread on `part` in the visual `element`, whose declaration admits the
+    id (`capture_anchor`), where `drawing` says the page would show it nowhere: the
+    visual didn't draw the part and doesn't put such a thread on the whole visual
+    (`whole`) until it does. The ValueError names the parts it drew and the way to put
+    the thread on the whole visual, which every visual takes, so the agent can always
+    post."""
     visual = (drawing.visuals or {}).get(element)
-    if visual is None:
-        return Finding("unchecked-part", values={"element": element, "part": part})
+    if visual is None or not _shown_nowhere(part, visual):
+        return
     drew = _drew(visual)
-    if part in drew or (visual["whole"] and not drew):
-        return None
-    if visual["whole"]:
-        return Finding(
-            "part-on-whole",
-            values={
-                "element": element,
-                "part": part,
-                "when": drawing.when,
-                "drew": drew,
-            },
-        )
     named = (
         f"it drew {', '.join(drew)}. Name one of those, or leave"
         if drew

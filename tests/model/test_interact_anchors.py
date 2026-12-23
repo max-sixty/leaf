@@ -705,9 +705,7 @@ CHECKED = "when the page was last checked"
             [BOX_A],
             True,
             "node:C",
-            "#flow drew no part 'node:C' when the page was last checked, so the"
-            " thread stands on the whole visual until the visual draws that part; it"
-            " drew node:A",
+            None,
             id="on-the-whole",
         ),
         pytest.param([], True, "node:C", None, id="lists-none-and-finds-by-id"),
@@ -736,26 +734,21 @@ def test_a_part_is_judged_by_where_the_page_would_show_its_thread(
 ):
     """A part the visual drew takes the thread. One it didn't takes it where the page
     would show it: on the whole visual, for a visual that draws a part on request or
-    once it can (`whole`), with a note naming the parts it drew, or without one where
-    it lists none, as a chart lists none of the points it finds by id; and nowhere,
-    for any other visual, so the part is refused with the way to put the thread on the
-    whole visual."""
+    once it can (`whole`); and nowhere, for any other visual, so the part is refused
+    with the way to put the thread on the whole visual."""
     drawing = Drawing({"flow": {"parts": parts, "whole": whole}}, CHECKED)
     try:
-        found = drawn_part("flow", part, drawing)
+        drawn_part("flow", part, drawing)
+        outcome = None
     except ValueError as refusal:
         outcome = f"refused: {refusal}"
-    else:
-        outcome = None if found is None else str(found)
     assert outcome == said
 
 
-def test_a_part_no_browser_could_check_is_taken_with_a_note(
-    page_dir, monkeypatch, tmp_path
-):
+def test_a_part_no_browser_could_check_is_taken(page_dir, monkeypatch, tmp_path):
     """Where no render check has read the version the page shows, `--part` draws the
     page to see what its visual draws. Where no browser can, the command takes any part
-    the visual declares, which it may draw, and says it didn't check it."""
+    the visual declares, which it may draw."""
     for variable in browser_model.VARIABLES:
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv(browser_model.VARIABLE, str(tmp_path / "not-a-browser"))
@@ -766,9 +759,7 @@ def test_a_part_no_browser_could_check_is_taken_with_a_note(
     unchecked = comment(
         page_dir, "--element", "flow", "--part", "node:C", "--text", "x"
     )
-    assert noted(unchecked) == [
-        "Leaf couldn't read what #flow draws, so it didn't check part 'node:C'"
-    ]
+    assert noted(unchecked) == []
     assert json.loads(unchecked.output)["anchor"] == {
         "element": "flow",
         "part": "node:C",

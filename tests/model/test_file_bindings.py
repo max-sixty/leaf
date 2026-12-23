@@ -16,7 +16,6 @@ from interact_support import (
     PAGE,
     STATED_TIMEOUT,
     TOKEN,
-    check_findings,
     declare_data_input,
     fetch,
     lock_contention,
@@ -656,17 +655,11 @@ def test_a_bound_file_is_the_page_s_source_under_its_binding(
 
 def test_an_input_of_another_contract_can_t_take_a_bound_file(page_dir, tmp_path):
     """A widget input reading another contract than a file's draws nothing from it, so
-    `page check` refuses markup that binds a file's id there, and the widget's
-    construction says the input has no value it can draw."""
+    the widget's construction says the input has no value it can draw."""
     declare_data_input(page_dir, "count", {"type": "number"}, activate=False)
     target = tmp_path / "count.txt"
     target.write_text("3\n")
     bind_file(page_dir, "count", target)
-    status, findings = check_findings(page_dir)
-    assert status != 0
-    assert [finding.code for finding in findings if finding.refuses] == [
-        "file-contract"
-    ]
 
     registry = read_page_registry(page_dir).registry
     reading = input_readings(

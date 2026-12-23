@@ -19,10 +19,20 @@ each of the other things two setups can both write:
   checkouts' installs run beside it.
 """
 
+import hashlib
+import io
+import json
 import os
+import platform
+import re
 import shlex
 import subprocess
 import sys
+import tarfile
+import tempfile
+from importlib.metadata import version
+from pathlib import Path
+from urllib.request import Request, urlopen
 
 import click
 
@@ -50,6 +60,48 @@ def install_system_packages() -> None:
     # (`leaf_dev.sandbox.linux_sandbox`).
     privilege = () if os.geteuid() == 0 else ("sudo",)
     run(*privilege, "apt-get", "install", "-y", "fonts-dejavu", "bubblewrap")
+
+
+def fetch_image(path: str) -> bytes:
+    url = f"https://mcr.microsoft.com/v2/playwright/{path}"
+    kinds = "index.v1+json", "manifest.v1+json"
+    accept = ", ".join(f"application/vnd.oci.image.{kind}" for kind in kinds)
+    with urlopen(Request(url, headers={"Accept": accept})) as answer:
+        return answer.read()
+
+
+def install_browsers_from_image() -> None:
+    """Put the browsers of Playwright's own container image where Playwright looks for
+    them. A network that refuses Playwright's download host may allow Microsoft's
+    container registry."""
+    plan = subprocess.check_output(
+        (*PLAYWRIGHT, "install", "--dry-run", *BROWSERS), cwd=ROOT, text=True
+    )
+    installed = Path(re.findall(r"Install location: +(.+)", plan)[0]).parent
+    release = platform.freedesktop_os_release().get("VERSION_CODENAME")
+    tag = f"v{version('playwright')}-{release}"
+    click.echo(f"Fetching the browsers from mcr.microsoft.com/playwright:{tag}")
+    machine = subprocess.check_output(("dpkg", "--print-architecture"), text=True)
+    [manifest] = (
+        image["digest"]
+        for image in json.loads(fetch_image(f"manifests/{tag}"))["manifests"]
+        if image["platform"]["architecture"] == machine.strip()
+    )
+    # The image's last layers hold one browser each.
+    layers = json.loads(fetch_image(f"manifests/{manifest}"))["layers"]
+    installed.mkdir(parents=True, exist_ok=True)
+    for layer in layers[-len(BROWSERS) :]:
+        blob = fetch_image(f"blobs/{layer['digest']}")
+        if f"sha256:{hashlib.sha256(blob).hexdigest()}" != layer["digest"]:
+            raise OSError(f"{layer['digest']} arrived with another checksum")
+        # A browser's completion marker unpacks before its files, so each moves into
+        # place whole.
+        with tempfile.TemporaryDirectory(dir=installed) as raw:
+            with tarfile.open(fileobj=io.BytesIO(blob)) as archive:
+                archive.extractall(raw, filter="data")
+            for browser in Path(raw, "ms-playwright").glob("*-*"):
+                if not (installed / browser.name).exists():
+                    browser.rename(installed / browser.name)
 
 
 @click.command()
@@ -83,6 +135,14 @@ def setup() -> None:
                 for browser in (*BROWSERS, "chrome")
                 if run(*install, browser, check=False)
             ]
+            if sys.platform == "linux" and not set(BROWSERS).isdisjoint(missing):
+                try:
+                    install_browsers_from_image()
+                except OSError as error:
+                    click.echo(f"Playwright's container image didn't serve: {error}")
+                missing = [
+                    browser for browser in missing if run(*install, browser, check=False)
+                ]
         if missing:
             raise click.ClickException(
                 f"Playwright could not install {', '.join(missing)}. Its output above "

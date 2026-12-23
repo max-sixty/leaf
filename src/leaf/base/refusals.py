@@ -63,8 +63,9 @@ class PageUnreadable(Refused):
             "The next hook after the repair hands over what the user said there."
             if damaged
             else "If an earlier Leaf wrote the page, make it again at the address the "
-            f"user has, restating what its log leaves open. Move {page_dir} to an unused "
-            f"name, which ends its server. Write the page at {page_dir}, with the old "
+            "user has, carrying over what they decided and what is still open. Move "
+            f"{page_dir} to an unused name, which ends its server. Write the page at "
+            f"{page_dir}, with the old "
             "`drafts@*.json` copied in, since it holds words the user hasn't sent. Then "
             f"run `leaf server start {page_dir} --port PORT`, with the port in the old "
             "`service@*.json`."

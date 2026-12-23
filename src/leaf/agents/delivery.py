@@ -494,7 +494,6 @@ def read_batch(page: PageTransaction, named: list[dict]) -> dict:
         replaced = [event["id"] for event in named if event["id"] not in read]
         events = sorted(read.values(), key=itemgetter("seq"))
         return {
-            "page": str(page.page_dir),
             **({"replaced": replaced} if replaced else {}),
             **batch_data(page.page_dir, page, events, work=work),
         }

@@ -286,7 +286,7 @@ class PageStateService:
                 None
                 if context.active is None
                 else view_revision
-                if view_revision is not None
+                if view_revision in context.revisions
                 else context.active["revision"]
             )
             state = {

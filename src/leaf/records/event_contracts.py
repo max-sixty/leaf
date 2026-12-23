@@ -19,6 +19,7 @@ from leaf.log.action_words import described, element_names, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
+    logged_ids,
     matching_attempt,
     new_event_id,
 )
@@ -963,6 +964,28 @@ def voiced(event: dict) -> dict:
     return {"kind": event["kind"], "author": "agent", **message_identity(), **event}
 
 
+def on_this_page(page: OpenTransaction, event: dict) -> dict:
+    """What the user said, as this page can hold it.
+
+    A page can be made again at the address of one before it, as an agent makes one
+    this Leaf can't read and as a leaf.page release that starts visitors' copies again
+    does, while a tab still shows the one before. That tab names a revision this page
+    never had, and its thread may be in the log left behind. Words stand whichever page
+    they were written on, so they are read on the newest revision, and a reply to a
+    message this log never held is a comment on the page. A widget's act is refused as
+    any on an unknown revision is, since what it chose may mean something else here."""
+    if event["author"] != "user" or event["kind"] not in kinds_declaring("message"):
+        return event
+    revisions = PageView(page.page_dir).revisions
+    if revisions and event.get("revision", revisions[-1]) not in revisions:
+        event = {**event, "revision": revisions[-1]}
+    worded_reply = event["kind"] == "reply" and "text" in event
+    if worded_reply and event["parent"] not in logged_ids(page.events):
+        event = {key: value for key, value in event.items() if key != "parent"}
+        event["kind"] = "comment"
+    return event
+
+
 def append_admitted(page: OpenTransaction, event: dict) -> tuple[dict, bool]:
     """Admit one event and append it, under the page transaction's log lease; the
     record, and whether this call appended it.
@@ -973,9 +996,9 @@ def append_admitted(page: OpenTransaction, event: dict) -> tuple[dict, bool]:
     finding that says what to do about it, which the CLI presents as an error and the browser
     endpoint answers as a final 400. An `attempt` the log already holds returns that record unappended,
     or raises `AttemptConflict` when it names another payload. The event speaks in
-    its writer's voice (`voiced`).
+    its writer's voice (`voiced`), and is read on this page (`on_this_page`).
     """
-    event = voiced(event)
+    event = on_this_page(page, voiced(event))
     # Ahead of the gates, not only ahead of the write: a retry asks for the event
     # its attempt already carried, and the page it was admitted against may since
     # have moved past admitting it. Content and time play no part: an intentional

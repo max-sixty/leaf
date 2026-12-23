@@ -98,7 +98,7 @@ test("a merge keeps every sentence the user changed and takes the other writer's
   const out = was.replace("We put in a board. ", "");
   const change = (/** @type {string} */ from, /** @type {string} */ to) =>
     was.replace(from, to);
-  for (const [name, own, now, merged] of [
+  for (const [name, own, now, merged, began = was] of [
     ["the user changed nothing", was, out, out],
     ["the other changed nothing", out, was, out],
     ["both made the same change", out, out, out],
@@ -125,6 +125,19 @@ test("a merge keeps every sentence the user changed and takes the other writer's
       change("a board", "a new board"),
       "Hi all,\n\nJo",
       change("a board", "a new board"),
+    ],
+    [
+      "a sentence moved that the user changed",
+      change("a board", "a new board"),
+      "We put in a board.\n\nHi all,\n\nPrices go up. See you soon.\n\nJo",
+      change("a board", "a new board"),
+    ],
+    [
+      "a list turned round where the user changed one item",
+      "- One\n- Two\n- Mine",
+      "- Three\n- Two\n- One",
+      "- One\n- Two\n- Mine",
+      "- One\n- Two\n- Three",
     ],
     [
       "a sentence out that the user changed",
@@ -158,5 +171,5 @@ test("a merge keeps every sentence the user changed and takes the other writer's
       `${was}\n- 100 chairs\n- 10`,
     ],
   ])
-    assert.equal(mergeSentences(was, own, now), merged, name);
+    assert.equal(mergeSentences(began, own, now), merged, name);
 });

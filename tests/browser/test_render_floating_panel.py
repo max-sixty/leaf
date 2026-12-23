@@ -2180,8 +2180,7 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
 
 def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     """A thread resolved elsewhere while Threads stands with Resolved folded keeps its
-    row in place behind the notice, with Open's band counting it out as the tab does,
-    and Enter on the notice unfolds Resolved, where the row now stands, and lands on
+    row in place behind the notice, while the tab counts it out, and Enter on the notice unfolds Resolved, where the row now stands, and lands on
     it."""
     url = serve(LONG_PAGE, comments=2)
     settling = panel_comment(serve.page_dir, "Is the opening right?", {"element": "p0"})
@@ -2199,8 +2198,8 @@ def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     told(page)
     expect_preview_words(notice, "1 thread resolved")
     expect(row).to_be_visible()
-    expect(view.locator(".lf-rows-group > .lf-rows-head")).to_have_text(
-        [re.compile(r"^\s*Open\s*2\s*$")]
+    expect(page.locator(".lf-fp-filters button", has_text="Threads")).to_have_text(
+        "Threads 2"
     )
 
     notice.focus()
@@ -3557,9 +3556,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     peek = page.locator(PREVIEW)
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator(".lf-fp-field")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^No agent; answers saved\b")
-    )
+    expect(field(page)).to_have_attribute("placeholder", re.compile(r"^No agent\b"))
     assert seat.get_attribute("title") is None
     leaf.hover()
     expect(peek.locator(".lf-preview-word")).to_have_text("Menu")
@@ -3591,7 +3588,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     panel_settled(page, open=False)
     leaf.hover()
     expect(peek).to_be_visible()
-    expect(peek).to_contain_text("No agent is on this page.")
+    expect(peek).to_contain_text("No agent. Answers and comments are saved.")
     leaf.click()
     expect(peek).to_be_hidden()
     panel_settled(page, open=False)
@@ -5138,8 +5135,8 @@ def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, se
     # A question about one the page asks shares its row, which stands under the goal.
     expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
-            re.compile(r"^\s*Ship the migration\s*1\s*$"),
-            re.compile(r"^\s*Not in the plan\s*1\s*$"),
+            re.compile(r"^\s*Ship the migration\s*$"),
+            re.compile(r"^\s*Not in the plan\s*$"),
         ]
     )
 
@@ -5151,15 +5148,14 @@ def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, se
     expect(view.locator(".lf-fp-on-line .lf-fp-label")).to_have_text(["Write the note"])
     expect(view.locator(".lf-fp-latest")).to_contain_text("In the changelog")
     # A finished goal is among what the agent has done rather than in the plan.
-    outline = view.get_by_role(
-        "button", name=re.compile(r"^Plan · Ship the migration(?! · )")
-    )
-    expect(outline).to_contain_text("1 of 3")
+    outline = view.locator(".lf-fp-settled", has_text="Plan")
+    expect(outline).to_have_text(re.compile(r"^\s*Plan · Ship the migration\s*1 of 3$"))
     expect(outline).to_have_attribute("aria-expanded", "false")
     expect(view.locator(".lf-fp-on-line")).to_be_focused()
     page.keyboard.press("ArrowUp")
     expect(outline).to_be_focused()
     page.keyboard.press("Enter")
+    expect(outline).to_have_text(re.compile(r"^\s*Plan$"))
     expect(page.locator(".lf-fp-plan-goal")).to_have_text(
         re.compile(r"Ship the migration\s*1 of 3")
     )
@@ -5276,11 +5272,11 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     show_done(page)
     expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
-            re.compile(r"^\s*Running\s*1\s*$"),
-            re.compile(r"^\s*Stalled\s*1\s*$"),
-            re.compile(r"^\s*Up next\s*1\s*$"),
-            re.compile(r"^\s*Later\s*1\s*$"),
-            re.compile(r"^\s*On hold\s*1\s*$"),
+            re.compile(r"^\s*Running\s*$"),
+            re.compile(r"^\s*Stalled\s*$"),
+            re.compile(r"^\s*Up next\s*$"),
+            re.compile(r"^\s*Later\s*$"),
+            re.compile(r"^\s*On hold\s*$"),
             re.compile(r"^\s*Done\s*1\s*$"),
         ]
     )
@@ -5397,7 +5393,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     # listener hears the name and the note as two words, the note once.
     expect(view.locator(".lf-fp-note")).to_have_text(["two", "t"])
     first = view.locator(".lf-fp-version .lf-fp-item").first
-    expect(first).to_have_accessible_name("v2 (latest version) two")
+    expect(first).to_have_accessible_name("v2 (latest) two")
     expect(first).to_have_accessible_description("")
     # Opened by its key, the view stands on the version the page shows, the tab's v1,
     # wherever pressed; its list is one stop for Tab, which the arrows walk.
@@ -6222,7 +6218,7 @@ def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
     expect(found).to_have_count(1)
     expect(found).to_contain_text("tightened")
     expect(found).to_contain_text("Version")
-    expect(menu.get_by_text("No row, thread or version matches.")).to_have_count(0)
+    expect(menu.get_by_text("Nothing matches.")).to_have_count(0)
     search.fill("v1")
     expect(found).to_have_count(1)
     found.click()
@@ -6857,7 +6853,7 @@ def test_a_page_comment_sent_before_the_first_reading_stands_in_the_panel(
     open_threads(page)
     threads = page.locator(panel_view("threads"))
     expect(threads.locator(".lf-fp-thread")).to_have_text([re.compile(words)])
-    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading current threads…")
+    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading threads…")
 
     page.locator(".lf-fp-close").click()
     expect(page.locator(".lf-fp-view")).to_have_count(0)

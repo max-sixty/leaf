@@ -45,6 +45,7 @@ from leaf_dev.browser import (
     PANEL_THREAD,
     on_tab,
 )
+from leaf_dev.example_data import named_source
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -572,6 +573,28 @@ def test_a_reload_keeps_the_line_read_by_its_words_where_the_window_narrowed(
     # A raw offset would land hundreds of pixels away once the paragraphs above wrap
     # onto twice the lines; the words come back within a line of where they stood.
     assert abs(lead.evaluate("el => el.getBoundingClientRect().top") - top) <= 40
+
+
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+def test_a_reload_keeps_the_place_while_a_comparison_below_takes_its_size(
+    request, serve, engine
+):
+    """The release notes hold a before and after picture, whose panes take their size
+    once the page has put the reader back where they were."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(named_source("release-notes"))
+    )
+    page.evaluate("scrollTo({top: 300, behavior: 'instant'})")
+    scroll_settled(page)
+    page.wait_for_function("navigation.transition === null")
+    page.reload()
+    wait_until_ready(page)
+    page.wait_for_function(
+        "[...document.querySelectorAll('lf-shot img')].every((img) => img.complete)"
+    )
+    rendered(page)
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(300, abs=2)
 
 
 # A page whose margin holds a suggestion's Accept and threads' markers, far enough down

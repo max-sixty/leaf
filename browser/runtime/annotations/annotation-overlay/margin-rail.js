@@ -1025,8 +1025,7 @@ export function createMarginRail            (host                      ) {
             .attrs({
               class: "lf-margin-toolbar",
               role: "group",
-              "aria-label":
-                "Changes, threads, items on me, delivery status, and activity",
+              "aria-label": "Marks",
             })
             .children(root, fresh),
           panes,

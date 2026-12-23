@@ -3490,11 +3490,10 @@ flowchart TD
                     <td>Still queued two minutes after the user sent it.</td>
                   </tr>
                   <tr id="stages-unheld">
-                    <th scope="row"><em>No agent; saved</em></th>
+                    <th scope="row"><em>No agent</em></th>
                     <td>
                       No session holds the page, so no agent picks the update up until a
-                      session claims it. Until the page’s log has the update, the label
-                      reads <em>No agent</em>.
+                      session claims it.
                     </td>
                   </tr>
                   <tr id="stages-unsent">
@@ -3575,8 +3574,8 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent and its answers are saved, active work is working, a silent turn is last checked in, available input is awaits, stalled input is not answering, otherwise the agent is away.
-  Owner["No live session&lt;br/&gt;Status: No agent; answers saved"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent, active work is working, a silent turn is last checked in, available input is awaits, stalled input is not answering, otherwise the agent is away.
+  Owner["No live session&lt;br/&gt;Status: No agent"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
   Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Last checked in"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Not answering"]
@@ -3698,12 +3697,11 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-unheld">
-                    <th scope="row">No agent; answers saved</th>
+                    <th scope="row">No agent</th>
                     <td>
                       No session holds the page (its session ended, closed the page, or
                       never connected); another session can claim it. Its status turns
-                      amber once an update waits for an answer, and reads
-                      <em>No agent</em> while the tab is still sending one.
+                      amber once an update waits for an answer.
                     </td>
                   </tr>
                   <tr id="updates-reading-offline">

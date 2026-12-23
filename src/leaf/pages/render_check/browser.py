@@ -19,8 +19,6 @@ its own.
 import contextlib
 import os
 import shutil
-import signal
-import subprocess
 from pathlib import Path
 
 from leaf.base.machine import sandbox_remedy
@@ -95,29 +93,24 @@ def end_browser(browser) -> None:
     """End a browser that `launch_browser` launched, and remove the files it kept.
 
     Chrome is killed rather than asked to close, which can take many seconds on a busy
-    Mac. Nothing is lost, since Playwright made its profile for this launch and removes
-    it once the browser has gone. Chrome reports its own process id, and where
-    `LEAF_BROWSER_EXECUTABLE` runs Chrome in a container that id belongs to some other
-    process on this machine. So Leaf kills only a process whose command line names this
-    launch's profile. In every other case `close` ends the browser."""
-    if browser.browser_type.name == "chromium":
+    Mac. Nothing is lost, since Playwright made its profile for this launch. Playwright's
+    own kill, an internal call, ends the processes it launched and returns once it has
+    removed the folders it made for them. A kill from outside Playwright lets `close`
+    return before that removal ends, and Playwright's driver then stops with a folder
+    left behind. In every other case `close` ends the browser."""
+    if browser.browser_type.name == "chromium" and browser.is_connected():
+        kept = None
         with contextlib.suppress(Exception):
             session = browser.new_browser_cdp_session()
             launched = session.send("SystemInfo.getInfo")["commandLine"]
             _, _, given = launched.partition("--user-data-dir=")
-            profile = Path(given.partition(" --")[0])
-            processes = session.send("SystemInfo.getProcessInfo")["processInfo"]
-            [pid] = [found["id"] for found in processes if found["type"] == "browser"]
-            named = ["ps", "-ww", "-o", "command=", "-p", str(pid)]
-            running = subprocess.run(named, capture_output=True, text=True).stdout
-            if profile.name and profile.name in running:
-                # Chrome keeps the socket this links to in a temporary folder that it
-                # removes only when it closes itself.
-                socket = profile / "SingletonSocket"
-                kept = socket.resolve().parent if socket.is_symlink() else None
-                os.kill(pid, signal.SIGKILL)
-                if kept:
-                    shutil.rmtree(kept, ignore_errors=True)
+            # Chrome keeps the socket this links to in a temporary folder that it
+            # removes only when it closes itself.
+            socket = Path(given.partition(" --")[0]) / "SingletonSocket"
+            kept = socket.resolve().parent if socket.is_symlink() else None
+        browser._sync(browser._impl_obj._channel.killForTests())
+        if kept:
+            shutil.rmtree(kept, ignore_errors=True)
     browser.close()
 
 

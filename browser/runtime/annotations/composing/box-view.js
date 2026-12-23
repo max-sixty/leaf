@@ -434,7 +434,6 @@ const optionKeys = (h   , reactions                      ) => {
           {
             command: "reaction.open",
             keys: ["e"],
-            description: "On the selection or the focused item",
             title: "reactions",
             does: "runs"         ,
           },
@@ -511,9 +510,7 @@ const field = (
       label: open.label ? `Comment on ${open.label}` : "Comment",
       hint: open.hint,
       sends: open.suggest ? "suggest" : "comment",
-      refusesMedia: open.suggest
-        ? "Images can be added to comments, not replacement text"
-        : null,
+      refusesMedia: open.suggest ? "Images can’t go in replacement text" : null,
       alternate: open.alternate,
       drawing,
       marks: {

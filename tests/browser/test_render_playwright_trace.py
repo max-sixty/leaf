@@ -569,7 +569,7 @@ def test_trace_initial_moment_uses_capture_order_and_skips_unavailable_targets(
         "aria-current", "true"
     )
     expect(widget.locator(".lf-trace-tree .lf-trace-note")).to_have_text(
-        "No accessibility tree was saved at this point."
+        "Nothing saved here."
     )
     switch(widget, "Stream 1")
     expect(widget.locator(".lf-trace-position")).to_have_text("No recorded points")

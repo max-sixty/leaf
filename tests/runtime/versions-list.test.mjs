@@ -27,7 +27,7 @@ const VersionsList = Html.component({
 
 const props = versionsReading(
   [
-    { version: 3, name: "v3 (latest version)", current: true },
+    { version: 3, name: "v3 (latest)", current: true },
     { version: 2, note: "Tightened the summary", comparable: true },
     { version: 1, comparable: true },
   ],
@@ -42,7 +42,7 @@ const scene = (given, steps) =>
 
 test("each version says its name and note, the one shown, and the one it opens at", () =>
   scene(props, (s) => {
-    const shown = HtmlLocator.role("button", { name: "v3 (latest version)" });
+    const shown = HtmlLocator.role("button", { name: "v3 (latest)" });
     assert.equal(s.get(shown).attrs["aria-current"], "location");
     s.expect(Locator.text("Showing")).toExist();
     const noted = s.get(Locator.attr("data-lf-key", "version:2"));

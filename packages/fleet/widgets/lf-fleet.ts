@@ -652,7 +652,7 @@ const StageMount = makeStageMount<FleetMessage>({
 const SEARCH_MARKS = searchFieldMarks("lf-fleet-search", {
   name: "fleet-filter",
   label: "Filter pages",
-  placeholder: "Filter pages, repos, questions…",
+  placeholder: "Filter…",
 });
 
 const GROUP_ITEMS: readonly { readonly id: RailGroup; readonly label: string }[] = [
@@ -1504,21 +1504,17 @@ function pageMenuItems(
   const unread = dedupedUnreadThreads(page);
   const hasItems = waitsTerminal || page.on_user_items.length > 0 || unread.length > 0;
   const emptyText =
-    page.activity.detail ||
-    page.standing.text ||
-    "No open On Me items or unread threads.";
-
-  const onMeTotal = page.on_user_items.length + (waitsTerminal ? 1 : 0);
+    page.activity.detail || page.standing.text || "Nothing waiting on me.";
 
   return [
     menuHead(h, page.title, pageMetaParts(page), page.activity.ts),
     h.div.class("lf-fleet-pop-body").children(
-      onMeTotal > 0
+      waitsTerminal || page.on_user_items.length > 0
         ? h.div.class("lf-fleet-pop-section").children(
             h.div
               .class("lf-fleet-pop-label")
               .attr("data-lf-tone", "ok")
-              .children(h.span.children("On Me"), h.span.children(String(onMeTotal))),
+              .children("On Me"),
             waitsTerminal
               ? h.button
                   .key("terminal")
@@ -1584,10 +1580,7 @@ function pageMenuItems(
             h.div
               .class("lf-fleet-pop-label")
               .attr("data-lf-tone", "accent")
-              .children(
-                h.span.children("Unread threads"),
-                h.span.children(String(unread.length)),
-              ),
+              .children("Unread threads"),
             unread.map((thread) =>
               h.button
                 .key(`thread:${thread.id}`)
@@ -1608,7 +1601,6 @@ function pageMenuItems(
                     .attr("aria-hidden", "true")
                     .children("•"),
                   h.span.class("lf-fleet-pop-text").children(thread.title || thread.id),
-                  h.span.class("lf-fleet-pop-kind").children("Thread"),
                 ),
             ),
           )
@@ -1778,7 +1770,7 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
                 verb: "launch",
                 name: "prompt",
                 label: "Prompt",
-                hint: "What should the session do…",
+                hint: "Prompt…",
                 sends: "start session",
               },
               onEmit: {
@@ -1791,7 +1783,7 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
             .onMount(LaunchFieldsMount({ widget }))
             .children(
               field("repo", "Repository", "From the prompt"),
-              field("branch", "Branch", "None: work in the repository"),
+              field("branch", "Branch", "None"),
               h.label.class("lf-fleet-composer-field").children(
                 h.span.children("Harness"),
                 h.select
@@ -2458,15 +2450,12 @@ const Fleet = Html.component({
         .key(section.id)
         .class("lf-fleet-band")
         .children(
-          section.toggleId !== null
-            ? bandToggle(h, { ...section, toggle: section.toggleId }, exhibit)
+          section.fold
+            ? bandToggle(h, { ...section, ...section.fold }, exhibit)
             : h.div
                 .class("lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
-                .children(
-                  h.span.class("lf-fleet-band-label").children(section.label),
-                  h.span.class("lf-fleet-band-count").children(String(section.count)),
-                ),
+                .children(h.span.class("lf-fleet-band-label").children(section.label)),
           section.open
             ? h.div.class("lf-fleet-band-rows").children(
                 section.requests.map((request) =>
@@ -2766,12 +2755,6 @@ const Fleet = Html.component({
                             h.p
                               .class("lf-fleet-stage-empty-title")
                               .children("No other live pages"),
-                            h.p
-                              .class("lf-fleet-stage-empty-body")
-                              .attr("data-lf-voice", "leaf")
-                              .children(
-                                "Start a Leaf page server on this machine and it will appear here.",
-                              ),
                           )
                       : null,
                   ),

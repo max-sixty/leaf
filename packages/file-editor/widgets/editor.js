@@ -389,7 +389,7 @@ export function createEditor(
     original = null,
     readOnly = false,
     label = "File contents",
-    description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
+    description = "Saves automatically",
     keys = {},
     onChange,
   }

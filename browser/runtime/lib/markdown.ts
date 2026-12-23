@@ -945,6 +945,34 @@ export function makeMarkdown({ file = false, html = false } = {}) {
         if (opening) opening[2] = opening[1] + token.markup.length;
       }
     });
+    // CommonMark reads a line break in a code span as a space. A person's stays a line,
+    // each line a span of its own, as the field draws them.
+    const spans = new Parser();
+    spans.inline.ruler.enableOnly(["backticks"]);
+    const backticks = parserItem(spans.inline.ruler.getRules(""), 0);
+    markdown.inline.ruler.at("backticks", (state, silent) => {
+      const from = state.pos;
+      if (!backticks(state, silent)) return false;
+      const code = state.tokens.at(-1);
+      if (!silent && !state.pending && code?.type === "code_inline") {
+        const marks = code.markup.length;
+        const typed = state.src.slice(from + marks, state.pos - marks);
+        // The reading takes a space off each end of code that has one at both.
+        code.content = code.content.length < typed.length ? typed.slice(1, -1) : typed;
+      }
+      return true;
+    });
+    markdown.renderer.rules.code_inline = (tokens, at, _options, _env, renderer) => {
+      const token = parserItem(tokens, at);
+      // A formula's lines typeset as one.
+      const lines = token.attrs ? [token.content] : token.content.split("\n");
+      return lines
+        .map((line) => {
+          const words = markdown.utils.escapeHtml(line);
+          return line && `<code${renderer.renderAttrs(token)}>${words}</code>`;
+        })
+        .join("<br>");
+    };
     markdown.inline.ruler.before("emphasis", "underscores", (state, silent) => {
       if (silent || !state.src.startsWith("__", state.pos)) return false;
       const { length } = state.scanDelims(state.pos, false);

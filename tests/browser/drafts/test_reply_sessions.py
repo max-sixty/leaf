@@ -895,13 +895,12 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     caret = reply.evaluate("node => node.selectionStart")
-    search = page.locator("#files").get_by_role("textbox")
+    first = page.locator("#files").get_by_role("treeitem").first
     for _ in range(20):
         page.keyboard.press("Tab")
-        if search.evaluate('node => node.matches(":focus")'):
+        if first.evaluate('node => node.matches(":focus")'):
             break
-    expect(search).to_be_focused()
-    page.keyboard.press("Tab")
+    expect(first).to_be_focused()
     page.keyboard.press("End")
     target = page.locator("#files").get_by_role(
         "treeitem", name=re.compile(r"^tests\.py,")

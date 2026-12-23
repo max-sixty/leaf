@@ -833,6 +833,33 @@ def test_a_url_naming_a_widget_key_reaches_its_part(browser, serve):
     expect(part("b", 1)).to_be_in_viewport()
 
 
+def test_a_reload_keeps_what_the_user_picked_since_a_url_named_a_part(browser, serve):
+    """The user follows a link that filters a list, then clears the filter. A reload keeps
+    the whole list, though the address still names the filter's part; the filter comes
+    back where they left it on."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Items", '<h1 id="top">Items</h1><lf-items id="items"></lf-items>'
+            ),
+            layer_registry=ITEMS_LAYER,
+            layer_widgets=ITEMS_WIDGETS,
+        )
+    )
+    page = open_page(browser, url + "#items:b/3")
+    part = page.locator('#items [data-item="b"][data-part="3"]')
+    expect(part).to_be_visible()
+    page.reload()
+    expect(part).to_be_visible()
+    page.get_by_role("button", name="Item a").click()
+    expect(part).to_have_count(0)
+    page.reload()
+    wait_until_ready(page)
+    assert page.url.endswith("#items:b/3")
+    expect(page.locator('#items [data-item="a"][data-part="3"]')).to_be_visible()
+    expect(part).to_have_count(0)
+
+
 def test_a_reload_keeps_the_tab_chosen_since_a_url_named_a_part_in_another(
     browser, serve
 ):

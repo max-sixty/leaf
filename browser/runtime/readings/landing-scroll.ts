@@ -541,7 +541,12 @@ function scrollIntoReadingBand(
   for (const { box, local, moved } of moves) {
     if (Math.abs(moved) < 1) continue;
     if (glides) {
-      glideTo(box, box.scrollTop + local, deepFocus());
+      const aim = () =>
+        holderOf(landingNode(target))?.isConnected
+          ? (readingBandMoves(target, block, through).moves.find((m) => m.box === box)
+              ?.local ?? null)
+          : null;
+      glideTo(box, box.scrollTop + local, deepFocus(), aim);
       startScroll(box);
     } else land(box, { top: local }, { kept, held });
   }

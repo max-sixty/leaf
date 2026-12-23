@@ -4,15 +4,16 @@
 
    - `tooltip` puts the kit's `Tooltip` on a button or a link the view draws. Resting the
      pointer on it, or a Tab onto it, shows its name, the keys that press it now and any
-     lines of detail, and Escape, a press or moving on puts them away. A button built
-     with `actionPress` (controls.js) draws its own, so a view calls `tooltip` only for a
-     link or a row.
+     lines of detail. Escape, a press, moving on or another tooltip opening puts them
+     away. A button built with `actionPress` (controls.js) draws its own, so a view calls
+     `tooltip` only for a link or a row.
    - `placedTip` draws the same face at a place that is no button or link, such as a
      chart's point or a radio's label, while the view that knows the place draws it. It
      takes no pointer, which goes on reading what is under it, unless the view lets the
-     pointer onto it, and asks to close on Escape and on a press with the message its
-     drawer gives it. `aims` hears the user aim at such places, as the kit hears a
-     control: resting the pointer, and a step of the keyboard onto one.
+     pointer onto it. It asks to close with the message its drawer gives it on Escape,
+     on a press, and as another tooltip opens under its root. `aims` hears the user aim
+     at such places, as the kit hears a control: resting the pointer, and a step of the
+     keyboard onto one.
    - `titleWhereCut` gives a line that is no button the browser's own tooltip while its box
      cuts it.
    - `placeLink` makes a link to a place on the page open the card that shows the place.
@@ -30,6 +31,10 @@
    so a rest there opens nothing either. Every opening asks, a rest on a widget's place
    (`aims`) included. A document that provides no reading refuses none and shows no
    keys.
+
+   One tooltip stands at a time under a root: one that opens while another stands puts
+   the other away, as a pointer on its way to a row's tooltip crosses a control of the
+   row's own, or a Tab reaches a control while the pointer rests on another.
 
    While a tooltip stands it is Escape's first step, and Escape does nothing else
    (browser/AGENTS.md, "Pointing reads; pressing acts"). Each says it stands to the page
@@ -120,14 +125,18 @@ export const TitleWhereCut = Mount.makeStream("TitleWhereCut", {}, (node        
   listenEvents       ((_send, signal) => titleWhereCut(node, signal)),
 );
 
-/** The tooltips standing under a root, each of which reports `true` while it stands, and
- *  how many times the page has put them away, at which each standing one closes
- *  (the header). The page's root provides it (dom/tooltip-keys.js). */
+/** The tooltips standing under a root, each of which reports its turn while it stands
+ *  and 0 while it doesn't, and the turn below which they are put away: each standing
+ *  one with an earlier turn closes (the header). The page's root provides it
+ *  (dom/tooltip-keys.js). */
 export const StandingTooltips = Component.sharedKey({
   name: "StandingTooltips",
   schema: Schema.Number,
-  reports: Schema.Boolean,
+  reports: Schema.Number,
 });
+/** A turn later than every tooltip's so far, which a tooltip takes as it opens. */
+let turns = 0;
+export const nextTurn = () => (turns += 1);
 
 /** The kit's own waits: before a resting pointer opens a tooltip or card, and before one
  *  closes once the pointer has left what it stands for, so it can cross onto it. */
@@ -344,7 +353,8 @@ const Control = Renderer.ref     ("Tooltip.control");
 const ControlTooltipMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
-  Read: { keys: Keys, cut: InlineSchema },
+  Read: { keys: Keys, cut: InlineSchema, turn: Schema.Number },
+  PutAway: { below: Schema.Number },
 });
 
 // Whether the page lets a tooltip open on `target`, as `TooltipReading` answers; a
@@ -367,10 +377,15 @@ const ReadControl = Command.make("Tooltip.readControl", {}, () =>
     if (!control) return Component.noop;
     const reading = yield* Effect.serviceOption(TooltipReading);
     const cut = cutInline(control);
-    if (Option.isNone(reading)) return ControlTooltipMessage.Read({ keys: [], cut });
+    if (Option.isNone(reading))
+      return ControlTooltipMessage.Read({ keys: [], cut, turn: nextTurn() });
     const opens = yield* Effect.promise(() => reading.value.opens(control));
     return opens
-      ? ControlTooltipMessage.Read({ keys: reading.value.keys(control), cut })
+      ? ControlTooltipMessage.Read({
+          keys: reading.value.keys(control),
+          cut,
+          turn: nextTurn(),
+        })
       : Component.noop;
   }),
 );
@@ -393,7 +408,7 @@ const RestOnParent = Mount.makeStream("Tooltip.restOnParent", {}, (control      
       Effect.gen(function* () {
         if (!parent) return ControlTooltipMessage.RequestedClose();
         return (yield* opensAt(parent))
-          ? ControlTooltipMessage.Read({ keys: [], cut: "" })
+          ? ControlTooltipMessage.Read({ keys: [], cut: "", turn: nextTurn() })
           : undefined;
       }),
     ),
@@ -411,10 +426,12 @@ const ControlTooltipProps = Schema.Struct({
   says: Schema.Boolean,
   disabled: Schema.Boolean,
 });
-// The keys the opened tooltip shows and the words its control cuts, or null while it is
-// closed.
+// The keys the opened tooltip shows, the words its control cuts and its turn, or null
+// while it is closed.
 const ControlTooltipModel = Schema.Struct({
-  shown: Schema.NullOr(Schema.Struct({ keys: Keys, cut: InlineSchema })),
+  shown: Schema.NullOr(
+    Schema.Struct({ keys: Keys, cut: InlineSchema, turn: Schema.Number }),
+  ),
 });
 // Whether the tooltip stands: opened, held open by the kit (not `disabled`), and with
 // something to say now. One whose view's words go while it is open, as a grip's do while
@@ -434,8 +451,8 @@ const ControlTooltip = Html.component({
     putAway: {
       provider: StandingTooltips,
       optional: true,
-      report: stands,
-      onChange: () => ControlTooltipMessage.RequestedClose(),
+      report: (model, props) => (stands(model, props) && model.shown?.turn) || 0,
+      onChange: (below) => ControlTooltipMessage.PutAway({ below }),
     },
   },
   restore: false,
@@ -444,7 +461,9 @@ const ControlTooltip = Html.component({
   update: {
     RequestedOpen: ($) => $.run(ReadControl.make()),
     RequestedClose: ($) => ($.model.shown ? $.evolve({ shown: null }) : $),
-    Read: ($, { keys, cut }) => $.evolve({ shown: { keys, cut } }),
+    Read: ($, { keys, cut, turn }) => $.evolve({ shown: { keys, cut, turn } }),
+    PutAway: ($, { below }) =>
+      $.model.shown && $.model.shown.turn < below ? $.evolve({ shown: null }) : $,
   },
   parts: (p, model) => {
     const open = stands(model, p.props);
@@ -542,6 +561,8 @@ export const tooltip =                                                          
   });
 
 const PlacedTooltipEvents = UiSchema.TaggedEnum({ Dismissed: {} });
+const PlacedTooltipMessage = UiSchema.TaggedEnum({ PutAway: { below: Schema.Number } });
+// Its model is its turn, which it takes as its drawer draws it.
 const PlacedTooltip = Html.component({
   name: "leaf/PlacedTooltip",
   props: Schema.Struct({
@@ -549,21 +570,25 @@ const PlacedTooltip = Html.component({
     side: Schema.optional(Positioning.Side),
     hoverable: Schema.optional(Schema.Boolean),
   }),
-  model: Schema.Null,
-  message: PlacedTooltipEvents,
+  model: Schema.Number,
+  message: PlacedTooltipMessage,
   events: PlacedTooltipEvents,
   reads: {
     putAway: {
       provider: StandingTooltips,
       optional: true,
-      report: () => true,
-      onChange: () => PlacedTooltipEvents.Dismissed(),
+      report: (turn) => turn,
+      onChange: (below) => PlacedTooltipMessage.PutAway({ below }),
     },
   },
   slots: ["face"],
+  restore: false,
 }).make({
-  init: () => null,
-  update: ($, event) => $.emit(event),
+  init: () => nextTurn(),
+  update: {
+    PutAway: ($, { below }) =>
+      $.model < below ? $.emit(PlacedTooltipEvents.Dismissed()) : $,
+  },
   view: (h) => {
     const { at, side = "top", hoverable = false } = h.props;
     return (
@@ -598,8 +623,8 @@ const PlacedTooltip = Html.component({
  *  a box in the window, for as long as the view draws it. It stands on the kit's own
  *  side, above, unless `side` names another, as `tooltip`'s does. It takes no pointer
  *  unless it is `hoverable`, as one a control opens is, which the pointer can move onto
- *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape puts
- *  it away (`StandingTooltips`). */
+ *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape, a
+ *  press or another tooltip opening under its root puts it away (`StandingTooltips`). */
 export const placedTip =                 (
   h             ,
   {

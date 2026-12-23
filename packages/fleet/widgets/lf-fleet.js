@@ -8,15 +8,23 @@
  * content), and fills a definite-height container via
  * `@container style(--lf-full-height: 1)`.
  *
+ * The rail lists sessions (`model.ts`, `railEntries`): a session holding several pages
+ * draws its own row, with its mark, its status line or the agent's reason, and its
+ * `···`, over a one-line row for each page with that page's counts; a session holding
+ * one page draws that page's row alone, standing for its session; a page no session
+ * holds draws its own row. A press on a session's row opens the shown page where that
+ * is one of its own, and its first page otherwise.
+ *
  * State boundaries:
- * - Parked pages (page_key -> park signature) record through the `unsent: true` `park`
- *   verb so snoozes survive tab closes, sync across browsers reaching this machine's
- *   Fleet server, undo with ⌘Z, and never create agent attention when a session claims
- *   the page. Parking the page shown moves on (`parking`): to the Sweep's next stop on
- *   an unparked page, else to the next page that needs attention (`pageAfterPark`). A
- *   parked page whose standing moves leaves Parked, which Leaf's notice seat says
- *   ("resurfaced"); `parkedKeys` holds the pages last drawn parked, so each move is
- *   said once.
+ * - Parked entries (session or page key -> park signature) record through the
+ *   `unsent: true` `park` verb so snoozes survive tab closes, sync across browsers
+ *   reaching this machine's Fleet server, undo with ⌘Z, and never create agent
+ *   attention when a session claims the page. Park parks a whole session. Parking the
+ *   entry holding the page shown moves on (`parking`): to the Sweep's next stop on an
+ *   unparked page, else to the next page that needs attention (`pageAfterPark`). A
+ *   parked entry whose standing moves on any of its pages leaves Parked, which Leaf's
+ *   notice seat says ("resurfaced"); `parkedKeys` holds the entries last drawn parked,
+ *   so each move is said once.
  * - Rail fold/group/section-open toggles live in `Kept` (tab-local across reloads).
  * - The agent's order arrives as the `order` input (`fleet-order` data), so every tab
  *   of the page draws the same one.
@@ -44,26 +52,36 @@
  * page's media, as in a comment, and the launcher gives the session each file's path
  * (`scripts/launch.py`). The verb asks for the agent's attention:
  * Fleet's agent starts the session and answers in a thread on the page
- * (`instructions/author.md`). End session, beside Park in a row's popover, records
- * the `end` action naming the row's page, which asks for the agent's attention the
- * same way: Fleet's agent ends that session in its harness, or asks the user first
- * where ending it would lose work. No confirmation precedes the press, since the
+ * (`instructions/author.md`). End session, beside Park in a session's `···`, saying how
+ * many pages it takes where the session holds several, records the `end` action
+ * naming one of the session's pages, which asks for the agent's attention the same
+ * way: Fleet's agent ends that session in its harness, or asks the user first where
+ * ending it would lose work. Close page, in the `···` of each page beneath its
+ * session's row, records the `close` action naming that page: Fleet's agent asks the
+ * session holding it to close it. No confirmation precedes either press, since the
  * agent's check stands between it and the end, ⌘Z takes the request back, and each
  * harness keeps an ended session's conversation.
  *
- * Sessions without a page, a group folded at the foot of the sidebar, lists the
+ * Sessions without a page, a band folded at the foot of the sidebar, lists the
  * machine's running agent sessions that hold no page Fleet lists, from the
  * `fleet-sessions` data that `scripts/sessions.py` keeps from each harness's own list
- * (`sessionsWithoutPage`). Its Ask for a page records the `ask` action naming the
- * session, which asks for the agent's attention as End session does: Fleet's agent
- * messages that session to open a page, or to load the Leaf update that lets Fleet read
- * the page it has.
+ * (`sessionsWithoutPage`), each as a session's row with nothing beneath. Ask for a
+ * page, in its `···`, records the `ask` action naming the session, which asks for the
+ * agent's attention as End session does: Fleet's agent messages that session to open a
+ * page, or to load the Leaf update that lets Fleet read the page it has. Fleet reads
+ * only listings of its own Leaf's shape, so it can't tell which of the two a session
+ * needs, nor which of it and the session runs the older Leaf. A line in Leaf's words
+ * under the sessions (`renderSessionsNote`) says that one whose page runs a different
+ * Leaf from Fleet's stands there too, until whichever runs the older Leaf updates,
+ * which is often Fleet's own session. The line comes after the rows, since it answers
+ * a question a row raises, and on the page rather than in a tooltip, which touch never
+ * shows.
  *
- * Each of the three draws as a row in the rail (`model.ts`, "What the user asks"). A
- * press on a listed page or session shows its result there at once, "End requested" on
- * the page's row and "Requested" in place of Ask for a page, and moves neither the list
- * nor its filter, since the user may be working down it; the request's own row joins as
- * they leave the sidebar. A launch has no such place, so its row draws at once, and the
+ * Each of these draws as a row in the rail (`model.ts`, "What the user asks"). A
+ * press on a listed page or session shows its result there at once, "End requested",
+ * "Close requested" or "Page requested" on its row, and moves neither the list nor its
+ * filter, since the user may be working down it; the request's own row joins as they
+ * leave the sidebar. A launch has no such place, so its row draws at once, and the
  * list clears its filter and scrolls to it (`revealed`) as Start closes the dialog; a
  * refusal opens the dialog again on the
  * words. The agent
@@ -71,15 +89,15 @@
  * (`fleet-answers` data, `scripts/answer.py`), and the row then opens that thread. The
  * verb's state keeps each request apart, by the id it carries.
  *
- * A page the user picks opens with focus in it: a press on its row or on a question or
- * thread its `···` menu lists, or Enter in the filter, which opens the first match. The
- * rail's `j`/`k` open the next or previous page and leave focus on its row, so the next
- * press steps on down the list. Fleet's keys don't reach into the framed page, and
- * Escape there returns the user to Fleet once nothing in the page holds focus
- * (`runtime/base/embed-host.ts`). On a row, ArrowDown/ArrowUp move focus without
- * opening its page, ArrowUp from the first row returns to a filter holding words, and
- * ArrowRight on the shown row enters the framed page. In the filter, ArrowDown/ArrowUp
- * jump to the first or last row. */
+ * A page the user picks opens with focus in it: a press on its row, on its session's
+ * row, or on a question or thread its `···` menu lists, or Enter in the filter, which
+ * opens the first match. The rail's `j`/`k` open the next or previous page and leave
+ * focus on its row, so the next press steps on down the list. Fleet's keys don't reach
+ * into the framed page, and Escape there returns the user to Fleet once nothing in the
+ * page holds focus (`runtime/base/embed-host.ts`). On a row, a session's own included,
+ * ArrowDown/ArrowUp move focus without opening its page, ArrowUp from the first row
+ * returns to a filter holding words, and ArrowRight on the shown row enters the framed
+ * page. In the filter, ArrowDown/ArrowUp jump to the first or last row. */
 import {
   Atom,
   Command,
@@ -141,6 +159,7 @@ import {
   agentReason,
   buildRailSections,
   dedupedUnreadThreads,
+  entryRows,
 
 
   fleetRequests,
@@ -156,8 +175,11 @@ import {
   pageAfterPark,
   pageMetaParts,
 
+  parkedPages,
 
   priorityCounter,
+
+  railEntries,
 
   railRows,
 
@@ -171,7 +193,6 @@ import {
   sweepStopAnswered,
   sessionKey,
   sessionPlace,
-  sessionsWithoutPage,
   sweepStops,
   syncRailOrder,
 
@@ -243,7 +264,7 @@ const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
 // A request of Fleet's agent about one page or session, made from a press.
 const RequestFields = {
-  verb: Schema.Literals(["end", "ask"]),
+  verb: Schema.Literals(["end", "close", "ask"]),
   detail: Schema.Record(Schema.String, Schema.String),
   says: Schema.String,
 };
@@ -336,9 +357,10 @@ const FleetMessage = UiSchema.TaggedEnum({
   ToggleRailHidden: {},
   ToggleRailOverlay: { open: Schema.NullOr(Schema.Boolean) },
   ToggleSection: { section: CollapsibleSectionSchema },
-  PopoverToggled: { pageKey: Schema.String, open: Schema.Boolean },
-  TogglePark: { pageKey: Schema.String },
-  EndSession: { pageKey: Schema.String },
+  PopoverToggled: { key: Schema.String, open: Schema.Boolean },
+  TogglePark: { key: Schema.String },
+  EndSession: { key: Schema.String },
+  ClosePage: { pageKey: Schema.String },
   AskForPage: { harness: HarnessSchema, session: Schema.String, name: Schema.String },
   RequestReady: { request: Schema.String, asked: Schema.String, ...RequestFields },
   ToggleSweep: {},
@@ -664,19 +686,19 @@ function keepValue(
     : undefined;
 }
 
-const recordPark = (parked           , page           , nowParked         ) =>
+const recordPark = (parked           , entry           , nowParked         ) =>
   RecordAction.make({
     verb: "park",
     detail: { parked },
-    says: nowParked ? `Parked ${page.title}` : `Unparked ${page.title}`,
+    says: nowParked ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
   }).pipe(Command.asNoop);
 
-function resurfacedWords(pages                      )                {
-  const [only] = pages;
+function resurfacedWords(entries                      )                {
+  const [only] = entries;
   if (!only) return null;
-  return pages.length === 1
+  return entries.length === 1
     ? `“${only.title}” changed — resurfaced`
-    : `${pages.length} parked pages changed — resurfaced`;
+    : `${entries.length} parked rows changed — resurfaced`;
 }
 
 function resolveSelectedKey(
@@ -689,10 +711,15 @@ function resolveSelectedKey(
   return arrival?.page_key ?? null;
 }
 
-/** The rail as the reader sees it: each unparked row's slot (`syncRailOrder`, held
- *  while the reader is in the sidebar), the agent's order it draws (the one held as
- *  they entered the sidebar, or else the latest), and the sections, visible pages and
- *  shown page those make. Only what draws or steps through rows passes `requests`. */
+/** The machine's running sessions, as `fleet-sessions` lists them. */
+const runningSessions = (props            ) => props.sessions?.value?.sessions ?? [];
+
+/** The rail as the reader sees it: its entries (`railEntries`), each unparked entry's
+ *  slot (`syncRailOrder`, held while the reader is in the sidebar), the agent's order it
+ *  draws (the one held as they entered the sidebar, or else the latest), and the
+ *  sections, visible pages and shown page those make. Only what draws or steps through
+ *  rows passes `requests`. The machine's running sessions fill Sessions without a
+ *  page; the view passes none until the pages have loaded. */
 function railOf(
   pages                      ,
   props            ,
@@ -700,20 +727,23 @@ function railOf(
   {
     parked = readParked(props.state),
     requests = [],
+    sessions = runningSessions(props),
   }
+
 
 
     = {},
 ) {
+  const entries = railEntries(pages);
   const synced = syncRailOrder(
-    pages,
+    entries,
     parked,
     model.railOrder,
     model.railSeq,
     model.held !== null,
   );
   const ranks = model.held?.order ?? agentOrder(props.order?.value);
-  const sections = buildRailSections(pages, {
+  const sections = buildRailSections(entries, {
     group: model.railGroup,
     search: model.search,
     parked,
@@ -724,10 +754,13 @@ function railOf(
     quietOpen: model.quietOpen,
     strandedOpen: model.strandedOpen,
     parkedOpen: model.parkedOpen,
+    sessions,
+    sessionsOpen: model.sessionsOpen,
   });
   const visible = visiblePagesInSections(sections);
   return {
     ...synced,
+    entries,
     ranks,
     sections,
     visible,
@@ -739,7 +772,7 @@ function railOf(
 const requestsOf = (props            , threads                 ) =>
   fleetRequests(props.state, props.answers?.value, threads);
 
-/** The agent's order, what waits on the user in each row, and the requests and which
+/** The agent's order, what waits on the user in each entry, and the requests and which
  *  need them, as they stand now. */
 function heldNow(
   pages                      ,
@@ -748,7 +781,9 @@ function heldNow(
 ) {
   return {
     order: agentOrder(props.order?.value),
-    waiting: Object.fromEntries(pages.map((page) => [page.page_key, page.waiting])),
+    waiting: Object.fromEntries(
+      railEntries(pages).map((entry) => [entry.key, entry.waiting]),
+    ),
     requests: Object.fromEntries(
       requests.map((request) => [request.id, requestNeedsUser(request)]),
     ),
@@ -824,31 +859,33 @@ function sweepStopFields(
   };
 }
 
-/** The Model's fields and Commands once the user parks or unparks `page`: the park
- *  recorded, the pages drawn parked, and, where the park takes away the Sweep's stop
+/** The Model's fields and Commands once the user parks or unparks `entry`: the park
+ *  recorded, the entries drawn parked, and, where the park takes away the Sweep's stop
  *  or the page shown, the Sweep's next stop on an unparked page, else the next page
  *  that needs attention, with its row focused. */
 function parking(
   pages                      ,
   props            ,
   model            ,
-  page           ,
+  entry           ,
 ) {
+  const entries = railEntries(pages);
   const { parked: nextParked, nowParked } = toggleParked(
-    pages,
+    entries,
     readParked(props.state),
-    page,
+    entry,
   );
+  const nowHidden = parkedPages(entries, nextParked);
+  const holds = (key                    ) =>
+    entry.pages.some((page) => page.page_key === key);
   const { sweep } = model;
-  const atStop = nowParked && sweep?.stops[sweep.index]?.pageKey === page.page_key;
+  const atStop = nowParked && holds(sweep?.stops[sweep.index]?.pageKey);
   const stop =
-    sweep && atStop
-      ? nextSweepStop(sweep.stops, sweep.index, 1, pages, nextParked)
-      : null;
+    sweep && atStop ? nextSweepStop(sweep.stops, sweep.index, 1, nowHidden) : null;
   const shown = railOf(pages, props, model).selectedKey;
   const next =
-    nowParked && stop === null && shown === page.page_key
-      ? pageAfterPark(pages, nextParked, page.page_key)
+    nowParked && stop === null && shown !== null && holds(shown)
+      ? pageAfterPark(pages, nowHidden, shown)
       : null;
   const synced = railOf(pages, props, model, { parked: nextParked });
   const fields = {
@@ -863,26 +900,30 @@ function parking(
     popoverKey: null,
     popoverSection: null,
     parkedKeys: () => [
-      ...model.parkedKeys.filter((key) => key !== page.page_key),
-      ...(nowParked ? [page.page_key] : []),
+      ...model.parkedKeys.filter((key) => key !== entry.key),
+      ...(nowParked ? [entry.key] : []),
     ],
   };
   return {
     fields,
-    record: recordPark(nextParked, page, nowParked),
+    record: recordPark(nextParked, entry, nowParked),
     focus: next ? FocusRowCmd.make({ key: next.page_key }) : null,
   };
 }
 
+/** The open section drawing the row `key` names (`entryRows`, or a session without a
+ *  page by `sessionKey`). */
 function openSectionOf(
   sections                        ,
-  pageKey               ,
+  key               ,
 )                {
-  if (pageKey === null) return null;
+  if (key === null) return null;
   return (
     sections.find(
       (section) =>
-        section.open && section.pages.some((page) => page.page_key === pageKey),
+        section.open &&
+        (section.entries.some((entry) => entryRows(entry).includes(key)) ||
+          section.sessions.some((session) => sessionKey(session) === key)),
     )?.id ?? null
   );
 }
@@ -890,8 +931,9 @@ function openSectionOf(
 const liveAge = (h                      , ts               ) =>
   ts ? h.el("lf-age").attr("datetime", ts) : null;
 
-/** A row's two lines: its mark, title, unread dot and count, over its subtitle and
- *  age. */
+/** A row's lines: its mark, title, unread dot and count, over its subtitle and age. A
+ *  page's row beneath its session's draws no mark, and a second line only to say what
+ *  the user asked of the page. */
 function rowLines(
   h                      ,
   row
@@ -904,16 +946,17 @@ function rowLines(
    ,
 ) {
   const { mark, title, unread, counter, subtitle, ts } = row;
-  const { text, voice, tone, dated } = subtitle;
   const age = liveAge(h, ts);
   return [
     h.div
       .class("lf-fleet-row-main")
       .children(
-        h.span
-          .class("lf-fleet-mark")
-          .attr("data-lf-mark-kind", mark)
-          .attr("aria-hidden", "true"),
+        mark === null
+          ? null
+          : h.span
+              .class("lf-fleet-mark")
+              .attr("data-lf-mark-kind", mark)
+              .attr("aria-hidden", "true"),
         h.span.class("lf-fleet-row-title").children(title),
         unread > 0
           ? h.span.class("lf-fleet-unread").attr("aria-label", `${unread} unread`)
@@ -926,65 +969,230 @@ function rowLines(
               .children(counter.text)
           : null,
       ),
-    h.div.class("lf-fleet-row-sub").children(
-      h.span
-        .class("lf-fleet-sub-text")
-        .attr("data-lf-voice", voice === "interface" ? undefined : voice)
-        .attr("data-lf-tone", tone === "default" ? undefined : tone)
-        .children(text, dated && age ? [" ", age] : null),
-      dated ? null : age?.attr("class", "lf-fleet-sub-age"),
-    ),
+    subtitle === null
+      ? null
+      : h.div
+          .class("lf-fleet-row-sub")
+          .attr("data-lf-unmarked", mark === null ? "" : undefined)
+          .children(
+            h.span
+              .class("lf-fleet-sub-text")
+              .attr(
+                "data-lf-voice",
+                subtitle.voice === "interface" ? undefined : subtitle.voice,
+              )
+              .attr(
+                "data-lf-tone",
+                subtitle.tone === "default" ? undefined : subtitle.tone,
+              )
+              .children(subtitle.text, subtitle.dated && age ? [" ", age] : null),
+            subtitle.dated ? null : age?.attr("class", "lf-fleet-sub-age"),
+          ),
   ];
 }
 
-function renderRow(
+/** What a row says, in Leaf's words, of a request the user made of it until the agent
+ *  answers. */
+const requestedLine = (text        )              => ({
+  text,
+  voice: "leaf",
+  tone: "default",
+  dated: false,
+});
+
+/** A row's `···` (`trigger`) and the menu it opens (`box`), which the row fills with its
+ *  words over its actions. */
+function rowMenu(
   h                      ,
-  page           ,
+  key        ,
+  title        ,
+  options                                                       ,
+) {
+  const { open, exhibit } = options;
+  const popId = h.id("pop", key);
+  const label = `Details and actions for ${title}`;
+  return {
+    popId,
+    trigger: h.span.class("lf-fleet-more-slot").children(
+      actionPress(
+        h,
+        "symbol",
+        "lf-fleet-more-btn",
+        label,
+        { action: "more", key: `more:${key}`, disabled: exhibit || open },
+        (press) =>
+          press
+            .attr("popovertarget", popId)
+            .attr("aria-haspopup", "dialog")
+            // `dom/layer-stack.js` updates `aria-expanded` on `popovertarget` triggers.
+            .attr("aria-expanded", "false")
+            .attr("disabled", exhibit ? "" : undefined),
+      ),
+    ),
+    box: h.div
+      .key(popId)
+      .attr("id", popId)
+      .class("lf-popover lf-fleet-popover")
+      .attr("popover", "auto")
+      .attr("role", "dialog")
+      .attr("aria-label", label)
+      .on("toggle", ({ open: shown }) =>
+        FleetMessage.PopoverToggled({ key, open: shown }),
+      ),
+  };
+}
+
+/** The head of a row's menu: its title over where its session works, its agent and its
+ *  age. */
+function menuHead(
+  h                      ,
+  title        ,
+  meta                   ,
+  ts               ,
+) {
+  const age = liveAge(h, ts);
+  return h.div
+    .class("lf-fleet-pop-head")
+    .children(
+      h.div.class("lf-fleet-pop-title").children(title),
+      meta.length > 0 || age
+        ? h.div
+            .class("lf-fleet-pop-meta")
+            .children(meta.join(" · "), meta.length > 0 && age ? " · " : null, age)
+        : null,
+    );
+}
+
+/** A word press in a row's menu, which closes the menu. While the request it makes
+ *  stands unanswered (`pending`), the press asks nothing again, and is not `disabled`,
+ *  which would stop the press from closing the menu. */
+const menuAct = (
+  h                      ,
+  popId        ,
+  words        ,
+  message              ,
+  {
+    exhibit,
+    pending = false,
+  }                                                           ,
+) =>
+  h.button
+    .attrs(pressAttributes("word", "lf-fleet-pop-act"))
+    .attrs({ popovertarget: popId, popovertargetaction: "hide" })
+    .attr("disabled", exhibit ? "" : undefined)
+    .attr("aria-disabled", pending ? "true" : undefined)
+    .on("click", () => (pending ? undefined : message))
+    .children(words);
+
+const openTab = (h                      , page           ) =>
+  page.url
+    ? h.a
+        .class("lf-fleet-pop-link")
+        .attr("href", page.url)
+        .attr("target", "_blank")
+        .attr("rel", "noopener")
+        .children("Open tab")
+    : null;
+
+/** A row's shell, which the rail glides by `key` and anchors the row's menu to. A
+ *  session of several pages (`session`) and each page beneath it (`beneath`) stand in
+ *  their band beside every other row, so a page's row keeps its node, with the focus
+ *  and menu the user has on it, as its session gains or loses pages. */
+const rowShell = (
+  h                      ,
+  key        ,
   options
 
 
 
 
-
-
-
-
-
-
-
-
-
    ,
+) =>
+  h.div
+    .key(key)
+    .class("lf-fleet-row-shell")
+    .attr("data-lf-glide", key)
+    .attr("data-lf-row", options.place)
+    .attr("data-lf-active", options.active ? "1" : "0")
+    .attr("data-lf-has-unpark", options.showInlineUnpark ? "1" : "0")
+    .attr("data-lf-popover-open", options.popoverOpen ? "1" : "0");
+
+/** The Unpark that stands beside the press of a row in Parked. */
+const unparkPress = (h                      , entry           , exhibit         ) =>
+  h.button
+    .attrs(pressAttributes("word", "lf-fleet-unpark-btn"))
+    .attr("disabled", exhibit ? "" : undefined)
+    .on("click", FleetMessage.TogglePark({ key: entry.key }))
+    .children("Unpark");
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** What an entry's own row draws beside its pages: whether it is held above its band,
+ *  parked or in Parked, and the agent's reason for its place. */
+
+
+
+
+
+
+
+/** The user's request to end the entry's session, until the agent answers it. */
+const endingOf = (entry           , requests                         ) =>
+  requests.find(
+    ({ verb, about, line }) =>
+      verb === "end" &&
+      line === null &&
+      entry.pages.some((page) => page.page_key === about),
+  );
+
+/** A page's row: two lines where it stands for its entry, a session holding it alone or
+ *  a page no session holds (`entry`), and one line beneath its session's row. Its menu
+ *  lists what waits on the user in the page, over Park and End session for its entry,
+ *  or Close page beneath a session's row. */
+function renderPageRow(
+  h                      ,
+  page           ,
+  entry                                                                      ,
+  options            ,
 ) {
-  const {
-    active,
-    held,
-    focusSurface,
-    group,
-    popoverOpen,
-    showInlineUnpark,
-    exhibit,
-    reason,
-    ending,
-    shownRow,
-  } = options;
-  const detached = page.activity.presence === "gone";
-  const subtitle              = ending
-    ? { text: "End requested", voice: "leaf", tone: "default", dated: false }
-    : rowSubtitle(page, group, reason);
-  const popId = h.id("pop", page.page_key);
+  const { selectedKey, focusSurface, group, popoverKey, exhibit, shownRow, requests } =
+    options;
+  const active = selectedKey === page.page_key;
+  const popoverOpen = popoverKey === page.page_key;
+  const ending = entry && endingOf(entry.entry, requests);
+  const closing = requests.find(
+    ({ verb, about, line }) =>
+      verb === "close" && about === page.page_key && line === null,
+  );
+  const subtitle                     = entry
+    ? ending
+      ? requestedLine("End requested")
+      : rowSubtitle(page, group, entry.options.reason)
+    : closing
+      ? requestedLine("Close requested")
+      : null;
   const [meta = "", ...notes] = rowTooltipDetail(page);
   const age = liveAge(h, page.activity.ts);
-
   const button = h.button
     .ref(RowRef.at(page.page_key))
     .attrs(pressAttributes("row", "lf-fleet-row"))
     .attr("data-lf-pill", "")
     .attr("data-lf-soft", active && focusSurface === "page" ? "" : undefined)
     .attr("aria-current", active ? "page" : undefined)
-    .attr("data-lf-detached", detached ? "1" : undefined)
+    .attr("data-lf-detached", page.activity.presence === "gone" ? "1" : undefined)
     .attr("data-lf-attention", needsAttention(page) ? "1" : undefined)
-    .attr("data-lf-held", held ? "1" : undefined)
+    .attr("data-lf-held", entry?.options.held ? "1" : undefined)
     .attr("disabled", exhibit ? "" : undefined)
     .on(
       "click",
@@ -992,78 +1200,239 @@ function renderRow(
     )
     .children(
       rowLines(h, {
-        mark: page.standing.mark,
+        mark: entry ? page.standing.mark : null,
         title: page.title,
         unread: page.threads.unread,
         counter: priorityCounter(page),
         subtitle,
-        ts: ending?.asked ?? page.activity.ts,
+        ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
       }),
     );
-  const says = {
+  const row = tooltip(h, active ? shownRow.scope(button) : button, {
     key: `row:${page.page_key}`,
+    side: "inline-end",
     name: page.title,
     detail: [meta && age ? h.span.children(meta, " · ", age) : meta || age, ...notes],
     disabled: exhibit || popoverOpen,
-  };
-  const selectBtn = tooltip(h, active ? shownRow.scope(button) : button, says);
-
-  const moreSlot = h.span.class("lf-fleet-more-slot").children(
-    actionPress(
-      h,
-      "symbol",
-      "lf-fleet-more-btn",
-      `Details and actions for ${page.title}`,
-      {
-        action: "more",
-        key: `more:${page.page_key}`,
-        disabled: exhibit || popoverOpen,
-      },
-      (press) =>
-        press
-          .attr("popovertarget", popId)
-          .attr("aria-haspopup", "dialog")
-          // `dom/layer-stack.js` updates `aria-expanded` on `popovertarget` triggers.
-          .attr("aria-expanded", "false")
-          .attr("disabled", exhibit ? "" : undefined),
+  });
+  const menu = rowMenu(h, page.page_key, page.title, { open: popoverOpen, exhibit });
+  const session = entry?.entry.session ?? null;
+  const showInlineUnpark = entry?.options.showInlineUnpark ?? false;
+  return rowShell(h, page.page_key, {
+    active,
+    popoverOpen,
+    showInlineUnpark,
+    place: entry ? undefined : "beneath",
+  }).children(
+    entry && showInlineUnpark
+      ? h.div
+          .class("lf-fleet-parked-bar")
+          .children(row, unparkPress(h, entry.entry, exhibit))
+      : row,
+    menu.trigger,
+    menu.box.children(
+      pageMenuItems(h, page, menu.popId, exhibit),
+      h.div
+        .class("lf-fleet-pop-foot")
+        .children(
+          entry
+            ? menuAct(
+                h,
+                menu.popId,
+                entry.options.parked ? "Unpark" : "Park",
+                FleetMessage.TogglePark({ key: entry.entry.key }),
+                { exhibit },
+              )
+            : null,
+          entry && session !== null
+            ? menuAct(
+                h,
+                menu.popId,
+                "End session",
+                FleetMessage.EndSession({ key: entry.entry.key }),
+                { exhibit, pending: Boolean(ending) },
+              )
+            : null,
+          entry
+            ? null
+            : menuAct(
+                h,
+                menu.popId,
+                "Close page",
+                FleetMessage.ClosePage({ pageKey: page.page_key }),
+                { exhibit, pending: Boolean(closing) },
+              ),
+          openTab(h, page),
+        ),
     ),
   );
+}
 
-  const popover = h.div
-    .key(popId)
-    .attr("id", popId)
-    .class("lf-popover lf-fleet-popover")
-    .attr("popover", "auto")
-    .attr("role", "dialog")
-    .attr("aria-label", `Details and actions for ${page.title}`)
-    .on("toggle", ({ open }) =>
-      FleetMessage.PopoverToggled({ pageKey: page.page_key, open }),
+/** A session holding several pages: its own row, with the mark and status line of its
+ *  lead page (`leadPage`) or the agent's reason, over a one-line row for each page. A
+ *  press on its row opens the shown page where that is one of its own, and its first
+ *  page otherwise. Its menu holds Park and End session for the whole session. */
+function renderSession(
+  h                      ,
+  entry           ,
+  options              ,
+) {
+  const { selectedKey, group, popoverKey, exhibit, held, parked, showInlineUnpark } =
+    options;
+  const { lead } = entry;
+  const popoverOpen = popoverKey === entry.key;
+  const ending = endingOf(entry, options.requests);
+  const shown = entry.pages.find((page) => page.page_key === selectedKey);
+  const meta = pageMetaParts(lead);
+  const age = liveAge(h, lead.activity.ts);
+  const button = h.button
+    .ref(RowRef.at(entry.key))
+    .attrs(pressAttributes("row", "lf-fleet-row"))
+    .attr("data-lf-pill", "")
+    .attr("data-lf-attention", entry.pages.some(needsAttention) ? "1" : undefined)
+    .attr("data-lf-held", held ? "1" : undefined)
+    .attr("disabled", exhibit ? "" : undefined)
+    .on(
+      "click",
+      FleetMessage.SelectPage({
+        pageKey: (shown ?? entry.pages[0]).page_key,
+        target: null,
+        thread: null,
+      }),
     )
-    .children(renderPopoverContent(h, page, popId, options));
-
-  const shell = h.div
-    .key(page.page_key)
-    .class("lf-fleet-row-shell")
-    .attr("data-lf-glide", page.page_key)
-    .attr("data-lf-active", active ? "1" : "0")
-    .attr("data-lf-has-unpark", showInlineUnpark ? "1" : "0")
-    .attr("data-lf-popover-open", popoverOpen ? "1" : "0");
-
-  if (showInlineUnpark) {
-    return shell.children(
-      h.div.class("lf-fleet-parked-bar").children(
-        selectBtn,
-        h.button
-          .attrs(pressAttributes("word", "lf-fleet-unpark-btn"))
-          .attr("disabled", exhibit ? "" : undefined)
-          .on("click", FleetMessage.TogglePark({ pageKey: page.page_key }))
-          .children("Unpark"),
-      ),
-      moreSlot,
-      popover,
+    .children(
+      rowLines(h, {
+        mark: lead.standing.mark,
+        title: entry.title,
+        unread: 0,
+        counter: null,
+        subtitle: ending
+          ? requestedLine("End requested")
+          : rowSubtitle(lead, group, options.reason),
+        ts: ending?.asked ?? lead.activity.ts,
+      }),
     );
-  }
-  return shell.children(selectBtn, moreSlot, popover);
+  const row = tooltip(h, button, {
+    key: `row:${entry.key}`,
+    side: "inline-end",
+    name: entry.title,
+    detail: [
+      meta.length > 0 && age
+        ? h.span.children(meta.join(" · "), " · ", age)
+        : meta.join(" · ") || age,
+    ],
+    disabled: exhibit || popoverOpen,
+  });
+  const menu = rowMenu(h, entry.key, entry.title, { open: popoverOpen, exhibit });
+  return [
+    rowShell(h, entry.key, {
+      active: false,
+      popoverOpen,
+      showInlineUnpark,
+      place: "session",
+    }).children(
+      showInlineUnpark
+        ? h.div
+            .class("lf-fleet-parked-bar")
+            .children(row, unparkPress(h, entry, exhibit))
+        : row,
+      menu.trigger,
+      menu.box.children(
+        menuHead(h, entry.title, meta, lead.activity.ts),
+        h.div
+          .class("lf-fleet-pop-foot")
+          .children(
+            menuAct(
+              h,
+              menu.popId,
+              parked ? "Unpark" : "Park",
+              FleetMessage.TogglePark({ key: entry.key }),
+              { exhibit },
+            ),
+            menuAct(
+              h,
+              menu.popId,
+              `End session · ${entry.pages.length} pages`,
+              FleetMessage.EndSession({ key: entry.key }),
+              { exhibit, pending: Boolean(ending) },
+            ),
+          ),
+      ),
+    ),
+    ...entry.pages.map((page) => renderPageRow(h, page, null, options)),
+  ];
+}
+
+const sessionName = (session              ) => session.name || "Untitled session";
+
+/** A running session holding no page Fleet lists: a session's row with nothing beneath,
+ *  by its name over its harness and where it works, whose menu asks Fleet's agent to
+ *  get it a page. */
+function renderUnpaged(
+  h                      ,
+  session              ,
+  options            ,
+) {
+  const { popoverKey, exhibit, requests } = options;
+  const key = sessionKey(session);
+  const name = sessionName(session);
+  const popoverOpen = popoverKey === key;
+  const asking = requests.find(
+    ({ verb, about, line }) => verb === "ask" && about === key && line === null,
+  );
+  const place = sessionPlace(session);
+  const menu = rowMenu(h, key, name, { open: popoverOpen, exhibit });
+  return rowShell(h, key, {
+    active: false,
+    popoverOpen,
+    showInlineUnpark: false,
+  }).children(
+    h.div.class("lf-fleet-row lf-fleet-unpaged").children(
+      rowLines(h, {
+        mark: null,
+        title: name,
+        unread: 0,
+        counter: null,
+        subtitle: asking
+          ? requestedLine("Page requested")
+          : { text: place, voice: "interface", tone: "default", dated: false },
+        ts: asking?.asked ?? null,
+      }),
+    ),
+    menu.trigger,
+    menu.box.children(
+      menuHead(h, name, [place], null),
+      h.div.class("lf-fleet-pop-foot").children(
+        menuAct(
+          h,
+          menu.popId,
+          "Ask for a page",
+          FleetMessage.AskForPage({
+            harness: session.harness,
+            session: session.session,
+            name,
+          }),
+          { exhibit, pending: Boolean(asking) },
+        ),
+      ),
+    ),
+  );
+}
+
+/** Under the sessions without a page, in Leaf's words, why a session that holds a page
+ *  may stand among them, and what takes it out. */
+function renderSessionsNote(h                      ) {
+  return h.p
+    .class("lf-fleet-band-note")
+    .children(
+      h.span
+        .attr("data-lf-voice", "leaf")
+        .children(
+          "Also listed: sessions whose page runs a different Leaf from Fleet’s, until whichever is older updates, often Fleet’s own session (",
+          h.code.class("lf-fleet-band-command").children("/reload-plugins"),
+          " in Claude Code).",
+        ),
+    );
 }
 
 /** A request's row: what the user asked over how it stands, "Requested" until the agent
@@ -1112,26 +1481,27 @@ function renderRequest(
         .attr("disabled", exhibit ? "" : undefined)
         .on("click", FleetMessage.OpenAnswer({ thread }))
         .children(lines),
-      { key: `row:${id}`, name: title, detail: line ? [line] : [], disabled: exhibit },
+      {
+        key: `row:${id}`,
+        side: "inline-end",
+        name: title,
+        detail: line ? [line] : [],
+        disabled: exhibit,
+      },
     ),
   );
 }
 
-function renderPopoverContent(
+/** The words of a page's menu: its head, and what waits on the user in the page, each of
+ *  which opens the page at it. */
+function pageMenuItems(
   h                      ,
   page           ,
   popId        ,
-  options
-
-
-
-   ,
+  exhibit         ,
 ) {
-  const { parked, ending, exhibit } = options;
   const waitsTerminal = isTerminalBlocked(page);
   const unread = dedupedUnreadThreads(page);
-  const meta = pageMetaParts(page);
-  const age = liveAge(h, page.activity.ts);
   const hasItems = waitsTerminal || page.on_user_items.length > 0 || unread.length > 0;
   const emptyText =
     page.activity.detail ||
@@ -1141,16 +1511,7 @@ function renderPopoverContent(
   const onMeTotal = page.on_user_items.length + (waitsTerminal ? 1 : 0);
 
   return [
-    h.div
-      .class("lf-fleet-pop-head")
-      .children(
-        h.div.class("lf-fleet-pop-title").children(page.title),
-        meta.length > 0 || age
-          ? h.div
-              .class("lf-fleet-pop-meta")
-              .children(meta.join(" · "), meta.length > 0 && age ? " · " : null, age)
-          : null,
-      ),
+    menuHead(h, page.title, pageMetaParts(page), page.activity.ts),
     h.div.class("lf-fleet-pop-body").children(
       onMeTotal > 0
         ? h.div.class("lf-fleet-pop-section").children(
@@ -1254,32 +1615,6 @@ function renderPopoverContent(
         : null,
       hasItems ? null : h.div.class("lf-fleet-pop-empty").children(emptyText),
     ),
-    h.div.class("lf-fleet-pop-foot").children(
-      h.button
-        .attrs(pressAttributes("word", "lf-fleet-pop-act"))
-        .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-        .attr("disabled", exhibit ? "" : undefined)
-        .on("click", FleetMessage.TogglePark({ pageKey: page.page_key }))
-        .children(parked ? "Unpark" : "Park"),
-      h.button
-        .attrs(pressAttributes("word", "lf-fleet-pop-act"))
-        .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-        .attr("disabled", exhibit ? "" : undefined)
-        // Not `disabled`, which would stop the press that asks from closing the popover.
-        .attr("aria-disabled", ending ? "true" : undefined)
-        .on("click", () =>
-          ending ? undefined : FleetMessage.EndSession({ pageKey: page.page_key }),
-        )
-        .children("End session"),
-      page.url
-        ? h.a
-            .class("lf-fleet-pop-link")
-            .attr("href", page.url)
-            .attr("target", "_blank")
-            .attr("rel", "noopener")
-            .children("Open tab")
-        : null,
-    ),
   ];
 }
 
@@ -1311,93 +1646,21 @@ function bandToggle(
     );
 }
 
-const sessionName = (session              ) => session.name || "Untitled session";
-
-// Sessions without a page, folded at the foot of the sidebar: each running session
-// that holds no page Fleet lists, by its name, its harness and where it works, with
-// the press that asks Fleet's agent to get it a page. Until that request's answer is
-// resolved, the same press says it was made, and opens the answer once there is one.
-function renderSessions(
-  h                      ,
-  sessions                         ,
-  requests                         ,
-  open         ,
-  exhibit         ,
-) {
-  return h.div
-    .key("sessions")
-    .class("lf-fleet-band")
-    .children(
-      bandToggle(
-        h,
-        {
-          id: "sessions",
-          label: "Sessions without a page",
-          count: sessions.length,
-          open,
-          toggle: "sessions",
-        },
-        exhibit,
-      ),
-      open
-        ? h.div.class("lf-fleet-band-rows").children(
-            sessions.map((session) => {
-              const key = sessionKey(session);
-              // Undefined with nothing asked, and null until the agent answers.
-              const thread = requests.find(({ about }) => about === key)?.thread;
-              const waiting = thread === null;
-              return h.div
-                .key(key)
-                .class("lf-fleet-session")
-                .children(
-                  h.span.class("lf-fleet-session-name").children(sessionName(session)),
-                  h.div.class("lf-fleet-session-sub").children(
-                    h.span
-                      .class("lf-fleet-session-where")
-                      .children(sessionPlace(session)),
-                    h.button
-                      .attrs(pressAttributes("inline", "lf-fleet-ask-btn"))
-                      .attr("disabled", exhibit ? "" : undefined)
-                      // Not `disabled`, which would drop the focus of the press.
-                      .attr("aria-disabled", waiting ? "true" : undefined)
-                      .on("click", () =>
-                        waiting
-                          ? undefined
-                          : thread !== undefined
-                            ? FleetMessage.OpenAnswer({ thread })
-                            : FleetMessage.AskForPage({
-                                harness: session.harness,
-                                session: session.session,
-                                name: sessionName(session),
-                              }),
-                      )
-                      .children(
-                        waiting
-                          ? "Requested"
-                          : thread !== undefined
-                            ? "See answer"
-                            : "Ask for a page",
-                      ),
-                  ),
-                );
-            }),
-          )
-        : null,
-    );
-}
-
 // The Sweep's bar over the stage: which stop of how many, the page and its question,
 // whether the user has answered it since the Sweep began, and the steps out of it.
 function renderSweep(
   h                      ,
   sweep                                                                  ,
   pages                      ,
+  entries                      ,
   parked           ,
   exhibit         ,
 ) {
   const stop = sweep.stops[sweep.index];
   if (!stop) return null;
-  const page = pages.find((entry) => entry.page_key === stop.pageKey);
+  const entry = entries.find(({ pages: held }) =>
+    held.some((page) => page.page_key === stop.pageKey),
+  );
   const words = `${stop.pageTitle} · ${stop.label}`;
   const step = (
     action                               ,
@@ -1429,12 +1692,13 @@ function renderSweep(
         : null,
       h.div.class("lf-fleet-sweep-actions").children(
         step("previous", "Previous question", FleetMessage.StepSweep({ delta: -1 })),
-        // Parking moves on to the next stop on an unparked page (`parking`).
-        page && !isParked(page, parked)
+        // Parking the stop's session moves on to the next stop on an unparked page
+        // (`parking`).
+        entry && !isParked(entry, parked)
           ? h.button
               .attrs(pressAttributes("word", "lf-fleet-sweep-park"))
               .attr("disabled", exhibit ? "" : undefined)
-              .on("click", FleetMessage.TogglePark({ pageKey: page.page_key }))
+              .on("click", FleetMessage.TogglePark({ key: entry.key }))
               .children("Park")
           : null,
         step("next", "Next question", FleetMessage.StepSweep({ delta: 1 })),
@@ -1600,21 +1864,24 @@ const Fleet = Html.component({
     PagesChanged: ($) => {
       const pages = $.reads.pages ?? NO_PAGES;
       const parked = readParked($.props.state);
-      const { order, seq, sections, selectedKey } = railOf(pages, $.props, $.model, {
-        parked,
-      });
+      const { order, seq, sections, selectedKey, entries } = railOf(
+        pages,
+        $.props,
+        $.model,
+        { parked },
+      );
       // Clear popover tracking if the row moved sections or left the tree, since
       // detached popover elements do not fire `toggle(open: false)`.
       const nextPopoverSection = openSectionOf(sections, $.model.popoverKey);
       const keepPopover =
         nextPopoverSection !== null && nextPopoverSection === $.model.popoverSection;
-      // A page drawn parked whose park the user kept, but whose standing moved since.
+      // An entry drawn parked whose park the user kept, but whose standing moved since.
       const drawnParked = new Set($.model.parkedKeys);
-      const resurfaced = pages.filter(
-        (page) =>
-          drawnParked.has(page.page_key) &&
-          Object.hasOwn(parked, page.page_key) &&
-          !isParked(page, parked),
+      const resurfaced = entries.filter(
+        (entry) =>
+          drawnParked.has(entry.key) &&
+          Object.hasOwn(parked, entry.key) &&
+          !isParked(entry, parked),
       );
       const step = $.evolve({
         railOrder: () => order,
@@ -1623,7 +1890,7 @@ const Fleet = Html.component({
         popoverSection: keepPopover ? $.model.popoverSection : null,
         selectedKey,
         parkedKeys: () =>
-          pages.filter((page) => isParked(page, parked)).map((page) => page.page_key),
+          entries.filter((entry) => isParked(entry, parked)).map((entry) => entry.key),
       });
       const words = resurfacedWords(resurfaced);
       return words ? step.run(Announce.make({ words, shown: true })) : step;
@@ -1667,12 +1934,16 @@ const Fleet = Html.component({
     OpenFirstMatch: ($) => {
       const pages = $.reads.pages ?? NO_PAGES;
       const requests = requestsOf($.props, $.reads.threads);
-      const [first] = railRows(railOf(pages, $.props, $.model, { requests }).sections);
+      const { sections, entries } = railOf(pages, $.props, $.model, { requests });
+      const [first] = railRows(sections);
       if (!first) return $.model;
       const thread = requests.find(({ id }) => id === first)?.thread;
-      return thread
-        ? $.run(OpenThread.make({ thread }))
-        : $.evolve(showing($.model, first, { focus: true }));
+      if (thread) return $.run(OpenThread.make({ thread }));
+      // A session's own row shows its first page.
+      const session = entries.find(({ key }) => key === first);
+      return $.evolve(
+        showing($.model, session?.pages[0].page_key ?? first, { focus: true }),
+      );
     },
     SetGroup: ($, { group }) => {
       const step = $.evolve({
@@ -1749,39 +2020,59 @@ const Fleet = Html.component({
       const write = keepValue($.props, "strandedOpen", strandedOpen);
       return write ? step.run(write) : step;
     },
-    PopoverToggled: ($, { pageKey, open }) => {
+    PopoverToggled: ($, { key, open }) => {
       if (!open) {
-        return $.model.popoverKey === pageKey
+        return $.model.popoverKey === key
           ? $.evolve({ popoverKey: null, popoverSection: null })
           : $.model;
       }
       const { sections } = railOf($.reads.pages ?? NO_PAGES, $.props, $.model);
-      const sectionId = openSectionOf(sections, pageKey);
+      const sectionId = openSectionOf(sections, key);
       return $.evolve({
-        popoverKey: sectionId !== null ? pageKey : null,
+        popoverKey: sectionId !== null ? key : null,
         popoverSection: sectionId,
       });
     },
-    TogglePark: ($, { pageKey }) => {
+    TogglePark: ($, { key }) => {
       const pages = $.reads.pages ?? NO_PAGES;
-      const page = pages.find((entry) => entry.page_key === pageKey);
-      if (!page) return $.model;
-      const { fields, record, focus } = parking(pages, $.props, $.model, page);
+      const entry = railEntries(pages).find((each) => each.key === key);
+      if (!entry) return $.model;
+      const { fields, record, focus } = parking(pages, $.props, $.model, entry);
       const step = $.evolve(fields).run(record);
       return focus ? step.run(focus) : step;
     },
-    EndSession: ($, { pageKey }) => {
+    // End session names one of the session's pages, by which Fleet's agent finds the
+    // session (`scripts/end.py`).
+    EndSession: ($, { key }) => {
+      const entry = railEntries($.reads.pages ?? NO_PAGES).find(
+        (each) => each.key === key,
+      );
+      if (!entry) return $.model;
+      const { title, pages } = entry;
+      return $.run(
+        DateRequest.make({
+          subject: key,
+          verb: "end",
+          detail: { page_key: pages[0].page_key, title },
+          says:
+            pages.length > 1
+              ? `Asked to end ${title} and its ${pages.length} pages`
+              : `Asked to end ${title}`,
+        }),
+      );
+    },
+    ClosePage: ($, { pageKey }) => {
       const page = ($.reads.pages ?? NO_PAGES).find(
-        (entry) => entry.page_key === pageKey,
+        (each) => each.page_key === pageKey,
       );
       if (!page) return $.model;
       const { title } = page;
       return $.run(
         DateRequest.make({
           subject: pageKey,
-          verb: "end",
+          verb: "close",
           detail: { page_key: pageKey, title },
-          says: `Asked to end ${title}`,
+          says: `Asked to close ${title}`,
         }),
       );
     },
@@ -1805,7 +2096,10 @@ const Fleet = Html.component({
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });
       const pages = $.reads.pages ?? NO_PAGES;
-      const stops = sweepStops(pages, readParked($.props.state));
+      const stops = sweepStops(
+        pages,
+        parkedPages(railEntries(pages), readParked($.props.state)),
+      );
       if (stops.length === 0) return $.model;
       return $.evolve(sweepStopFields(pages, $.model, stops, 0));
     },
@@ -1817,8 +2111,7 @@ const Fleet = Html.component({
         sweep.stops,
         sweep.index,
         delta > 0 ? 1 : -1,
-        pages,
-        readParked($.props.state),
+        parkedPages(railEntries(pages), readParked($.props.state)),
       );
       return $.evolve(
         index === null
@@ -1941,11 +2234,11 @@ const Fleet = Html.component({
     const pages = listed ?? NO_PAGES;
     const parked = readParked(h.props.state);
     const requests = requestsOf(h.props, h.reads.threads);
-    const { order, ranks, sections, visible, selectedKey } = railOf(
+    const { order, ranks, sections, visible, selectedKey, entries } = railOf(
       pages,
       h.props,
       model,
-      { parked, requests },
+      { parked, requests, sessions: loading ? [] : runningSessions(h.props) },
     );
     const selected = pages.find((page) => page.page_key === selectedKey);
     const rows = railRows(sections);
@@ -1957,14 +2250,7 @@ const Fleet = Html.component({
         ? model.popoverKey
         : null;
     const popoverOpen = activePopoverKey !== null;
-    const onMe = onMeTotal(pages, parked);
-    const unpaged = loading
-      ? []
-      : sessionsWithoutPage(
-          h.props.sessions?.value?.sessions ?? [],
-          pages,
-          model.search,
-        );
+    const onMe = onMeTotal(pages, parkedPages(entries, parked));
 
     const fleetKeys                          = {
       title: "In Fleet",
@@ -2134,8 +2420,41 @@ const Fleet = Html.component({
         ? "No matching pages"
         : "No other live pages";
 
-    const drawBand = (section             , shownRow            ) =>
-      h.div
+    const drawBand = (section             , shownRow            ) => {
+      const rowOptions = {
+        selectedKey,
+        focusSurface: model.focusSurface,
+        group: model.railGroup,
+        popoverKey: activePopoverKey,
+        exhibit,
+        shownRow,
+        requests,
+      };
+      const drawEntry = (entry           ) => {
+        const entryParked = isParked(entry, parked);
+        const options = {
+          ...rowOptions,
+          held:
+            model.railGroup === "attention" &&
+            !entryParked &&
+            !entry.pages.some((page) => page.page_key === selectedKey) &&
+            isHeld(entry, order),
+          parked: entryParked,
+          showInlineUnpark: section.showInlineUnpark,
+          reason:
+            section.id === "needs_attention"
+              ? agentReason(
+                  entry.key,
+                  ranks,
+                  model.held?.waiting[entry.key] ?? entry.waiting,
+                )
+              : null,
+        };
+        return entry.pages.length > 1
+          ? renderSession(h, entry, options)
+          : [renderPageRow(h, entry.pages[0], { entry, options }, rowOptions)];
+      };
+      return h.div
         .key(section.id)
         .class("lf-fleet-band")
         .children(
@@ -2156,39 +2475,15 @@ const Fleet = Html.component({
                     exhibit,
                   }),
                 ),
-                section.pages.map((page) => {
-                  const active = page.page_key === selectedKey;
-                  const pageParked = isParked(page, parked);
-                  return renderRow(h, page, {
-                    active,
-                    held:
-                      model.railGroup === "attention" &&
-                      !active &&
-                      !pageParked &&
-                      isHeld(page, order),
-                    focusSurface: model.focusSurface,
-                    group: model.railGroup,
-                    popoverOpen: activePopoverKey === page.page_key,
-                    parked: pageParked,
-                    showInlineUnpark: section.showInlineUnpark,
-                    exhibit,
-                    reason:
-                      section.id === "needs_attention"
-                        ? agentReason(
-                            page.page_key,
-                            ranks,
-                            model.held?.waiting[page.page_key] ?? page.waiting,
-                          )
-                        : null,
-                    ending: requests.find(
-                      ({ about, line }) => about === page.page_key && line === null,
-                    ),
-                    shownRow,
-                  });
-                }),
+                section.entries.flatMap(drawEntry),
+                section.sessions.map((session) =>
+                  renderUnpaged(h, session, rowOptions),
+                ),
               )
             : null,
+          section.open && section.sessions.length > 0 ? renderSessionsNote(h) : null,
         );
+    };
 
     const drawRail = (keys            ) =>
       h.aside
@@ -2291,10 +2586,11 @@ const Fleet = Html.component({
                 .class("lf-fleet-list")
                 .pipe(asReadingRegion({ name: "fleet-pages" }))
                 .children(
-                  sections.map((section) => drawBand(section, shownRow)),
+                  // Where no page or request stands, the notice says so above the
+                  // sessions holding no page, the one band left.
                   sections.every(
                     (section) =>
-                      section.pages.length === 0 && section.requests.length === 0,
+                      section.entries.length === 0 && section.requests.length === 0,
                   )
                     ? h.div
                         .class("lf-fleet-list-empty")
@@ -2312,15 +2608,7 @@ const Fleet = Html.component({
                             : null,
                         )
                     : null,
-                  unpaged.length > 0
-                    ? renderSessions(
-                        h,
-                        unpaged,
-                        requests,
-                        searching || model.sessionsOpen,
-                        exhibit,
-                      )
-                    : null,
+                  sections.map((section) => drawBand(section, shownRow)),
                 ),
             ),
           ),
@@ -2331,9 +2619,9 @@ const Fleet = Html.component({
             : box.onMount(
                 GlideRows({
                   order: sections
-                    .flatMap(({ id, requests, open, pages: listedPages }) => [
-                      ...requests.map((request) => `${id}/${request.id}`),
-                      ...(open ? listedPages.map((page) => page.page_key) : []),
+                    .flatMap(({ id, requests: asked, open, entries: listed }) => [
+                      ...asked.map((request) => `${id}/${request.id}`),
+                      ...(open ? listed.flatMap(entryRows) : []),
                     ])
                     .join(" "),
                   glide: model.glide,
@@ -2455,7 +2743,7 @@ const Fleet = Html.component({
                       : null,
                   ),
                   model.sweep
-                    ? renderSweep(h, model.sweep, pages, parked, exhibit)
+                    ? renderSweep(h, model.sweep, pages, entries, parked, exhibit)
                     : null,
                   h.div.class("lf-fleet-stage-wrap").children(
                     exhibit

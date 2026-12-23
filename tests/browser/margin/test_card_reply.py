@@ -3491,9 +3491,10 @@ def test_an_above_card_reply_grows_upward_without_clipping_its_header(browser, s
             leaf_page(
                 "Above card reply",
                 '<div style="height: 1000px"></div>'
-                '<section id="low"><h2>Near the foot</h2>'
+                '<section id="low" style="scroll-margin-bottom: 90px">'
+                "<h2>Near the foot</h2>"
                 "<p>A card on this block stands above it so it stays in view.</p>"
-                "</section>",
+                '</section><div style="height: 300px"></div>',
             ),
         ),
     )

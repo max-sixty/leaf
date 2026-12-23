@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4871
-      handling_bytes: 3369
+      total_bytes: 4961
+      handling_bytes: 3459
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 5619
-      handling_bytes: 3488
+      total_bytes: 5709
+      handling_bytes: 3578
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 34
-  delivery_clauses_distinct_total_chars: 14087
+  delivery_clauses_distinct_total_chars: 14177
   typical_event_clause_chars:
-    comment_untitled: 3314
-    reply_titled: 3422
-    reaction_on_reply: 4025
+    comment_untitled: 3404
+    reply_titled: 3512
+    reaction_on_reply: 4115
     action_page_question: 1461
-    action_in_thread: 3473
+    action_in_thread: 3563
     resolve: 476
-    edit_rewrite: 3719
+    edit_rewrite: 3809
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -72,7 +72,7 @@ budget_summary:
     unpicked_embedded: 104
   wakes_chars:
     wake_input: 93
-    wake_owed_update: 177
+    wake_owed_update: 285
     wake_due_task: 324
     wake_running_check: 378
   fork_prompts_static_chars:
@@ -243,7 +243,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c29:
-    chars: 2760
+    chars: 2850
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -447,8 +447,9 @@ wakes:
     camera first.”
   wake_owed_update: >-
     <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
-    and Leaf sees no work of yours going on for it. The user wrote “Add the camera
-    first.”
+    and Leaf sees no work of yours going on for it. What you say in the terminal
+    doesn't reach the page, so if you want the user's word first, ask on the page.
+    The user wrote “Add the camera first.”
   wake_due_task: >-
     <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text

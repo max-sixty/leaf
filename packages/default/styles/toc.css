@@ -1,13 +1,14 @@
-/* lf-toc: a list of the page's sections beside a rule, with a marker on the rule for each.
- * In flow it is a native disclosure. In a reading column with room in its start gutter,
- * under a mouse, it is a fixed map: each row stands at `--lf-toc-at` (lf-toc.ts), the
- * lens on the rule shows the part in view, and the words show over the page once the map
- * is pointed at, focused or addressed by Go-to.
+/* lf-toc: a list of the page's sections beside a rule, and what waits in each marked
+ * on the rule. In flow it is a native disclosure. In a reading column with room in
+ * its start gutter, under a mouse, it is a fixed map: each row stands at `--lf-toc-
+ * at` (lf-toc.ts), the lens on the rule shows the part in view, and the words show
+ * over the page once the map is pointed at, focused or addressed by Go-to.
  *
- * The maintainer chose these: at rest the map stands under a later breakout that reaches the
- * gutter, and over it once revealed; an On Me item's marker has a halo and a thread's has
- * none, so they differ by more than colour; only the section being read fills its
- * marker; and every marker is an odd number of pixels wide, so it centres on the rule. */
+ * The maintainer chose these: at rest the map stands under a later breakout that
+ * reaches the gutter, and over it once revealed; an On Me item's marker has a halo
+ * and a thread's has none, so they differ by more than colour; only the section being
+ * read fills its marker; and every marker is an odd number of pixels wide, so it
+ * centres on the rule. */
 lf-toc {
   display: block;
   margin: var(--lf-sp-4) 0 30px;
@@ -85,6 +86,7 @@ lf-toc a:focus {
   }
 }
 lf-toc .lf-toc-marker {
+  display: none;
   --lf-toc-dot: 3px;
   position: absolute;
   z-index: 2;
@@ -121,10 +123,6 @@ lf-toc [data-lf-toc-mark="on-me"] {
 lf-toc [data-lf-toc-mark="on-me"] > .lf-toc-marker {
   box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-ground));
 }
-lf-toc a[aria-current="location"] + .lf-toc-marker {
-  border-color: var(--lf-ok);
-  background: var(--lf-ok);
-}
 /* A changed or matching section's stretch of the rule, run half its width past each end
    so neighbours join. */
 lf-toc li:is([data-lf-toc-changed], [data-lf-toc-match])::after {
@@ -148,8 +146,17 @@ body:has(> .lf-chrome[data-lf-annotations-hidden])
   background: transparent;
 }
 @media print {
-  lf-toc .lf-toc-marker,
   lf-toc li::after {
+    display: none;
+  }
+}
+/* In the text only a row with something to tell has a marker, and the page's title, which
+   the reader has just passed, a row. */
+@media screen {
+  lf-toc [data-lf-toc-mark] > .lf-toc-marker {
+    display: block;
+  }
+  lf-toc .lf-toc-start:not([data-lf-toc-mark], [data-lf-toc-changed]) {
     display: none;
   }
 }
@@ -231,8 +238,16 @@ html:not([data-lf-interactive]) [data-lf-view] {
       lf-toc li[data-lf-toc-off] {
         visibility: hidden;
       }
+      lf-toc .lf-toc-start:not([data-lf-toc-mark], [data-lf-toc-changed]) {
+        display: block;
+      }
       lf-toc .lf-toc-marker {
+        display: block;
         top: 0;
+      }
+      lf-toc a[aria-current="location"] + .lf-toc-marker {
+        border-color: var(--lf-ok);
+        background: var(--lf-ok);
       }
       lf-toc li a {
         position: absolute;

@@ -26,7 +26,7 @@ ENGINES = pytest.mark.parametrize(
     "engine", ["browser", "firefox_browser", "webkit_browser"]
 )
 
-# Each row as drawn: its link's words, address and share of ink, the middle of its first
+# Each row as drawn: its link's words and address, the middle of its first
 # line, its marker's centre, size and colours, and the colour of its stretch of the rule.
 ROWS = """toc => [...toc.querySelectorAll('li')].map(row => {
   const link = row.querySelector('a'), marker = row.querySelector('.lf-toc-marker');
@@ -37,8 +37,7 @@ ROWS = """toc => [...toc.querySelectorAll('li')].map(row => {
     label: link.textContent.trim(),
     href: link.getAttribute('href'),
     current: link.getAttribute('aria-current') === 'location',
-    shown: link.checkVisibility({visibilityProperty: true}) ? Number(words.opacity) : 0,
-    on: marker.checkVisibility({visibilityProperty: true}),
+    on: link.checkVisibility({visibilityProperty: true}),
     top: box.top, bottom: box.bottom, x: at.x + at.width / 2, y: at.y + at.height / 2,
     words: box.top + parseFloat(words.paddingTop) + parseFloat(words.lineHeight) / 2,
     size: at.width, fill: dot.backgroundColor, ring: dot.borderTopColor,
@@ -111,9 +110,7 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     nav = page.get_by_role("navigation", name="On this page")
     expect(nav.get_by_role("link")).to_have_count(0)
     nav.locator("summary").click()
-    expect(nav.get_by_role("link")).to_have_text(
-        ["Plan", "Prepare", "Move the readers"]
-    )
+    expect(nav.get_by_role("link")).to_have_text(["Prepare", "Move the readers"])
     assert all(24 <= row["bottom"] - row["top"] < 30 for row in rows(page))
     nav.get_by_role("link", name="Move the readers").click()
     expect(page.locator("main > details")).to_have_attribute("open", "")

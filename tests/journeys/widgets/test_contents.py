@@ -145,6 +145,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
 
     resized(page, 700, 900)
     toc.locator("summary").click()
+    expect(title).to_be_visible()
     assert dict(sorted(marks().items())) == dict(sorted(held.items()))
     expect(changed).to_have_count(3)
     stood = places()

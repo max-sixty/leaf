@@ -73,6 +73,7 @@ from render_harness import (
     open_page,
     open_threads,
     pane_scroll_behavior,
+    panel_field,
     panel_menu,
     panel_settled,
     panel_view,
@@ -4608,8 +4609,8 @@ def test_a_draft_observes_its_target_s_visibility_without_a_layout_change(
     browser, serve, reply
 ):
     """A target hidden and shown again by its `visibility` alone, which moves no box,
-    still moves what stands on it: the comment box to the window's corner and back,
-    the user writing in it throughout, and a card's reply box out of sight and back."""
+    still moves what stands on it: the comment box to the window's corner and back, and
+    a card's reply to the panel, where it stays with the user writing in it."""
     page, words = _open_attachment_draft(
         browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE), "#ordinary"
     )
@@ -4625,6 +4626,8 @@ def test_a_draft_observes_its_target_s_visibility_without_a_layout_change(
     page.locator("#ordinary").evaluate("el => el.style.visibility='hidden'")
     if reply:
         expect(field).not_to_be_visible()
+        field = panel_field(page)
+        expect(field).to_be_focused()
     else:
         expect(box).to_have_attribute("data-lf-plane", "window")
         assert _draft_in_view(page, words, field)

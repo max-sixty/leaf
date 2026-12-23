@@ -156,10 +156,12 @@ def test_a_sample_promises_to_keep_nothing(browser, serve):
   <template id="practice-source" data-sample>
     <h1 id="practice-h">Practice page</h1>
     <p id="words">Words to comment on.</p>
-    <lf-options id="colour">
-      <lf-option id="red">Red</lf-option>
-      <lf-option id="blue">Blue</lf-option>
-    </lf-options>
+    <lf-group id="colour-ask"><h2 id="colour-h">Which colour?</h2>
+      <lf-options id="colour">
+        <lf-option id="red">Red</lf-option>
+        <lf-option id="blue">Blue</lf-option>
+      </lf-options>
+    </lf-group>
   </template>
 </lf-sample>
 """,

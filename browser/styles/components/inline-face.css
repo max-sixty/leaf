@@ -26,6 +26,8 @@ kbd {
   padding: var(--lf-code-inline-pad);
   font-size: var(--lf-code-inline-size);
   font-family: var(--lf-mono);
+  direction: ltr;
+  unicode-bidi: isolate;
   box-decoration-break: slice;
 }
 

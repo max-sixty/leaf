@@ -227,6 +227,7 @@ AWAITS_SCHEMA = {
         "when": AWAITING_CONDITION,
         "value": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         "all": {"type": "string", "pattern": f"^{HTML_NAME}$"},
+        "receipt": {"const": True},
     },
     "required": ["value"],
     "additionalProperties": False,

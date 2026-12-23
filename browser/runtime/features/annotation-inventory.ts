@@ -97,6 +97,7 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
+import { declarationFor } from "../state/registry.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
 import { hasSource, isTask } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -796,9 +797,14 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
+      // A widget that declares it draws its answer's receipt (`$awaits`) says these two.
+      const drawn =
+        (face.kind === "sent" || face.kind === "pickup") &&
+        declarationFor(byId(entry.e.widget))?.awaits?.receipt;
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,
+        ...(drawn && { marker: false }),
         text: labelWords(`${face.word.text} · ${account}`),
         // The same name as its rows show it, the receipt's word in its speaker's face.
         words: [face.word, " · ", inlineWords(accountInline)],

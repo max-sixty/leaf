@@ -29,7 +29,12 @@ vi.mock("cloudflare:workers", () => ({
   },
 }));
 
-import worker, { LeafSession, SessionOutbound, type Env } from "../src/index";
+import worker, {
+  LeafSession,
+  SessionOutbound,
+  VisitorSession,
+  type Env,
+} from "../src/index";
 import { HOSTED_MODEL } from "../src/model-proxy";
 import { activeCookie, SAMPLE_POLICY } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
@@ -1213,7 +1218,7 @@ describe("product-site delivery", () => {
   });
 
   // A container names the release its image runs, which a deploy can leave behind the
-  // edge's while the container keeps serving its tab (`LeafSession`), so the edge
+  // edge's while the container keeps serving its tab (`VisitorSession`), so the edge
   // passes the container's own release on rather than its own.
   it.each([
     ["a state read", "GET", "api/state"],
@@ -2191,7 +2196,7 @@ function sessionContext(storage: DurableObjectStorage) {
 // A session object whose container its first request started.
 async function startedSession(storage: DurableObjectStorage, env = environment()) {
   const ctx = sessionContext(storage);
-  const session = new LeafSession(ctx as never, env);
+  const session = new VisitorSession(ctx as never, env);
   await session.fetch(new Request("https://leaf.page/"));
   expect(ctx.container.running).toBe(true);
   forwardedContainerFetch.mockClear();
@@ -2299,7 +2304,7 @@ describe("website page agent", () => {
           return new Response("ok");
         },
       }));
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const reads = [1, 2, 3].map(() =>
         session.fetch(new Request("https://leaf.page/examples/triage-board/api/news")),
       );
@@ -2337,7 +2342,7 @@ describe("website page agent", () => {
       ctx.container.monitor.mockRejectedValue(
         new Error("there is no container instance that can be provided"),
       );
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const news = await session.fetch(
         new Request("https://leaf.page/examples/triage-board/api/news"),
       );
@@ -2357,7 +2362,7 @@ describe("website page agent", () => {
         },
       }));
       failing.container.monitor.mockRejectedValue(crashed);
-      const response = await new LeafSession(failing as never, environment()).fetch(
+      const response = await new VisitorSession(failing as never, environment()).fetch(
         new Request("https://leaf.page/examples/triage-board/api/news"),
       );
       expect(response.status).toBe(500);
@@ -2392,7 +2397,7 @@ describe("website page agent", () => {
         slow.container.monitor.mockRejectedValue(
           new Error("there is no container instance that can be provided"),
         );
-        const exhausted = await new LeafSession(slow as never, environment()).fetch(
+        const exhausted = await new VisitorSession(slow as never, environment()).fetch(
           new Request("https://leaf.page/examples/triage-board/api/news"),
         );
         expect(exhausted.status).toBe(503);
@@ -2699,7 +2704,7 @@ describe("website page agent", () => {
       Object.assign(ctx.container, { destroy });
       // The deploy restarts the object on the new release's code; its container still
       // runs the earlier image.
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const state = () =>
         session.fetch(new Request("https://leaf.page/examples/triage-board/api/state"));
       expect(await (await state()).text()).toBe("container");
@@ -2714,42 +2719,52 @@ describe("website page agent", () => {
     }
   });
 
-  it("leaves a record another protocol wrote alone, and says the site is being updated", async () => {
-    const { storage, close } = sqliteStorage();
-    try {
-      const ctx = sessionContext(storage);
-      const session = new LeafSession(ctx as never, environment());
-      const edge = environment();
-      const earlier = `${PROTOCOL - 1}.${STORE_FORMAT}`;
-      Object.assign(edge, {
-        ASSETS: {
-          fetch: async () => Response.json({ ...MANIFEST, scope: earlier }),
-        } as unknown as Fetcher,
-      });
-      getByName.mockReturnValue(session as never);
-      const ask = (path: string, init: RequestInit = {}) =>
-        worker.fetch(
-          new Request(`https://leaf.page/examples/triage-board/${path}`, {
-            ...init,
-            headers: {
-              Cookie: `__Host-leaf-page=${"0e".repeat(16)}; ${activeMarker("/examples/triage-board", earlier)}`,
-            },
-          }),
-          edge,
-          executionContext(),
-        );
-      const opened = await ask("");
-      expect(opened.status).toBe(503);
-      expect(opened.headers.get("Refresh")).toBe("2");
-      expect(await opened.text()).toContain("leaf.page is being updated.");
-      expect(opened.headers.get("Set-Cookie")).toBeNull();
-      const sent = await ask("api/event", { method: "POST", body: "{}" });
-      expect(sent.status).toBe(503);
-      expect(ctx.container.start).not.toHaveBeenCalled();
-    } finally {
-      close();
-    }
-  });
+  it.each([
+    ["", VisitorSession],
+    [" from the class it replaced", LeafSession],
+  ])(
+    "leaves a record another protocol wrote alone, and says the site is being updated%s",
+    async (_, Session) => {
+      const { storage, close } = sqliteStorage();
+      try {
+        const ctx = sessionContext(storage);
+        const session = new Session(ctx as never, environment());
+        const edge = environment();
+        const earlier = `${PROTOCOL - 1}.${STORE_FORMAT}`;
+        Object.assign(edge, {
+          ASSETS: {
+            fetch: async () => Response.json({ ...MANIFEST, scope: earlier }),
+          } as unknown as Fetcher,
+        });
+        getByName.mockReturnValue(session as never);
+        const ask = (path: string, init: RequestInit = {}) =>
+          worker.fetch(
+            new Request(`https://leaf.page/examples/triage-board/${path}`, {
+              ...init,
+              headers: {
+                Cookie: `__Host-leaf-page=${"0e".repeat(16)}; ${activeMarker("/examples/triage-board", earlier)}`,
+              },
+            }),
+            edge,
+            executionContext(),
+          );
+        const opened = await ask("");
+        expect(opened.status).toBe(503);
+        expect(opened.headers.get("Refresh")).toBe("2");
+        expect(await opened.text()).toContain("leaf.page is being updated.");
+        expect(opened.headers.get("Set-Cookie")).toBeNull();
+        const sent = await ask("api/event", { method: "POST", body: "{}" });
+        expect(sent.status).toBe(503);
+        // A page the visitor's new object gave them loads its files through this edge too.
+        const file = `/_leaf-release/${RELEASE}/examples--triage-board/leaf.js`;
+        const held = await session.fetch(new Request(`https://leaf.page${file}`));
+        expect(held.headers.get("Leaf-Release")).toBe(RELEASE);
+        expect(ctx.container.start).not.toHaveBeenCalled();
+      } finally {
+        close();
+      }
+    },
+  );
 
   it("stops the container ten minutes after its visitor last did something, whatever their tab asks for", async () => {
     const { storage, close } = sqliteStorage();
@@ -2790,7 +2805,7 @@ describe("website page agent", () => {
     const { storage, close } = sqliteStorage();
     try {
       const ctx = sessionContext(storage);
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const sampleUrl = `https://leaf.page/examples/triage-board/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/api/state`;
       for (const init of [
         { method: "GET" },
@@ -2811,7 +2826,7 @@ describe("website page agent", () => {
     const { storage, close } = sqliteStorage();
     try {
       const ctx = sessionContext(storage);
-      const session = new LeafSession(ctx as never, environment());
+      const session = new VisitorSession(ctx as never, environment());
       const responses: Record<
         string,
         { headers: Record<string, string>; chunks: string[] }
@@ -2918,7 +2933,7 @@ describe("website page agent", () => {
     const { storage, close } = sqliteStorage();
     try {
       const env = environment();
-      const session = new LeafSession(sessionContext(storage) as never, env);
+      const session = new VisitorSession(sessionContext(storage) as never, env);
       const get = vi.fn(() => session);
       const idFromString = vi.fn((id: string) => id);
       env.PAGES = { get, idFromString } as never;
@@ -3054,7 +3069,7 @@ describe("website page agent", () => {
         ...environment(),
         ASSETS: { fetch: async () => Response.json(previous) } as unknown as Fetcher,
       };
-      const session = new LeafSession(sessionContext(storage) as never, objectEnv);
+      const session = new VisitorSession(sessionContext(storage) as never, objectEnv);
       const env = environment();
       env.PAGES = { get: () => session, idFromString: (id: string) => id } as never;
       const restore = (release: string) =>
@@ -3855,6 +3870,63 @@ describe("a deploy's first two minutes", () => {
       expect(getByName).not.toHaveBeenCalled();
     },
   );
+
+  it("refuses a live sample of a class this one replaced, whichever release its tab names", async () => {
+    const env = uploadEnvironment();
+    const get = vi.fn();
+    env.PAGES = {
+      // As workerd answers another class's object ID.
+      idFromString: () => {
+        throw new TypeError("Durable Object ID is not valid for this namespace.");
+      },
+      get,
+    } as never;
+    const sample = `/api/samples/${"04".repeat(16)}~${"06".repeat(32)}/`;
+    for (const seconds of [0, 119, 3600]) {
+      afterUpload(seconds);
+      for (const named of ["", REPLACED, RELEASE])
+        for (const path of [sample, `${sample}api/state`]) {
+          const answer = await ask(env, path, { "Leaf-Release": named });
+          expect(answer.status).toBe(404);
+          expect(await answer.text()).toBe("not found");
+        }
+    }
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("sends an old tab's request to an object of the deployed scope alone", async () => {
+    const scope = `${PROTOCOL - 1}.${STORE_FORMAT}`;
+    const env = uploadEnvironment({ scope });
+    const fetch = vi.fn(
+      async (_: Request) =>
+        new Response("{}", { headers: { "Leaf-Release": RELEASE } }),
+    );
+    getByName.mockReturnValue({ fetch } as never);
+    const own = `${session}; ${activeMarker("/examples/triage-board", scope)}`;
+    for (const seconds of [0, 119, 3600]) {
+      afterUpload(seconds);
+      const page = await ask(env, "/", { Cookie: own });
+      expect(page.headers.get("Leaf-Release")).toBe(RELEASE);
+      for (const Cookie of [own, session])
+        for (const [path, method] of [
+          ["news", "GET"],
+          ["event", "POST"],
+        ]) {
+          const answer = await worker.fetch(
+            new Request(`${board}/api/${path}`, {
+              method,
+              headers: { Cookie, "Leaf-Release": REPLACED },
+              ...(method === "POST" && { body: "{}" }),
+            }),
+            env,
+            executionContext(),
+          );
+          expect(answer.headers.get("Leaf-Release")).toBe(RELEASE);
+          expect(getByName).toHaveBeenLastCalledWith(containerId("1a".repeat(16)));
+        }
+    }
+    expect(getByName).toHaveBeenCalledTimes(12);
+  });
 
   it("removes a service worker at every moment, whichever release it is asked of", async () => {
     const env = uploadEnvironment();

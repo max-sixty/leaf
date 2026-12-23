@@ -22,8 +22,8 @@
  * that release, so a tab still opening as a deploy lands isn't reloaded. A document
  * request names none, and gets the release the edge serves now (`answeringRelease`), or
  * the deployed one where that release lacks the page. A visitor's own page moves to the
- * deployed release as their container does (`LeafSession`), and a saved response serves
- * only the release whose container captured it.
+ * deployed release as their container does (`VisitorSession`), and a saved response
+ * serves only the release whose container captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -97,7 +97,7 @@ import {
 
 export interface Env {
   ASSETS: Fetcher;
-  PAGES: DurableObjectNamespace<LeafSession>;
+  PAGES: DurableObjectNamespace<VisitorSession>;
   WEBSITE_EVENTS: AnalyticsEngineDataset;
   CF_VERSION_METADATA: WorkerVersionMetadata;
   SOURCE_AGENT_RATE_LIMITER: RateLimit;
@@ -147,9 +147,9 @@ const CONTAINER_ENV = {
 // with the 3 GiB it requires, costs less than `standard-1`'s 1/2 vCPU with 4 GiB.
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // How long a container keeps running after its visitor last did something, or their agent
-// last asked the model something (`LeafSession.alarm`). It is also the inactivity timeout,
-// which Cloudflare counts from when the object goes inactive, and without which it stops
-// the container soon after that.
+// last asked the model something (`VisitorSession.alarm`). It is also the inactivity
+// timeout, which Cloudflare counts from when the object goes inactive, and without which
+// it stops the container soon after that.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
@@ -199,7 +199,7 @@ declare global {
  * deploy added is one the previous image doesn't have; and a visitor who keeps their
  * container busy would never reach the deployed release.
  */
-export class LeafSession extends DurableObject<Env> {
+export class VisitorSession extends DurableObject<Env> {
   private pages: PageStore;
   // The start in progress, which every request arriving meanwhile waits on.
   private starting: Promise<void> | null = null;
@@ -576,6 +576,10 @@ export class LeafSession extends DurableObject<Env> {
     return this.forward(request);
   }
 }
+
+/** The class `VisitorSession` replaced, here until Cloudflare has deleted it. It answers
+ * the edges still on the version before, which an empty class would fail. */
+export class LeafSession extends VisitorSession {}
 
 type HttpFailure =
   | { source: "adapter" | "unclassified" }

@@ -16,10 +16,10 @@
  * on the bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
- * so a stray back swipe sends a turn as a stray tap does (Max's decision). Neither sends
- * words the user hasn't gone back to: an editor the page opened on words kept from
- * earlier stays open at a press elsewhere until the user has been in it, and one opened
- * on words an undo gave back closes on them, still kept. Saving changed
+ * so a stray back swipe sends a turn as a stray tap does (Max's decision). Both save only
+ * words the user typed on this visit (`wrote`). Words kept from an earlier one, over
+ * which the agent may have written since, stay in the open editor at a press away, and
+ * words an undo gave back close with it; Save sends either. Saving changed
  * words shows a brief green Save icon (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
@@ -149,9 +149,9 @@ const DraftModel = Schema.Struct({
   // while it stands.
   editing: Schema.Boolean,
   text: Schema.NullOr(Schema.String),
-  // Whether the user has been in the editor since it opened, so a press elsewhere
-  // leaves it.
-  entered: Schema.Boolean,
+  // Whether the user has typed in the draft since the page loaded or they last saved it,
+  // so leaving the editor saves. A discard they take back is still theirs to save.
+  wrote: Schema.Boolean,
   // The words the editor opened on, which it takes as it stands. From then on it holds
   // its own words, and the Model follows them (`TypedInEditor`). A Model hears an input
   // after it happens, so drawing the editor from `text` would load a step's older words
@@ -200,15 +200,15 @@ const DraftMessage = UiSchema.TaggedEnum({
   // Typing in the editor has rested, so the `text` output takes its words.
   RestedTyping: {},
   KeptTools: {},
-  EnteredEditor: {},
   LeftEditor: {},
   HoveredProse: { on: Schema.Boolean, held: Schema.Boolean },
   HeldModifier: { held: Schema.Boolean },
   // A press on the draft's frame while it edits, which keeps the user in the editor.
   PressedFrame: {},
-  // Escape, or a press away from the draft, while it edits, which saves what the user
-  // typed.
-  LeftDraft: {},
+  // Leaving the draft while it edits: a press away from it, or Escape where the user
+  // typed nothing.
+  PressedAway: {},
+  PressedEscape: {},
   // The words the save sends and the generation of the draft they come from
   // (`attempt`); whether the user was in the draft.
   StartedSave: {
@@ -616,15 +616,39 @@ const keptEdit = (id        , saved        ) => {
   return null;
 };
 
+// How many of `one`'s words `other` holds, in their order.
+const wordsShared = (one        , other        ) =>
+  diffArrays(one.split(/\s+/), other.split(/\s+/))
+    .filter(({ added, removed }) => !added && !removed)
+    .reduce((sum, { value }) => sum + value.length, 0);
+
+// Where a paragraph of `was` stands in `now`, moved or not: the paragraph that holds the
+// most of its words, and more than half of them, where no other of `was` has more words
+// in it; or -1, as for one `was` holds twice.
+function standsAt(paragraph        , was          , now          ) {
+  const others = was.filter((part) => part !== paragraph);
+  if (others.length < was.length - 1) return -1;
+  const shared = now.map((part) =>
+    others.includes(part) ? 0 : wordsShared(paragraph, part),
+  );
+  const most = Math.max(...shared);
+  const at = shared.indexOf(most);
+  return most > paragraph.split(/\s+/).length / 2 &&
+    others.every((part) => wordsShared(part, now[at] ) <= most)
+    ? at
+    : -1;
+}
+
 /** `own`, which began as `was`, with the paragraphs `now` changed, except those `own`
- *  changed too, which stand as `own` has them. */
+ *  changed too, which stand as `own` has them, where `now` moved them. */
 export function mergeParagraphs(was        , own        , now        ) {
   const parts = (text        ) => text.split(/(\n\s*\n)/);
   const base = parts(was);
-  const editsIn = (text        ) => {
+  const current = parts(now);
+  const editsIn = (text          ) => {
     const edits                                                = [];
     let at = 0;
-    for (const { added, removed, value } of diffArrays(base, parts(text))) {
+    for (const { added, removed, value } of diffArrays(base, text)) {
       let edit = edits.at(-1);
       if ((added || removed) && edit?.to !== at)
         edits.push((edit = { from: at, to: at, put: [] }));
@@ -634,8 +658,17 @@ export function mergeParagraphs(was        , own        , now        ) {
     }
     return edits;
   };
-  const mine = editsIn(own);
-  const theirs = editsIn(now).filter((edit) =>
+  // An edit of one paragraph goes where the paragraph stands now, unless a paragraph
+  // added beside it would stay behind, as where the user split it in two.
+  const mine = editsIn(parts(own)).filter(({ from, to, put }, _index, edits) => {
+    const beside = edits.some(
+      (edit) => edit.from === edit.to && [from - 1, to + 1].includes(edit.from),
+    );
+    const at = to - from === 1 && !beside ? standsAt(base[from] , base, current) : -1;
+    if (at >= 0) current[at] = put.join("");
+    return at < 0;
+  });
+  const theirs = editsIn(current).filter((edit) =>
     mine.every(
       ({ from, to, put }) =>
         (to <= edit.from || edit.to <= from) &&
@@ -657,28 +690,43 @@ const wordsToSave = (id        , saved        ) => {
   return mergeParagraphs(besideEdit(id)?.over ?? saved, kept.text, saved);
 };
 
-// Saves the open editor's words: words left as they were close it, keeping nothing. A
-// user leaving the draft (`leaving`) saves only words they typed, so words an undo gave
-// back stay in the draft store for Edit.
+// Saves the open editor's words: words left as they were close it, keeping nothing.
 const SaveEdit = Command.make(
   "SaveDraftEdit",
-  { args: { id: Schema.String, saved: Schema.String, leaving: Schema.Boolean } },
-  ({ id, saved, leaving }) =>
+  { args: { id: Schema.String, saved: Schema.String } },
+  ({ id, saved }) =>
     Effect.gen(function* () {
       const text = wordsToSave(id, saved);
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
-      if (text === saved) edit.clear();
-      if (text === saved || (leaving && !besideEdit(id)?.typed))
+      if (text === saved) {
+        edit.clear();
         return DraftMessage.ClosedEditor({ focused, fold: null });
+      }
       const attempt = edit.read()?.attempt;
       return DraftMessage.StartedSave({
         text,
         focused,
         ...(attempt && { attempt }),
       });
+    }),
+);
+
+// Closes the editor the user typed nothing in, keeping any unsent words it opened on for
+// Edit. A press away (`away`) leaves it open on words they typed on an earlier visit.
+const LeaveEdit = Command.make(
+  "LeaveDraftEdit",
+  { args: { id: Schema.String, saved: Schema.String, away: Schema.Boolean } },
+  ({ id, saved, away }) =>
+    Effect.gen(function* () {
+      const kept = keptEdit(id, saved);
+      if (away && kept !== null && besideEdit(id)?.typed) return Component.noop;
+      const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
+      const focused = Boolean(host?.contains(document.activeElement));
+      return DraftMessage.ClosedEditor({ focused, fold: null });
     }),
 );
 
@@ -792,17 +840,16 @@ const editModifierHeld = (key                 ) =>
     shiftKey: key.shift,
   });
 
-// What the draft hears beyond its own nodes: once the user has been in its editor, a
-// press away leaves it, judged by whether its own element, by its id, stands on the
-// press's path.
+// What the draft hears beyond its own nodes: while it edits, a press away from it
+// leaves it, judged by whether its own element, by its id, stands on the press's path.
 // While a pointer rests over its prose, the modifier's keys arm or disarm Edit, heard
 // before any field keeps its keys to itself, as Leaf's text field does, and the window
 // losing focus or the page going out of sight, as ⌘-Tab away does, disarms it.
 const draftSubscriptions = (
-  { entered, hovering }                        ,
+  { editing, hovering }                        ,
   id        ,
 ) => [
-  entered &&
+  editing &&
     Subscription.make("Draft.away", id, (draftId) =>
       listenEvents          ((send) =>
         onPressAway(
@@ -813,7 +860,7 @@ const draftSubscriptions = (
                 node.localName === "lf-draft" &&
                 node.id === draftId,
             ),
-          () => send(DraftMessage.LeftDraft()),
+          () => send(DraftMessage.PressedAway()),
         ),
       ),
     ),
@@ -850,7 +897,12 @@ const live = (
     ? !editing && submitted === null && available
     : editing && (tool === "cancel" || available);
 const draftKeys = (
-  model                                                                 ,
+  model
+
+
+
+
+   ,
   available         ,
 )                      => ({
   title: "On a draft",
@@ -865,19 +917,23 @@ const draftKeys = (
     },
     {
       id: "draft.save",
-      keys: ["Mod+s", "Mod+Enter"],
+      keys: ["Mod+s", "Mod+Enter", ...(model.wrote ? ["Escape"] : [])],
       decision: true,
       title: model.failed ? "Retry" : "Save",
       when: live("save", model, available),
       message: DraftMessage.PressedTool({ tool: "save" }),
     },
-    {
-      id: "draft.leave",
-      keys: ["Escape"],
-      title: "Save and close",
-      when: live("save", model, available),
-      message: DraftMessage.LeftDraft(),
-    },
+    ...(model.wrote
+      ? []
+      : [
+          {
+            id: "draft.leave",
+            keys: ["Escape"],
+            title: "Close",
+            when: model.editing,
+            message: DraftMessage.PressedEscape(),
+          },
+        ]),
     {
       id: "draft.cancel",
       decision: true,
@@ -926,7 +982,6 @@ function closeEditor(
   const closed = $.evolve({
     editing: false,
     text: null,
-    entered: false,
     opened: null,
     held: null,
     failed: false,
@@ -986,7 +1041,7 @@ export const Draft = Html.component({
     return {
       editing: pending !== null,
       text: pending,
-      entered: false,
+      wrote: false,
       opened: pending,
       held: pending,
       submitted: null,
@@ -1004,7 +1059,7 @@ export const Draft = Html.component({
       if (!live(tool, $.model, available)) return $;
       const id = $.props.id ?? "";
       if (tool === "edit") return $.run(OpenEdit.make({ id, saved }));
-      if (tool === "save") return $.run(SaveEdit.make({ id, saved, leaving: false }));
+      if (tool === "save") return $.run(SaveEdit.make({ id, saved }));
       return $.run(DiscardEdit.make({ id, saved, pointer }));
     },
     AskedToOpen: ($, { at, arrive, kept }) => {
@@ -1022,15 +1077,26 @@ export const Draft = Html.component({
     ChangedElsewhere: ($, { text }) =>
       $.model.editing && text !== $.model.text ? $.evolve({ text, held: text }) : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),
-    LeftDraft: ($) => {
+    PressedAway: ($) => {
       if (!$.model.editing) return $;
       const { saved } = readingOf($.props.state);
-      return $.run(SaveEdit.make({ id: $.props.id ?? "", saved, leaving: true }));
+      const id = $.props.id ?? "";
+      return $.run(
+        $.model.wrote
+          ? SaveEdit.make({ id, saved })
+          : LeaveEdit.make({ id, saved, away: true }),
+      );
     },
-    EnteredEditor: ($) => ($.model.editing ? $.evolve({ entered: true }) : $),
+    PressedEscape: ($) => {
+      if (!$.model.editing) return $;
+      const { saved } = readingOf($.props.state);
+      return $.run(LeaveEdit.make({ id: $.props.id ?? "", saved, away: false }));
+    },
     TypedInEditor: ($, { text }) =>
       $.model.editing && text !== $.model.text
-        ? $.evolve({ text, typing: true, failed: false }).run(RestTyping.make())
+        ? $.evolve({ text, wrote: true, typing: true, failed: false }).run(
+            RestTyping.make(),
+          )
         : $,
     RestedTyping: ($) =>
       $.model.editing && $.model.typing ? $.evolve({ held: $.model.text }) : $,
@@ -1055,7 +1121,7 @@ export const Draft = Html.component({
     },
     StartedSave: ($, { text, attempt, focused }) =>
       closeEditor(
-        $.evolve({ submitted: text, failed: false, confirming: true }),
+        $.evolve({ submitted: text, wrote: false, failed: false, confirming: true }),
         focused,
         null,
       ).run(
@@ -1127,7 +1193,6 @@ export const Draft = Html.component({
                     // connects, so it draws them from its first frame.
                     .prop("value", opened)
                     .readOnly(!available)
-                    .on("focusin", () => DraftMessage.EnteredEditor())
                     // Focus leaving the editor, for its tools or anywhere else.
                     .on("focusout", ({ within }) =>
                       within ? undefined : DraftMessage.LeftEditor(),

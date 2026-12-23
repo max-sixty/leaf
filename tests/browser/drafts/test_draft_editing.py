@@ -2481,7 +2481,7 @@ def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user)
     reload and a second tab show it closed on those words too, so a press elsewhere saves
     nothing. Edit opens on the undone words, and leaving them with nothing typed, by a
     press elsewhere or Escape, saves nothing and keeps them. Once the user types on in
-    them, a reload keeps the editor open on what they typed."""
+    them, a reload keeps the editor open on what they typed, for them to save."""
     url = serve(email_page("Open Monday."))
     page = open_page(browser, url, context=one_user)
     editor = page.locator("#email leaf-text")
@@ -2521,7 +2521,7 @@ def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user)
     wait_until_ready(page)
     expect(editor).to_have_js_property("value", "Open Tuesday. Bring a coat.")
     with sending(page, "the save"):
-        page.locator("h1").click()
+        press_draft_control(page, "save", "email")
     assert saved_edits(serve.page_dir) == [
         "Open Tuesday.",
         "Open Tuesday. Bring a coat.",
@@ -2596,13 +2596,14 @@ def test_two_undone_saves_leave_the_newest_words_once(browser, serve, one_user, 
     assert saved_edits(serve.page_dir)[2:] == [newest]
 
 
-def test_words_kept_from_an_earlier_visit_wait_until_the_user_is_back_in_them(
+def test_words_kept_from_an_earlier_visit_wait_until_the_user_types_or_saves(
     browser, serve, one_user
 ):
     """The user closes the page halfway through a sentence, and the agent rewrites that
-    paragraph. They open the page later and press elsewhere on it, which sends nothing:
-    the editor stands open on their words. Once they've been back in it, a press
-    elsewhere saves."""
+    paragraph. They open the page later and press elsewhere on it, or walk past the draft
+    with Tab first, and that sends nothing: the editor stands open on their words. Escape
+    closes it on the agent's paragraph, and Edit opens their words again. Once they type
+    on, a press elsewhere saves."""
     url = live_url(serve(email_page("Open Monday.")))
     page = open_page(browser, url, context=one_user)
     draft_control(page, "edit", "email").click()
@@ -2615,16 +2616,43 @@ def test_words_kept_from_an_earlier_visit_wait_until_the_user_is_back_in_them(
     editor = page.locator("#email leaf-text")
     expect(editor).to_have_js_property("value", "Open Tuesday, and")
     page.locator("h1").click()
+    editor.focus()
+    page.keyboard.press("Tab")
+    expect(editor).not_to_be_focused()
+    page.locator("h1").click()
     round_trip(page)
     expect(editor).to_have_js_property("value", "Open Tuesday, and")
+
+    editor.focus()
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+    expect(page.locator("#email .lf-draft-body")).to_have_text("Open Monday at nine.")
+    round_trip(page)
     assert saved_edits(serve.page_dir) == []
 
-    editor.click()
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_have_js_property("value", "Open Tuesday, and")
     page.keyboard.press("ControlOrMeta+End")
     page.keyboard.type(" Friday.")
     with sending(page, "the save"):
         page.locator("h1").click()
     assert saved_edits(serve.page_dir) == ["Open Tuesday, and Friday."]
+
+
+def test_a_discard_taken_back_is_saved_by_leaving(browser, serve):
+    """The user types in a draft, discards it and takes the discard back. The words are
+    this visit's, so leaving the editor saves them, as it would have before."""
+    page = open_page(browser, serve(email_page("Open Monday.")))
+    editor = page.locator("#email leaf-text")
+    draft_control(page, "edit", "email").click()
+    write(editor, "Open Tuesday.")
+    press_draft_control(page, "cancel", "email")
+    expect(editor).to_have_count(0)
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_js_property("value", "Open Tuesday.")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    assert saved_edits(serve.page_dir) == ["Open Tuesday."]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2656,7 +2684,7 @@ def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(
     expect(editor).to_have_js_property("value", "Open Tuesday. Bring a coat.")
     stamp_page(serve.page_dir, email_page("Open Wednesday."), "Wednesday")
     wait_for_revision(page, 3)
-    page.locator("h1").click()
+    press_draft_control(page, "save", "email")
     expect(shown).to_have_text("Open Tuesday. Bring a coat.")
     round_trip(page)
     assert saved_edits(serve.page_dir) == ["Open Tuesday. Bring a coat."]

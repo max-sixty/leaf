@@ -590,8 +590,7 @@ def panel_status_terminal(page: Page) -> None:
     page.route("**/api/state*", held)
     without_news(page)
     wait_until_ready(page, state)
-    page.locator(".lf-fp-leaf").click()
-    expect(page.locator(".lf-fp-item").first).to_be_visible()
+    more_menu(page)
 
 
 def panel_unreachable(page: Page) -> None:

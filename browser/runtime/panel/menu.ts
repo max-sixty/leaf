@@ -157,7 +157,7 @@ export function createMenu() {
         ...errorRows(get),
         ...groupRows(get).map((row) => ({ ...row, value: "" })),
         ...reached.map((entry) => controlRow(entry, get)),
-        ...get(threadStateAtom).collection.threads.map((thread) => ({
+        ...get(threadStateAtom).collection.threads.map((thread): MenuItem => ({
           key: `thread:${thread.key}`,
           label: threadName(thread),
           value: "Thread",

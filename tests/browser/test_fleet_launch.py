@@ -219,6 +219,9 @@ def test_new_session_takes_back_a_send_waiting_for_its_picture(browser, serve, a
         expect(dialog).to_be_hidden()
     else:
         dialog.get_by_label("Repository").fill("leaf")
+        # The picture lands above the form's other fields, so the user goes back to the
+        # prompt, which it leaves where it stands.
+        prompt.click()
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         held.pop().continue_()
     rendered(page)

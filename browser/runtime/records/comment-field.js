@@ -932,10 +932,10 @@ const sending =                (
 ) => {
   if (reads.error !== null) return $.run(acting("pass", props)).run(toWordsEnd);
   if (props.busy) return $;
-  if (reads.session.uploading)
-    return $.run(acting(alternate ? "keep-alternate" : "keep-send", props));
-  const { raw } = shownDraft(props, reads.draft);
   const stopped = $.run(acting("stop-dictating", props));
+  if (reads.session.uploading)
+    return stopped.run(acting(alternate ? "keep-alternate" : "keep-send", props));
+  const { raw } = shownDraft(props, reads.draft);
   if (!holdsWith(props, raw))
     return stopped.run(
       acting("say", props, `Nothing to ${props.sends} — the box is empty`),

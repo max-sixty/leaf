@@ -137,9 +137,13 @@ lf-column::before,
 lf-column > .lf-column-name {
   font: var(--lf-font-title);
   color: var(--lf-ink-2);
-  padding-left: 14px;
+  padding-inline-start: 14px;
   background: radial-gradient(circle, var(--lf-tone-dot) 3.5px, transparent 4px)
     no-repeat left calc(0.5lh - 4px) / 8px 8px;
+}
+lf-column:dir(rtl)::before,
+lf-column:dir(rtl) > .lf-column-name {
+  background-position-x: right;
 }
 lf-column > .lf-column-count {
   font: var(--lf-font-compact);

@@ -177,6 +177,7 @@ import { objectIds } from "../base/ids.js";
 
 
 
+
 // A live focused place belongs to this DOM, not a serialized history record. Its
 // symbol keeps that node out of JSON; the passage stands alone when a replacement or a
 // later gesture has given focus elsewhere. The node and its reading surface are held
@@ -187,12 +188,12 @@ const focusedPlace = (reading                                 ) => {
   const place = reading?.[FOCUSED_PLACE];
   const node = place?.node.deref();
   return place &&
-    node?.isConnected &&
+    node?.checkVisibility() &&
     node === focused(readAtom) &&
     under(node, place.body.deref()) &&
     containingReadingRegionFor(node)?.id === place.region &&
     place.intent()
-    ? node
+    ? { node, kept: place.top, top: () => shownBox(node).top }
     : null;
 };
 // The box that read a raw offset, as local to this DOM as a focused place: a reading
@@ -1153,6 +1154,7 @@ export function capturePlace(region                       = null)               
           body: new WeakRef(body),
           region: containingReadingRegionFor(currentLocation)?.id,
           intent: retainUserIntent({ source: currentLocation }),
+          top: shownBox(currentLocation).top - boxTop,
         }
       : null;
   if (region && followingItsEnd(box))
@@ -1305,7 +1307,7 @@ const drawnQuote = (view              ) => {
 // landmark the page draws, so only its own scroller's offset can take it.
 function landmarkOf(view              ) {
   const live = focusedPlace(view);
-  if (live) return { node: live, top: () => shownBox(live).top };
+  if (live) return live;
   const drawn = drawnPlace(view);
   if (drawn) return drawn;
   const segments = drawnQuote(view);
@@ -1367,14 +1369,17 @@ export function restorePlace(
   if (!view || !currentIntent()) return;
   const box = region ? effectiveScroller(region) : pageScroller;
   const body = region?.body ?? pageDocument();
-  const destination = focusedPlace(view);
-  const currentLocation = destination && under(destination, body) ? destination : null;
-  if (view.end) {
+  const live = focusedPlace(view);
+  const control = live && under(live.node, body) ? live : null;
+  const band = landingBand(box);
+  if (control) {
+    if (!band) return;
+    moveScrollerBy(box, control.top() - band.top - control.kept);
+  } else if (view.end) {
     scrollToEnd(box);
   } else if (view.start && sameScroller(view, box)) {
     setScroll(box, { top: 0 });
   } else {
-    const band = landingBand(box);
     if (!band) return;
     const boxTop = band.top;
     // Restoration keeps the reader's disclosures and chosen views: a landmark
@@ -1386,9 +1391,7 @@ export function restorePlace(
       moveScrollerBy(box, drawn.top() - boxTop);
     } else if (segments.length && view.quote) {
       moveScrollerBy(box, segmentsBox(segments).top - boxTop - view.quoteTop);
-    } else if (!currentLocation) {
-      // An unresolved or concealed passage leaves live focus as the precise
-      // destination; section and raw-offset fallbacks belong to readings without one.
+    } else {
       const found = view.element
         ? targetElement(resolveAnchor({ element: view.element }))
         : null;
@@ -1405,12 +1408,12 @@ export function restorePlace(
       } else if (rawOffsetFits(view, box)) setScroll(box, { top: view.y });
     }
   }
-  // Asked whether the user still sees any of it, not whether it shows whole: a control
-  // the edge already cut would otherwise scroll the words they read.
-  if (currentLocation && focusPlace() !== currentLocation)
-    scrollIntoView(currentLocation, {
+  // A window or pane shorter than the one the place was read in can leave the control
+  // out of sight.
+  if (control && focusPlace() !== control.node)
+    scrollIntoView(control.node, {
       block: "nearest",
       kept: true,
     });
-  placeKept(box, ...(currentLocation ? scrollersOf(currentLocation) : []));
+  placeKept(box, ...(control ? scrollersOf(control.node) : []));
 }

@@ -108,21 +108,23 @@ const picks = (lane      , { id }      , current         ) => ({
   "data-lf-current": current ? "" : undefined,
 });
 /* A mark's words run as far as the next mark in the lane, and show whole or not at all.
- * The last mark's run back from it where that leaves more room, sharing the gap there. */
+ * Where `flips`, the last mark's run back from it if that leaves more room, sharing the
+ * gap there with the words before. */
 const labels =      (
   h             ,
   lane      ,
   marks                 ,
   duration        ,
   current                         ,
+  flips         ,
 ) => {
   const last = marks.at(-1)?.start ?? 0;
   const before = last - (marks.at(-2)?.start ?? 0);
-  const flips = before / 2 > duration - last;
+  const back = flips && before / 2 > duration - last;
   return marks.map((mark, at) => {
-    const flip = flips && at === marks.length - 1;
+    const flip = back && at === marks.length - 1;
     const room = flip ? before / 2 : (marks[at + 1]?.start ?? duration) - mark.start;
-    const shared = flips && at === marks.length - 2 ? room / 2 : room;
+    const shared = back && at === marks.length - 2 ? room / 2 : room;
     return h.span
       .key(`label-${mark.id}`)
       .class("lf-trace-label lf-on-axis")
@@ -149,7 +151,7 @@ function MomentsLane     (
         .attrs(picks("moments", mark, standing.has(mark.id)))
         .attr("style", on(duration, mark.start)),
     ),
-    labels(h, "moments", moments, duration, (id) => standing.has(id)),
+    labels(h, "moments", moments, duration, (id) => standing.has(id), false),
   );
 }
 
@@ -178,7 +180,7 @@ function InputLane     (
               .attr("style", on(duration, mark.sent)),
       ];
     }),
-    labels(h, "input", input, duration, (id) => id === current),
+    labels(h, "input", input, duration, (id) => id === current, true),
   );
 }
 

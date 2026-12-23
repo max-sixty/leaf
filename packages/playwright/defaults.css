@@ -227,8 +227,7 @@ lf-trace-bookmark {
   display: flex;
   flex-wrap: wrap;
   box-sizing: border-box;
-  inline-size: calc(var(--d) * var(--lf-trace-span) + var(--lf-axis-edge));
-  max-inline-size: calc(100% - var(--lf-axis-x));
+  inline-size: calc(var(--d) * var(--lf-trace-span));
   block-size: calc(var(--lf-trace-row) - 2px);
   overflow: clip;
   pointer-events: none;
@@ -248,14 +247,16 @@ lf-trace-bookmark {
   background: var(--lf-ground);
   pointer-events: auto;
 }
+.lf-trace-label:last-child:not([data-lf-flip]) {
+  inline-size: calc(100% - var(--lf-axis-x));
+}
 .lf-trace-label[data-lf-flip] {
-  max-inline-size: none;
   translate: -100% 0;
   justify-content: end;
 }
 .lf-trace-lane-moments .lf-trace-label > span {
   border: 1px solid var(--lf-border);
-  padding-block: 1px;
+  padding: 1px 2px;
 }
 .lf-trace-capture {
   inset-block: 4px;
@@ -432,6 +433,9 @@ lf-trace-bookmark {
   font: var(--lf-font-small);
   text-underline-offset: var(--lf-link-underline-offset);
   text-decoration-color: var(--lf-link-underline);
+}
+.lf-trace-full-image {
+  margin-inline-start: auto;
 }
 @media (hover: hover) {
   :is(.lf-trace-viewer, .lf-trace-full-image):hover {

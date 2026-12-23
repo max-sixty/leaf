@@ -571,19 +571,9 @@ const ImageCanvas = Mount.makeStream(
   },
 );
 
-// Reading the details stops playback, which would take them away.
-const ReadDetails = Mount.makeStream("ReadTraceDetails", {}, (details: HTMLElement) =>
-  listenEvents<Msg>((send, signal) => {
-    for (const type of ["wheel", "pointerdown", "keydown"])
-      details.addEventListener(type, () => send(Message.Paused()), {
-        passive: true,
-        signal,
-      });
-  }),
-);
-
 /* What Leaf reads off the recording: its parts, which `drawn` names with where they
- * stand, and a stroke of the user's drawn on it. */
+ * stand. A user's stroke on it (`lf-inspect`) stops playback, as reading the details
+ * does. */
 const Reference = strictRef((_value: unknown): _value is unknown => true);
 const ConnectTrace = Mount.makeStream(
   "ConnectTrace",
@@ -598,16 +588,13 @@ const ConnectTrace = Mount.makeStream(
     let args = initial;
     const connected = listenEvents<Msg>((send, signal) => {
       if (args.compare) send(Message.SyncedComparison({ shared: args.compare }));
-      host.addEventListener(
-        "lf-inspect",
-        ({ target }) =>
-          send(
-            target instanceof Element && target.closest(".lf-trace-metadata")
-              ? Message.Paused()
-              : Message.InspectedImage(),
-          ),
-        { signal },
-      );
+      const inspect = ({ type, target }: Event) => {
+        if (target instanceof Element && target.closest(".lf-trace-metadata"))
+          send(Message.Paused());
+        else if (type === "lf-inspect") send(Message.InspectedImage());
+      };
+      for (const type of ["lf-inspect", "wheel", "pointerdown", "keydown"])
+        host.addEventListener(type, inspect, { passive: true, signal });
       return declare(host, {
         lfParts: {
           read: () =>
@@ -1087,7 +1074,6 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
     .class("lf-trace-metadata")
     .attrs({ tabindex: "0", role: "group", "aria-label": "Selected point details" })
     .pipe(asReadingRegion({ name: "point-details" }))
-    .onMount(ReadDetails({}))
     .children(
       h.details
         .ref(TreeRef)

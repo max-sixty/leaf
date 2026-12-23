@@ -138,6 +138,44 @@ def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
     assert page.evaluate("scrollY") == pytest.approx(landing, abs=2)
 
 
+def test_a_change_walk_lands_on_its_change_when_a_scroll_lands_late(browser, serve):
+    """Firefox can put the page back where `h` stopped its scroll once the walk has
+    begun. The walk still lands on its change."""
+    source = PAGE.replace('id="c"', 'id="c" style="min-height: 300vh"').replace(
+        'id="d"', 'id="d" style="min-height: 300vh"'
+    )
+    url = live_url(serve(source))
+    revise(serve.page_dir, DELTA)
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    compare_with(page, 1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
+    delta = page.locator("#d")
+    page.keyboard.press("h")
+    expect(delta).to_be_focused()
+    scroll_settled(page)
+    landing = page.evaluate("scrollY")
+    page.evaluate(
+        """() => {
+      scrollTo({top: 200, behavior: 'instant'});
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.addEventListener('scroll', () => {
+          window.__passed = scrollY;
+          scrollTo({top: 0, behavior: 'instant'});
+        }, {once: true});
+      }));
+    }"""
+    )
+    rendered(page)
+    scroll_settled(page)
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("h")
+    page.wait_for_function("window.__passed > 200")
+    expect(delta).to_be_focused()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(landing, abs=2)
+
+
 def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir

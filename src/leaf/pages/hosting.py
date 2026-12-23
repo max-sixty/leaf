@@ -366,6 +366,7 @@ class TemporaryPageServer:
     ) -> None:
         from leaf.serving.http import page_endpoint
 
+        self.page_dir = page_dir
         self.token = token or secrets.token_urlsafe(16)
         self.httpd = LeafHTTPServer(
             ("127.0.0.1", port),
@@ -384,7 +385,7 @@ class TemporaryPageServer:
 
     @property
     def url(self) -> str:
-        return f"{self.origin}/?t={self.token}"
+        return page_url(self.page_dir, "127.0.0.1", self.port, self.token)
 
     @property
     def running(self) -> bool:
@@ -961,7 +962,7 @@ def cmd_serve(
                     payload_provenance(include_path=True),
                 )
                 load_copy()
-                url = page_url(service["host"], service["port"], token)
+                url = page_url(page_dir, service["host"], service["port"], token)
 
             def commit() -> dict:
                 try:

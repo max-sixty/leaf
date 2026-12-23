@@ -448,7 +448,9 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         ]:
             opener = body.locator(f"{mark}.lf-prose-diff-media > button.lf-media-open")
             expect(opener).to_have_attribute("aria-label", words)
-            expect(opener).to_have_attribute("data-lf-media-url", f"/media/{name}")
+            expect(opener).to_have_attribute(
+                "data-lf-media-url", re.compile(f"/media/{re.escape(name)}$")
+            )
 
     with subtests.test("a file's ids count as a change and draw on neither side"):
         diff = page.locator("#ids-diff")

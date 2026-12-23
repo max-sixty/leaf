@@ -1093,17 +1093,15 @@ def test_a_key_pressed_with_nothing_focused_keeps_the_place_read_in_a_pane(
         arg=body.element_handle(),
     )
     scroll_settled(page, "#left-reading > :not(header, footer)")
-    read = page.locator("#left-landmark").evaluate(
-        """(landmark) => landmark.getBoundingClientRect().top -
-          landmark.closest('lf-pane > :not(header, footer)').getBoundingClientRect().top"""
-    )
+    landmark = page.locator("#left-landmark")
+    read = landmark.bounding_box()["y"]
 
     page.keyboard.press("Shift")
     resized(page, 520, 900)
     pane_scroll_behavior(page, page.locator("#left-reading"), "flow")
     rendered(page)
     assert page.evaluate("document.scrollingElement.scrollTop") > 0
-    assert left_start_below(page, "left-landmark") == pytest.approx(read, abs=3)
+    assert landmark.bounding_box()["y"] == pytest.approx(read, abs=3)
 
 
 def test_a_wheel_reading_without_focus_becomes_the_bounded_pane_subject(browser, serve):

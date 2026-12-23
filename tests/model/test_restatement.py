@@ -329,7 +329,7 @@ def test_a_rewritten_form_keeps_what_changed_since_it_was_sent(late):
     tap, and a version rewrote the form on oak. The new tap stands and the worktop they
     sent goes, whether the change reached the log before the version or after it, from a
     tab still showing the form it replaced. A change they then send goes with a later
-    rewrite like the rest of what they sent."""
+    rewrite like the rest of what they sent, unless they take the send back."""
     page = lambda worktop, restated="": model.leaf_page(
         "Kitchen",
         f'''<lf-playground id="choice"{restated}><form>
@@ -360,3 +360,5 @@ def test_a_rewritten_form_keeps_what_changed_since_it_was_sent(late):
     documents[3] = documents[2]
     assert tuned(documents, [*events, again]) == [{"tap": "copper"}]
     assert tuned(documents, [*events, sent, again]) == []
+    unsent = {"kind": "undo", "undoes": f"e{len(events) + 1}", "answered": True}
+    assert tuned(documents, [*events, sent, unsent, again]) == [{"tap": "copper"}]

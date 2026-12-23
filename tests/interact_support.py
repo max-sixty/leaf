@@ -2121,7 +2121,7 @@ def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
     else:
         serving(directory, port)
     publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
-    return server_model.page_url("127.0.0.1", port, server_model.host_key())
+    return server_model.page_url(directory, "127.0.0.1", port, server_model.host_key())
 
 
 def write_handover(page_dir):

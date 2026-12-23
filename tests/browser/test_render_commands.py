@@ -357,6 +357,10 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
         (box["x"] + box["width"] - 1, box["y"] + box["height"] / 2),
     )
     assert "before" in page.evaluate("getSelection().toString()").lower()
+    if not touch:
+        expect(page.locator("#lf-comment-field")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator("#lf-comment-field")).to_be_hidden()
 
     comparison = shot.locator(".lf-shotcomparison")
     for endpoint in ("100", "0"):

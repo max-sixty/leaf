@@ -107,7 +107,11 @@
     const readAt = (node, boundary) => {
       const children = [...node.childNodes];
       const attributes = new Map(
-        [...(node.attributes ?? [])].map((attribute) => [
+        [
+          ...(node instanceof Element
+            ? Reflect.get(Element.prototype, "attributes", node)
+            : []),
+        ].map((attribute) => [
           JSON.stringify([attribute.namespaceURI, attribute.localName]),
           attribute.value,
         ]),

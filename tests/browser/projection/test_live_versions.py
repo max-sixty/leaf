@@ -47,6 +47,7 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
+from leaf.base import server as server_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
@@ -259,21 +260,22 @@ def test_a_page_beneath_a_prefix_opens_its_revisions_and_versions_there(browser,
 
     page.route(f"{origin}/**", refuse)
     page.route(f"{origin}/triage/**", proxy)
-    page.goto(f"{origin}/triage/?t={TOKEN}")
+    own = server_model.page_root(serve.page_dir, TOKEN)
+    page.goto(f"{origin}/triage{own}/?t={TOKEN}")
     wait_until_ready(page)
     stamp_page(serve.page_dir, LIVE_V2, "second")
     wait_for_revision(page, 2)
     expect(page).to_have_title("Live second")
-    assert any(path.startswith("/triage/revisions/r2-") for path in asked)
+    assert any(path.startswith(f"/triage{own}/revisions/r2-") for path in asked)
 
     compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).not_to_have_count(0)
-    assert "/triage/versions/v1.html" in asked
+    assert f"/triage{own}/versions/v1.html" in asked
 
     panel_menu(page, "versions").locator(
         ".lf-fp-version:not([data-lf-current]) > .lf-fp-item"
     ).click()
-    page.wait_for_url(re.compile(r"/triage/versions/v1\.html\?pin=$"))
+    page.wait_for_url(re.compile(rf"/triage{own}/versions/v1\.html\?pin=$"))
     wait_until_ready(page)
     expect(page).to_have_title("Live first")
 

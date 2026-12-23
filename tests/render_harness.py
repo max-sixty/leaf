@@ -47,7 +47,7 @@ from pathlib import Path
 from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -709,7 +709,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         # navigation of each browser context earns the cookie the rest of the
         # page's own fetches go out under.
         version = len(fixture.versions) if fixture else 1
-        return f"{server.origin}/versions/v{version}.html?t={token}"
+        return urljoin(server.url, f"versions/v{version}.html?t={token}")
 
     serving = cast(Serving, go)
     servers = []
@@ -2755,6 +2755,11 @@ def over_plain_http(browser, local_url):
 
     context.route(f"http://{host}:**/*", fetch_from_loopback)
     return context, local_url.replace("127.0.0.1", host)
+
+
+def page_path(url):
+    """The path of `url` below the root its page is served under (`server.page_root`)."""
+    return re.sub(r"^/[0-9a-f]{16}(?=/)", "", urlsplit(url).path)
 
 
 def opened_tab(page, destination, press):

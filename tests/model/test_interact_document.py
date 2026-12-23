@@ -2669,7 +2669,7 @@ def test_page_state_folds_the_log_onto_the_published_page(page_dir):
     stamp_version(page_dir)
     state = state_json(page_dir)
     assert state["versions"] == [
-        {"version": 1, "revision": 1, "url": "/versions/v1.html"}
+        {"version": 1, "revision": 1, "url": "versions/v1.html"}
     ]
     assert state["active"]["revision"] == 1 and state["active"]["version"] == 1
     assert (

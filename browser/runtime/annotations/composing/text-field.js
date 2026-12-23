@@ -1291,6 +1291,15 @@ class LeafText extends HTMLElement {
     this.#measureOverflow();
   }
 
+  /** Where the caret stands, in client pixels. */
+  get caretBox()      {
+    const at = this.#view?.coordsAtPos(this.#range.head);
+    const { left, right, top, bottom } = at ?? this.#rest.getBoundingClientRect();
+    return !at && getComputedStyle(this).direction === "rtl"
+      ? { left: right - 1, right, top, bottom }
+      : { left, right: left + 1, top, bottom };
+  }
+
   get selectionStart() {
     const { anchor, head } = this.#range;
     return Math.min(anchor, head);

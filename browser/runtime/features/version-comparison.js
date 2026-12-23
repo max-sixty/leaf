@@ -34,8 +34,8 @@ import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
 
-import { renderMarkdown } from "../lib/markdown.js";
-import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
+import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText } from "../lib/text-alignment.js";
 
 import { DRAWING } from "../lib/shown-box.js";
@@ -281,9 +281,39 @@ function paintBodies(
     }
 }
 
+// A child an action in force created (`creates`) stood on the page that revision
+// showed, so its painted source holds it too, as passages.py adds it to the file's
+// reading: at its owner's end, marked `data-lf-added`, its words the user's inline
+// Markdown. Without it, an option the user added before the base reads as changed since.
+function placeCreated(
+  doc          ,
+  widgets                                                            ,
+) {
+  for (const [id, { state, specs }] of widgets)
+    for (const [verb, value] of Object.entries(state)) {
+      const creates = specs.get(verb)?.creates;
+      if (!creates || !("units" in value)) continue;
+      const owner = doc.getElementById(id);
+      if (!owner) continue;
+      const { child, words } = creates;
+      for (const [unit, { detail }] of Object.entries(value.units)) {
+        if (doc.getElementById(unit)) continue;
+        const created = doc.createElement(child);
+        created.id = unit;
+        created.toggleAttribute("data-lf-added", true);
+        const text = detail[words];
+        if (typeof text !== "string")
+          throw new Error("A created child requires its declared words");
+        created.append(doc.importNode(inlineMarkdownFragment(text, pageLinks), true));
+        owner.append(created);
+      }
+    }
+}
+
 // A revision's source as that revision shows with `widgets`' state: a copy in a
-// document of its own, its body records painted. `sourceOf` maps each copied element to
-// the source element it copies; what the painting made has none.
+// document of its own, its body records painted and the children its actions created
+// placed. `sourceOf` maps each copied element to the source element it copies; what the
+// painting made has none.
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MATH_NS = "http://www.w3.org/1998/Math/MathML";
 
@@ -352,6 +382,7 @@ export function paintedSource(
   const root = doc.body;
   materializeNodes(doc, source, root, sourceOf);
   paintBodies(doc, widgets);
+  placeCreated(doc, widgets);
   return { doc, root, sourceOf };
 }
 
@@ -365,7 +396,8 @@ function standingFor(
     const original = current.sourceOf.get(at);
     const paired = original && liveBySource.get(original);
     if (paired?.isConnected) return paired;
-    const named = at.id ? elementById(at.id, pageDocument()) : null;
+    const id = builtIn(at, "id");
+    const named = id ? elementById(id, pageDocument()) : null;
     if (named?.isConnected) return named;
   }
   return null;
@@ -451,7 +483,8 @@ export function changedSince(
   const emptied = (taken         , beside          ) => {
     for (let at = taken.parentElement; at; at = at.parentElement) {
       if (beside.some(({ was }) => was && at.contains(was))) return null;
-      const same = at.id ? current.doc.getElementById(at.id) : null;
+      const id = builtIn(at, "id");
+      const same = id ? current.doc.getElementById(id) : null;
       const live = same && standingFor(same, current, liveBySource);
       if (live && !beside.some((each) => live.contains(each.live))) return live;
     }
@@ -591,8 +624,10 @@ export function ownRange(block         )               {
 // An element's part in a key: its id where it has one, so the element a revision draws
 // anew in its place takes the same key, else the element itself.
 const elementIds = objectIds();
-export const elementKey = (element         ) =>
-  element.id ? `#${element.id}` : `@${elementIds(element)}`;
+export const elementKey = (element         ) => {
+  const id = builtIn(element, "id");
+  return id ? `#${id}` : `@${elementIds(element)}`;
+};
 /** A change's key: where it stands, and for a gap which side of that element, or in it.
  *  The comparison read again for a revision finds the same change by it. */
 export const changeKey = ({ at, gap }                            ) =>
@@ -690,7 +725,9 @@ function changeRuns(
     place(gapAfter.get(node), "after");
   }
   return runs.map((each) => {
-    const ids = new Set(each.blocks.map((block) => block.id).filter(Boolean));
+    const ids = new Set(
+      each.blocks.map((block) => builtIn(block, "id")).filter(Boolean),
+    );
     return Object.freeze({
       ...each,
       blocks: Object.freeze(each.blocks),
@@ -803,10 +840,11 @@ export function diffWith(
   const paired = new Map                        ();
   const words                                = new Map();
   for (const block of marked) {
-    const pair = block.id ? base.doc.getElementById(block.id) : null;
+    const id = builtIn(block, "id");
+    const pair = id ? base.doc.getElementById(id) : null;
     if (pair) paired.set(block, order.get(pair) ?? null);
     if (!block.matches(ADDRESSABLE) || block.closest(opaque)) continue;
-    const [was, is] = [base, current].map(({ doc }) => doc.getElementById(block.id));
+    const [was, is] = [base, current].map(({ doc }) => doc.getElementById(id));
     words.set(block, {
       was: was ? ownWords(was, opaque) : null,
       is: is ? ownWords(is, opaque) : null,
@@ -816,7 +854,7 @@ export function diffWith(
   const takenOut = (blocks           ) =>
     blocks.map((block) =>
       Object.freeze({
-        id: block.id,
+        id: builtIn(block, "id"),
         tag: block.localName,
         word: kindWord(block),
         words: block.matches(opaque) ? "" : ownWords(block, opaque),

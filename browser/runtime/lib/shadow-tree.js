@@ -6,6 +6,11 @@
    node stands in content the browser skips (`skipper`), which Leaf's suite bundles into
    an init script and so takes from a module that imports nothing. Whether a node stands
    in Leaf's own chrome is the runtime's question (base/ui-marks.js). */
+// What `node[name]` answers, read past the fields of a `<form>`, which answer in place of
+// the DOM properties they are named like: a form's `children` is its
+// `<input name="children">`.
+export const builtIn =                                    (node   , name   )       =>
+  Reflect.get(Object.getPrototypeOf(node), name, node);
 // The host of `root` when it is a shadow root, else null: the one test of whether a climb
 // crosses to a host. It asks the root's kind, since other roots answer `host` too — a
 // document names its `<form name="host">` there, and a detached subtree's root is an

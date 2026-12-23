@@ -24,6 +24,7 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
+    page_path,
     panel_field,
     panel_view,
     told,
@@ -127,7 +128,7 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     def answered(path, holding=""):
         return page.expect_response(
             lambda answer: (
-                urlsplit(answer.url).path == path
+                page_path(answer.url) == path
                 and holding in (answer.request.post_data or "")
             )
         )

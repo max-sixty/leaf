@@ -1259,10 +1259,6 @@ _TEXT = {
             " automatically; omit manual `{name}()` scrolling"
         ),
     }[v["kind"]].format(**v),
-    "js-history-write": lambda at, v: (
-        f"{v['file']}:{v['line']}: do not call `history.{v['name']}()`; Leaf owns"
-        " document history traversal"
-    ),
     "js-rendering-global": lambda at, v: (
         f"{v['file']}:{v['line']}: use `nextRender`, `nextFrame`, `cancelRender`, or"
         f" `sizeObserver` (`/runtime/lib/frame-pass.js`) instead of `{v['name']}` so"
@@ -1280,17 +1276,6 @@ _TEXT = {
     "js-children-spread": lambda at, v: (
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
-    ),
-    "js-layout-isolation": lambda at, v: (
-        f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
-        " theme tokens and CSS `@container` queries instead"
-    ),
-    "js-controls-by-role": lambda at, v: (
-        f"{v['file']}:{v['line']}: control-faces header must describe every role in"
-        " `ACTION_FACES` in the table's exact order"
-        if v["kind"] == "doc-order"
-        else f"{v['file']}:{v['line']}: build controls by role with `pressAttributes`,"
-        f" `offerAction`, or `actionPress` instead of spelling `{v['name']}`"
     ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
@@ -2028,9 +2013,6 @@ _TEXT = {
             " the installed copy."
         ),
     ),
-    "no-registry": _refuses(
-        _ADMITS, lambda at, v: "the page has no layer.json; run `leaf page init` on it"
-    ),
     "unknown-kind": _refuses(
         _ADMITS, lambda at, v: f"kind must be one of {json_value(v['kinds'])}"
     ),
@@ -2056,13 +2038,6 @@ _TEXT = {
             if v["kind"] == "report"
             else f"unknown action widget {v['widget']!r} in revision r{v['revision']} or"
             " agent-authored thread markup"
-        ),
-    ),
-    "undeclared-tag": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"registry no longer declares <{v['tag']}> for {v['kind']} widget"
-            f" {v['widget']!r}"
         ),
     ),
     "foreign-verb": _refuses(
@@ -2116,24 +2091,11 @@ _TEXT = {
             " names an authored element"
         ),
     ),
-    "unknown-unit": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"{_invalid_record(v)}position record names unknown unit {v['unit']!r}"
-        ),
-    ),
-    "unknown-destination": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"{_invalid_record(v)}position record names unknown destination"
-            f" {v['destination']!r}"
-        ),
-    ),
     "foreign-destination": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"{_invalid_record(v)}position record destination {v['destination']!r} is"
-            f" <{v['found']}>, not <{v['within']}>"
+            f"{_invalid_record(v)}position record destination {v['destination']!r}"
+            f" names no <{v['within']}>"
         ),
     ),
     "foreign-unit": _refuses(
@@ -2161,7 +2123,7 @@ _TEXT = {
         _ADMITS,
         lambda at, v: (
             f"{_invalid_record(v)}position record cannot put <{v['unit_tag']}>"
-            f" {v['unit']!r} within <{v['found']}> {v['destination']!r}"
+            f" {v['unit']!r} within <{v['within']}> {v['destination']!r}"
         ),
     ),
     "unknown-members": _refuses(
@@ -2186,9 +2148,6 @@ _TEXT = {
         ),
     ),
     # A comment's anchor and hold.
-    "datum-unknown-element": _refuses(
-        _ADMITS, lambda at, v: f"datum anchor names unknown element {v['element']!r}"
-    ),
     "datum-unbound-source": _refuses(
         _ADMITS,
         lambda at, v: (
@@ -2297,12 +2256,6 @@ _TEXT = {
         ),
     ),
     # A task, a start and an ending (`work.task_error`).
-    "not-a-widget": _refuses(
-        _NAMES, lambda at, v: f"{v['widget']!r} is not a widget on this page"
-    ),
-    "not-an-element": _refuses(
-        _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
-    ),
     "unknown-parent-task": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2342,20 +2295,6 @@ _TEXT = {
             " `leaf page state <page>` for what is owed now"
         ),
     ),
-    "question-end": _refuses(
-        _NAMES,
-        lambda at, v: (
-            f"{v['task']!r} is a question for the user to answer, not a task; "
-            + (
-                "once they answer it elsewhere or it no longer applies, resolve its thread"
-                f" with `leaf thread resolve <page> {v['message']}`, after a reply saying"
-                " how if the thread should record it"
-                if v["message"]
-                else "record their answer in the widget's state, or withdraw the widget, in"
-                " a revision"
-            )
-        ),
-    ),
     "unasked-question": _refuses(
         _ASKED_AGAIN,
         lambda at, v: (
@@ -2371,7 +2310,8 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"no task {v['task']!r} on this page; an update you have answered is settled"
-            " and needs nothing more, and `leaf page state <page>` lists the open tasks"
+            " and needs nothing more, a question ends with its thread or widget, and"
+            " `leaf page state <page>` lists the open tasks"
         ),
     ),
     "unknown-gate-target": _refuses(
@@ -2548,9 +2488,6 @@ _TEXT = {
             + f"; known: {json_value(v['known'])}"
         ),
     ),
-    "widget-not-thread": _refuses(
-        _NAMES, lambda at, v: f"{v['name']} is a widget on the page, not a thread"
-    ),
     "unknown-subject": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2691,8 +2628,7 @@ _TEXT = {
     "resolve-with-open-work": _refuses(
         _OWED,
         lambda at, v: (
-            "--resolve resolves the thread and cannot be combined with --question,"
-            " --task, --ephemeral, or a widget that asks"
+            "--resolve resolves the thread and cannot be combined with a widget that asks"
         ),
     ),
     "detail-field": _refuses(

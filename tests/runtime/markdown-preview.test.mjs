@@ -39,10 +39,11 @@ const EMITS = {
   paragraph: ["paragraph_open"],
   // inline, both passes
   text: ["text"],
-  // A soft break is the source's own line break.
-  newline: ["hardbreak"],
+  // A break is the source's own line break.
+  newline: [],
+  line_backslash: ["text"],
   // An escape's text_special is joined into the text around it.
-  escape: ["text", "hardbreak"],
+  escape: ["text"],
   backticks: ["code_inline"],
   strikethrough: ["s_open"],
   underscores: ["text"],

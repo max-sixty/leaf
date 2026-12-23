@@ -445,7 +445,7 @@ test("a line begun in a draft is the line its body shows", async () => {
   }
 });
 
-test("words typed where a line ends in a hard break stay on that line, with their spaces", async () => {
+test("words typed where a line ends in two spaces stay on that line, with the spaces", async () => {
   for (const [source, expected] of [
     ["Otley▏  \nLS21", "Otley, Leeds now  \nLS21"],
     ["Otley  ▏\nLS21", "Otley  , Leeds now\nLS21"],
@@ -472,15 +472,14 @@ test("a backslash a person types stays where they typed it", async () => {
   }
 });
 
-test("Backspace over a hard break keeps the surrounding source when it still reads", async () => {
-  for (const [source, expected] of [
-    ["A \\\n▏B", "A ▏B"],
-    ["A\\\n▏\\_part_", "A▏\\_part_"],
-    ["- A\\\n  ▏  B", "- A▏  B"],
-    ["- A\\\n  ▏\tB", "- A▏\tB"],
+test("joining two lines keeps the backslash the first ends with", async () => {
+  for (const [source, key, expected] of [
+    ["In C:\\temp\\\n▏then", "Backspace", "In C:\\temp\\▏then"],
+    ["In C:\\temp\\▏\nthen", "Delete", "In C:\\temp\\▏then"],
+    ["- C:\\temp\\\n  ▏then", "Backspace", "- C:\\temp\\▏then"],
+    ["# Title\n\n▏C:\\temp\\\nthen", "Backspace", "# Title\n▏C:\\temp\\\nthen"],
   ])
-    await checkDraftEdit(source, (field) => field.press("Backspace"), expected);
-  await checkDraftEdit("- A▏\\\n    B", (field) => field.press("Delete"), "- A▏  B");
+    await checkDraftEdit(source, (field) => field.press(key), expected);
 });
 
 test("keys at the edge of a line's shown words act on its block, not its markup", async () => {
@@ -645,15 +644,7 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ["a draft's only, empty item goes whole", "- ", 2, "⌫", ""],
     ["Delete on an empty quote line", "> \nTitle\n===", 2, "⌦", "Title\n==="],
     ["Delete before an empty quote above a rule", "A\n>\n---", 1, "⌦", "A\n---"],
-    [
-      "a line after a hard break goes with its last letter",
-      "Alpha\\\nb",
-      8,
-      "⌫",
-      "Alpha",
-    ],
-    ["keeping the break after it", "A\\\nB\\\nC", 4, "⌫", "A\\\nC"],
-    ["Delete after a paragraph's last hard break", "Alpha\\\n", 6, "⌦", "Alpha"],
+    ["a line's last letter alone", "Alpha\\\nb", 8, "⌫", "Alpha\\\n"],
     // Delete does the same to the block after.
     [
       "Delete takes the next item's marker",
@@ -677,7 +668,6 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "Before.\n> Quoted",
     ],
     ["then joins it", "Before.\n\n> Quoted", 7, "⌦⌦", "Before.\nQuoted"],
-    ["Delete at a hard break", "Alpha\\\none", 5, "⌦", "Alphaone"],
     ["Delete before a new item", "- A\n- \n- C", 3, "⌦", "- A\n- C"],
     ["Delete on a first, empty item", "- \n- B", 2, "⌦", "- B"],
     ["Delete on an empty item above a space", "- \n ", 2, "⌦", " "],
@@ -726,7 +716,7 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ["typing a heading on a gap", "Alpha.\n\nBravo.", 7, "# T", "Alpha.\n# T\nBravo."],
     ["typing on a quote's gap", "> a\n>\n> b", 5, "Z", "> a\n>Z\n> b"],
     ["typing on a first, empty line", "\n", 0, "x", "x\n"],
-    ["typing after a hard break at the draft's end", "A\\\n", 3, "x", "A\\\nx"],
+    ["typing below a line that ends in a backslash", "A\\\n", 3, "x", "A\\\nx"],
     ["typing before a break of two spaces", "A  \nB", 1, " x y", "A x y  \nB"],
     ["typing two spaces at a wrapped line's end", "A\nB", 1, ".  X", "A.  X\nB"],
   ]) {

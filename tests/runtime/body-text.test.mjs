@@ -292,11 +292,12 @@ test("Markdown readings share one dialect, safe destinations and native structur
     body.innerHTML,
     '<p data-lf-gap="0">&lt;div&gt;<br><strong>bold</strong><br>&lt;/div&gt;</p>\n<p data-lf-gap="1">&lt;div&gt;<br>Heading</p>\n<hr data-lf-gap="0">\n<p data-lf-gap="1">    leading spaces</p>\n',
   );
-  // Each line of a paragraph outside a container shows the spaces it starts with.
+  // Each line of a paragraph outside a container shows the spaces it starts with, and a
+  // backslash it ends with.
   body.innerHTML = renderMarkdown("if x:\n    go **on**\\\n  or\n\n  - item\n    more");
   assert.equal(
     body.querySelector("p").innerHTML,
-    "if x:<br>    go <strong>on</strong><br>  or",
+    "if x:<br>    go <strong>on</strong>\\<br>  or",
   );
   assert.equal(body.querySelector("li").innerHTML, "item<br>more");
   body.innerHTML = renderMarkdown("- [x] Done\n- [ ] Todo");
@@ -519,7 +520,6 @@ test("editor tokens retain native constructs and exact source syntax after parse
       ["&amp;", "&"],
       ["\\*", "*"],
       ["&#123;", "{"],
-      ["\\", ""],
     ],
   );
   // A task item's box stands on its brackets.

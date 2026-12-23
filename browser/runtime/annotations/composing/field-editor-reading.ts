@@ -408,12 +408,9 @@ export function lineParts(state: EditorState, line: Line) {
     words = box.to + indentation(state.sliceDoc(box.to, line.to));
   }
   if (code) words = code.words;
-  // A hard break's backslash and a heading's closing marks end the line's words.
+  // A heading's closing marks end the line's words.
   let end = line.to;
   if (!code) {
-    for (const { token, from } of placed)
-      if (token.type === "hardbreak" && from >= words && from <= line.to)
-        end = Math.min(end, from);
     const close = heading?.markers[1];
     if (close && close[0] < close[1] && close[0] >= words)
       end = Math.min(end, close[0]);
@@ -434,16 +431,6 @@ export function lineParts(state: EditorState, line: Line) {
     bare: containers.length > 0 && !state.sliceDoc(markers, line.to).trim(),
   };
 }
-
-// The hard break ending the line above `line`, from its backslash, or the spaces
-// that make one, into `line`.
-export const hardBreakBefore = (state: EditorState, line: Line) =>
-  state
-    .field(reading)
-    .placed.find(
-      ({ token, from, to }) =>
-        token.type === "hardbreak" && from < line.from && to >= line.from,
-    );
 
 // The fence that the line holding `at` stands in, as the preview reads the draft, and
 // which of its own lines that line is, or null where none holds it.
@@ -496,8 +483,8 @@ export function nextHolding(state: EditorState, line: Line, forward: boolean) {
 // - The draft shows no character it didn't.
 // - It shows each character it showed, except those the changes take from the source
 //   and don't put back.
-// So an edit never turns markup into words, as a hard break left at a paragraph's end
-// shows as `\`, never takes a word, and never changes a block beyond the lines it
+// So an edit never turns markup into words, as a heading's `#` joined to the line above
+// shows as `#`, never takes a word, and never changes a block beyond the lines it
 // edits, as words that a paragraph above would take in, or two lists that a line
 // between them kept apart.
 // A block's end past the draft's, where it takes in the word a bare last line is read

@@ -193,6 +193,16 @@ def _underscores(state, silent: bool) -> bool:
     return True
 
 
+def _line_backslash(state, silent: bool) -> bool:
+    """A backslash at a line's end as a word (lib/markdown.js, `line_backslash`)."""
+    if not state.src.startswith("\\\n", state.pos):
+        return False
+    if not silent:
+        state.pending += "\\"
+    state.pos += 1
+    return True
+
+
 @lru_cache(maxsize=3)
 def markdown_dialect(*, file: bool = False, html: bool = False):
     """The browser's safe Markdown dialect for one of its readings, with its linkify
@@ -226,6 +236,7 @@ def markdown_dialect(*, file: bool = False, html: bool = False):
             {"alt": ["paragraph", "list", "blockquote"]},
         )
         parser.inline.ruler.before("emphasis", "underscores", _underscores)
+        parser.inline.ruler.before("escape", "line_backslash", _line_backslash)
         if html:
             parser.core.ruler.before("github-tasklists", "raw_html", _raw_html)
     parser.core.ruler.before("text_join", "inline_formulas", _inline_formulas)

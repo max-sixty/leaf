@@ -2651,7 +2651,7 @@ HIDING_PLACES = {
     "a quote's wrapped line": ("> We moved^\n> and it helped.", " it now"),
     "a quote's start": ("> ^We moved.", "now it "),
     "a break of two spaces": ("We moved^  \nand it helped.", " it now"),
-    "a break's backslash": ("We moved^\\\nand it helped.", " it now"),
+    "a backslash ending its line": ("We moved^\\\nand it helped.", " it now"),
     "a double space": ("We^  moved.", " it now"),
     "a heading": ("# We^\n\nmoved.", " it now"),
     "an underlined heading": ("We^\nmoved\n---", " it now"),

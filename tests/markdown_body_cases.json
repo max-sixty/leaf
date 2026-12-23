@@ -21,6 +21,13 @@
     "gaps": "p:0 p:1"
   },
   {
+    "source": "Files go in C:\\temp\\\nthen C:\\new\\\n\nMatch \\d+",
+    "words": "Files go in C:\\temp\\ then C:\\new\\ Match \\d+",
+    "blocks": ["p", "p"],
+    "links": [],
+    "gaps": "p:0 p:1"
+  },
+  {
     "source": "Steps so far\n1. ",
     "words": "Steps so far",
     "blocks": ["p", "ol"],

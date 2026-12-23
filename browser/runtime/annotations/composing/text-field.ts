@@ -11,7 +11,7 @@
  * caret is in it, and a link that leaves the page with the mark the page draws after
  * one (base/links.js). The syntax that produces each (backticks, asterisks, brackets,
  * hashes, list markers, a rule's dashes, a table's `|`s and delimiter row, an escape's
- * or a break's backslash, an entity's name, a formula's LaTeX, a picture's source) is
+ * backslash, an entity's name, a formula's LaTeX, a picture's source) is
  * hidden unless a caret touches the construct or a non-enclosing selection overlaps it;
  * mouse drags hold the current preview until mouseup so dragging across prose does not
  * reflow. A table's syntax shows while the caret or a non-enclosing selection is in the

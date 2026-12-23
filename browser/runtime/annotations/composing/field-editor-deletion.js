@@ -1,10 +1,10 @@
-/* Compiled from field-editor-deletion.ts by build/typescript.mjs; edit that file. */ /* Edge Backspace and Delete commands over hidden Markdown block markers, hard breaks,
- * and blank gaps, plus container unwrapping (`unwrapContainers`, shared with Shift+Tab).
+/* Compiled from field-editor-deletion.ts by build/typescript.mjs; edit that file. */ /* Edge Backspace and Delete commands over hidden Markdown block markers and blank gaps,
+ * plus container unwrapping (`unwrapContainers`, shared with Shift+Tab).
  *
  * Keys at the edge of a line's shown words act on what the field shows there: a block,
  * its marker and the lines around it, never the source characters the preview hides or
  * dims beside the words one at a time, which a key would otherwise turn into words
- * (`#Title`, `-second item`, a stray `\`). Inline markup the preview shows at the
+ * (`#Title`, `-second item`). Inline markup the preview shows at the
  * caret, as a revealed `**`, is edited as the characters it is.
  * - Backspace at the start of a block's words takes the marker opening the block, the
  *   innermost first: a heading's `#`, a task's box, an item's marker (turning the item
@@ -14,11 +14,7 @@
  *   Delete at the end of a block's words does the same to the block after it, the blank
  *   lines first. On a blank line between blocks, either key takes the line where the
  *   blocks around it read the same without it (`keeps`).
- * - Inside a block, a line break goes with the markup carrying it: a hard break's marker,
- *   and the next line's markers and indent. If a leading escape breaks the joined words,
- *   the escape can go with the break. A backslash hard break left with no words after it
- *   goes too, since it would show as `\`; a space hard break keeps its empty line when
- *   that line still continues the paragraph (`takeLastAfterBreak`).
+ * - Inside a block, a line break goes with the next line's markers and indent.
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
  *   fence's lines stay whole.
  * - A line holding nothing past its markers, as a fence's first code line or the next
@@ -31,8 +27,8 @@
  * does, so it never changes nothing, which reads as a broken field.
  *
  * Rejected: making hidden markup one of CodeMirror's atomic ranges. The preview shows a
- * heading's `# ` and a hard break's `\` dimmed while the caret
- * stands beside them, so no range hidden there would hold them, and CodeMirror's motion
+ * heading's `# ` dimmed while the caret
+ * stands beside it, so no range hidden there would hold it, and CodeMirror's motion
  * skips an atomic range, so the caret could no longer reach an item's marker to change
  * it.
  */
@@ -42,7 +38,6 @@ import {
   columns,
 
   endOfContinuation,
-  hardBreakBefore,
   indentation,
   item,
   itemEnd,
@@ -192,35 +187,6 @@ function unwrap(
   return candidates;
 }
 
-// Where taking `line` away starts: at the line break before it, and where that break
-// is a hard one, at its backslash, and at the breaks of the lines above it that hold
-// nothing else, since a hard break with no words after it shows as `\`.
-function brokenFrom(state             , line      ) {
-  let from = line.from - 1;
-  for (let l = line, hard = hardBreakBefore(state, l); hard;) {
-    from = hard.from;
-    l = state.doc.lineAt(hard.from);
-    const before = state.sliceDoc(opened(l, lineParts(state, l).containers), hard.from);
-    hard = before.trim() ? undefined : hardBreakBefore(state, l);
-  }
-  return from;
-}
-
-// An escape can keep a line's first mark from opening a block or inline format.
-// Try keeping the escape first, then taking it if the joined words need it gone.
-function joinHardBreak(state             , from        , next           )           {
-  const join = { from, to: endOfContinuation(next) };
-  const at = next.words;
-  const escaped = state
-    .field(reading)
-    .placed.some(({ spelled }) =>
-      spelled?.some(
-        ([a, b, shown]) => a === at && shown && state.sliceDoc(a, b) === `\\${shown}`,
-      ),
-    );
-  return escaped ? [[join], [join, { from: at, to: at + 1 }]] : [[join]];
-}
-
 // Takes a line holding nothing past its markers by `change`, which removes it whole,
 // or, where the blocks beside it would then read as one, as a paragraph and the `---`
 // under it would, leaves it blank (`keeps`).
@@ -228,21 +194,6 @@ const lineGone = (line      , change      )           => [
   [change],
   [{ from: line.from, to: line.to }],
 ];
-
-// A heading holds one line, so words joining it from a line that ends in a hard break
-// leave that break, which would show as `\` at the heading's end, and the lines after
-// stand below it as a paragraph.
-function intoHeading(state             , prior           , words        ) {
-  if (!prior.block || !isBlockPlacement(prior.block, "heading_open")) return [];
-  const line = state.doc.lineAt(words);
-  const hard = state
-    .field(reading)
-    .placed.find(
-      ({ token, from }) =>
-        token.type === "hardbreak" && from >= words && from <= line.to,
-    );
-  return hard ? [{ from: hard.from, to: line.to }] : [];
-}
 
 // The block ending on the line `prior` holds, joined by the words starting at `words`:
 // they follow its last word. An item or quote line holding none goes whole instead,
@@ -257,33 +208,13 @@ function joined(
   if (prior.block)
     return (
       whole(prior.block) ||
-      prior.marks || [
-        [{ from: prior.end, to: words }, ...intoHeading(state, prior, words)],
-      ]
+      prior.marks || [[{ from: prior.end, to: words }]]
     );
   if (!prior.bare) return true;
   return lineGone(prior.line, {
     from: prior.line.from,
     to: state.doc.lineAt(words).from,
   });
-}
-
-// Deleting the last character on a line after a hard break: a space break keeps its
-// empty continuation line when that line still continues the paragraph (`hardBreakBefore`),
-// while a backslash break goes with the character since an empty line leaves `\` visible.
-function takeLastAfterBreak(
-  state             ,
-  line      ,
-  hard           ,
-  words        ,
-  end        ,
-)           {
-  const gone = [{ from: brokenFrom(state, line), to: end }];
-  if (state.sliceDoc(hard.from, line.from - 1).trim()) return [gone];
-  const left = state.update({ changes: { from: words, to: end } }).state;
-  return hardBreakBefore(left, left.doc.lineAt(words))
-    ? [[{ from: hard.from, to: end, insert: state.sliceDoc(hard.from, words) }], gone]
-    : [gone];
 }
 
 // What Backspace at `at` takes: the edits it would make, in the order tried (see the
@@ -295,7 +226,7 @@ function deletionBefore(state             , at        )                     {
   const { block, own, words } = parts;
   if (parts.bare) {
     const gone = lineGone(line, {
-      from: line.number > 1 ? brokenFrom(state, line) : line.from,
+      from: Math.max(0, line.from - 1),
       to: line.to,
     });
     const opens =
@@ -314,16 +245,12 @@ function deletionBefore(state             , at        )                     {
   }
   if (!block) return false;
   if (!parts.first) {
-    const hard = hardBreakBefore(state, line);
-    if (hard && at === parts.end && [...state.sliceDoc(words, at)].length === 1)
-      return takeLastAfterBreak(state, line, hard, words, at);
     if (at > words) return false;
     if (parts.code) return [[{ from: line.from - 1, to: words }]];
     if (parts.marks) return true;
     // A table's and an HTML block's lines show their source at the caret, which keys
     // edit as characters.
     if (whole(block)) return false;
-    if (hard) return joinHardBreak(state, hard.from, parts);
     return [[{ from: line.from - 1, to: endOfContinuation(parts) }]];
   }
   if (at > words) return false;
@@ -370,14 +297,6 @@ function deletionAfter(state             , at        )                     {
     ];
   }
   if (!block) return false;
-  const hard = hardBreakBefore(state, line);
-  if (
-    hard &&
-    !parts.first &&
-    at === parts.words &&
-    [...state.sliceDoc(at, end)].length === 1
-  )
-    return takeLastAfterBreak(state, line, hard, at, end);
   if (at < end || !below) return false;
   if (block.token.type === "fence") {
     if (!parts.code || parts.code.last) return true;
@@ -387,14 +306,9 @@ function deletionAfter(state             , at        )                     {
   if (line.number < lastLine(state, block)) {
     const next = lineParts(state, below);
     if (next.marks) return true;
-    const breaks = hardBreakBefore(state, below);
-    if (breaks) return joinHardBreak(state, breaks.from, next);
     return [[{ from: line.to, to: endOfContinuation(next) }]];
   }
   if (parts.marks) return true;
-  const breaks = hardBreakBefore(state, below);
-  if (breaks && keeps(state, state.changes({ from: breaks.from, to: below.to })))
-    return [[{ from: breaks.from, to: below.to }]];
   const { held, between } = nextHolding(state, line, true);
   if (!held) return false;
   if (between)
@@ -405,7 +319,7 @@ function deletionAfter(state             , at        )                     {
   if (next.bare) return lineGone(held, { from: held.from - 1, to: held.to });
   if (next.own) return unwrap(state, { ...next, own: next.own });
   if (!next.block || whole(next.block)) return true;
-  return [[{ from: at, to: next.words }, ...intoHeading(state, parts, next.words)]];
+  return [[{ from: at, to: next.words }]];
 }
 
 // `changes` without the source each edit puts back as it was, so the field rewrites

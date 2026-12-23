@@ -67,7 +67,8 @@ export type TokenSource = {
 // first line, unless one word names the language of the code below (`fence_words`). A
 // line also says by its own start which block it opens or stands in (`line_start`).
 // Two or more underscores together are words, so a name such as `__init__` stays as
-// typed, and only `**` makes bold (`underscores`).
+// typed, and only `**` makes bold (`underscores`). A backslash at a line's end is one of
+// its words, as in `C:\temp\`, since the line breaks without it (`line_backslash`).
 // A Markdown file (`/widgets/markdown-file.js`) reads as CommonMark and GitHub render
 // one: a soft line break is a space, since a file's lines wrap for its editor rather than
 // its reader, four spaces after a blank line open code, and a line of `=` or `-`
@@ -979,25 +980,28 @@ export function makeMarkdown({ file = false, html = false } = {}) {
       state.pos += length;
       return true;
     });
+    markdown.inline.ruler.before("escape", "line_backslash", (state, silent) => {
+      if (!state.src.startsWith("\\\n", state.pos)) return false;
+      if (!silent) state.pending += "\\";
+      state.pos++;
+      return true;
+    });
   }
   // A message's or a body's own paragraphs show the spaces their lines start with, as
   // they show those among the words (rendered.css, `.lf-msg-text > p`; draft.css): a
   // first line's, which markdown-it trims, come back below (`blank_lines`), and a later
-  // line's here, after a backslash's break too, where its own rules are the same but for
-  // skipping them. In a list item or a quote those spaces place the line in its container,
-  // and in a message holding HTML they lay out its tags, so neither shows them.
+  // line's here, where its own rule is the same but for skipping them. In a list item or a
+  // quote those spaces place the line in its container, and in a message holding HTML they
+  // lay out its tags, so neither shows them.
   const indents = !file && !html;
   if (indents)
     markdown.inline.ruler.at("newline", (state, silent) => {
-      const slash = state.src.startsWith("\\\n", state.pos);
-      if (!slash && state.src[state.pos] !== "\n") return false;
+      if (state.src[state.pos] !== "\n") return false;
       if (!silent) {
-        const words = state.pending.replace(/ +$/, "");
-        const hard = slash || state.pending.length - words.length > 1;
-        state.pending = words;
-        state.push(hard ? "hardbreak" : "softbreak", "br", 0);
+        state.pending = state.pending.replace(/ +$/, "");
+        state.push("softbreak", "br", 0);
       }
-      state.pos += slash ? 2 : 1;
+      state.pos++;
       return true;
     });
   // An inline formula is GitHub's: a code span with a `$` against each of its

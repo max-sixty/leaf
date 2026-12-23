@@ -45,6 +45,7 @@ allowed-tools:
   - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
+  - Read(~/.local/state/leaf/screens/**)
 ---
 
 Develop the work with the user on a live web page.

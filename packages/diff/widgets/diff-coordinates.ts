@@ -26,12 +26,14 @@ export const diffFileKey = (path: string) => JSON.stringify([path, "file"]);
 
 // How much of a long line its name holds, as of a minified file's one line.
 const NAMED_LENGTH = 200;
+// How many lines on either side a name holds: the fewest here that tell its line apart.
+const BESIDE = [0, 1, 3];
 
 /** The key of each line of one side of a file, by its number, from the numbers and
- *  words of the lines the patch gives of it: [path, side, words] where no other line of
- *  that side reads the same; [path, side, words, before, after], with the lines on
- *  either side, where those tell it apart; and else its number, with a digest of the
- *  side's text, since a line that nothing tells apart is itself only in that text. */
+ *  words of the lines the patch gives of it: [path, side, words], followed by the lines
+ *  around it, in order, where another line of that side reads the same; and where those
+ *  read the same too, its number, with a digest of the side's text, since a line that
+ *  nothing tells apart is itself only in that text. */
 export function lineNames(
   path: string,
   side: "old" | "new",
@@ -45,16 +47,14 @@ export function lineNames(
         : text,
     ]),
   );
-  const names = [...words].map(([line, own]) => {
-    const beside = [words.get(line - 1) ?? null, words.get(line + 1) ?? null];
-    return {
-      line,
-      names: [
-        [path, side, own],
-        [path, side, own, ...beside],
-      ].map((name) => JSON.stringify(name)),
-    };
-  });
+  const names = [...words].map(([line, own]) => ({
+    line,
+    names: BESIDE.map((reach) => {
+      const around = Array.from({ length: 2 * reach + 1 }, (_, at) => at - reach);
+      const beside = around.filter(Boolean).map((at) => words.get(line + at) ?? null);
+      return JSON.stringify([path, side, own, ...beside]);
+    }),
+  }));
   const seen = new Map<string, number>();
   for (const name of names.flatMap(({ names }) => names))
     seen.set(name, (seen.get(name) ?? 0) + 1);

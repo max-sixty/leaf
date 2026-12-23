@@ -16,7 +16,7 @@
  * Captures at two widths, such as a laptop beside a phone or 1x beside 2x, share no
  * coordinates to slide, flip, subtract or crop, so they show whole in Pair alone, each
  * fitted to its own half. The views and options that need shared coordinates go, and an
- * author's `view` and `focus` don't apply.
+ * author's `view`, `focus` and `outlines` don't apply.
  * Captures at one width share one source scale. The retained header belongs to the
  * allocated viewport, outside the image canvas. Controls stay in place when views
  * or scale change. Source labels are passive, and images never change modes.
@@ -37,19 +37,23 @@
  * keeps each choice that differs from where the pair opens (the `inspection` member,
  * extending-leaf.md, "Where a widget keeps its state"), so a shot that mounts again, as one
  * in a thread view the user closes and opens again does, or after a reload, opens as
- * they left it, and follows the author's `view` until the reader picks another.
+ * they left it, and follows the author's `view` and `outlines` until the reader picks
+ * otherwise.
  *
  * Images and their source-coordinate marks share one clipped plane. Cropping moves
  * that plane, including pixel masks, rather than having each renderer reinterpret
- * the focus rectangle. Pixel comparison runs on demand, one comparison at a time and
- * a frame apart, so a page of shots stays responsive. Masks are computed only while
- * Pixels shows, and change outlines only while Outline changes is on outside Pixels.
+ * the focus rectangle. Pixel comparison runs on demand, one comparison at a time, each
+ * once the frames drawn before it have painted. A page can open outlined, so outlines
+ * also wait for every pair that is loading, and no picture waits for them. Masks are
+ * computed only while Pixels shows, and change outlines only while Outline changes is on
+ * outside Pixels.
  *
- * A pair opens in the view its `view` attribute names, Slider by default, unless the
- * reader chose another in this tab, and the reader chooses from there. The maintainer
- * chose to make it the author's setting, since each view shows a different kind of
- * change best and Slider's even split shows only one version of a change that sits in
- * one half of the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
+ * A pair opens in the view its `view` attribute names, Pair by default, with its changes
+ * outlined where it has `outlines`, unless the reader chose otherwise in this tab, and the
+ * reader chooses from there. The maintainer chose to make both the author's settings,
+ * since each view shows a different kind of change best, and chose Pair as the default,
+ * since Slider's even split shows only one version of a change that sits in one half of
+ * the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
  * `RadioGroup` (`radioGroup`) owns the view chooser. Pixels needs only the two images,
  * so it shows at once, and its mask follows.
  * The divider's exact position survives switching views.
@@ -220,12 +224,13 @@ export function readAttributes(
   };
 }
 
+const loads = new Set<Promise<unknown>>();
 const turns: (() => Promise<void>)[] = [];
 let comparing = false;
 async function takeTurns() {
   comparing = true;
   while (turns.length) {
-    await new Promise<void>((resolve) => nextFrame(() => resolve()));
+    await new Promise<void>((resolve) => nextFrame(() => nextFrame(() => resolve())));
     await turns.shift()?.();
   }
   comparing = false;
@@ -241,13 +246,17 @@ type Images = [HTMLImageElement, HTMLImageElement];
 function loadImage(source: string) {
   const image = document.createElement("img");
   image.crossOrigin = "anonymous";
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+  const load = new Promise<HTMLImageElement>((resolve, reject) => {
     image.onload = () => resolve(image);
     image.onerror = reject;
     if (source)
       image.src = source.startsWith("/media/") ? scopedMediaUrl(source) : source;
     else reject(new Error("Missing capture"));
   });
+  loads.add(load);
+  const loaded = () => loads.delete(load);
+  load.then(loaded, loaded);
+  return load;
 }
 function inspectCapture(sources: Sources, metadata: Metadata, images: Images): Capture {
   const [before, after] = images;
@@ -346,12 +355,14 @@ export const shotQueries = Layer.suspend(() => {
     ),
     ReadDifference.toLayer(({ sources }) =>
       Effect.tryPromise({
-        try: (signal) =>
-          inTurn(async () => {
+        try: async (signal) => {
+          await Promise.allSettled(loads);
+          return inTurn(async () => {
             superseded(signal);
-            const reading = await compareImages(...(await loadPair(sources)));
+            const reading = compareImages(...(await loadPair(sources)));
             return { ...reading, description: describeDifference(reading) };
-          }),
+          });
+        },
         catch: reasonOf,
       }),
     ),
@@ -463,13 +474,13 @@ type Choices = Required<Inspection>;
 // Where a pair opens before the reader chooses anything.
 const openingViewOf = (props: Props): typeof View.Type => {
   const raw = props.attrs?.view;
-  return isView(raw) ? raw : "slider";
+  return isView(raw) ? raw : "pair";
 };
 const opening = (props: Props): Choices => ({
   view: openingViewOf(props),
   scale: "fit",
   full: false,
-  outlines: false,
+  outlines: props.attrs?.outlines !== undefined,
   position: 50,
 });
 const decodeInspection = Schema.decodeUnknownOption(Inspection);

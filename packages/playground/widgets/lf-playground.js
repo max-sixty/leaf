@@ -1222,14 +1222,6 @@ const slotsOf = (host             ) =>
       return { node, name: target?.getAttribute("name") ?? named };
     });
 
-/** The author's own words in each `<output>` whose `for` is `named`. */
-const authoredIn = (nodes                       , named               )           =>
-  nodes.flatMap((node) => {
-    if (typeof node === "string") return [];
-    if (node.tag === "output" && node.attrs.for === named) return [sourceText(node)];
-    return authoredIn(node.children, named);
-  });
-
 const outputElementOf = (host             )                     =>
   [...host.querySelectorAll             ("lf-playground-output")].find((el) =>
     belongsTo(host, el),
@@ -1556,26 +1548,19 @@ const showing = (host             , args          , changes                     
         Queue.offerUnsafe(queue, message);
       };
       let latest = args;
-      // What Leaf last said in each output, or null in one a page script writes itself.
-      const saidIn = new WeakMap                        ();
+      // What Leaf last said in each output, or null in one a page script writes itself,
+      // and the author's words there then: words a save writes over Leaf's are no script's.
+      const saidIn = new WeakMap                                                ();
       const sayIn = (slot         , text        ) => {
         const last = saidIn.get(slot);
-        if (last === null) return;
-        const theirs = last !== undefined && slot.textContent !== last;
-        saidIn.set(slot, theirs ? null : text);
+        if (last?.said === null) return;
+        const source = drawnFrom(slot);
+        const over = source ? sourceText(source) : "";
+        const theirs = last?.over === over && slot.textContent !== last.said;
+        saidIn.set(slot, { said: theirs ? null : text, over });
         keeps(slot, "data-lf-gen", theirs ? null : "1");
         slot.toggleAttribute("data-lf-said", !theirs);
         if (!theirs) keepsText(slot, text);
-      };
-      // Words a new version writes in an output are the author's rather than a script's, so
-      // Leaf says its own there again. A script may write the words Source already had.
-      const forgetSaved = (next                       ) => {
-        for (const { node } of slotsOf(host)) {
-          const said = (under                       ) =>
-            authoredIn(under, node.getAttribute("for")).includes(node.textContent);
-          if (saidIn.get(node) !== null && said(next) && !said(latest.children))
-            saidIn.delete(node);
-        }
       };
       const say = (values               ) => {
         for (const { node: slot, name } of slotsOf(host)) {
@@ -1835,7 +1820,6 @@ const showing = (host             , args          , changes                     
         Effect.sync(() => {
           if (next.children !== latest.children || next.loaded !== latest.loaded)
             reported = next.fields;
-          if (next.children !== latest.children) forgetSaved(next.children);
           // The page's scripts listen by now, so they hear all that the user has set.
           if (next.loaded !== latest.loaded) told.clear();
           latest = next;
@@ -1919,8 +1903,8 @@ const drawWith = (
   own                            ,
   marks                                                 ,
   draw                                ,
-  arrange                                                                    ,
-)                   => {
+  arrange                                                           ,
+)          => {
   const holds = (node            )          =>
     typeof node !== "string" &&
     (own.has(node) || marks.has(node) || node.children.some(holds));
@@ -1936,9 +1920,8 @@ const drawWith = (
       ),
     });
   };
-  return arrange(
-    nodes,
-    nodes.map((node) => (typeof node === "string" ? drawSource(h, node) : walk(node))),
+  return nodes.map((node) =>
+    typeof node === "string" ? drawSource(h, node) : walk(node),
   );
 };
 
@@ -2226,7 +2209,6 @@ export const Playground = Html.component({
       model.labels[submits.indexOf(node)] ?? sourceText(node).trim();
     const ready = Boolean(choose?.available);
     const [first] = submits;
-    const refused = first && !chosen && choose?.unavailable;
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
     // Each submit button answers the playground's question by its digit in the form's
@@ -2314,42 +2296,24 @@ export const Playground = Html.component({
     // Every node in the footer of Leaf's layout stands in a box of Leaf's, so none has a box
     // beside it that the page's own `:first-child` would count.
     const boxed = laidOut && forms.finish?.tag === "footer";
-    // A copy with nobody to send to says so here, where a finger reads it too.
-    const why =
-      interactive && refused
-        ? h.span
-            .class("lf-playground-note")
-            .attr("data-lf-gen", "1")
-            .children(h.span.class("lf-chrome").children(`Can’t send: ${refused}`))
-        : null;
-    const box = (name        , nodes                           ) =>
+    const box = (name        , nodes                  ) =>
       h.div.class(name).attr("data-lf-gen", "1").children(nodes);
-    const arrange = (
-      nodes                       ,
-      drawn         ,
-    )                   => {
-      if (!interactive || !first) return drawn;
-      if (boxed && nodes === forms.finish?.children) {
-        const inRow = (index        ) =>
-          [...submits, ...resets.keys()].some((node) => node === nodes[index]);
-        const at = nodes.findIndex((_, index) => inRow(index));
-        return [
-          box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
-          box("lf-playground-sends", [
-            ...drawn.filter((_, index) => inRow(index)),
-            why,
-          ]),
-          box(
-            "lf-playground-part",
-            drawn.filter((_, index) => index > at && !inRow(index)),
-          ),
-        ];
-      }
-      if (boxed || nodes !== children) return drawn;
-      const holds = (node            )          =>
-        node === first || (typeof node !== "string" && node.children.some(holds));
-      const at = nodes.findIndex(holds) + 1;
-      return [...drawn.slice(0, at), why, ...drawn.slice(at)];
+    const arrange = (nodes                       , drawn         )          => {
+      if (!first || !boxed || nodes !== forms.finish?.children) return drawn;
+      const inRow = (index        ) =>
+        [...submits, ...resets.keys()].some((node) => node === nodes[index]);
+      const at = nodes.findIndex((_, index) => inRow(index));
+      return [
+        box("lf-playground-part", drawn.slice(0, Math.max(at, 0))),
+        box(
+          "lf-playground-sends",
+          drawn.filter((_, index) => inRow(index)),
+        ),
+        box(
+          "lf-playground-part",
+          drawn.filter((_, index) => index > at && !inRow(index)),
+        ),
+      ];
     };
     return drawRoot(h, (root) =>
       root
@@ -2415,7 +2379,7 @@ export const Playground = Html.component({
                       }
                       return drawSource(h, node, {
                         attrs: {
-                          [STANDING]: refused ? "refused" : (standsOn(node) ?? ""),
+                          [STANDING]: standsOn(node) ?? "",
                           "aria-pressed": String(standsOn(node) === "chosen"),
                           ...(standsOn(node) &&
                             (chosen || !settled(props)) && {

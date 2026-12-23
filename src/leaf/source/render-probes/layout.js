@@ -431,8 +431,9 @@ export function overflowingRegions() {
 // or floated clear of the column — for `misplacedBoxes`, deciding whether a wide widget
 // was drawn over one. Margin content is whatever answered for itself out there, so a
 // project hanging its own furniture in the margin is covered without declaring anything.
-// A fixed box answers for itself through `pinned` below: it overlaps every breakout
-// that scrolls under it, so one reading at the top cannot tell which is at fault.
+// A fixed box, with what stands in it, answers for itself through `pinned` below: it
+// overlaps every breakout that scrolls under it, so one reading at the top cannot tell
+// which is at fault.
 
 /**
  * @param {Element} main
@@ -476,14 +477,14 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
     return floatSide(s) === "left" ? b.right <= colLeft + 1 : b.left >= colRight - 1;
   };
   const marginElements = [...descendants].filter((el) => {
-    // A map's labels have boxes while its spine is at rest, but opacity and
-    // pointer events keep them from occupying the margin until it opens.
     if (
       !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
       breaksOut(styleOf(el)) ||
       !isMarginContent(el)
     )
       return false;
+    for (let a = el.parentElement; a && a !== main; a = a.parentElement)
+      if (styleOf(a).position === "fixed") return false;
     // Clipped to nothing is not standing in the margin: the words a page paints for
     // whoever is listening are a pixel wide and under a user's notice, so a widget
     // drawn across one has taken nothing from anybody.

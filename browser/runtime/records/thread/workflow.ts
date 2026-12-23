@@ -82,7 +82,7 @@ export const RESOLVED = leafSays("Resolved");
 // send the server hasn't taken says the tab keeps it while the server can't be reached.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafSays("Kept in this tab until the page is back");
+  if (workflow.unsent) return leafSays("Not sent yet");
   const { state, reason } = workflow;
   if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
   if (state === "stalled")

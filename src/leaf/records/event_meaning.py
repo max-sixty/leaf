@@ -98,10 +98,6 @@ def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict
             origin, entry, spec, attrs=record["attrs"], registry=registry
         ),
     }
-    # A created child's unit is new, so no document may yet hold it. Stamping its
-    # tag lets registry-free readers keep the action resting on it regardless.
-    if creates := spec.get("creates"):
-        meaning["creates"] = creates["child"]
     return meaning
 
 

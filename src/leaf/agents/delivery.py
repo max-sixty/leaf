@@ -292,8 +292,8 @@ def batch_data(
         # `event_facts` reads from it and the thread's `about`.
         entry.pop("facts", None)
         # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
-        # `record`, `creates`, `decides`, `detail`) for log projection; delivery
-        # handling clauses and agents never read it.
+        # `record`, `decides`, `detail`) for log projection; delivery handling clauses
+        # and agents never read it.
         if (meaning := event.get("meaning")) is not None and "state" in meaning:
             entry["meaning"] = {
                 key: value for key, value in meaning.items() if key != "state"
@@ -887,12 +887,14 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     """The user's own words and picks among `inputs`, quoted for the line that wakes
     their session, or "" where they hold none. Each quote is the delivery's own fact
     (`event_facts`): the text of the user's message or rewrite, or what the elements
-    an action names say (`says`).
+    an action names say (`says`) and the user's own words beside them (`words`).
 
     An action is quoted only where it answers its widget's question
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
+    from leaf.log.action_words import own_words
+
     by_id = {event["id"]: event for event in events}
 
     def answer(event: dict) -> dict | None:
@@ -910,15 +912,20 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
         if text := event.get("text"):
-            verb, words = "wrote", [text]
-        elif (acted := answer(event)) and (says := acted["facts"]["says"]):
-            verb = "took back" if event["kind"] == "undo" else "chose"
-            words = list(says.values())
+            parts = [("wrote", [text])]
         else:
-            continue
-        if not clauses or clauses[-1][0] != verb:
-            clauses.append((verb, []))
-        clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
+            acted = answer(event)
+            picked, wrote = list(acted["facts"]["says"].values()), own_words(acted)
+            parts = (
+                [("took back", picked + wrote)]
+                if event["kind"] == "undo"
+                else [("chose", picked), ("wrote", wrote)]
+            )
+        for verb, words in parts:
+            if words and (not clauses or clauses[-1][0] != verb):
+                clauses.append((verb, []))
+            if words:
+                clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
     quoted = "; ".join(f"the user {verb} {_listed(said)}" for verb, said in clauses)
     return quoted[:1].upper() + quoted[1:]
 

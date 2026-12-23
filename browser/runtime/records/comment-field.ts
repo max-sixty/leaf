@@ -368,8 +368,6 @@ export const CommentFieldProps = Schema.Struct({
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
   // Where the box's shelf stands, over its field unless its owner says otherwise.
   shelf: Schema.optional(ShelfPlace),
-  // A box of one line, as an option's title, where Return sends from every keyboard.
-  oneLine: Schema.optional(Schema.Boolean),
   busy: Schema.optional(Schema.Boolean),
   // What the box shows while its draft holds none, and what a draft started from those
   // words while no box shows the session keeps beside them (records/editor-sessions.js,
@@ -532,7 +530,7 @@ const holdsWith = (props: CommentFieldProps, raw: string) => {
   );
 };
 const sendBindingsOf = (props: CommentFieldProps) => [
-  ...(props.oneLine ? ["Enter", "Mod+Enter"] : submitBindings()),
+  ...submitBindings(),
   ...(props.extraSendKeys ?? []),
 ];
 // Whether the box offers a dictation: a box that sends, where the browser hears speech
@@ -1319,12 +1317,11 @@ const CommentFieldNoDeps = Html.component({
     const { phase, status, failure } = session.dictation;
     const writing = place.here || place.inBox || phase !== "idle";
     const bindings = sendBindingsOf(props);
-    const oneLine = Boolean(props.oneLine);
     const sendKey = advertises ? spell(bindings[0] ?? "") : "";
     // Where Return sends a box that holds lines, Shift+Return makes one, which the box
     // says beside the send key, so a writer meets it before Return sends half a message.
     const lineKeyOf = (key: string) =>
-      key === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
+      key === spell("Enter") ? spell("Shift+Enter") : "";
     // The box at rest, which a press at its end and a walk's pips before its words are
     // for. Neither stands once the user writes in the box, holds words there or
     // dictates: the box is then for their words.
@@ -1407,7 +1404,6 @@ const CommentFieldNoDeps = Html.component({
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
       .attr(KEY_SCOPE, scope)
       .attr("data-lf-focus-face", ring === "self" ? undefined : "control")
-      .attr("one-line", oneLine ? "" : undefined)
       .attr("placeholder", placeholder || undefined)
       .attr("aria-label", props.label)
       .attr("aria-busy", uploading ? "true" : undefined)
@@ -1612,13 +1608,14 @@ export const WidgetField = <M>(
     onEmit,
   }: {
     key: string;
-    props: Pick<CommentFieldProps, "name" | "label" | "hint" | "sends"> &
-      Partial<
-        Pick<
-          CommentFieldProps,
-          "action" | "sendClass" | "refusesMedia" | "busy" | "oneLine"
-        >
-      > & { widget: string; verb: string };
+    props: Pick<
+      CommentFieldProps,
+      "name" | "label" | "hint" | "sends" | "cornerAtRest"
+    > &
+      Partial<Pick<CommentFieldProps, "refusesMedia" | "busy">> & {
+        widget: string;
+        verb: string;
+      };
     onEmit: {
       Edited: (event: Extract<FieldEvent, { _tag: "Edited" }>) => M | undefined;
       RequestedSend: (

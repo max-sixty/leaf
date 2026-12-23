@@ -98,17 +98,12 @@ class SourceReading:
         vocabulary anything (`passages.enclosing_ids`)."""
         return self.passages.enclosing
 
-    def decided_passages(
-        self, decided: dict, rewrites: dict | None = None, additions: dict | None = None
-    ) -> Passages:
+    def decided_passages(self, decided: dict, rewrites: dict | None = None) -> Passages:
         """The passage reading under the retirement outcomes in force
         (`projection.retirement_outcomes`), and under the user's rewritten bodies
-        and created children where a caller passes them
-        (`projection.rewritten_bodies`, `projection.generated_children`)."""
+        where a caller passes them (`projection.rewritten_bodies`)."""
         # The parser consults an outcome only by the id of an element it opens, so
-        # outcomes naming none of this document's elements leave it as authored. A
-        # rewrite or a created child may stand on an element another created child
-        # brought, which the authored walk never opens, so those are kept whole.
+        # outcomes naming none of this document's elements leave it as authored.
         carried = (
             tuple(
                 sorted(
@@ -118,7 +113,6 @@ class SourceReading:
                 )
             ),
             tuple(sorted((rewrites or {}).items())),
-            tuple(sorted((additions or {}).items())),
         )
         if not any(carried):
             return self.passages

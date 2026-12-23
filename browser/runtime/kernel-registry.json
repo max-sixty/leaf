@@ -871,7 +871,7 @@
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Three are only in `names`: an element that encloses another one named, the list a move puts a unit into, and a widget whose unsent work changes. A Done has the words of the pick it confirms, and an option the user added what they typed.",
+                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Three are only in `names`: an element that encloses another one named, the list a move puts a unit into, and a widget whose unsent work changes. A Done has the words of the pick it confirms.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
@@ -882,6 +882,11 @@
                 },
                 "picked": {
                   "description": "The options a multiple choice held as the user pressed its Done.",
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "words": {
+                  "description": "What the user had written in their own words beside that pick (`$verbs.words`).",
                   "type": "array",
                   "items": { "type": "string" }
                 },
@@ -1778,10 +1783,6 @@
                   "uniqueItems": true
                 },
                 "answer": { "type": ["string", "null"], "minLength": 1 },
-                "creates": {
-                  "type": "string",
-                  "minLength": 1
-                },
                 "state": {
                   "type": "object",
                   "properties": {
@@ -1791,18 +1792,10 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "creates": { "type": ["object", "null"] },
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "creates",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },
@@ -1939,18 +1932,10 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "creates": { "type": ["object", "null"] },
                     "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": [
-                    "origin",
-                    "unit",
-                    "record",
-                    "creates",
-                    "decides",
-                    "detail"
-                  ],
+                  "required": ["origin", "unit", "record", "decides", "detail"],
                   "additionalProperties": false
                 }
               },

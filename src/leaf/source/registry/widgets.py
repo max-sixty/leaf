@@ -99,7 +99,7 @@ def _validate_widget_relations(
     )
     awaits = _validate_widget_predicates(tag, entry, properties, path)
     _validate_widget_interactions(tag, entry, registry, awaits, path)
-    validate_widget_state_relations(tag, entry, declarations, path)
+    validate_widget_state_relations(tag, entry, path)
     validate_widget_record_contracts(
         tag, entry, properties, registry, declarations, path
     )

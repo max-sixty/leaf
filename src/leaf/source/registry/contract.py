@@ -312,15 +312,6 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     ]
 
 
-def created_child(event: dict, spec: dict) -> tuple[str, str] | None:
-    """The id and words of the child one validated action creates, or None where
-    its verb declares no `creates`. The verb's fold unit names the child."""
-    creates = spec.get("creates")
-    if not creates:
-        return None
-    return event["detail"][spec["unit"]], event["detail"][creates["words"]]
-
-
 @dataclass(frozen=True)
 class VisualParts:
     """The part ids one authored element admits as `anchor.part`: ids beginning one
@@ -466,13 +457,12 @@ def detail_schema(
     """The event payload contract: an effect's fixed fields or custom command data.
 
     Recorded values use `value`; positions add `unit` and `rank`, and a verb
-    declaring `text: true` adds a required non-empty `text`. Attribute values
+    declaring `text: true` adds a required non-empty `text`, and one declaring
+    `words: true` a list of the user's own `words`, which may be left out. Attribute values
     inherit the destination's exact schema. Every identity the event depends on
     (`event_meaning.direct_dependencies`) is a nonempty string: a custom verb's
-    fold unit, and an attribute set's or position's ids. A verb that creates a
-    child names it by its fold unit, which therefore holds an element id. Derived
-    schemas are readings, never inserted into the registry beside the effect that
-    owns them.
+    fold unit, and an attribute set's or position's ids. Derived schemas are
+    readings, never inserted into the registry beside the effect that owns them.
 
     A custom verb may bind one field to a data contract named by an authored
     attribute. Without an instance this reads the package's base schema. With an
@@ -491,8 +481,6 @@ def detail_schema(
                 **declared,
                 "minLength": max(declared.get("minLength", 0), 1),
             }
-            if spec.get("creates"):
-                properties[unit]["pattern"] = f"^{ELEMENT_ID}$"
         binding = spec.get("contract")
         if binding and attrs and (name := attrs.get(binding["attribute"])):
             assert registry is not None
@@ -522,10 +510,17 @@ def detail_schema(
         )
     if spec.get("text"):
         properties["text"] = {"type": "string", "minLength": 1}
+    required = list(properties)
+    if spec.get("words"):
+        properties["words"] = {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": True,
+        }
     return {
         "type": "object",
         "properties": properties,
-        "required": list(properties),
+        "required": required,
         "additionalProperties": False,
     }
 
@@ -658,8 +653,8 @@ def state_definition(
 
     Later declarations may reuse a verb's name with different meaning or types.
     Recorded definitions distinguish those new operations from history, while
-    descriptive schema annotations remain free to change. A verb's `text` flag
-    is not recorded: all it changes is the required `text` in `detail`. Its
+    descriptive schema annotations remain free to change. A verb's `text` and
+    `words` flags are not recorded: all they change is `detail`. Its
     `attention` declaration changes delivery, not the state operation; admission
     records that decision separately on the event.
     """
@@ -670,7 +665,6 @@ def state_definition(
             "origin": origin,
             "unit": spec["unit"],
             "record": recorded(spec),
-            "creates": spec.get("creates"),
             "decides": decides(spec),
             "detail": _semantic_schema(
                 detail_schema(entry, spec, attrs=attrs, registry=registry)

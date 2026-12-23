@@ -1,6 +1,5 @@
 /* Registry loading and dynamic widget imports. */
 import { Component, Effect, HttpClient } from "/vendor/effect-ui.js";
-import type { WidgetDeclaration } from "../../types/contract.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
 import {
@@ -31,14 +30,9 @@ type Widget = Component.Mountable.Members<any, any, never>;
 
 const loadWidget = (tag: string) =>
   Component.lazy(tag, async (): Promise<Widget> => {
-    // A creator can draw its declared child directly. Have the sheet ready before
-    // either can mount, with the same failure boundary as the widget's own code.
-    const entry: WidgetDeclaration = registry[tag];
-    const shadow =
-      entry?.shadow ||
-      Object.values(entry?.verbs ?? {}).some(
-        (verb) => verb.creates && registry[verb.creates.child]?.shadow,
-      );
+    // Have the sheet ready before the widget can mount, with the same failure
+    // boundary as its own code.
+    const shadow = registry[tag]?.shadow;
     const [mod] = await Promise.all([
       import(widgetUrl(tag)),
       shadow && loadShadowRules(),

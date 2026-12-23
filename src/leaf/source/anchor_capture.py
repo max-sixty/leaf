@@ -130,7 +130,6 @@ def capture_anchor(
     decided=None,
     rewrites=None,
     part: str | None = None,
-    additions: dict | None = None,
     drawn: Callable[[set[str]], dict] | None = None,
 ) -> tuple[dict, Finding | None]:
     """The anchor a target makes, written the way a selection's is, and the note to
@@ -156,14 +155,12 @@ def capture_anchor(
 
     `decided` and `rewrites` make this the reading the user is looking at rather
     than the revision as authored: a slot their decision retired is off the page, and a
-    body their edit rewrote holds their words. `additions` supplies the declared
-    children of events in force, so user-created elements are reachable before
-    an author incorporates them in source."""
+    body their edit rewrote holds their words."""
     if part and not element:
         raise ValueError("--part needs --element to name its visual")
     if part and quote:
         raise ValueError("--part names a visual box; use it without --quote")
-    passages = page_passages(document, registry, decided, rewrites, additions)
+    passages = page_passages(document, registry, decided, rewrites)
     retired, gone = passages.retired, passages.gone
     if element:
         # Against the structure, not the text: an element anchor is the one a click makes

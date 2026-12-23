@@ -717,12 +717,11 @@
       "type": "object",
       "properties": {
         "form": {
-          "enum": ["choice", "move", "edit", "add", "set", "answer", "verb"]
+          "enum": ["choice", "move", "edit", "set", "answer", "verb"]
         },
         "chosen": { "type": "array", "items": { "type": "string" } },
         "unit": { "type": "string" },
         "to": { "type": "string" },
-        "words": { "type": "string" },
         "value": true,
         "verb": { "type": "string" }
       },
@@ -737,7 +736,6 @@
           "required": ["unit"]
         },
         { "properties": { "form": { "const": "edit" } }, "required": [] },
-        { "properties": { "form": { "const": "add" } }, "required": ["words"] },
         { "properties": { "form": { "const": "set" } }, "required": ["value"] },
         {
           "properties": { "form": { "const": "answer" } },
@@ -1032,6 +1030,11 @@
       "type": "object",
       "properties": {
         "value": true,
+        "words": {
+          "description": "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "event": { "anyOf": [{ "$ref": "#/$defs/EventReference" }, { "type": "null" }] }
       },
       "required": ["value", "event"],

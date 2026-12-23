@@ -396,17 +396,8 @@ def drawn_markup(text: str) -> str:
     )
 
 
-def created_words(words: str) -> str:
-    """A created child's words (`creates`) as the browser shows them: the user typed
-    them, so they read as inline Markdown, as a message does."""
-    return _rendered_words(markdown_dialect(True).renderInline(words))
-
-
-def shown_words(words: str, entry: dict, *, added: bool) -> str:
-    """The words an element's text shows: an `added` child's (one a user created,
-    `data-lf-added`) as `created_words`, else as its entry's `content` reads them."""
-    if added:
-        return created_words(words)
+def shown_words(words: str, entry: dict) -> str:
+    """The words an element's text shows, as its entry's `content` reads them."""
     if entry.get("content") == "markdown":
         return _rendered_words(markdown_markup(words))
     return words
@@ -485,9 +476,7 @@ class _Reader:
     element declaration records a verb as the body (`rewritten_bodies`): their words
     stand in the authored body's place, because replay writes exactly that into the DOM.
     Without either, the reading is the document as authored — every slot pending, every
-    body Claude's. `additions` supplies the generated children in force from the same projection. They
-    pass through the ordinary element reading at the end of their declared owner,
-    including retirement, ancestry, and the fences around opaque widgets.
+    body Claude's.
 
     `popovers_open` reads each popover's words where they stand, a block of their own,
     as the page shows them once the reader opens it, for a reader of everything the
@@ -498,13 +487,11 @@ class _Reader:
         registry=None,
         decided=None,
         rewrites=None,
-        additions=None,
         popovers_open=False,
     ):
         self.registry = registry or {}
         self.decided = decided or {}
         self.rewrites = rewrites or {}
-        self.additions = additions or {}
         self.popovers_open = popovers_open
         self.runs = []  # collapsed text, one entry per run that contributes words
         self.owner = []  # per character: the tuple of enclosing ids
@@ -563,14 +550,12 @@ class _Reader:
         self._break = False
 
     def visit(self, node, parent: _Context | None = None) -> None:
-        """Read one subtree, including a body's replacement words and any
-        children the user added. The DOM gives each block and text holder its
-        identity for as long as the reader needs it."""
+        """Read one subtree, including a body's replacement words. The DOM gives each
+        block and text holder its identity for as long as the reader needs it."""
         if isinstance(node, turbohtml.Text):
             if parent and parent.reads_text:
                 entry = self.registry.get(parent.node.tag, {})
-                added = "data-lf-added" in parent.node.attrs
-                self._write(shown_words(node.data, entry, added=added), parent)
+                self._write(shown_words(node.data, entry), parent)
             return
         if not isinstance(node, turbohtml.Element):
             return
@@ -682,15 +667,6 @@ class _Reader:
         )
         for child in children:
             self.visit(child, context)
-        for added in self.additions.get(wid, ()):
-            self.visit(
-                turbohtml.E(
-                    added["tag"],
-                    {"id": added["id"], "data-lf-added": ""},
-                    added["text"],
-                ),
-                context,
-            )
 
         if fenced:
             self.fences.add(len(self.owner))
@@ -719,11 +695,10 @@ def page_passages(
     registry=None,
     decided=None,
     rewrites=None,
-    additions=None,
     *,
     popovers_open=False,
 ) -> Passages:
-    reader = _Reader(registry, decided, rewrites, additions, popovers_open)
+    reader = _Reader(registry, decided, rewrites, popovers_open)
     for child in document.tree.children:
         reader.visit(child)
     return Passages(
